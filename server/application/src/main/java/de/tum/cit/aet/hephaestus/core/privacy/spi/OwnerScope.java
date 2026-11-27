@@ -38,7 +38,8 @@ public class OwnerScope {
      */
     public void ofTeamJob(long workspace, UUID team) {
         requireTransaction();
-        String scope = jdbc.queryForObject("""
+        String scope =
+                jdbc.queryForObject("""
             SELECT CASE WHEN public.current_owner_account() IS NULL AND COALESCE(public.current_owner_workspace(), ?) = ?
                             AND COALESCE(public.current_owner_team(), CAST(? AS uuid)) = CAST(? AS uuid)
                         THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true)

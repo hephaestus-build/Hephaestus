@@ -109,9 +109,10 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     /** Under the request lock that the claim holds. */
     @Modifying
     @Query(
-            value = "UPDATE mentor_request SET state = 'RUNNING' WHERE account_id = :account AND owner_kind = 'PERSONAL'"
-                    + " AND id = :request"
-                    + " AND state = 'OPEN'",
+            value =
+                    "UPDATE mentor_request SET state = 'RUNNING' WHERE account_id = :account AND owner_kind = 'PERSONAL'"
+                            + " AND id = :request"
+                            + " AND state = 'OPEN'",
             nativeQuery = true)
     int markRunning(@Param("account") long account, @Param("request") UUID request);
 

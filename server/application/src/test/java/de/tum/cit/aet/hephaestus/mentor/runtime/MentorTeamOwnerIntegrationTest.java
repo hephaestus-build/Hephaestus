@@ -30,7 +30,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * team, and the team's deletion or its workspace's purge removes them.
  */
 class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
-    private static final List<String> TABLES = List.of("mentor_source", "mentor_request", "mentor_event", "mentor_attempt");
+    private static final List<String> TABLES =
+            List.of("mentor_source", "mentor_request", "mentor_event", "mentor_attempt");
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -67,8 +68,12 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
             // A source always names its binding's or its thread's workspace.
             refused(table, () -> insert(table, "TEAM", team, null), "ck_" + table + "_team_workspace");
         }
-        assertThat(count(table, insert(table, "TEAM", team, workspace))).as(table).isOne();
-        assertThat(count(table, insert(table, "PERSONAL", null, workspace))).as(table).isOne();
+        assertThat(count(table, insert(table, "TEAM", team, workspace)))
+                .as(table)
+                .isOne();
+        assertThat(count(table, insert(table, "PERSONAL", null, workspace)))
+                .as(table)
+                .isOne();
     }
 
     /** A member's question in a team thread has no Slack binding: the thread and the team message name it instead. */
@@ -79,20 +84,30 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         String thread = UUID.randomUUID().toString();
         String message = UUID.randomUUID().toString();
 
-        refused("slack", () -> source(new SourceRow(member, workspace, "SLACK", null, "TEAM", team, thread, message)),
+        refused(
+                "slack",
+                () -> source(new SourceRow(member, workspace, "SLACK", null, "TEAM", team, thread, message)),
                 "ck_mentor_source_shape");
-        refused("app", () -> source(new SourceRow(member, workspace, "APP", 7L, "TEAM", team, thread, message)),
+        refused(
+                "app",
+                () -> source(new SourceRow(member, workspace, "APP", 7L, "TEAM", team, thread, message)),
                 "ck_mentor_source_shape");
-        refused("email", () -> source(new SourceRow(member, workspace, "EMAIL", null, "TEAM", team, thread, message)),
+        refused(
+                "email",
+                () -> source(new SourceRow(member, workspace, "EMAIL", null, "TEAM", team, thread, message)),
                 "ck_mentor_source_transport");
 
         UUID asked = source(new SourceRow(member, workspace, "APP", null, "TEAM", team, thread, message));
         assertThat(owner.queryForMap("SELECT transport, binding_id FROM mentor_source WHERE id = ?", asked))
                 .containsEntry("transport", "APP")
                 .containsEntry("binding_id", null);
-        refused("a retried question", () -> source(new SourceRow(member, workspace, "APP", null, "TEAM", team, thread, message)),
+        refused(
+                "a retried question",
+                () -> source(new SourceRow(member, workspace, "APP", null, "TEAM", team, thread, message)),
                 "uk_mentor_source_app");
-        assertThat(count("mentor_source", source(new SourceRow(member, workspace, "SLACK", 7L, "PERSONAL", null, thread, message))))
+        assertThat(count(
+                        "mentor_source",
+                        source(new SourceRow(member, workspace, "SLACK", 7L, "PERSONAL", null, thread, message))))
                 .as("a Slack message with the same native ids")
                 .isOne();
     }
@@ -110,7 +125,9 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
 
         for (String table : List.of("mentor_source", "mentor_request", "mentor_attempt")) {
             assertThat(count(table, teamRows.get(table))).as("team " + table).isZero();
-            assertThat(count(table, personalRows.get(table))).as("personal " + table).isZero();
+            assertThat(count(table, personalRows.get(table)))
+                    .as("personal " + table)
+                    .isZero();
             assertThat(count(table, keptRows.get(table))).as("kept " + table).isOne();
         }
     }
@@ -129,9 +146,15 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         owner.update("DELETE FROM project_team WHERE id = ?", deleted);
 
         for (String table : TABLES) {
-            assertThat(count(table, deletedRows.get(table))).as("deleted team " + table).isZero();
-            assertThat(count(table, removedRows.get(table))).as("removed team " + table).isOne();
-            assertThat(count(table, personalRows.get(table))).as("personal " + table).isOne();
+            assertThat(count(table, deletedRows.get(table)))
+                    .as("deleted team " + table)
+                    .isZero();
+            assertThat(count(table, removedRows.get(table)))
+                    .as("removed team " + table)
+                    .isOne();
+            assertThat(count(table, personalRows.get(table)))
+                    .as("personal " + table)
+                    .isOne();
         }
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_team_owner WHERE team_id = ?", Integer.class, deleted))
@@ -151,10 +174,18 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         UUID other = team(workspace);
         UUID row = rows(workspace, "TEAM", team).get(table);
 
-        assertThat(visible(() -> owners.ofJob(member), table, row)).as("the member").isZero();
-        assertThat(visible(() -> owners.ofTeamJob(workspace, other), table, row)).as("another team").isZero();
-        assertThat(visible(() -> owners.ofTeamJob(elsewhere, team), table, row)).as("another workspace").isZero();
-        assertThat(visible(() -> owners.ofTeamJob(workspace, team), table, row)).as("the team").isOne();
+        assertThat(visible(() -> owners.ofJob(member), table, row))
+                .as("the member")
+                .isZero();
+        assertThat(visible(() -> owners.ofTeamJob(workspace, other), table, row))
+                .as("another team")
+                .isZero();
+        assertThat(visible(() -> owners.ofTeamJob(elsewhere, team), table, row))
+                .as("another workspace")
+                .isZero();
+        assertThat(visible(() -> owners.ofTeamJob(workspace, team), table, row))
+                .as("the team")
+                .isOne();
     }
 
     @Test
@@ -163,7 +194,8 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         UUID team = team(workspace);
         UUID other = team(workspace);
         UUID personal = rows(workspace, "PERSONAL", null).source();
-        UUID question = source(new SourceRow(member, workspace, "APP", null, "TEAM", team, UUID.randomUUID().toString(), "m1"));
+        UUID question = source(new SourceRow(
+                member, workspace, "APP", null, "TEAM", team, UUID.randomUUID().toString(), "m1"));
 
         assertThat(as(() -> owners.ofTeamJob(workspace, team), () -> request(jdbc, question, "TEAM", team, workspace)))
                 .isNotNull();
@@ -192,7 +224,15 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         UUID team = team(workspace);
         Rows asked = rows(workspace, "TEAM", team);
         long colleague = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        UUID colleagues = source(new SourceRow(colleague, workspace, "APP", null, "TEAM", team, "T1", UUID.randomUUID().toString()));
+        UUID colleagues = source(new SourceRow(
+                colleague,
+                workspace,
+                "APP",
+                null,
+                "TEAM",
+                team,
+                "T1",
+                UUID.randomUUID().toString()));
 
         assertThat(as(() -> owners.ofJob(member), () -> {
                     assertThat(jdbc.update("DELETE FROM mentor_request WHERE id = ?", asked.request()))
@@ -211,7 +251,9 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         for (String table : TABLES) {
             assertThat(count(table, asked.get(table))).as(table).isZero();
         }
-        assertThat(count("mentor_source", colleagues)).as("another member's question").isOne();
+        assertThat(count("mentor_source", colleagues))
+                .as("another member's question")
+                .isOne();
     }
 
     @Test
@@ -231,11 +273,15 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(DataAccessException.class)
                 .rootCause()
                 .hasMessageContaining("row-level security");
-        assertThat(as(() -> owners.ofJob(member), () -> jdbc.queryForObject(
-                        "SELECT count(*) FROM mentor_team_owner WHERE team_id = ?", Integer.class, team)))
+        assertThat(as(
+                        () -> owners.ofJob(member),
+                        () -> jdbc.queryForObject(
+                                "SELECT count(*) FROM mentor_team_owner WHERE team_id = ?", Integer.class, team)))
                 .isZero();
-        assertThat(as(() -> owners.ofTeamJob(workspace, other), () -> jdbc.queryForObject(
-                        "SELECT count(*) FROM mentor_team_owner WHERE team_id = ?", Integer.class, team)))
+        assertThat(as(
+                        () -> owners.ofTeamJob(workspace, other),
+                        () -> jdbc.queryForObject(
+                                "SELECT count(*) FROM mentor_team_owner WHERE team_id = ?", Integer.class, team)))
                 .isZero();
     }
 
@@ -285,8 +331,24 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
     private Rows rows(long workspace, String ownerKind, @Nullable UUID team) {
         Long teamWorkspace = team == null ? null : workspace;
         UUID source = team == null
-                ? source(new SourceRow(member, workspace, "SLACK", 7L, ownerKind, null, "D1", UUID.randomUUID().toString()))
-                : source(new SourceRow(member, workspace, "APP", null, ownerKind, team, "T1", UUID.randomUUID().toString()));
+                ? source(new SourceRow(
+                        member,
+                        workspace,
+                        "SLACK",
+                        7L,
+                        ownerKind,
+                        null,
+                        "D1",
+                        UUID.randomUUID().toString()))
+                : source(new SourceRow(
+                        member,
+                        workspace,
+                        "APP",
+                        null,
+                        ownerKind,
+                        team,
+                        "T1",
+                        UUID.randomUUID().toString()));
         UUID request = request(owner, source, ownerKind, team, teamWorkspace);
         return new Rows(
                 source, request, attempt(request, ownerKind, team, teamWorkspace), event(workspace, ownerKind, team));
@@ -296,17 +358,35 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
     private UUID insert(String table, String ownerKind, @Nullable UUID team, @Nullable Long workspace) {
         long home = workspace == null ? workspace() : workspace;
         return switch (table) {
-            case "mentor_source" -> source(new SourceRow(member, home, "SLACK", 7L, ownerKind, team, "D1", UUID.randomUUID().toString()));
+            case "mentor_source" ->
+                source(new SourceRow(
+                        member,
+                        home,
+                        "SLACK",
+                        7L,
+                        ownerKind,
+                        team,
+                        "D1",
+                        UUID.randomUUID().toString()));
             case "mentor_request" -> request(owner, personalSource(home), ownerKind, team, workspace);
             case "mentor_attempt" ->
                 attempt(request(owner, personalSource(home), "PERSONAL", null, null), ownerKind, team, workspace);
-            case "mentor_event" -> workspace == null ? messageEvent(home, ownerKind, team) : event(home, ownerKind, team);
+            case "mentor_event" ->
+                workspace == null ? messageEvent(home, ownerKind, team) : event(home, ownerKind, team);
             default -> throw new IllegalArgumentException(table);
         };
     }
 
     private UUID personalSource(long workspace) {
-        return source(new SourceRow(member, workspace, "SLACK", 7L, "PERSONAL", null, "D1", UUID.randomUUID().toString()));
+        return source(new SourceRow(
+                member,
+                workspace,
+                "SLACK",
+                7L,
+                "PERSONAL",
+                null,
+                "D1",
+                UUID.randomUUID().toString()));
     }
 
     /** A source row: every argument is a column, so a test can write any combination of them. */
@@ -322,12 +402,21 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
 
     private UUID source(SourceRow row) {
         UUID source = UUID.randomUUID();
-        owner.update("""
+        owner.update(
+                """
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
                     producer, revision, state, transport, owner_kind, team_id)
                 VALUES (?, ?, ?, ?, ?, ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?)
-                """, source, row.account(), row.binding(), row.workspace(), row.container(), row.message(),
-                row.transport(), row.ownerKind(), row.team());
+                """,
+                source,
+                row.account(),
+                row.binding(),
+                row.workspace(),
+                row.container(),
+                row.message(),
+                row.transport(),
+                row.ownerKind(),
+                row.team());
         return source;
     }
 
@@ -359,7 +448,8 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
     /** A sealed review's event, the only event that a team owns. */
     private UUID event(long workspace, String ownerKind, @Nullable UUID team) {
         UUID event = UUID.randomUUID();
-        owner.update("""
+        owner.update(
+                """
                 INSERT INTO mentor_event(id, account_id, kind, disposition, workspace_id, review_id, job_id,
                     admission_digest, occurred_at, received_at, owner_kind, team_id)
                 VALUES (?, ?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), ?, ?)
@@ -378,7 +468,8 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID review(long workspace) {
-        Long item = owner.queryForObject("""
+        Long item = owner.queryForObject(
+                """
                 INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'test.item', ?, now())
                 RETURNING id
                 """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
@@ -391,7 +482,8 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
     }
 
     private int visible(Runnable bind, String table, UUID row) {
-        return as(bind, () -> jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE id = ?", Integer.class, row));
+        return as(
+                bind, () -> jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE id = ?", Integer.class, row));
     }
 
     private <T> T as(Runnable bind, Supplier<T> work) {

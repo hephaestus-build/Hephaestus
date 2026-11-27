@@ -121,14 +121,16 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
         var expected = PERSON_OR_TEAM_TABLES.contains(table) ? PERSON_OR_TEAM_POLICIES : ACCOUNT_POLICIES;
         // A policy that is not the application role's permissive policy, or that a table without enabled and unforced
         // row-level security carries, never matches an expected one.
-        assertThat(jdbc.query("""
+        assertThat(jdbc.query(
+                        """
             SELECT CASE WHEN c.relrowsecurity AND NOT c.relforcerowsecurity AND p.polpermissive
                             AND p.polroles = ARRAY['hephaestus_app'::regrole::oid]
                         THEN p.polcmd::text ELSE 'unenforced' END AS command,
                    pg_get_expr(p.polqual, c.oid) AS qual, pg_get_expr(p.polwithcheck, c.oid) AS check_expression
             FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
             WHERE c.oid = to_regclass(?)
-            """, (row, number) -> new Policy(
+            """,
+                        (row, number) -> new Policy(
                                 Objects.requireNonNull(row.getString("command")),
                                 row.getString("qual"),
                                 row.getString("check_expression")),
@@ -167,5 +169,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
-    private record Policy(String command, @Nullable String using, @Nullable String check) {}
+    private record Policy(
+            String command,
+            @Nullable String using,
+            @Nullable String check) {}
 }

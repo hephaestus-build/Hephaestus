@@ -11,9 +11,8 @@ import org.springframework.data.repository.Repository;
  * rows by account must also name the owner kind. Otherwise a personal claim, count or fence would take a team's row.
  */
 class MentorOwnerKindArchitectureTest extends HephaestusArchitectureTest {
-    private static final Pattern OWNED_TABLE =
-            Pattern.compile("\\b(?:from|join|update)\\s+(?:public\\.)?mentor_(?:attempt|request|event)\\b",
-                    Pattern.CASE_INSENSITIVE);
+    private static final Pattern OWNED_TABLE = Pattern.compile(
+            "\\b(?:from|join|update)\\s+(?:public\\.)?mentor_(?:attempt|request|event)\\b", Pattern.CASE_INSENSITIVE);
 
     @Test
     void shouldNameTheOwnerKindInEveryQueryOfTheMentorsOwnedRows() {
