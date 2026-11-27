@@ -206,6 +206,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "Slack DM producer pins stay empty until the erasure inventory registers the store"),
             Map.entry(
                     "mentor_owner",
+                    "Mentor control (ADR 0158). Intake writes come only in a release after the registration"),
+            Map.entry(
+                    "mentor_attempt",
                     "Mentor control (ADR 0158). Intake writes come only in a release after the registration"));
 
     /**
