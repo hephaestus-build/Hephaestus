@@ -13,6 +13,7 @@ import org.springframework.data.repository.Repository;
 class MentorOwnerKindArchitectureTest extends HephaestusArchitectureTest {
     private static final Pattern OWNED_TABLE = Pattern.compile(
             "\\b(?:from|join|update)\\s+(?:public\\.)?mentor_(?:attempt|request|event)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern OWNER_KIND = Pattern.compile("\\bowner_kind\\b", Pattern.CASE_INSENSITIVE);
 
     @Test
     void shouldNameTheOwnerKindInEveryQueryOfTheMentorsOwnedRows() {
@@ -22,7 +23,7 @@ class MentorOwnerKindArchitectureTest extends HephaestusArchitectureTest {
                 .flatMap(type -> type.getMethods().stream())
                 .flatMap(method -> SourceSql.annotationSql(method, false).stream()
                         .filter(sql -> OWNED_TABLE.matcher(sql).find())
-                        .filter(sql -> !sql.toLowerCase().contains("owner_kind"))
+                        .filter(sql -> !OWNER_KIND.matcher(sql).find())
                         .map(sql -> method.getFullName() + " runs " + sql))
                 .toList();
         assertThat(unkeyed).as("Name owner_kind beside account_id").isEmpty();
