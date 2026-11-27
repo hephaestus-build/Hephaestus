@@ -1,0 +1,24 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+/**
+ * What one outcome of a review request became: written, submitted, or the reason it stayed silent (ADR 0160). The
+ * request records a code for each outcome and never its text.
+ */
+public enum ReviewOutcome {
+    WRITTEN,
+    SUBMITTED,
+    NOTHING_TO_SAY,
+    SUPERSEDED,
+    NOT_ENABLED,
+    OWNER_UNAVAILABLE,
+    OWNER_DISMISSED,
+    GATE_REFUSED,
+    TEXT_INVALID,
+    VERSION_MOVED,
+    CHECK_REFUSED,
+    HANDOFF_EXPIRED,
+    NO_CHECK_IN,
+    ANSWER_INVALID,
+    DIGEST_CONFLICT,
+    NOT_RUN
+}

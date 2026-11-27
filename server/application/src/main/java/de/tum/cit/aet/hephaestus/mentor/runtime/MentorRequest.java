@@ -20,8 +20,9 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What a person asked, at most one per source. An edit of the question raises the version. The audience and the scope
- * stamp are fixed at admission: a later attempt rechecks the stamp, it never captures a new one.
+ * What a person asked, at most one per source, or a sealed review that the mentor answers, one per review. An edit of
+ * the question raises the version. A question's audience and scope stamp are fixed at admission: a later attempt
+ * rechecks the stamp, it never captures a new one.
  */
 @Entity
 @PersonOwned
@@ -35,6 +36,8 @@ import org.jspecify.annotations.Nullable;
             @UniqueConstraint(
                     name = "uk_mentor_request_owner",
                     columnNames = {"account_id", "id"}),
+            // One request per sealed review event.
+            @UniqueConstraint(name = "uk_mentor_request_event", columnNames = "event_id"),
             // A reference names its owner too: the account and owner kind, and a team row's team and workspace.
             @UniqueConstraint(
                     name = "uk_mentor_request_owner_kind",
@@ -53,7 +56,8 @@ public class MentorRequest {
     @Id
     private UUID id;
 
-    private long accountId;
+    /** The requester: the person who asked, also in a team's thread, or a person's review. A team's review has none. */
+    private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -66,8 +70,17 @@ public class MentorRequest {
     /** The team's workspace, which a team's row always names. */
     private @Nullable Long workspaceId;
 
-    @Column(nullable = false)
-    private UUID sourceId;
+    /** A message request names its source and route; a review request names its event and review instead. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    @ColumnDefault("'MESSAGE'")
+    private Kind kind;
+
+    private @Nullable UUID sourceId;
+
+    private @Nullable UUID eventId;
+
+    private @Nullable UUID reviewId;
 
     private int version;
 
@@ -76,25 +89,24 @@ public class MentorRequest {
     private State state;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    private Transport audienceTransport;
+    @Column(length = 16)
+    private @Nullable Transport audienceTransport;
 
     private @Nullable Long audienceConnectionId;
 
-    @Column(nullable = false)
-    private String audienceContainerId;
+    private @Nullable String audienceContainerId;
 
     private @Nullable String audienceThreadRoot;
 
-    private long scopeAccountGeneration;
+    private @Nullable Long scopeAccountGeneration;
 
-    private long scopeReaderEpoch;
+    private @Nullable Long scopeReaderEpoch;
 
-    private long scopeConsentEpoch;
+    private @Nullable Long scopeConsentEpoch;
 
     /** Which {@code AuthorityScope} the stamp holds; the scope columns below are set for it alone. */
-    @Column(nullable = false, length = 16)
-    private String scopeAuthority;
+    @Column(length = 16)
+    private @Nullable String scopeAuthority;
 
     private @Nullable Long scopeWorkspaceId;
 
@@ -123,13 +135,30 @@ public class MentorRequest {
     @Column(length = 64)
     private @Nullable String admittedSourceRef;
 
+    /** A review request's outcomes, each a code and never text: the work comment, the advice, the contact, the post. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private @Nullable ReviewOutcome workOutcome;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private @Nullable ReviewOutcome adviceOutcome;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private @Nullable ReviewOutcome contactOutcome;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private @Nullable ReviewOutcome postOutcome;
+
     /**
      * Raised under the request lock by a Stop, a delete, or an unauthorized edit, whether the request is live or
      * settled. An effect pins it, and its delivery is refused once it moved: a Stop that lost to completion still
      * fences the unsent answer.
      */
     @ColumnDefault("0")
-    private long deliveryGeneration;
+    private @Nullable Long deliveryGeneration;
 
     /** Why the delivery generation last moved. */
     @Enumerated(EnumType.STRING)
@@ -149,9 +178,26 @@ public class MentorRequest {
     }
 
     /** Why a request settled. */
+    public enum Kind {
+        MESSAGE,
+        REVIEW
+    }
+
     public enum EndReason {
         STOPPED,
-        SOURCE_DELETED
+        SOURCE_DELETED,
+        DEADLINE_PASSED,
+        TIMED_OUT,
+        ATTEMPTS_EXHAUSTED,
+        AUTHORIZATION_CHANGED,
+        BASIS_CHANGED,
+        CONSENT_CHANGED,
+        TEMPORARY,
+        NOT_ADMITTED,
+        OWNER_UNAVAILABLE,
+        TEAM_UNAVAILABLE,
+        DIGEST_CONFLICT,
+        REVIEWED
     }
 
     public enum State implements Lifecycle<State> {
