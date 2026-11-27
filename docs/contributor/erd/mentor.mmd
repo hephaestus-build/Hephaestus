@@ -34,14 +34,14 @@ erDiagram
         TIMESTAMPTZ observed_at
         BIGINT observed_reader_epoch
         ARRAY observed_readers
-        VARCHAR(16) owner_kind FK "NOT NULL"
+        VARCHAR(16) owner_kind "NOT NULL"
         UUID team_id FK
         BIGINT workspace_id FK
     }
 
     MentorEvent {
         UUID id PK
-        BIGINT account_id FK "NOT NULL"
+        BIGINT account_id FK
         BIGINT binding_id UK
         VARCHAR(255) native_event_id UK
         VARCHAR(32) kind "NOT NULL"
@@ -56,7 +56,7 @@ erDiagram
         UUID review_id FK,UK
         UUID job_id
         VARCHAR(64) admission_digest
-        VARCHAR(16) owner_kind FK "NOT NULL"
+        VARCHAR(16) owner_kind "NOT NULL"
         UUID team_id FK
     }
 
@@ -67,18 +67,18 @@ erDiagram
 
     MentorRequest {
         UUID id PK,UK
-        BIGINT account_id FK,UK "NOT NULL"
-        UUID source_id FK,UK "NOT NULL"
+        BIGINT account_id FK,UK
+        UUID source_id FK,UK
         INTEGER version "NOT NULL"
         VARCHAR(16) state "NOT NULL"
-        VARCHAR(16) audience_transport "NOT NULL"
+        VARCHAR(16) audience_transport
         BIGINT audience_connection_id
-        VARCHAR(255) audience_container_id "NOT NULL"
+        VARCHAR(255) audience_container_id
         VARCHAR(255) audience_thread_root
-        BIGINT scope_account_generation "NOT NULL"
-        BIGINT scope_reader_epoch "NOT NULL"
-        BIGINT scope_consent_epoch "NOT NULL"
-        VARCHAR(16) scope_authority "NOT NULL"
+        BIGINT scope_account_generation
+        BIGINT scope_reader_epoch
+        BIGINT scope_consent_epoch
+        VARCHAR(16) scope_authority
         BIGINT scope_workspace_id
         BIGINT scope_workspace_generation
         BIGINT scope_binding_id
@@ -88,28 +88,35 @@ erDiagram
         TIMESTAMPTZ deadline "NOT NULL"
         VARCHAR(64) admitted_revision
         VARCHAR(64) admitted_source_ref
-        BIGINT delivery_generation "NOT NULL"
+        BIGINT delivery_generation
         VARCHAR(16) delivery_fence
         VARCHAR(32) end_reason
         TIMESTAMPTZ settled_at
-        VARCHAR(16) owner_kind FK,UK "NOT NULL"
+        VARCHAR(16) owner_kind "NOT NULL"
         UUID team_id FK,UK
-        BIGINT workspace_id FK,UK
+        BIGINT workspace_id FK
+        VARCHAR(16) kind "NOT NULL"
+        UUID event_id UK
+        UUID review_id FK
+        VARCHAR(32) work_outcome
+        VARCHAR(32) advice_outcome
+        VARCHAR(32) contact_outcome
+        VARCHAR(32) post_outcome
     }
 
     MentorSource {
         UUID id PK,UK
         BIGINT account_id UK "NOT NULL"
         BIGINT binding_id UK
-        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
         VARCHAR(255) container_id UK "NOT NULL"
         VARCHAR(255) native_message_id UK "NOT NULL"
         VARCHAR(16) producer "NOT NULL"
         VARCHAR(64) revision "NOT NULL"
         VARCHAR(16) state "NOT NULL"
         VARCHAR(16) transport "NOT NULL"
-        VARCHAR(16) owner_kind UK "NOT NULL"
-        UUID team_id FK,UK
+        VARCHAR(16) owner_kind "NOT NULL"
+        UUID team_id FK
     }
 
     MentorTeamOwner {
@@ -127,15 +134,12 @@ erDiagram
     MentorSource ||--|| MentorRequest : references
 
     %% One-to-Many relationships
-    MentorRequest ||--o{ MentorAttempt : account_id
-    MentorRequest ||--o{ MentorAttempt : team_id
+    MentorRequest ||--o{ MentorAttempt : references
     ProjectTeam ||--o{ MentorAttempt : has
-    MentorRequest ||--o{ MentorEvent : account_id
-    MentorRequest ||--o{ MentorEvent : team_id
-    MentorSource ||--o{ MentorEvent : account_id
-    MentorSource ||--o{ MentorEvent : team_id
+    MentorRequest ||--o{ MentorEvent : references
+    MentorSource ||--o{ MentorEvent : references
     ProjectTeam ||--o{ MentorEvent : has
-    MentorSource ||--o{ MentorRequest : references
+    Review ||--o{ MentorRequest : has
     ProjectTeam ||--o{ MentorRequest : has
     ProjectTeam ||--o{ MentorSource : has
 

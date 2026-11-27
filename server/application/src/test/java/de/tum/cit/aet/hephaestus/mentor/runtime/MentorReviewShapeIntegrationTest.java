@@ -41,9 +41,11 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         UUID pending = event(workspace, review, member, "PERSONAL", null, "PENDING", null);
         UUID request = reviewRequest(workspace, review, pending, member, "PERSONAL", null);
 
-        refused(() -> event(workspace, review(workspace), member, "PERSONAL", null, "OPENED", null),
+        refused(
+                () -> event(workspace, review(workspace), member, "PERSONAL", null, "OPENED", null),
                 "ck_mentor_event_kind_shape");
-        refused(() -> event(workspace, review(workspace), member, "PERSONAL", null, "PENDING", request),
+        refused(
+                () -> event(workspace, review(workspace), member, "PERSONAL", null, "PENDING", request),
                 "ck_mentor_event_kind_shape");
         owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, pending);
         assertThat(owner.queryForObject("SELECT request_id FROM mentor_event WHERE id = ?", UUID.class, pending))
@@ -51,7 +53,8 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
 
         UUID recorded = event(workspace, review(workspace), member, "PERSONAL", null, "RECORDED", null);
         owner.update("UPDATE mentor_event SET reason = 'TEAM_GONE' WHERE id = ?", recorded);
-        refused(() -> owner.update("UPDATE mentor_event SET reason = 'GONE' WHERE id = ?", recorded),
+        refused(
+                () -> owner.update("UPDATE mentor_event SET reason = 'GONE' WHERE id = ?", recorded),
                 "ck_mentor_event_reason");
     }
 
@@ -60,7 +63,8 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         long workspace = workspace();
         UUID team = team(workspace);
 
-        refused(() -> event(workspace, review(workspace), null, "PERSONAL", null, "PENDING", null),
+        refused(
+                () -> event(workspace, review(workspace), null, "PERSONAL", null, "PENDING", null),
                 "ck_mentor_event_owner");
         UUID teams = event(workspace, review(workspace), null, "TEAM", team, "PENDING", null);
         assertThat(count("mentor_event", teams)).isOne();
@@ -79,7 +83,8 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         UUID review = review(workspace);
         UUID event = event(workspace, review, member, "PERSONAL", null, "PENDING", null);
         UUID request = reviewRequest(workspace, review, event, member, "PERSONAL", null);
-        assertThat(owner.queryForMap("SELECT kind, source_id, delivery_generation FROM mentor_request WHERE id = ?", request))
+        assertThat(owner.queryForMap(
+                        "SELECT kind, source_id, delivery_generation FROM mentor_request WHERE id = ?", request))
                 .containsEntry("kind", "REVIEW")
                 .containsEntry("source_id", null)
                 .containsEntry("delivery_generation", null);
@@ -93,10 +98,12 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 "scope_authority = 'PERSONAL'",
                 "delivery_generation = 0",
                 "event_id = NULL")) {
-            refused(() -> owner.update("UPDATE mentor_request SET " + change + " WHERE id = ?", request),
+            refused(
+                    () -> owner.update("UPDATE mentor_request SET " + change + " WHERE id = ?", request),
                     "ck_mentor_request_kind_shape");
         }
-        refused(() -> owner.update("UPDATE mentor_request SET kind = 'SURVEY' WHERE id = ?", request),
+        refused(
+                () -> owner.update("UPDATE mentor_request SET kind = 'SURVEY' WHERE id = ?", request),
                 "ck_mentor_request_kind");
 
         for (String change : List.of(
@@ -104,7 +111,8 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 "work_outcome = 'WRITTEN'",
                 "delivery_generation = NULL",
                 "admitted_source_ref = NULL")) {
-            refused(() -> owner.update("UPDATE mentor_request SET " + change + " WHERE id = ?", question),
+            refused(
+                    () -> owner.update("UPDATE mentor_request SET " + change + " WHERE id = ?", question),
                     "ck_mentor_request_kind_shape");
         }
     }
@@ -115,16 +123,22 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         long workspace = workspace();
         UUID review = review(workspace);
         UUID request = reviewRequest(
-                workspace, review, event(workspace, review, member, "PERSONAL", null, "PENDING", null), member,
-                "PERSONAL", null);
+                workspace,
+                review,
+                event(workspace, review, member, "PERSONAL", null, "PENDING", null),
+                member,
+                "PERSONAL",
+                null);
 
         for (ReviewOutcome outcome : ReviewOutcome.values()) {
             owner.update("UPDATE mentor_request SET " + column + " = ? WHERE id = ?", outcome.name(), request);
         }
-        refused(() -> owner.update("UPDATE mentor_request SET " + column + " = 'SAID' WHERE id = ?", request),
+        refused(
+                () -> owner.update("UPDATE mentor_request SET " + column + " = 'SAID' WHERE id = ?", request),
                 "ck_mentor_request_" + column);
         owner.update("UPDATE mentor_request SET state = 'ANSWERED', end_reason = 'REVIEWED' WHERE id = ?", request);
-        refused(() -> owner.update("UPDATE mentor_request SET end_reason = 'DONE' WHERE id = ?", request),
+        refused(
+                () -> owner.update("UPDATE mentor_request SET end_reason = 'DONE' WHERE id = ?", request),
                 "ck_mentor_request_end_reason");
     }
 
@@ -135,11 +149,14 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         UUID event = event(workspace, review, member, "PERSONAL", null, "PENDING", null);
         reviewRequest(workspace, review, event, member, "PERSONAL", null);
 
-        refused(() -> reviewRequest(workspace, review(workspace), event, member, "PERSONAL", null),
+        refused(
+                () -> reviewRequest(workspace, review(workspace), event, member, "PERSONAL", null),
                 "uk_mentor_request_event");
-        refused(() -> reviewRequest(workspace, review, UUID.randomUUID(), member, "PERSONAL", null),
+        refused(
+                () -> reviewRequest(workspace, review, UUID.randomUUID(), member, "PERSONAL", null),
                 "uk_mentor_request_review");
-        refused(() -> reviewRequest(workspace(), review, UUID.randomUUID(), member, "PERSONAL", null),
+        refused(
+                () -> reviewRequest(workspace(), review, UUID.randomUUID(), member, "PERSONAL", null),
                 "sfk_mentor_request_review");
     }
 
@@ -163,9 +180,9 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour', '1',
                     'app-message:1', 0, 'TEAM', ?, ?)
                 """, question, member, source, team, workspace);
-        refused(() -> owner.update("UPDATE mentor_request SET account_id = NULL WHERE id = ?", question),
+        refused(
+                () -> owner.update("UPDATE mentor_request SET account_id = NULL WHERE id = ?", question),
                 "ck_mentor_request_kind_shape");
-
     }
 
     /** A review's purge or retention removes its request for either owner, and a person's attempts with it. */
@@ -178,10 +195,18 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         UUID review = review(workspace);
         UUID kept = review(workspace);
         UUID request = reviewRequest(
-                workspace, review, event(workspace, review, account, ownerKind, team, "PENDING", null), account,
-                ownerKind, team);
+                workspace,
+                review,
+                event(workspace, review, account, ownerKind, team, "PENDING", null),
+                account,
+                ownerKind,
+                team);
         UUID keptRequest = reviewRequest(
-                workspace, kept, event(workspace, kept, account, ownerKind, team, "PENDING", null), account, ownerKind,
+                workspace,
+                kept,
+                event(workspace, kept, account, ownerKind, team, "PENDING", null),
+                account,
+                ownerKind,
                 team);
         @Nullable UUID attempt = account == null ? null : attempt(request, account, "PERSONAL", null, null, 1);
 
@@ -210,22 +235,27 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
             String disposition,
             @Nullable UUID request) {
         UUID event = UUID.randomUUID();
-        owner.update("""
+        owner.update(
+                """
                 INSERT INTO mentor_event(id, account_id, kind, disposition, request_id, workspace_id, review_id,
                     job_id, admission_digest, occurred_at, received_at, owner_kind, team_id)
                 VALUES (?, ?, 'REVIEW_SEALED', ?, ?, ?, ?, ?, ?, now(), now(), ?, ?)
-                """, event, account, disposition, request, workspace, review, UUID.randomUUID(), DIGEST, ownerKind,
+                """,
+                event,
+                account,
+                disposition,
+                request,
+                workspace,
+                review,
+                UUID.randomUUID(),
+                DIGEST,
+                ownerKind,
                 team);
         return event;
     }
 
     private UUID reviewRequest(
-            long workspace,
-            UUID review,
-            UUID event,
-            @Nullable Long account,
-            String ownerKind,
-            @Nullable UUID team) {
+            long workspace, UUID review, UUID event, @Nullable Long account, String ownerKind, @Nullable UUID team) {
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
@@ -270,7 +300,8 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID review(long workspace) {
-        Long item = owner.queryForObject("""
+        Long item = owner.queryForObject(
+                """
                 INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'test.item', ?, now())
                 RETURNING id
                 """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));

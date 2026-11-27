@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795820923182-1" author="hephaestus">
+        <comment>A mentor request can answer a sealed review as well as a message (ADR 0160): it names its event and review instead of a source and route, and records each outcome as a code. A team's review and its request have no requester. Nothing writes these rows yet.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- A sealed review's event names its request once the review handler opened one.
+ALTER TABLE public.mentor_event
+    ALTER COLUMN account_id DROP NOT NULL,
+    -- Only a team's sealed review has no requester; every other event belongs to the person it is about.
+    ADD CONSTRAINT ck_mentor_event_owner CHECK (account_id IS NOT NULL
+        OR (owner_kind = 'TEAM' AND kind = 'REVIEW_SEALED')),
+    DROP CONSTRAINT ck_mentor_event_kind_shape,
+    ADD CONSTRAINT ck_mentor_event_kind_shape CHECK (
+        (kind = 'REVIEW_SEALED'
+            AND workspace_id IS NOT NULL AND review_id IS NOT NULL AND job_id IS NOT NULL
+            AND admission_digest IS NOT NULL
+            AND binding_id IS NULL AND native_event_id IS NULL AND source_id IS NULL AND source_ref IS NULL
+            AND (disposition = 'OPENED') = (request_id IS NOT NULL))
+        OR (kind <> 'REVIEW_SEALED'
+            AND binding_id IS NOT NULL AND native_event_id IS NOT NULL AND source_id IS NOT NULL
+            AND source_ref IS NOT NULL
+            AND workspace_id IS NULL AND review_id IS NULL AND job_id IS NULL AND admission_digest IS NULL)),
+    -- The review handler records why a sealed review opened nothing.
+    DROP CONSTRAINT ck_mentor_event_reason,
+    ADD CONSTRAINT ck_mentor_event_reason CHECK (reason IN ('UNAUTHORIZED', 'AUTHOR_MISMATCH', 'ALREADY_OPENED',
+        'NO_REQUEST', 'STALE_REVISION', 'SOURCE_DELETED', 'REQUEST_SETTLED', 'NOT_OWNER', 'EVENT_MISMATCH',
+        'AUTHOR_NOT_CONSENTING', 'AUTHOR_NOT_MEMBER', 'OWNER_REFUSED', 'MEMBER_UNAVAILABLE', 'TEAM_GONE',
+        'TEAM_NOT_ADMITTED', 'FEATURE_OFF', 'EXPIRED'));
+
+ALTER TABLE public.mentor_request
+    ADD COLUMN kind VARCHAR(16) NOT NULL DEFAULT 'MESSAGE',
+    ADD COLUMN event_id UUID,
+    ADD COLUMN review_id UUID,
+    ADD COLUMN work_outcome VARCHAR(32),
+    ADD COLUMN advice_outcome VARCHAR(32),
+    ADD COLUMN contact_outcome VARCHAR(32),
+    ADD COLUMN post_outcome VARCHAR(32),
+    ALTER COLUMN account_id DROP NOT NULL,
+    ALTER COLUMN source_id DROP NOT NULL,
+    ALTER COLUMN audience_transport DROP NOT NULL,
+    ALTER COLUMN audience_container_id DROP NOT NULL,
+    ALTER COLUMN scope_account_generation DROP NOT NULL,
+    ALTER COLUMN scope_reader_epoch DROP NOT NULL,
+    ALTER COLUMN scope_consent_epoch DROP NOT NULL,
+    ALTER COLUMN scope_authority DROP NOT NULL,
+    ALTER COLUMN admitted_revision DROP NOT NULL,
+    ALTER COLUMN admitted_source_ref DROP NOT NULL,
+    ALTER COLUMN delivery_generation DROP NOT NULL,
+    ADD CONSTRAINT ck_mentor_request_kind CHECK (kind IN ('MESSAGE', 'REVIEW')),
+    -- Each kind keeps to its own columns: a message request names its source and route, a review request its event
+    -- and review, and only a review request records outcomes.
+    ADD CONSTRAINT ck_mentor_request_kind_shape CHECK (
+        (kind = 'MESSAGE'
+            AND account_id IS NOT NULL AND source_id IS NOT NULL AND audience_transport IS NOT NULL
+            AND audience_container_id IS NOT NULL AND scope_account_generation IS NOT NULL
+            AND scope_reader_epoch IS NOT NULL AND scope_consent_epoch IS NOT NULL AND scope_authority IS NOT NULL
+            AND admitted_revision IS NOT NULL AND admitted_source_ref IS NOT NULL AND delivery_generation IS NOT NULL
+            AND event_id IS NULL AND review_id IS NULL
+            AND work_outcome IS NULL AND advice_outcome IS NULL AND contact_outcome IS NULL AND post_outcome IS NULL)
+        OR (kind = 'REVIEW'
+            AND event_id IS NOT NULL AND review_id IS NOT NULL AND workspace_id IS NOT NULL
+            AND source_id IS NULL AND audience_transport IS NULL AND audience_connection_id IS NULL
+            AND audience_container_id IS NULL AND audience_thread_root IS NULL
+            AND scope_account_generation IS NULL AND scope_reader_epoch IS NULL AND scope_consent_epoch IS NULL
+            AND scope_authority IS NULL AND scope_workspace_id IS NULL AND scope_workspace_generation IS NULL
+            AND scope_binding_id IS NULL AND scope_binding_generation IS NULL AND scope_native_actor_id IS NULL
+            AND admitted_revision IS NULL AND admitted_source_ref IS NULL AND delivery_generation IS NULL
+            AND delivery_fence IS NULL)),
+    -- Only a team's review has no requester. A member's question in a team thread keeps the member.
+    ADD CONSTRAINT ck_mentor_request_owner CHECK (account_id IS NOT NULL
+        OR (owner_kind = 'TEAM' AND kind = 'REVIEW')),
+    DROP CONSTRAINT ck_mentor_request_end_reason,
+    ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN ('STOPPED', 'SOURCE_DELETED',
+        'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED',
+        'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE', 'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT',
+        'REVIEWED')),
+    ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY',
+        'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID',
+        'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT',
+        'NOT_RUN')),
+    ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN ('WRITTEN', 'SUBMITTED',
+        'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED',
+        'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID',
+        'DIGEST_CONFLICT', 'NOT_RUN')),
+    ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN ('WRITTEN', 'SUBMITTED',
+        'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED',
+        'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID',
+        'DIGEST_CONFLICT', 'NOT_RUN')),
+    ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY',
+        'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID',
+        'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT',
+        'NOT_RUN')),
+    ADD CONSTRAINT uk_mentor_request_event UNIQUE (event_id),
+    -- A team attempt names its request by the team: an account key is not checked when the account is NULL.
+    ADD CONSTRAINT uk_mentor_request_team UNIQUE (team_id, id),
+    -- A foreign key ignores row-level security, so the review's purge or retention removes its request for every
+    -- owner, and the request's attempts with it.
+    ADD CONSTRAINT sfk_mentor_request_review FOREIGN KEY (review_id, workspace_id)
+        REFERENCES public.review (id, workspace_id) ON DELETE CASCADE;
+-- One review request per review.
+CREATE UNIQUE INDEX uk_mentor_request_review ON public.mentor_request (workspace_id, review_id)
+    WHERE kind = 'REVIEW';
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DELETE FROM public.mentor_event WHERE account_id IS NULL OR request_id IS NOT NULL AND kind = 'REVIEW_SEALED';
+DELETE FROM public.mentor_request WHERE kind = 'REVIEW';
+DROP INDEX public.uk_mentor_request_review;
+UPDATE public.mentor_request SET end_reason = NULL WHERE end_reason NOT IN ('STOPPED', 'SOURCE_DELETED');
+ALTER TABLE public.mentor_request DROP CONSTRAINT sfk_mentor_request_review, DROP CONSTRAINT uk_mentor_request_team,
+    DROP CONSTRAINT uk_mentor_request_event, DROP CONSTRAINT ck_mentor_request_owner,
+    DROP CONSTRAINT ck_mentor_request_kind_shape, DROP CONSTRAINT ck_mentor_request_end_reason,
+    ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN ('STOPPED', 'SOURCE_DELETED')),
+    DROP COLUMN post_outcome, DROP COLUMN contact_outcome, DROP COLUMN advice_outcome, DROP COLUMN work_outcome,
+    DROP COLUMN review_id, DROP COLUMN event_id, DROP COLUMN kind,
+    ALTER COLUMN account_id SET NOT NULL, ALTER COLUMN source_id SET NOT NULL,
+    ALTER COLUMN audience_transport SET NOT NULL, ALTER COLUMN audience_container_id SET NOT NULL,
+    ALTER COLUMN scope_account_generation SET NOT NULL, ALTER COLUMN scope_reader_epoch SET NOT NULL,
+    ALTER COLUMN scope_consent_epoch SET NOT NULL, ALTER COLUMN scope_authority SET NOT NULL,
+    ALTER COLUMN admitted_revision SET NOT NULL, ALTER COLUMN admitted_source_ref SET NOT NULL,
+    ALTER COLUMN delivery_generation SET NOT NULL;
+UPDATE public.mentor_event SET reason = NULL WHERE reason NOT IN ('UNAUTHORIZED', 'AUTHOR_MISMATCH', 'ALREADY_OPENED',
+    'NO_REQUEST', 'STALE_REVISION', 'SOURCE_DELETED', 'REQUEST_SETTLED', 'NOT_OWNER');
+ALTER TABLE public.mentor_event DROP CONSTRAINT ck_mentor_event_reason,
+    ADD CONSTRAINT ck_mentor_event_reason CHECK (reason IN ('UNAUTHORIZED', 'AUTHOR_MISMATCH', 'ALREADY_OPENED',
+        'NO_REQUEST', 'STALE_REVISION', 'SOURCE_DELETED', 'REQUEST_SETTLED', 'NOT_OWNER')),
+    DROP CONSTRAINT ck_mentor_event_kind_shape,
+    ADD CONSTRAINT ck_mentor_event_kind_shape CHECK (
+        (kind = 'REVIEW_SEALED'
+            AND workspace_id IS NOT NULL AND review_id IS NOT NULL AND job_id IS NOT NULL
+            AND admission_digest IS NOT NULL
+            AND binding_id IS NULL AND native_event_id IS NULL AND source_id IS NULL AND source_ref IS NULL
+            AND request_id IS NULL)
+        OR (kind <> 'REVIEW_SEALED'
+            AND binding_id IS NOT NULL AND native_event_id IS NOT NULL AND source_id IS NOT NULL
+            AND source_ref IS NOT NULL
+            AND workspace_id IS NULL AND review_id IS NULL AND job_id IS NULL AND admission_digest IS NULL)),
+    DROP CONSTRAINT ck_mentor_event_owner,
+    ALTER COLUMN account_id SET NOT NULL;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
