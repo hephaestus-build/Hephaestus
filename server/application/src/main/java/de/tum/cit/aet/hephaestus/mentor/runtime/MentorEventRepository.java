@@ -32,7 +32,7 @@ interface MentorEventRepository extends Repository<MentorEvent, UUID> {
             SELECT CAST(id AS text) FROM mentor_event
             WHERE workspace_id = :#{#s.workspaceId()} AND review_id = :#{#s.reviewId()}
               AND account_id = :#{#s.accountId()} AND job_id = :#{#s.jobId()}
-              AND admission_digest = :#{#s.admissionDigest()}
+              AND admission_digest = :#{#s.admissionDigest()} AND owner_kind = 'PERSONAL'
             """, nativeQuery = true)
     Optional<String> findReviewSealed(@Param("s") SealedReview sealed);
 }

@@ -8,6 +8,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -34,7 +35,8 @@ import org.jspecify.annotations.Nullable;
             @UniqueConstraint(
                     name = "uk_mentor_request_owner",
                     columnNames = {"account_id", "id"})
-        })
+        },
+        indexes = @Index(name = "idx_mentor_request_team", columnList = "team_id, workspace_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MentorRequest {
@@ -42,6 +44,17 @@ public class MentorRequest {
     private UUID id;
 
     private long accountId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    @ColumnDefault("'PERSONAL'")
+    private OwnerKind ownerKind;
+
+    /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
+    private @Nullable UUID teamId;
+
+    /** The team's workspace, which a team's row always names. */
+    private @Nullable Long workspaceId;
 
     @Column(nullable = false)
     private UUID sourceId;

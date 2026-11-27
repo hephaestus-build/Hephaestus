@@ -15,6 +15,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -36,7 +37,8 @@ import org.jspecify.annotations.Nullable;
         },
         indexes = {
             @Index(name = "idx_mentor_event_source", columnList = "account_id, source_id"),
-            @Index(name = "idx_mentor_event_request", columnList = "account_id, request_id")
+            @Index(name = "idx_mentor_event_request", columnList = "account_id, request_id"),
+            @Index(name = "idx_mentor_event_team", columnList = "team_id, workspace_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -46,6 +48,14 @@ public class MentorEvent {
     private UUID id;
 
     private long accountId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    @ColumnDefault("'PERSONAL'")
+    private OwnerKind ownerKind;
+
+    /** The owning team, set only for a {@link OwnerKind#TEAM} row, which also names the workspace. */
+    private @Nullable UUID teamId;
 
     private @Nullable Long bindingId;
 

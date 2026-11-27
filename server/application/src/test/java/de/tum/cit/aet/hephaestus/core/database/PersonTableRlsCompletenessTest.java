@@ -8,12 +8,36 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Table;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
+    private static final String OWNER_POLICY = "(account_id = current_owner_account())";
+    private static final String PERSONAL_POLICY =
+            "(((owner_kind)::text = 'PERSONAL'::text) AND (account_id = current_owner_account()))";
+    private static final String TEAM_POLICY = "(((owner_kind)::text = 'TEAM'::text)"
+            + " AND (workspace_id = current_owner_workspace()) AND (team_id = current_owner_team()))";
+
+    private static final List<Policy> ACCOUNT_POLICIES = List.of(new Policy("*", OWNER_POLICY, OWNER_POLICY));
+
+    /**
+     * The mentor's rows that a person or a project team owns. A person's rows answer to the bound account and a team's
+     * rows to the bound workspace and team, so another team of the workspace never passes. A member's erasure also
+     * deletes the questions that the member asked the team.
+     */
+    private static final List<Policy> PERSON_OR_TEAM_POLICIES = List.of(
+            new Policy("*", PERSONAL_POLICY, PERSONAL_POLICY),
+            new Policy("*", TEAM_POLICY, TEAM_POLICY),
+            new Policy("d", OWNER_POLICY, null));
+
+    private static final Set<String> PERSON_OR_TEAM_TABLES =
+            Set.of("mentor_attempt", "mentor_event", "mentor_request", "mentor_source");
+
     @Autowired
     private EntityManagerFactory entities;
 
@@ -94,19 +118,23 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertSecurity(String table) {
-        assertThat(jdbc.queryForObject("""
-            SELECT EXISTS (
-                SELECT FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
-                WHERE c.oid = to_regclass(?) AND c.relrowsecurity AND NOT c.relforcerowsecurity
-                    AND p.polroles = ARRAY['hephaestus_app'::regrole::oid]
-                    AND p.polcmd = '*' AND p.polpermissive
-                    AND pg_get_expr(p.polqual, c.oid) = '(account_id = current_owner_account())'
-                    AND pg_get_expr(p.polwithcheck, c.oid) = '(account_id = current_owner_account())'
-                    AND (SELECT count(*) FROM pg_policy WHERE polrelid = c.oid) = 1
-            )
-            """, Boolean.class, "public." + table))
+        var expected = PERSON_OR_TEAM_TABLES.contains(table) ? PERSON_OR_TEAM_POLICIES : ACCOUNT_POLICIES;
+        // A policy that is not the application role's permissive policy, or that a table without enabled and unforced
+        // row-level security carries, never matches an expected one.
+        assertThat(jdbc.query("""
+            SELECT CASE WHEN c.relrowsecurity AND NOT c.relforcerowsecurity AND p.polpermissive
+                            AND p.polroles = ARRAY['hephaestus_app'::regrole::oid]
+                        THEN p.polcmd::text ELSE 'unenforced' END AS command,
+                   pg_get_expr(p.polqual, c.oid) AS qual, pg_get_expr(p.polwithcheck, c.oid) AS check_expression
+            FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
+            WHERE c.oid = to_regclass(?)
+            """, (row, number) -> new Policy(
+                                Objects.requireNonNull(row.getString("command")),
+                                row.getString("qual"),
+                                row.getString("check_expression")),
+                        "public." + table))
                 .as("%s owner policy", table)
-                .isTrue();
+                .containsExactlyInAnyOrderElementsOf(expected);
 
         assertThat(jdbc.queryForObject("""
             SELECT EXISTS (
@@ -138,4 +166,6 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 .as("%s dependent views can bypass the owner policy", table)
                 .isEmpty();
     }
+
+    private record Policy(String command, @Nullable String using, @Nullable String check) {}
 }

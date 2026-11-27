@@ -15,9 +15,12 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
+import org.jspecify.annotations.Nullable;
 
 /**
- * One canonical provider message, owned by the account of its verified author. Its producer is pinned at first insert, so edits and deletes follow
+ * One canonical provider or app message, owned by the account of its verified author, or by a project team for a
+ * member's question in the team's thread. Its producer is pinned at first insert, so edits and deletes follow
  * it across cutover and rollback. A delete leaves the row as a tombstone, so a create that arrives late opens nothing.
  * {@link MentorIntake} writes it.
  */
@@ -34,16 +37,34 @@ import lombok.NoArgsConstructor;
                     name = "uk_mentor_source_owner",
                     columnNames = {"account_id", "id"})
         },
-        indexes = @Index(name = "idx_mentor_source_workspace", columnList = "workspace_id"))
+        indexes = {
+            @Index(name = "idx_mentor_source_workspace", columnList = "workspace_id"),
+            @Index(name = "idx_mentor_source_team", columnList = "team_id, workspace_id")
+        })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MentorSource {
     @Id
     private UUID id;
 
+    /** The asker, also for a team's question. */
     private long accountId;
 
-    private long bindingId;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    @ColumnDefault("'SLACK'")
+    private Transport transport;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    @ColumnDefault("'PERSONAL'")
+    private OwnerKind ownerKind;
+
+    /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
+    private @Nullable UUID teamId;
+
+    /** The Slack binding. An app question has none. */
+    private @Nullable Long bindingId;
 
     /** The binding's workspace: its purge and its Slack disconnect erase the source with its events and request. */
     private long workspaceId;
@@ -65,6 +86,15 @@ public class MentorSource {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private State state;
+
+    /**
+     * Where the message was asked. An app question's container is its team thread and its native id its team message,
+     * and its words stay in that message.
+     */
+    public enum Transport {
+        SLACK,
+        APP
+    }
 
     public enum State implements Lifecycle<State> {
         LIVE,

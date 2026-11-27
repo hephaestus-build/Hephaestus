@@ -66,6 +66,12 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "mentor_event",
             "an account-owned row under row-level security; workspace_id names a sealed review's workspace, and is"
                     + " NULL for a provider event, which its source scopes",
+            "mentor_request",
+            "an account- or team-owned row under row-level security; workspace_id names a team's workspace with its"
+                    + " team, and is NULL for a person's question, which its source scopes",
+            "mentor_attempt",
+            "an account- or team-owned row under row-level security; workspace_id names a team's workspace with its"
+                    + " team, and is NULL for a person's attempt, which its request scopes",
             "llm_call_permit",
             "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and is NULL"
                     + " only for a product feedback call",

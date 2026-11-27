@@ -12,6 +12,7 @@
             "core::runtime",
             // A mentor row goes with its review: the review keys point at practices (sfk_mentor_event_review).
             "practices::spi",
+            "project::spi",
             "workspace::spi"
         })
 @NullMarked

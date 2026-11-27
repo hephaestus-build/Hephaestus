@@ -70,7 +70,7 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
      */
     @Query(value = """
             SELECT r.id AS id, r.state AS state, r.version AS version FROM mentor_request r
-            WHERE r.source_id = :source AND r.account_id = :account
+            WHERE r.source_id = :source AND r.account_id = :account AND r.owner_kind = 'PERSONAL'
             FOR UPDATE NOWAIT
             """, nativeQuery = true)
     Optional<LockedRequest> lockRequest(@Param("source") UUID source, @Param("account") long account);
@@ -108,7 +108,7 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
     @Modifying
     @Query(value = """
             UPDATE mentor_request SET version = version + 1, admitted_revision = :revision, admitted_source_ref = :ref
-            WHERE id = :id AND account_id = :account
+            WHERE id = :id AND account_id = :account AND owner_kind = 'PERSONAL'
             """, nativeQuery = true)
     int revise(
             @Param("id") UUID id,
@@ -127,7 +127,7 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
                    end_reason = CASE WHEN state IN ('OPEN', 'RUNNING') THEN :fence ELSE end_reason END,
                    settled_at = CASE WHEN state IN ('OPEN', 'RUNNING') THEN clock_timestamp() ELSE settled_at END,
                    state = CASE WHEN state IN ('OPEN', 'RUNNING') THEN 'STOPPED' ELSE state END
-             WHERE id = :id AND account_id = :account
+             WHERE id = :id AND account_id = :account AND owner_kind = 'PERSONAL'
             """, nativeQuery = true)
     int stop(@Param("id") UUID id, @Param("account") long account, @Param("fence") String fence);
 
@@ -135,7 +135,7 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
     @Modifying
     @Query(value = """
             UPDATE mentor_request SET delivery_generation = delivery_generation + 1, delivery_fence = :fence
-             WHERE id = :id AND account_id = :account
+             WHERE id = :id AND account_id = :account AND owner_kind = 'PERSONAL'
             """, nativeQuery = true)
     int fenceDelivery(@Param("id") UUID id, @Param("account") long account, @Param("fence") String fence);
 
@@ -149,7 +149,7 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
                 lease_epoch, due_at, deadline, created_at)
             SELECT :id, r.account_id, r.id, r.version, 'INTERACTIVE', 'QUEUED', 0, 0, clock_timestamp(),
                 LEAST(r.deadline, clock_timestamp() + make_interval(secs => :budget)), clock_timestamp()
-            FROM mentor_request r WHERE r.id = :request AND r.account_id = :account
+            FROM mentor_request r WHERE r.id = :request AND r.account_id = :account AND r.owner_kind = 'PERSONAL'
             """, nativeQuery = true)
     int queueAttempt(
             @Param("id") UUID id,
@@ -171,7 +171,8 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
 
     @Modifying
     @Query(
-            value = "UPDATE mentor_event SET request_id = :request WHERE id = :id AND account_id = :account",
+            value = "UPDATE mentor_event SET request_id = :request WHERE id = :id AND account_id = :account"
+                    + " AND owner_kind = 'PERSONAL'",
             nativeQuery = true)
     int linkRequest(@Param("id") UUID id, @Param("account") long account, @Param("request") UUID request);
 
