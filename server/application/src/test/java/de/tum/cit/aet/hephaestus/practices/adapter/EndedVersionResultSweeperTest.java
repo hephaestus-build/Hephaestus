@@ -6,16 +6,18 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -25,9 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -38,23 +38,14 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
     private final EndedVersionRepository reviews = mock(EndedVersionRepository.class);
     private final DerivedResultEraser eraser = mock(DerivedResultEraser.class);
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
+    private final ItemIndexService items = mock(ItemIndexService.class);
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-
-    @Test
-    void shouldDeleteNothingAndFailWhereNobodyCanSayWhetherAVersionEnded() {
-        sweeper(null).sweepNow();
-
-        verify(reviews, never()).page(any(), anyInt());
-        verify(eraser, never()).erase(anyLong(), any());
-        assertThat(runs("failure")).isOne();
-        assertThat(runs("success")).isZero();
-    }
 
     @Test
     void shouldSucceedWithoutAnyReviewOfSubmittedWork() {
         when(reviews.page(any(), anyInt())).thenReturn(List.of());
 
-        sweeper(versions).sweepNow();
+        sweeper().sweepNow();
 
         assertThat(runs("success")).isOne();
     }
@@ -68,7 +59,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
         when(eraser.erase(WORKSPACE, List.of(free.result()))).thenReturn(1);
 
-        sweeper(versions).sweepNow();
+        sweeper().sweepNow();
 
         verify(eraser).erase(WORKSPACE, List.of(free.result()));
         assertThat(runs("incomplete")).isOne();
@@ -82,7 +73,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         when(eraser.erase(WORKSPACE, List.of(broken.result()))).thenThrow(new IllegalStateException());
         when(eraser.erase(WORKSPACE, List.of(free.result()))).thenReturn(1);
 
-        sweeper(versions).sweepNow();
+        sweeper().sweepNow();
 
         verify(eraser).erase(WORKSPACE, List.of(free.result()));
         assertThat(runs("failure")).isOne();
@@ -95,7 +86,6 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         when(row.getWorkspaceId()).thenReturn(WORKSPACE);
         when(row.getReviewId()).thenReturn(UUID.randomUUID());
         when(row.getItemId()).thenReturn(item);
-        when(row.getTeamItemId()).thenReturn(item);
         when(row.getVersionKind()).thenReturn("SUBMITTED_VERSION");
         when(row.getItemVersion()).thenReturn(UUID.randomUUID().toString());
         return row;
@@ -114,6 +104,18 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
     }
 
     private void states(Ended... ended) {
+        Map<Long, ItemRef> rows = Arrays.stream(ended)
+                .map(Ended::ref)
+                .collect(Collectors.toMap(
+                        SubmittedVersions.Ref::teamItemId,
+                        ref -> new ItemRef(
+                                WORKSPACE,
+                                ref.teamItemId(),
+                                new ItemKind("team.board"),
+                                ref.teamItemId(),
+                                null,
+                                null)));
+        when(items.findAll(anyLong(), anyCollection())).thenReturn(rows);
         when(reviews.page(any(), anyInt()))
                 .thenReturn(Arrays.stream(ended).map(Ended::row).toList());
         Map<SubmittedVersions.Ref, SubmittedVersions.State> states =
@@ -121,16 +123,14 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         when(versions.states(anyLong(), any())).thenReturn(states);
     }
 
-    @SuppressWarnings("unchecked")
-    private EndedVersionResultSweeper sweeper(@Nullable SubmittedVersions port) {
-        ObjectProvider<SubmittedVersions> provider = mock(ObjectProvider.class);
-        when(provider.getIfAvailable()).thenReturn(port);
+    private EndedVersionResultSweeper sweeper() {
         return new EndedVersionResultSweeper(
                 reviews,
                 mock(ResultRepository.class),
                 eraser,
-                mock(ItemIndexService.class),
-                provider,
+                items,
+                versions,
+                mock(ReviewRuntimeQuery.class),
                 new PrivacyJobMetrics(registry),
                 mock(PlatformTransactionManager.class),
                 Clock.systemUTC());

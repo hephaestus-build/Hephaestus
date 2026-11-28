@@ -102,18 +102,28 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         Result namesNoVersion = teamResult(unknownVersion, UUID.randomUUID().toString());
         TeamWork badId = teamWork(scm);
         Result namesNoId = teamResult(badId, "version-1");
-        TeamWork unmarked = teamWork(scm);
-        UUID unmarkedVersion = version(unmarked, 1);
-        // A writer defect: a review of a team item that does not say it reads a submitted version.
-        Result notMarked = data.result(
-                unmarked.scenario(), ResultOutcome.NOT_MET, hourAgo(), hourAgo(), unmarkedVersion.toString());
-        end(unmarkedVersion);
         double incomplete = runs("incomplete");
 
         sweeper.sweepNow();
 
-        for (Result kept : new Result[] {namesNoVersion, namesNoId, notMarked})
+        for (Result kept : new Result[] {namesNoVersion, namesNoId})
             assertThat(rows("result", "id", kept.getId())).isOne();
+        assertThat(runs("incomplete")).isEqualTo(incomplete + 1);
+    }
+
+    @Test
+    void shouldKeepAndReportATeamReviewThatDoesNotSayItReadsASubmittedVersion() {
+        TeamWork board = teamWork(scm);
+        UUID version = version(board, 1);
+        Result result = data.result(board.scenario(), ResultOutcome.NOT_MET, hourAgo(), hourAgo(), version.toString());
+        // A writer defect: a team review of a team item that names the revision of an item.
+        marked(result.getReviewId(), board.team(), "ITEM_REVISION");
+        end(version);
+        double incomplete = runs("incomplete");
+
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", result.getId())).isOne();
         assertThat(runs("incomplete")).isEqualTo(incomplete + 1);
     }
 
@@ -211,10 +221,15 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         return result;
     }
 
-    /** A review gets its audience and kind of version once. */
     private void submitted(UUID review, UUID team) {
-        jdbc.sql("UPDATE review SET version_kind = 'SUBMITTED_VERSION', audience = 'TEAM', audience_team_id = :team"
+        marked(review, team, "SUBMITTED_VERSION");
+    }
+
+    /** A review gets its audience and kind of version once. */
+    private void marked(UUID review, UUID team, String versionKind) {
+        jdbc.sql("UPDATE review SET version_kind = :kind, audience = 'TEAM', audience_team_id = :team"
                         + " WHERE id = :id")
+                .param("kind", versionKind)
                 .param("team", team)
                 .param("id", review)
                 .update();

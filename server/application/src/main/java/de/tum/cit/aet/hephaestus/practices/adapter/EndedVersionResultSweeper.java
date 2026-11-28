@@ -9,19 +9,19 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -53,7 +53,8 @@ class EndedVersionResultSweeper {
     private final ResultRepository results;
     private final DerivedResultEraser eraser;
     private final ItemIndexService items;
-    private final ObjectProvider<SubmittedVersions> versions;
+    private final SubmittedVersions versions;
+    private final ReviewRuntimeQuery runtime;
     private final PrivacyJobMetrics metrics;
     private final TransactionTemplate transaction;
     private final Clock clock;
@@ -63,7 +64,8 @@ class EndedVersionResultSweeper {
             ResultRepository results,
             DerivedResultEraser eraser,
             ItemIndexService items,
-            ObjectProvider<SubmittedVersions> versions,
+            SubmittedVersions versions,
+            ReviewRuntimeQuery runtime,
             PrivacyJobMetrics metrics,
             PlatformTransactionManager transactions,
             Clock clock) {
@@ -72,6 +74,7 @@ class EndedVersionResultSweeper {
         this.eraser = eraser;
         this.items = items;
         this.versions = versions;
+        this.runtime = runtime;
         this.metrics = metrics;
         this.transaction = new TransactionTemplate(transactions);
         this.transaction.setTimeout(60);
@@ -86,12 +89,6 @@ class EndedVersionResultSweeper {
 
     /** One run without the scheduler lock, for a test that drives it. */
     public void sweepNow() {
-        var port = versions.getIfAvailable();
-        if (port == null) {
-            metrics.record(Job.TEAM_RESULT_CLEANUP, Outcome.FAILURE);
-            log.warn("team.results: the state of submitted versions cannot be read, so nothing is deleted");
-            return;
-        }
         var run = new Run();
         Instant deadline = clock.instant().plus(BUDGET);
         try {
@@ -99,7 +96,7 @@ class EndedVersionResultSweeper {
             List<ReviewedVersion> page;
             do {
                 page = reviews.page(after, PAGE);
-                sweepPage(port, page, run);
+                sweepPage(page, run);
                 if (!page.isEmpty()) after = page.getLast().getReviewId();
             } while (page.size() == PAGE && clock.instant().isBefore(deadline));
             if (page.size() == PAGE) run.incomplete = true;
@@ -113,31 +110,41 @@ class EndedVersionResultSweeper {
         if (run.deleted > 0) log.info("team.results: deleted {} row(s) of ended versions", run.deleted);
     }
 
-    private void sweepPage(SubmittedVersions port, List<ReviewedVersion> page, Run run) {
-        Map<Long, Map<ReviewedVersion, SubmittedVersions.Ref>> byWorkspace = new LinkedHashMap<>();
-        for (var review : page) {
-            var ref = ref(review);
+    private void sweepPage(List<ReviewedVersion> page, Run run) {
+        page.stream()
+                .collect(Collectors.groupingBy(ReviewedVersion::getWorkspaceId, LinkedHashMap::new, Collectors.toList()))
+                .forEach((workspaceId, reviewed) -> sweepWorkspace(workspaceId, reviewed, run));
+    }
+
+    private void sweepWorkspace(long workspaceId, List<ReviewedVersion> reviewed, Run run) {
+        var itemRows = items.findAll(
+                workspaceId,
+                reviewed.stream().map(ReviewedVersion::getItemId).distinct().toList());
+        Map<ReviewedVersion, SubmittedVersions.Ref> refs = new LinkedHashMap<>();
+        for (var review : reviewed) {
+            var item = itemRows.get(review.getItemId());
+            if (item == null || !item.kind().value().startsWith("team.")) {
+                // A team review of other work reads no submitted version; one that says it does is a writer defect.
+                if ("SUBMITTED_VERSION".equals(review.getVersionKind())) unknown(review, run);
+                continue;
+            }
+            var ref = ref(review, item.sourceId());
             if (ref == null) unknown(review, run);
-            else
-                byWorkspace
-                        .computeIfAbsent(review.getWorkspaceId(), ignored -> new LinkedHashMap<>())
-                        .put(review, ref);
+            else refs.put(review, ref);
         }
-        byWorkspace.forEach((workspaceId, refs) -> {
-            var states = port.states(workspaceId, new ArrayList<>(refs.values()));
-            refs.forEach((review, ref) -> {
-                switch (states.getOrDefault(ref, SubmittedVersions.State.UNKNOWN)) {
-                    case ENDED -> delete(review, run);
-                    case UNKNOWN -> unknown(review, run);
-                    case AVAILABLE -> {}
-                }
-            });
+        if (refs.isEmpty()) return;
+        var states = versions.states(workspaceId, List.copyOf(refs.values()));
+        refs.forEach((review, ref) -> {
+            switch (states.getOrDefault(ref, SubmittedVersions.State.UNKNOWN)) {
+                case ENDED -> delete(review, run);
+                case UNKNOWN -> unknown(review, run);
+                case AVAILABLE -> {}
+            }
         });
     }
 
     /** The version that the review reads, or null where the row names none that a writer may record. */
-    private static SubmittedVersions.@Nullable Ref ref(ReviewedVersion review) {
-        var teamItem = review.getTeamItemId();
+    private static SubmittedVersions.@Nullable Ref ref(ReviewedVersion review, @Nullable Long teamItem) {
         var version = review.getItemVersion();
         if (!"SUBMITTED_VERSION".equals(review.getVersionKind()) || teamItem == null || version == null) return null;
         try {
@@ -163,7 +170,7 @@ class EndedVersionResultSweeper {
             Integer deleted = transaction.execute(status -> {
                 var locked = reviews.lockReviewAndReusers(workspaceId, review.getReviewId());
                 if (locked.isEmpty()) return 0;
-                if (reviews.hasUnfinishedJob(workspaceId, locked)) return null;
+                if (locked.stream().anyMatch(id -> unfinished(workspaceId, id))) return null;
                 items.lock(workspaceId, review.getItemId());
                 var ids = reviews.resultIds(workspaceId, review.getReviewId());
                 if (ids.isEmpty()) return 0;
@@ -179,6 +186,12 @@ class EndedVersionResultSweeper {
         } catch (RuntimeException e) {
             failed(review, e, run);
         }
+    }
+
+    /** Whether a job of the review is queued or running, or still waits for settlement. */
+    private boolean unfinished(long workspaceId, UUID review) {
+        return !runtime.activeJobIds(workspaceId, review).isEmpty()
+                || !runtime.unsettledJobIds(workspaceId, review).isEmpty();
     }
 
     /** One review's failure leaves the others' deletion due, so the run goes on. */
