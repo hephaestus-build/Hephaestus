@@ -385,6 +385,45 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(redacted(copied.answer(), later.answer())).containsExactly(false, false);
     }
 
+    /**
+     * #5278 S9: a channel that was active, removed, added again and removed before it activated again collected nothing
+     * since its first removal erased what it had, so the second removal keeps the answers written in between.
+     */
+    @Test
+    void shouldKeepTheAnswersWhenAChannelAddedAgainAndNotActivatedIsRemoved() {
+        String channelId = "C" + marker;
+        SlackMonitoredChannel channel = new SlackMonitoredChannel();
+        channel.setWorkspaceId(workspace.getId());
+        channel.setSlackTeamId("TPROBE");
+        channel.setSlackChannelId(channelId);
+        channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
+        slackMonitoredChannels.save(channel);
+        collectedChannel(channelId);
+        slackConsent.transition(
+                workspace.getId(), channelId, SlackMonitoredChannel.ConsentState.REVOKED, "first removal");
+        // As register() does for a REVOKED row: PENDING again, with its audit row.
+        jdbc.update(
+                "UPDATE slack_monitored_channel SET consent_state = 'PENDING'"
+                        + " WHERE workspace_id = ? AND slack_channel_id = ?",
+                workspace.getId(),
+                channelId);
+        jdbc.update(
+                "INSERT INTO slack_channel_consent_event"
+                        + " (workspace_id, slack_channel_id, from_state, to_state, created_at)"
+                        + " VALUES (?, ?, 'REVOKED', 'PENDING', now())",
+                workspace.getId(),
+                channelId);
+        // Written after the channel's content was erased, so nothing from the channel can be in it.
+        Copied copied = answerAfterRead(main, "Open my notes", "my own notes say " + marker);
+        Answered later = answer(main, "And then?", "Then " + marker + " again.");
+
+        slackConsent.transition(
+                workspace.getId(), channelId, SlackMonitoredChannel.ConsentState.REVOKED, "added by mistake");
+
+        assertThat(redacted(copied.result())).containsExactly(true);
+        assertThat(redacted(copied.answer(), later.answer())).containsExactly(false, false);
+    }
+
     /** An attempt that started before attempts recorded their basis can still search; what it stores stays unproven. */
     @Test
     void shouldSearchUnboundForAnAttemptStartedBeforeBasesWereRecorded() {
