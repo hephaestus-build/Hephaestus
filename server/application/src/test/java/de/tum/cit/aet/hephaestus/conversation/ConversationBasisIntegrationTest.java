@@ -22,6 +22,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -203,8 +205,9 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     /** #5278 S1: a Slack disconnect erases the app answer that repeated a Slack answer, through the basis. */
-    @Test
-    void shouldEraseAnAppAnswerDerivedFromASlackAnswerWhenSlackIsDisconnected() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseAnAppAnswerDerivedFromASlackAnswerWhenSlackIsDisconnected(boolean redactSourceFirst) {
         Answered opening = answer(main, "Hello", "How can I help?");
         Conversation thread = conversations.openThread(workspace.getId(), opening.answer());
         ConversationTurn slackTurn = claim(turns.submit(
@@ -224,6 +227,17 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsExactly(slackAnswer);
         UUID derived = end(searching, prompt, "The code is " + marker);
 
+        if (redactSourceFirst) {
+            // As retention does: every Slack entry loses its words, and what derives from them keeps its own.
+            redaction.redact(jdbc.queryForList(
+                            "SELECT id FROM conversation_entry WHERE workspace_id = ? AND surface = 'SLACK'",
+                            UUID.class,
+                            workspace.getId())
+                    .stream()
+                    .map(Objects::requireNonNull)
+                    .toList());
+            assertThat(redacted(slackAnswer, derived)).containsExactly(true, false);
+        }
         slackContent.eraseWorkspace(workspace.getId());
 
         assertThat(redacted(slackAnswer, derived)).containsOnly(true);
@@ -306,6 +320,19 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         assertThat(redacted(copied.result(), copied.answer(), later.answer())).containsOnly(true);
         assertThat(redacted(before.answer())).containsExactly(false);
+    }
+
+    @Test
+    void shouldKeepAThreadAnswerWrittenBeforeTheCopyingToolResultWhenASlackChannelIsErased() {
+        Answered opening = answer(main, "Hello", "How can I help?");
+        Conversation thread = conversations.openThread(workspace.getId(), opening.answer());
+        Answered older = answer(thread, "Explain semicolons", "They separate statements.");
+        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
+
+        slackChannels.erase(workspace.getId(), "C" + marker, Instant.now());
+
+        assertThat(redacted(copied.result(), copied.answer())).containsOnly(true);
+        assertThat(redacted(older.answer())).containsExactly(false);
     }
 
     /** #5278 S4: the recovery replay of a channel erasure erases the same, up to the recorded cutoff. */
