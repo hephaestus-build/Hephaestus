@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
+import de.tum.cit.aet.hephaestus.agent.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
@@ -87,7 +88,9 @@ public class ReviewJobCompletionService {
         var reason = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.NO_SANDBOX_ROOM
                         ? ReviewStopReason.NO_SANDBOX_ROOM
-                        : ReviewStopReason.CANCELLED
+                        : job.getCancellationReason() == ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED
+                                ? ReviewStopReason.TEAM_AI_NOT_PERMITTED
+                                : ReviewStopReason.CANCELLED
                 : job.getStatus() == ReviewJobStatus.TIMED_OUT
                         ? ReviewStopReason.TIMED_OUT
                         : RefusalOutcome.PROVIDER_UNAVAILABLE.name().equals(outcome)
@@ -100,11 +103,13 @@ public class ReviewJobCompletionService {
                                                                 SandboxLayout.EXIT_WORKSPACE_UNPREPARED)
                                                 ? ReviewStopReason.PREPARATION_FAILED
                                                 : ReviewStopReason.EXECUTION_FAILED;
-        // A cancel for room ends the practices whether or not a server claimed the job, so a scan stops binding them.
+        // A cancel for room or for the team AI rule ends the practices whether or not a server claimed the job, so a
+        // scan stops binding them and each practice says why it has no result.
         if (!admitted
                 && (job.getStatus() != ReviewJobStatus.CANCELLED
                         || job.getStartedAt() != null
                         || reason == ReviewStopReason.NO_SANDBOX_ROOM
+                        || reason == ReviewStopReason.TEAM_AI_NOT_PERMITTED
                         || assignments.hasStaged(job)))
             for (var assignment : job.getInput().assignments())
                 members.fail(
@@ -143,10 +148,12 @@ public class ReviewJobCompletionService {
                 ? ReviewStopReason.READINESS_REFUSED
                 : RefusalOutcome.WORKSPACE_REFUSED.name().equals(outcome) ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
         boolean authorityChanged = reason == ReviewStopReason.AUTHORITY_CHANGED;
+        // A composition that the team AI rule kept from its model withheld every destination; the results stay.
+        boolean teamWithheld = completed && admitted && teamWithheldComposition(job);
         // A review stopped for its access before it measured anything says so, never that the review failed.
         var status = job.getStatus() == ReviewJobStatus.CANCELLED || (authorityChanged && !admitted)
                 ? ReviewStatus.CANCELLED
-                : refusal != null
+                : refusal != null || teamWithheld
                         ? ReviewStatus.PARTIAL
                         : completed
                                 ? runtimeIncomplete ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE
@@ -156,18 +163,32 @@ public class ReviewJobCompletionService {
         boolean unconfirmed = RefusalOutcome.COMPOSITION_UNCONFIRMED.name().equals(outcome);
         var stop = refusal != null
                 ? refusal
-                : authorityChanged
-                        ? ReviewStopReason.AUTHORITY_CHANGED
-                        : unconfirmed
-                                ? ReviewStopReason.COMPOSITION_UNCONFIRMED
-                                : completed
-                                        ? runtimeIncomplete ? ReviewStopReason.EXECUTION_INCOMPLETE : null
-                                        : job.getStatus() == ReviewJobStatus.TIMED_OUT
-                                                ? ReviewStopReason.TIMED_OUT
-                                                : reason;
+                : teamWithheld
+                        ? ReviewStopReason.TEAM_AI_NOT_PERMITTED
+                        : authorityChanged
+                                ? ReviewStopReason.AUTHORITY_CHANGED
+                                : unconfirmed
+                                        ? ReviewStopReason.COMPOSITION_UNCONFIRMED
+                                        : completed
+                                                ? runtimeIncomplete ? ReviewStopReason.EXECUTION_INCOMPLETE : null
+                                                : job.getStatus() == ReviewJobStatus.TIMED_OUT
+                                                        ? ReviewStopReason.TIMED_OUT
+                                                        : reason;
         reviews.complete(
                 job.getWorkspaceId(),
                 review.id(),
                 new ReviewCompletion(status, stop, clock.instant(), job.getAvailableAt()));
+    }
+
+    /** Whether the composition claim withheld the job's destinations for the team AI rule. */
+    private static boolean teamWithheldComposition(ReviewJob job) {
+        var capture = job.getCapture();
+        return capture != null
+                && CompositionStop.TEAM_AI_NOT_PERMITTED
+                        .name()
+                        .equals(capture.path("compositionClaim")
+                                .path("snapshot")
+                                .path("withholdOnly")
+                                .asString(""));
     }
 }

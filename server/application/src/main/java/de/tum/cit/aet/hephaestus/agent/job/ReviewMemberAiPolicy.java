@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -35,15 +37,19 @@ public class ReviewMemberAiPolicy {
     private final MemberAiPreferences preferences;
     private final PersonProcessingSuppression suppression;
     private final ReviewJobAssignments assignments;
+    private final TeamAiReviewCheck teamAi;
 
+    /** The model route of the job; none for a review that its members or the team AI rule keep from every model. */
     public Optional<WorkspaceModelAssignment> binding(ReviewJob job) {
-        if (!permitsReview(job)) return Optional.empty();
+        if (!permitsReview(job) || !teamAi.permits(job.getWorkspaceId(), job.getReviewId())) return Optional.empty();
         return routing.bindingForPeople(
                 job.getWorkspaceId(), ModelPurpose.PRACTICE_REVIEW, people(assignments.load(job)));
     }
 
+    /** As {@link #binding(ReviewJob)}, for the assignments that a scan selects next. */
     public Optional<WorkspaceModelAssignment> binding(
             long workspaceId, UUID reviewId, List<ReviewAssignmentId> selected) {
+        if (!teamAi.permits(workspaceId, reviewId)) return Optional.empty();
         var pinned = assignments.load(
                 workspaceId, reviewId, new ReviewJobInput(selected.getFirst().itemId(), selected));
         if (pinned.stream()
@@ -61,6 +67,16 @@ public class ReviewMemberAiPolicy {
                 .anyMatch(person -> person != null
                         && !preferences.forDeveloper(workspaceId, person).permitsAi())) return Optional.empty();
         return routing.bindingForPeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, people);
+    }
+
+    /**
+     * Whether the team AI rule keeps the review from every model ({@link TeamAiReviewCheck}), read in a transaction of its
+     * own. A read that fails throws, and only its own transaction rolls back: the caller can still put its work back
+     * without recording a team reason.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public boolean refusesTeamWork(long workspaceId, UUID reviewId) {
+        return !teamAi.permits(workspaceId, reviewId);
     }
 
     public boolean isProcessingSuppressed(ReviewJob job) {
