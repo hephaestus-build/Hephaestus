@@ -68,8 +68,7 @@ class ReviewUnmeasuredReasonTest {
     @ParameterizedTest
     @ValueSource(strings = {ReviewWithholdings.ROLE_UNAVAILABLE, "COPY_AUTHORITY_UNAVAILABLE"})
     void shouldEndAsTeamAiNotPermittedWhenTheTeamRuleWithheldAPractice(String earlier) {
-        assertThat(ReviewTermination.unmeasuredReason(
-                        Set.of(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(), earlier)))
+        assertThat(ReviewTermination.unmeasuredReason(Set.of(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(), earlier)))
                 .isEqualTo(ReviewStopReason.TEAM_AI_NOT_PERMITTED);
         assertThat(ReviewWithholdings.CARRIED).doesNotContain(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
         assertThat(ReviewWithholdings.FOLLOW_UP).doesNotContain(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
