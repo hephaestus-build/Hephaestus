@@ -161,7 +161,10 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         assertThat(reducedTo(refused, "WITHHELD", "ROLE_UNAVAILABLE")).isTrue();
         assertThat(rows("review_job", "output IS NULL AND capture IS NOT NULL AND id", settled))
                 .isOne();
-        assertThat(rows("review_item", "state = 'STAGED' AND staged_payload->'candidate'->>'summary' IS NOT NULL AND review_id", ofAvailable))
+        assertThat(rows(
+                        "review_item",
+                        "state = 'STAGED' AND staged_payload->'candidate'->>'summary' IS NOT NULL AND review_id",
+                        ofAvailable))
                 .isOne();
         assertThat(rows("review_job", "output IS NOT NULL AND id", kept)).isOne();
         assertThat(runs("success")).isEqualTo(successes + 1);

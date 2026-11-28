@@ -118,7 +118,9 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveAReviewThatHoldsNothingAloneEvenWhenItNamesNoKnownVersion() {
-        var emptied = review(1);
+        var emptied = mock(ReviewedVersion.class);
+        when(emptied.getWorkspaceId()).thenReturn(WORKSPACE);
+        when(emptied.getReviewId()).thenReturn(UUID.randomUUID());
         when(reviews.page(any(), anyInt())).thenReturn(List.of(emptied));
 
         sweeper().sweepNow();
@@ -165,9 +167,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         when(items.findAll(anyLong(), anyCollection())).thenReturn(rows);
         when(reviews.page(any(), anyInt()))
                 .thenReturn(Arrays.stream(ended).map(Ended::row).toList());
-        var ids = Arrays.stream(ended)
-                .map(one -> one.row().getReviewId())
-                .toList();
+        var ids = Arrays.stream(ended).map(one -> one.row().getReviewId()).toList();
         when(reviews.holdingContent(anyLong(), any())).thenReturn(ids);
         Map<SubmittedVersions.Ref, SubmittedVersions.State> states =
                 Arrays.stream(ended).collect(Collectors.toMap(Ended::ref, ignored -> SubmittedVersions.State.ENDED));

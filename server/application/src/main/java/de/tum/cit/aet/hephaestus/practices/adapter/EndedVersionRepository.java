@@ -12,8 +12,9 @@ import org.springframework.data.repository.Repository;
 interface EndedVersionRepository extends Repository<Result, UUID> {
 
     /** A staged payload that still holds a candidate or copied evidence, not only its digest and reason. */
-    String STAGED_CONTENT = "m.staged_payload IS NOT NULL AND (m.staged_payload->'candidate' IS DISTINCT FROM 'null'::jsonb"
-            + " OR m.staged_payload->'evidence' IS DISTINCT FROM '{}'::jsonb)";
+    String STAGED_CONTENT =
+            "m.staged_payload IS NOT NULL AND (m.staged_payload->'candidate' IS DISTINCT FROM 'null'::jsonb"
+                    + " OR m.staged_payload->'evidence' IS DISTINCT FROM '{}'::jsonb)";
 
     /**
      * The reviews after {@code after}, in ID order, that read a submitted version, or have a team audience and say that
