@@ -54,7 +54,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | A personal goal (ADR 0157) | Built, off. The API saves one goal for each account. No page shows it, and no review or answer reads it. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
-| Team reviews with one shared discussion (ADR 0165, ADR 0167, both proposed) | Direction. The server has storage for it, and nothing writes it. |
+| Team reviews with one shared discussion (ADR 0165, ADR 0167, both proposed) | Direction. The server has storage for a team's submitted versions, and nothing writes it. It has no storage for the discussion. |
 
 ## The design in ten minutes
 
@@ -123,7 +123,7 @@ Each concept links to the one entry that defines it.
 | [Practice](./practice-feedback-language.mdx#practices) | Exists. It is the unit of learning. |
 | [Observation](./practice-feedback-language.mdx#observations) | Exists |
 | [Item](./practice-review-glossary.mdx#review-terms) | Exists. Issues as an opt-in kind with private delivery only are planned. |
-| [Personal space](./practice-feedback-language.mdx#mentoring-planned) | Planned |
+| [Personal space](./practice-feedback-language.mdx#mentoring-planned) | Built in part, off. The server has the workspace kind, and nothing creates one. |
 | [Conversation](./practice-feedback-language.mdx#conversation) | Exists. The design adds to it. |
 | [Item card](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Private check](./practice-feedback-language.mdx#mentoring-planned) | Planned |
@@ -482,7 +482,7 @@ The feedback mode is Automatic, and the producer is the mentor runtime.
 
 1. **The review seals.** In one transaction the server records the observations and hands the review to the mentor runtime.
 2. **The result is available.** Sam's item card shows both problems at once, with no model.
-3. **The composer writes the copy.** It reads the eligible problems of #412 at the reviewed version. Its guardrails pass.
+3. **The composer writes the copy.** The mentor runtime starts it as a task. It reads the eligible problems of #412 at the reviewed version, and its guardrails pass.
 4. **The outbox posts the copy.** After GitHub confirms, the card says "Posted on PR #412 · View · Withdraw".
 5. **The mentor runtime decides on advice and contact.** It may add advice about the Minor problem, and it may stay silent.
 6. **Sam asks a question.** The question gets its own answer. It does not cancel other work (ADR 0158).
@@ -567,7 +567,7 @@ This figure answers how a team learns from one review to the next. Look at who s
 
 *In the direction for teams, one sealed review carries one discussion. Hephaestus asks a question, the team states its next step, and the team revisits it on the next sealed review. Synthetic data.*
 
-The figure shows a FigJam selection. FigJam work is a planned pilot, and it is not available.
+The figure shows a FigJam selection. FigJam: pilot in preparation. Not available yet.
 A team need not state a goal or a next step to use reviews.
 Hephaestus infers no goal, assigns no owner and declares no agreement.
 
