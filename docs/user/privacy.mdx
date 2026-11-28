@@ -20,6 +20,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 | Practice observations | Only inside unnamed counts | With no name, but each result still shows the work it is about | In a workspace that they open as an admin, the same as workspace admins | No |
 | Your answers to feedback | No | Your current answer. The reason for a **Disagree**, for 30 days after you wrote it. Not your rating or other notes. | In a workspace that they open as an admin, the same as workspace admins | No |
 | Your conversation with Hephaestus | No | No | Only a question and its answers that you share with one of them, until the share ends | No |
+| Security events, such as your sign-ins, with IP address and browser | No | No | Yes, and they can export them | No |
 | Activity: your work in workspace repositories | Yes | Yes | Yes | Only if you choose to show on a public activity page |
 | Feedback posted on GitHub or GitLab | Everyone who can see that work | The same | The same | The same |
 
@@ -34,7 +35,14 @@ If the notice or the contact is missing, ask the organization that runs your ins
   Feedback on the work names you, as the work itself does.
   In **Approve first** mode, a workspace admin approves it before Hephaestus posts it.
 - **When you disagree with feedback**, workspace admins see your reason for 30 days, so that they can correct the result. After that, they see only that you disagreed and when.
-- **Instance admins** cannot open your pages, your Practice profile or your conversation, and they cannot download your data. They see a question of your conversation only when you [share it with support](#share-a-question-with-support).
+- **Instance admins** cannot open your pages, your Practice profile or your conversation. They see a question of your conversation only when you [share it with support](#share-a-question-with-support).
+- **The security log** lists sign-ins and other security events.
+  Instance admins can read and export it, so that they can check who did what.
+  An event can show your name, email address, IP address and browser. The log keeps events for 12 months.
+- **Research datasets.**
+  This applies if you [allow research use](#signing-in-and-choosing-research-participation).
+  An instance admin can export your practice history for the research organization.
+  The file has a code instead of your name. It has no conversation and no text that you or a model wrote.
 - **Instance admins who are not members** can open any workspace as a workspace admin, never as its owner. Hephaestus records that they did. Instance admins also read your product feedback reports.
 - **Your instance operator** can reach stored data to run the instance and to answer privacy requests.
 - **A public activity page** shows only work in public repositories, and only for people who chose to show. [Public activity page](./public-activity) explains the choice.
@@ -185,7 +193,7 @@ The privacy contact handles requests for the records that the export leaves out:
 - Other kept copies.
 
 The privacy contact answers your request for these records outside Hephaestus.
-No instance admin can download your data in Hephaestus.
+[Who can see what](#who-can-see-what) says what an instance admin can export.
 
 ## Delete your account or request wider erasure
 

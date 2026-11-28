@@ -148,7 +148,8 @@ See the [elevated-access audit policy](/contributor/instance-admin#elevated-work
 
 ## Support shares
 
-No console page shows a person's conversation, Practice profile or private feedback, and you cannot download a person's data.
+No console page shows a person's conversation, Practice profile or private feedback, and no console page downloads the data of one person's request.
+Two exports hold personal data: the [authentication events](#audit) and a [research dataset](./research-program.mdx).
 A person can share one turn of their conversation with you: [Share a question with support](/user/privacy#share-a-question-with-support).
 **Support shares** lists the shares that people addressed to you and that still run.
 
@@ -179,6 +180,8 @@ For retention and access policy, use the [data-protection documentation](./dsms)
 1. Read authentication events and configuration changes.
    Entries of type `USER_VIEW` record reads through the removed read-only user view. They stay as the record of those reads.
 2. Use the available filters to find who changed a setting and when.
+3. Optional: On the authentication events, select **Export CSV**. The file holds up to 10,000 of the newest events that match the filters.
+   It holds account names, email addresses, IP addresses and browsers, so handle it as personal data.
 
 An entry keeps the type that it was written with.
 A change to a workspace's model assignments is written as `MODEL_ASSIGNMENT`.

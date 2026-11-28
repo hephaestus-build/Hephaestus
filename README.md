@@ -87,9 +87,11 @@ Hephaestus adds feedback on everyday work alongside the guidance that reviewers 
   Hephaestus answers when your workspace has a model that fits your AI choice.
 - **Built for Growth**: Feedback describes your work and how to improve it, without scores, grades or ranks.
   AI writes the feedback and can make mistakes, so check it against your work and decide what to do.
-  Workspace admins see practice results linked to the work, and those links can identify you even when names are hidden.
-  Instance admins cannot open your pages, your Practice profile or your conversation, and they cannot download your data.
+  Workspace admins see practice results without names. Each result links to the work, and that link can identify you.
+  Instance admins cannot open your pages, your Practice profile or your conversation.
   They see a question of your conversation only when you share it with support.
+  They can export the security log of sign-ins.
+  If you allowed research use, they can export a research dataset with a code instead of your name.
   [Who can see what](https://docs.hephaestus.build/user/privacy#who-can-see-what) has the details.
 - **Connected Services**: Connect GitHub or GitLab for repository work.
   Add Slack for conversations and team channels, or Outline for team documents.
