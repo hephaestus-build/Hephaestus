@@ -98,7 +98,6 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         var ref = new SubmittedVersions.Ref(
                 row.getItemId(), UUID.fromString(Objects.requireNonNull(row.getItemVersion())));
         when(reviews.lockReviewAndReusers(WORKSPACE, review)).thenReturn(List.of(review));
-        when(reviews.hasUnfinishedJob(anyLong(), anyCollection())).thenReturn(false);
         when(reviews.resultIds(WORKSPACE, review)).thenReturn(List.of(result));
         return new Ended(row, ref, result);
     }

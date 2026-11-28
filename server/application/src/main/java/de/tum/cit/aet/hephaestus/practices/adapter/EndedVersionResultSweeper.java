@@ -112,7 +112,8 @@ class EndedVersionResultSweeper {
 
     private void sweepPage(List<ReviewedVersion> page, Run run) {
         page.stream()
-                .collect(Collectors.groupingBy(ReviewedVersion::getWorkspaceId, LinkedHashMap::new, Collectors.toList()))
+                .collect(
+                        Collectors.groupingBy(ReviewedVersion::getWorkspaceId, LinkedHashMap::new, Collectors.toList()))
                 .forEach((workspaceId, reviewed) -> sweepWorkspace(workspaceId, reviewed, run));
     }
 
