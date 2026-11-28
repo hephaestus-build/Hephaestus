@@ -26,7 +26,8 @@ public class PrivacyJobMetrics {
         EXPORT_GENERATION("export_generation"),
         EXPORT_RETENTION("export_retention"),
         LLM_USAGE_RETENTION("llm_usage_retention"),
-        TEAM_VERSION_EXPIRY("team_version_expiry");
+        TEAM_VERSION_EXPIRY("team_version_expiry"),
+        TEAM_RESULT_CLEANUP("team_result_cleanup");
 
         private final String tag;
 

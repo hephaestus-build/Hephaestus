@@ -492,6 +492,8 @@ de.tum.cit.aet.hephaestus.practices.PracticeRepository
 de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository
 de.tum.cit.aet.hephaestus.practices.adapter.DeliveredCommentLookupService.findForIssue(long, de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind)
 de.tum.cit.aet.hephaestus.practices.adapter.DeliveredCommentLookupService.findForRepository(long, long, de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind)
+de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionRepository.page(java.util.UUID, int)
+de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionResultSweeper
 de.tum.cit.aet.hephaestus.practices.adapter.PracticesPrivacyRepository.deferConstraints()
 de.tum.cit.aet.hephaestus.practices.adapter.PracticesPrivacyRepository.endOverlappingClaims(long, long, java.time.Instant)
 de.tum.cit.aet.hephaestus.practices.adapter.PracticesPrivacyRepository.hasAccountResults(long)

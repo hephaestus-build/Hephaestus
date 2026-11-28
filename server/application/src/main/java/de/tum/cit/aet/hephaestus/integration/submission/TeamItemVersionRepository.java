@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -9,6 +11,31 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface TeamItemVersionRepository extends Repository<TeamItemVersion, UUID> {
+    /** Of {@code itemIds}, the team items of the workspace that are not removed. */
+    @Query(
+            value = "SELECT id FROM team_item"
+                    + " WHERE workspace_id = :workspaceId AND id IN (:itemIds) AND removed_at IS NULL",
+            nativeQuery = true)
+    List<Long> findStandingItemIds(
+            @Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
+
+    /** The versions of the workspace among {@code versionIds}, each ended or not, by the database clock. */
+    @Query(
+            value = "SELECT id AS \"versionId\", item_id AS \"itemId\","
+                    + " (state <> 'AVAILABLE' OR expires_at <= now()) AS \"ended\" FROM team_item_version"
+                    + " WHERE workspace_id = :workspaceId AND id IN (:versionIds)",
+            nativeQuery = true)
+    List<VersionEnd> findEnds(
+            @Param("workspaceId") long workspaceId, @Param("versionIds") Collection<UUID> versionIds);
+
+    interface VersionEnd {
+        UUID getVersionId();
+
+        long getItemId();
+
+        boolean getEnded();
+    }
+
     /**
      * Ends up to {@code limit} versions whose expiry date passed, by the database clock. It waits for no writer: a
      * version that another transaction holds is skipped, and a later call ends it.

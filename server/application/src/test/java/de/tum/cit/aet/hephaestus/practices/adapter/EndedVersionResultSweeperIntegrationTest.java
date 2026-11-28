@@ -1,0 +1,287 @@
+package de.tum.cit.aet.hephaestus.practices.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.integration.core.item.Item;
+import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private ItemRepository items;
+
+    @Autowired
+    private ResultRepository results;
+
+    @Autowired
+    private EndedVersionResultSweeper sweeper;
+
+    @Autowired
+    private MeterRegistry registry;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    private Scenario scm;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        scm = data.scenario(DefinitionTestFixtures.definition());
+    }
+
+    @Test
+    void shouldDeleteTheResultsOfEndedVersionsAndKeepEveryOtherResult() {
+        TeamWork board = teamWork(scm);
+        UUID withdrawn = version(board, 1);
+        Result ofWithdrawn = closed(teamResult(board, withdrawn.toString()));
+        UUID expired = version(board, 2);
+        Result ofExpired = closed(teamResult(board, expired.toString()));
+        Result ofAvailable = teamResult(board, version(board, 3).toString());
+        TeamWork removed = teamWork(scm);
+        Result ofRemovedItem = teamResult(removed, version(removed, 1).toString());
+        Scenario elsewhere = data.inAnotherWorkspace(scm);
+        TeamWork theirs = teamWork(elsewhere);
+        Result theirResult = teamResult(theirs, version(theirs, 1).toString());
+        Result ofWork = data.result(scm, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)));
+        end(withdrawn);
+        jdbc.sql("UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = :id")
+                .param("id", expired)
+                .update();
+        jdbc.sql("UPDATE team_item SET removed_at = now() WHERE id = :id")
+                .param("id", removed.teamItem())
+                .update();
+        double successes = runs("success");
+
+        sweeper.sweepNow();
+
+        for (Result gone : new Result[] {ofWithdrawn, ofExpired, ofRemovedItem}) {
+            assertThat(rows("result", "id", gone.getId())).isZero();
+            assertThat(rows("problem", "result_id", gone.getId())).isZero();
+            assertThat(rows("review_item", "result_id", gone.getId())).isZero();
+            assertThat(rows("review", "id", gone.getReviewId())).isOne();
+        }
+        for (Result kept : new Result[] {ofAvailable, theirResult, ofWork}) {
+            assertThat(rows("result", "id", kept.getId())).isOne();
+            assertThat(rows("review_item", "result_id", kept.getId())).isOne();
+        }
+        assertThat(runs("success")).isEqualTo(successes + 1);
+
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", ofAvailable.getId())).isOne();
+        assertThat(runs("success")).isEqualTo(successes + 2);
+    }
+
+    @Test
+    void shouldKeepTheResultsAndSayThatWorkRemainsWhereItCannotBeSure() {
+        TeamWork unknownVersion = teamWork(scm);
+        Result namesNoVersion = teamResult(unknownVersion, UUID.randomUUID().toString());
+        TeamWork badId = teamWork(scm);
+        Result namesNoId = teamResult(badId, "version-1");
+        TeamWork unmarked = teamWork(scm);
+        UUID unmarkedVersion = version(unmarked, 1);
+        // A writer defect: a review of a team item that does not say it reads a submitted version.
+        Result notMarked =
+                data.result(unmarked.scenario(), ResultOutcome.NOT_MET, hourAgo(), hourAgo(), unmarkedVersion.toString());
+        end(unmarkedVersion);
+        double incomplete = runs("incomplete");
+
+        sweeper.sweepNow();
+
+        for (Result kept : new Result[] {namesNoVersion, namesNoId, notMarked})
+            assertThat(rows("result", "id", kept.getId())).isOne();
+        assertThat(runs("incomplete")).isEqualTo(incomplete + 1);
+    }
+
+    @Test
+    void shouldWaitForAReviewJobToSettleBeforeItDeletes() {
+        TeamWork board = teamWork(scm);
+        UUID version = version(board, 1);
+        Result result = teamResult(board, version.toString());
+        UUID job = job(result, "PENDING");
+        end(version);
+
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", result.getId())).isOne();
+
+        jdbc.sql("UPDATE review_job SET processing_status = 'DONE' WHERE id = :id")
+                .param("id", job)
+                .update();
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", result.getId())).isZero();
+    }
+
+    @Test
+    void shouldNeverReuseAResultAcrossSubmittedVersions() {
+        TeamWork board = teamWork(scm);
+        UUID first = version(board, 1);
+        Result ofFirst = teamResult(board, first.toString());
+        var next = data.activeReview(
+                board.scenario(), developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
+        submitted(next.getId(), board.team());
+        Result ofWork = data.result(scm, ResultOutcome.NOT_MET, hourAgo());
+        var laterWork = data.activeReview(scm, developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
+
+        assertThat(reusable(next.getId(), ofFirst, UUID.randomUUID().toString()))
+                .as("another version of the team item")
+                .isFalse();
+        assertThat(reusable(next.getId(), ofFirst, first.toString()))
+                .as("the same version")
+                .isTrue();
+        assertThat(reusable(laterWork.getId(), ofWork, laterWork.getItemVersion()))
+                .as("another version of other work stays reusable")
+                .isTrue();
+    }
+
+    private record TeamWork(Scenario scenario, UUID team, long teamItem) {}
+
+    /** A team project with one item, and the item row that its reviews key on. */
+    private TeamWork teamWork(Scenario s) {
+        long ws = s.workspace().getId();
+        UUID team = UUID.randomUUID();
+        jdbc.sql("INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (:id, :ws, :name, now())")
+                .param("id", team)
+                .param("ws", ws)
+                .param("name", team.toString())
+                .update();
+        jdbc.sql("INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), :ws, :team, :account, now())")
+                .param("ws", ws)
+                .param("team", team)
+                .param("account", developer(s))
+                .update();
+        long teamItem = jdbc.sql("INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
+                        + " VALUES (:ws, :team, 'team.board', now()) RETURNING id")
+                .param("ws", ws)
+                .param("team", team)
+                .query(Long.class)
+                .single();
+        var item = new Item();
+        item.setWorkspaceId(ws);
+        item.setKind(new ItemKind("team.board"));
+        item.setSourceId(teamItem);
+        item.setCreatedAt(Instant.now().minusSeconds(3600));
+        items.saveAndFlush(item);
+        return new TeamWork(new Scenario(s.workspace(), s.account(), s.practice(), item), team, teamItem);
+    }
+
+    private UUID version(TeamWork work, int number) {
+        UUID version = UUID.randomUUID();
+        jdbc.sql("INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at) VALUES (:id, :ws, :item, :number, :account,"
+                        + " now() - interval '1 day', gen_random_uuid(), 'AVAILABLE', now() + interval '30 days')")
+                .param("id", version)
+                .param("ws", work.scenario().workspace().getId())
+                .param("item", work.teamItem())
+                .param("number", number)
+                .param("account", developer(work.scenario()))
+                .update();
+        return version;
+    }
+
+    private Result teamResult(TeamWork work, String version) {
+        Result result = data.result(work.scenario(), ResultOutcome.NOT_MET, hourAgo(), hourAgo(), version);
+        submitted(result.getReviewId(), work.team());
+        return result;
+    }
+
+    /** A review gets its audience and kind of version once. */
+    private void submitted(UUID review, UUID team) {
+        jdbc.sql("UPDATE review SET version_kind = 'SUBMITTED_VERSION', audience = 'TEAM', audience_team_id = :team"
+                        + " WHERE id = :id")
+                .param("team", team)
+                .param("id", review)
+                .update();
+    }
+
+    /** One open result per practice and item: end an earlier one before the next version's result. */
+    private Result closed(Result result) {
+        jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :id")
+                .param("id", result.getId())
+                .update();
+        return result;
+    }
+
+    private void end(UUID version) {
+        jdbc.sql("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = :id")
+                .param("id", version)
+                .update();
+    }
+
+    private UUID job(Result result, String processing) {
+        UUID job = UUID.randomUUID();
+        UUID run = RuntimeJobTestData.insertRun(jdbc, result.getWorkspaceId(), result.getReviewId(), "FAILED", 0);
+        jdbc.sql("INSERT INTO review_job(id, review_id, workspace_id, run_id, status, processing_status, trace_id,"
+                        + " input, config_snapshot, submitted_at, completed_at) VALUES (:id, :review, :ws, :run,"
+                        + " 'FAILED', :processing, :trace, '{}'::jsonb, '{}'::jsonb, now(), now())")
+                .param("id", job)
+                .param("run", run)
+                .param("review", result.getReviewId())
+                .param("ws", result.getWorkspaceId())
+                .param("processing", processing)
+                .param("trace", job.toString().replace("-", ""))
+                .update();
+        return job;
+    }
+
+    private boolean reusable(UUID review, Result candidate, String version) {
+        return results.findReuseCandidate(
+                        candidate.getWorkspaceId(),
+                        review,
+                        candidate.getPracticeId(),
+                        Objects.requireNonNull(candidate.getPracticeVersionId()),
+                        candidate.getItemId(),
+                        version,
+                        candidate.getDeveloperId())
+                .isPresent();
+    }
+
+    private static long developer(Scenario s) {
+        return Objects.requireNonNull(s.account().getId());
+    }
+
+    private static Instant hourAgo() {
+        return Instant.now().minus(Duration.ofHours(1));
+    }
+
+    private long rows(String table, String column, UUID id) {
+        return jdbc.sql("SELECT count(*) FROM " + table + " WHERE " + column + " = :id")
+                .param("id", id)
+                .query(Long.class)
+                .single();
+    }
+
+    private double runs(String outcome) {
+        return registry.get(CoreMetrics.PRIVACY_JOB_COMPLETED)
+                .tag("job", "team_result_cleanup")
+                .tag("outcome", outcome)
+                .counter()
+                .count();
+    }
+}
