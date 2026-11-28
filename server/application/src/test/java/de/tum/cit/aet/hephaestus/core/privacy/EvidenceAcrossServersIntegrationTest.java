@@ -322,7 +322,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             var recorded = record(job, captured, "0".repeat(64));
 
             var failure = catchThrowableOfType(
-                    CheckoutUnverifiedException.class, () -> b.files.ensureAttemptFolder(recorded, () -> {}, Runnable::run));
+                    CheckoutUnverifiedException.class,
+                    () -> b.files.ensureAttemptFolder(recorded, () -> {}, Runnable::run));
             assertThat(failure.reason()).isEqualTo(CheckoutUnverifiedException.Reason.MISMATCH);
             assertThat(b.folder(recorded)).doesNotExist();
 

@@ -171,7 +171,8 @@ public class JobEvidenceFiles implements SandboxResultListener {
             try {
                 afterLease.run();
                 var recorded = attemptInputs.list(job);
-                if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) rebuild(job, root, capture, recorded);
+                if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS))
+                    rebuild(job, root, capture, recorded, Runnable::run);
                 var paths = new LinkedHashMap<String, Path>();
                 for (var file : recorded) {
                     Path path = safePath(root, file.path());

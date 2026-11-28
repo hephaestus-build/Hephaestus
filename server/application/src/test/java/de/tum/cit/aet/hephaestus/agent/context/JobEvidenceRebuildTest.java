@@ -142,7 +142,8 @@ class JobEvidenceRebuildTest {
         when(copies.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
                 .thenReturn(true);
         Files.writeString(root.resolve("jobs"), "obstructed volume path");
-        assertThatThrownBy(() -> files().ensureAttemptFolder(job, () -> {}, Runnable::run)).isInstanceOf(UncheckedIOException.class);
+        assertThatThrownBy(() -> files().ensureAttemptFolder(job, () -> {}, Runnable::run))
+                .isInstanceOf(UncheckedIOException.class);
     }
 
     @Test

@@ -89,9 +89,7 @@ public class AttemptCopyReceipts {
                     job,
                     () -> authority.require(
                             new AgentRunFence(
-                                    identity.runId(),
-                                    identity.workspaceId(),
-                                    ReviewRunKind.epoch(identity.attempt())),
+                                    identity.runId(), identity.workspaceId(), ReviewRunKind.epoch(identity.attempt())),
                             AuthorityBoundary.CONTEXT_READ),
                     // Published only while the version stands: an end beside it waits for the publication, or came
                     // first and nothing is published.
@@ -105,8 +103,8 @@ public class AttemptCopyReceipts {
     }
 
     private boolean submittedVersionEnded(ReviewJob job) {
-        return Boolean.TRUE.equals(transactions.execute(
-                status -> writeGuard.holdsEndedVersion(job.getWorkspaceId(), job.getReviewId())));
+        return Boolean.TRUE.equals(
+                transactions.execute(status -> writeGuard.holdsEndedVersion(job.getWorkspaceId(), job.getReviewId())));
     }
 
     /** See {@link EvidenceReceipts#completeReceipt}. */
