@@ -98,6 +98,15 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseASourceWhoseProblemIsNotOfItsResult() {
+        UUID revision = revision();
+        UUID result = observed(version);
+
+        assertRefused(() -> source(revision, result, UUID.randomUUID(), version));
+        assertThat(count("team_advice_source", "revision_id", revision)).isZero();
+    }
+
+    @Test
     void shouldRefuseASourceOnAVersionThatIsEndedExpiredElsewhereOrNotTheResults() {
         UUID revision = revision();
         UUID result = observed(version);
@@ -371,13 +380,18 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     private void source(UUID revision, UUID result, UUID versionId) {
+        source(revision, result, null, versionId);
+    }
+
+    private void source(UUID revision, UUID result, @Nullable UUID problem, UUID versionId) {
         jdbc.update(
-                "INSERT INTO team_advice_source(id, workspace_id, team_id, revision_id, result_id, version_id, cited,"
-                        + " ordinal) VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, true, 0)",
+                "INSERT INTO team_advice_source(id, workspace_id, team_id, revision_id, result_id, problem_id,"
+                        + " version_id, cited, ordinal) VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, true, 0)",
                 id(course),
                 team,
                 revision,
                 result,
+                problem,
                 versionId);
     }
 

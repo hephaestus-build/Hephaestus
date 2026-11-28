@@ -31,7 +31,6 @@ import org.jspecify.annotations.Nullable;
         indexes = {
             @Index(name = "idx_team_advice_source_revision", columnList = "revision_id, team_id, workspace_id"),
             @Index(name = "idx_team_advice_source_result", columnList = "result_id, team_id, workspace_id"),
-            @Index(name = "idx_team_advice_source_problem", columnList = "problem_id, result_id, workspace_id"),
             @Index(name = "idx_team_advice_source_version", columnList = "version_id")
         })
 @Getter

@@ -508,7 +508,7 @@ erDiagram
         UUID team_id FK "NOT NULL"
         UUID revision_id FK,UK "NOT NULL"
         UUID result_id FK,UK "NOT NULL"
-        UUID problem_id FK,UK
+        UUID problem_id UK
         UUID version_id "NOT NULL"
         BOOLEAN cited "NOT NULL"
         INTEGER ordinal "NOT NULL"
@@ -628,10 +628,8 @@ erDiagram
     Workspace ||--o{ ReviewSetup : reviewed
     ReviewSetup ||--o{ ReviewSetupTeam : reviewed
     Practice ||--o{ TeamAdvice : has
-    Workspace ||--o{ TeamAdvice : has
     TeamAdviceRevision ||--o{ TeamAdviceDecisionSource : has
     TeamAdvice ||--o{ TeamAdviceRevision : has
-    Problem ||--o{ TeamAdviceSource : has
     TeamResult ||--o{ TeamAdviceSource : has
     TeamAdviceRevision ||--o{ TeamAdviceSource : has
 
