@@ -26,6 +26,49 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
     private WorkspaceLifecycleService lifecycle;
 
     @Test
+    void probeShouldRefuseASourceOnUncomposedFeedback() {
+        UUID question = insert(member(1));
+        var feedback = with(composed("REVIEW_FEEDBACK", 2), "status", "NOT_COMPOSED");
+        UUID message = insert(with(with(feedback, "body", null), "body_digest", null));
+
+        assertSourceRefused(source(message, 0, "MESSAGE", question));
+    }
+
+    @Test
+    void probeShouldRefuseACommitReviewOfASubmittedTeamItem() {
+        var seen = teamProblem(place, team, author);
+        UUID message = insert(composed("ANSWER", 1));
+        UUID review = changedReview(
+                seen.review(), "{\"version_kind\": \"REPOSITORY_COMMIT\", \"kind\": \"SCAN\", \"budget_usd\": 1}");
+
+        assertRefused(() -> rest(source(message, 0, "REVIEW", review)));
+    }
+
+    @Test
+    void probeShouldRefuseAResultWhenItsExistingVersionSourceHasExpired() {
+        var seen = teamProblem(place, team, author);
+        UUID message = insert(composed("ANSWER", 1));
+        insertSource(source(message, 0, "VERSION", seen.version()));
+        end(seen.version(), "expires_at = now() - interval '1 second'");
+
+        assertRefused(() -> rest(source(message, 1, "RESULT", seen.result())));
+    }
+
+    @Test
+    void probeShouldAllowTeamDeletionInTheTransactionThatInsertedItsSources() {
+        var seen = teamProblem(place, team, author);
+        UUID message = insert(composed("ANSWER", 1));
+
+        transactions.executeWithoutResult(status -> {
+            insertSource(source(message, 0, "RESULT", seen.result()));
+            insertSource(source(message, 1, "VERSION", seen.version()));
+            jdbc.update("DELETE FROM project_team WHERE id = ?", team);
+        });
+
+        assertThat(sources(message)).isZero();
+    }
+
+    @Test
     void shouldAdmitEachKindOfSourceOfTheMessagesTeam() {
         var targets = targets(place, team, author, 1);
         UUID message = insert(composed("ANSWER", 2));
