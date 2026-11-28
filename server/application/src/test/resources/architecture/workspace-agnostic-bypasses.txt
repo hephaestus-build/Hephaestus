@@ -568,6 +568,7 @@ de.tum.cit.aet.hephaestus.productfeedback.RoutingService
 de.tum.cit.aet.hephaestus.project.HostGrantRepository.revokeAllFor(long, java.time.Instant)
 de.tum.cit.aet.hephaestus.project.HostPairingRepository
 de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.absorbAccount(long, long)
+de.tum.cit.aet.hephaestus.project.TeamDecisionRepository.eraseAuthor(long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.deleteByAccountId(long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.findById_AccountId(java.lang.Long)

@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795887824807-1" author="hephaestus">
+        <comment>What a team decided about one problem of its submitted work, in the team's own words. Records are append-only: a new record supersedes the latest one of its chain, and root_id names the chain. The version and the practice are plain ids, because the project module depends on neither. A superseded record cannot be deleted alone (NO ACTION is checked at the end of the statement, so a team delete removes a whole chain); no per-item or per-version delete may remove records. Nothing writes it yet.</comment>
+        <createTable tableName="team_decision">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_decisionPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="root_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="supersedes_id" type="UUID"/>
+            <column name="version_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="practice_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="problem_identity" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="note" type="VARCHAR(2000)"/>
+            <column name="decided_by" type="BIGINT"/>
+            <column name="decided_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="team_decision" columnNames="id, team_id, workspace_id" constraintName="uk_team_decision_team"/>
+        <addUniqueConstraint tableName="team_decision" columnNames="supersedes_id" constraintName="uk_team_decision_supersedes"/>
+        <createIndex tableName="team_decision" indexName="idx_team_decision_supersedes">
+            <column name="supersedes_id"/>
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="team_decision" baseColumnNames="supersedes_id,team_id,workspace_id" constraintName="sfk_team_decision_supersedes" onDelete="NO ACTION" referencedTableName="team_decision" referencedColumnNames="id,team_id,workspace_id"/>
+        <createIndex tableName="team_decision" indexName="idx_team_decision_team">
+            <column name="workspace_id"/>
+            <column name="team_id"/>
+        </createIndex>
+        <createIndex tableName="team_decision" indexName="idx_team_decision_version">
+            <column name="version_id"/>
+        </createIndex>
+        <createIndex tableName="team_decision" indexName="idx_team_decision_author">
+            <column name="decided_by"/>
+        </createIndex>
+        <createIndex tableName="team_decision" indexName="idx_team_decision_root">
+            <column name="root_id"/>
+        </createIndex>
+        <sql>
+ALTER TABLE public.team_decision ADD CONSTRAINT ck_team_decision_state CHECK (state IN ('OPEN', 'ACTED_ON', 'DISMISSED'));
+ALTER TABLE public.team_decision ADD CONSTRAINT ck_team_decision_note CHECK (note IS NULL OR length(note) > 0);
+ALTER TABLE public.team_decision ADD CONSTRAINT ck_team_decision_problem_identity CHECK (length(problem_identity) > 0);
+ALTER TABLE public.team_decision ADD CONSTRAINT ck_team_decision_supersedes CHECK (supersedes_id IS NULL OR supersedes_id &lt;&gt; id);
+        </sql>
+        <rollback>
+            <dropTable tableName="team_decision"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795887824807-2" author="hephaestus">
+        <comment>The author of a team decision. The account key comes before the team key, because an account erasure locks the account before it reaches a team. An erasure keeps the account as a tombstone and drops the author through its contributor; a deleted account row detaches it too.</comment>
+        <addForeignKeyConstraint baseTableName="team_decision" baseColumnNames="decided_by" constraintName="sfk_team_decision_author" onDelete="SET NULL" referencedTableName="account" referencedColumnNames="id"/>
+    </changeSet>
+    <changeSet id="1795887824807-3" author="hephaestus">
+        <comment>A team decision belongs to its project team and goes with it.</comment>
+        <addForeignKeyConstraint baseTableName="team_decision" baseColumnNames="team_id,workspace_id" constraintName="sfk_team_decision_team" onDelete="CASCADE" referencedTableName="project_team" referencedColumnNames="id,workspace_id"/>
+    </changeSet>
+    <changeSet id="1795887824807-4" author="hephaestus">
+        <comment>The rules of team decisions, for every writer. A decision names a version of its team's item, a practice of the workspace and an earlier record of the same problem and chain. Its author takes share locks on the account, the team membership and the team, in that order, as a team item version does, so an erasure, a leave or a removal beside it either waits or wins and the insert is refused. A record goes only with its team. The update guard only validates, so it runs after the row write.</comment>
+        <createProcedure>
+CREATE FUNCTION public.admit_team_decision() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    version_item bigint;
+    earlier public.team_decision%ROWTYPE;
+    earlier_item bigint;
+BEGIN
+    IF NEW.decided_by IS NULL THEN
+        RAISE EXCEPTION 'a team decision names who recorded it' USING ERRCODE = '23514';
+    END IF;
+    SELECT t.id INTO version_item FROM public.team_item_version v
+        JOIN public.team_item t ON t.id = v.item_id AND t.workspace_id = v.workspace_id
+        WHERE v.id = NEW.version_id AND v.workspace_id = NEW.workspace_id AND t.team_id = NEW.team_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision names a version of its team''s item' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.practice p WHERE p.id = NEW.practice_id AND p.workspace_id = NEW.workspace_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision names a practice of its workspace' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.supersedes_id IS NULL THEN
+        IF NEW.root_id IS DISTINCT FROM NEW.id THEN
+            RAISE EXCEPTION 'a first team decision is the root of its chain' USING ERRCODE = '23514';
+        END IF;
+    ELSE
+        SELECT d.* INTO earlier FROM public.team_decision d
+            WHERE d.id = NEW.supersedes_id AND d.team_id = NEW.team_id AND d.workspace_id = NEW.workspace_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'a team decision supersedes an earlier record of its team' USING ERRCODE = '23514';
+        END IF;
+        SELECT v.item_id INTO earlier_item FROM public.team_item_version v
+            WHERE v.id = earlier.version_id AND v.workspace_id = NEW.workspace_id;
+        IF earlier.practice_id IS DISTINCT FROM NEW.practice_id
+                OR earlier.problem_identity IS DISTINCT FROM NEW.problem_identity
+                OR earlier_item IS DISTINCT FROM version_item
+                OR earlier.root_id IS DISTINCT FROM NEW.root_id THEN
+            RAISE EXCEPTION 'a team decision supersedes a record of the same problem and keeps its chain'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+    PERFORM 1 FROM public.account a WHERE a.id = NEW.decided_by AND a.status = 'ACTIVE' FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision needs an active account' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id AND m.account_id = NEW.decided_by
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision needs a member of the team' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team t
+        WHERE t.id = NEW.team_id AND t.workspace_id = NEW.workspace_id AND t.removed_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision needs a standing project team' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.guard_team_decision() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.workspace_id, NEW.team_id, NEW.root_id, NEW.supersedes_id, NEW.version_id, NEW.practice_id,
+            NEW.problem_identity, NEW.state, NEW.note, NEW.decided_at)
+        IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.team_id, OLD.root_id, OLD.supersedes_id, OLD.version_id,
+            OLD.practice_id, OLD.problem_identity, OLD.state, OLD.note, OLD.decided_at)
+        OR NEW.decided_by IS NOT NULL THEN
+        RAISE EXCEPTION 'a team decision is append-only: only an erasure drops its author' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.refuse_team_decision_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.project_team t WHERE t.id = OLD.team_id AND t.workspace_id = OLD.workspace_id;
+    IF FOUND THEN
+        RAISE EXCEPTION 'a team decision goes only with its team' USING ERRCODE = '23514';
+    END IF;
+    RETURN OLD;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_decision_admit BEFORE INSERT ON public.team_decision
+    FOR EACH ROW EXECUTE FUNCTION public.admit_team_decision();
+CREATE TRIGGER team_decision_guard AFTER UPDATE ON public.team_decision
+    FOR EACH ROW EXECUTE FUNCTION public.guard_team_decision();
+CREATE TRIGGER team_decision_delete BEFORE DELETE ON public.team_decision
+    FOR EACH ROW EXECUTE FUNCTION public.refuse_team_decision_delete();
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER team_decision_delete ON public.team_decision ;
+DROP TRIGGER team_decision_guard ON public.team_decision ;
+DROP TRIGGER team_decision_admit ON public.team_decision ;
+DROP FUNCTION public.refuse_team_decision_delete();
+DROP FUNCTION public.guard_team_decision();
+DROP FUNCTION public.admit_team_decision();
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

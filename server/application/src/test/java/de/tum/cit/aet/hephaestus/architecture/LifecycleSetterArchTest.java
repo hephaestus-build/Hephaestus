@@ -54,6 +54,7 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
             Map.entry("OutlineCollection.state", "integration: collection selection"),
             Map.entry("PersonEvidenceCopy.state", "core: evidence custody"),
             Map.entry("ProductFeedbackFiling.state", "productfeedback: filing service"),
+            Map.entry("TeamDecision.state", "project: an append-only record; a new record supersedes it"),
             Map.entry("ProviderResourceRepair.state", "integration: repair worker"),
             Map.entry("ScriptRun.status", "agent: script runs"),
             Map.entry("SyncJob.status", "integration: sync jobs"));

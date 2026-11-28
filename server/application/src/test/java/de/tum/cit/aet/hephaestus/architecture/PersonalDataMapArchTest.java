@@ -207,6 +207,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "team_context",
                     "Submitted team notes (ADR 0165). Note writes come only in a release after the registration"),
             Map.entry(
+                    "team_decision",
+                    "Team decisions (ADR 0165). Decision writes come only in a release after the registration"),
+            Map.entry(
                     "slack_dm_producer_pin",
                     "Slack DM producer pins stay empty until the erasure inventory registers the store"),
             Map.entry(

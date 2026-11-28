@@ -56,11 +56,29 @@ erDiagram
         TIMESTAMPTZ mapped_at "NOT NULL"
     }
 
+    TeamDecision {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK,UK "NOT NULL"
+        UUID root_id "NOT NULL"
+        UUID supersedes_id FK,UK
+        UUID version_id "NOT NULL"
+        BIGINT practice_id "NOT NULL"
+        VARCHAR(512) problem_identity "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(2000) note
+        BIGINT decided_by FK
+        TIMESTAMPTZ decided_at "NOT NULL"
+    }
+
     Account["Account · Core"]
     Membership["Membership · Workspace (Tenancy)"]
     Workspace["Workspace · Workspace (Tenancy)"]
 
     %% Relationships
+    %% One-to-One relationships
+    TeamDecision ||--|| TeamDecision : references
+
     %% One-to-Many relationships
     ProjectTeamMember ||--o{ HostGrant : has
     ProjectTeam ||--o{ HostGrant : has
@@ -69,6 +87,8 @@ erDiagram
     Membership ||--o{ ProjectTeamMember : belongs_to
     ProjectTeam ||--o{ ProjectTeamMember : belongs_to
     ProjectTeam ||--o{ ProjectTeamRepository : has
+    Account ||--o{ TeamDecision : references
+    ProjectTeam ||--o{ TeamDecision : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
