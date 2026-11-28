@@ -112,17 +112,37 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             nativeQuery = true)
     int markRunning(@Param("account") long account, @Param("request") UUID request);
 
-    /** The request an attempt answers. It locks nothing: the request is locked next, then the attempt. */
+    /**
+     * The request that an attempt answers, its transport and its question's provider key. It locks nothing: none of
+     * these values changes on its row, and the fence locks the provider store, the source, the request and the attempt
+     * next, in that order.
+     */
+    @Query(value = """
+            SELECT a.request_id AS request, a.request_version AS version, r.source_id AS source,
+                r.audience_transport AS "audienceTransport", s.workspace_id AS "sourceWorkspaceId",
+                s.container_id AS "sourceContainerId", s.native_message_id AS "sourceMessageId"
+            FROM mentor_attempt a
+            JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
+            JOIN mentor_source s ON s.account_id = r.account_id AND s.id = r.source_id
+            WHERE a.account_id = :account AND a.id = :attempt
+            """, nativeQuery = true)
+    Optional<DispatchTarget> dispatchTarget(@Param("account") long account, @Param("attempt") UUID attempt);
+
+    /**
+     * The question's source while it is live, held against an edit and a delete. A statement of its own, before the
+     * request: workspace erasure locks sources first, so one statement that locks both could deadlock with it.
+     */
     @Query(
-            value = "SELECT request_id AS request, request_version AS version FROM mentor_attempt"
-                    + " WHERE account_id = :account AND id = :attempt",
+            value = "SELECT id AS \"sharedSource\" FROM mentor_source"
+                    + " WHERE account_id = :account AND id = :source AND state = 'LIVE' FOR SHARE",
             nativeQuery = true)
-    Optional<AttemptOf> attemptOf(@Param("account") long account, @Param("attempt") UUID attempt);
+    Optional<UUID> shareLiveSource(@Param("account") long account, @Param("source") UUID source);
 
     /**
      * The live request at this version with its stored scope, held against a Stop, an edit or a settle. Its question
      * must still read as the version admitted it: an edit that authority refused moves the source's revision, not the
-     * version. A request without an admitted revision matches nothing.
+     * version. The caller holds the source, so its revision is the current one. A request without an admitted revision
+     * matches nothing.
      */
     @Query(value = """
             SELECT audience_transport AS "audienceTransport", audience_connection_id AS "audienceConnectionId",
@@ -131,9 +151,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                 scope_consent_epoch AS "scopeConsentEpoch", scope_authority AS "scopeAuthority",
                 scope_workspace_id AS "scopeWorkspaceId", scope_workspace_generation AS "scopeWorkspaceGeneration",
                 scope_binding_id AS "scopeBindingId", scope_binding_generation AS "scopeBindingGeneration",
-                scope_native_actor_id AS "scopeNativeActorId", s.workspace_id AS "sourceWorkspaceId",
-                s.container_id AS "sourceContainerId", s.native_message_id AS "sourceMessageId",
-                s.state AS "sourceState"
+                scope_native_actor_id AS "scopeNativeActorId"
             FROM mentor_request r
             JOIN mentor_source s ON s.account_id = r.account_id AND s.id = r.source_id
             WHERE r.account_id = :account AND r.id = :request AND r.version = :version
@@ -145,21 +163,27 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             @Param("account") long account, @Param("request") UUID request, @Param("version") int version);
 
     /**
-     * The attempt when the credential still holds it on its frozen route: whether its observation was bound at this
-     * epoch and is still fresh. An observation stamped after the database clock is not fresh: an app clock that runs
-     * ahead would otherwise keep it fresh past its window. Held against a reclaim, a renew and the commit.
+     * The attempt when the credential still holds it on its frozen route: whether its observation of the asker was bound
+     * at this epoch and is still fresh. The observation must name the request's reader epoch, and its readers must
+     * include the asker. An observation stamped after the database clock is not fresh: an app clock that runs ahead
+     * would otherwise keep it fresh past its window. Held against a reclaim, a renew and the commit. The caller already
+     * holds the request, which this statement only reads.
      */
     @Query(value = """
-            SELECT COALESCE(observed_epoch = lease_epoch
-                    AND observed_at > clock_timestamp() - make_interval(secs => :fresh)
-                    AND observed_at <= clock_timestamp(), false)
-            FROM mentor_attempt
-            WHERE account_id = :#{#c.accountId()} AND id = :#{#c.attemptId()} AND lease_epoch = :#{#c.leaseEpoch()}
-                AND lease_token = :#{#c.leaseToken()} AND state = 'LEASED' AND leased_until > clock_timestamp()
-                AND deadline > clock_timestamp() AND route_model_id = :#{#c.modelId()}
-                AND route_connection_id = :#{#c.connectionId()} AND route_payer = :#{#c.payer().name()}
-                AND route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint)
-            FOR SHARE
+            SELECT COALESCE(a.observed_epoch = a.lease_epoch
+                    AND a.observed_at > clock_timestamp() - make_interval(secs => :fresh)
+                    AND a.observed_at <= clock_timestamp()
+                    AND a.observed_reader_epoch = r.scope_reader_epoch
+                    AND r.scope_native_actor_id = ANY(a.observed_readers), false)
+            FROM mentor_attempt a
+            JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
+            WHERE a.account_id = :#{#c.accountId()} AND a.id = :#{#c.attemptId()}
+                AND a.lease_epoch = :#{#c.leaseEpoch()} AND a.lease_token = :#{#c.leaseToken()} AND a.state = 'LEASED'
+                AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()
+                AND a.route_model_id = :#{#c.modelId()} AND a.route_connection_id = :#{#c.connectionId()}
+                AND a.route_payer = :#{#c.payer().name()}
+                AND a.route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint)
+            FOR SHARE OF a
             """, nativeQuery = true)
     Optional<Boolean> shareHeldAttempt(@Param("c") AttemptCredential credential, @Param("fresh") double freshSeconds);
 
@@ -197,10 +221,20 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
         Instant getLeasedUntil();
     }
 
-    interface AttemptOf {
+    interface DispatchTarget {
         UUID getRequest();
 
         int getVersion();
+
+        UUID getSource();
+
+        String getAudienceTransport();
+
+        long getSourceWorkspaceId();
+
+        String getSourceContainerId();
+
+        String getSourceMessageId();
     }
 
     interface LiveRequest {
@@ -236,13 +270,5 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
         @Nullable
         String getScopeNativeActorId();
-
-        long getSourceWorkspaceId();
-
-        String getSourceContainerId();
-
-        String getSourceMessageId();
-
-        String getSourceState();
     }
 }

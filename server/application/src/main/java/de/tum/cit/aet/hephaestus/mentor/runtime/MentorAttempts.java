@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository.DispatchTarget;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository.LiveRequest;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
@@ -106,43 +107,43 @@ public class MentorAttempts {
 
     /**
      * The dispatch fence: whether the credential may still make a model call, in the caller's transaction. Before
-     * evidence is read and inside each grant, it holds the request and then the attempt against a Stop, an edit, a
-     * reclaim and the commit, and rechecks the request's stored authority under its guards. Only a Slack attempt can
-     * pass, and it also needs an observation bound at this lease epoch that is still fresh. Database only.
+     * evidence is read and inside each grant, it holds the Slack store's row of the question, the source, the request
+     * and the attempt, in that order, against a delete, an edit, a Stop, a reclaim and the commit. It then rechecks the
+     * request's stored authority under its guards. The order is the erasers': the provider store, then the mentor rows.
+     * Only a Slack attempt can pass, and it also needs a fresh observation of the asker, bound at this lease epoch.
+     * Database only.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean current(AttemptCredential credential) {
         long account = credential.accountId();
         owners.ofJob(account);
-        var attempt = attempts.attemptOf(account, credential.attemptId());
-        if (attempt.isEmpty()) return false;
-        var request = attempts.shareLiveRequest(
-                account, attempt.get().getRequest(), attempt.get().getVersion());
-        if (request.isEmpty()) return false;
-        var observed = attempts.shareHeldAttempt(credential, seconds(ProviderObservation.FRESH_FOR));
-        if (observed.isEmpty()) return false;
-        var audience = audience(request.get());
-        boolean observedNow = switch (audience.transport()) {
-            case SLACK -> observed.get();
+        var target = attempts.dispatchTarget(account, credential.attemptId());
+        if (target.isEmpty()) return false;
+        boolean checked = switch (Transport.valueOf(target.get().getAudienceTransport())) {
+            case SLACK -> true;
             // No intake opens an app question yet. It refuses until the app intake (A1) brings its own checks.
             case APP -> false;
         };
-        if (!observedNow) return false;
+        if (!checked || storeShowsDeleted(target.get())) return false;
+        if (attempts.shareLiveSource(account, target.get().getSource()).isEmpty()) return false;
+        var request = attempts.shareLiveRequest(
+                account, target.get().getRequest(), target.get().getVersion());
+        if (request.isEmpty()) return false;
+        var observed = attempts.shareHeldAttempt(credential, seconds(ProviderObservation.FRESH_FOR));
+        if (observed.isEmpty() || !observed.get()) return false;
         @Nullable MentorAuthorization port = authorization.getIfAvailable();
-        if (port == null || !port.isCurrent(stamp(account, request.get()), audience)) return false;
-        return sourceLive(request.get());
+        return port != null && port.isCurrent(stamp(account, request.get()), audience(request.get()));
     }
 
     /**
      * Intake can miss a delete that its retries never admitted, so a Slack question also needs the Slack store's own
-     * record: a tombstone there refuses, and so does an unwired port. Its row is held last, after the authority guards.
+     * record: a tombstone there refuses, and so does an unwired port. Its row is held first, as the erasers take it.
      */
-    private boolean sourceLive(LiveRequest request) {
-        if (!"LIVE".equals(request.getSourceState())) return false;
+    private boolean storeShowsDeleted(DispatchTarget target) {
         @Nullable MentorSourceEvidence store = evidence.getIfAvailable();
-        return store != null
-                && !store.deleted(
-                        request.getSourceWorkspaceId(), request.getSourceContainerId(), request.getSourceMessageId());
+        return store == null
+                || store.deleted(
+                        target.getSourceWorkspaceId(), target.getSourceContainerId(), target.getSourceMessageId());
     }
 
     static Audience audience(LiveRequest request) {

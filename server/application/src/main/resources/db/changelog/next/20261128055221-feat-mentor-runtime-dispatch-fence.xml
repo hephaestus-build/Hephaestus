@@ -12,7 +12,13 @@ ALTER TABLE public.mentor_attempt
     ADD COLUMN observed_epoch BIGINT,
     ADD COLUMN observed_at TIMESTAMP(6) WITH TIME ZONE,
     ADD COLUMN observed_reader_epoch BIGINT,
-    ADD COLUMN observed_readers TEXT[];
+    ADD COLUMN observed_readers TEXT[],
+    -- Only a workspace payer names a workspace.
+    ADD CONSTRAINT ck_mentor_attempt_route_workspace CHECK (
+        CASE WHEN route_payer = 'WORKSPACE' THEN route_workspace_id IS NOT NULL ELSE route_workspace_id IS NULL END),
+    -- Bind writes an observation whole, or not at all.
+    ADD CONSTRAINT ck_mentor_attempt_observation
+        CHECK (num_nulls(observed_epoch, observed_at, observed_reader_epoch, observed_readers) IN (0, 4));
         ]]></sql>
         <rollback>
             <sql>ALTER TABLE public.mentor_attempt DROP COLUMN observed_readers, DROP COLUMN observed_reader_epoch, DROP COLUMN observed_at, DROP COLUMN observed_epoch, DROP COLUMN route_connection_id, DROP COLUMN route_model_id, DROP COLUMN route_workspace_id, DROP COLUMN route_payer</sql>
