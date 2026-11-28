@@ -199,6 +199,12 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = "SELECT review_model_digest(CAST(:models AS jsonb))", nativeQuery = true)
     String modelDigest(@Param("models") String models);
 
+    @Query("SELECT new de.tum.cit.aet.hephaestus.practices.review.ReviewVersionFacts("
+            + "r.itemId, r.itemVersion, r.versionKind) FROM Review r"
+            + " WHERE r.id = :reviewId AND r.workspaceId = :workspaceId")
+    Optional<ReviewVersionFacts> findVersionFacts(
+            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     Optional<Review> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
     List<Review> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);

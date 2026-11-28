@@ -153,9 +153,11 @@ public class ResultAdmissionService {
     public StageResponseDTO stage(AdmissionIdentity identity, AdmissionRequestDTO request) {
         receipts.ensureAttemptFolder(identity);
         return Objects.requireNonNull(transactions.execute(status -> {
-            receipts.holdCopyAdmission();
-            var job = ownedJob(identity);
+            var open = open(identity);
+            var job = open.job();
             requireIdentity(job, request.reviewId(), request.jobId(), request.attempt());
+            // An ended version stores nothing; the seal ends the practice.
+            if (open.ended()) return staging.unstored(request);
             var receipt = staging.stage(job, identity, request, () -> ownedJob(identity));
             jobs.saveAndFlush(job);
             return receipt;
@@ -191,14 +193,31 @@ public class ResultAdmissionService {
     private record Sealed(ReviewJob job, boolean tookStaged) {}
 
     /** The capture key that keeps {@link Sealed#tookStaged} of the attempt's seal. */
-    private static final String ADMITTED_STAGED = "admittedStaged";
+    static final String ADMITTED_STAGED = "admittedStaged";
+
+    /** The locked attempt of a write, and whether the submitted version that its review reads has ended. */
+    private record Opened(ReviewJob job, boolean ended) {}
+
+    /**
+     * The first step of every transaction that stores results: the copy fence, then the submitted version, then the
+     * attempt. The version is held first, so no read or write of the attempt happens before it is known to stand.
+     */
+    private Opened open(AdmissionIdentity identity) {
+        receipts.holdCopyAdmission();
+        var call = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
+        boolean ended = writeGuard.holdsEndedVersion(identity.workspaceId(), call.reviewId());
+        return new Opened(ownedJob(identity), ended);
+    }
 
     private Sealed sealOnce(AdmissionIdentity identity, SealResultsRequestDTO request) {
-        String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request));
-        return Objects.requireNonNull(transactions.execute(status -> {
-            receipts.holdCopyAdmission();
-            ReviewJob owned = ownedJob(identity);
+        return Objects.requireNonNull(transactions.execute(status -> seal(open(identity), identity, request)));
+    }
+
+    private Sealed seal(Opened open, AdmissionIdentity identity, SealResultsRequestDTO request) {
+            String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request));
+            ReviewJob owned = open.job();
             requireIdentity(owned, request.reviewId(), request.jobId(), request.attempt());
+            // A seal that admitted before the end answers a repeat as it did.
             if (isAdmitted(owned)) {
                 if (isContinuation(owned) || !digest.equals(owned.getAdmissionDigest()))
                     throw new AdmissionConflictException();
@@ -207,6 +226,10 @@ public class ResultAdmissionService {
                         Objects.requireNonNull(owned.getCapture())
                                 .path(ADMITTED_STAGED)
                                 .asBoolean(false));
+            }
+            if (open.ended()) {
+                staging.sealEnded(identity, owned, digest);
+                return new Sealed(owned, false);
             }
             if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
             var staged = staging.staged(owned);
@@ -267,7 +290,6 @@ public class ResultAdmissionService {
             owned.setAdmissionAttempt(identity.attempt());
             staging.finishSeal(identity, owned, digest, staged);
             return new Sealed(owned, tookStaged);
-        }));
     }
 
     /** A retry with every practice ended seals without capturing or starting a sandbox. */
@@ -275,21 +297,18 @@ public class ResultAdmissionService {
         return withAttemptFolder(
                 identity,
                 () -> Boolean.TRUE.equals(transactions.execute(status -> {
-                    receipts.holdCopyAdmission();
-                    var job = ownedJob(identity);
+                    var open = open(identity);
+                    var job = open.job();
                     if (isAdmitted(job)) return false;
-                    var currentness = staging.currentness(job);
-                    // A practice that no attempt measured is owed, whatever moved since: it runs again.
-                    if (currentness != Currentness.CURRENT) {
-                        staging.failOpen(job, ReviewStopReason.NOT_RUN);
-                    } else if (!assignments.open(job).isEmpty()) return false;
-                    sealOnce(
-                            identity,
-                            new SealResultsRequestDTO(
-                                    SandboxLayout.PRACTICE_CONTRACT_VERSION,
-                                    job.getReviewId(),
-                                    job.getId(),
-                                    job.getAttempt()));
+                    // An ended version is sealed at once: its sources are not read, and its practices end with that cause.
+                    if (!open.ended()) {
+                        var currentness = staging.currentness(job);
+                        // A practice that no attempt measured is owed, whatever moved since: it runs again.
+                        if (currentness != Currentness.CURRENT) {
+                            staging.failOpen(job, ReviewStopReason.NOT_RUN);
+                        } else if (!assignments.open(job).isEmpty()) return false;
+                    }
+                    seal(open, identity, ownRequest(job));
                     return true;
                 })));
     }
@@ -307,19 +326,18 @@ public class ResultAdmissionService {
         withAttemptFolder(
                 identity,
                 () -> Objects.requireNonNull(transactions.execute(status -> {
-                    receipts.holdCopyAdmission();
-                    var job = ownedJob(identity);
+                    var open = open(identity);
+                    var job = open.job();
                     if (isAdmitted(job)) return job;
-                    staging.failOpen(job, ReviewWithholdings.unmeasured(reason));
-                    return sealOnce(
-                                    identity,
-                                    new SealResultsRequestDTO(
-                                            SandboxLayout.PRACTICE_CONTRACT_VERSION,
-                                            job.getReviewId(),
-                                            job.getId(),
-                                            job.getAttempt()))
-                            .job();
+                    if (!open.ended()) staging.failOpen(job, ReviewWithholdings.unmeasured(reason));
+                    return seal(open, identity, ownRequest(job)).job();
                 })));
+    }
+
+    /** The seal that the server itself asks for. */
+    private static SealResultsRequestDTO ownRequest(ReviewJob job) {
+        return new SealResultsRequestDTO(
+                SandboxLayout.PRACTICE_CONTRACT_VERSION, job.getReviewId(), job.getId(), job.getAttempt());
     }
 
     /**

@@ -57,6 +57,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
@@ -100,6 +102,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -123,6 +126,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ReviewCompositionBasisRepository bases = mock(ReviewCompositionBasisRepository.class);
     private final FeedbackStore feedback = mock(FeedbackStore.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
+    private final ReviewWriteGuard writeGuard = mock(ReviewWriteGuard.class);
     private final PracticeStagingStore stagingStore = mock(PracticeStagingStore.class);
     private final ReviewFreshness freshness = mock(ReviewFreshness.class);
     private final FeedbackRepair repairs = mock(FeedbackRepair.class);
@@ -167,7 +171,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 mapper,
                 manager,
                 composition,
-                mock(ReviewWriteGuard.class),
+                writeGuard,
                 new PracticeResultStaging(
                         output,
                         stagingStore,
@@ -567,6 +571,73 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(service.privateProgress(job).decidedByDestination())
                 .as("a page card decides its practice on the page only")
                 .containsExactly(Map.entry(FeedbackDestination.PRACTICE_PAGE, Set.of(carded)));
+    }
+
+    private void submittedVersionEnded() {
+        when(writeGuard.holdsEndedVersion(1, job.getReviewId())).thenReturn(true);
+    }
+
+    @Test
+    void shouldStoreNothingWhenAPracticeIsStagedAfterItsSubmittedVersionEnded() {
+        submittedVersionEnded();
+        var request = new AdmissionRequestDTO(
+                SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                job.getReviewId(),
+                job.getId(),
+                0,
+                List.of(),
+                List.of(new RuntimeNonResultDTO("clear-names", ReviewStopReason.BUDGET)));
+
+        var first = service.stage(identity(), request);
+
+        assertThat(service.stage(identity(), request)).isEqualTo(first);
+        assertThat(first.practiceSlug()).isEqualTo("clear-names");
+        verifyNoInteractions(stagingStore, output);
+        verify(jobs, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sealUnmeasured", "sealIfComplete", "finishInterrupted"})
+    void shouldSealWithoutAResultOrAProducerWhenTheSubmittedVersionEnded(String seal) {
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        when(assignments.load(job)).thenReturn(List.of(assignment));
+        submittedVersionEnded();
+        when(members.withholdEndedVersion(1, job.getReviewId(), job.getId(), 0))
+                .thenReturn(List.of(new WithheldItem(
+                        assignment.id().practiceId(), assignment.id().itemId(), "VERSION_UNAVAILABLE")));
+
+        switch (seal) {
+            case "sealUnmeasured" ->
+                assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
+            case "sealIfComplete" ->
+                assertThat(service.sealIfComplete(identity())).isTrue();
+            default -> service.finishInterrupted(identity(), ReviewStopReason.TIMED_OUT);
+        }
+
+        assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
+        assertThat(job.getFeedbackProducer()).isEqualTo(FeedbackProducer.OBSERVATIONS);
+        var capture = Objects.requireNonNull(job.getCapture());
+        assertThat(capture.path("withheld").get(0).path("reason").asString()).isEqualTo("VERSION_UNAVAILABLE");
+        assertThat(capture.path("admittedStaged").asBoolean(true)).isFalse();
+        var order = inOrder(writeGuard);
+        order.verify(writeGuard).holdsEndedVersion(1, job.getReviewId());
+        order.verify(writeGuard).lock(1, job.getReviewId());
+        verifyNoInteractions(output, stagingStore, freshness, events);
+        verify(members, never()).fail(anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAnswerARepeatedSealAsBeforeWhenTheSubmittedVersionEndedSince() {
+        sealable();
+        when(output.seal(job, List.of())).thenReturn(new AdmissionReceipt(List.of(), List.of()));
+        service.sealUnmeasured(identity(), sealRequest());
+        var admitted = Objects.requireNonNull(job.getCapture()).deepCopy();
+        submittedVersionEnded();
+
+        assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
+
+        assertThat(job.getCapture()).isEqualTo(admitted);
+        verify(members, never()).withholdEndedVersion(anyLong(), any(), any(), anyInt());
     }
 
     private ReviewAssignmentSnapshot sealable() {

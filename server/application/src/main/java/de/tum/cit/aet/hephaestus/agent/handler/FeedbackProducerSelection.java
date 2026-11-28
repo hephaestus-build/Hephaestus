@@ -68,6 +68,17 @@ public class FeedbackProducerSelection {
         return choice;
     }
 
+    /**
+     * The producer of a seal that stores nothing: the review's pin, or {@code OBSERVATIONS}, which composes no feedback.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Choice observationsOnly(ReviewJob job) {
+        var pinned = pins.pinned(job.getWorkspaceId(), job.getReviewId());
+        if (pinned.isPresent()) return new Choice(pinned.get(), FeedbackProducerReason.INHERITED);
+        pins.pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
+        return new Choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.TEAM_MENTORING_OFF);
+    }
+
     /** Hands the sealed review to its producer's listeners, once the seal kept its inputs and saved the job. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void handOff(ReviewJob job) {

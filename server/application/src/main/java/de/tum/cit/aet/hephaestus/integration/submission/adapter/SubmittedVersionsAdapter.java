@@ -5,11 +5,13 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
@@ -17,6 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class SubmittedVersionsAdapter implements SubmittedVersions {
     private final TeamItemVersionRepository versions;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public State hold(long workspaceId, Ref ref) {
+        // The lock is its own statement: a read joined to it could answer from a snapshot taken before the wait.
+        versions.lockForShare(workspaceId, ref.versionId());
+        return states(workspaceId, List.of(ref)).getOrDefault(ref, State.UNKNOWN);
+    }
 
     @Override
     @Transactional(readOnly = true)

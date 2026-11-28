@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.core.spi;
 import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Whether the submitted versions that reviews of team work read still exist (ADR 0165). The module that stores
@@ -13,8 +14,27 @@ public interface SubmittedVersions {
     /** The state of each of {@code versions}, all of one workspace. */
     Map<Ref, State> states(long workspaceId, Collection<Ref> versions);
 
+    /**
+     * The state of {@code version}, with its row share-locked until the caller's transaction ends. A withdrawal, an
+     * erasure or a removal beside it waits for that end, or committed before and is read here. Only an expiry date
+     * passes without a write. Requires a transaction.
+     */
+    State hold(long workspaceId, Ref version);
+
     /** A version of one team item. */
-    record Ref(long teamItemId, UUID versionId) {}
+    record Ref(long teamItemId, UUID versionId) {
+        /** The version that a review's rows name, or null where they name none that a writer may record. */
+        public static @Nullable Ref of(@Nullable Long teamItemId, @Nullable String versionId) {
+            if (teamItemId == null || versionId == null) return null;
+            try {
+                var id = UUID.fromString(versionId);
+                // fromString also reads shortened groups, which would then name another version than the row does.
+                return id.toString().equals(versionId) ? new Ref(teamItemId, id) : null;
+            } catch (IllegalArgumentException notAVersionId) {
+                return null;
+            }
+        }
+    }
 
     enum State {
         AVAILABLE,

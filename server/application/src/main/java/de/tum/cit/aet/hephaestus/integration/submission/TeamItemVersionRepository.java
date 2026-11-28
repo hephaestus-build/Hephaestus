@@ -18,10 +18,16 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             nativeQuery = true)
     List<Long> findStandingItemIds(@Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
 
+    /** Share-locks the version until the transaction ends; a missing one locks nothing. */
+    @Query(
+            value = "SELECT id FROM team_item_version WHERE workspace_id = :workspaceId AND id = :versionId FOR SHARE",
+            nativeQuery = true)
+    List<UUID> lockForShare(@Param("workspaceId") long workspaceId, @Param("versionId") UUID versionId);
+
     /** The versions of the workspace among {@code versionIds}, each ended or not, by the database clock. */
     @Query(
             value = "SELECT id AS \"versionId\", item_id AS \"itemId\","
-                    + " (state <> 'AVAILABLE' OR expires_at <= now()) AS \"ended\" FROM team_item_version"
+                    + " (state <> 'AVAILABLE' OR expires_at <= clock_timestamp()) AS \"ended\" FROM team_item_version"
                     + " WHERE workspace_id = :workspaceId AND id IN (:versionIds)",
             nativeQuery = true)
     List<VersionEnd> findEnds(@Param("workspaceId") long workspaceId, @Param("versionIds") Collection<UUID> versionIds);

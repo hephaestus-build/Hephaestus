@@ -218,6 +218,37 @@ public class ReviewAssignmentStoreService implements ReviewAssignmentStore, Revi
         recordWithheld(workspaceId, assignment, reason.name(), message, jobId);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<WithheldItem> withholdEndedVersion(long workspaceId, UUID reviewId, UUID jobId, int attempt) {
+        var review = fence.lock(workspaceId, reviewId, jobId, attempt);
+        var assigned = practices.lockAssignments(workspaceId, reviewId).stream()
+                .collect(Collectors.toMap(ReviewPractice::getPracticeId, Function.identity()));
+        var withheld = new ArrayList<WithheldItem>();
+        for (var member : items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(
+                workspaceId, reviewId, jobId)) {
+            var locked = items.lockAssignment(workspaceId, reviewId, member.getPracticeId(), member.getItemId())
+                    .orElseThrow();
+            if (locked.getState() == ReviewItemState.LISTED || locked.getState() == ReviewItemState.STAGED) {
+                locked.withhold(
+                        ReviewWithholdings.VERSION_UNAVAILABLE,
+                        "The submitted version that it reviewed is no longer available.",
+                        clock.instant());
+                // Both rows: a practice without a listed assignment would read as finished at the review's end.
+                if (review.getKind() == ReviewKind.ITEM)
+                    Objects.requireNonNull(assigned.get(locked.getPracticeId()))
+                            .withhold(ReviewWithholdings.VERSION_UNAVAILABLE);
+                withheld.add(new WithheldItem(
+                        locked.getPracticeId(), locked.getItemId(), ReviewWithholdings.VERSION_UNAVAILABLE));
+            }
+            if (locked.getStagedAttempt() != null) {
+                locked.setStagedAttempt(null);
+                payloads.write(workspaceId, reviewId, locked.getPracticeId(), locked.getItemId(), null);
+            }
+        }
+        return withheld;
+    }
+
     private void recordWithheld(
             long workspaceId, ReviewAssignmentId id, String reason, String message, @Nullable UUID failedBy) {
         boolean terminalFailure = failedBy != null;
