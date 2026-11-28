@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelConsentService;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
@@ -83,6 +86,12 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private SlackChannelErasure slackChannels;
+
+    @Autowired
+    private SlackChannelConsentService slackConsent;
+
+    @Autowired
+    private SlackMonitoredChannelRepository slackMonitoredChannels;
 
     private Workspace workspace;
     private Conversation main;
@@ -315,6 +324,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Answered before = answer(main, "Hello", "How can I help?");
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         Answered later = answer(main, "And then?", "Then " + marker + " again.");
+        collectedChannel("C" + marker);
 
         slackChannels.erase(workspace.getId(), "C" + marker, Instant.now());
 
@@ -328,6 +338,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Conversation thread = conversations.openThread(workspace.getId(), opening.answer());
         Answered older = answer(thread, "Explain semicolons", "They separate statements.");
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
+        collectedChannel("C" + marker);
 
         slackChannels.erase(workspace.getId(), "C" + marker, Instant.now());
 
@@ -341,11 +352,33 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         Answered later = answer(main, "And then?", "Then " + marker + " again.");
         Instant erasedAt = Instant.now();
+        collectedChannel("C" + marker);
 
         slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60));
         slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60));
 
         assertThat(redacted(copied.result(), copied.answer(), later.answer())).containsOnly(true);
+    }
+
+    /**
+     * #5278 S8: a channel that never activated collected nothing, and the removal dialog says so. No answer can have used
+     * it, so removing it keeps the developers' answers.
+     */
+    @Test
+    void shouldKeepTheAnswersWhenAChannelThatNeverActivatedIsRemoved() {
+        Copied copied = answerAfterRead(main, "Open my notes", "my own notes say " + marker);
+        Answered later = answer(main, "And then?", "Then " + marker + " again.");
+        SlackMonitoredChannel pending = new SlackMonitoredChannel();
+        pending.setWorkspaceId(workspace.getId());
+        pending.setSlackTeamId("TPROBE");
+        pending.setSlackChannelId("C" + marker);
+        pending.setConsentState(SlackMonitoredChannel.ConsentState.PENDING);
+        slackMonitoredChannels.save(pending);
+
+        slackConsent.transition(
+                workspace.getId(), "C" + marker, SlackMonitoredChannel.ConsentState.REVOKED, "added by mistake");
+
+        assertThat(redacted(copied.answer(), later.answer())).containsExactly(false, false);
     }
 
     /** An attempt that started before attempts recorded their basis can still search; what it stores stays unproven. */
@@ -432,6 +465,15 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private record Answered(UUID turn, UUID question, UUID answer) {}
 
     private record Copied(UUID question, UUID result, UUID answer) {}
+
+    /** A channel that activated once, so Hephaestus collected its messages. */
+    private void collectedChannel(String channelId) {
+        jdbc.update(
+                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
+                        + " VALUES (?, ?, 'ACTIVE', now())",
+                workspace.getId(),
+                channelId);
+    }
 
     /** One turn that reads its context, calls {@code read}, and stores the result and one answer. */
     private Copied answerAfterRead(Conversation conversation, String question, String read) {
