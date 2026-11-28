@@ -181,7 +181,8 @@ The [operations guide](/admin/practice-review-operations#the-trace-line) gives t
 ## Readiness reasons
 
 A practice with the withheld membership reason `VERSION_UNAVAILABLE` read a submitted version that was withdrawn, erased or expired, or whose item was removed.
-A seal after the end writes it for each open or staged assignment, and the cleanup of the ended version for each that is still staged.
+A seal after the end writes it for each open or staged assignment.
+The cleanup of the ended version writes it for each that is still staged.
 Nothing runs it again.
 
 An item event that waits has one of these reasons:
