@@ -93,6 +93,13 @@ export const CHOICE_POINT: TeamChoicePoint = {
 	citations: CITATIONS.slice(0, 1),
 };
 
+/** The same choice after its problem or practice was deleted: the store keeps the message, without a problem. */
+export const CHOICE_POINT_WITHOUT_PROBLEM: TeamChoicePoint = {
+	options: CHOICE_POINT.options,
+	draftNote: CHOICE_POINT.draftNote,
+	citations: CHOICE_POINT.citations,
+};
+
 export const REVISIT: TeamRevisit = {
 	decisionId: "p1000000-0000-4000-8000-000000000001",
 	decisionRecordId: "d1000000-0000-4000-8000-000000000002",
