@@ -428,7 +428,8 @@ For `team_version_expiry`, `incomplete` means that a version is still past its e
 The run spent its time budget, or another transaction held the version.
 
 For `team_result_cleanup`, `incomplete` means that results of team work remain that the run could not delete.
-A review job is unfinished, a feedback copy waits for its cleanup receipt, a review names no known version, or the run spent its time budget.
+A review job is unfinished, or a feedback copy waits for its cleanup receipt.
+A review can also name no known version, or the run spent its time budget.
 `privacy_job_affected_total` counts the deleted results and feedback.
 
 For `conversation_retention` and `conversation_copy_retention`, `incomplete` means instead that the erasure of one person's entries failed.
