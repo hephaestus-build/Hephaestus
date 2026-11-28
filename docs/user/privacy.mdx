@@ -47,14 +47,18 @@ If the notice or the contact is missing, ask the organization that runs your ins
 - **Instance admins** cannot open your pages, your Practice profile or your conversation. They see a question of your conversation only when you [share it with support](#share-a-question-with-support).
 - **The security log** lists sign-ins and other security events.
   Instance admins can read and export it, so that they can check who did what.
-  An event can show your name, email address, IP address and browser. The log keeps events for 12 months.
+  An event can show your name, email address, IP address and browser. The log keeps events for 12 months, and removes them one month at a time.
 - **Research datasets.**
   This applies if you [allow research use](#signing-in-and-choosing-research-participation).
   An instance admin can export your practice history for the research organization.
   It includes your answers to feedback and your **Helpful** or **Not helpful** ratings.
   The file has a code instead of your name. It has no conversation and no text that you or a model wrote.
   The code does not make you anonymous, so the file is still your personal data.
-  Hephaestus keeps a protected link from the dataset to its participants until an instance admin closes the dataset.
+  Hephaestus keeps a protected link to each participant, so that the research team can remove their data.
+  Closing the dataset removes that link from the live records. A recorded removal or account deletion removes yours earlier.
+  A restricted recovery record, which a restore needs, keeps a copy of the link for longer.
+- **Scan reports** quote repository files, and a quote can contain a name.
+  An instance admin can export one from a workspace that they open as an admin.
 - **Instance admins who are not members** can open any workspace as a workspace admin, never as its owner. Hephaestus records that they did. Instance admins also read your product feedback reports.
 - **Your instance operator** can reach stored data to run the instance and to answer privacy requests.
 - **A public activity page** shows only work in public repositories, and only for people who chose to show. [Public activity page](./public-activity.mdx) explains the choice.

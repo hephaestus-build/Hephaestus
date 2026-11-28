@@ -115,11 +115,12 @@ It does not remove these exports, which an instance admin can run:
 
 | Export | What it holds about a person | Limit |
 | --- | --- | --- |
-| The security log, as CSV | For each event: the account and the acting account, with their names and email addresses, and the IP address and browser | The newest 10,000 events that match the filters. The log keeps events for 12 months. |
+| The security log, as CSV | For each event: the account and the acting account, with their names and email addresses, the IP address, the browser and the event details. An earlier user view also names the viewed account | The newest 10,000 events that match the filters. The log keeps events for 12 months. |
 | A research dataset | Pseudonymous practice history, with answers to feedback and usefulness ratings. No conversation and no free text | Only people whose current research consent permits it |
 | A scan report, as SARIF, in a workspace that the admin opens | Problems in repository files. Their quotes from the work can contain names | A finished scan whose raw proof is still kept |
 
 A research dataset is personal data. The code in place of a name does not make a person anonymous.
+The privacy journal keeps the link between a code and an account after the dataset is closed, until its own retention removes it.
 
-So no page may say that an instance admin cannot download a person's data.
+[Practice feedback language](../contributor/practice-feedback-language.mdx#tagline-and-lead) holds the rule for public copy.
 [Privacy](../user/privacy.mdx#who-can-see-what) tells people what an instance admin can see and export.
