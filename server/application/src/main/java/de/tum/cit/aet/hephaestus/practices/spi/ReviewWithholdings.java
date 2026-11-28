@@ -14,7 +14,8 @@ import java.util.stream.Stream;
  * Staging and admission write {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
  * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code STALE_ROLLOUT_REVISION} when the workspace's
  * review settings changed while the review waited. A team review that no team AI rule lets a model read writes
- * {@code TEAM_AI_NOT_PERMITTED}.
+ * {@code TEAM_AI_NOT_PERMITTED}. The cleanup of an ended submitted version writes {@code VERSION_UNAVAILABLE} for each
+ * assignment that was still staged.
  *
  * <p>Every other membership reason is a failure of a run or of admission: a {@link ReviewStopReason} of an attempt
  * that failed or stopped, a candidate refusal, {@code COPY_AUTHORITY_UNAVAILABLE}, or a reason that only history
@@ -32,6 +33,8 @@ public final class ReviewWithholdings {
     public static final String NO_CHECKS_REPORTED = "NO_CHECKS_REPORTED";
     public static final String WORKSPACE_INACTIVE = "WORKSPACE_INACTIVE";
     public static final String STALE_ROLLOUT_REVISION = ReviewStopReason.STALE_ROLLOUT_REVISION.name();
+    /** The submitted version that the assignment reads was withdrawn, erased or expired, or its item removed. */
+    public static final String VERSION_UNAVAILABLE = "VERSION_UNAVAILABLE";
 
     /** A pinned practice whose reads the current source catalog cannot capture for the reviewed item. */
     public static final String SOURCE_CONTRACT_UNSUPPORTED = "source_contract_unsupported";
@@ -91,7 +94,8 @@ public final class ReviewWithholdings {
                             STALE_ROLLOUT_REVISION,
                             SOURCE_CONTRACT_UNSUPPORTED,
                             ITEM_CAPABILITY_UNSUPPORTED,
-                            ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()))
+                            ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(),
+                            VERSION_UNAVAILABLE))
             .toList());
 
     private ReviewWithholdings() {}

@@ -590,6 +590,20 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("attempt") int attempt,
             @Param("nextRunId") UUID nextRunId);
 
+    @Query("SELECT DISTINCT j.reviewId FROM ReviewJob j"
+            + " WHERE j.workspaceId = :workspaceId AND j.reviewId IN :reviewIds AND j.output IS NOT NULL")
+    List<UUID> findReviewsHoldingOutput(
+            @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
+
+    /** Clears the output that can quote an ended submitted version; the capture receipt stays for admission replay. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            value = "UPDATE review_job SET output = NULL WHERE workspace_id = :workspaceId AND review_id = :reviewId"
+                    + " AND output IS NOT NULL AND status IN ('COMPLETED','FAILED','TIMED_OUT','CANCELLED')"
+                    + " AND processing_status IN ('DONE','FAILED')",
+            nativeQuery = true)
+    int clearSettledOutputs(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     /** Settlement reads the capture and output of a job that is not yet DONE or FAILED, so only a settled job loses them. */
     @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")
     @Modifying(flushAutomatically = true, clearAutomatically = true)

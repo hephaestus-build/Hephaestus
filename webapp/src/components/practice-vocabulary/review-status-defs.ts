@@ -231,6 +231,7 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	NO_CHECKS_REPORTED:
 		"Not reviewed: this practice needs the checks of this commit, and none were reported.",
 	WORKSPACE_INACTIVE: "The workspace was not active when the candidate observation arrived.",
+	VERSION_UNAVAILABLE: "The submitted version that it reviewed is no longer available.",
 	COPY_AUTHORITY_UNAVAILABLE:
 		"Hephaestus could not confirm the record of whose data this review copied, so the candidate observation was not recorded.",
 	LEGACY_AMBIGUOUS_RESULTS:

@@ -11,7 +11,8 @@ import java.util.Set;
  * membership is tried instead of judged: admission keeps its candidate in the trial's report and writes no result.
  * A membership
  * whose plan refuses it starts withheld. {@code ReviewItem} changes its state only through its transition methods,
- * and the one native writer, {@code ReviewStagedPayloadRepository.discardUnusable}, moves only a staged membership.
+ * and each native writer, {@code ReviewStagedPayloadRepository.discardUnusable} and
+ * {@code EndedVersionRepository.clearStagedContent}, moves only a staged membership.
  */
 public enum ReviewItemState implements Lifecycle<ReviewItemState> {
     LISTED,
