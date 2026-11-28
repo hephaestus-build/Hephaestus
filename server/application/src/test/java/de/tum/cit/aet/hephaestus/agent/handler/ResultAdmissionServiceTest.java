@@ -50,7 +50,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
-import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
@@ -128,7 +127,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ReviewCompositionBasisRepository bases = mock(ReviewCompositionBasisRepository.class);
     private final FeedbackStore feedback = mock(FeedbackStore.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
-    private final EndedVersionAssignments endedAssignments = mock(EndedVersionAssignments.class);
     private final ReviewWriteGuard writeGuard = mock(ReviewWriteGuard.class);
     private final PracticeStagingStore stagingStore = mock(PracticeStagingStore.class);
     private final ReviewFreshness freshness = mock(ReviewFreshness.class);
@@ -187,8 +185,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         mapper,
                         new PracticeCatalogInjector(mapper),
                         jobs,
-                        legacyProducer(events),
-                        endedAssignments),
+                        legacyProducer(events)),
                 runs);
         lenient().when(jobs.databaseClock()).thenAnswer(call -> Instant.now());
         lenient().when(members.endedPractices(anyLong(), any(), any())).thenReturn(Set.of(31L));
@@ -606,7 +603,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(assignments.load(job)).thenReturn(List.of(assignment));
         submittedVersionEnded();
-        when(endedAssignments.withholdEndedVersion(1, job.getReviewId(), job.getId(), 0))
+        when(assignments.withholdEndedVersion(job))
                 .thenReturn(List.of(new WithheldItem(
                         assignment.id().practiceId(), assignment.id().itemId(), "VERSION_UNAVAILABLE")));
 
@@ -641,7 +638,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
 
         assertThat(job.getCapture()).isEqualTo(admitted);
-        verify(endedAssignments, never()).withholdEndedVersion(anyLong(), any(), any(), anyInt());
+        verify(assignments, never()).withholdEndedVersion(any());
     }
 
     private ReviewAssignmentSnapshot sealable() {

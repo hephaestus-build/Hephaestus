@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
-import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore.StagedPractice;
@@ -59,7 +58,6 @@ public class PracticeResultStaging {
     private final PracticeCatalogInjector catalog;
     private final ReviewJobRepository jobs;
     private final FeedbackProducerSelection producers;
-    private final EndedVersionAssignments endedAssignments;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public StageResponseDTO stage(
@@ -138,9 +136,7 @@ public class PracticeResultStaging {
         var slugs = assignments.load(job).stream()
                 .collect(
                         Collectors.toMap(value -> value.id().practiceId(), value -> value.practiceSlug(), (a, b) -> a));
-        var withheld =
-                endedAssignments.withholdEndedVersion(
-                        job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt());
+        var withheld = assignments.withholdEndedVersion(job);
         var choice = producers.observationsOnly(job);
         job.setFeedbackProducer(choice.producer());
         job.setFeedbackProducerReason(choice.reason());

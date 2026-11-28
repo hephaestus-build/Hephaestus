@@ -177,8 +177,8 @@ public class ResultAdmissionService {
      */
     public AdmissionResponseDTO admit(
             AdmissionIdentity identity, SealResultsRequestDTO request, Runnable beforeAnswer) {
-        ReviewJob sealed =
-                withAttemptFolder(identity, open -> seal(open, identity, request)).job();
+        ReviewJob sealed = withAttemptFolder(identity, open -> seal(open, identity, request))
+                .job();
         beforeAnswer.run();
         return answer(sealed, beforeAnswer);
     }
@@ -192,7 +192,8 @@ public class ResultAdmissionService {
      *     hand-on still composes.
      */
     public boolean sealUnmeasured(AdmissionIdentity identity, SealResultsRequestDTO request) {
-        return withAttemptFolder(identity, open -> seal(open, identity, request)).tookStaged();
+        return withAttemptFolder(identity, open -> seal(open, identity, request))
+                .tookStaged();
     }
 
     /** @param tookStaged whether this seal admitted a result that an earlier attempt staged */
@@ -295,23 +296,21 @@ public class ResultAdmissionService {
 
     /** A retry with every practice ended seals without capturing or starting a sandbox. */
     public boolean sealIfComplete(AdmissionIdentity identity) {
-        return withAttemptFolder(
-                identity,
-                open -> {
-                    var job = open.job();
-                    if (isAdmitted(job)) return false;
-                    // An ended version is sealed at once: its sources are not read, and its practices end with that
-                    // cause.
-                    if (!open.ended()) {
-                        var currentness = staging.currentness(job);
-                        // A practice that no attempt measured is owed, whatever moved since: it runs again.
-                        if (currentness != Currentness.CURRENT) {
-                            staging.failOpen(job, ReviewStopReason.NOT_RUN);
-                        } else if (!assignments.open(job).isEmpty()) return false;
-                    }
-                    seal(open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
-                    return true;
-                });
+        return withAttemptFolder(identity, open -> {
+            var job = open.job();
+            if (isAdmitted(job)) return false;
+            // An ended version is sealed at once: its sources are not read, and its practices end with that
+            // cause.
+            if (!open.ended()) {
+                var currentness = staging.currentness(job);
+                // A practice that no attempt measured is owed, whatever moved since: it runs again.
+                if (currentness != Currentness.CURRENT) {
+                    staging.failOpen(job, ReviewStopReason.NOT_RUN);
+                } else if (!assignments.open(job).isEmpty()) return false;
+            }
+            seal(open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
+            return true;
+        });
     }
 
     public boolean hasStaged(ReviewJob job) {

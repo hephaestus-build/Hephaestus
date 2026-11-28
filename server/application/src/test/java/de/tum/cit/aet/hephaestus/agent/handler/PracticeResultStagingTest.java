@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
@@ -67,8 +66,7 @@ class PracticeResultStagingTest extends BaseUnitTest {
             mapper,
             new PracticeCatalogInjector(mapper),
             mock(ReviewJobRepository.class),
-            ResultAdmissionServiceTest.legacyProducer(mock(ApplicationEventPublisher.class)),
-            mock(EndedVersionAssignments.class));
+            ResultAdmissionServiceTest.legacyProducer(mock(ApplicationEventPublisher.class)));
 
     @BeforeEach
     void setup() {

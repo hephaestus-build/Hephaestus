@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.job;
 
 import de.tum.cit.aet.hephaestus.agent.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStartCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.WithheldItem;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -25,6 +27,7 @@ public class ReviewJobAssignments {
     private final ReviewAssignmentQuery assignments;
     private final ReviewAssignmentStore membership;
     private final ReviewFreshness freshness;
+    private final EndedVersionAssignments endedVersions;
 
     public ReviewSnapshot review(ReviewJob job) {
         return reviews.find(job.getWorkspaceId(), job.getReviewId())
@@ -133,6 +136,12 @@ public class ReviewJobAssignments {
 
     public boolean hasStaged(ReviewJob job) {
         return membership.hasStaged(job.getWorkspaceId(), job.getReviewId(), job.getId());
+    }
+
+    /** Ends what the attempt holds open, once the submitted version that its review reads has ended. */
+    public List<WithheldItem> withholdEndedVersion(ReviewJob job) {
+        return endedVersions.withholdEndedVersion(
+                job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt());
     }
 
     public boolean readyToSeal(ReviewJob job) {
