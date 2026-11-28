@@ -52,7 +52,11 @@ export interface TeamAnswerUseData {
  * the options and may draft a note; only a member records the team's decision.
  */
 export interface TeamChoicePoint {
-	problemId: string;
+	/**
+	 * Absent when the problem or its practice no longer exists. The message still refers to the choice, but no decision
+	 * can be recorded on a problem that is gone.
+	 */
+	problemId?: string;
 	/** Two or three. */
 	options: readonly { id: string; text: string }[];
 	draftNote?: string;
