@@ -146,7 +146,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
      */
     @Query(
             value = "SELECT id AS \"sharedSource\" FROM mentor_source"
-                    + " WHERE account_id = :account AND id = :source AND state = 'LIVE' FOR SHARE",
+                    + " WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :source AND state = 'LIVE' FOR SHARE",
             nativeQuery = true)
     Optional<UUID> shareLiveSource(@Param("account") long account, @Param("source") UUID source);
 
