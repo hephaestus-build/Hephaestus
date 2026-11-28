@@ -21,11 +21,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Which reviews are team work, and what the team AI rule answers for them. */
-@Import(ReviewIntegrationData.class)
 class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
