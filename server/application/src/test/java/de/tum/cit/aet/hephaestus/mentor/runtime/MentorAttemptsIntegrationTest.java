@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -684,7 +685,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private java.sql.Connection administratorSession() throws SQLException {
+    private Connection administratorSession() throws SQLException {
         var administrator = PostgreSQLTestContainer.administrator();
         var session =
                 DriverManager.getConnection(administrator.jdbcUrl(), administrator.username(), administrator.password());
