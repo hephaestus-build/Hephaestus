@@ -54,7 +54,7 @@ public final class SandboxModelProxy {
     private static LlmProxyController controller(
             ApplicationContext context, LlmCallPermits permits, ExchangeFilterFunction filter) {
         var policy = mock(ProxyRequestPolicy.class);
-        when(policy.allows(any())).thenReturn(true);
+        when(policy.refusal(any())).thenReturn(null);
         var mapper = context.getBean(ObjectMapper.class);
         var budgets = mock(ProxyBudgetGate.class);
         var meters = context.getBean(MeterRegistry.class);

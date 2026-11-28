@@ -169,7 +169,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 })
                 .when(routingService)
                 .sendConversationRequest(any(), any());
-        lenient().when(requestPolicy.allows(any())).thenReturn(true);
+        lenient().when(requestPolicy.refusal(any())).thenReturn(null);
         lenient().when(routingService.ownsAttempt(any())).thenReturn(true);
         lenient().when(callLedger.open(any(), any(), any(), any())).thenReturn(CALL);
         meterRegistry = new SimpleMeterRegistry();
@@ -206,7 +206,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
     void shouldRefuseNoAiBeforeCredentialsOrNetworkAccess() {
         var routing = routing("openai-completions");
         authenticate(routing);
-        when(requestPolicy.allows(routing)).thenReturn(false);
+        when(requestPolicy.refusal(routing)).thenReturn(ProxyRefusal.AI_CHOICE);
         var result = controller.proxy(
                 request("POST", "/internal/llm/chat/completions"),
                 new MockHttpServletResponse(),
@@ -214,6 +214,43 @@ class LlmProxyServiceTest extends BaseUnitTest {
                 jsonBody());
         assertThat(Objects.requireNonNull(result).getStatusCode().value()).isEqualTo(403);
         verifyNoInteractions(resolver, budgetGate);
+    }
+
+    /** The team AI rule answers as an ended attempt does, so both runners stop on the words they already know. */
+    @Test
+    void shouldRefuseTeamWorkAsAnEndedAttemptBeforeCredentialsOrNetworkAccess() {
+        var routing = routing("openai-completions");
+        authenticate(routing);
+        when(requestPolicy.refusal(routing)).thenReturn(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+        var result = Objects.requireNonNull(controller.proxy(
+                request("POST", "/internal/llm/chat/completions"),
+                new MockHttpServletResponse(),
+                new HttpHeaders(),
+                jsonBody()));
+        assertThat(result.getStatusCode().value()).isEqualTo(409);
+        assertThat(result.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER)).isEqualTo("TEAM_AI_NOT_PERMITTED");
+        assertThat(result.getBody()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+        assertThat(meterRegistry
+                        .get(AgentMetrics.LLM_PROXY_REFUSED)
+                        .tag("refusal", "team_ai_not_permitted")
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        verifyNoInteractions(resolver, budgetGate, callLedger);
+    }
+
+    @Test
+    void shouldRefuseTheReplayOfARecordedAnswerToTeamWork() {
+        var routing = routing("openai-completions");
+        authenticate(routing);
+        when(requestPolicy.refusal(routing)).thenReturn(null, ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+
+        assertThat(controller.replayRefusal()).isNull();
+        var refused = Objects.requireNonNull(controller.replayRefusal());
+
+        assertThat(refused.getStatusCode().value()).isEqualTo(409);
+        assertThat(refused.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
+                .isEqualTo("TEAM_AI_NOT_PERMITTED");
     }
 
     @AfterEach
@@ -1111,9 +1148,21 @@ class LlmProxyServiceTest extends BaseUnitTest {
         void shouldRefuseChangedEligibilityBeforeEgressWithoutOpeningUsage() throws Exception {
             var permit = mock(LlmCallPermits.Permit.class);
             when(permit.revoked()).thenReturn(Mono.never());
-            when(requestPolicy.allows(any())).thenReturn(true, false);
+            when(requestPolicy.refusal(any())).thenReturn(null, ProxyRefusal.AI_CHOICE);
             var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
             assertThat(answer.status()).isEqualTo(403);
+            assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger, never()).open(any(), any(), any(), any());
+        }
+
+        @Test
+        void shouldRefuseTeamWorkWhoseRuleWentDuringTheCapacityWaitBeforeEgress() throws Exception {
+            var permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.never());
+            when(requestPolicy.refusal(any())).thenReturn(null, ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+            var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
+            assertThat(answer.status()).isEqualTo(409);
+            assertThat(answer.body()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
             assertThat(upstream.getRequestCount()).isZero();
             verify(callLedger, never()).open(any(), any(), any(), any());
         }
@@ -1535,7 +1584,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
         void shouldRefuseAiChoiceBeforeOpeningAnUpstreamOrBilledCall() {
             ProxyRouting routing = conversationTurnRouting(upstream.url("/v1").toString());
             authenticate(routing);
-            when(requestPolicy.allows(any())).thenReturn(false);
+            when(requestPolicy.refusal(any())).thenReturn(ProxyRefusal.AI_CHOICE);
 
             var answer = Objects.requireNonNull(streamingController.proxy(
                     request("POST", "/internal/llm/chat/completions"),
@@ -1864,7 +1913,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .build());
             ProxyRouting routing = streamingRouting();
             stubStreamCredential(routing);
-            when(requestPolicy.allows(any())).thenReturn(true, true, false);
+            when(requestPolicy.refusal(any())).thenReturn(null, null, ProxyRefusal.AI_CHOICE);
 
             var answer = proxyReview(routing, new MockHttpServletResponse());
 
@@ -1877,6 +1926,55 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             eq(CALL),
                             eq(LlmUsageRecorder.CallUsage.NONE),
                             eq(new ModelCallFailure("refused_ai_choice", 403)));
+        }
+
+        @Test
+        void shouldRefuseTheRetryOfTeamWorkWhoseRuleWent() {
+            upstream.enqueue(usageRequestRejected());
+            ProxyRouting routing = streamingRouting();
+            stubStreamCredential(routing);
+            when(requestPolicy.refusal(any())).thenReturn(null, null, ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+
+            var answer = Objects.requireNonNull(proxyReview(routing, new MockHttpServletResponse()));
+
+            assertThat(answer.getStatusCode().value()).isEqualTo(409);
+            assertThat(upstream.getRequestCount()).isEqualTo(1);
+            verify(callLedger)
+                    .complete(
+                            any(),
+                            eq(CALL),
+                            eq(LlmUsageRecorder.CallUsage.NONE),
+                            eq(new ModelCallFailure("refused_team_ai_not_permitted", 409)));
+        }
+
+        /** A rule that cannot be read sends nothing, and it is no failure of the provider. */
+        @Test
+        void shouldSendNoRetryAndLeaveTheProviderHealthyWhenTheRecheckCannotBeRead() {
+            upstream.enqueue(usageRequestRejected());
+            ProxyRouting routing = streamingRouting();
+            stubStreamCredential(routing);
+            when(requestPolicy.refusal(any()))
+                    .thenReturn(null)
+                    .thenReturn(null)
+                    .thenThrow(new IllegalStateException("the team AI rule could not be read"));
+
+            assertThatThrownBy(() -> proxyReview(routing, new MockHttpServletResponse()))
+                    .isInstanceOf(IllegalStateException.class);
+
+            assertThat(upstream.getRequestCount()).isEqualTo(1);
+            assertThat(streamingBreakers
+                            .circuitBreaker("llm-connection-INSTANCE-7")
+                            .getMetrics()
+                            .getNumberOfFailedCalls())
+                    .isZero();
+        }
+
+        private static MockResponse usageRequestRejected() {
+            return new MockResponse.Builder()
+                    .code(400)
+                    .addHeader("Content-Type", "application/json")
+                    .body("{\"error\":{\"message\":\"Unrecognized request argument: stream_options\"}}")
+                    .build();
         }
 
         @Test
@@ -2504,8 +2602,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             var incoming = incomingHeaders();
             incoming.set("anthropic-version", "caller-version");
             incoming.set("anthropic-beta", "caller-beta");
-            var output = LlmProxyService.buildUpstreamHeaders(
-                    incoming, credential("anthropic-messages", LlmAuthMode.API_KEY));
+            var output = UpstreamHeaders.of(incoming, credential("anthropic-messages", LlmAuthMode.API_KEY));
             assertThat(output.getFirst("x-api-key")).isEqualTo("secret");
             assertThat(output.getFirst("anthropic-version")).isEqualTo("2023-06-01");
             assertThat(output.get("anthropic-beta")).isNull();
@@ -2517,8 +2614,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
         void shouldInjectBearerAuthAndDropUnapprovedHeaders() {
             var incoming = incomingHeaders();
 
-            HttpHeaders output = LlmProxyService.buildUpstreamHeaders(
-                    incoming, credential("openai-completions", LlmAuthMode.BEARER));
+            HttpHeaders output = UpstreamHeaders.of(incoming, credential("openai-completions", LlmAuthMode.BEARER));
 
             assertThat(output.getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer secret");
             assertThat(output.get("api-key")).isNull();
@@ -2531,8 +2627,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
 
         @Test
         void shouldInjectRawApiKeyAuth() {
-            HttpHeaders output = LlmProxyService.buildUpstreamHeaders(
-                    incomingHeaders(), credential("openai-responses", LlmAuthMode.API_KEY));
+            HttpHeaders output =
+                    UpstreamHeaders.of(incomingHeaders(), credential("openai-responses", LlmAuthMode.API_KEY));
 
             assertThat(output.getFirst("api-key")).isEqualTo("secret");
             assertThat(output.get(HttpHeaders.AUTHORIZATION)).isNull();
@@ -2543,7 +2639,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             var credential = new LlmModelResolver.ProxyCredential(
                     "https://api.example.com/v1", "openai-completions", LlmAuthMode.BEARER, "catalog-model", " ", 42L);
 
-            HttpHeaders output = LlmProxyService.buildUpstreamHeaders(incomingHeaders(), credential);
+            HttpHeaders output = UpstreamHeaders.of(incomingHeaders(), credential);
 
             assertThat(output.get(HttpHeaders.AUTHORIZATION)).isNull();
             assertThat(output.get("api-key")).isNull();

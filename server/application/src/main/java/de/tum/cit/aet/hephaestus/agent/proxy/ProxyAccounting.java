@@ -67,6 +67,13 @@ public class ProxyAccounting {
         return budgetBlocked(budgetGate.isBlocked(routing), UsageFundingSource.capTag(routing.connectionScope()));
     }
 
+    /** Names WHICH purse stopped the call, because the two have different remedies. */
+    static String budgetReachedMessage(@Nullable UsageFundingSource fundingSource) {
+        return fundingSource == UsageFundingSource.WORKSPACE
+                ? "Own-provider budget reached. Paused until an admin raises the cap or the month rolls over."
+                : "Shared-model budget reached. Paused until an admin raises the budget or the month rolls over.";
+    }
+
     /** A call whose upper bound did not fit under its payer's monthly cap ({@link ProxyBudgetGate#refusesHold}). */
     public void budgetHeld(ProxyRouting routing) {
         budgetBlocked(true, UsageFundingSource.capTag(routing.connectionScope()));
