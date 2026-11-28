@@ -22,6 +22,14 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     List<Item> findByWorkspaceIdAndIdIn(long workspaceId, List<Long> ids);
 
+    // One array parameter: a scan's items can outnumber the parameters that one statement binds.
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM item WHERE workspace_id = :workspaceId"
+                    + " AND id = ANY(CAST(:ids AS bigint[])) AND starts_with(kind, :prefix))",
+            nativeQuery = true)
+    boolean existsWithKindPrefix(
+            @Param("workspaceId") long workspaceId, @Param("ids") Long[] ids, @Param("prefix") String prefix);
+
     @Query(
             value = "SELECT * FROM item WHERE workspace_id = :workspaceId AND kind = :kind AND source_id = :sourceId",
             nativeQuery = true)

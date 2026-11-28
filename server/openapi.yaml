@@ -29886,6 +29886,7 @@ components:
       - SOURCES_MOVED
       - NOT_RUN
       - AUTHORITY_CHANGED
+      - TEAM_AI_NOT_PERMITTED
     ReviewSummary:
       type: object
       properties:

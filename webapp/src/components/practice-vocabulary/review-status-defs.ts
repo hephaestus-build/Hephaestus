@@ -175,6 +175,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	LEGACY_SCOPE_UNKNOWN: "It ran before Hephaestus recorded what it covered.",
 	CONTRACT_CHANGED: "Hephaestus was upgraded while it waited, so it stopped.",
 	NO_SANDBOX_ROOM: "Hephaestus had no room to run this review in time.",
+	TEAM_AI_NOT_PERMITTED: "AI review of team work is not allowed in this workspace.",
 } satisfies Record<string, string>;
 
 /** Why a review stopped, or that the reason is one this build does not know. */

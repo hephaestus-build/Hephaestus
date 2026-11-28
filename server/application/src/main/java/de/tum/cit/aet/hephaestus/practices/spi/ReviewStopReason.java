@@ -57,5 +57,10 @@ public enum ReviewStopReason {
      * The workspace's access narrowed after the review was requested, so a boundary stopped it (ADR 0134). It describes
      * the access, never the work. Its unmeasured practices are carried as {@link #NOT_RUN}.
      */
-    AUTHORITY_CHANGED;
+    AUTHORITY_CHANGED,
+    /**
+     * The review is team work, and no team AI rule lets a model read it. It names no person and no member's choice.
+     * It is deliberate: nothing carries it or runs the review again.
+     */
+    TEAM_AI_NOT_PERMITTED;
 }

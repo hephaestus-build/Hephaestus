@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The stop reason of a review whose run ended with no reason of its own, from its withheld memberships' reasons. */
 @Tag("unit")
@@ -63,12 +64,23 @@ class ReviewUnmeasuredReasonTest {
                 .isEqualTo(ReviewStopReason.STALE_ROLLOUT_REVISION);
     }
 
+    /** A refused team review withholds every practice it has left, whatever withheld others before. */
+    @ParameterizedTest
+    @ValueSource(strings = {ReviewWithholdings.ROLE_UNAVAILABLE, "COPY_AUTHORITY_UNAVAILABLE"})
+    void shouldEndAsTeamAiNotPermittedWhenTheTeamRuleWithheldAPractice(String earlier) {
+        assertThat(ReviewTermination.unmeasuredReason(Set.of(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(), earlier)))
+                .isEqualTo(ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        assertThat(ReviewWithholdings.CARRIED).doesNotContain(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
+        assertThat(ReviewWithholdings.FOLLOW_UP).doesNotContain(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
+    }
+
     @Test
     void shouldEndAsNotReadyForEachOtherReasonThatWithholdsAPracticeOnPurpose() {
         assertThat(ReviewWithholdings.DELIBERATE)
                 .filteredOn(reason -> !reason.equals(ReviewStopReason.REPLACED.name())
                         && !reason.equals(ReviewStopReason.SOURCES_MOVED.name())
-                        && !reason.equals(ReviewWithholdings.STALE_ROLLOUT_REVISION))
+                        && !reason.equals(ReviewWithholdings.STALE_ROLLOUT_REVISION)
+                        && !reason.equals(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()))
                 .allSatisfy(reason -> assertThat(ReviewTermination.unmeasuredReason(Set.of(reason)))
                         .as(reason)
                         .isEqualTo(ReviewStopReason.READINESS_REFUSED));

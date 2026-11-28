@@ -13,7 +13,8 @@ import java.util.stream.Stream;
  * that the newer push leaves out. An attempt that ended writes {@code NOT_RUN} for each practice it never measured.
  * Staging and admission write {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
  * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code STALE_ROLLOUT_REVISION} when the workspace's
- * review settings changed while the review waited.
+ * review settings changed while the review waited. A team review that no team AI rule lets a model read writes
+ * {@code TEAM_AI_NOT_PERMITTED}.
  *
  * <p>Every other membership reason is a failure of a run or of admission: a {@link ReviewStopReason} of an attempt
  * that failed or stopped, a candidate refusal, {@code COPY_AUTHORITY_UNAVAILABLE}, or a reason that only history
@@ -89,7 +90,8 @@ public final class ReviewWithholdings {
                             WORKSPACE_INACTIVE,
                             STALE_ROLLOUT_REVISION,
                             SOURCE_CONTRACT_UNSUPPORTED,
-                            ITEM_CAPABILITY_UNSUPPORTED))
+                            ITEM_CAPABILITY_UNSUPPORTED,
+                            ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()))
             .toList());
 
     private ReviewWithholdings() {}
