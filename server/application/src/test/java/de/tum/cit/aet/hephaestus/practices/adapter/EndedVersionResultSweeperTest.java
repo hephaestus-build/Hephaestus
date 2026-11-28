@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -60,13 +61,13 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         var blocked = ended(review(1));
         var free = ended(review(2));
         states(blocked, free);
-        when(eraser.erase(WORKSPACE, List.of(blocked.result())))
+        when(eraser.erase(WORKSPACE, List.of(blocked.result()), AdviceStaleCause.WITHDRAWAL))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
-        when(eraser.erase(WORKSPACE, List.of(free.result()))).thenReturn(1);
+        when(eraser.erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL)).thenReturn(1);
 
         sweeper().sweepNow();
 
-        verify(eraser).erase(WORKSPACE, List.of(free.result()));
+        verify(eraser).erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL);
         assertThat(runs("incomplete")).isOne();
     }
 
@@ -75,12 +76,12 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         var broken = ended(review(1));
         var free = ended(review(2));
         states(broken, free);
-        when(eraser.erase(WORKSPACE, List.of(broken.result()))).thenThrow(new IllegalStateException());
-        when(eraser.erase(WORKSPACE, List.of(free.result()))).thenReturn(1);
+        when(eraser.erase(WORKSPACE, List.of(broken.result()), AdviceStaleCause.WITHDRAWAL)).thenThrow(new IllegalStateException());
+        when(eraser.erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL)).thenReturn(1);
 
         sweeper().sweepNow();
 
-        verify(eraser).erase(WORKSPACE, List.of(free.result()));
+        verify(eraser).erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL);
         assertThat(runs("failure")).isOne();
     }
 
@@ -99,14 +100,14 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
         sweeper.sweepNow();
 
-        verify(eraser).erase(WORKSPACE, List.of(first.result()));
-        verify(eraser, never()).erase(WORKSPACE, List.of(second.result()));
+        verify(eraser).erase(WORKSPACE, List.of(first.result()), AdviceStaleCause.WITHDRAWAL);
+        verify(eraser, never()).erase(WORKSPACE, List.of(second.result()), AdviceStaleCause.WITHDRAWAL);
         assertThat(runs("incomplete")).isOne();
 
         sweeper.sweepNow();
 
         verify(reviews).page(eq(cursor), anyInt());
-        verify(eraser, times(2)).erase(WORKSPACE, List.of(first.result()));
+        verify(eraser, times(2)).erase(WORKSPACE, List.of(first.result()), AdviceStaleCause.WITHDRAWAL);
         assertThat(runs("success")).isOne();
     }
 

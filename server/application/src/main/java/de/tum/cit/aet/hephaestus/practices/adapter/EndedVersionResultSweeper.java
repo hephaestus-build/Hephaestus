@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import java.time.Clock;
 import java.time.Duration;
@@ -232,7 +233,8 @@ class EndedVersionResultSweeper {
                 results.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new));
                 // A reuse takes a key share on its result: none commits unseen once the results are locked.
                 if (!locked.containsAll(reviews.reviewsUsingResults(workspaceId, review.getReviewId()))) return null;
-                return eraser.erase(workspaceId, ids);
+                // Nothing derived from an ended version stays, so an answer that read advice from it goes too.
+                return eraser.erase(workspaceId, ids, AdviceStaleCause.WITHDRAWAL);
             });
             if (deleted == null) run.incomplete = true;
             else run.deleted += deleted;
