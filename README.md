@@ -3,9 +3,9 @@
     <img alt="Hephaestus" width="484" src="./docs/public/img/brand/hephaestus-lockup-dark.png#gh-dark-mode-only">
     <img alt="Hephaestus" width="484" src="./docs/public/img/brand/hephaestus-lockup-light.png#gh-light-mode-only">
   </h1>
-  <!-- The tagline, the category line and the lead paragraph: docs/contributor/practice-feedback-language.mdx § Tagline and lead. -->
+  <!-- The tagline, the category line, the first use case and the lead paragraph: docs/contributor/practice-feedback-language.mdx § Tagline and lead. -->
   <p><strong>Get better at the work you already do.</strong></p>
-  <p>The open-source AI mentor for software engineering practices</p>
+  <p>An open-source AI mentor for learning through real project work<br>Software engineering is the first supported use case.</p>
 
   <p>
     <a href="https://hephaestus.build"><strong>App</strong></a> ·
@@ -14,7 +14,7 @@
     <a href="https://github.com/hephaestus-build/Hephaestus/discussions"><strong>Discussions</strong></a>
   </p>
   <p>
-    <a href="https://github.com/hephaestus-build/Hephaestus/releases"><img alt="Latest Hephaestus release" height="20" src="https://img.shields.io/github/v/release/hephaestus-build/Hephaestus?display_name=tag&amp;sort=semver&amp;include_prereleases"></a>
+    <a href="https://github.com/hephaestus-build/Hephaestus/releases"><img alt="Latest Hephaestus release" height="20" src="https://img.shields.io/github/v/tag/hephaestus-build/Hephaestus?sort=semver&amp;include_prereleases&amp;label=release"></a>
     <a href="https://github.com/hephaestus-build/Hephaestus/actions/workflows/cicd.yml?query=branch%3Amain"><img alt="Hephaestus CI status on main" height="20" src="https://github.com/hephaestus-build/Hephaestus/actions/workflows/cicd.yml/badge.svg?branch=main"></a>
     <a href="https://scorecard.dev/viewer/?uri=github.com/hephaestus-build/Hephaestus"><img alt="Hephaestus OpenSSF Scorecard report" height="20" src="https://img.shields.io/ossf-scorecard/github.com/hephaestus-build/Hephaestus?label=OpenSSF%20Scorecard&amp;style=flat"></a>
     <a href="./LICENSE"><img alt="MIT license" height="20" src="https://img.shields.io/github/license/hephaestus-build/Hephaestus?style=flat"></a>
@@ -27,6 +27,8 @@ Developers grow by doing real work and getting feedback from people who know the
 Hephaestus gives you feedback alongside them, on the practices your team chose, such as writing clear issues or testing a change.
 If a review finds a problem it can support, Hephaestus can show you the evidence and suggest a next step.
 You can ask about the feedback in a conversation, and you decide what to do with it.
+
+FigJam: pilot in preparation. Not available yet.
 
 ## How it works
 
@@ -41,13 +43,13 @@ You can ask about the feedback in a conversation, and you decide what to do with
    Your Practice profile shows recurring feedback and what is going well.
 
 <div align="center">
-  <img alt="An illustration of one change through a project. Issue #412 has no acceptance criteria. The pull request grows to 34 files. A reviewer raises a vague concern about large exports. The pull request merges with that thread unresolved. Hephaestus points back to the issue." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="1280">
-  <img alt="An illustration of one change through a project. Issue #412 has no acceptance criteria. The pull request grows to 34 files. A reviewer raises a vague concern about large exports. The pull request merges with that thread unresolved. Hephaestus points back to the issue." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="1280">
+  <img alt="One change through a project: an issue, a pull request, a review and the merge, each with example feedback from Hephaestus." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="1280">
+  <img alt="One change through a project: an issue, a pull request, a review and the merge, each with example feedback from Hephaestus." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="1280">
 </div>
 
 <div align="center">
-  <img alt="The practice profile in Hephaestus. A summary shows four practices in three groups: one needs attention, one is mixed and two are going well. Below it, a recurring feedback pattern for the practice State how to verify the change says that reviewers cannot see how to check the change, and why it was raised." src="./docs/public/img/user/practice-profile/overview.dark.webp#gh-dark-mode-only" width="1024">
-  <img alt="The practice profile in Hephaestus. A summary shows four practices in three groups: one needs attention, one is mixed and two are going well. Below it, a recurring feedback pattern for the practice State how to verify the change says that reviewers cannot see how to check the change, and why it was raised." src="./docs/public/img/user/practice-profile/overview.light.webp#gh-light-mode-only" width="1024">
+  <img alt="Practice profile: four practices in three groups, and one feedback card that says reviewers cannot see how to check a change." src="./docs/public/img/user/practice-profile/overview.dark.webp#gh-dark-mode-only" width="1024">
+  <img alt="Practice profile: four practices in three groups, and one feedback card that says reviewers cannot see how to check a change." src="./docs/public/img/user/practice-profile/overview.light.webp#gh-light-mode-only" width="1024">
 </div>
 
 ## Who it is for
@@ -103,13 +105,12 @@ Hephaestus adds feedback on everyday work alongside the guidance that reviewers 
 [Signed releases with SBOM and provenance](https://docs.hephaestus.build/admin/release-image-lock)
 
 > [!IMPORTANT]
-> **Hephaestus is pre-1.0.** Releases are continuous.
-> Only the latest release, a release candidate included, has support ([Support statement](https://docs.hephaestus.build/admin/compatibility-policy#support-statement)).
+> **Hephaestus 1.0 is in release candidates.**
+> Run the latest one. Only the latest release has support ([Support statement](https://docs.hephaestus.build/admin/compatibility-policy#support-statement)).
 > Every fix ships in the next release.
-> Until 1.0, a *minor* release can change configuration or the API in ways that need you to act.
 > Read the release notes before every upgrade.
 >
-> Version 1.0 makes upgrades, configuration, the Helm chart, and the REST API predictable:
+> Version 1.0.0 starts the compatibility promise for upgrades, configuration, the Helm chart, and the REST API:
 > [compatibility policy](https://docs.hephaestus.build/admin/compatibility-policy) ·
 > [1.0 milestone](https://github.com/hephaestus-build/Hephaestus/milestone/5).
 

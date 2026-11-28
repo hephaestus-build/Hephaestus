@@ -36,8 +36,8 @@ function Announcement() {
 	) : (
 		<Banner id="pre-1-0" changeLayout={false} height="auto" className={BANNER}>
 			<span>
-				Hephaestus is <strong>pre-1.0</strong>: only the latest release is supported, and a minor
-				release can require action.{" "}
+				Hephaestus 1.0 is in <strong>release candidates</strong>: only the latest release is
+				supported.{" "}
 				<a className="underline" href={`${base}admin/compatibility-policy`}>
 					Read the compatibility policy
 				</a>
