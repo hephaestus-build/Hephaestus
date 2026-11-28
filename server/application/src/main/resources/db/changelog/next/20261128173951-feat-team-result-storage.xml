@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795887591597-1" author="hephaestus">
+        <comment>Links a team observation, a result with no person, to the project team that submitted its work (ADR 0165). The team is a plain id: Practice Review does not depend on the project module. Nothing writes it yet. The only key to an existing table is the result, which a previous release's erasure, retention and purge delete; the link goes with its result.</comment>
+        <createTable tableName="team_result">
+            <column name="result_id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_resultPK"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="team_result" columnNames="result_id, team_id, workspace_id" constraintName="uk_team_result_team"/>
+        <createIndex tableName="team_result" indexName="idx_team_result_team">
+            <column name="workspace_id"/>
+            <column name="team_id"/>
+        </createIndex>
+        <createIndex tableName="team_result" indexName="idx_team_result_result">
+            <column name="result_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="team_result" baseColumnNames="result_id,workspace_id" constraintName="sfk_team_result_result" onDelete="CASCADE" referencedTableName="result" referencedColumnNames="id,workspace_id"/>
+        <rollback>
+            <dropTable tableName="team_result"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795887591597-2" author="hephaestus">
+        <comment>The rule of team result links, for every writer: a link names a result with no person, from a team review of a version of that team's item. Every input is immutable once set, so the insert check holds. The update guard only validates, so it runs after the row write.</comment>
+        <createProcedure>
+CREATE FUNCTION public.admit_team_result() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1
+    FROM public.result r
+    JOIN public.item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id
+    JOIN public.team_item t ON t.id = i.source_id AND t.workspace_id = r.workspace_id
+    JOIN public.review rv ON rv.id = r.review_id AND rv.workspace_id = r.workspace_id
+    JOIN public.team_item_version v
+        ON v.id::text = r.item_version AND v.item_id = t.id AND v.workspace_id = r.workspace_id
+    WHERE r.id = NEW.result_id AND r.workspace_id = NEW.workspace_id
+        AND r.person_account_id IS NULL
+        AND i.kind LIKE 'team.%' AND t.kind = i.kind AND t.team_id = NEW.team_id
+        AND rv.audience = 'TEAM' AND rv.audience_team_id = NEW.team_id AND rv.version_kind = 'SUBMITTED_VERSION';
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team result link needs a team review of a version of that team''s item'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.guard_team_result() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'a team result link never changes' USING ERRCODE = '23514';
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_result_admit BEFORE INSERT ON public.team_result
+    FOR EACH ROW EXECUTE FUNCTION public.admit_team_result();
+CREATE TRIGGER team_result_guard AFTER UPDATE ON public.team_result
+    FOR EACH ROW EXECUTE FUNCTION public.guard_team_result();
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER team_result_guard ON public.team_result ;
+DROP TRIGGER team_result_admit ON public.team_result ;
+DROP FUNCTION public.guard_team_result();
+DROP FUNCTION public.admit_team_result();
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

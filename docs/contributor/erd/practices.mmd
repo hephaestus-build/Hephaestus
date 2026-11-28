@@ -467,6 +467,12 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
     }
 
+    TeamResult {
+        UUID result_id PK,FK,UK
+        UUID team_id UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+    }
+
     UsageRelease {
         DATE period_start PK
         JSONB figures "NOT NULL"
@@ -499,6 +505,7 @@ erDiagram
     %% One-to-One relationships
     PracticeVersion ||--|| Practice : references
     Problem ||--|| ProblemLineage : has
+    Result ||--|| TeamResult : has
     Workspace ||--|| WorkspacePracticeRepository : has
 
     %% One-to-Many relationships
