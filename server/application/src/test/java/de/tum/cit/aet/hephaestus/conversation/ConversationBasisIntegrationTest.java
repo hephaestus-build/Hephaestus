@@ -337,6 +337,9 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldKeepAThreadAnswerWrittenBeforeTheCopyingToolResultWhenASlackChannelIsErased() {
         Answered opening = answer(main, "Hello", "How can I help?");
         Conversation thread = conversations.openThread(workspace.getId(), opening.answer());
+        answer(thread, "How do I declare a variable?", "Declare its type and name.");
+        answer(thread, "How do I initialize it?", "Assign a value in the declaration.");
+        answer(thread, "Can I change it later?", "Yes, if the variable is mutable.");
         Answered older = answer(thread, "Explain semicolons", "They separate statements.");
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         collectedChannel("C" + marker);
