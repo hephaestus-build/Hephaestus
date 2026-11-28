@@ -83,8 +83,8 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
         assertThat(byDefault.permits(workspace, review.getId())).isTrue();
 
         jdbc.update(
-                "INSERT INTO review_item(workspace_id, review_id, practice_id, item_id, state)"
-                        + " VALUES (?, ?, ?, ?, 'LISTED')",
+                "INSERT INTO review_item(workspace_id, review_id, practice_id, item_id, item_version, state)"
+                        + " VALUES (?, ?, ?, ?, 'v1', 'LISTED')",
                 workspace,
                 review.getId(),
                 course.practice().getId(),
