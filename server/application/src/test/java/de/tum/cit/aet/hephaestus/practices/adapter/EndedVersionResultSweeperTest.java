@@ -22,6 +22,7 @@ import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -102,11 +103,14 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
     private Ended ended(ReviewedVersion row) {
         UUID result = UUID.randomUUID();
-        when(reviews.lockReviewAndReusers(WORKSPACE, row.getReviewId())).thenReturn(List.of(row.getReviewId()));
+        // Read from the row before a stubbing starts: Mockito counts a call on a mock inside one as part of it.
+        UUID review = row.getReviewId();
+        var ref = new SubmittedVersions.Ref(
+                row.getItemId(), UUID.fromString(Objects.requireNonNull(row.getItemVersion())));
+        when(reviews.lockReviewAndReusers(WORKSPACE, review)).thenReturn(List.of(review));
         when(reviews.hasUnfinishedJob(anyLong(), anyCollection())).thenReturn(false);
-        when(reviews.resultIds(WORKSPACE, row.getReviewId())).thenReturn(List.of(result));
-        return new Ended(
-                row, new SubmittedVersions.Ref(row.getItemId(), UUID.fromString(row.getItemVersion())), result);
+        when(reviews.resultIds(WORKSPACE, review)).thenReturn(List.of(result));
+        return new Ended(row, ref, result);
     }
 
     private void states(Ended... ended) {
