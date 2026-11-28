@@ -205,7 +205,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             String sourceSha = ProvenanceDigest.sha256Hex(SOURCE.getBytes(StandardCharsets.UTF_8));
 
             assertThat(b.folder(recorded)).doesNotExist();
-            b.files.ensureAttemptFolder(recorded, () -> {});
+            b.files.ensureAttemptFolder(recorded, () -> {}, Runnable::run);
             assertThat(b.reads.readText(recorded, "repos/reviewed/src/App.java", sourceSha))
                     .contains(SOURCE);
             assertThat(b.reads.containsUtf8AtLines(
@@ -294,7 +294,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
 
         try (var captured = a.capture(job, Map.of("practices/program.sh", program, "practices/data.txt", data))) {
             var recorded = record(job, captured, null);
-            b.files.ensureAttemptFolder(recorded, () -> {});
+            b.files.ensureAttemptFolder(recorded, () -> {}, Runnable::run);
 
             for (String path : List.of("practices/program.sh", "practices/data.txt", "context/item.json")) {
                 Path original = a.folder(recorded).resolve(path);
@@ -322,7 +322,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             var recorded = record(job, captured, "0".repeat(64));
 
             var failure = catchThrowableOfType(
-                    CheckoutUnverifiedException.class, () -> b.files.ensureAttemptFolder(recorded, () -> {}));
+                    CheckoutUnverifiedException.class, () -> b.files.ensureAttemptFolder(recorded, () -> {}, Runnable::run));
             assertThat(failure.reason()).isEqualTo(CheckoutUnverifiedException.Reason.MISMATCH);
             assertThat(b.folder(recorded)).doesNotExist();
 
@@ -364,7 +364,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         ReviewJob recorded;
         try {
             recorded = record(job, captured, null);
-            b.files.ensureAttemptFolder(recorded, () -> {});
+            b.files.ensureAttemptFolder(recorded, () -> {}, Runnable::run);
             assertThat(b.reads.readText(
                             recorded,
                             "context/item.json",
@@ -393,7 +393,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         assertThat(a.catalog.removeErasedFolders()).isEqualTo(new ErasedFolders(1, 0));
         assertThat(a.folder(recorded)).doesNotExist();
         var c = new Server(temporary.resolve("c"), job);
-        c.files.ensureAttemptFolder(recorded, () -> {});
+        c.files.ensureAttemptFolder(recorded, () -> {}, Runnable::run);
         assertThat(c.reads.readText(
                         recorded,
                         "context/item.json",
@@ -846,7 +846,9 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     files,
                     new FabricLayout(root.toString()),
                     jobs,
-                    mock(AgentRunAuthority.class));
+                    mock(AgentRunAuthority.class),
+                    mock(ReviewWriteGuard.class),
+                    new TransactionTemplate(transactions));
         }
 
         /** Captures the attempt as a review does: the checkout with its recorded refs, and an API record. */

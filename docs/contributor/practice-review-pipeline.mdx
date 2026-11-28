@@ -557,6 +557,7 @@ A withdrawal or a removal beside it waits for the write to commit, or committed 
 The version has ended when it is not available, its expiry date passed, or the review names no version that it can read.
 Then staging stores nothing, and the seal ends each open or staged assignment as `VERSION_UNAVAILABLE`.
 It writes no result, keeps no staged content and hands the review to no feedback producer.
+A server also builds no evidence folder for it, and publishes a folder only while the version stands.
 
 The fence does not remove what was stored before the end: the [cleanup job](/admin/data-retention) removes results, job output and staged content.
 Captured copies and composition inputs keep their own retention.
