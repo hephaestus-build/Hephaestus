@@ -6,19 +6,20 @@
 import { HttpResponse, http } from "msw";
 
 import type {
-	ModelAssignment,
+	ConnectionSyncStatus,
 	ConsentStatus,
+	Conversation,
 	CurrentUserView,
+	CursorPageDtoConversationEntry,
 	FeatureFlags,
 	IntegrationCatalogEntry,
 	ItemRef,
-	Conversation,
-	CursorPageDtoConversationEntry,
+	ModelAssignment,
+	OffsetPageDtoReviewFeedback,
 	PracticeGroupStanding,
 	PracticePageFeedback,
 	PracticeProfileOverview,
 	PracticeStanding,
-	OffsetPageDtoReviewFeedback,
 	PracticeStandingResult,
 	ReviewedPractice,
 	Workspace,
@@ -412,6 +413,20 @@ const membership = (role: WorkspaceMembership["role"]) =>
 const onboarding: WorkspaceOnboarding = {
 	...workspaceOnboarding("Orbit Labs"),
 	aiChoice: "IN_HOUSE_ONLY",
+	aiOptions: [
+		{
+			choice: "IN_HOUSE_ONLY",
+			practiceReviewsReady: true,
+			conversationReady: true,
+			models: [{ name: "Orbit Local", dataHandlingTier: "IN_HOUSE" }],
+		},
+		{
+			choice: "CLOUD",
+			practiceReviewsReady: true,
+			conversationReady: true,
+			models: [{ name: "Orbit Cloud", dataHandlingTier: "CLOUD" }],
+		},
+	],
 	enabled: true,
 };
 
@@ -456,6 +471,18 @@ const integrations: IntegrationCatalogEntry[] = [
 	{ connectable: true, connected: false, displayName: "Slack", kind: "SLACK" },
 	{ connectable: true, connected: false, displayName: "Outline", kind: "OUTLINE" },
 ];
+
+const githubSync: Wire<ConnectionSyncStatus> = {
+	connectionId: 1,
+	connectionState: "ACTIVE",
+	kind: "GITHUB",
+	health: "HEALTHY",
+	resourceCounts: { total: 12, errored: 0, pending: 0, stale: 0 },
+	backfillSupported: true,
+	syncIntervalSeconds: 3600,
+	lastSuccessfulSyncAt: new Date(NOW.getTime() - 4 * 60_000).toISOString(),
+	lastEventProcessedAt: new Date(NOW.getTime() - 60_000).toISOString(),
+};
 
 const agents: ModelAssignment[] = [
 	{
@@ -504,6 +531,7 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get("*/workspaces", () => HttpResponse.json([workspace])),
 	http.get(ws, () => HttpResponse.json(workspaceDetail)),
 	http.get(`${ws}/connections/catalog`, () => HttpResponse.json(integrations)),
+	http.get(`${ws}/connections/1/sync`, () => HttpResponse.json(githubSync)),
 	http.get(`${ws}/model-assignments`, () => HttpResponse.json(agents)),
 	http.get(`${ws}/practices`, () => HttpResponse.json(feedbackModes.practices)),
 	http.get(`${ws}/practice-groups`, () => HttpResponse.json(feedbackModes.groups)),
@@ -519,11 +547,15 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(practiceFeedback)),
 	http.get(`${ws}/conversation`, () => HttpResponse.json(conversation)),
 	http.get(`${ws}/conversation/entries`, () => HttpResponse.json(entries)),
-	// An open stream with no events: each screen shows one moment. The long retry keeps the browser
+	// Open streams with no events: each screen shows one moment. The long retry keeps the browser
 	// from reconnecting, and from showing that live updates paused, while it captures.
-	http.get(
-		`${ws}/conversation/events`,
-		() =>
-			new HttpResponse("retry: 3600000\n\n", { headers: { "Content-Type": "text/event-stream" } }),
+	...[`${ws}/conversation/events`, `${ws}/sync/events`].map((stream) =>
+		http.get(
+			stream,
+			() =>
+				new HttpResponse("retry: 3600000\n\n", {
+					headers: { "Content-Type": "text/event-stream" },
+				}),
+		),
 	),
 ];
