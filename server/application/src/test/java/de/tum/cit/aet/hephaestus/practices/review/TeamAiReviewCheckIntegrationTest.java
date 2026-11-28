@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -80,7 +81,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldTreatOneTeamItemAmongTheAssignmentsAsTeamWork() {
-        var review = data.activeReview(course, course.account().getId(), ReviewStatus.RUNNING, Instant.now(), null);
+        var review = running(course);
         assertThat(byDefault.permits(workspace, review.getId())).isTrue();
 
         jdbc.update(
@@ -97,8 +98,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotAskTheRuleAboutPersonalOperationalOrOlderReviewsOfOtherWork() {
-        UUID personal = data.activeReview(course, course.account().getId(), ReviewStatus.RUNNING, Instant.now(), null)
-                .getId();
+        UUID personal = running(course).getId();
         UUID operational = review(item("scm.repository"), "SCAN", "REPOSITORY_COMMIT", "OPERATIONAL", null);
         UUID trial = review(item("scm.pull_request"), "ITEM", "ITEM_REVISION", "OPERATIONAL", null);
         UUID older = review(item("scm.issue"), "ITEM", null, null, null);
@@ -112,8 +112,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseAReviewThatTheWorkspaceDoesNotHold() {
         var other = data.inAnotherWorkspace(course);
-        UUID elsewhere = data.activeReview(other, other.account().getId(), ReviewStatus.RUNNING, Instant.now(), null)
-                .getId();
+        UUID elsewhere = running(other).getId();
 
         assertThat(listing(workspace).permits(workspace, elsewhere)).isFalse();
         assertThat(listing(workspace).permits(workspace, UUID.randomUUID())).isFalse();
@@ -139,6 +138,12 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
         });
 
         assertThatThrownBy(() -> check.permits(workspace, review)).hasMessage("The rule cannot be read");
+    }
+
+    /** A running review of the scenario's own pull request, about its developer. */
+    private Review running(ReviewIntegrationData.Scenario scenario) {
+        long developer = Objects.requireNonNull(scenario.account().getId());
+        return data.activeReview(scenario, developer, ReviewStatus.RUNNING, Instant.now(), null);
     }
 
     /** The check with a rule that permits the listed workspaces and records each question. */
