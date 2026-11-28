@@ -1,0 +1,281 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795898674355-1" author="hephaestus">
+        <comment>The review discussions of a project team (ADR 0165): one thread for each team review, and its messages at fixed positions. A thread names no person. A member's erasure empties their messages and keeps each position. Nothing writes these tables yet.</comment>
+        <createTable tableName="team_thread">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_threadPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="review_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_seq" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="team_thread" columnNames="id, team_id, workspace_id" constraintName="uk_team_thread_team"/>
+        <addUniqueConstraint tableName="team_thread" columnNames="review_id" constraintName="uk_team_thread_review"/>
+        <createIndex tableName="team_thread" indexName="idx_team_thread_team">
+            <column name="workspace_id"/>
+            <column name="team_id"/>
+        </createIndex>
+        <createIndex tableName="team_thread" indexName="idx_team_thread_review">
+            <column name="review_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <createTable tableName="team_message">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_messagePK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="thread_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="seq" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="author_account_id" type="BIGINT"/>
+            <column name="request_id" type="UUID"/>
+            <column name="status" type="VARCHAR(16)"/>
+            <column name="body" type="TEXT"/>
+            <column name="body_digest" type="VARCHAR(64)"/>
+            <column name="choice_problem_id" type="UUID"/>
+            <column name="choice_practice_id" type="BIGINT"/>
+            <column name="choice_problem_identity" type="TEXT"/>
+            <column name="choice" type="JSONB"/>
+            <column name="draft_note" type="TEXT"/>
+            <column name="revisits" type="JSONB"/>
+            <column name="created_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="redacted_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </createTable>
+        <addUniqueConstraint tableName="team_message" columnNames="id, team_id, workspace_id" constraintName="uk_team_message_team"/>
+        <addUniqueConstraint tableName="team_message" columnNames="thread_id, seq" constraintName="uk_team_message_seq"/>
+        <createIndex tableName="team_message" indexName="idx_team_message_thread">
+            <column name="thread_id"/>
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <createIndex tableName="team_message" indexName="idx_team_message_author">
+            <column name="author_account_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="team_message" baseColumnNames="thread_id,team_id,workspace_id" constraintName="sfk_team_message_thread" onDelete="CASCADE" referencedTableName="team_thread" referencedColumnNames="id,team_id,workspace_id"/>
+        <sql>
+CREATE UNIQUE INDEX uk_team_message_request ON public.team_message (request_id) WHERE request_id IS NOT NULL;
+CREATE UNIQUE INDEX uk_team_message_feedback ON public.team_message (thread_id) WHERE kind = 'REVIEW_FEEDBACK';
+CREATE INDEX idx_team_message_choice ON public.team_message (team_id, choice_practice_id, choice_problem_identity)
+    WHERE choice_problem_identity IS NOT NULL;
+ALTER TABLE public.team_thread ADD CONSTRAINT ck_team_thread_kind CHECK (kind IN ('REVIEW'));
+ALTER TABLE public.team_thread ADD CONSTRAINT ck_team_thread_last_seq CHECK (last_seq &gt;= 0);
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_seq CHECK (seq &gt;= 1);
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_kind
+    CHECK (kind IN ('MEMBER', 'REVIEW_FEEDBACK', 'ANSWER'));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_status CHECK (status IN ('COMPOSED', 'NOT_COMPOSED'));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_member CHECK (kind &lt;&gt; 'MEMBER' OR (
+    num_nonnulls(request_id, status, body_digest, choice_problem_id, choice_practice_id, choice_problem_identity,
+        choice, draft_note, revisits) = 0
+    AND (author_account_id IS NOT NULL) = (redacted_at IS NULL)
+    AND (body IS NOT NULL) = (redacted_at IS NULL)));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_member_body
+    CHECK (kind &lt;&gt; 'MEMBER' OR char_length(body) BETWEEN 1 AND 4000);
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_mentor CHECK (kind = 'MEMBER' OR (
+    author_account_id IS NULL AND request_id IS NOT NULL AND status IS NOT NULL));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_composed CHECK (status IS DISTINCT FROM 'COMPOSED' OR (
+    (body IS NOT NULL) = (redacted_at IS NULL) AND (body_digest IS NOT NULL) = (redacted_at IS NULL)));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_not_composed CHECK (
+    status IS DISTINCT FROM 'NOT_COMPOSED' OR (kind = 'REVIEW_FEEDBACK'
+        AND num_nonnulls(body, body_digest, choice, choice_problem_id, draft_note, revisits) = 0));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_redacted CHECK (
+    redacted_at IS NULL OR num_nonnulls(body, body_digest, choice, draft_note, revisits) = 0);
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_digest CHECK (body_digest ~ '^[0-9a-f]{64}$');
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_choice_kind CHECK (
+    kind = 'REVIEW_FEEDBACK' OR num_nonnulls(choice, choice_problem_id, draft_note, revisits) = 0);
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_choice_pair CHECK (
+    redacted_at IS NOT NULL OR (choice IS NOT NULL) = (choice_problem_id IS NOT NULL));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_choice_identity CHECK (
+    (choice_practice_id IS NOT NULL) = (choice_problem_id IS NOT NULL)
+    AND (choice_problem_identity IS NOT NULL) = (choice_problem_id IS NOT NULL));
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_draft_note
+    CHECK (draft_note IS NULL OR choice_problem_id IS NOT NULL);
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_choice_shape
+    CHECK (choice IS NULL OR jsonb_typeof(choice) = 'object');
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_choice_options CHECK (choice IS NULL OR
+    CASE WHEN jsonb_typeof(choice -&gt; 'options') = 'array'
+        THEN jsonb_array_length(choice -&gt; 'options') BETWEEN 2 AND 3 ELSE false END);
+ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_revisits_shape
+    CHECK (revisits IS NULL OR jsonb_typeof(revisits) = 'array');
+        </sql>
+        <rollback>
+            <dropTable tableName="team_message"/>
+            <dropTable tableName="team_thread"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795898674355-2" author="hephaestus">
+        <comment>The author of a member message. An erasure keeps the account row and empties the message through its contributor. A release that deletes an account row detaches the message, and a trigger empties it with the same write.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <addForeignKeyConstraint baseTableName="team_message" baseColumnNames="author_account_id" constraintName="sfk_team_message_author" onDelete="SET NULL" referencedTableName="account" referencedColumnNames="id"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="team_message" constraintName="sfk_team_message_author"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795898674355-3" author="hephaestus">
+        <comment>A team thread belongs to its project team and goes with it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <addForeignKeyConstraint baseTableName="team_thread" baseColumnNames="team_id,workspace_id" constraintName="sfk_team_thread_team" onDelete="CASCADE" referencedTableName="project_team" referencedColumnNames="id,workspace_id"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="team_thread" constraintName="sfk_team_thread_team"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795898674355-4" author="hephaestus">
+        <comment>A team thread discusses one review and goes with it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <addForeignKeyConstraint baseTableName="team_thread" baseColumnNames="review_id,workspace_id" constraintName="sfk_team_thread_review" onDelete="CASCADE" referencedTableName="review" referencedColumnNames="id,workspace_id"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="team_thread" constraintName="sfk_team_thread_review"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795898674355-5" author="hephaestus">
+        <comment>The rules of team threads and messages, for every writer. A member message takes share locks on the account, the team membership and the team, in that order, so an erasure, a leave or a removal beside it either waits or wins and the insert is refused. A choice names a problem of its team's own result, with that problem's practice and identity. The check runs only at insert, so the ids stay when the problem or the practice goes. A message changes once, when it is redacted. A mentor message is redacted only by a redaction function, which marks its transaction, so that no plain statement leaves a quote behind. The update guards only validate, so they run after the row write.</comment>
+        <createProcedure>
+CREATE FUNCTION public.admit_team_thread() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.review r
+        WHERE r.id = NEW.review_id AND r.workspace_id = NEW.workspace_id
+            AND r.audience = 'TEAM' AND r.audience_team_id = NEW.team_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team thread discusses a review for its own team' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.guard_team_thread() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF to_jsonb(NEW) - 'last_seq' IS DISTINCT FROM to_jsonb(OLD) - 'last_seq' OR NEW.last_seq &lt;= OLD.last_seq THEN
+        RAISE EXCEPTION 'a team thread only moves its last position forward' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.admit_member_team_message() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.account a WHERE a.id = NEW.author_account_id AND a.status = 'ACTIVE' FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a member message needs an active account as its author' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id AND m.account_id = NEW.author_account_id
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a member message needs a member of the team' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team t
+        WHERE t.id = NEW.team_id AND t.workspace_id = NEW.workspace_id AND t.removed_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a member message needs a standing project team' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.admit_team_message_choice() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1
+    FROM public.problem p
+    JOIN public.result r ON r.id = p.result_id AND r.workspace_id = p.workspace_id
+    JOIN public.team_result l ON l.result_id = r.id AND l.workspace_id = r.workspace_id
+    WHERE p.id = NEW.choice_problem_id AND p.workspace_id = NEW.workspace_id AND l.team_id = NEW.team_id
+        AND r.practice_id = NEW.choice_practice_id AND p.identity = NEW.choice_problem_identity;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a choice names a problem of its team''s result, with its practice and identity'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.empty_detached_team_message() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.account a WHERE a.id = OLD.author_account_id) THEN
+        NEW.body := NULL;
+        NEW.redacted_at := clock_timestamp();
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.guard_team_message() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    redactable text[];
+BEGIN
+    IF OLD.redacted_at IS NOT NULL OR NEW.redacted_at IS NULL THEN
+        RAISE EXCEPTION 'a team message changes only once, when it is redacted' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.kind = 'MEMBER' THEN
+        redactable := ARRAY['author_account_id', 'body', 'redacted_at'];
+    ELSIF current_setting('hephaestus.team_redaction', true) = 'on' THEN
+        redactable := ARRAY['body', 'body_digest', 'choice', 'draft_note', 'revisits', 'redacted_at'];
+    ELSE
+        RAISE EXCEPTION 'only the redaction function redacts a mentor message' USING ERRCODE = '23514';
+    END IF;
+    IF to_jsonb(NEW) - redactable IS DISTINCT FROM to_jsonb(OLD) - redactable THEN
+        RAISE EXCEPTION 'a redaction changes only the content of a team message' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_thread_admit BEFORE INSERT ON public.team_thread
+    FOR EACH ROW EXECUTE FUNCTION public.admit_team_thread();
+CREATE TRIGGER team_thread_guard AFTER UPDATE ON public.team_thread
+    FOR EACH ROW EXECUTE FUNCTION public.guard_team_thread();
+CREATE TRIGGER team_message_admit_member BEFORE INSERT ON public.team_message
+    FOR EACH ROW WHEN (NEW.kind = 'MEMBER') EXECUTE FUNCTION public.admit_member_team_message();
+CREATE TRIGGER team_message_admit_choice BEFORE INSERT ON public.team_message
+    FOR EACH ROW WHEN (NEW.choice_problem_id IS NOT NULL) EXECUTE FUNCTION public.admit_team_message_choice();
+CREATE TRIGGER team_message_detach BEFORE UPDATE OF author_account_id ON public.team_message
+    FOR EACH ROW WHEN (OLD.author_account_id IS NOT NULL AND NEW.author_account_id IS NULL AND NEW.redacted_at IS NULL)
+    EXECUTE FUNCTION public.empty_detached_team_message();
+CREATE TRIGGER team_message_guard AFTER UPDATE ON public.team_message
+    FOR EACH ROW EXECUTE FUNCTION public.guard_team_message();
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER team_message_guard ON public.team_message ;
+DROP TRIGGER team_message_detach ON public.team_message ;
+DROP TRIGGER team_message_admit_choice ON public.team_message ;
+DROP TRIGGER team_message_admit_member ON public.team_message ;
+DROP TRIGGER team_thread_guard ON public.team_thread ;
+DROP TRIGGER team_thread_admit ON public.team_thread ;
+DROP FUNCTION public.guard_team_message();
+DROP FUNCTION public.empty_detached_team_message();
+DROP FUNCTION public.admit_team_message_choice();
+DROP FUNCTION public.admit_member_team_message();
+DROP FUNCTION public.guard_team_thread();
+DROP FUNCTION public.admit_team_thread();
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

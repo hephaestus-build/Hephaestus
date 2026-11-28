@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPermitState;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunState;
+import de.tum.cit.aet.hephaestus.conversation.TeamMessageStatus;
 import de.tum.cit.aet.hephaestus.core.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.core.Lifecycle;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
@@ -37,6 +38,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 class LifecycleContractTest extends HephaestusArchitectureTest {
     private static List<Contract<?>> contracts() {
         return List.of(
+                new Contract<>(
+                        TeamMessageStatus.class,
+                        Set.of(TeamMessageStatus.COMPOSED, TeamMessageStatus.NOT_COMPOSED),
+                        Set.of(TeamMessageStatus.COMPOSED, TeamMessageStatus.NOT_COMPOSED)),
                 new Contract<>(AgentRunState.class, Set.of(AgentRunState.QUEUED), Set.of(AgentRunState.ENDED)),
                 new Contract<>(
                         LlmCallPermitState.class,

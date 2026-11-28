@@ -152,7 +152,7 @@ Decisions 1 to 10 and 13 stay.
 
 ### The team place
 
-- Each team project has one mentoring place in the app, with threads for its reviews and topics.
+- Each team project has one mentoring place in the app, with one thread for each of its reviews.
 - The team threads, messages and their SPI live in the `conversation` module, beside the personal conversation. `TeamThreadSequence` is part of that SPI.
 - `project` keeps membership and `team_decision`. The mentor writes through the port of the `conversation` module.
 - A member asks under their own identity. The question enters the mentor's intake with the team as owner and the member as requester.
@@ -173,9 +173,11 @@ These rows now apply in the table of decision 13:
 ### Withdrawal and erasure
 
 - Withdrawal of a version also hides the guidance and replies that cite it, and marks them stale. No later composition reads them.
-- Erasure of a member removes their messages and the versions that they captured. It also redacts replies and guidance that quote them.
+- Erasure of a member empties their messages and removes their name from them. Each empty message keeps its place in the thread.
+- It removes the versions that the member captured. It also redacts the mentor's replies and guidance that quote them.
+- A message that another member wrote stays, also if it quotes the erased member.
 - A decision that an erased member recorded stays without their name.
-- A member who leaves a team loses access at once. Their messages stay under their name until an erasure removes them.
+- A member who leaves a team loses access at once. Their messages stay under their name until an erasure empties them.
 - Each new store ships in three releases: tables and deleters, then erasure registration, then the first writer.
 
 ### Open until the maintainer and the course owner decide

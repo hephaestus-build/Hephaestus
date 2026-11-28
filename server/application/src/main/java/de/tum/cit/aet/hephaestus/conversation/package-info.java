@@ -15,6 +15,12 @@
  *   <li>{@link de.tum.cit.aet.hephaestus.conversation.ConversationContextPathBuilder}: the Pi session path of a turn</li>
  *   <li>{@link de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents}: what changed, published inside the write</li>
  * </ul>
+ *
+ * <h2>Team place</h2>
+ * The review discussions of a project team live beside the personal conversation (ADR 0165):
+ * {@link de.tum.cit.aet.hephaestus.conversation.TeamThread} and
+ * {@link de.tum.cit.aet.hephaestus.conversation.TeamMessage}. Their tables name a project team, which is the reason for
+ * the {@code project::spi} edge.
  */
 @ApplicationModule(
         displayName = "Conversation",
@@ -30,6 +36,7 @@
             "evidence",
             "practices::spi",
             "practices::weekly-digest",
+            "project::spi",
             "workspace::context",
             "workspace::spi",
         })
