@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class TeamAiReviewCheckService implements TeamAiReviewCheck {
-    private static final String TEAM_ITEM_NAMESPACE = "team.";
+    private static final String TEAM_ITEM_NAMESPACE = "team";
 
     private final ReviewRepository reviews;
     private final ReviewItemRepository members;
@@ -27,18 +27,14 @@ class TeamAiReviewCheckService implements TeamAiReviewCheck {
     @Transactional(readOnly = true)
     public boolean permits(long workspaceId, UUID reviewId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .map(review -> permits(workspaceId, review))
+                .map(review -> !isTeamWork(workspaceId, review) || permission.permitsTeamWork(workspaceId))
                 .orElse(false);
     }
 
-    private boolean permits(long workspaceId, Review review) {
-        if (review.getAudience() == ReviewAudience.TEAM) return permission.permitsTeamWork(workspaceId);
+    private boolean isTeamWork(long workspaceId, Review review) {
+        if (review.getAudience() == ReviewAudience.TEAM) return true;
         var ids = new HashSet<>(members.itemIds(workspaceId, review.getId()));
         ids.add(review.getItemId());
-        var found = items.findAll(workspaceId, ids);
-        if (found.size() != ids.size()) return false;
-        boolean team = found.values().stream()
-                .anyMatch(item -> item.kind().value().startsWith(TEAM_ITEM_NAMESPACE));
-        return !team || permission.permitsTeamWork(workspaceId);
+        return items.anyInNamespace(workspaceId, ids, TEAM_ITEM_NAMESPACE);
     }
 }

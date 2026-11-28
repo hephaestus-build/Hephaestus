@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,8 +97,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotAskTheRuleAboutPersonalOperationalOrOlderReviewsOfOtherWork() {
-        UUID personal = data.activeReview(
-                        course, course.account().getId(), ReviewStatus.RUNNING, Instant.now(), null)
+        UUID personal = data.activeReview(course, course.account().getId(), ReviewStatus.RUNNING, Instant.now(), null)
                 .getId();
         UUID operational = review(item("scm.repository"), "SCAN", "REPOSITORY_COMMIT", "OPERATIONAL", null);
         UUID trial = review(item("scm.pull_request"), "ITEM", "ITEM_REVISION", "OPERATIONAL", null);
@@ -118,6 +118,17 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
         assertThat(listing(workspace).permits(workspace, elsewhere)).isFalse();
         assertThat(listing(workspace).permits(workspace, UUID.randomUUID())).isFalse();
         assertThat(asked).isEmpty();
+    }
+
+    @Test
+    void shouldFindATeamItemAmongMoreItemsThanOneStatementBindsAndOnlyInItsOwnWorkspace() {
+        long team = item("team.item");
+        var many = LongStream.concat(LongStream.rangeClosed(-100_000, -1), LongStream.of(team))
+                .boxed()
+                .toList();
+
+        assertThat(items.anyInNamespace(workspace, many, "team")).isTrue();
+        assertThat(items.anyInNamespace(workspace + 1, many, "team")).isFalse();
     }
 
     @Test

@@ -43,6 +43,15 @@ public class ItemIndexService {
         return Map.copyOf(found);
     }
 
+    /**
+     * Whether one of the workspace's items among {@code itemIds}, removed or not, has a kind of {@code namespace}, such as
+     * {@code team}. It takes any number of ids.
+     */
+    @Transactional(readOnly = true)
+    public boolean anyInNamespace(long workspaceId, Collection<Long> itemIds, String namespace) {
+        return repository.existsWithKindPrefix(workspaceId, itemIds.toArray(Long[]::new), namespace + ".");
+    }
+
     /** {@link #find} of many items in one read, keyed by id; an unknown id is absent. */
     @Transactional(readOnly = true)
     public Map<Long, IndexedItem> findAllIndexed(long workspaceId, Collection<Long> itemIds) {

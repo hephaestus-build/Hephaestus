@@ -15165,6 +15165,7 @@ export const ReviewStopReasonSchema = {
 		"SOURCES_MOVED",
 		"NOT_RUN",
 		"AUTHORITY_CHANGED",
+		"TEAM_AI_NOT_PERMITTED",
 	],
 } as const;
 

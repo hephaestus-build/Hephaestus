@@ -9,8 +9,8 @@ import java.util.UUID;
 public interface TeamAiReviewCheck {
     /**
      * True for a review that is no team work, and for team work that the workspace permits. False for team work that it
-     * does not permit, and for a review that the workspace does not hold or whose items cannot all be read. A failed
-     * read throws: it is neither an answer nor a reason to record.
+     * does not permit, and for a review that the workspace does not hold. A failed read throws: it is neither an answer
+     * nor a reason to record.
      *
      * <p>It answers for the team rule only. Member choices, model rules, suppression and budgets are separate checks.
      */

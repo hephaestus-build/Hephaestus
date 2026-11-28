@@ -66,8 +66,8 @@ class ReviewUnmeasuredReasonTest {
     /** A refused team review withholds every practice it has left, whatever selection had withheld before. */
     @Test
     void shouldEndAsTeamAiNotPermittedWhenTheTeamRuleWithheldAPractice() {
-        assertThat(ReviewTermination.unmeasuredReason(Set.of(
-                        ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(), ReviewWithholdings.ROLE_UNAVAILABLE)))
+        assertThat(ReviewTermination.unmeasuredReason(
+                        Set.of(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(), ReviewWithholdings.ROLE_UNAVAILABLE)))
                 .isEqualTo(ReviewStopReason.TEAM_AI_NOT_PERMITTED);
         assertThat(ReviewWithholdings.CARRIED).doesNotContain(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
         assertThat(ReviewWithholdings.FOLLOW_UP).doesNotContain(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
