@@ -20,7 +20,8 @@
  * The review discussions of a project team live beside the personal conversation (ADR 0165):
  * {@link de.tum.cit.aet.hephaestus.conversation.TeamThread} and
  * {@link de.tum.cit.aet.hephaestus.conversation.TeamMessage}. Their tables name a project team, which is the reason for
- * the {@code project::spi} edge.
+ * the {@code project::spi} edge. What a mentor message rests on is a
+ * {@link de.tum.cit.aet.hephaestus.conversation.TeamMessageSource}.
  */
 @ApplicationModule(
         displayName = "Conversation",
