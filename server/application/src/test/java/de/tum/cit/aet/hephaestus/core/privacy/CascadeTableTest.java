@@ -299,9 +299,9 @@ class CascadeTableTest extends BaseUnitTest {
                             CLAIMED + "shouldRedactTheAnswersThatShowedFeedbackWhenItsSourceIsWithdrawn",
                             ADVICE + "shouldEraseTheAnswerThatReadAdviceWhenItsEvidenceIsWithdrawn",
                             ADVICE + "shouldEraseTheAnswerThatReadAdviceWhenItsSlackThreadIsErased"),
-                    "A Slack disconnect and a channel erasure erase the Slack entries and every tool result that could"
-                            + " have copied a message, with the answers after such a result and every answer whose basis"
-                            + " read one of them. A withdrawal that deletes results (an SCM mirror erasure, an Outline or"
+                    "A Slack disconnect erases every entry written in Slack and every tool result that could have"
+                            + " copied a message, and a channel erasure erases those tool results, each with the answers"
+                            + " written after such a result and every answer whose basis read one of them. A withdrawal that deletes results (an SCM mirror erasure, an Outline or"
                             + " Slack disconnect, a channel erasure) erases the answers that showed feedback based on"
                             + " them or read advice from them, with what derives from those. Gap, owned by #5158 and"
                             + " #5277: an Outline disconnect or collection removal, an SCM mirror erasure and a"

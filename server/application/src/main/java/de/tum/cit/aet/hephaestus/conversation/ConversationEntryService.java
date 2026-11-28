@@ -244,7 +244,7 @@ public class ConversationEntryService {
             turns.lockById(turn.getId()).ifPresent(this::stop);
         }
         redaction.redactWithDerived(
-                entries.findUnredactedIdsByWorkspaceIdAndSurface(workspaceId, ConversationEntry.Surface.SLACK));
+                entries.findIdsByWorkspaceIdAndSurface(workspaceId, ConversationEntry.Surface.SLACK));
     }
 
     /**

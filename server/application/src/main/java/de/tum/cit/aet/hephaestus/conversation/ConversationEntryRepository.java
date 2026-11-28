@@ -591,11 +591,12 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("after") @Nullable Instant after,
             @Param("limit") int limit);
 
+    /** Also the erased ones: what derives from an erased entry can still hold its words. */
     @Query("""
             SELECT e.id FROM ConversationEntry e
-            WHERE e.workspaceId = :workspaceId AND e.surface = :surface AND e.redactedAt IS NULL
+            WHERE e.workspaceId = :workspaceId AND e.surface = :surface
             """)
-    List<UUID> findUnredactedIdsByWorkspaceIdAndSurface(
+    List<UUID> findIdsByWorkspaceIdAndSurface(
             @Param("workspaceId") Long workspaceId, @Param("surface") ConversationEntry.Surface surface);
 
     /**
@@ -778,8 +779,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * Redacts these entries and their copies as {@link ConversationRedaction} describes; without {@code withTargets}, only
      * the copies. With {@code withCopiedAnswers}, it also redacts the answers after a target tool result that can copy
-     * anyone's data ({@link #COPIES_PERSON_DATA}), which no basis records: the later ones of its conversation, every one
-     * of its threads, and its own turn's. With {@code withDerivedAnswers}, it also redacts every entry derived from one it
+     * anyone's data ({@link #COPIES_PERSON_DATA}), which no basis records: the later ones of its conversation and of its
+     * threads, and its own turn's. With {@code withDerivedAnswers}, it also redacts every entry derived from one it
      * redacts: the entries whose basis read one ({@link ConversationBasis}), then the entries derived from those, as far
      * as they reach. The walk passes through entries that an earlier redaction erased, also when one of {@code ids} is
      * one, because what derived from them before that redaction still holds their words. Only entries that still hold
@@ -788,7 +789,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     @WorkspaceAgnostic("Person erasure and Slack removal redact entries by id across the workspaces they name")
     @Query(value = """
             WITH RECURSIVE target AS (
-                SELECT id, conversation_id, seq, kind, turn_id, payload FROM conversation_entry
+                SELECT id, conversation_id, seq, kind, turn_id, payload, created_at FROM conversation_entry
                 WHERE id = ANY(CAST(:ids AS uuid[])) AND redacted_at IS NULL
             ), derived AS (
                 SELECT a.id, a.conversation_id, a.seq, a.kind
@@ -799,7 +800,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                 WHERE :withCopiedAnswers AND a.kind IN ('ANSWER', 'DIGEST') AND a.redacted_at IS NULL
                   AND
             """ + COPIES_PERSON_DATA + """
-                  AND (a.conversation_id <> e.conversation_id OR a.seq > e.seq OR a.turn_id = e.turn_id)
+                  AND ((a.conversation_id <> e.conversation_id AND a.created_at > e.created_at)
+                       OR a.seq > e.seq OR a.turn_id = e.turn_id)
             ), messages AS (
                 SELECT id, conversation_id, seq, kind FROM target
                 UNION SELECT id, conversation_id, seq, kind FROM derived
