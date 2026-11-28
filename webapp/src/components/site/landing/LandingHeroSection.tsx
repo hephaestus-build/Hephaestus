@@ -221,7 +221,7 @@ export function LandingHeroSection({ onSignIn }: LandingHeroSectionProps) {
 						size="lg"
 						className="relative z-10"
 					>
-						The open-source AI mentor for software engineering practices
+						An open-source AI mentor for learning through real project work
 					</Badge>
 
 					<motion.h1
@@ -248,8 +248,9 @@ export function LandingHeroSection({ onSignIn }: LandingHeroSectionProps) {
 							Hephaestus gives you feedback alongside the people who help you grow.
 						</span>{" "}
 						<span className="text-muted-foreground">
-							It reads the work you already do, checks it against the practices your team chose, and
-							can suggest what to try next. Then you can ask about it.
+							Software engineering is the first supported use case. Hephaestus reads the work you
+							already do, checks it against the practices your team chose, and can suggest what to
+							try next. Then you can ask about it.
 						</span>
 					</motion.p>
 

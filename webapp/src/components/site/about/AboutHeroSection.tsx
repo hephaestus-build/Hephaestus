@@ -8,6 +8,9 @@ export function AboutHeroSection() {
 			<h1 id="about-hero-heading" className="text-4xl font-bold tracking-display sm:text-5xl">
 				About <HephaestusWordmark />
 			</h1>
+			<p className="text-2xl font-semibold tracking-tight text-balance">
+				Get better at the work you already do.
+			</p>
 			<p className="mx-auto max-w-2xl text-xl leading-relaxed text-pretty text-muted-foreground">
 				Hephaestus is an AI mentor that helps software developers grow in the engineering practices
 				their team values.
