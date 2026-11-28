@@ -369,6 +369,28 @@ A push to another branch, or a new tag, changes nothing that a practice can read
 The [sync lifecycle](./sync-lifecycle.mdx) owns adapter lifecycle details.
 The [operations guide](/admin/practice-review-operations) owns queue timing and deployment controls.
 
+## Team work and AI models
+
+A review is team work when its audience is `TEAM` or one of its items is a team item.
+A team item names no developer, so no member choice covers it.
+`TeamAiReviewCheck` is the one read of whether the team AI rule permits a model to read a review.
+No caller classifies a review itself.
+
+- Personal and operational reviews with no team item pass. Member choices, model rules and budgets are separate checks.
+- For team work, the check asks the workspace port `TeamAiPermission`.
+- It refuses a review that the workspace does not hold, or whose items it cannot all read.
+- A failed read throws. It is not an answer, and no stage records the team reason for it.
+
+[ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) leaves the rule open.
+The only implementation permits the workspaces in `hephaestus.practice-review.team-ai.proof-workspace-ids`.
+The list is empty by default and is for a proof with synthetic data.
+
+A refused review stops with the reason `TEAM_AI_NOT_PERMITTED`.
+Nothing runs it again by itself.
+
+No stage asks the check yet, and nothing creates team work.
+Every stage that calls a model for a review must ask it in a release before the first one that creates team work ([#5527](https://github.com/hephaestus-build/Hephaestus/issues/5527)).
+
 ## Capture evidence
 
 The domain source supplies the pinned record, version, roles and authorized material.
