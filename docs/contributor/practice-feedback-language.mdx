@@ -19,7 +19,8 @@ Use item only in contributor documentation, code and API contracts.
 
 This section owns the product's message.
 It is the canonical source of public messaging, and the [public surfaces](./documentation-guide.mdx#public-surfaces) table lists where the message appears.
-The message is the definition, the tagline, the category line, the first use case, the lead, the three steps, the guarantees and the audience lines.
+The message starts with the definition, the tagline, the category line, the first use case and the hero line.
+The lead, the three steps, the guarantees and the audience lines complete it.
 Every public surface uses them, shortened to fit its space.
 
 | Name | Text |
@@ -28,27 +29,32 @@ Every public surface uses them, shortened to fit its space.
 | **Tagline** | Get better at the work you already do. |
 | **Category line** | An open-source AI mentor for learning through real project work |
 | **First use case** | Software engineering is the first supported use case. |
+| **Hero line** | Start with software engineering: get feedback on pull requests and issues, see what it is based on, and decide what to try next. |
 
 A surface that shows the category line also shows the first use case, where a reader sees both at once.
 A browser title is the one exception.
+The README and the docs home show the hero line as their first use case, before audiences and features.
 Public copy claims no other use case.
 
 **Lead**
 
 > Developers grow by doing real work and getting feedback from people who know the craft: senior developers, reviewers, teachers and team leads.
 > Hephaestus gives you feedback alongside them, on the practices your team chose, such as writing clear issues or testing a change.
-> If a review finds a problem it can support, Hephaestus can show you the evidence and suggest a next step.
+> When a review finds a problem it can point to in your work, it can suggest a next step.
 > You can ask about the feedback in a conversation, and you decide what to do with it.
 
 **How it works**
 
 1. **It reads your work.** It reads pull requests, merge requests, issues and reviews from connected repositories. It can also use selected Outline collections and new messages in Slack channels after it announces monitoring.
-2. **It gives feedback on your team's practices.** If a review finds a problem it can support, Hephaestus can show you the evidence and suggest a next step. Feedback can appear on your work, on your Practice profile, or in a conversation.
+2. **It gives feedback on your team's practices.** When a review finds a problem it can point to in your work, it can suggest a next step. Feedback can appear on your work, on your Practice profile, or in a conversation.
 3. **It helps you take the next step.** Ask Hephaestus why, ask for an example, or disagree. Your Practice profile shows recurring feedback and what is going well.
 
 **Guarantees**
 
-State each guarantee once on a surface, in positive form, with its qualifier beside it:
+State each guarantee once on a surface, in positive form, with its qualifier beside it.
+The README and the docs home state the first two, in short form.
+For access and exports they link [Privacy](/user/privacy#who-can-see-what) instead of a list.
+These are the guarantees:
 
 - Feedback describes your work and how to improve it, without scores, grades or ranks.
 - AI writes the feedback and can make mistakes. Check it against your work, and decide what to do.
@@ -60,7 +66,7 @@ State each guarantee once on a surface, in positive form, with its qualifier bes
 
 | Audience | First line | Start here |
 | --- | --- | --- |
-| Developers | Get feedback on your own work, see what is going well, and ask why. | Sign in at your team's Hephaestus address, then follow Getting started. |
+| Developers | Get feedback on your own work, see what is going well, and ask why. | Ask your team for its Hephaestus address, sign in there, then follow Getting started. |
 | Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on practice reviews. |
 | Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and can approve comments before they post. | Set up your workspace. |
 | Researchers | Hephaestus is the research platform for a study at TUM of whether and how AI-generated feedback improves how developers apply engineering practices. | Run a research program. Participants choose separately whether to allow research use of their data. |
@@ -79,6 +85,7 @@ Public copy says what Hephaestus is and does, in positive form.
 It states a limit only where a reader needs it to decide or act.
 It makes no roadmap promise and no outcome claim.
 One exception names a pilot, with its real state and no date: **FigJam: pilot in preparation. Not available yet.**
+This line appears only on [Integrations](/user/integrations#what-connects-to-a-workspace).
 
 Change that line when the state changes. Remove it when the pilot ends.
 
