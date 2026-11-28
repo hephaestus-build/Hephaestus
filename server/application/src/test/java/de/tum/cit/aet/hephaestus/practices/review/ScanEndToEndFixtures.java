@@ -477,13 +477,23 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /** The report's open problems, in report order. */
     protected List<ScanReportProblemDTO> problems(Scan scan) {
+        return problems(scan, true);
+    }
+
+    /** The report's problems, in report order: the open ones, or with {@code openOnly} false also the absent ones. */
+    protected List<ScanReportProblemDTO> problems(Scan scan, boolean openOnly) {
         return reports.problems(
                         scan.workspaceId(),
                         scan.id(),
                         null,
                         200,
-                        new ScanMembershipQueries.ProblemFilter(null, null, null, null, true))
+                        new ScanMembershipQueries.ProblemFilter(null, null, null, null, openOnly))
                 .content();
+    }
+
+    /** The scan's SARIF as the export writes it. */
+    protected byte[] rawSarif(Scan scan) {
+        return exports.sarif(scan.workspaceId(), scan.id());
     }
 
     /**
@@ -491,7 +501,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
      * problem and result, the baseline, and each baseline state. Two scans whose findings agree read the same.
      */
     protected String sarif(Scan scan) {
-        var sarif = (ObjectNode) mapper.readTree(exports.sarif(scan.workspaceId(), scan.id()));
+        var sarif = (ObjectNode) mapper.readTree(rawSarif(scan));
         for (var run : sarif.path("runs")) {
             var facts = run.path("properties").path("hephaestus");
             if (facts instanceof ObjectNode hephaestus && hephaestus.has("scanId")) hephaestus.put("scanId", "scanId");

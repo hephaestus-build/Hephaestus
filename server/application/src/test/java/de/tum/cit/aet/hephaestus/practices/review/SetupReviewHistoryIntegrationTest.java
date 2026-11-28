@@ -62,13 +62,17 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
                 .isNull();
         assertThat(reviewedItems).isEqualTo(normalised(items(today))).hasSize(2);
         assertThat(reviewedProblems).isEqualTo(normalised(problems(today))).hasSize(1);
+        assertThat(mapper.readTree(reviewedSarif).path("runs").path(0).path("results"))
+                .hasSize(1);
         assertThat(reviewedSarif).isEqualTo(sarif(today));
     }
 
     @Test
     void shouldListAScheduledAndARequestedReviewOfOneSetupNewestFirst() throws Exception {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
+        var practice = filePractice(upstream);
+        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
+        UUID otherSetup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, practice);
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
         var scheduled = review(request(
@@ -79,6 +83,11 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         assertThat(awaitClosed(scheduled)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         var requested = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID()));
         assertThat(awaitClosed(requested)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        // Newer reviews of the same repository that the setup's history must not list.
+        var other = review(request(upstream, otherSetup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        assertThat(awaitClosed(other)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        var today = scan(upstream, true, BUDGET, practice);
+        assertThat(awaitClosed(today)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
         var history = summaries
                 .list(
@@ -143,6 +152,43 @@ class SetupReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         assertThat(baseline(later))
                 .as("the newer setup review is not its baseline")
                 .isEqualTo(earlier.id());
+    }
+
+    @Test
+    void shouldKeepTheSetupsNameWhenTheSetupIsRemoved() throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
+        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
+        sandbox.judgeFiles((slug, path) -> Judgement.met());
+        var reviewed = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+
+        jdbc.update("UPDATE review_setup SET removed_at = now(), enabled = false WHERE id = ?", setup);
+
+        assertThat(summary(reviewed).setup()).isEqualTo(new ReviewSetupRefDTO(setup, "Repository check"));
+    }
+
+    @Test
+    void shouldReadNoSetupWhenTheSetupIsDeleted() throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
+        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream));
+        sandbox.judgeFiles((slug, path) -> Judgement.met());
+        var reviewed = review(request(upstream, setup, ReviewOrigin.REQUEST, UUID.randomUUID()));
+        assertThat(awaitClosed(reviewed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+
+        jdbc.update("DELETE FROM review_setup_practice WHERE setup_id = ?", setup);
+        jdbc.update("DELETE FROM review_setup WHERE id = ?", setup);
+
+        assertThat(summary(reviewed).setup()).isNull();
+    }
+
+    private ReviewSummaryDTO summary(Scan scan) {
+        return summaries
+                .list(
+                        scan.workspaceId(),
+                        new ReviewFilterParams(null, null, scan.id(), null, null, null, null, null, null, null),
+                        PageRequest.of(0, 1))
+                .getContent()
+                .getFirst();
     }
 
     private Practice filePractice(Upstream upstream) {

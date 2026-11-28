@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewAudienceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDTO;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewUsageAttemptDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewUsageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.practices.review.report.FrozenScanReport;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeScriptRunDTO;
@@ -199,7 +201,8 @@ public class ReviewSummaryQueryService {
                             // An admin outside the team reads a team review's coverage (ADR 0167 decision 3); once
                             // the version ended, its rows go, and coverage would read as zero.
                             state == ReviewContentState.UNAVAILABLE ? List.of() : coverage(practices),
-                            null));
+                            // How a review differs from its baseline is a comparison of content.
+                            shown ? reads.changes.get(review.getId()) : null));
         }
         return summaries;
     }
@@ -242,6 +245,8 @@ public class ReviewSummaryQueryService {
         final Map<UUID, ReviewProgressDTO> progress;
         /** The setup of each review that a setup started; a deleted setup is not here, and its reviews keep none. */
         final Map<UUID, ReviewSetupRefDTO> setups;
+        /** How each closed scan with a baseline differs from it. */
+        final Map<UUID, ReviewChangeDTO> changes = new HashMap<>();
 
         SummaryReads(long ws, List<Review> page) {
             var ids = page.stream().map(Review::getId).toList();
@@ -301,6 +306,40 @@ public class ReviewSummaryQueryService {
                     ? Map.of()
                     : reviews.findSetupRefs(ws, setupIds).stream()
                             .collect(Collectors.toMap(ReviewSetupRefDTO::id, Function.identity()));
+            readChanges(ws, page);
+        }
+
+        /** The baselines that the frozen reports of the page name, read at once. */
+        private void readChanges(long ws, List<Review> page) {
+            var frozen = new LinkedHashMap<Review, FrozenScanReport>();
+            for (var review : page) {
+                var report = review.getReport();
+                if (review.getKind() == ReviewKind.SCAN
+                        && report != null
+                        && report.path("baselineScanId").isString())
+                    frozen.put(review, json.convertValue(report, FrozenScanReport.class));
+            }
+            var baselineIds = frozen.values().stream()
+                    .map(FrozenScanReport::baselineScanId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+            // Read for every page that holds a scan, so that a page costs the same statements whatever it holds.
+            if (page.stream().noneMatch(review -> review.getKind() == ReviewKind.SCAN)) return;
+            var baselines = reviews.findByWorkspaceIdAndIdIn(ws, baselineIds).stream()
+                    .collect(Collectors.toMap(Review::getId, Function.identity()));
+            frozen.forEach((review, report) -> {
+                var baselineId = report.baselineScanId();
+                var baseline = baselineId == null ? null : baselines.get(baselineId);
+                // A baseline that is gone, or that closed without a frozen report, leaves the change unknown.
+                if (baselineId == null || baseline == null || baseline.getReport() == null) return;
+                changes.put(
+                        review.getId(),
+                        report.changeSince(
+                                baselineId,
+                                Objects.equals(review.getItemVersion(), baseline.getItemVersion()),
+                                json.convertValue(baseline.getReport(), FrozenScanReport.class)));
+            });
         }
 
         private void addResults(ReviewRepository.PracticeResultCounts row) {
