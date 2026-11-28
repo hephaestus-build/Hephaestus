@@ -234,7 +234,8 @@ public class ConversationEntryService {
 
     /**
      * Erases every entry written on the Slack surface in a workspace when its Slack content is erased: the developers'
-     * Slack messages and everything Hephaestus wrote in Slack turns. Slack turns that have not ended stop.
+     * Slack messages and everything Hephaestus wrote in Slack turns, with every entry derived from them. Slack turns
+     * that have not ended stop.
      */
     @Transactional
     public void redactSlackEntries(long workspaceId) {
@@ -242,8 +243,8 @@ public class ConversationEntryService {
                 turns.findActiveByWorkspaceIdAndSurface(workspaceId, ConversationTurn.Surface.SLACK)) {
             turns.lockById(turn.getId()).ifPresent(this::stop);
         }
-        redaction.redact(
-                entries.findUnredactedIdsByWorkspaceIdAndSurface(workspaceId, ConversationEntry.Surface.SLACK));
+        redaction.redactWithDerived(
+                entries.findIdsByWorkspaceIdAndSurface(workspaceId, ConversationEntry.Surface.SLACK));
     }
 
     /**
@@ -252,14 +253,19 @@ public class ConversationEntryService {
      * have read leaves the workspace. No record says which source a result copied.
      *
      * @param cutoff the recorded copy-erasure cutoff on replay, or null to erase all existing results
+     * @param withDerivedAnswers whether the answers that may have used the results go too, with what derives from them:
+     *     only when the source held data that a result could have copied
      * @return the latest creation time of the selected results, if any
      */
     @Transactional
-    public Optional<Instant> redactCopyingToolResults(long workspaceId, @Nullable Instant cutoff) {
+    public Optional<Instant> redactCopyingToolResults(
+            long workspaceId, @Nullable Instant cutoff, boolean withDerivedAnswers) {
         var results = entries.findUnredactedCopyingToolResults(workspaceId, cutoff);
-        redaction.redact(results.stream()
+        var ids = results.stream()
                 .map(ConversationEntryRepository.CopyingToolResult::getId)
-                .toList());
+                .toList();
+        if (withDerivedAnswers) redaction.redactWithDerived(ids);
+        else redaction.redact(ids);
         return results.stream()
                 .map(ConversationEntryRepository.CopyingToolResult::getCreatedAt)
                 .max(Instant::compareTo);

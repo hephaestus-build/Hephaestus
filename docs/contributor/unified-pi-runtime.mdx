@@ -785,7 +785,11 @@ It goes with the entry that it names.
 When the developer deletes a message, `ConversationRedaction.deleteHistory` erases each entry whose basis holds the message.
 It continues through the entries whose basis holds an erased entry, until it reaches no more.
 Thus, an answer that copied the message through the path, through a search, or through an earlier answer loses its words too.
+
 The person-data erasure of the copying tool results and of the feedback copies does the same (`redactWithDerived`).
+A Slack disconnect does the same for every entry written in Slack and every copying tool result.
+A Slack channel erasure does the same for the copying tool results, if the channel collected messages since its latest registration.
+A withdrawal that deletes practice results does the same for the answers that showed feedback based on them.
 Retention does not: an entry whose retention ends leaves the entries derived from it to their own retention.
 A Slack edit keeps the derived entries, and it erases only the copies of the earlier words.
 

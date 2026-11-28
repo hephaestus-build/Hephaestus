@@ -3,12 +3,18 @@ package de.tum.cit.aet.hephaestus.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelConsentService;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -19,12 +25,15 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The basis of a turn's attempt ({@link ConversationBasis}): what the server binds before it releases words, and what a
@@ -71,6 +80,18 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private SlackWorkspaceContentEraser slackContent;
+
+    @Autowired
+    private SlackChannelErasure slackChannels;
+
+    @Autowired
+    private SlackChannelConsentService slackConsent;
+
+    @Autowired
+    private SlackMonitoredChannelRepository slackMonitoredChannels;
 
     private Workspace workspace;
     private Conversation main;
@@ -157,8 +178,8 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     /**
      * The walk passes through an entry that an earlier, non-transitive redaction erased: an app thread repeated a Slack
-     * answer that a Slack disconnect erased later, and the delete of the app question that the Slack answer read still
-     * reaches the thread's answer.
+     * answer that a redaction without its derived entries erased later, and the delete of the app question that the
+     * Slack answer read still reaches the thread's answer.
      */
     @Test
     void shouldEraseAnAnswerDerivedThroughAnAnswerThatAnEarlierRedactionErased() {
@@ -184,12 +205,223 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsExactly(slackAnswer);
         assertThat(sources(searching)).contains(slackAnswer).doesNotContain(source.question(), source.answer());
         UUID derived = end(searching, prompt, "Finch has code " + marker);
-        entries.redactSlackEntries(workspace.getId());
+        redaction.redact(List.of(slackAnswer));
         assertThat(redacted(slackAnswer, source.question(), derived)).containsExactly(true, false, false);
 
         entries.deleteMessage(workspace.getId(), source.question());
 
         assertThat(redacted(derived)).containsExactly(true);
+    }
+
+    /** #5278 S1: a Slack disconnect erases the app answer that repeated a Slack answer, through the basis. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseAnAppAnswerDerivedFromASlackAnswerWhenSlackIsDisconnected(boolean redactSourceFirst) {
+        Answered opening = answer(main, "Hello", "How can I help?");
+        Conversation thread = conversations.openThread(workspace.getId(), opening.answer());
+        ConversationTurn slackTurn = claim(turns.submit(
+                workspace.getId(),
+                main.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.SLACK,
+                        "Give my project a code",
+                        "slack:" + UUID.randomUUID(),
+                        "9.0",
+                        null)));
+        UUID slackAnswer = end(slackTurn, context(slackTurn).prompt(), "The code is " + marker);
+        ConversationTurn searching = claim(ask(thread, "Find the code from Slack"));
+        String prompt = context(searching).prompt();
+        assertThat(search(searching, marker))
+                .extracting(ConversationEntryService.SearchHit::entryId)
+                .containsExactly(slackAnswer);
+        UUID derived = end(searching, prompt, "The code is " + marker);
+
+        if (redactSourceFirst) {
+            // As retention does: every Slack entry loses its words, and what derives from them keeps its own.
+            redaction.redact(jdbc
+                    .queryForList(
+                            "SELECT id FROM conversation_entry WHERE workspace_id = ? AND surface = 'SLACK'",
+                            UUID.class,
+                            workspace.getId())
+                    .stream()
+                    .map(Objects::requireNonNull)
+                    .toList());
+            assertThat(redacted(slackAnswer, derived)).containsExactly(true, false);
+        }
+        slackContent.eraseWorkspace(workspace.getId());
+
+        assertThat(redacted(slackAnswer, derived)).containsOnly(true);
+        assertThat(redacted(opening.question(), opening.answer())).containsOnly(false);
+    }
+
+    /**
+     * #5278 S2: a Slack disconnect erases every tool result that could have copied a message, the answers after it, and
+     * an answer that read one of those.
+     */
+    @Test
+    void shouldEraseTheAnswersThatUsedACopyingToolResultWhenSlackIsDisconnected() {
+        Answered before = answer(main, "Hello", "How can I help?");
+        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
+        Answered later = answer(main, "And then?", "Then " + marker + " again.");
+
+        slackContent.eraseWorkspace(workspace.getId());
+
+        assertThat(redacted(copied.result(), copied.answer(), later.answer())).containsOnly(true);
+        assertThat(redacted(before.question(), before.answer(), copied.question(), later.question()))
+                .containsOnly(false);
+    }
+
+    /**
+     * #5278 S6: a Slack turn's tool result that copies no one's data takes no later app answer with it: only a result that
+     * can copy a message ({@link ConversationEntryRepository#COPIES_PERSON_DATA}) reaches the answers after it.
+     */
+    @Test
+    void shouldKeepALaterAppAnswerThatReadNothingOfSlackWhenSlackIsDisconnected() {
+        Answered opening = answer(main, "Hello", "How can I help?");
+        Conversation thread = conversations.openThread(workspace.getId(), opening.answer());
+        ConversationTurn slackTurn = claim(turns.submit(
+                workspace.getId(),
+                main.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.SLACK,
+                        "Did we talk about " + marker + "?",
+                        "slack:" + UUID.randomUUID(),
+                        "9.1",
+                        null)));
+        String prompt = context(slackTurn).prompt();
+        turns.end(
+                slackTurn.getWorkspaceId(),
+                slackTurn.getId(),
+                slackTurn.getAttempt(),
+                Objects.requireNonNull(slackTurn.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), prompt),
+                                ConversationLedgerFixtures.toolCall(
+                                        ConversationLedgerFixtures.piId(),
+                                        "call-search",
+                                        "search_conversation",
+                                        JsonNodeFactory.instance.objectNode().put("query", marker)),
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(),
+                                        "call-search",
+                                        "search_conversation",
+                                        "{\"hits\":[]}",
+                                        false),
+                                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "No.")),
+                        null,
+                        null));
+        Answered unrelated = answer(thread, "Something else", "An unrelated answer.");
+
+        slackContent.eraseWorkspace(workspace.getId());
+
+        assertThat(redacted(unrelated.answer(), opening.answer())).containsOnly(false);
+    }
+
+    /** #5278 S3: a Slack channel erasure erases the same. */
+    @Test
+    void shouldEraseTheAnswersThatUsedACopyingToolResultWhenASlackChannelIsErased() {
+        Answered before = answer(main, "Hello", "How can I help?");
+        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
+        Answered later = answer(main, "And then?", "Then " + marker + " again.");
+        collectedChannel("C" + marker);
+
+        slackChannels.erase(workspace.getId(), "C" + marker, Instant.now());
+
+        assertThat(redacted(copied.result(), copied.answer(), later.answer())).containsOnly(true);
+        assertThat(redacted(before.answer())).containsExactly(false);
+    }
+
+    @Test
+    void shouldKeepAThreadAnswerWrittenBeforeTheCopyingToolResultWhenASlackChannelIsErased() {
+        Answered opening = answer(main, "Hello", "How can I help?");
+        Conversation thread = conversations.openThread(workspace.getId(), opening.answer());
+        answer(thread, "How do I declare a variable?", "Declare its type and name.");
+        answer(thread, "How do I initialize it?", "Assign a value in the declaration.");
+        answer(thread, "Can I change it later?", "Yes, if the variable is mutable.");
+        Answered older = answer(thread, "Explain semicolons", "They separate statements.");
+        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
+        collectedChannel("C" + marker);
+
+        slackChannels.erase(workspace.getId(), "C" + marker, Instant.now());
+
+        assertThat(redacted(copied.result(), copied.answer())).containsOnly(true);
+        assertThat(redacted(older.answer())).containsExactly(false);
+    }
+
+    /** #5278 S4: the recovery replay of a channel erasure erases the same, up to the recorded cutoff. */
+    @Test
+    void shouldEraseTheAnswersThatUsedACopyingToolResultWhenAChannelErasureIsReplayed() {
+        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
+        Answered later = answer(main, "And then?", "Then " + marker + " again.");
+        collectedChannel("C" + marker);
+        Instant erasedAt = Instant.now();
+
+        slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60));
+        slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60));
+
+        assertThat(redacted(copied.result(), copied.answer(), later.answer())).containsOnly(true);
+    }
+
+    /**
+     * #5278 S8: a channel that never activated collected nothing, and the removal dialog says so. No answer can have used
+     * it, so removing it keeps the developers' answers.
+     */
+    @Test
+    void shouldKeepTheAnswersWhenAChannelThatNeverActivatedIsRemoved() {
+        Copied copied = answerAfterRead(main, "Open my notes", "my own notes say " + marker);
+        Answered later = answer(main, "And then?", "Then " + marker + " again.");
+        SlackMonitoredChannel pending = new SlackMonitoredChannel();
+        pending.setWorkspaceId(workspace.getId());
+        pending.setSlackTeamId("TPROBE");
+        pending.setSlackChannelId("C" + marker);
+        pending.setConsentState(SlackMonitoredChannel.ConsentState.PENDING);
+        slackMonitoredChannels.save(pending);
+
+        slackConsent.transition(
+                workspace.getId(), "C" + marker, SlackMonitoredChannel.ConsentState.REVOKED, "added by mistake");
+
+        assertThat(redacted(copied.answer(), later.answer())).containsExactly(false, false);
+    }
+
+    /**
+     * #5278 S9: a channel that was active, removed, added again and removed before it activated again collected nothing
+     * since its first removal erased what it had, so the second removal keeps the answers written in between.
+     */
+    @Test
+    void shouldKeepTheAnswersWhenAChannelAddedAgainAndNotActivatedIsRemoved() {
+        String channelId = "C" + marker;
+        SlackMonitoredChannel channel = new SlackMonitoredChannel();
+        channel.setWorkspaceId(workspace.getId());
+        channel.setSlackTeamId("TPROBE");
+        channel.setSlackChannelId(channelId);
+        channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
+        slackMonitoredChannels.save(channel);
+        collectedChannel(channelId);
+        slackConsent.transition(
+                workspace.getId(), channelId, SlackMonitoredChannel.ConsentState.REVOKED, "first removal");
+        // As register() does for a REVOKED row: PENDING again, with its audit row.
+        jdbc.update(
+                "UPDATE slack_monitored_channel SET consent_state = 'PENDING'"
+                        + " WHERE workspace_id = ? AND slack_channel_id = ?",
+                workspace.getId(),
+                channelId);
+        jdbc.update(
+                "INSERT INTO slack_channel_consent_event"
+                        + " (workspace_id, slack_channel_id, from_state, to_state, created_at)"
+                        + " VALUES (?, ?, 'REVOKED', 'PENDING', now())",
+                workspace.getId(),
+                channelId);
+        // Written after the channel's content was erased, so nothing from the channel can be in it.
+        Copied copied = answerAfterRead(main, "Open my notes", "my own notes say " + marker);
+        Answered later = answer(main, "And then?", "Then " + marker + " again.");
+
+        slackConsent.transition(
+                workspace.getId(), channelId, SlackMonitoredChannel.ConsentState.REVOKED, "added by mistake");
+
+        assertThat(redacted(copied.result())).containsExactly(true);
+        assertThat(redacted(copied.answer(), later.answer())).containsExactly(false, false);
     }
 
     /** An attempt that started before attempts recorded their basis can still search; what it stores stays unproven. */
@@ -274,6 +506,53 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private record Answered(UUID turn, UUID question, UUID answer) {}
+
+    private record Copied(UUID question, UUID result, UUID answer) {}
+
+    /** A channel that activated once, so Hephaestus collected its messages. */
+    private void collectedChannel(String channelId) {
+        jdbc.update(
+                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
+                        + " VALUES (?, ?, 'ACTIVE', now())",
+                workspace.getId(),
+                channelId);
+    }
+
+    /** One turn that reads its context, calls {@code read}, and stores the result and one answer. */
+    private Copied answerAfterRead(Conversation conversation, String question, String read) {
+        ConversationTurnService.Submission asked = ask(conversation, question);
+        ConversationTurn turn = claim(asked);
+        String prompt = context(turn).prompt();
+        List<JsonNode> appended = List.of(
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), prompt),
+                ConversationLedgerFixtures.toolCall(
+                        ConversationLedgerFixtures.piId(),
+                        "call-read",
+                        "read",
+                        JsonNodeFactory.instance.objectNode().put("path", "slack/channel.md")),
+                ConversationLedgerFixtures.toolResult(
+                        ConversationLedgerFixtures.piId(), "call-read", "read", read, false),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "It said " + read + "."));
+        turns.end(
+                turn.getWorkspaceId(),
+                turn.getId(),
+                turn.getAttempt(),
+                Objects.requireNonNull(turn.getRunId()),
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, appended, null, null));
+        List<ConversationEntry> stored =
+                ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), turn.getId());
+        UUID result = stored.stream()
+                .filter(entry -> entry.getKind() == ConversationEntry.Kind.TOOL_RESULT)
+                .map(ConversationEntry::getId)
+                .findFirst()
+                .orElseThrow();
+        UUID answer = stored.stream()
+                .filter(entry -> entry.getKind() == ConversationEntry.Kind.ANSWER)
+                .map(ConversationEntry::getId)
+                .reduce((first, second) -> second)
+                .orElseThrow();
+        return new Copied(asked.question().getId(), result, answer);
+    }
 
     /** One turn that reads its context and stores one answer. */
     private Answered answer(Conversation conversation, String question, String answer) {

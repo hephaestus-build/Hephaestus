@@ -60,7 +60,7 @@ public class SlackWorkspaceContentEraser {
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);
         conversationEntries.redactSlackEntries(workspaceId);
         // The tool results that could have copied a channel message go with the messages they copied.
-        conversationEntries.redactCopyingToolResults(workspaceId, null);
+        conversationEntries.redactCopyingToolResults(workspaceId, null, true);
         conversations.clearSlackIdentities(workspaceId);
         slackParticipantConsentRepository.deleteByWorkspaceId(workspaceId);
         mentorRows.eraseWorkspace(workspaceId);
