@@ -36,6 +36,20 @@ interface Shot {
 
 const shots: Shot[] = [
 	{
+		page: "getting-started",
+		name: "ai-choice",
+		route: `/w/${WORKSPACE}/onboarding`,
+		role: "MEMBER",
+		ready: (page) => page.getByRole("heading", { name: "Your AI choice" }),
+	},
+	{
+		page: "integrations",
+		name: "overview",
+		route: `/w/${WORKSPACE}/admin/integrations`,
+		role: "ADMIN",
+		ready: (page) => page.getByRole("heading", { name: "Integrations" }),
+	},
+	{
 		page: "practice-profile",
 		name: "overview",
 		route: `/w/${WORKSPACE}/practice-profile`,
