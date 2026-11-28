@@ -156,7 +156,7 @@ ALTER TABLE public.team_message ADD CONSTRAINT ck_team_message_revisits_shape
         </rollback>
     </changeSet>
     <changeSet id="1795898674355-5" author="hephaestus">
-        <comment>The rules of team threads and messages, for every writer. A member message takes share locks on the account, the team membership and the team, in that order, so an erasure, a leave or a removal beside it either waits or wins and the insert is refused. A message changes once, when it is redacted. A mentor message is redacted only by a redaction function, which marks its transaction, so that no plain statement leaves a quote behind. The update guards only validate, so they run after the row write.</comment>
+        <comment>The rules of team threads and messages, for every writer. A member message takes share locks on the account, the team membership and the team, in that order, so an erasure, a leave or a removal beside it either waits or wins and the insert is refused. A choice names a problem of its team's own result, with that problem's practice and identity. The check runs only at insert, so the ids stay when the problem or the practice goes. A message changes once, when it is redacted. A mentor message is redacted only by a redaction function, which marks its transaction, so that no plain statement leaves a quote behind. The update guards only validate, so they run after the row write.</comment>
         <createProcedure>
 CREATE FUNCTION public.admit_team_thread() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -200,6 +200,22 @@ BEGIN
 END $$
         </createProcedure>
         <createProcedure>
+CREATE FUNCTION public.admit_team_message_choice() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1
+    FROM public.problem p
+    JOIN public.result r ON r.id = p.result_id AND r.workspace_id = p.workspace_id
+    JOIN public.team_result l ON l.result_id = r.id AND l.workspace_id = r.workspace_id
+    WHERE p.id = NEW.choice_problem_id AND p.workspace_id = NEW.workspace_id AND l.team_id = NEW.team_id
+        AND r.practice_id = NEW.choice_practice_id AND p.identity = NEW.choice_problem_identity;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a choice names a problem of its team''s result, with its practice and identity'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
 CREATE FUNCTION public.empty_detached_team_message() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM public.account a WHERE a.id = OLD.author_account_id) THEN
@@ -237,6 +253,8 @@ CREATE TRIGGER team_thread_guard AFTER UPDATE ON public.team_thread
     FOR EACH ROW EXECUTE FUNCTION public.guard_team_thread();
 CREATE TRIGGER team_message_admit_member BEFORE INSERT ON public.team_message
     FOR EACH ROW WHEN (NEW.kind = 'MEMBER') EXECUTE FUNCTION public.admit_member_team_message();
+CREATE TRIGGER team_message_admit_choice BEFORE INSERT ON public.team_message
+    FOR EACH ROW WHEN (NEW.choice_problem_id IS NOT NULL) EXECUTE FUNCTION public.admit_team_message_choice();
 CREATE TRIGGER team_message_detach BEFORE UPDATE OF author_account_id ON public.team_message
     FOR EACH ROW WHEN (OLD.author_account_id IS NOT NULL AND NEW.author_account_id IS NULL AND NEW.redacted_at IS NULL)
     EXECUTE FUNCTION public.empty_detached_team_message();
@@ -247,11 +265,13 @@ CREATE TRIGGER team_message_guard AFTER UPDATE ON public.team_message
             <sql>
 DROP TRIGGER team_message_guard ON public.team_message ;
 DROP TRIGGER team_message_detach ON public.team_message ;
+DROP TRIGGER team_message_admit_choice ON public.team_message ;
 DROP TRIGGER team_message_admit_member ON public.team_message ;
 DROP TRIGGER team_thread_guard ON public.team_thread ;
 DROP TRIGGER team_thread_admit ON public.team_thread ;
 DROP FUNCTION public.guard_team_message();
 DROP FUNCTION public.empty_detached_team_message();
+DROP FUNCTION public.admit_team_message_choice();
 DROP FUNCTION public.admit_member_team_message();
 DROP FUNCTION public.guard_team_thread();
 DROP FUNCTION public.admit_team_thread();

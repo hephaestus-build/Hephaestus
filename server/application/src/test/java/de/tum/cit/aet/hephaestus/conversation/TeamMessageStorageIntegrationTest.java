@@ -41,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
 
     private static final String DIGEST = "a".repeat(64);
+    private static final String IDENTITY = "key:problem-1";
     private static final String TWO_OPTIONS = """
             {"options": [{"id": "a", "text": "Keep it"}, {"id": "b", "text": "Change it"}]}""";
 
@@ -76,11 +77,18 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
     private UUID thread;
 
     /** A workspace with the review that each fixture review is copied from. */
-    private record Place(Workspace workspace, UUID baseReview) {
+    private record Place(ReviewIntegrationData.Scenario scenario, UUID baseReview) {
+        Workspace workspace() {
+            return scenario.workspace();
+        }
+
         long id() {
-            return Objects.requireNonNull(workspace.getId());
+            return Objects.requireNonNull(workspace().getId());
         }
     }
+
+    /** What a choice names: a problem, its result and its practice. */
+    private record Chosen(UUID problem, UUID result, long practice) {}
 
     @BeforeEach
     void setUp() {
@@ -279,6 +287,46 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
         var feedback = with(withChoice(composed("REVIEW_FEEDBACK", 1)), "choice_practice_id", foreignPractice);
 
         assertRefused(() -> insert(feedback));
+    }
+
+    @Test
+    void shouldAdmitOnlyAChoiceForAProblemOfItsTeamsOwnResult() {
+        long classmate = account(place, Account.Status.ACTIVE);
+        UUID otherTeam = team(place, classmate);
+        Place elsewhere = place();
+        long stranger = account(elsewhere, Account.Status.ACTIVE);
+        UUID theirTeam = team(elsewhere, stranger);
+        var personal = data.result(data.onOtherWork(place.scenario()), ResultOutcome.NOT_MET, Instant.now());
+        UUID personalProblem = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM problem WHERE result_id = ?", UUID.class, personal.getId()));
+        jdbc.update("UPDATE problem SET identity = ? WHERE id = ?", IDENTITY, personalProblem);
+        var own = teamProblem(place, team, author);
+        var feedback = composed("REVIEW_FEEDBACK", 1);
+
+        for (Chosen refused : new Chosen[] {
+            teamProblem(place, otherTeam, classmate),
+            teamProblem(elsewhere, theirTeam, stranger),
+            new Chosen(personalProblem, personal.getId(), personal.getPracticeId()),
+            new Chosen(UUID.randomUUID(), own.result(), own.practice())
+        }) {
+            assertRefused(() -> insert(withChoice(feedback, refused)));
+        }
+        assertRefused(() -> insert(with(withChoice(feedback, own), "choice_problem_identity", "key:other")));
+        insert(withChoice(feedback, own));
+    }
+
+    @Test
+    void shouldKeepTheChoiceIdsWhenItsProblemIsDeleted() {
+        var problem = teamProblem(place, team, author);
+        UUID message = insert(withChoice(composed("REVIEW_FEEDBACK", 1), problem));
+
+        jdbc.update("DELETE FROM result WHERE id = ?", problem.result());
+        marked(() -> set(message, "body = NULL, body_digest = NULL, choice = NULL, redacted_at = now()"));
+
+        assertThat(row(message))
+                .containsEntry("choice_problem_id", problem.problem())
+                .containsEntry("choice_practice_id", problem.practice())
+                .containsEntry("choice_problem_identity", IDENTITY);
     }
 
     @Test
@@ -603,7 +651,7 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
     private Place place() {
         var scenario = data.scenario();
         var result = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, Instant.now());
-        return new Place(scenario.workspace(), result.getReviewId());
+        return new Place(scenario, result.getReviewId());
     }
 
     private long account(Place in, Account.Status status) {
@@ -645,6 +693,18 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 in.id(),
                 sources.incrementAndGet()));
+        copyReview(in, in.baseReview(), id, item, audience, teamId, versionKind);
+        return id;
+    }
+
+    private void copyReview(
+            Place in,
+            UUID base,
+            UUID id,
+            long item,
+            @Nullable String audience,
+            @Nullable UUID teamId,
+            @Nullable String versionKind) {
         jdbc.update(
                 """
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
@@ -657,9 +717,73 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
                 audience,
                 teamId == null ? null : teamId.toString(),
                 versionKind,
-                in.baseReview(),
+                base,
                 in.id());
-        return id;
+    }
+
+    /**
+     * A problem of a team result on a submitted version of the team's item, as a team review will seal it: a copy of a
+     * personal result with its review and problem, without a person, linked to the team.
+     */
+    private Chosen teamProblem(Place in, UUID teamId, long member) {
+        long teamItem = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
+                        + " VALUES (?, ?, 'team.repository', now()) RETURNING id",
+                Long.class,
+                in.id(),
+                teamId));
+        UUID version = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
+                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
+                version,
+                in.id(),
+                teamItem,
+                member);
+        long item = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.repository', ?) RETURNING id",
+                Long.class,
+                in.id(),
+                teamItem));
+        var base = data.result(
+                data.onOtherWork(in.scenario()),
+                ResultOutcome.NOT_MET,
+                Instant.now(),
+                Instant.now(),
+                version.toString());
+        UUID review = UUID.randomUUID();
+        UUID result = UUID.randomUUID();
+        UUID problem = UUID.randomUUID();
+        copyReview(in, base.getReviewId(), review, item, "TEAM", teamId, "SUBMITTED_VERSION");
+        jdbc.update("""
+                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
+                  || jsonb_build_object('review_id', ?::text))).*
+                FROM review_practice p WHERE p.review_id = ?
+                """, review.toString(), base.getReviewId());
+        jdbc.update("""
+                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
+                  || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'state', 'LISTED',
+                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL))).*
+                FROM review_item m WHERE m.review_id = ?
+                """, review.toString(), item, base.getReviewId());
+        // A result that was not met needs its problem when the transaction commits.
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("""
+                    INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
+                      'id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint, 'person_account_id', NULL,
+                      'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
+                    FROM result r WHERE r.id = ?
+                    """, result.toString(), review.toString(), item, base.getId());
+            jdbc.update("""
+                    INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
+                      'id', ?::text, 'result_id', ?::text, 'identity', ?::text))).*
+                    FROM problem p WHERE p.result_id = ?
+                    """, problem.toString(), result.toString(), IDENTITY, base.getId());
+        });
+        jdbc.update(
+                "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)", result, teamId, in.id());
+        return new Chosen(problem, result, base.getPracticeId());
     }
 
     private UUID thread(Place in, UUID teamId, UUID review) {
@@ -699,9 +823,14 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
         return with(with(with(row, "status", "COMPOSED"), "body", "Look at the label"), "body_digest", DIGEST);
     }
 
-    private static Map<String, @Nullable Object> withChoice(Map<String, @Nullable Object> row) {
-        var chosen = with(row, "choice_problem_id", UUID.randomUUID());
-        chosen = with(with(chosen, "choice_practice_id", 7L), "choice_problem_identity", "key:a");
+    /** The row with a choice for a new problem of the thread's team. */
+    private Map<String, @Nullable Object> withChoice(Map<String, @Nullable Object> row) {
+        return withChoice(row, teamProblem(place, team, author));
+    }
+
+    private static Map<String, @Nullable Object> withChoice(Map<String, @Nullable Object> row, Chosen problem) {
+        var chosen = with(row, "choice_problem_id", problem.problem());
+        chosen = with(with(chosen, "choice_practice_id", problem.practice()), "choice_problem_identity", IDENTITY);
         return with(chosen, "choice", TWO_OPTIONS);
     }
 

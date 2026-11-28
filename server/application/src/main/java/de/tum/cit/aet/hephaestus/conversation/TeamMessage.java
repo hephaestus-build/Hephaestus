@@ -83,7 +83,10 @@ public class TeamMessage {
     @Column(name = "body_digest", length = 64)
     private @Nullable String bodyDigest;
 
-    /** The choice point's problem. These three ids hold no content and stay after redaction. */
+    /**
+     * The choice point's problem. The database admits these three ids only for a problem of the team's own result. They
+     * hold no content and stay after redaction, also when the problem or its practice goes.
+     */
     @Column(name = "choice_problem_id", updatable = false, columnDefinition = "UUID")
     private @Nullable UUID choiceProblemId;
 
