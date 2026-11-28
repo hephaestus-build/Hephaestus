@@ -51,7 +51,7 @@ Do not write a note about what a feature did before.
 The release note carries the steps that an operator takes to upgrade.
 
 - Do not name a release version, such as `1.0` or `rc.5`, on a page.
-  Release notes, upgrade pages, and the [compatibility policy](/admin/compatibility-policy) are the exceptions.
+  Release notes, upgrade pages, the [compatibility policy](/admin/compatibility-policy) and the [public surfaces](#public-surfaces) table are the exceptions.
   A version that the product requires is a fact, such as `PostgreSQL 18`.
   A version in a path or a tag is part of a name. Write it as code.
 - Do not compare the product with an earlier or a later release.
@@ -343,6 +343,29 @@ Do not put two callouts in a row.
 - When a page keeps its topic, keep the IDs of the headings that other pages or the app link to.
   If you reword such a heading, give it its old ID at the end of the heading: `## Respond to feedback [#respond-to-feedback]`.
 - Do not put a date in a file name. A page states the current behavior. Git keeps the history.
+
+## Public surfaces
+
+A public surface tells a new reader what Hephaestus is, or what it does with their data.
+Each one takes its wording from [Practice feedback language](./practice-feedback-language.mdx#tagline-and-lead).
+When a change alters what a person can do or see, check each surface that describes it.
+The last column names the release of the last [spot check](./release-management.mdx#spot-check-the-public-surfaces).
+
+| Surface | Source | Owner | Last verified release |
+| --- | --- | --- | --- |
+| README | `README.md` | Maintainer | None yet |
+| Repository description and social preview | GitHub repository settings | Maintainer | None yet |
+| Docs home and release banner | `docs/src/pages/index.astro`, `docs/src/components/provider.tsx` | Maintainer | None yet |
+| Getting started and integrations | `docs/user/getting-started.mdx`, `docs/user/integrations.mdx` | Maintainer | None yet |
+| Privacy | `docs/user/privacy.mdx` | Maintainer | None yet |
+| User-guide screenshots | `docs/public/img/user/` | Maintainer | None yet |
+| Landing page, About and sign-in | `webapp/src/components/site/`, `webapp/src/components/auth/LoginPage.tsx` | Maintainer | None yet |
+| Page metadata and share card | `webapp/index.html`, `webapp/scripts/export-assets.ts` | Maintainer | None yet |
+| Slack app home and manifest | `SlackAppHomeService.java`, `docs/admin/slack-app-manifest-template.yml` | Maintainer | None yet |
+| Chrome extension description | `extension/wxt.config.ts` | Maintainer | None yet |
+| Helm chart description | `deploy/chart/hephaestus/Chart.yaml` | Maintainer | None yet |
+| Citation file | `CITATION.cff` | Maintainer | None yet |
+| Release notes | `CHANGELOG.md` and the GitHub release | Release owner | None yet |
 
 ## Checks
 

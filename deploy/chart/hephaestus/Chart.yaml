@@ -1,6 +1,6 @@
 apiVersion: v2
 name: hephaestus
-description: The open-source AI mentor for software engineering practices. Server and sandboxes on Kubernetes, from one signed release lock.
+description: An open-source AI mentor for learning through real project work. Software engineering is the first supported use case. Server and sandboxes on Kubernetes, from one signed release lock.
 type: application
 # Source checkouts carry no release version. Release packaging sets the chart version from the tag,
 # and writes the image references and the release identity into the packaged values.yaml
