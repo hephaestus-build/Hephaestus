@@ -34,7 +34,7 @@ const faqItems = [
 	{
 		key: "who-sees-feedback",
 		q: "Who sees my feedback?",
-		a: "Feedback describes your work and how to improve it, without scores, grades or ranks. Your Practice profile shows you the full feedback. Workspace admins see practice results, problems and feedback with no names. Each result still shows the work it is about, and GitHub or GitLab shows who wrote that work. Your conversation with Hephaestus stays out of workspace admin pages. Instance admins cannot open your pages, your Practice profile or your conversation, and they cannot download your data. They see a question of your conversation only when you share it with support. Feedback on the work is visible to everyone who can see that work, like any review comment.",
+		a: "Feedback describes your work and how to improve it, without scores, grades or ranks. Your Practice profile shows you the full feedback. Workspace admins see practice results, problems and feedback with no names. Each result is linked to the work it is about. Those links can identify you even when names are hidden. Your conversation with Hephaestus stays out of workspace admin pages. Instance admins cannot open your pages, your Practice profile or your conversation, and they cannot download your data. They see a question of your conversation only when you share it with support. Feedback on the work is visible to everyone who can see that work, like any review comment.",
 	},
 	{
 		key: "conversation",

@@ -22,6 +22,9 @@ describe("LandingFaqSection", () => {
 			"Workspace admins see practice results, problems and feedback with no names.",
 		);
 		expect(answer.textContent).toContain(
+			"Those links can identify you even when names are hidden.",
+		);
+		expect(answer.textContent).toContain(
 			"Your conversation with Hephaestus stays out of workspace admin pages",
 		);
 		expect(answer.textContent).toContain("Feedback on the work is visible to everyone");
