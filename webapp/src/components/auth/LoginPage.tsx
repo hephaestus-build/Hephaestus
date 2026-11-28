@@ -5,7 +5,7 @@ import { SignInButtons, type SignInButtonsProps } from "@/components/auth/SignIn
 import { SignInNotice } from "@/components/auth/SignInNotice";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { hasText } from "@/lib/text";
 
 // Never display raw OAuth error parameters; they can contain provider details. A `Map` rather than
@@ -85,6 +85,10 @@ export function LoginPage({
 				{/* No `HephaestusMark` here: the brand mark a few pixels above already is Hephaestus's face. */}
 				<CardHeader>
 					<h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+					<CardDescription>
+						Hephaestus is an AI mentor that helps software developers grow in the engineering
+						practices their team values.
+					</CardDescription>
 				</CardHeader>
 				{/* Margins rather than `gap` or `space-y`: the live region has to exist before an error
 				    lands in it or nothing is announced, and as a flex or space-y sibling its empty box
