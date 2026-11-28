@@ -580,7 +580,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         }));
         assertThat(edited.await(30, TimeUnit.SECONDS)).isTrue();
         var dispatch = CompletableFuture.supplyAsync(() -> current(credential(lease)));
-        awaitLockWait("s.revision = r.admitted_revision");
+        // pg_stat_activity keeps the first 1024 bytes of a statement, so match its start.
+        awaitLockWait("SELECT audience_transport AS");
+        assertThat(dispatch).as("the fence waits on the request").isNotDone();
         commit.countDown();
         edit.get(30, TimeUnit.SECONDS);
 
