@@ -415,7 +415,7 @@ The `job` label below names the job.
 | `privacy_job_completed_total` | Counter | `job`, `outcome` | Terminal privacy-job executions              |
 | `privacy_job_affected_total`  | Counter | `job`            | Rows or subjects the run removed or produced |
 
-`job` is one of `account_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, or `team_version_expiry`.
+`job` is one of `account_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, `team_result_cleanup`, or `team_version_expiry`.
 A scrape sets its own `job`, so the store keeps this label as `exported_job`.
 `outcome` is `success`, `incomplete`, or `failure`.
 An empty backlog is a `success`.
@@ -426,6 +426,11 @@ An empty backlog is a `success`.
 
 For `team_version_expiry`, `incomplete` means that a version is still past its expiry date after the run.
 The run spent its time budget, or another transaction held the version.
+
+For `team_result_cleanup`, `incomplete` means that results of team work remain that the run could not delete.
+A review job is unfinished, or a feedback copy waits for its cleanup receipt.
+A review can also name no known version, or the run spent its time budget.
+`privacy_job_affected_total` counts the deleted results and feedback.
 
 For `conversation_retention` and `conversation_copy_retention`, `incomplete` means instead that the erasure of one person's entries failed.
 For `conversation_copy_retention`, it can also mean that the tool results of one workspace could not be read.

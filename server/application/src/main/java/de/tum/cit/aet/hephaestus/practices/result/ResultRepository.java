@@ -179,7 +179,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         JOIN review requested_review ON requested_review.id=:reviewId AND requested_review.workspace_id=r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.practice_id = :practiceId AND r.item_id = :itemId
           AND r.practice_version_id = :practiceVersionId
-          AND ((prior_review.kind='ITEM' AND requested_review.kind='ITEM') OR r.item_version=:itemVersion)
+          AND ((prior_review.kind='ITEM' AND requested_review.kind='ITEM'
+              AND prior_review.version_kind IS DISTINCT FROM 'SUBMITTED_VERSION'
+              AND requested_review.version_kind IS DISTINCT FROM 'SUBMITTED_VERSION')
+            OR r.item_version=:itemVersion)
           AND r.person_account_id IS NOT DISTINCT FROM :developerId
           AND r.ended_at IS NULL AND\s""" + Result.CAPTURED_PROOF_SQL + """
           AND prior_method.method IS NOT NULL
