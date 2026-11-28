@@ -146,7 +146,8 @@ class EndedVersionResultSweeper {
     private @Nullable UUID sweepPage(List<ReviewedVersion> page, Run run, Instant deadline) {
         var verdicts = new HashMap<UUID, Verdict>();
         page.stream()
-                .collect(Collectors.groupingBy(ReviewedVersion::getWorkspaceId, LinkedHashMap::new, Collectors.toList()))
+                .collect(
+                        Collectors.groupingBy(ReviewedVersion::getWorkspaceId, LinkedHashMap::new, Collectors.toList()))
                 .forEach((workspaceId, reviewed) -> judge(workspaceId, reviewed, verdicts));
         UUID handled = null;
         for (var review : page) {

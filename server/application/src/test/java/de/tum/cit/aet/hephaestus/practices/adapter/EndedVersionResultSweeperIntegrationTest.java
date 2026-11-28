@@ -166,8 +166,8 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         TeamWork board = teamWork(scm);
         UUID version = version(board, 1);
         Result result = teamResult(board, version.toString());
-        var reuser = data.activeReview(
-                board.scenario(), developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
+        var reuser =
+                data.activeReview(board.scenario(), developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
         end(version);
         double incomplete = runs("incomplete");
         var reused = new CountDownLatch(1);
