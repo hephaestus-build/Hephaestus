@@ -60,7 +60,8 @@ export interface LoginPageProps extends SignInButtonsProps {
 /**
  * The standalone sign-in surface, for the visitors the dialog cannot serve: a shared or bookmarked
  * link, a reload, and the return trip from a provider. All of them came here to pick a provider, so
- * the page holds nothing else.
+ * the page holds only that choice and one line that says what Hephaestus is, for a visitor who has
+ * not seen the landing page.
  */
 export function LoginPage({
 	title = "Sign in to Hephaestus",
