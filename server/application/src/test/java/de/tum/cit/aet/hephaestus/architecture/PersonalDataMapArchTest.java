@@ -82,6 +82,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The project team of a team observation: a result id, a team id and a workspace, no person. A row goes
             // with its result.
             "team_result",
+            // Names a project team and a review, no account.
+            "team_thread",
             // Scoped authorization reference, no provider identifier or local person; workspace purge cascades it.
             "connection_provider_repair",
             // The queue points at a commit and holds no email and no user.
@@ -209,6 +211,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry(
                     "team_decision",
                     "Team decisions (ADR 0165). Decision writes come only in a release after the registration"),
+            Map.entry(
+                    "team_message",
+                    "Team messages (ADR 0165). Message writes come only in a release after the registration"),
             Map.entry(
                     "slack_dm_producer_pin",
                     "Slack DM producer pins stay empty until the erasure inventory registers the store"),

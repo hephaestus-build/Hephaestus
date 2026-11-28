@@ -32,6 +32,7 @@ class GuardTriggerTimingDatabaseTest {
                     "fires for a changed slug only, and a changed key column takes the stronger lock anyway",
             "problem.problem_parent_touch", "locks the parent result before the problem row, parent first",
             "llm_model.llm_model_own_call_pool", "gives the model its own call pool by setting NEW.call_pool_id",
+            "team_message.team_message_detach", "empties a detached message by setting NEW.body and NEW.redacted_at",
             "workspace_llm_model.workspace_llm_model_own_call_pool",
                     "gives the model its own call pool by setting NEW.call_pool_id",
             "auth_event.trg_auth_event_block_mutation", "no foreign key references the table",

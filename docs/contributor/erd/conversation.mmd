@@ -99,15 +99,50 @@ erDiagram
         TIMESTAMPTZ last_read_at
     }
 
+    TeamMessage {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK,UK "NOT NULL"
+        UUID thread_id FK,UK "NOT NULL"
+        BIGINT seq UK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        BIGINT author_account_id FK
+        UUID request_id
+        VARCHAR(16) status
+        TEXT body
+        VARCHAR(64) body_digest
+        UUID choice_problem_id
+        BIGINT choice_practice_id
+        TEXT choice_problem_identity
+        JSONB choice
+        TEXT draft_note
+        JSONB revisits
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ redacted_at
+    }
+
+    TeamThread {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK,UK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        BIGINT last_seq "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
     Account["Account · Core"]
     AgentRun["AgentRun · Agent"]
     PracticeAdviceRevision["PracticeAdviceRevision · Practices"]
+    ProjectTeam["ProjectTeam · Project Teams"]
+    Review["Review · Practices"]
     Workspace["Workspace · Workspace (Tenancy)"]
 
     %% Relationships
     %% One-to-One relationships
     ConversationEntry ||--|| Conversation : references
     AgentRun ||--|| ConversationTurn : has
+    Review ||--|| TeamThread : has
 
     %% One-to-Many relationships
     PracticeAdviceRevision ||--o{ BasisAdviceEdge : has
@@ -123,6 +158,9 @@ erDiagram
     Account ||--o{ SupportShare : account_id
     Account ||--o{ SupportShare : recipient_account_id
     Workspace ||--o{ SupportShare : has
+    Account ||--o{ TeamMessage : has
+    TeamThread ||--o{ TeamMessage : has
+    ProjectTeam ||--o{ TeamThread : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -133,4 +171,6 @@ erDiagram
     class Account referenceEntity
     class AgentRun referenceEntity
     class PracticeAdviceRevision referenceEntity
+    class ProjectTeam referenceEntity
+    class Review referenceEntity
     class Workspace referenceEntity
