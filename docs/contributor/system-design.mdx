@@ -328,7 +328,7 @@ Do not keep a hand-drawn copy of the graph. The table below owns the relationshi
 | `integration.slack` | Slack adapter | Anticorruption Layer: Slack API to chat and integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.submission` | Team items, their immutable versions and how they end | Customer/Supplier: it asks `project.spi` who receives the work, and it publishes the work behind neutral ports | [Proposed ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/416613cd9ea97ae1109ddca88fe904ad240cb697/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
 | `conversation` | Conversation, entries and turn ledger | Customer/Supplier: conversation execution and delivery | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
-| `mentor` | The account-owned mentor runtime: its mailbox, requests, attempts, tasks, callbacks and effects | Customer/Supplier: transports and evidence adapters through `mentor.spi` | [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) |
+| `mentor` | The account-owned mentor runtime: its mailbox, requests, attempts, tasks, callbacks and effects. It is dark until cutover. | Customer/Supplier: transports and evidence adapters through `mentor.spi` | [ADR 0158](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) |
 | `notification` | Account notifications and their transports | Customer/Supplier: notification-producing domains | [ADR 0044](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0044-email-is-a-notification-transport.md) |
 | `observability` | Structured logging and metric contracts | Shared Kernel: observability | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `practices` | Definitions, reviews, results and feedback | Customer/Supplier: evidence providers and execution | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
@@ -455,7 +455,7 @@ The weekly digest is a `DIGEST` run in the conversation's sandbox, with the same
 No conversation state lives in a process, so any such server serves any call of any turn.
 [Conversation runtime](./unified-pi-runtime) owns the turn lifecycle, its runner and the context of a turn.
 
-[Conversation core](./conversation-core.mdx) explains the accepted design of threads, inbox items, turns and effects that the conversation grows into.
+[Conversation core](./conversation-core.mdx) gives the designed rules for who reads an answer and how a copy on the work is delivered.
 
 The app renders the stored messages and the partial answer from the generated client.
 
@@ -492,12 +492,8 @@ Every structural view uses one legend. [Documentation guide § Structural maps i
 | How does a run move between states? | `agent_run` lifecycle | [Agent runs](./agent-runs.mdx#states) |
 | How do the review records relate? | Core data model | [Practice review glossary](./practice-review-glossary.mdx#the-core-data-model) |
 | Where can private text go in the conversation core? | Two zones, one wall, one bridge | [Conversation core](./conversation-core.mdx#two-zones-one-wall-one-bridge) |
-| How does one input become an effect? | From ingest to commit | [Conversation core](./conversation-core.mdx#from-ingest-to-commit) |
 | Who works with Hephaestus on their work? | System context, developer view | [Conversation core](./conversation-core.mdx#who-works-with-the-conversation-core) |
-| Which part of the server carries an inbox item to an effect? | Components of the conversation core | [Conversation core](./conversation-core.mdx#components-of-the-conversation-core) |
-| Where does each turn run? | Deployment of turns | [Conversation core](./conversation-core.mdx#where-turns-run) |
-| How do an inbox item, a turn, a task and a copy on the work change state? | Lifecycles | [Conversation core](./conversation-core.mdx#lifecycles) |
-| What happens when inputs collide, a review seals, or a deadline passes? | Core sequences | [Conversation core](./conversation-core.mdx#collisions) |
+| How does a copy on the work change state? | Lifecycle of a copy on the work | [Conversation core](./conversation-core.mdx#lifecycles) |
 
 ## Sync-status hints across replicas
 

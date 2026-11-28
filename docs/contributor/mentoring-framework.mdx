@@ -1,6 +1,6 @@
 ---
 title: Mentoring framework
-description: The accepted design of Hephaestus, from the person’s first week to the rules that protect their data and guide feedback.
+description: What mentoring in Hephaestus does today, and the design from the person’s first week to the rules that protect their data.
 page_type: explanation
 ---
 
@@ -12,24 +12,54 @@ They can discuss that work in a private conversation.
 
 Code decides when Hephaestus speaks. It decides whether a result, a check-in or a withheld copy becomes a message, and when a notification may interrupt.
 Code also decides who may read it. A turn reads only what every reader of its output may read, so private context never reaches the work or a channel.
-The one stated exception is the person's own choice. At the **Full** Slack detail level, a Slack answer may also use their goals, notes and other help settings (ADR 0123).
+The design has one exception, which a person chooses for Slack. [Where a person meets Hephaestus](#where-a-person-meets-hephaestus) states it.
 
 The model writes the words inside those decisions. It never states a result that the rows do not hold.
 A model also judges work in a review, and it can propose a noted record from the person's own words. Code admits each judgement and each record before anyone reads it, and a model never decides dispatch, routing or readers.
 
 This page explains how the design helps a person develop practices.
 Read it first if you review the design or build a part of it.
-[Conversation core](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/contributor/conversation-core.mdx) (proposed in #4864) gives the threads, turns and writes that carry these rules.
+[Conversation core](./conversation-core.mdx) gives the mechanics that enforce these rules.
 [Mentoring behavior](./mentoring-behaviour.mdx) and [mentoring evaluation](./mentoring-evaluation.mdx) give the detail of contact, tone and quality.
 
 :::note
-This page describes an accepted design. Its decisions are accepted ADRs, and the current release does not do it yet.
-Each table that mixes the two has a Status column. **Exists** is in the current release. **Planned** is designed for 1.0. **Later** comes after 1.0.
+This page describes a design. [What works today](#what-works-today) says which parts you can use now.
+Most of its decisions are accepted ADRs. The [decision map](#decision-map) gives the status of each one.
+Each table that mixes current and designed parts has a Status column:
+
+- **Exists** is in the current release.
+- **Built, off** is in the code, and nothing uses it yet or a setting keeps it off. **Built in part, off** is the same for some of its parts.
+- **Planned** is designed for 1.0 and not built.
+- **Later** comes after 1.0.
+- **Direction** is designed or proposed, and not available.
+
 :::
+
+## What works today
+
+This figure answers which parts of the mentoring design a person can use now. Look at the label on each box.
+
+![Review, work comments and questions at any time exist today. One AI mentor, saved goals and advice, and team reviews are direction.](../public/img/mentoring/mentoring-overview.svg)
+
+*Today Hephaestus reviews a developer’s work, comments on it and answers questions at any time. One AI mentor that answers, asks and suggests, saved goals and advice, and team reviews with one discussion are direction. So is the checked reference from a team review into a private conversation. Synthetic example.*
+
+| Part | Status |
+| --- | --- |
+| Practice reviews that record observations with cited evidence | Exists |
+| Feedback on the work, on the Practice profile and in conversation | Exists. One composition run writes all three destinations. |
+| One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
+| The weekly digest | Exists |
+| The mentor runtime that takes over a sealed review (ADR 0158, ADR 0160) | Built in part, off. Every review of work in a connected source keeps the one composition run. |
+| Lasting advice on the Practice profile (ADR 0160) | Built, off. Nothing writes it or shows it. |
+| A personal goal (ADR 0157) | Built, off. The API saves one goal for each account. No page shows it, and no review or answer reads it. |
+| Check-ins, the weekly reflection and the choice of a rhythm | Planned |
+| The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
+| Team reviews with one shared discussion (ADR 0165, ADR 0167, both proposed) | Direction. The server has storage for it, and nothing writes it. |
 
 ## The design in ten minutes
 
 This section is for a reader who has ten minutes and no background in the code.
+It describes the design, not the current release.
 
 ### What Hephaestus is
 
@@ -46,38 +76,41 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 
 | Question | Answer |
 | --- | --- |
-| Who do I talk to? | Hephaestus. In the architecture, the conversation agent runs on your private threads in each workspace. |
+| Who do I talk to? | Hephaestus. You have one private conversation in each workspace. |
 | Does a review post comments? | No. A review returns observations, and the server seals them. The review posts nothing. |
 | Who writes the copy on my pull request? | The composer. It works on the shared thread of that pull request, and it cannot read your private data. |
-| Does a review result interrupt my conversation? | No. A result shows on its item card at once. Your message always goes first. |
+| Does a review result interrupt my conversation? | No. A result shows on its item card at once. A question gets its own answer, and background work does not hold it back. |
 | Can my conversation change the copy on my work? | Only through a command that you confirm on a card, after a preview. The command never carries your reasons. |
 | What if the model is down? | Two hours after the seal, a copy that is not posting or waiting for approval is withheld. Nothing is posted in its place. |
-| Can my manager see this? | No. Hephaestus has no view of one person for admins or managers. The operator of the servers can read what they hold, and Hephaestus says so. A Slack owner can export direct messages, so Slack answers use your goals and notes only if you choose the **Full** detail level. |
+| Can my manager see this? | No. Hephaestus has no view of one person for admins or managers. The operator of the servers can read what they hold, and Hephaestus says so. A Slack owner can export direct messages. So Slack answers use your goals and notes only if you choose the **Full** detail level. That level is not built. |
 
 ### The core loop
 
 The loop answers one question: what happens between the work and the person?
-Look for the two writers. The composer writes on the work, and the conversation agent writes to the person.
+Look at the choice at the seal: it happens once, and it decides who writes.
+
+Today one composition run writes the copy on the work, the Practice profile and the conversation feedback.
+ADR 0160 splits that work. That path is built in part and turned off.
 
 ```mermaid
-flowchart LR
+flowchart TD
   accTitle: The core loop of Hephaestus
-  accDescr: A review returns observations. The server seals them and updates the item card. The composer writes the copy on the work. The conversation agent tells the person. The person replies or asks.
-  W[Work: a pull request or a draft] -->|review| S[Server admits and seals observations]
-  S -->|no model| C[Item card]
-  S -->|inbox item| P[Composer on the work place]
+  accDescr: A review returns observations. The server seals them and chooses one producer. With the mentor runtime, the runtime can start the composer for the copy on the work, write advice, contact the person or stay silent. With the work place, only the composer writes the copy on the work. Today every review of connected work takes the legacy composition, which writes all three destinations.
+  W[Work] -->|review| S[Seal: one producer]
+  S -->|mentor| M[Mentor runtime]
+  M -->|task| P[Composer on the work place]
+  S -->|work place| P
   P -->|guardrails, then the outbox| O[Copy on the work]
-  S -->|inbox item| A[Conversation agent on private threads]
-  A -->|at most one message| M[The person]
-  M -->|message or reply| A
-  A -.->|typed command after a preview| P
+  M -->|advice| A[Practice profile]
+  M -->|contact or silence| U[The person]
+  S -->|legacy, today| L[One composition run: work, Practice profile, conversation]
 ```
 
 1. **A review only produces observations.** The server admits each candidate when its evidence holds. The seal then stores the results in one transaction, and nothing changes them later.
-2. **The result is available at once.** The item card shows it at the seal, before any model runs. In On request mode, it shows when the person asks, within what the destinations allow (ADR 0137).
-3. **The composer writes the copy on the work.** It runs on the work place, the shared thread of one pull request. It reads only the data of that work.
-4. **The conversation agent tells the person.** The finished review reaches the person's thread as an inbox item. A background turn, which no message started, writes at most one message, or none.
-5. **The person answers or asks.** An answer streams in the app.
+2. **The result is available at once.** The planned item card shows it at the seal, before any model runs. In On request mode, it shows when the person asks, within what the destinations allow (ADR 0137).
+3. **The seal chooses one producer, once** (ADR 0160). The choices are the mentor runtime, only the work place, or the legacy composition during the transition.
+4. **The mentor runtime decides three outcomes**: a fix on the work, advice on the Practice profile, and contact. It may stay silent.
+5. **The composer writes the copy on the work.** It runs on the work place, the shared thread of one pull request. It reads only the data of that work.
 6. **Private context reaches the work only by the person's act.** A typed command needs a confirmed preview.
 
 ### The concepts
@@ -91,14 +124,14 @@ Each concept links to the one entry that defines it.
 | [Observation](./practice-feedback-language.mdx#observations) | Exists |
 | [Item](./practice-review-glossary.mdx#review-terms) | Exists. Issues as an opt-in kind with private delivery only are planned. |
 | [Personal space](./practice-feedback-language.mdx#mentoring-planned) | Planned |
-| [Conversation](./practice-feedback-language.mdx#conversation) | Planned, as a change to the current conversation |
+| [Conversation](./practice-feedback-language.mdx#conversation) | Exists. The design adds to it. |
 | [Item card](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Private check](./practice-feedback-language.mdx#mentoring-planned) | Planned |
-| [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned |
+| [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned. One personal goal is built, off. |
 | [Check-in](./practice-feedback-language.mdx#mentoring-planned) | Planned |
-| [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Planned |
-| [Conversation agent](./practice-review-glossary.mdx#mentoring-terms-planned) | Planned |
-| [Composer](./practice-review-glossary.mdx#mentoring-terms-planned) | Planned. The feedback composer exists. |
+| [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Built, off |
+| [Mentor runtime](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) | Built in part, off |
+| [Composer](./practice-review-glossary.mdx#mentoring-terms-planned) | The composition run exists. The composer of one work place is built in part, off. |
 
 ### The trust commitments
 
@@ -120,41 +153,52 @@ Each rare event, such as a database restore, gets a clear procedure and one test
 
 ## Decision map
 
-Each planned rule on this page comes from one proposed ADR. This table lists every ADR of the review set.
+This table lists the ADRs of the design. A later ADR can amend an earlier one, and the ADR files name each amendment.
 The story column groups them: **A** who speaks and when, **B** who owns and reads data, **C** evaluation and research, **P** platform.
 
-| ADR | Decision | Story | Pull request |
+| ADR | Decision | Story | Status |
 | --- | --- | --- | --- |
-| 0120 | A conversation thread has one inbox and runs one turn at a time. It also decides tasks. | A | #4862 |
-| 0121 | A composer on a shared thread writes feedback on the work, and it cannot read private data. | B | #4862 |
-| 0122 | A copy on the work that misses its deadline is withheld. | A | #4862 |
-| 0123 | Slack is a channel into the one conversation. | A | #4862 |
-| 0124 | Hephaestus gives practice feedback with a conversation, and practices are the unit. | A | This one |
-| 0125 | Hephaestus is never a performance instrument. | B | #4863 |
-| 0126 | A person has one relationship and a personal space. | B | #4863 |
-| 0127 | Every record and route resolves to concrete readers. | B | #4863 |
-| 0128 | A derived record keeps its basis, and revocation travels by generation. | B | #4863 |
-| 0129 | Learning travels as the person's own words to authorized workspaces. | B | #4863 |
-| 0130 | A practice has a portable identity, and growth counts independent pieces of work. | A | #4863 |
-| 0131 | A person has one conversation in each workspace, and its answers stream. | A | #4862 |
-| 0132 | Personal records are written by the person's act or noted from their own words. | B | #4865 |
-| 0133 | A check-in is an agreed contact with a scope. | A | #4865 |
-| 0134 | The authorization recheck runs at three boundaries, with two authorization generations. | B | #4863 |
-| 0135 | Every client and channel uses one Hephaestus API. | P | #4867 |
-| 0137 | On request is a feedback mode. | A | #4863 |
-| 0138 | Domain modules own rows and rules, and agent modules host runs. | P | #4867 |
-| 0139 | The contact policy decides whether Hephaestus may interrupt a person now, and records each decision. | A | #4865 |
-| 0140 | Privacy facts go to a journal with a copy in object storage, and a restore reapplies them. | B | #4867 |
-| 0141 | Research datasets build on the research module that main already has. | C | #4868 |
-| 0142 | A maintainer signs a manual release check, and an offline simulation checks contact timing. | C | #4868 |
-| 0145 | Pi runs every agent loop behind the Pi runtime interface. | P | #4867 |
-| 0146 | Pi is pinned to one exact version and upgraded through contract tests. | P | #4867 |
-| 0147 | Load makes work wait and never switches the model. One place stays free for a person. | P | #4867 |
-| 0149 | A delivery experiment draws only unprompted delivery decisions, per person and per decision. | C | #4868 |
-| 0150 | An outcome renders from rows, as an item card or a citation token. | A | #4862 |
-| 0151 | Each external write has one delivery key, and is read back, never retried blindly. | P | #4862 |
+| 0120 | A conversation thread has one inbox and runs one turn at a time. It also decides tasks. | A | Superseded by ADR 0158 |
+| 0121 | A composer on a shared thread writes feedback on the work, and it cannot read private data. | B | Accepted |
+| 0122 | A copy on the work that misses its deadline is withheld. | A | Accepted |
+| 0123 | Slack is a channel into the one conversation. | A | Accepted |
+| 0124 | Hephaestus gives practice feedback with a conversation, and practices are the unit. | A | Accepted |
+| 0125 | Hephaestus is never a performance instrument. | B | Accepted |
+| 0126 | A person has one relationship and a personal space. | B | Accepted |
+| 0127 | Every record and route resolves to concrete readers. | B | Accepted |
+| 0128 | A derived record keeps its basis, and revocation travels by generation. | B | Accepted |
+| 0129 | Learning travels as the person's own words to authorized workspaces. | B | Accepted |
+| 0130 | A practice has a portable identity, and growth counts independent pieces of work. | A | Accepted |
+| 0131 | A person has one conversation in each workspace, and its answers stream. | A | Accepted |
+| 0132 | Personal records are written by the person's act or noted from their own words. | B | Accepted |
+| 0133 | A check-in is an agreed contact with a scope. | A | Accepted |
+| 0134 | The authorization recheck runs at three boundaries, with two authorization generations. | B | Accepted |
+| 0135 | Every client and channel uses one Hephaestus API. | P | Accepted |
+| 0137 | On request is a feedback mode. | A | Accepted |
+| 0138 | Domain modules own rows and rules, and agent modules host runs. | P | Accepted |
+| 0139 | The contact policy decides whether Hephaestus may interrupt a person now, and records each decision. | A | Accepted |
+| 0140 | Privacy facts go to a journal with a copy in object storage, and a restore reapplies them. | B | Accepted |
+| 0141 | Research datasets build on the research module that main already has. | C | Accepted |
+| 0142 | A maintainer signs a manual release check, and an offline simulation checks contact timing. | C | Accepted |
+| 0145 | Pi runs every agent loop behind the Pi runtime interface. | P | Accepted |
+| 0146 | Pi is pinned to one exact version and upgraded through contract tests. | P | Accepted |
+| 0147 | Load makes work wait and never switches the model. One place stays free for a person. | P | Accepted |
+| 0149 | A delivery experiment draws only unprompted delivery decisions, per person and per decision. | C | Accepted |
+| 0150 | An outcome renders from rows, as an item card or a citation token. | A | Accepted |
+| 0151 | Each external write has one delivery key, and is read back, never retried blindly. | P | Accepted |
+| 0157 | The mentor core keeps what the person saves, and each answer shows what it used. | B | Accepted |
+| 0158 | The mentor orders commitments per person and answers per request. | A | Accepted |
+| 0160 | A sealed review hands off to the mentor. | A | Accepted |
+| 0161 | A verified Slack direct message can use personal context with a grant. | B | Proposed |
+| 0162 | A team owns its growth record in its workspace. | B | Proposed |
+| 0163 | The mentor builds a context packet from current source refs. | B | Proposed |
+| 0164 | Staff see no person's private content, and support starts with the person. | B | Accepted |
+| 0165 | A team reviews immutable submitted versions within its own scope. | B | Proposed |
+| 0166 | An editor host acts for one team project through a typed-code pairing and a team grant. | B | Proposed |
+| 0167 | A project has one Reviews workflow. | P | Proposed |
 
-Pull request #4869 holds ADRs 0136, 0143, 0144, 0148 and 0152 for after 1.0. No ADR of this set depends on them.
+ADRs 0136, 0143, 0144, 0148 and 0152 are proposed for after 1.0. No ADR of this set depends on them.
+The [decision records](https://github.com/hephaestus-build/Hephaestus/tree/main/docs/decisions) hold the full text.
 
 ## What mentoring contributes
 
@@ -215,7 +259,7 @@ These principles come from the research above. The design keeps each one with a 
 ## What Hephaestus is not
 
 - **Not a performance instrument.** It says nothing about a person to anyone, not even whether they use it. [Privacy](#privacy) gives the rules.
-- **Not a judge of people.** Practice feedback and any assessment of a person show no score, rank, streak, badge or level. ADR 0125 (proposed in #4863) owns what Activity shows to each reader.
+- **Not a judge of people.** Practice feedback and any assessment of a person show no score, rank, streak, badge or level. ADR 0125 owns what Activity shows to each reader.
 - **Not a friend, a therapist, a companion or an HR channel.**
 - **Not a ghostwriter.** It never writes what the person submits as their own work.
 - **Not an agent.** The sandboxed runtime is the agent. Hephaestus and its answers are not.
@@ -269,29 +313,28 @@ The web app is complete. Another place can lack a control, but never a fact.
 
 | Place | Role | What it shows | Status |
 | --- | --- | --- | --- |
-| Web app | The home: Ask Hephaestus, Activity, practice pages and settings. On a phone it installs as an app. | Every message, card, thread, control and setting | Exists, extended |
+| Web app | The home: Ask Hephaestus, Activity, practice pages and settings. On a phone it installs as an app. | Every message, card, thread, control and setting | Exists. Item cards and new controls are planned. |
 | Chrome extension | The client beside the work. On an item's page it shows that item's card and work thread. | Cards, work threads, **Check before review** | Exists, extended |
-| Slack direct message | A channel into the person's private threads, where the person already is | Slack-visible entries, with language and answer length at both detail levels. Other personal records only at **Full**, after the export notice. | Exists, extended |
+| Slack direct message | A channel into the person's private conversation, where the person already is | Slack-visible entries. The detail levels of ADR 0123 are not built. | Exists. The design extends it. |
 | Slack channel thread | The team's place. A linked, active member whose AI choice allows a model may ask. | Answers from public repository data and channel-readable practices only | Planned |
 | Web push | A notification channel | The notice line of one message | Planned |
 | Email | The fallback notification channel | The notice line, if the person chose email | Planned |
 | Native iOS and Android apps | Thin clients of the same API ([ADR 0113](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0113-the-mobile-apps-are-native-clients-of-the-server-api.md)) | Everything in the web app | Later |
-| Voice | Speech-to-speech in one named workspace, with dictation and read-aloud | A call with captions and a switch to text | Later (ADR 0143, proposed in #4869) |
+| Voice | Speech-to-speech in one named workspace, with dictation and read-aloud | A call with captions and a switch to text | Later (ADR 0143, proposed) |
 
 In a channel thread, an unlinked asker gets one ephemeral reply. Slack guests and Slack Connect people are never answered.
 Three rules hold in every place:
 
-- **The answer goes where the question was asked.** A requested result goes where it was requested, if its task kind allows that route. A private check result shows only in the app. Slack gets a fixed reply with an app link (ADR 0120).
+- **The answer goes where the question was asked** (ADR 0158). A question can start work that ends later, and the answer goes back to that place.
 - **Nothing typed in the app goes to Slack.** Slack shows no count or hint of app-only entries, only a fixed **Open in app** link (ADR 0123). A card reaches Slack one way, by revision.
-- **Personal context never enters a place that other people read.** A Slack channel is such a place. The one exception is a Slack direct message at the **Full** detail level, after the export notice (ADR 0123).
+- **Personal context never enters a place that other people read.** A Slack channel is such a place. The design has one exception, in a Slack direct message. A person chooses the **Full** detail level after the export notice (ADR 0123 decision 5). The answer can then also use their goals, noted records and other help settings. The level is not built. Proposed ADR 0161 would replace the two levels with a grant.
 
 ## What a person meets
 
 ### The conversation
 
-Today each developer has one conversation in each workspace ([ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)).
-The design splits it into private threads (ADR 0120 and ADR 0131, proposed in #4862).
-Each account has a main thread, a message thread under any message, and one work thread for each item.
+Today each developer has one conversation in each workspace, and any message can have one thread (ADR 0131).
+The design adds one work thread for each item.
 
 | Kind of text | How it arrives | Example |
 | --- | --- | --- |
@@ -304,6 +347,8 @@ Product notices come from a registry and never say "I".
 Under each answer, **What Hephaestus used** lists what the answer cited, read and could not check, and the records that shaped it.
 
 ### Item cards
+
+Item cards are planned.
 
 [Observations render as item cards](./practice-review-glossary.mdx#shared-rules-planned) (ADR 0150).
 The card exists from the first queued review, so "Reviewing #42" is a state of the card. An On request result is the exception (ADR 0137).
@@ -329,6 +374,8 @@ The [practice pages](/user/practice-profile) exist. The design adds the item car
 
 ### Check-ins, goals and help settings
 
+Check-ins and help settings are planned. One personal goal is built, off: the API saves one for each account (ADR 0157).
+
 The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) defines the **check-in**, the **goal** and the **help settings**.
 Only the person creates a check-in: in the rhythm choice at first sign-in, in the app, or by accepting an offer.
 Hephaestus saves a goal at once with **Undo**, and follows up only when the person asks.
@@ -337,7 +384,7 @@ Help settings carry no employer content, so they apply in every workspace. Hepha
 
 ### Memory
 
-Hephaestus has four kinds of memory. The person can see and change all four.
+The design has four kinds of memory, and the person can see and change all four. They are planned.
 
 | Kind | Who writes it | Where it lives | Can it travel? | How long it stays |
 | --- | --- | --- | --- | --- |
@@ -352,9 +399,11 @@ A noted record is never evidence about the person's work, and never about anothe
 
 ### Tasks
 
-The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) defines the task. A turn starts one at the person's request or at an agreed check-in.
+The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) defines the task. It starts at the person's request or at an agreed check-in.
 A task status card shows its state: queued, running, then done, failed or cancelled. The person can cancel a queued or running task on the card.
-The times on the card are targets, not promises. ADR 0120 (proposed in #4862) decides the lifecycle.
+The times on the card are targets, not promises.
+
+Superseded ADR 0120 described this lifecycle. In ADR 0158, a task belongs to the request that asked for it.
 
 A review is not a task. It is its own run on the server ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
 
@@ -376,7 +425,7 @@ A card's consequence never changes after it shows. If the facts change, the acce
 
 These rules hold for every person, every workspace and every client.
 Each one is the mechanism of one trust commitment.
-[Conversation core](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/contributor/conversation-core.mdx) (proposed in #4864) gives the mechanics that enforce them.
+[Conversation core](./conversation-core.mdx) gives the mechanics that enforce them.
 
 | Rule | What it prevents | How | Trust commitment | Decided in |
 | --- | --- | --- | --- | --- |
@@ -394,7 +443,7 @@ Each one is the mechanism of one trust commitment.
 | Each candidate observation passes admission. | A capture failure becomes a claim about the work | A capture failure says "Could not check" | Feedback earns trust or it is not sent | ADR 0124 |
 
 Without a journal bucket, a restore uses the hand-written manifest of the [erasure recovery](/admin/erasure-recovery), and the instance cannot turn on delivery experiments or research datasets.
-The manual path covers **Forget**, a withdrawal from an experiment and the destruction of an experiment key. ADR 0140 (proposed in #4867) says how an operator gets them.
+The manual path covers **Forget**, a withdrawal from an experiment and the destruction of an experiment key. ADR 0140 says how an operator gets them.
 
 ### Learning that travels
 
@@ -403,38 +452,40 @@ Then the toggle "Use what travels with me here", on by default and off with one 
 Evidence never moves. The source's export policy (Open, Personal only or Closed) travels with each record. It is checked at export and at each use in the destination.
 
 A Personal only record never reaches another employer, so the portable download leaves it out.
-Context that reaches another team on its own holds only closed fields and the person's confirmed words. ADR 0129 (proposed in #4863) owns these rules.
+Context that reaches another team on its own holds only closed fields and the person's confirmed words. ADR 0129 owns these rules.
 Each record that arrives has **Keep out of this space**.
 
 ## How it decides and acts
 
 ### Three writers, one rule each
 
+Today one composition run writes all three destinations ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
+The design splits the work between a review, the composer and the mentor runtime (ADR 0121, ADR 0160).
+
 | Writer | Writes | Never writes |
 | --- | --- | --- |
 | A review | Candidate observations. The server admits and seals them. | Anything that another person reads |
 | The composer | On a work place: the copy on the work, and replies to it. In a channel thread: one complete answer. | Anything from private data |
-| The conversation agent | Answers, messages from Hephaestus, tasks, personal records, and the practice-page copy of private-only results | Anything on the work |
+| The mentor runtime | Answers, messages from Hephaestus, tasks, personal records and advice on the Practice profile | Anything on the work. It starts the composer for that copy. |
 
 The eligible set is the admitted problems of the work that may go on the work.
-The server projects the practice-page copy of eligible results from the composed copy. It is not a second write of the composer (ADR 0121).
-
-Code, not the model, decides whether a finished review or task starts a turn, and whether a notification goes out.
+Code, not the model, decides whether a finished review or task can lead to a message, and whether a notification goes out.
 A workspace or a person can make that policy quieter, never louder.
-Unprompted guidance about a new problem also needs a current agreement qualification of its practice. ADR 0142 (proposed in #4868) owns that floor.
+Unprompted guidance about a new problem also needs a current agreement qualification of its practice. ADR 0142 owns that floor.
 
 ### Example: a review of Sam's pull request
 
+This example follows the design, with synthetic data.
 Sam's review of pull request #412 has a Major problem and a Minor problem.
 The Major problem goes on the work. The Minor problem goes only to Sam.
-The feedback mode is Automatic.
+The feedback mode is Automatic, and the producer is the mentor runtime.
 
-1. **The review seals.** In one transaction the server records the observations and a pending copy for the work. The copy has a deadline two hours later.
+1. **The review seals.** In one transaction the server records the observations and hands the review to the mentor runtime.
 2. **The result is available.** Sam's item card shows both problems at once, with no model.
 3. **The composer writes the copy.** It reads the eligible problems of #412 at the reviewed version. Its guardrails pass.
 4. **The outbox posts the copy.** After GitHub confirms, the card says "Posted on PR #412 · View · Withdraw".
-5. **Sam writes during a background turn.** Sam's message cancels that turn, which had committed nothing.
-6. **One answer takes both inputs.** It answers Sam's question and cites the Minor problem. Sam is active, so no notification goes out.
+5. **The mentor runtime decides on advice and contact.** It may add advice about the Minor problem, and it may stay silent.
+6. **Sam asks a question.** The question gets its own answer. It does not cancel other work (ADR 0158).
 
 ### The composer's guardrails and the copy deadline
 
@@ -442,7 +493,7 @@ The composer's guardrails check each tool call and the commit. They apply the de
 The copy holds every Critical and Major problem first, and its Markdown is sanitized.
 
 In 1.0, only the author of an item gets a copy on the work. On a graded workspace, a fixed renderer writes every copy, with no model.
-ADR 0121 (proposed in #4862) owns the guardrails. ADR 0149 (proposed in #4868) decides how graded work and a delivery experiment exclude each other.
+ADR 0121 owns the guardrails. ADR 0149 decides how graded work and a delivery experiment exclude each other.
 
 The seal sets a deadline 2 hours later. At the deadline, every copy that is still pending and not staged is withheld, in both feedback modes.
 An Automatic copy that is ready but whose first write has not started is withheld too. A staged Approve first copy expires after main's one day.
@@ -450,13 +501,13 @@ A merge or a close withholds the copy, and a newer version replaces it.
 Nothing is posted in its place, the review stays complete, and the card offers **Request a new copy**.
 
 A missed deadline, a refusal or an expired approval can withhold a copy with a Critical or Major problem. Then the author gets one private message, unless the author paused contact.
-ADR 0122 (proposed in #4862) owns the deadline, and the core page shows its timeline.
+ADR 0122 owns the deadline, and [Conversation core](./conversation-core.mdx#lifecycles) shows the states of a copy.
 
 ### Runs and retries
 
 Each kind of run declares its untrusted input, its personal records and its external effect. A missing declaration refuses the run.
 The core page has the full table of runs.
-A retry within 72 hours never creates a second object. ADR 0135 (proposed in #4867) owns client retries. ADR 0151 (proposed in #4862) owns writes to other systems, and ADR 0145 (proposed in #4867) owns model retries.
+A retry within 72 hours never creates a second object. ADR 0135 owns client retries. ADR 0151 owns writes to other systems, and ADR 0145 owns model retries.
 
 ## Privacy
 
@@ -480,7 +531,7 @@ Hephaestus has no path from one person to the employer, so that it stays outside
 Hephaestus has no per-person staff analytics.
 The monthly practice outcome is the only staff number that the design adds, and it counts a workspace, not a person.
 Every figure that staff, the steward or a research recipient sees follows one disclosure rule, with at least 5 people in each cell.
-The server applies it before any figure or dataset leaves. ADR 0125 (proposed in #4863) owns the rule.
+The server applies it before any figure or dataset leaves. ADR 0125 owns the rule.
 
 Settings show **Who runs this server**, with the operator's name and a link to its statement.
 The first-screen line promises only what Hephaestus enforces: "Acme's admins and managers cannot see this in Hephaestus."
@@ -507,12 +558,25 @@ These items go to the operator's counsel. This page is not legal advice.
 - On an education instance, grading with Hephaestus could be high-risk. The deployer guide says not to grade with it.
 - Records kept for the person's learning need an operator maximum and an inactivity notice.
 
+## Team reviews
+
+Team reviews are direction. ADR 0165 and ADR 0167 propose them, and nothing in the current release writes them.
+This figure answers how a team learns from one review to the next. Look at who states the next step.
+
+![Direction: a synthetic team gets one sealed review with one discussion, states its next step and revisits it on the next review.](../public/img/mentoring/mentoring-team-example.svg)
+
+*In the direction for teams, one sealed review carries one discussion. Hephaestus asks a question, the team states its next step, and the team revisits it on the next sealed review. Synthetic data.*
+
+The figure shows a FigJam selection. FigJam work is a planned pilot, and it is not available.
+A team need not state a goal or a next step to use reviews.
+Hephaestus infers no goal, assigns no owner and declares no agreement.
+
 ## Research use
 
 Hephaestus is also the implementation that the research studies use.
 A delivery experiment compares a delivery rule by random assignment, for each enrolled person and each unprompted decision.
 It can draw a copy on the work or an unprompted message silent, never a Critical problem. The item card and the practice page still show the result.
-ADR 0149 (proposed in #4868) owns its rules: enrollment, the draw, the held result, the steward and the key.
+ADR 0149 owns its rules: enrollment, the draw, the held result, the steward and the key.
 
 Draws on the copy on the work need a workspace admin to allow them for that workspace.
 Teammates who did not enroll are not subjects, and no data about them is used. A withheld copy leaves them where they would be without Hephaestus.
@@ -551,6 +615,6 @@ The deadline of the copy on the work needs no sandbox, so a full queue never del
 
 ## Next steps
 
-- [Conversation core](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/contributor/conversation-core.mdx) (proposed in #4864): threads, turns, the commit rule, the audience rule and the table of runs.
+- [Conversation core](./conversation-core.mdx): the two rules, the routes, the runs and the copy on the work.
 - [Mentoring behavior](./mentoring-behaviour.mdx): contact, check-ins, goals, tone and what Hephaestus never does.
 - [Mentoring evaluation](./mentoring-evaluation.mdx): the evaluation layers, the release check, the scenario map and research datasets.

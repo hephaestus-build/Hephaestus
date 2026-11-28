@@ -370,10 +370,10 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Blocked account** | An account that an instance admin blocked. It has no sessions and cannot sign in until an instance admin unblocks it. | suspended account, banned, deactivated |
 | **Member** | An account with membership in a workspace. |  |
 | **Identity** | A provider login linked to an account. |  |
-| **Review setup** | Planned: a named choice of practices for one kind of work and one audience. Each review keeps a copy of the setup that it used. | review template, rubric |
-| **Team project** | Planned: members of one workspace and the work they share. Only its current members receive that work's reviews, so a workspace admin outside it does not. A provider team is a different thing. |  |
-| **Project review page** | Planned: the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. Only the current members of the team project see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
-| **Team decision** | Planned: a team project's record about one problem from a review: open, acted on or dismissed, with a note in the member's words. A current member records it by an explicit act, and the record names that member. Hephaestus can propose a decision but never records one. A later record supersedes the earlier one. | team agreement, team goal, team commitment |
+| **Review setup** | Proposed (ADR 0165, ADR 0167): a named choice of practices for one kind of work and one audience. Each review keeps a copy of the setup that it used. | review template, rubric |
+| **Team project** | Proposed (ADR 0165): members of one workspace and the work they share. Only its current members receive that work's reviews, so a workspace admin outside it does not. A provider team is a different thing. |  |
+| **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. Only the current members of the team project see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
+| **Team decision** | Proposed (ADR 0165, ADR 0167): a team project's record about one problem from a review. It is open, acted on or dismissed, and has a note in the member's words. A current member records it by an explicit act, and the record names that member. Hephaestus can propose a decision but never records one. A later record supersedes the earlier one. | team agreement, team goal, team commitment |
 | **Workspace** | One team's tenant, with its connected repositories, members, practices and feedback. |  |
 | **Instance** | One running deployment that hosts workspaces. |  |
 | **Integration** | One connected provider: GitHub, GitLab, Slack or Outline. |  |
@@ -453,8 +453,7 @@ A destination matches a delivery strategy only by the place where feedback appea
 | **Support share** | One question of a person's conversation, with Hephaestus's answers and the state of the turn. The person shares it with one instance admin for 7 days. The person sees an exact preview, can revoke the share, and sees each read. The share copies no text, so a deleted message leaves it. UI and user docs say **Share with support** and **Support shares**. | support snapshot, support access, view as user, impersonation |
 
 The [review glossary](./practice-review-glossary.mdx#runtime-terms) defines the turn, the conversation sandbox, the context folder, the context document and the context loader.
-[ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) owns the decisions behind these terms.
-The planned private threads come from ADR 0120 and ADR 0131.
+[ADR 0131](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md) owns the decisions behind these terms.
 
 ### Mentoring (planned)
 
@@ -473,9 +472,9 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **Mark card done** | The person's action that closes an item card. Its reverse opens it again. A review of a newer version that finds a new or changed problem also opens it. A duplicate seal does not. | Done (alone), dismiss | ADR 0150 |
 | **Mute card notifications** | The person's action that stops messages and notifications about one item card | Mute (alone) | ADR 0150 |
 | **Request a new copy** | The item card's action after the copy on the work was withheld. It starts a new composition with a new deadline. | retry, fallback | ADR 0122 |
-| **Task status card** | The state of one task, with its estimate and **Cancel** | progress line, job line | ADR 0120 |
+| **Task status card** | The state of one task, with its estimate and **Cancel** | progress line, job line | ADR 0120, superseded by ADR 0158 |
 | **Message from Hephaestus** | A message that Hephaestus writes without a person's question: a requested result, a check-in or an unprompted update. It is written complete and never streamed. | proactive message | ADR 0131 |
-| **Private check** | A task that checks the person's own draft against its practices and returns a private check outcome, which only that person reads. It writes no observation and no copy on the work. | rehearsal, pre-review | ADR 0120 |
+| **Private check** | A task that checks the person's own draft against its practices and returns a private check outcome, which only that person reads. It writes no observation and no copy on the work. | rehearsal, pre-review | ADR 0120, superseded by ADR 0158 |
 | **Private check outcome** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | private observation, rehearsal result | ADR 0124 |
 | **Self-report** | Defined in the [review glossary](./practice-review-glossary.mdx#assessment-records). | self-assessment, claim | ADR 0124 |
 | **Piece of work** | One item, counted once for a person and a practice, however often it is reviewed. Mirrors of one item are one piece of work. Growth counts pieces of work. | contribution, submission | ADR 0130 |
@@ -497,7 +496,7 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 | **History** | The section of the person's Activity page that lists, by day, what Hephaestus said, suggested, placed or notified, each with its reason and **Why**. Only the person reads it. | log, audit log, activity feed | — |
 | **Who runs this server** | The Settings entry that names the instance operator and links its statement | data controller (in UI) | ADR 0125 |
 | **Monthly practice outcome** | The one value for each practice that workspace admins see each month, from observations on the work, over at least 5 people | team score, usage report | ADR 0125 |
-| **Slack detail level** | **Full** or **Notice** for what Slack shows. At both levels, a Slack turn reads the person's language and answer length. **Full** needs the export notice, and also lets a Slack turn read the person's goals, noted records and other help settings of that workspace. | Slack privacy mode | ADR 0123 |
+| **Slack detail level** | **Full** or **Notice** for what Slack shows. Neither level is built. [Where a person meets Hephaestus](./mentoring-framework.mdx#where-a-person-meets-hephaestus) states what **Full** also lets a Slack answer read. | Slack privacy mode | ADR 0123 |
 | **Delivery experiment** | A comparison of a delivery rule by random assignment, for each enrolled person and each unprompted decision | A/B test, study, trial (for the experiment), micro-randomized trial (in product text) | ADR 0149 |
 | **Experiment enrollment** | A person's own choice to take part in one delivery experiment, apart from research use. **Enroll** and **Withdraw** change it. | study consent | ADR 0149 |
 
