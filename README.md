@@ -81,7 +81,7 @@ Hephaestus adds feedback on everyday work alongside the guidance that reviewers 
   Each practice describes what good work looks like.
   The catalog covers scoping, issues, reviews, testing, security, version control, and recorded decisions.
 - **Feedback on Your Work**: Feedback can appear on your work, on your Practice profile, or in a conversation.
-  By default, a workspace admin approves each comment before it posts.
+  By default, a workspace admin approves each feedback comment before it posts.
   By default, no comment posts after the work is merged or closed.
   Workspace admins can let eligible comments post automatically, or turn off new feedback for a practice.
 - **Practice Profile**: Your Practice profile shows recurring feedback and what is going well in your reviewed work.
@@ -89,8 +89,7 @@ Hephaestus adds feedback on everyday work alongside the guidance that reviewers 
 - **Ask Hephaestus**: Ask why, ask for an example, or disagree, in the web app.
   When your workspace uses Slack, you can also ask in a direct message from your linked account.
   Hephaestus answers when your workspace has a model that fits your AI choice.
-- **Built for Growth**: Feedback describes your work and how to improve it.
-  You decide what to do with it.
+- **Built for Growth**: You decide what to do with each piece of feedback: fix the work, ask why, or disagree.
 - **Connected Services**: Connect GitHub or GitLab for repository work.
   Add Slack for conversations and team channels, or Outline for team documents.
   Each member chooses which AI handles their reviews and answers: **In-house**, **Cloud**, or **No AI**.
