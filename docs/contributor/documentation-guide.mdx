@@ -347,7 +347,7 @@ Do not put two callouts in a row.
 ## Public surfaces
 
 A public surface tells a new reader what Hephaestus is, or what it does with their data.
-Each one takes its wording from [Practice feedback language](./practice-feedback-language.mdx#tagline-and-lead).
+Its product claims follow [Practice feedback language](./practice-feedback-language.mdx#tagline-and-lead).
 When a change alters what a person can do or see, check each surface that describes it.
 The last column names the release of the last [spot check](./release-management.mdx#spot-check-the-public-surfaces).
 
@@ -355,14 +355,15 @@ The last column names the release of the last [spot check](./release-management.
 | --- | --- | --- | --- |
 | README | `README.md` | Maintainer | None yet |
 | Repository description and social preview | GitHub repository settings | Maintainer | None yet |
-| Docs home and release banner | `docs/src/pages/index.astro`, `docs/src/components/provider.tsx` | Maintainer | None yet |
-| Getting started and integrations | `docs/user/getting-started.mdx`, `docs/user/integrations.mdx` | Maintainer | None yet |
-| Privacy | `docs/user/privacy.mdx` | Maintainer | None yet |
+| Docs home, site description and release banner | `docs/src/pages/index.astro`, `docs/src/lib/site.ts`, `docs/src/components/provider.tsx` | Maintainer | None yet |
+| User overview, getting started and integrations | `docs/user/overview.mdx`, `docs/user/getting-started.mdx`, `docs/user/integrations.mdx` | Maintainer | None yet |
+| Privacy | `docs/user/privacy.mdx`, `docs/user/browser-extension-privacy.mdx` | Maintainer | None yet |
 | User-guide screenshots | `docs/public/img/user/` | Maintainer | None yet |
 | Landing page, About and sign-in | `webapp/src/components/site/`, `webapp/src/components/auth/LoginPage.tsx` | Maintainer | None yet |
-| Page metadata and share card | `webapp/index.html`, `webapp/scripts/export-assets.ts` | Maintainer | None yet |
+| Consent and **Get started** | `webapp/src/components/auth/consent-wording.tsx`, `webapp/src/components/onboarding/` | Maintainer | None yet |
+| Page title, metadata and share card | `webapp/src/routes/index.tsx`, `webapp/index.html`, `webapp/scripts/export-assets.ts` | Maintainer | None yet |
 | Slack app home and manifest | `SlackAppHomeService.java`, `docs/admin/slack-app-manifest-template.yml` | Maintainer | None yet |
-| Chrome extension description | `extension/wxt.config.ts` | Maintainer | None yet |
+| Chrome extension and store listing | `extension/wxt.config.ts`, [the listing text](./browser-extension.mdx#listing-and-privacy-fields) | Maintainer | None yet |
 | Helm chart description | `deploy/chart/hephaestus/Chart.yaml` | Maintainer | None yet |
 | Citation file | `CITATION.cff` | Maintainer | None yet |
 | Release notes | `CHANGELOG.md` and the GitHub release | Release owner | None yet |
