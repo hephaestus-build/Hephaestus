@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -97,5 +98,25 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                         job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
                 .isEmpty();
         verifyNoInteractions(routing);
+    }
+
+    /** #5527 row 12: a rule that cannot be read inside a binding is no answer, so a scan can wait for it. */
+    @Test
+    void shouldNameARuleThatCannotBeReadInsideABinding() {
+        var job = RuntimeReviewTestData.job();
+        var policy = new ReviewMemberAiPolicy(
+                mock(MemberAiRoutingAdapter.class),
+                new JsonMapper(),
+                mock(MemberAiPreferences.class),
+                mock(PersonProcessingSuppression.class),
+                mock(ReviewJobAssignments.class),
+                (workspaceId, reviewId) -> {
+                    throw new IllegalStateException("read failed");
+                });
+
+        assertThatThrownBy(() -> policy.binding(
+                        job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
+                .isInstanceOf(ReviewMemberAiPolicy.TeamAiRuleUnreadable.class)
+                .hasCauseInstanceOf(IllegalStateException.class);
     }
 }

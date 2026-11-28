@@ -148,8 +148,9 @@ public class ReviewJobCompletionService {
                 ? ReviewStopReason.READINESS_REFUSED
                 : RefusalOutcome.WORKSPACE_REFUSED.name().equals(outcome) ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
         boolean authorityChanged = reason == ReviewStopReason.AUTHORITY_CHANGED;
-        // A composition that the team AI rule kept from its model withheld every destination; the results stay.
-        boolean teamWithheld = completed && admitted && teamWithheldComposition(job);
+        // A composition that the team AI rule kept from its model withheld every destination; the results stay. A
+        // measurement that timed out can still be composed, and the composition then keeps its measured status.
+        boolean teamWithheld = admitted && job.getStatus() != ReviewJobStatus.CANCELLED && teamWithheldComposition(job);
         // A review stopped for its access before it measured anything says so, never that the review failed.
         var status = job.getStatus() == ReviewJobStatus.CANCELLED || (authorityChanged && !admitted)
                 ? ReviewStatus.CANCELLED

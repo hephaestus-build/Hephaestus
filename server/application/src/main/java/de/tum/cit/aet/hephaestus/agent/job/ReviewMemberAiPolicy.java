@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
+import java.io.Serial;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -41,7 +42,7 @@ public class ReviewMemberAiPolicy {
 
     /** The model route of the job; none for a review that its members or the team AI rule keep from every model. */
     public Optional<WorkspaceModelAssignment> binding(ReviewJob job) {
-        if (!permitsReview(job) || !teamAi.permits(job.getWorkspaceId(), job.getReviewId())) return Optional.empty();
+        if (!permitsReview(job) || !permitsTeamWork(job.getWorkspaceId(), job.getReviewId())) return Optional.empty();
         return routing.bindingForPeople(
                 job.getWorkspaceId(), ModelPurpose.PRACTICE_REVIEW, people(assignments.load(job)));
     }
@@ -49,7 +50,7 @@ public class ReviewMemberAiPolicy {
     /** As {@link #binding(ReviewJob)}, for the assignments that a scan selects next. */
     public Optional<WorkspaceModelAssignment> binding(
             long workspaceId, UUID reviewId, List<ReviewAssignmentId> selected) {
-        if (!teamAi.permits(workspaceId, reviewId)) return Optional.empty();
+        if (!permitsTeamWork(workspaceId, reviewId)) return Optional.empty();
         var pinned = assignments.load(
                 workspaceId, reviewId, new ReviewJobInput(selected.getFirst().itemId(), selected));
         if (pinned.stream()
@@ -76,7 +77,25 @@ public class ReviewMemberAiPolicy {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public boolean refusesTeamWork(long workspaceId, UUID reviewId) {
-        return !teamAi.permits(workspaceId, reviewId);
+        return !permitsTeamWork(workspaceId, reviewId);
+    }
+
+    private boolean permitsTeamWork(long workspaceId, UUID reviewId) {
+        try {
+            return teamAi.permits(workspaceId, reviewId);
+        } catch (RuntimeException failure) {
+            throw new TeamAiRuleUnreadable(failure);
+        }
+    }
+
+    /** The team AI rule could not be read: no answer, so the work waits and records no team reason. */
+    public static final class TeamAiRuleUnreadable extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        public TeamAiRuleUnreadable(Throwable cause) {
+            super("The team AI rule could not be read", cause);
+        }
     }
 
     public boolean isProcessingSuppressed(ReviewJob job) {

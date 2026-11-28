@@ -386,4 +386,31 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
                                 && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
     }
+
+    @Test
+    void shouldKeepTheTeamStopWhenAnAdmittedMeasurementTimedOutBeforeComposition() {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.TIMED_OUT);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("proof");
+        var output = new JsonMapper().createObjectNode();
+        output.putObject(ReviewJobTerminal.MEASURED).put("status", ReviewJobStatus.TIMED_OUT.name());
+        job.setOutput(output);
+        var capture = new JsonMapper().createObjectNode();
+        capture.putObject("compositionClaim")
+                .putObject("snapshot")
+                .put("withholdOnly", "TEAM_AI_NOT_PERMITTED")
+                .put("withheld", true);
+        job.setCapture(capture);
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verifyNoInteractions(members);
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
+                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
 }
