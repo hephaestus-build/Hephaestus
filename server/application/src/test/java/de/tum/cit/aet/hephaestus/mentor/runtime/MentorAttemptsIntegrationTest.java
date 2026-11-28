@@ -43,6 +43,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
@@ -550,6 +552,174 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         lapse(lease);
         assertThat(renew(lease, LEASE)).isFalse();
         assertThat(requestState(request)).isEqualTo("RUNNING");
+    }
+
+    /**
+     * Probe (review of #5486 at 2daee75da5): an unauthorized edit that intake admits while the fence waits on the
+     * request lock. The fence reads the source's revision through a join that it does not lock, so READ COMMITTED
+     * rechecks the updated request against the source row of its own snapshot, from before the edit.
+     */
+    @Test
+    void probeAnUnauthorizedEditThatCommitsWhileTheFenceWaitsStillRefusesTheDispatch() throws Exception {
+        String message = message();
+        UUID request = ask(message);
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        assertThat(current(credential(lease))).isTrue();
+
+        capturing = false;
+        var edited = new CountDownLatch(1);
+        var commit = new CountDownLatch(1);
+        var edit = CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var _ = intake.admit(envelope(IngressKind.MESSAGE_EDITED, "u" + message, message, "1700000000.000200"),
+                    Producer.MENTOR);
+            edited.countDown();
+            awaitLatch(commit);
+        }));
+        assertThat(edited.await(30, TimeUnit.SECONDS)).isTrue();
+        var dispatch = CompletableFuture.supplyAsync(() -> current(credential(lease)));
+        awaitLockWait("s.revision = r.admitted_revision");
+        commit.countDown();
+        edit.get(30, TimeUnit.SECONDS);
+
+        assertThat(owner.queryForMap("SELECT version, delivery_fence FROM mentor_request WHERE id = ?", request))
+                .containsEntry("version", 1)
+                .containsEntry("delivery_fence", "SOURCE_EDITED");
+        assertThat(current(credential(lease))).as("a fence that starts after the edit").isFalse();
+        assertThat(dispatch.get(30, TimeUnit.SECONDS))
+                .as("a fence that waited on the request while the unauthorized edit committed")
+                .isFalse();
+    }
+
+    /**
+     * Probe (review of #5486 at 2daee75da5): a Slack disconnect erases the Slack store first and then the mentor rows
+     * (SlackWorkspaceContentEraser). The fence holds the request and the attempt, then reads the store row last. When
+     * the erasure waits first, the deadlock detector aborts the erasure.
+     */
+    @Test
+    void probeASlackDisconnectDuringADispatchErasesWithoutADeadlock() throws Exception {
+        String message = message();
+        ask(message);
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        seedSlackStoreRow(message);
+        assertThat(current(credential(lease))).isTrue();
+
+        var reached = new CountDownLatch(1);
+        var go = new CountDownLatch(1);
+        MentorSourceEvidence paused = (workspaceId, containerId, nativeMessageId) -> {
+            reached.countDown();
+            awaitLatch(go);
+            return sourceEvidence.deleted(workspaceId, containerId, nativeMessageId);
+        };
+        var slow = new MentorAttempts(
+                attemptRows,
+                fence,
+                owners,
+                new StaticListableBeanFactory(Map.of("authorization", authorization))
+                        .getBeanProvider(MentorAuthorization.class),
+                new StaticListableBeanFactory(Map.of("evidence", paused)).getBeanProvider(MentorSourceEvidence.class));
+        var dispatch = CompletableFuture.supplyAsync(() -> current(slow, credential(lease)));
+        assertThat(reached.await(30, TimeUnit.SECONDS)).isTrue();
+
+        var erasure = CompletableFuture.runAsync(() -> {
+            try (var session = administratorSession()) {
+                var jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
+                jdbc.execute("SET LOCAL search_path TO " + schema());
+                assertThat(jdbc.update("DELETE FROM slack_message WHERE workspace_id = ?", workspace))
+                        .isEqualTo(1);
+                var _ = jdbc.queryForObject("SELECT public.mentor_erase_workspace(?)", Integer.class, workspace);
+                session.commit();
+            } catch (SQLException failed) {
+                throw new IllegalStateException(failed);
+            }
+        });
+        awaitLockWait("mentor_erase_workspace");
+        go.countDown();
+
+        Throwable erasureFailure = null;
+        try {
+            erasure.get(60, TimeUnit.SECONDS);
+        } catch (Exception failed) {
+            erasureFailure = failed;
+        }
+        Throwable dispatchFailure = null;
+        try {
+            dispatch.get(60, TimeUnit.SECONDS);
+        } catch (Exception failed) {
+            dispatchFailure = failed;
+        }
+        assertThat(dispatchFailure).as("the dispatch").isNull();
+        assertThat(erasureFailure).as("the Slack disconnect's erasure").isNull();
+    }
+
+    private IngressEnvelope envelope(IngressKind kind, String event, String message, String revision) {
+        Instant now = Instant.now();
+        return new IngressEnvelope(
+                kind,
+                new ProviderEventKey(binding, event),
+                new VerifiedActor("U" + account, account),
+                new Binding(workspace, binding, "T" + binding),
+                new Audience(Transport.SLACK, binding, "D" + binding, null),
+                new MessageRef(message, revision),
+                "provider-event:1",
+                now,
+                now);
+    }
+
+    private void seedSlackStoreRow(String message) throws SQLException {
+        try (var session = administratorSession()) {
+            var seed = new JdbcTemplate(new SingleConnectionDataSource(session, true));
+            seed.execute("SET LOCAL session_replication_role = replica");
+            seed.execute("SET LOCAL search_path TO " + schema());
+            assertThat(seed.update("""
+                            INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text,
+                                ingested_at)
+                            VALUES (?, ?, ?, ?, 'question', clock_timestamp())
+                            """, workspace, "T" + binding, "D" + binding, message))
+                    .isEqualTo(1);
+            session.commit();
+        }
+    }
+
+    private java.sql.Connection administratorSession() throws SQLException {
+        var administrator = PostgreSQLTestContainer.administrator();
+        var session =
+                DriverManager.getConnection(administrator.jdbcUrl(), administrator.username(), administrator.password());
+        session.setAutoCommit(false);
+        return session;
+    }
+
+    private String schema() {
+        return Objects.requireNonNull(owner.queryForObject("SELECT current_schema()", String.class));
+    }
+
+    /** Waits until a session whose statement contains the fragment waits on a lock. */
+    private void awaitLockWait(String fragment) throws Exception {
+        try (var session = administratorSession()) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
+            for (int i = 0; i < 600; i++) {
+                Long waiting = jdbc.queryForObject(
+                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE ?",
+                        Long.class,
+                        "%" + fragment + "%");
+                session.rollback();
+                if (waiting != null && waiting > 0) return;
+                Thread.sleep(50);
+            }
+        }
+        throw new AssertionError("No session waited on a lock in a statement with: " + fragment);
+    }
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            if (!latch.await(60, TimeUnit.SECONDS)) throw new IllegalStateException("latch timed out");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
     }
 
     private UUID ask(String message) {
