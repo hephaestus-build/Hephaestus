@@ -158,7 +158,7 @@ public class MentorRequest {
      * fences the unsent answer.
      */
     @ColumnDefault("0")
-    private @Nullable Long deliveryGeneration;
+    private long deliveryGeneration;
 
     /** Why the delivery generation last moved. */
     @Enumerated(EnumType.STRING)

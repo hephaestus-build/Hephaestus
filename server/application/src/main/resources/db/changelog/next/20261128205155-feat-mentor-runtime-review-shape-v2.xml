@@ -45,7 +45,6 @@ ALTER TABLE public.mentor_request
     ALTER COLUMN scope_authority DROP NOT NULL,
     ALTER COLUMN admitted_revision DROP NOT NULL,
     ALTER COLUMN admitted_source_ref DROP NOT NULL,
-    ALTER COLUMN delivery_generation DROP NOT NULL,
     ADD CONSTRAINT ck_mentor_request_kind CHECK (kind IN ('MESSAGE', 'REVIEW')),
     -- Each kind keeps to its own columns: a message request names its source and route, a review request its event
     -- and review, and only a review request records outcomes.
@@ -54,7 +53,7 @@ ALTER TABLE public.mentor_request
             AND account_id IS NOT NULL AND source_id IS NOT NULL AND audience_transport IS NOT NULL
             AND audience_container_id IS NOT NULL AND scope_account_generation IS NOT NULL
             AND scope_reader_epoch IS NOT NULL AND scope_consent_epoch IS NOT NULL AND scope_authority IS NOT NULL
-            AND admitted_revision IS NOT NULL AND admitted_source_ref IS NOT NULL AND delivery_generation IS NOT NULL
+            AND admitted_revision IS NOT NULL AND admitted_source_ref IS NOT NULL
             AND event_id IS NULL AND review_id IS NULL
             AND work_outcome IS NULL AND advice_outcome IS NULL AND contact_outcome IS NULL AND post_outcome IS NULL)
         OR (kind = 'REVIEW'
@@ -64,7 +63,7 @@ ALTER TABLE public.mentor_request
             AND scope_account_generation IS NULL AND scope_reader_epoch IS NULL AND scope_consent_epoch IS NULL
             AND scope_authority IS NULL AND scope_workspace_id IS NULL AND scope_workspace_generation IS NULL
             AND scope_binding_id IS NULL AND scope_binding_generation IS NULL AND scope_native_actor_id IS NULL
-            AND admitted_revision IS NULL AND admitted_source_ref IS NULL AND delivery_generation IS NULL
+            AND admitted_revision IS NULL AND admitted_source_ref IS NULL
             AND delivery_fence IS NULL)),
     -- Only a team's review has no requester. A member's question in a team thread keeps the member.
     ADD CONSTRAINT ck_mentor_request_owner CHECK (account_id IS NOT NULL
@@ -117,8 +116,7 @@ ALTER TABLE public.mentor_request DROP CONSTRAINT sfk_mentor_request_review, DRO
     ALTER COLUMN audience_transport SET NOT NULL, ALTER COLUMN audience_container_id SET NOT NULL,
     ALTER COLUMN scope_account_generation SET NOT NULL, ALTER COLUMN scope_reader_epoch SET NOT NULL,
     ALTER COLUMN scope_consent_epoch SET NOT NULL, ALTER COLUMN scope_authority SET NOT NULL,
-    ALTER COLUMN admitted_revision SET NOT NULL, ALTER COLUMN admitted_source_ref SET NOT NULL,
-    ALTER COLUMN delivery_generation SET NOT NULL;
+    ALTER COLUMN admitted_revision SET NOT NULL, ALTER COLUMN admitted_source_ref SET NOT NULL;
 UPDATE public.mentor_event SET reason = NULL WHERE reason NOT IN ('UNAUTHORIZED', 'AUTHOR_MISMATCH', 'ALREADY_OPENED',
     'NO_REQUEST', 'STALE_REVISION', 'SOURCE_DELETED', 'REQUEST_SETTLED', 'NOT_OWNER');
 ALTER TABLE public.mentor_event DROP CONSTRAINT ck_mentor_event_reason,
