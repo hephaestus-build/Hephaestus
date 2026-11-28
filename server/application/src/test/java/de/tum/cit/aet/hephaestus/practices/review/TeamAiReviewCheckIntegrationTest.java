@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
@@ -77,21 +79,19 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * The database confines an assignment to the review's item or to a file that a scan lists below it, and no practice
+     * scans team items. The check still reads the assignments, so a later scan of team items cannot pass it.
+     */
     @Test
     void shouldTreatOneTeamItemAmongTheAssignmentsAsTeamWork() {
         var review = running(course);
         assertThat(byDefault.permits(workspace, review.getId())).isTrue();
+        var assigned = mock(ReviewItemRepository.class);
+        when(assigned.itemIds(workspace, review.getId())).thenReturn(List.of(review.getItemId(), item("team.item")));
+        var check = new TeamAiReviewCheckService(reviews, assigned, items, id -> false);
 
-        jdbc.update(
-                "INSERT INTO review_item(workspace_id, review_id, practice_id, item_id, item_version, state)"
-                        + " VALUES (?, ?, ?, ?, 'v1', 'LISTED')",
-                workspace,
-                review.getId(),
-                course.practice().getId(),
-                item("team.item"));
-
-        assertThat(byDefault.permits(workspace, review.getId())).isFalse();
-        assertThat(listing(workspace).permits(workspace, review.getId())).isTrue();
+        assertThat(check.permits(workspace, review.getId())).isFalse();
     }
 
     @Test
