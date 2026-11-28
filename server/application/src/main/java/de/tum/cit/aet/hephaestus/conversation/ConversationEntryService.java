@@ -249,19 +249,23 @@ public class ConversationEntryService {
 
     /**
      * Erases every tool result of a workspace that can copy anyone's data
-     * ({@link ConversationEntryRepository#COPIES_PERSON_DATA}), with every copy of them and every answer that may have
-     * used them, when a source that they could have read leaves the workspace. No record says which source a result
-     * copied.
+     * ({@link ConversationEntryRepository#COPIES_PERSON_DATA}), with every copy of them, when a source that they could
+     * have read leaves the workspace. No record says which source a result copied.
      *
      * @param cutoff the recorded copy-erasure cutoff on replay, or null to erase all existing results
+     * @param withDerivedAnswers whether the answers that may have used the results go too, with what derives from them:
+     *     only when the source held data that a result could have copied
      * @return the latest creation time of the selected results, if any
      */
     @Transactional
-    public Optional<Instant> redactCopyingToolResults(long workspaceId, @Nullable Instant cutoff) {
+    public Optional<Instant> redactCopyingToolResults(
+            long workspaceId, @Nullable Instant cutoff, boolean withDerivedAnswers) {
         var results = entries.findUnredactedCopyingToolResults(workspaceId, cutoff);
-        redaction.redactWithDerived(results.stream()
+        var ids = results.stream()
                 .map(ConversationEntryRepository.CopyingToolResult::getId)
-                .toList());
+                .toList();
+        if (withDerivedAnswers) redaction.redactWithDerived(ids);
+        else redaction.redact(ids);
         return results.stream()
                 .map(ConversationEntryRepository.CopyingToolResult::getCreatedAt)
                 .max(Instant::compareTo);

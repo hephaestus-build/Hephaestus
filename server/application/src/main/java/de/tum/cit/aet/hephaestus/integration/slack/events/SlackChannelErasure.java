@@ -63,10 +63,11 @@ public class SlackChannelErasure {
 
     @Transactional
     public void erase(long workspaceId, String channelId, Instant erasedAt) {
+        boolean collected = collected(workspaceId, channelId);
         eraseChannelRows(workspaceId, channelId);
         // Slack may deliver a deletion after its event time, while the channel content is still available.
         Instant copiesErasedThrough = conversationEntries
-                .redactCopyingToolResults(workspaceId, null)
+                .redactCopyingToolResults(workspaceId, null, collected)
                 .filter(createdAt -> createdAt.isAfter(erasedAt))
                 .orElse(erasedAt);
         journal.record(
@@ -95,7 +96,18 @@ public class SlackChannelErasure {
                         || consentEvents.existsByWorkspaceIdAndSlackChannelIdAndToStateAndCreatedAtAfter(
                                 workspaceId, channelId, ConsentState.PENDING, erasedAt));
         if (!registeredAgain) eraseChannelRows(workspaceId, channelId);
-        conversationEntries.redactCopyingToolResults(workspaceId, copiesErasedThrough);
+        conversationEntries.redactCopyingToolResults(
+                workspaceId, copiesErasedThrough, collected(workspaceId, channelId));
+    }
+
+    /**
+     * Whether Hephaestus ever collected the channel's messages: only then can an answer have used them. A channel that
+     * never activated takes only the tool results with it, as before. The consent history outlives the erasure and a
+     * restore, so a replay decides the same way.
+     */
+    private boolean collected(long workspaceId, String channelId) {
+        return consentEvents.existsByWorkspaceIdAndSlackChannelIdAndToState(
+                workspaceId, channelId, ConsentState.ACTIVE);
     }
 
     private void eraseChannelRows(long workspaceId, String channelId) {

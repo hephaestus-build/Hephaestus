@@ -41,6 +41,10 @@ public interface SlackChannelConsentEventRepository extends Repository<SlackChan
     @Nullable
     Long findLatestSetupRevision(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
 
+    /** Whether the channel ever reached this state, such as ACTIVE, when Hephaestus collected its messages. */
+    boolean existsByWorkspaceIdAndSlackChannelIdAndToState(
+            long workspaceId, String slackChannelId, SlackMonitoredChannel.ConsentState toState);
+
     boolean existsByWorkspaceIdAndSlackChannelIdAndToStateAndCreatedAtAfter(
             long workspaceId, String slackChannelId, SlackMonitoredChannel.ConsentState toState, Instant cutoff);
 

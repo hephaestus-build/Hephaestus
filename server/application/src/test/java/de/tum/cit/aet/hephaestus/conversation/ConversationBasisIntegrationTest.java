@@ -238,7 +238,8 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         if (redactSourceFirst) {
             // As retention does: every Slack entry loses its words, and what derives from them keeps its own.
-            redaction.redact(jdbc.queryForList(
+            redaction.redact(jdbc
+                    .queryForList(
                             "SELECT id FROM conversation_entry WHERE workspace_id = ? AND surface = 'SLACK'",
                             UUID.class,
                             workspace.getId())
