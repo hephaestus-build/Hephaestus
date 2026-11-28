@@ -37,7 +37,7 @@ The site serves two versions, each built from its own Git ref:
 
 | Path | Ref | Banner |
 | --- | --- | --- |
-| `/` | The latest release tag | The pre-1.0 notice, until the first stable release |
+| `/` | The latest release tag | The release candidate notice, if that tag is a 1.0.0 candidate |
 | `/next/` | `main` | "Unreleased: these docs describe the next release" |
 
 `scripts/docs-release.ts` picks the release tag.

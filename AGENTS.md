@@ -5,7 +5,7 @@ It has two profiles.
 UI text, user-facing responses, and user docs use the product voice.
 Admin docs, contributor docs, and repository instructions use STE.
 
-Hephaestus is an open-source AI mentor for software engineering practices.
+Hephaestus is an open-source AI mentor for learning through real project work. First use case: software engineering.
 It checks work in GitHub, GitLab, and Slack against the practices that the team values.
 It says what to improve and why: on the work, on a private practice page, or in a private conversation.
 It is never a performance instrument (ADR 0125).

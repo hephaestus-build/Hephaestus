@@ -5,7 +5,7 @@ import { lazy, type ReactNode } from "react";
 
 import { useThemeCookie } from "@/components/theme-cookie";
 import { BASE, SITE_URL } from "@/lib/site";
-import { channel } from "@/lib/version";
+import { candidateNotice, channel } from "@/lib/version";
 
 const base = BASE;
 // The dialog and its Pagefind client load when a reader opens search.
@@ -23,17 +23,20 @@ export interface ProviderProps {
 const BANNER = "min-h-12 px-10 py-2";
 
 function Announcement() {
-	return channel === "next" ? (
-		<Banner changeLayout={false} height="auto" className={BANNER}>
-			<span>
-				<strong>Unreleased:</strong> these docs describe the next release.{" "}
-				<a className="underline" href={`${SITE_URL}/`}>
-					Read the docs of the latest release
-				</a>
-				.
-			</span>
-		</Banner>
-	) : (
+	if (channel === "next") {
+		return (
+			<Banner changeLayout={false} height="auto" className={BANNER}>
+				<span>
+					<strong>Unreleased:</strong> these docs describe the next release.{" "}
+					<a className="underline" href={`${SITE_URL}/`}>
+						Read the docs of the latest release
+					</a>
+					.
+				</span>
+			</Banner>
+		);
+	}
+	return candidateNotice ? (
 		<Banner id="pre-1-0" changeLayout={false} height="auto" className={BANNER}>
 			<span>
 				Hephaestus 1.0 is in <strong>release candidates</strong>: only the latest release is
@@ -44,7 +47,7 @@ function Announcement() {
 				.
 			</span>
 		</Banner>
-	);
+	) : null;
 }
 
 function ThemeCookie(): ReactNode {

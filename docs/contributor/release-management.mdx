@@ -882,6 +882,22 @@ Verify staging before production promotion: [Qualify a release](./qualify-a-rele
 Hotfixes use the normal process: PR → changeset → merge → merge the Version PR.
 For an urgent security fix, [Ship an urgent security fix](./ship-an-urgent-security-fix) gives the order and the measured time budget.
 
+### Spot-check the public surfaces
+
+After a release, the release owner checks the [public surfaces](./documentation-guide.mdx#public-surfaces) against it.
+This check is not a gate, and it starts no deployment.
+
+1. Open the README on `main`.
+   On the docs site, open the home page, **Getting started**, **Integrations** and **Your data in Hephaestus**.
+2. After a deployment, check that `/.well-known/hephaestus.json` on the host names the version of that release.
+3. On the landing page of that host, open **Who sees my feedback?** and compare the answer with the privacy page.
+   A deployment makes a fix of that answer live, and this step confirms it.
+4. Check each other surface that the release changes.
+5. After `v1.0.0` is published, check that its docs show no release candidate banner.
+   Then remove the release candidate wording from the README.
+6. In the table, record the release for each surface that you checked.
+   While `main` is frozen to [promote a candidate](#promote-the-qualified-candidate), record it after the stable release.
+
 ### Operator actions on the project's hosts
 
 The project's staging host follows `main`.
