@@ -88,7 +88,7 @@ erDiagram
         TIMESTAMPTZ deadline "NOT NULL"
         VARCHAR(64) admitted_revision
         VARCHAR(64) admitted_source_ref
-        BIGINT delivery_generation
+        BIGINT delivery_generation "NOT NULL"
         VARCHAR(16) delivery_fence
         VARCHAR(32) end_reason
         TIMESTAMPTZ settled_at
