@@ -63,7 +63,8 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         states(blocked, free);
         when(eraser.erase(WORKSPACE, List.of(blocked.result()), AdviceStaleCause.WITHDRAWAL))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
-        when(eraser.erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL)).thenReturn(1);
+        when(eraser.erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL))
+                .thenReturn(1);
 
         sweeper().sweepNow();
 
@@ -76,8 +77,10 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         var broken = ended(review(1));
         var free = ended(review(2));
         states(broken, free);
-        when(eraser.erase(WORKSPACE, List.of(broken.result()), AdviceStaleCause.WITHDRAWAL)).thenThrow(new IllegalStateException());
-        when(eraser.erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL)).thenReturn(1);
+        when(eraser.erase(WORKSPACE, List.of(broken.result()), AdviceStaleCause.WITHDRAWAL))
+                .thenThrow(new IllegalStateException());
+        when(eraser.erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL))
+                .thenReturn(1);
 
         sweeper().sweepNow();
 
