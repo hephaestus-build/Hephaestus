@@ -58,7 +58,7 @@ const features = [
 	{
 		title: "Feedback on Your Work",
 		description:
-			"Feedback can appear on your pull request, merge request, or issue, on your Practice profile, or in a conversation. By default, comments on the work wait for a workspace admin’s approval and post while the work is open.",
+			"Feedback can appear on your pull request, merge request, or issue, on your Practice profile, or in a conversation. By default, a workspace admin approves each comment before it posts, and no comment posts after the work is merged or closed.",
 		cta: { label: "Practice feedback", to: "/user/ai-code-review" },
 	},
 	{
@@ -76,13 +76,13 @@ const features = [
 	{
 		title: "Built for Growth",
 		description:
-			"Feedback describes your work and how to improve it, without scores, grades or ranks. AI writes the feedback and can make mistakes, so check it against your work and decide what to do.",
+			"Feedback describes your work and how to improve it. You decide what to do with it.",
 		cta: { label: "Who can see what", to: "/user/privacy#who-can-see-what" },
 	},
 	{
 		title: "Connected Services",
 		description:
-			"Connect GitHub or GitLab for repository work. Add Slack for conversations and team channels, or Outline for team documents. Each member chooses In-house, Cloud, or No AI for reviews about their work.",
+			"Connect GitHub or GitLab for repository work. Add Slack for conversations and team channels, or Outline for team documents. Each member chooses which AI handles their reviews: In-house, Cloud, or No AI.",
 		cta: { label: "Install with Helm", to: "/admin/kubernetes" },
 	},
 ];
@@ -100,7 +100,7 @@ const features = [
 							Get better at the work you already do.
 						</h1>
 						<p class="text-fd-muted-foreground mb-8 text-lg">
-							<strong class="text-fd-foreground font-medium">Software engineering is the first supported use case.</strong> Hephaestus gives you feedback alongside the people who help you grow, on the practices your team chose, such as writing clear issues or testing a change. If a review finds a problem it can support, Hephaestus can show you the evidence and suggest a next step. You can ask about the feedback in a conversation, and you decide what to do with it. AI writes the feedback and can make mistakes.
+							<strong class="text-fd-foreground font-medium">Start with software engineering: get feedback on pull requests and issues, see what it is based on, and decide what to try next.</strong> Hephaestus checks your work against the practices your team chose, such as writing clear issues or testing a change. Feedback is about your work, without scores, grades or ranks. AI writes it and can make mistakes, so check it against your work.
 						</p>
 						<div class="flex flex-wrap gap-3">
 							<a
@@ -116,7 +116,6 @@ const features = [
 								Install it yourself
 							</a>
 						</div>
-						<p class="text-fd-muted-foreground mt-4 text-sm">FigJam: pilot in preparation. Not available yet.</p>
 					</div>
 					<figure>
 						<img
