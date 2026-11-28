@@ -25,12 +25,16 @@ class SubmittedVersionsAdapter implements SubmittedVersions {
     public State hold(long workspaceId, Ref ref) {
         // The lock is its own statement: a read joined to it could answer from a snapshot taken before the wait.
         versions.lockForShare(workspaceId, ref.versionId());
-        return states(workspaceId, List.of(ref)).getOrDefault(ref, State.UNKNOWN);
+        return read(workspaceId, List.of(ref)).getOrDefault(ref, State.UNKNOWN);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<Ref, State> states(long workspaceId, Collection<Ref> refs) {
+        return read(workspaceId, refs);
+    }
+
+    private Map<Ref, State> read(long workspaceId, Collection<Ref> refs) {
         if (refs.isEmpty()) return Map.of();
         var standing = new HashSet<>(versions.findStandingItemIds(
                 workspaceId, refs.stream().map(Ref::teamItemId).distinct().toList()));

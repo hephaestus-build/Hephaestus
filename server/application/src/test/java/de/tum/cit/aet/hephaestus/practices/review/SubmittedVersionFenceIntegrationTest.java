@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeSnapshot;
@@ -42,7 +42,7 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     private ReviewWriteGuard guard;
 
     @Autowired
-    private ReviewAssignmentStore assignments;
+    private EndedVersionAssignments assignments;
 
     @Autowired
     private ItemRepository items;

@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
@@ -51,6 +50,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -127,7 +127,13 @@ public class ResultAdmissionService {
                 "A practice start syncs its sources with no transaction");
         // A start of an attempt that no longer runs, or that already admitted its results, is refused before the slow
         // work, as the locked check would refuse it.
-        ReviewJob claimed = claimedJob(identity);
+        // Read with no lock; the locked start repeats these checks.
+        var claimed = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
+                .orElseThrow(StaleAttemptException::new);
+        if (claimed.getStatus() != ReviewJobStatus.RUNNING
+                || claimed.getAttempt() != identity.attempt()
+                || !identity.runId().equals(claimed.getRunId())) throw new StaleAttemptException();
+        if (isAdmitted(claimed)) throw new AdmissionConflictException();
         try {
             assignments.syncSources(claimed, request.practiceSlug());
         } catch (RuntimeException unreachable) {
@@ -172,7 +178,7 @@ public class ResultAdmissionService {
     public AdmissionResponseDTO admit(
             AdmissionIdentity identity, SealResultsRequestDTO request, Runnable beforeAnswer) {
         ReviewJob sealed =
-                withAttemptFolder(identity, () -> sealOnce(identity, request)).job();
+                withAttemptFolder(identity, open -> seal(open, identity, request)).job();
         beforeAnswer.run();
         return answer(sealed, beforeAnswer);
     }
@@ -186,7 +192,7 @@ public class ResultAdmissionService {
      *     hand-on still composes.
      */
     public boolean sealUnmeasured(AdmissionIdentity identity, SealResultsRequestDTO request) {
-        return withAttemptFolder(identity, () -> sealOnce(identity, request)).tookStaged();
+        return withAttemptFolder(identity, open -> seal(open, identity, request)).tookStaged();
     }
 
     /** @param tookStaged whether this seal admitted a result that an earlier attempt staged */
@@ -207,10 +213,6 @@ public class ResultAdmissionService {
         var call = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
         boolean ended = writeGuard.holdsEndedVersion(identity.workspaceId(), call.reviewId());
         return new Opened(ownedJob(identity), ended);
-    }
-
-    private Sealed sealOnce(AdmissionIdentity identity, SealResultsRequestDTO request) {
-        return Objects.requireNonNull(transactions.execute(status -> seal(open(identity), identity, request)));
     }
 
     private Sealed seal(Opened open, AdmissionIdentity identity, SealResultsRequestDTO request) {
@@ -295,8 +297,7 @@ public class ResultAdmissionService {
     public boolean sealIfComplete(AdmissionIdentity identity) {
         return withAttemptFolder(
                 identity,
-                () -> Boolean.TRUE.equals(transactions.execute(status -> {
-                    var open = open(identity);
+                open -> {
                     var job = open.job();
                     if (isAdmitted(job)) return false;
                     // An ended version is sealed at once: its sources are not read, and its practices end with that
@@ -308,9 +309,9 @@ public class ResultAdmissionService {
                             staging.failOpen(job, ReviewStopReason.NOT_RUN);
                         } else if (!assignments.open(job).isEmpty()) return false;
                     }
-                    seal(open, identity, ownRequest(job));
+                    seal(open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
                     return true;
-                })));
+                });
     }
 
     public boolean hasStaged(ReviewJob job) {
@@ -323,34 +324,28 @@ public class ResultAdmissionService {
 
     /** At the retry limit, preserve completed practices and record why the remaining work stopped. */
     public void finishInterrupted(AdmissionIdentity identity, ReviewStopReason reason) {
-        withAttemptFolder(
-                identity,
-                () -> Objects.requireNonNull(transactions.execute(status -> {
-                    var open = open(identity);
-                    var job = open.job();
-                    if (isAdmitted(job)) return job;
-                    if (!open.ended()) staging.failOpen(job, ReviewWithholdings.unmeasured(reason));
-                    return seal(open, identity, ownRequest(job)).job();
-                })));
-    }
-
-    /** The seal that the server itself asks for. */
-    private static SealResultsRequestDTO ownRequest(ReviewJob job) {
-        return new SealResultsRequestDTO(
-                SandboxLayout.PRACTICE_CONTRACT_VERSION, job.getReviewId(), job.getId(), job.getAttempt());
+        withAttemptFolder(identity, open -> {
+            var job = open.job();
+            if (isAdmitted(job)) return job;
+            if (!open.ended()) staging.failOpen(job, ReviewWithholdings.unmeasured(reason));
+            var request = SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt());
+            return seal(open, identity, request).job();
+        });
     }
 
     /**
-     * Runs a seal, which reads the attempt's folder only to keep its composition inputs. When this server lacks the
-     * folder, the transaction rolls back, the folder is built with no transaction or lock held, and the seal runs once
-     * more. A folder that is gone again is retryable ({@link AttemptFolderBusyException}).
+     * Opens the attempt in one transaction and runs a seal, which reads the attempt's folder only to keep its
+     * composition inputs. When this server lacks the folder, the transaction rolls back, the folder is built with no
+     * transaction or lock held, and the seal runs once more. A folder that is gone again is retryable
+     * ({@link AttemptFolderBusyException}).
      */
-    private <T> T withAttemptFolder(AdmissionIdentity identity, Supplier<T> seal) {
+    private <T> T withAttemptFolder(AdmissionIdentity identity, Function<Opened, T> seal) {
+        Supplier<T> once = () -> Objects.requireNonNull(transactions.execute(status -> seal.apply(open(identity))));
         try {
-            return seal.get();
+            return once.get();
         } catch (AttemptFolderBusyException missing) {
             receipts.ensureAttemptFolder(identity);
-            return seal.get();
+            return once.get();
         }
     }
 
@@ -608,17 +603,6 @@ public class ResultAdmissionService {
             ReviewJob job,
             AdmissionIdentity identity,
             @Nullable Instant deadline) {}
-
-    /** The identity's attempt as it reads with no lock: a cheap refusal before slow work, which {@link #ownedJob} repeats. */
-    private ReviewJob claimedJob(AdmissionIdentity identity) {
-        var job = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
-                .orElseThrow(StaleAttemptException::new);
-        if (job.getStatus() != ReviewJobStatus.RUNNING
-                || job.getAttempt() != identity.attempt()
-                || !identity.runId().equals(job.getRunId())) throw new StaleAttemptException();
-        if (isAdmitted(job)) throw new AdmissionConflictException();
-        return job;
-    }
 
     public ReviewJob ownedJob(AdmissionIdentity identity) {
         var retained = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);

@@ -36,12 +36,4 @@ public interface ReviewAssignmentStore {
      * attempt.
      */
     void fail(long workspaceId, ReviewAssignmentId assignment, UUID jobId, ReviewStopReason reason, String message);
-
-    /**
-     * Ends each listed or staged assignment of the attempt, with its practice, as
-     * {@link ReviewWithholdings#VERSION_UNAVAILABLE}, and drops what the attempt staged.
-     *
-     * @return the assignments that this call ended
-     */
-    List<WithheldItem> withholdEndedVersion(long workspaceId, UUID reviewId, UUID jobId, int attempt);
 }

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
@@ -44,7 +45,8 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ReviewAssignmentStoreService implements ReviewAssignmentStore, ReviewAssignmentProgress {
+public class ReviewAssignmentStoreService
+        implements ReviewAssignmentStore, ReviewAssignmentProgress, EndedVersionAssignments {
     private final ReviewRepository reviews;
     private final ReviewItemRepository items;
     private final ReviewStagedPayloadRepository payloads;
