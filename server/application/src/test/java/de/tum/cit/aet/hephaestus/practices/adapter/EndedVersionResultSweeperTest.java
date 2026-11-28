@@ -5,7 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +24,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +84,32 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         assertThat(runs("failure")).isOne();
     }
 
+    @Test
+    void shouldGoOnWhereTheDeadlineStoppedItAndStillReadTheReviewsBeforeThatPoint() {
+        var first = ended(review(1));
+        var second = ended(review(2));
+        states(first, second);
+        UUID cursor = first.row().getReviewId();
+        when(reviews.page(eq(cursor), anyInt())).thenReturn(List.of(second.row()));
+        Instant start = Instant.parse("2026-01-01T00:00:00Z");
+        var clock = mock(Clock.class);
+        // The first run's deadline passes after its first review; every later run finishes in time.
+        when(clock.instant()).thenReturn(start, start.plus(Duration.ofHours(1)));
+        var sweeper = sweeper(clock);
+
+        sweeper.sweepNow();
+
+        verify(eraser).erase(WORKSPACE, List.of(first.result()));
+        verify(eraser, never()).erase(WORKSPACE, List.of(second.result()));
+        assertThat(runs("incomplete")).isOne();
+
+        sweeper.sweepNow();
+
+        verify(reviews).page(eq(cursor), anyInt());
+        verify(eraser, times(2)).erase(WORKSPACE, List.of(first.result()));
+        assertThat(runs("success")).isOne();
+    }
+
     private record Ended(ReviewedVersion row, SubmittedVersions.Ref ref, UUID result) {}
 
     private ReviewedVersion review(long item) {
@@ -123,6 +154,10 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
     }
 
     private EndedVersionResultSweeper sweeper() {
+        return sweeper(Clock.systemUTC());
+    }
+
+    private EndedVersionResultSweeper sweeper(Clock clock) {
         return new EndedVersionResultSweeper(
                 reviews,
                 mock(ResultRepository.class),
@@ -132,7 +167,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
                 mock(ReviewRuntimeQuery.class),
                 new PrivacyJobMetrics(registry),
                 mock(PlatformTransactionManager.class),
-                Clock.systemUTC());
+                clock);
     }
 
     private double runs(String outcome) {
