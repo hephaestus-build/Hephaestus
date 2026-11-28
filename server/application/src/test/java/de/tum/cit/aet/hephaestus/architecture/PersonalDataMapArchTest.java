@@ -86,6 +86,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "team_thread",
             // The ids and times of what a team message rests on, no account and no text. A row goes with its message.
             "team_message_source",
+            // A team's guidance entry and the references behind its revisions: ids and state, no text and no person.
+            // The revision text is registered with team_advice_revision.
+            "team_advice",
+            "team_advice_source",
+            "team_advice_decision_source",
             // Scoped authorization reference, no provider identifier or local person; workspace purge cascades it.
             "connection_provider_repair",
             // The queue points at a commit and holds no email and no user.
@@ -216,6 +221,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry(
                     "team_message",
                     "Team messages (ADR 0165). Message writes come only in a release after the registration"),
+            Map.entry(
+                    "team_advice_revision",
+                    "Team guidance (ADR 0160). Guidance writes come only in a release after the registration"),
             Map.entry(
                     "slack_dm_producer_pin",
                     "Slack DM producer pins stay empty until the erasure inventory registers the store"),
