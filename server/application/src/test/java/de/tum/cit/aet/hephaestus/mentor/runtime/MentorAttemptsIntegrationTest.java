@@ -98,6 +98,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final long binding = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
     private final long workspace = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+    /** Where the asker asks: a DM unless a test asks in a channel, the only place that the Slack store keeps. */
+    private String container = "D" + binding;
     private MentorAuthorization authorization;
     private MentorIntake intake;
     private MentorAttempts attempts;
@@ -411,6 +413,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldRefuseADispatchWhenTheSlackStoreShowsTheQuestionDeleted() throws SQLException {
+        container = "C" + binding;
         String message = message();
         ask(message);
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
@@ -535,6 +538,40 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(current(credential(first))).isFalse();
     }
 
+    /** A source that is no longer live refuses, even while its request still is. */
+    @Test
+    void shouldRefuseADispatchWhenTheSourceIsNoLongerLive() {
+        String message = message();
+        ask(message);
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        assertThat(current(credential(lease))).isTrue();
+
+        owner.update("UPDATE mentor_source SET state = 'DELETED' WHERE native_message_id = ?", message);
+        assertThat(requestState(lease.requestId())).isEqualTo("RUNNING");
+        assertThat(current(credential(lease))).isFalse();
+    }
+
+    /** The observation must be of the asker, at the reader epoch of the request's scope. */
+    @Test
+    void shouldRefuseADispatchWhoseObservationIsOfAnotherReaderEpochOrDoesNotIncludeTheAsker() {
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        assertThat(current(credential(lease))).isTrue();
+
+        owner.update("UPDATE mentor_attempt SET observed_reader_epoch = 6 WHERE id = ?", lease.attemptId());
+        assertThat(current(credential(lease))).as("another reader epoch").isFalse();
+        observe(lease);
+        owner.update("UPDATE mentor_attempt SET observed_readers = ARRAY['U-someone-else'] WHERE id = ?",
+                lease.attemptId());
+        assertThat(current(credential(lease))).as("readers without the asker").isFalse();
+        observe(lease);
+        assertThat(current(credential(lease))).isTrue();
+    }
+
     /** Renew: a lease never runs past the attempt's work deadline, and a lapsed lease cannot be renewed. */
     @Test
     void shouldCapARenewAtTheWorkDeadlineAndRefuseItAfterTheLeaseLapsed() {
@@ -556,12 +593,12 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Probe (review of #5486 at 2daee75da5): an unauthorized edit that intake admits while the fence waits on the
-     * request lock. The fence reads the source's revision through a join that it does not lock, so READ COMMITTED
-     * rechecks the updated request against the source row of its own snapshot, from before the edit.
+     * An unauthorized edit that intake admits while the fence waits on it (review of #5486 at 2daee75da5). A fence
+     * that read the source's revision without a lock rechecked the updated request against the source row of its own
+     * snapshot, from before the edit, and passed. The fence now holds the source first, so it reads the edit.
      */
     @Test
-    void probeAnUnauthorizedEditThatCommitsWhileTheFenceWaitsStillRefusesTheDispatch() throws Exception {
+    void shouldRefuseADispatchThatWaitedWhileAnUnauthorizedEditCommitted() throws Exception {
         String message = message();
         UUID request = ask(message);
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
@@ -580,9 +617,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         }));
         assertThat(edited.await(30, TimeUnit.SECONDS)).isTrue();
         var dispatch = CompletableFuture.supplyAsync(() -> current(credential(lease)));
-        // pg_stat_activity keeps the first 1024 bytes of a statement, so match its start.
-        awaitLockWait("SELECT audience_transport AS");
-        assertThat(dispatch).as("the fence waits on the request").isNotDone();
+        // The fence waits on the source that the edit holds; a fence without the source lock waited on the request.
+        awaitLockWait("query", "%\"sharedSource\"%", "%SELECT audience_transport AS%");
+        assertThat(dispatch).as("the fence waits on the edit").isNotDone();
         commit.countDown();
         edit.get(30, TimeUnit.SECONDS);
 
@@ -596,12 +633,14 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Probe (review of #5486 at 2daee75da5): a Slack disconnect erases the Slack store first and then the mentor rows
-     * (SlackWorkspaceContentEraser). The fence holds the request and the attempt, then reads the store row last. When
-     * the erasure waits first, the deadlock detector aborts the erasure.
+     * A Slack disconnect erases the Slack store first and then the mentor rows (SlackWorkspaceContentEraser), and so
+     * does a workspace purge (review of #5486 at 2daee75da5). A fence that read the store row after the request and
+     * the attempt deadlocked with it, and the deadlock detector aborted the erasure. The fence pauses here in its last
+     * step, the authority recheck, with every lock held: the erasure waits and then completes.
      */
     @Test
-    void probeASlackDisconnectDuringADispatchErasesWithoutADeadlock() throws Exception {
+    void shouldEraseWithoutADeadlockWhenASlackDisconnectMeetsADispatch() throws Exception {
+        container = "C" + binding;
         String message = message();
         ask(message);
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
@@ -612,18 +651,18 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
         var reached = new CountDownLatch(1);
         var go = new CountDownLatch(1);
-        MentorSourceEvidence paused = (workspaceId, containerId, nativeMessageId) -> {
+        MentorAuthorization paused = mock(MentorAuthorization.class);
+        when(paused.isCurrent(any(), any())).thenAnswer(call -> {
             reached.countDown();
             awaitLatch(go);
-            return sourceEvidence.deleted(workspaceId, containerId, nativeMessageId);
-        };
+            return true;
+        });
         var slow = new MentorAttempts(
                 attemptRows,
                 fence,
                 owners,
-                new StaticListableBeanFactory(Map.of("authorization", authorization))
-                        .getBeanProvider(MentorAuthorization.class),
-                new StaticListableBeanFactory(Map.of("evidence", paused)).getBeanProvider(MentorSourceEvidence.class));
+                new StaticListableBeanFactory(Map.of("authorization", paused)).getBeanProvider(MentorAuthorization.class),
+                store());
         var dispatch = CompletableFuture.supplyAsync(() -> current(slow, credential(lease)));
         assertThat(reached.await(30, TimeUnit.SECONDS)).isTrue();
 
@@ -631,6 +670,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             try (var session = administratorSession()) {
                 var jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
                 jdbc.execute("SET LOCAL search_path TO " + schema());
+                jdbc.execute("SET LOCAL application_name = 'mentor-fence-erasure'");
                 assertThat(jdbc.update("DELETE FROM slack_message WHERE workspace_id = ?", workspace))
                         .isEqualTo(1);
                 var _ = jdbc.queryForObject("SELECT public.mentor_erase_workspace(?)", Integer.class, workspace);
@@ -639,7 +679,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 throw new IllegalStateException(failed);
             }
         });
-        awaitLockWait("mentor_erase_workspace");
+        // The erasure waits on the fence, on the store row now, on the request before the fix.
+        awaitLockWait("application_name", "mentor-fence-erasure");
         go.countDown();
 
         Throwable erasureFailure = null;
@@ -665,7 +706,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 new ProviderEventKey(binding, event),
                 new VerifiedActor("U" + account, account),
                 new Binding(workspace, binding, "T" + binding),
-                new Audience(Transport.SLACK, binding, "D" + binding, null),
+                new Audience(Transport.SLACK, binding, container, null),
                 new MessageRef(message, revision),
                 "provider-event:1",
                 now,
@@ -681,7 +722,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                             INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text,
                                 ingested_at)
                             VALUES (?, ?, ?, ?, 'question', clock_timestamp())
-                            """, workspace, "T" + binding, "D" + binding, message))
+                            """, workspace, "T" + binding, container, message))
                     .isEqualTo(1);
             session.commit();
         }
@@ -699,21 +740,25 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(owner.queryForObject("SELECT current_schema()", String.class));
     }
 
-    /** Waits until a session whose statement contains the fragment waits on a lock. */
-    private void awaitLockWait(String fragment) throws Exception {
+    /**
+     * Waits until a session waits on a lock whose {@code pg_stat_activity} column ({@code query} or {@code
+     * application_name}) matches one of the patterns. The view keeps the first 1024 bytes of a statement.
+     */
+    private void awaitLockWait(String column, String... patterns) throws Exception {
         try (var session = administratorSession()) {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
             for (int i = 0; i < 600; i++) {
                 Long waiting = jdbc.queryForObject(
-                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE ?",
+                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND " + column
+                                + " LIKE ANY (?)",
                         Long.class,
-                        "%" + fragment + "%");
+                        (Object) patterns);
                 session.rollback();
                 if (waiting != null && waiting > 0) return;
                 Thread.sleep(50);
             }
         }
-        throw new AssertionError("No session waited on a lock in a statement with: " + fragment);
+        throw new AssertionError("No session waited on a lock with " + column + " like " + String.join(", ", patterns));
     }
 
     private static void awaitLatch(CountDownLatch latch) {
@@ -732,18 +777,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     private Admission admit(IngressKind kind, String event, String message, String revision) {
-        Instant now = Instant.now();
-        var envelope = new IngressEnvelope(
-                kind,
-                new ProviderEventKey(binding, event),
-                new VerifiedActor("U" + account, account),
-                new Binding(workspace, binding, "T" + binding),
-                new Audience(Transport.SLACK, binding, "D" + binding, null),
-                new MessageRef(message, revision),
-                "provider-event:1",
-                now,
-                now);
-        return inTransaction(() -> intake.admit(envelope, Producer.MENTOR));
+        return inTransaction(() -> intake.admit(envelope(kind, event, message, revision), Producer.MENTOR));
     }
 
     /** A claim in its own transaction, as each scheduler pass makes it. */
@@ -790,7 +824,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                             INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text,
                                 deleted_at, ingested_at)
                             VALUES (?, ?, ?, ?, NULL, clock_timestamp(), clock_timestamp())
-                            """, workspace, "T" + binding, "D" + binding, message))
+                            """, workspace, "T" + binding, container, message))
                     .isEqualTo(1);
             session.commit();
         }
