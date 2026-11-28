@@ -355,8 +355,8 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldEraseTheAnswersThatUsedACopyingToolResultWhenAChannelErasureIsReplayed() {
         Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
         Answered later = answer(main, "And then?", "Then " + marker + " again.");
-        Instant erasedAt = Instant.now();
         collectedChannel("C" + marker);
+        Instant erasedAt = Instant.now();
 
         slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60));
         slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60));

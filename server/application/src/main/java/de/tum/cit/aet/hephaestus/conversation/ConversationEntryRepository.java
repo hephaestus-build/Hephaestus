@@ -800,8 +800,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                 WHERE :withCopiedAnswers AND a.kind IN ('ANSWER', 'DIGEST') AND a.redacted_at IS NULL
                   AND
             """ + COPIES_PERSON_DATA + """
-                  AND ((a.conversation_id <> e.conversation_id AND a.created_at > e.created_at)
-                       OR a.seq > e.seq OR a.turn_id = e.turn_id)
+                  AND ((a.conversation_id = e.conversation_id AND a.seq > e.seq)
+                       OR (a.conversation_id <> e.conversation_id AND a.created_at > e.created_at)
+                       OR a.turn_id = e.turn_id)
             ), messages AS (
                 SELECT id, conversation_id, seq, kind FROM target
                 UNION SELECT id, conversation_id, seq, kind FROM derived

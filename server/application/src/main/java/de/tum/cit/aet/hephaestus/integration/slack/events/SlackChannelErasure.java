@@ -63,7 +63,7 @@ public class SlackChannelErasure {
 
     @Transactional
     public void erase(long workspaceId, String channelId, Instant erasedAt) {
-        boolean collected = collected(workspaceId, channelId);
+        boolean collected = collected(workspaceId, channelId, erasedAt);
         eraseChannelRows(workspaceId, channelId);
         // Slack may deliver a deletion after its event time, while the channel content is still available.
         Instant copiesErasedThrough = conversationEntries
@@ -97,17 +97,25 @@ public class SlackChannelErasure {
                                 workspaceId, channelId, ConsentState.PENDING, erasedAt));
         if (!registeredAgain) eraseChannelRows(workspaceId, channelId);
         conversationEntries.redactCopyingToolResults(
-                workspaceId, copiesErasedThrough, collected(workspaceId, channelId));
+                workspaceId, copiesErasedThrough, collected(workspaceId, channelId, erasedAt));
     }
 
     /**
-     * Whether Hephaestus ever collected the channel's messages: only then can an answer have used them. A channel that
-     * never activated takes only the tool results with it, as before. The consent history outlives the erasure and a
-     * restore, so a replay decides the same way.
+     * Whether Hephaestus collected the channel's messages since its latest registration, as of the erasure: only then
+     * can an answer have used them. An earlier removal erased what an earlier activation collected, and a channel that
+     * never activated since takes only the tool results with it, as before. A removal keeps the activation before it.
+     * The consent history outlives the erasure and a restore, so a replay decides the same way.
      */
-    private boolean collected(long workspaceId, String channelId) {
-        return consentEvents.existsByWorkspaceIdAndSlackChannelIdAndToState(
-                workspaceId, channelId, ConsentState.ACTIVE);
+    private boolean collected(long workspaceId, String channelId, Instant erasedAt) {
+        boolean active = false;
+        for (var event :
+                consentEvents.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(workspaceId, channelId)) {
+            Instant at = event.getCreatedAt();
+            if (at != null && at.isAfter(erasedAt)) break;
+            if (event.getToState() == ConsentState.PENDING) active = false;
+            if (event.getToState() == ConsentState.ACTIVE) active = true;
+        }
+        return active;
     }
 
     private void eraseChannelRows(long workspaceId, String channelId) {
