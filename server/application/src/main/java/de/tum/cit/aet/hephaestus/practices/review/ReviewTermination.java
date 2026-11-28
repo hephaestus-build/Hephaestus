@@ -88,11 +88,11 @@ class ReviewTermination {
     }
 
     /**
-     * Why a review whose run ended without a reason of its own left practices unmeasured. When Hephaestus withheld
-     * each of them on purpose ({@link ReviewWithholdings#DELIBERATE}), the review was not ready, as selection records
-     * when it withholds every practice: {@code TEAM_AI_NOT_PERMITTED} when the team AI rule withheld any of them,
-     * {@code REPLACED} when a newer review replaced every one of them,
-     * {@code SOURCES_MOVED} when the sources moved for every one of them and not every one was replaced,
+     * Why a review whose run ended without a reason of its own left practices unmeasured. A practice that the team AI
+     * rule withheld names the review {@code TEAM_AI_NOT_PERMITTED}, whatever withheld the others. Otherwise, when
+     * Hephaestus withheld each of them on purpose ({@link ReviewWithholdings#DELIBERATE}), the review was not ready, as
+     * selection records when it withholds every practice: {@code REPLACED} when a newer review replaced every one of
+     * them, {@code SOURCES_MOVED} when the sources moved for every one of them and not every one was replaced,
      * {@code STALE_ROLLOUT_REVISION} when the review settings changed for every one of them, and
      * {@code READINESS_REFUSED} otherwise. A practice that the run left open, or one that a run or admission withheld
      * for a fault, is execution that did not finish. Measured practices count neither way.
@@ -111,12 +111,13 @@ class ReviewTermination {
 
     /** {@link #unmeasuredReason(Review)} for the reasons of the review's withheld memberships. */
     static ReviewStopReason unmeasuredReason(Set<@Nullable String> withheld) {
+        // The team rule refuses a whole review, so it names the review even beside a practice that a fault withheld.
+        if (withheld.contains(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()))
+            return ReviewStopReason.TEAM_AI_NOT_PERMITTED;
         if (withheld.isEmpty()
                 || !withheld.stream()
                         .allMatch(reason -> reason != null && ReviewWithholdings.DELIBERATE.contains(reason)))
             return ReviewStopReason.EXECUTION_INCOMPLETE;
-        if (withheld.contains(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()))
-            return ReviewStopReason.TEAM_AI_NOT_PERMITTED;
         if (withheld.equals(Set.of(ReviewStopReason.REPLACED.name()))) return ReviewStopReason.REPLACED;
         if (Set.of(ReviewStopReason.REPLACED.name(), ReviewStopReason.SOURCES_MOVED.name())
                 .containsAll(withheld)) return ReviewStopReason.SOURCES_MOVED;
