@@ -48,6 +48,12 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     private ItemRepository items;
 
     @Autowired
+    private SubmittedBaseline baseline;
+
+    @Autowired
+    private ReviewRepository reviews;
+
+    @Autowired
     private JdbcClient jdbc;
 
     @Autowired
@@ -214,13 +220,106 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
                 .isOne();
     }
 
+    @Test
+    void shouldCompareOnlyWithTheVersionThatTheEarlierReviewReadAndOnlyWhileItStands() {
+        UUID first = version(1);
+        closed(submitted(first, 30));
+        UUID second = version(2);
+        closed(submitted(second, 20));
+        // A review that is still open is no baseline.
+        submitted(version(3), 15);
+        UUID later = submitted(version(4), 10).review().getId();
+
+        assertThat(admits(later, second.toString())).isTrue();
+        assertThat(admits(later, first.toString()))
+                .as("an older version never takes the place of the baseline")
+                .isFalse();
+
+        end(second);
+
+        assertThat(admits(later, second.toString())).isFalse();
+        assertThat(admits(later, first.toString())).isFalse();
+        assertThat(admits(
+                        admissions
+                                .pending(course, Instant.now(), developer)
+                                .review()
+                                .getId(),
+                        "any"))
+                .as("other work has no such rule")
+                .isTrue();
+    }
+
+    @Test
+    void shouldTakeTheBaselineFromTheSameReviewSetupOnly() {
+        UUID setup = UUID.randomUUID();
+        jdbc.sql("INSERT INTO review_setup(id, workspace_id, name, item_kind, audience, evidence_slots, enabled,"
+                        + " created_at) VALUES (:id, :ws, 'Boards', 'team.board', 'TEAM', '[]', true, now())")
+                .param("id", setup)
+                .param("ws", workspace)
+                .update();
+        UUID plain = version(1);
+        closed(submitted(plain, 30));
+        UUID ofSetup = version(2);
+        UUID earlier = submitted(ofSetup, 40).review().getId();
+        UUID earlierOfSetup = copyWithSetup(earlier, setup);
+        jdbc.sql("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = :id")
+                .param("id", earlierOfSetup)
+                .update();
+        UUID later = submitted(version(3), 10).review().getId();
+        UUID laterOfSetup = copyWithSetup(later, setup);
+
+        // The setup's review is older than the plain one, and each takes its own.
+        assertThat(admits(later, plain.toString())).isTrue();
+        assertThat(admits(laterOfSetup, ofSetup.toString())).isTrue();
+        assertThat(admits(laterOfSetup, plain.toString())).isFalse();
+    }
+
+    /** A review gets a setup only when it is created, so the copy is a second row of the same review. */
+    private UUID copyWithSetup(UUID review, UUID setup) {
+        UUID copy = UUID.randomUUID();
+        jdbc.sql("INSERT INTO review SELECT (jsonb_populate_record(r, jsonb_build_object('id', CAST(:copy AS uuid),"
+                        + " 'setup_id', CAST(:setup AS uuid), 'request_key', NULL))).* FROM review r WHERE r.id = :id")
+                .param("copy", copy)
+                .param("setup", setup)
+                .param("id", review)
+                .update();
+        jdbc.sql("INSERT INTO review_practice SELECT (jsonb_populate_record(p, jsonb_build_object('review_id',"
+                        + " CAST(:copy AS uuid)))).* FROM review_practice p WHERE p.review_id = :id")
+                .param("copy", copy)
+                .param("id", review)
+                .update();
+        return copy;
+    }
+
+    private void closed(ReviewAdmissionData.Pending pending) {
+        jdbc.sql("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = :id")
+                .param("id", pending.review().getId())
+                .update();
+    }
+
+    private boolean admits(UUID review, String priorVersion) {
+        return baseline.admits(
+                reviews.findByIdAndWorkspaceId(review, workspace).orElseThrow(),
+                course.practice().getId(),
+                priorVersion);
+    }
+
+    private ReviewAdmissionData.Pending submitted(UUID version, int minutesAgo) {
+        return review(version, "SUBMITTED_VERSION", minutesAgo);
+    }
+
     private ReviewAdmissionData.Pending submitted(UUID version) {
         return review(version, "SUBMITTED_VERSION");
     }
 
-    /** A running team review of the board that says it reads {@code version}. */
     private ReviewAdmissionData.Pending review(UUID version, String versionKind) {
-        var pending = admissions.pending(board, Instant.now(), developer, version.toString());
+        return review(version, versionKind, 1);
+    }
+
+    /** A running team review of the board that says it reads {@code version}. */
+    private ReviewAdmissionData.Pending review(UUID version, String versionKind, int minutesAgo) {
+        var pending =
+                admissions.pending(board, Instant.now().minusSeconds(60L * minutesAgo), developer, version.toString());
         jdbc.sql("UPDATE review SET version_kind = :kind, audience = 'TEAM', audience_team_id = :team"
                         + " WHERE id = :id")
                 .param("kind", versionKind)
