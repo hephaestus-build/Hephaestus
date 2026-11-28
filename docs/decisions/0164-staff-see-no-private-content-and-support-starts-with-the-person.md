@@ -115,7 +115,7 @@ It does not remove these exports, which an instance admin can run:
 
 | Export | What it holds about a person | Limit |
 | --- | --- | --- |
-| The security log, as CSV | For each event: the account and the acting account, with their names and email addresses, the IP address, the browser and the event details. An earlier user view also names the viewed account | The newest 10,000 events that match the filters. The log keeps events for 12 months. |
+| The security log, as CSV | For each event: the account and the acting account, with their names and email addresses, the IP address, the browser and the event details. An earlier user view also records the viewed account's ID | The newest 10,000 events that match the filters. The log keeps events for 12 months. |
 | A research dataset | Pseudonymous practice history, with answers to feedback and usefulness ratings. No conversation and no free text | Only people whose current research consent permits it |
 | A scan report, as SARIF, in a workspace that the admin opens | Problems in repository files. Their quotes from the work can contain names | A finished scan whose raw proof is still kept |
 
