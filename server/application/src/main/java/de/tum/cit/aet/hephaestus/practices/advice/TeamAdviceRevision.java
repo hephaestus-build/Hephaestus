@@ -32,8 +32,7 @@ import org.jspecify.annotations.Nullable;
                     name = "uk_team_advice_revision_team",
                     columnNames = {"id", "team_id", "workspace_id"})
         },
-        indexes =
-                @Index(name = "idx_team_advice_revision_advice", columnList = "advice_id, team_id, workspace_id"))
+        indexes = @Index(name = "idx_team_advice_revision_advice", columnList = "advice_id, team_id, workspace_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TeamAdviceRevision {

@@ -1,0 +1,166 @@
+package de.tum.cit.aet.hephaestus.practices.review;
+
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.test.context.TestComponent;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/**
+ * Project teams, their items and versions, and team results, written with SQL as the project and submission modules
+ * and a team review would write them. Nothing writes team results or team guidance yet.
+ */
+@TestComponent
+@RequiredArgsConstructor
+public class TeamStorageData {
+    private final JdbcClient jdbc;
+    private final ReviewIntegrationData data;
+
+    /** A project team of the workspace with these members. */
+    public UUID team(Workspace workspace, long... members) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (:id, :ws, 'Cups', now())")
+                .param("id", id)
+                .param("ws", id(workspace))
+                .update();
+        for (long account : members) {
+            jdbc.sql("INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                            + " VALUES (gen_random_uuid(), :ws, :team, :account, now())")
+                    .param("ws", id(workspace))
+                    .param("team", id)
+                    .param("account", account)
+                    .update();
+        }
+        return id;
+    }
+
+    public long teamItem(Workspace workspace, UUID team, String kind) {
+        return jdbc.sql(
+                        "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (:ws, :team, :kind, now())"
+                                + " RETURNING id")
+                .param("ws", id(workspace))
+                .param("team", team)
+                .param("kind", kind)
+                .query(Long.class)
+                .single();
+    }
+
+    /** The Practice Review item of a team item: its kind and the team item's id as its source (#5464). */
+    public long item(Workspace workspace, String kind, long teamItem) {
+        return jdbc.sql("INSERT INTO item(workspace_id, kind, source_id) VALUES (:ws, :kind, :source) RETURNING id")
+                .param("ws", id(workspace))
+                .param("kind", kind)
+                .param("source", teamItem)
+                .query(Long.class)
+                .single();
+    }
+
+    /** An available version of the team item that expires in 30 days. */
+    public UUID version(Workspace workspace, long teamItem, long account) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at, title) VALUES (:id, :ws, :item, (SELECT count(*) + 1 FROM"
+                        + " team_item_version WHERE item_id = :item AND workspace_id = :ws), :account, now(),"
+                        + " gen_random_uuid(), 'AVAILABLE', now() + interval '30 days', 'Cup return')")
+                .param("id", id)
+                .param("ws", id(workspace))
+                .param("item", teamItem)
+                .param("account", account)
+                .update();
+        return id;
+    }
+
+    /**
+     * A result with no problem on {@code itemId} at {@code itemVersion}, from a review with this audience: a copy of a
+     * personal result of the scenario, its review, its pinned practice and its frozen assignment. The copy is ended, so
+     * several copies on one item and practice are not current at once; a link does not depend on it.
+     */
+    public UUID result(
+            ReviewIntegrationData.Scenario scenario,
+            @Nullable String audience,
+            @Nullable UUID audienceTeam,
+            @Nullable String versionKind,
+            long itemId,
+            String itemVersion,
+            @Nullable Long person) {
+        Result base = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, Instant.now(), Instant.now(), itemVersion);
+        long ws = id(scenario.workspace());
+        UUID review = UUID.randomUUID();
+        UUID result = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+                  'id', CAST(:review AS text), 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL,
+                  'item_id', CAST(:item AS bigint), 'audience', CAST(:audience AS text),
+                  'audience_team_id', CAST(:team AS text), 'version_kind', CAST(:kind AS text)))).*
+                FROM review v WHERE v.id = :base AND v.workspace_id = :ws
+                """)
+                .param("review", review.toString())
+                .param("item", itemId)
+                .param("audience", audience)
+                .param("team", audienceTeam == null ? null : audienceTeam.toString())
+                .param("kind", versionKind)
+                .param("base", base.getReviewId())
+                .param("ws", ws)
+                .update();
+        jdbc.sql("""
+                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
+                  || jsonb_build_object('review_id', CAST(:review AS text)))).*
+                FROM review_practice p WHERE p.review_id = :base AND p.workspace_id = :ws
+                """)
+                .param("review", review.toString())
+                .param("base", base.getReviewId())
+                .param("ws", ws)
+                .update();
+        jdbc.sql("""
+                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
+                  || jsonb_build_object('review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
+                    'state', 'LISTED', 'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL,
+                    'staged_attempt', NULL))).*
+                FROM review_item m WHERE m.review_id = :base AND m.workspace_id = :ws
+                """)
+                .param("review", review.toString())
+                .param("item", itemId)
+                .param("base", base.getReviewId())
+                .param("ws", ws)
+                .update();
+        jdbc.sql("""
+                INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
+                  'id', CAST(:result AS text), 'review_id', CAST(:review AS text), 'item_id', CAST(:item AS bigint),
+                  'person_account_id', CAST(:person AS bigint), 'ended_at', r.recorded_at,
+                  'end_reason', 'REPLACED'))).*
+                FROM result r WHERE r.id = :base AND r.workspace_id = :ws
+                """)
+                .param("result", result.toString())
+                .param("review", review.toString())
+                .param("item", itemId)
+                .param("person", person)
+                .param("base", base.getId())
+                .param("ws", ws)
+                .update();
+        // The personal original ends, so the next copy's original is the current result of its practice and item.
+        jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :base AND workspace_id"
+                        + " = :ws")
+                .param("base", base.getId())
+                .param("ws", ws)
+                .update();
+        return result;
+    }
+
+    /** Links a result to the team whose review observed it. */
+    public void link(Workspace workspace, UUID result, UUID team) {
+        jdbc.sql("INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (:result, :team, :ws)")
+                .param("result", result)
+                .param("team", team)
+                .param("ws", id(workspace))
+                .update();
+    }
+
+    private static long id(Workspace workspace) {
+        return Objects.requireNonNull(workspace.getId());
+    }
+}
