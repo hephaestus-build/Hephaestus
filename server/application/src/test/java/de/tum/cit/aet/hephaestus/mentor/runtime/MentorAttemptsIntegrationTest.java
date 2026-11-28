@@ -45,9 +45,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -100,6 +100,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private final long workspace = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
     /** Where the asker asks: a DM unless a test asks in a channel, the only place that the Slack store keeps. */
     private String container = "D" + binding;
+
     private MentorAuthorization authorization;
     private MentorIntake intake;
     private MentorAttempts attempts;
@@ -565,8 +566,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         owner.update("UPDATE mentor_attempt SET observed_reader_epoch = 6 WHERE id = ?", lease.attemptId());
         assertThat(current(credential(lease))).as("another reader epoch").isFalse();
         observe(lease);
-        owner.update("UPDATE mentor_attempt SET observed_readers = ARRAY['U-someone-else'] WHERE id = ?",
-                lease.attemptId());
+        owner.update(
+                "UPDATE mentor_attempt SET observed_readers = ARRAY['U-someone-else'] WHERE id = ?", lease.attemptId());
         assertThat(current(credential(lease))).as("readers without the asker").isFalse();
         observe(lease);
         assertThat(current(credential(lease))).isTrue();
@@ -609,12 +610,14 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         capturing = false;
         var edited = new CountDownLatch(1);
         var commit = new CountDownLatch(1);
-        var edit = CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var _ = intake.admit(envelope(IngressKind.MESSAGE_EDITED, "u" + message, message, "1700000000.000200"),
-                    Producer.MENTOR);
-            edited.countDown();
-            awaitLatch(commit);
-        }));
+        var edit =
+                CompletableFuture.runAsync(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    var _ = intake.admit(
+                            envelope(IngressKind.MESSAGE_EDITED, "u" + message, message, "1700000000.000200"),
+                            Producer.MENTOR);
+                    edited.countDown();
+                    awaitLatch(commit);
+                }));
         assertThat(edited.await(30, TimeUnit.SECONDS)).isTrue();
         var dispatch = CompletableFuture.supplyAsync(() -> current(credential(lease)));
         // The fence waits on the source that the edit holds; a fence without the source lock waited on the request.
@@ -626,7 +629,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(owner.queryForMap("SELECT version, delivery_fence FROM mentor_request WHERE id = ?", request))
                 .containsEntry("version", 1)
                 .containsEntry("delivery_fence", "SOURCE_EDITED");
-        assertThat(current(credential(lease))).as("a fence that starts after the edit").isFalse();
+        assertThat(current(credential(lease)))
+                .as("a fence that starts after the edit")
+                .isFalse();
         assertThat(dispatch.get(30, TimeUnit.SECONDS))
                 .as("a fence that waited on the request while the unauthorized edit committed")
                 .isFalse();
@@ -661,7 +666,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 attemptRows,
                 fence,
                 owners,
-                new StaticListableBeanFactory(Map.of("authorization", paused)).getBeanProvider(MentorAuthorization.class),
+                new StaticListableBeanFactory(Map.of("authorization", paused))
+                        .getBeanProvider(MentorAuthorization.class),
                 store());
         var dispatch = CompletableFuture.supplyAsync(() -> current(slow, credential(lease)));
         assertThat(reached.await(30, TimeUnit.SECONDS)).isTrue();
@@ -730,8 +736,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     private Connection administratorSession() throws SQLException {
         var administrator = PostgreSQLTestContainer.administrator();
-        var session =
-                DriverManager.getConnection(administrator.jdbcUrl(), administrator.username(), administrator.password());
+        var session = DriverManager.getConnection(
+                administrator.jdbcUrl(), administrator.username(), administrator.password());
         session.setAutoCommit(false);
         return session;
     }
