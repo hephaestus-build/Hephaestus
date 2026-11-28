@@ -10,8 +10,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionRepository.ReviewedVersion;
@@ -112,8 +112,8 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
     private void states(Ended... ended) {
         when(reviews.page(any(), anyInt()))
                 .thenReturn(Arrays.stream(ended).map(Ended::row).toList());
-        Map<SubmittedVersions.Ref, SubmittedVersions.State> states = Arrays.stream(ended)
-                .collect(Collectors.toMap(Ended::ref, ignored -> SubmittedVersions.State.ENDED));
+        Map<SubmittedVersions.Ref, SubmittedVersions.State> states =
+                Arrays.stream(ended).collect(Collectors.toMap(Ended::ref, ignored -> SubmittedVersions.State.ENDED));
         when(versions.states(anyLong(), any())).thenReturn(states);
     }
 

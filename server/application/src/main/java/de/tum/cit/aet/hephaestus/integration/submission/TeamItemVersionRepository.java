@@ -16,8 +16,7 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             value = "SELECT id FROM team_item"
                     + " WHERE workspace_id = :workspaceId AND id IN (:itemIds) AND removed_at IS NULL",
             nativeQuery = true)
-    List<Long> findStandingItemIds(
-            @Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
+    List<Long> findStandingItemIds(@Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
 
     /** The versions of the workspace among {@code versionIds}, each ended or not, by the database clock. */
     @Query(
@@ -25,8 +24,7 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
                     + " (state <> 'AVAILABLE' OR expires_at <= now()) AS \"ended\" FROM team_item_version"
                     + " WHERE workspace_id = :workspaceId AND id IN (:versionIds)",
             nativeQuery = true)
-    List<VersionEnd> findEnds(
-            @Param("workspaceId") long workspaceId, @Param("versionIds") Collection<UUID> versionIds);
+    List<VersionEnd> findEnds(@Param("workspaceId") long workspaceId, @Param("versionIds") Collection<UUID> versionIds);
 
     interface VersionEnd {
         UUID getVersionId();

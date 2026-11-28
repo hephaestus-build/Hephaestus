@@ -105,8 +105,8 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         TeamWork unmarked = teamWork(scm);
         UUID unmarkedVersion = version(unmarked, 1);
         // A writer defect: a review of a team item that does not say it reads a submitted version.
-        Result notMarked =
-                data.result(unmarked.scenario(), ResultOutcome.NOT_MET, hourAgo(), hourAgo(), unmarkedVersion.toString());
+        Result notMarked = data.result(
+                unmarked.scenario(), ResultOutcome.NOT_MET, hourAgo(), hourAgo(), unmarkedVersion.toString());
         end(unmarkedVersion);
         double incomplete = runs("incomplete");
 
@@ -142,8 +142,8 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         TeamWork board = teamWork(scm);
         UUID first = version(board, 1);
         Result ofFirst = teamResult(board, first.toString());
-        var next = data.activeReview(
-                board.scenario(), developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
+        var next =
+                data.activeReview(board.scenario(), developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
         submitted(next.getId(), board.team());
         Result ofWork = data.result(scm, ResultOutcome.NOT_MET, hourAgo());
         var laterWork = data.activeReview(scm, developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
@@ -154,7 +154,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         assertThat(reusable(next.getId(), ofFirst, first.toString()))
                 .as("the same version")
                 .isTrue();
-        assertThat(reusable(laterWork.getId(), ofWork, laterWork.getItemVersion()))
+        assertThat(reusable(laterWork.getId(), ofWork, Objects.requireNonNull(laterWork.getItemVersion())))
                 .as("another version of other work stays reusable")
                 .isTrue();
     }
