@@ -102,7 +102,8 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
         UUID unnamed = submitted(UUID.randomUUID()).review().getId();
         // A writer defect: a team review of a team item that says it reads the revision of an item.
         UUID mislabelled = review(version(4), "ITEM_REVISION").review().getId();
-        UUID otherWork = admissions.pending(course, Instant.now(), developer).review().getId();
+        UUID otherWork =
+                admissions.pending(course, Instant.now(), developer).review().getId();
         end(withdrawnVersion);
         jdbc.sql("UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = :id")
                 .param("id", expiredVersion)
@@ -110,7 +111,8 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
 
         assertThat(ended(standing)).isFalse();
         assertThat(ended(otherWork)).isFalse();
-        for (UUID refused : List.of(withdrawn, expired, unnamed, mislabelled)) assertThat(ended(refused)).isTrue();
+        for (UUID refused : List.of(withdrawn, expired, unnamed, mislabelled))
+            assertThat(ended(refused)).isTrue();
 
         // Removing the team item withdraws its versions.
         jdbc.sql("UPDATE team_item SET removed_at = now() WHERE id = :id")
@@ -196,13 +198,17 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
                 .param("review", review)
                 .update();
 
-        var withheld = transactions.execute(
-                status -> assignments.withholdEndedVersion(workspace, review, pending.jobId(), 1));
+        var withheld =
+                transactions.execute(status -> assignments.withholdEndedVersion(workspace, review, pending.jobId(), 1));
 
-        assertThat(withheld).singleElement().satisfies(item -> assertThat(item.reason())
-                .isEqualTo("VERSION_UNAVAILABLE"));
-        assertThat(count("review_item", "state = 'WITHHELD' AND reason = 'VERSION_UNAVAILABLE'"
-                        + " AND staged_payload IS NULL AND staged_attempt IS NULL", review))
+        assertThat(withheld)
+                .singleElement()
+                .satisfies(item -> assertThat(item.reason()).isEqualTo("VERSION_UNAVAILABLE"));
+        assertThat(count(
+                        "review_item",
+                        "state = 'WITHHELD' AND reason = 'VERSION_UNAVAILABLE'"
+                                + " AND staged_payload IS NULL AND staged_attempt IS NULL",
+                        review))
                 .isOne();
         assertThat(count("review_practice", "status = 'WITHHELD' AND reason = 'VERSION_UNAVAILABLE'", review))
                 .isOne();

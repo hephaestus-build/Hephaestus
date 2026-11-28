@@ -214,82 +214,81 @@ public class ResultAdmissionService {
     }
 
     private Sealed seal(Opened open, AdmissionIdentity identity, SealResultsRequestDTO request) {
-            String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request));
-            ReviewJob owned = open.job();
-            requireIdentity(owned, request.reviewId(), request.jobId(), request.attempt());
-            // A seal that admitted before the end answers a repeat as it did.
-            if (isAdmitted(owned)) {
-                if (isContinuation(owned) || !digest.equals(owned.getAdmissionDigest()))
-                    throw new AdmissionConflictException();
-                return new Sealed(
-                        owned,
-                        Objects.requireNonNull(owned.getCapture())
-                                .path(ADMITTED_STAGED)
-                                .asBoolean(false));
-            }
-            if (open.ended()) {
-                staging.sealEnded(identity, owned, digest);
-                return new Sealed(owned, false);
-            }
-            if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
-            var staged = staging.staged(owned);
-            for (var entry : staged) {
-                if (entry.candidate() == null) continue;
-                var copy = UUID.fromString(entry.evidence().path("copyId").asString());
-                if (!receipts.vouchesForOriginalCopy(copy, owned.getId(), owned.getWorkspaceId(), entry.attempt())
-                        || !Instant.parse(entry.evidence().path("expiresAt").asString())
-                                .isAfter(Instant.now())) staging.refuseCopy(owned, entry);
-            }
-            staged = staging.staged(owned);
-            if (owned.getCapture() == null) owned.setCapture(mapper.createObjectNode());
-            ownedJob(identity);
-            var receipt = staging.sealResults(owned, staged);
-            var retained =
-                    (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
-            retained.set("admission", mapper.valueToTree(receipt));
-            var nonResults = new LinkedHashMap<String, JsonNode>();
-            retained.path("nonResults")
-                    .forEach(value -> nonResults.put(value.path("practiceSlug").asString(), value));
-            staged.forEach(value -> value.evidence()
-                    .path("nonResults")
-                    .forEach(nonResult ->
-                            nonResults.put(nonResult.path("practiceSlug").asString(), nonResult)));
-            retained.set("nonResults", mapper.valueToTree(nonResults.values()));
-            var slugs = assignments.load(owned).stream()
-                    .collect(Collectors.toMap(value -> value.id(), value -> value.practiceSlug()));
-            var reasons = new LinkedHashMap<ReviewAssignmentId, String>();
-            staged.stream()
-                    .filter(value -> value.reason() != null)
-                    .forEach(value -> reasons.put(value.assignment(), Objects.requireNonNull(value.reason())));
-            receipt.withheldItems()
-                    .forEach(value -> reasons.put(
-                            new ReviewAssignmentId(owned.getReviewId(), value.practiceId(), value.itemId()),
-                            value.reason()));
-            retained.set(
-                    "withheld",
-                    mapper.valueToTree(reasons.entrySet().stream()
-                            .map(value -> new AdmissionResponseDTO.Withheld(
-                                    Objects.requireNonNull(slugs.get(value.getKey())),
-                                    Long.toString(value.getKey().itemId()),
-                                    value.getValue()))
-                            .toList()));
-            // The receipt also holds the Does-not-apply results that capture recorded, so it cannot say alone whether a
-            // staged result was taken. The seal withholds a staged candidate by its practice and item, for example for
-            // its processing policy, and admits every other one.
-            var withheld = receipt.withheldItems().stream()
-                    .map(value -> List.of(value.practiceId(), value.itemId()))
-                    .collect(Collectors.toSet());
-            boolean tookStaged = staged.stream().anyMatch(value -> {
-                var candidate = value.candidate();
-                return candidate != null && !withheld.contains(List.of(candidate.practiceId(), candidate.itemId()));
-            });
-            // Kept with the seal: the staged copies can expire before a repeated seal, which must answer the same.
-            retained.put(ADMITTED_STAGED, tookStaged);
-            owned.setCapture(retained);
-            owned.setAdmissionDigest(digest);
-            owned.setAdmissionAttempt(identity.attempt());
-            staging.finishSeal(identity, owned, digest, staged);
-            return new Sealed(owned, tookStaged);
+        String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request));
+        ReviewJob owned = open.job();
+        requireIdentity(owned, request.reviewId(), request.jobId(), request.attempt());
+        // A seal that admitted before the end answers a repeat as it did.
+        if (isAdmitted(owned)) {
+            if (isContinuation(owned) || !digest.equals(owned.getAdmissionDigest()))
+                throw new AdmissionConflictException();
+            return new Sealed(
+                    owned,
+                    Objects.requireNonNull(owned.getCapture())
+                            .path(ADMITTED_STAGED)
+                            .asBoolean(false));
+        }
+        if (open.ended()) {
+            staging.sealEnded(identity, owned, digest);
+            return new Sealed(owned, false);
+        }
+        if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
+        var staged = staging.staged(owned);
+        for (var entry : staged) {
+            if (entry.candidate() == null) continue;
+            var copy = UUID.fromString(entry.evidence().path("copyId").asString());
+            if (!receipts.vouchesForOriginalCopy(copy, owned.getId(), owned.getWorkspaceId(), entry.attempt())
+                    || !Instant.parse(entry.evidence().path("expiresAt").asString())
+                            .isAfter(Instant.now())) staging.refuseCopy(owned, entry);
+        }
+        staged = staging.staged(owned);
+        if (owned.getCapture() == null) owned.setCapture(mapper.createObjectNode());
+        ownedJob(identity);
+        var receipt = staging.sealResults(owned, staged);
+        var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
+        retained.set("admission", mapper.valueToTree(receipt));
+        var nonResults = new LinkedHashMap<String, JsonNode>();
+        retained.path("nonResults")
+                .forEach(value -> nonResults.put(value.path("practiceSlug").asString(), value));
+        staged.forEach(value -> value.evidence()
+                .path("nonResults")
+                .forEach(nonResult ->
+                        nonResults.put(nonResult.path("practiceSlug").asString(), nonResult)));
+        retained.set("nonResults", mapper.valueToTree(nonResults.values()));
+        var slugs = assignments.load(owned).stream()
+                .collect(Collectors.toMap(value -> value.id(), value -> value.practiceSlug()));
+        var reasons = new LinkedHashMap<ReviewAssignmentId, String>();
+        staged.stream()
+                .filter(value -> value.reason() != null)
+                .forEach(value -> reasons.put(value.assignment(), Objects.requireNonNull(value.reason())));
+        receipt.withheldItems()
+                .forEach(value -> reasons.put(
+                        new ReviewAssignmentId(owned.getReviewId(), value.practiceId(), value.itemId()),
+                        value.reason()));
+        retained.set(
+                "withheld",
+                mapper.valueToTree(reasons.entrySet().stream()
+                        .map(value -> new AdmissionResponseDTO.Withheld(
+                                Objects.requireNonNull(slugs.get(value.getKey())),
+                                Long.toString(value.getKey().itemId()),
+                                value.getValue()))
+                        .toList()));
+        // The receipt also holds the Does-not-apply results that capture recorded, so it cannot say alone whether a
+        // staged result was taken. The seal withholds a staged candidate by its practice and item, for example for
+        // its processing policy, and admits every other one.
+        var withheld = receipt.withheldItems().stream()
+                .map(value -> List.of(value.practiceId(), value.itemId()))
+                .collect(Collectors.toSet());
+        boolean tookStaged = staged.stream().anyMatch(value -> {
+            var candidate = value.candidate();
+            return candidate != null && !withheld.contains(List.of(candidate.practiceId(), candidate.itemId()));
+        });
+        // Kept with the seal: the staged copies can expire before a repeated seal, which must answer the same.
+        retained.put(ADMITTED_STAGED, tookStaged);
+        owned.setCapture(retained);
+        owned.setAdmissionDigest(digest);
+        owned.setAdmissionAttempt(identity.attempt());
+        staging.finishSeal(identity, owned, digest, staged);
+        return new Sealed(owned, tookStaged);
     }
 
     /** A retry with every practice ended seals without capturing or starting a sandbox. */
@@ -300,7 +299,8 @@ public class ResultAdmissionService {
                     var open = open(identity);
                     var job = open.job();
                     if (isAdmitted(job)) return false;
-                    // An ended version is sealed at once: its sources are not read, and its practices end with that cause.
+                    // An ended version is sealed at once: its sources are not read, and its practices end with that
+                    // cause.
                     if (!open.ended()) {
                         var currentness = staging.currentness(job);
                         // A practice that no attempt measured is owed, whatever moved since: it runs again.

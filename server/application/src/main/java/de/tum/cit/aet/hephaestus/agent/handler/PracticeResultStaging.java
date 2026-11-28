@@ -134,9 +134,10 @@ public class PracticeResultStaging {
     @Transactional(propagation = Propagation.MANDATORY)
     public void sealEnded(AdmissionIdentity identity, ReviewJob job, String digest) {
         var slugs = assignments.load(job).stream()
-                .collect(Collectors.toMap(value -> value.id().practiceId(), value -> value.practiceSlug(), (a, b) -> a));
-        var withheld = membership.withholdEndedVersion(
-                job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt());
+                .collect(
+                        Collectors.toMap(value -> value.id().practiceId(), value -> value.practiceSlug(), (a, b) -> a));
+        var withheld =
+                membership.withholdEndedVersion(job.getWorkspaceId(), job.getReviewId(), job.getId(), job.getAttempt());
         var choice = producers.observationsOnly(job);
         job.setFeedbackProducer(choice.producer());
         job.setFeedbackProducerReason(choice.reason());
