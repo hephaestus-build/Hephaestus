@@ -79,6 +79,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
             // A team, a repository item and a time. The admin audit, not this table, records who mapped it.
             "project_team_repository",
+            // The project team of a team observation: a result id, a team id and a workspace, no person. A row goes
+            // with its result.
+            "team_result",
             // Scoped authorization reference, no provider identifier or local person; workspace purge cascades it.
             "connection_provider_repair",
             // The queue points at a commit and holds no email and no user.
