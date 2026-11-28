@@ -87,7 +87,7 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                         "SELECT kind, source_id, delivery_generation FROM mentor_request WHERE id = ?", request))
                 .containsEntry("kind", "REVIEW")
                 .containsEntry("source_id", null)
-                .containsEntry("delivery_generation", null);
+                .containsEntry("delivery_generation", 0L);
 
         UUID question = messageRequest(workspace);
         for (String change : List.of(
@@ -96,7 +96,6 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 "delivery_fence = 'STOPPED'",
                 "audience_transport = 'APP'",
                 "scope_authority = 'PERSONAL'",
-                "delivery_generation = 0",
                 "event_id = NULL")) {
             refused(
                     () -> owner.update("UPDATE mentor_request SET " + change + " WHERE id = ?", request),
@@ -109,11 +108,16 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         for (String change : List.of(
                 "event_id = gen_random_uuid()",
                 "work_outcome = 'WRITTEN'",
-                "delivery_generation = NULL",
                 "admitted_source_ref = NULL")) {
             refused(
                     () -> owner.update("UPDATE mentor_request SET " + change + " WHERE id = ?", question),
                     "ck_mentor_request_kind_shape");
+        }
+        // Both kinds keep a delivery generation, so the fence and a Stop read one type.
+        for (UUID either : List.of(request, question)) {
+            refused(
+                    () -> owner.update("UPDATE mentor_request SET delivery_generation = NULL WHERE id = ?", either),
+                    "delivery_generation");
         }
     }
 
