@@ -24,7 +24,7 @@ export const PRODUCT_FEATURES: ProductFeature[] = [
 	{
 		icon: MessageSquareText,
 		name: "Feedback on Your Work",
-		text: "Feedback can appear on your pull request, merge request, or issue, on your Practice profile, or in a conversation. By default, comments on the work wait for a workspace admin’s approval and post while the work is open.",
+		text: "Feedback can appear on your pull request, merge request, or issue, on your Practice profile, or in a conversation. By default, a workspace admin approves each feedback comment before it posts, and no comment posts after the work is merged or closed.",
 	},
 	{
 		icon: UserRound,
@@ -39,11 +39,11 @@ export const PRODUCT_FEATURES: ProductFeature[] = [
 	{
 		icon: Sprout,
 		name: "Built for Growth",
-		text: "Feedback describes your work and how to improve it, without scores, grades or ranks. AI writes the feedback and can make mistakes, so check it against your work and decide what to do.",
+		text: "You decide what to do with each piece of feedback: fix the work, ask why, or disagree.",
 	},
 	{
 		icon: Layers,
 		name: "Connected Services",
-		text: "Connect GitHub or GitLab for repository work. Add Slack for conversations and team channels, or Outline for team documents. Each member chooses In-house, Cloud, or No AI for reviews about their work.",
+		text: "Connect GitHub or GitLab for repository work. Add Slack for conversations and team channels, or Outline for team documents. Each member chooses which AI handles their reviews and answers: In-house, Cloud, or No AI.",
 	},
 ];

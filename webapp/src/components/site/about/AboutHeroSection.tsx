@@ -1,4 +1,5 @@
 import { HephaestusLogoMark, HephaestusWordmark } from "@/components/brand/HephaestusLogo";
+import { FeedbackTrustNote } from "@/components/site/FeedbackTrustNote";
 
 export function AboutHeroSection() {
 	return (
@@ -18,10 +19,11 @@ export function AboutHeroSection() {
 			<p className="mx-auto max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground">
 				Developers grow by doing real work and getting feedback from people who know the craft:
 				senior developers, reviewers, teachers and team leads. Hephaestus gives you feedback
-				alongside them, on the practices your team chose. If a review finds a problem it can
-				support, Hephaestus can show you the evidence and suggest a next step. You can ask about the
-				feedback in a conversation, and you decide what to do with it.
+				alongside them, on the practices your team chose, such as writing clear issues or testing a
+				change. When a review finds a problem it can point to in your work, it can suggest a next
+				step. You can ask about the feedback in a conversation, and you decide what to do with it.
 			</p>
+			<FeedbackTrustNote className="mx-auto max-w-2xl text-base leading-relaxed text-pretty text-muted-foreground" />
 		</section>
 	);
 }

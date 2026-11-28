@@ -4,6 +4,7 @@ import { motion, stagger } from "motion/react";
 import { LandingSignInCta } from "@/components/auth/LandingSignInCta";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
+import { FeedbackTrustNote } from "@/components/site/FeedbackTrustNote";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -245,14 +246,18 @@ export function LandingHeroSection({ onSignIn }: LandingHeroSectionProps) {
 						className="relative z-10 mt-6 max-w-2xl text-lg leading-relaxed text-pretty sm:text-xl"
 					>
 						<span className="font-semibold text-foreground">
-							Hephaestus gives you feedback alongside the people who help you grow.
-						</span>{" "}
-						<span className="text-muted-foreground">
-							Software engineering is the first supported use case. Hephaestus reads the work you
-							already do, checks it against the practices your team chose, and can suggest what to
-							try next. Then you can ask about it.
+							Start with software engineering: get feedback on pull requests and issues, see what it
+							is based on, and decide what to try next.
 						</span>
 					</motion.p>
+
+					<motion.div
+						variants={itemVariants}
+						data-readme-actions
+						className="relative z-10 mt-3 max-w-2xl"
+					>
+						<FeedbackTrustNote className="text-base leading-relaxed text-pretty text-muted-foreground" />
+					</motion.div>
 
 					<motion.div
 						variants={itemVariants}
