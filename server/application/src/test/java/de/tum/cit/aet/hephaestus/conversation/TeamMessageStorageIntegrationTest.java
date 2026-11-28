@@ -271,6 +271,17 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAChoiceForAPracticeInAnotherWorkspace() {
+        var foreign = data.scenario();
+        assertThat(foreign.workspace().getId()).isNotEqualTo(place.id());
+        long foreignPractice = Objects.requireNonNull(foreign.practice().getId());
+
+        var feedback = with(withChoice(composed("REVIEW_FEEDBACK", 1)), "choice_practice_id", foreignPractice);
+
+        assertRefused(() -> insert(feedback));
+    }
+
+    @Test
     void shouldAdmitOnlyAChoiceOfTwoOrThreeOptions() {
         String option = "{\"id\": \"a\", \"text\": \"Keep it\"}";
         for (String refused : new String[] {
