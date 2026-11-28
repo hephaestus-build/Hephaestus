@@ -44,12 +44,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -621,7 +623,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(edited.await(30, TimeUnit.SECONDS)).isTrue();
         var dispatch = CompletableFuture.supplyAsync(() -> current(credential(lease)));
         // The fence waits on the source that the edit holds; a fence without the source lock waited on the request.
-        awaitLockWait("query", "%\"sharedSource\"%", "%SELECT audience_transport AS%");
+        awaitLockWait("%\"sharedSource\"%", "%SELECT audience_transport AS%");
         assertThat(dispatch).as("the fence waits on the edit").isNotDone();
         commit.countDown();
         edit.get(30, TimeUnit.SECONDS);
@@ -639,9 +641,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A Slack disconnect erases the Slack store first and then the mentor rows (SlackWorkspaceContentEraser), and so
-     * does a workspace purge (review of #5486 at 2daee75da5). A fence that read the store row after the request and
-     * the attempt deadlocked with it, and the deadlock detector aborted the erasure. The fence pauses here in its last
-     * step, the authority recheck, with every lock held: the erasure waits and then completes.
+     * does a workspace purge (review of #5486 at 2daee75da5). Here the erasure has deleted the store row, and the fence
+     * waits on that row. A fence that held the request and the attempt before it read the store deadlocked with the
+     * erasure's next step, and Postgres aborted one of them. The fence now holds no mentor row while it waits.
      */
     @Test
     void shouldEraseWithoutADeadlockWhenASlackDisconnectMeetsADispatch() throws Exception {
@@ -654,39 +656,26 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         seedSlackStoreRow(message);
         assertThat(current(credential(lease))).isTrue();
 
-        var reached = new CountDownLatch(1);
+        var storeErased = new CountDownLatch(1);
         var go = new CountDownLatch(1);
-        MentorAuthorization paused = mock(MentorAuthorization.class);
-        when(paused.isCurrent(any(), any())).thenAnswer(call -> {
-            reached.countDown();
-            awaitLatch(go);
-            return true;
-        });
-        var slow = new MentorAttempts(
-                attemptRows,
-                fence,
-                owners,
-                new StaticListableBeanFactory(Map.of("authorization", paused))
-                        .getBeanProvider(MentorAuthorization.class),
-                store());
-        var dispatch = CompletableFuture.supplyAsync(() -> current(slow, credential(lease)));
-        assertThat(reached.await(30, TimeUnit.SECONDS)).isTrue();
-
         var erasure = CompletableFuture.runAsync(() -> {
             try (var session = administratorSession()) {
                 var jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
                 jdbc.execute("SET LOCAL search_path TO " + schema());
-                jdbc.execute("SET LOCAL application_name = 'mentor-fence-erasure'");
                 assertThat(jdbc.update("DELETE FROM slack_message WHERE workspace_id = ?", workspace))
                         .isEqualTo(1);
+                storeErased.countDown();
+                awaitLatch(go);
                 var _ = jdbc.queryForObject("SELECT public.mentor_erase_workspace(?)", Integer.class, workspace);
                 session.commit();
             } catch (SQLException failed) {
                 throw new IllegalStateException(failed);
             }
         });
-        // The erasure waits on the fence, on the store row now, on the request before the fix.
-        awaitLockWait("application_name", "mentor-fence-erasure");
+        assertThat(storeErased.await(30, TimeUnit.SECONDS)).isTrue();
+        var dispatch = CompletableFuture.supplyAsync(() -> current(credential(lease)));
+        // Both orders wait here: before the fix, with the request and the attempt already held.
+        awaitLockWait("%deleted_at IS NOT NULL FROM slack_message%");
         go.countDown();
 
         Throwable erasureFailure = null;
@@ -696,13 +685,53 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             erasureFailure = failed;
         }
         Throwable dispatchFailure = null;
+        Boolean dispatched = null;
         try {
-            dispatch.get(60, TimeUnit.SECONDS);
+            dispatched = dispatch.get(60, TimeUnit.SECONDS);
         } catch (Exception failed) {
             dispatchFailure = failed;
         }
-        assertThat(dispatchFailure).as("the dispatch").isNull();
         assertThat(erasureFailure).as("the Slack disconnect's erasure").isNull();
+        assertThat(dispatchFailure).as("the dispatch").isNull();
+        assertThat(dispatched).as("the erased question").isFalse();
+    }
+
+    /**
+     * Every revocation writer takes its authority guards before the provider store and the mentor rows, so the fence
+     * rechecks authority first. It reads the store only after the recheck passes, and never after a revoke.
+     */
+    @Test
+    void shouldRecheckAuthorityBeforeTheFenceReadsTheSlackStore() {
+        container = "C" + binding;
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        var steps = new CopyOnWriteArrayList<String>();
+        MentorAuthorization recording = mock(MentorAuthorization.class);
+        when(recording.isCurrent(any(), any())).thenAnswer(call -> {
+            steps.add("authority");
+            return authorized;
+        });
+        MentorSourceEvidence store = (workspaceId, containerId, messageId) -> {
+            steps.add("store");
+            return sourceEvidence.deleted(workspaceId, containerId, messageId);
+        };
+        var wiring = new MentorAttempts(
+                attemptRows,
+                fence,
+                owners,
+                new StaticListableBeanFactory(Map.of("authorization", recording))
+                        .getBeanProvider(MentorAuthorization.class),
+                new StaticListableBeanFactory(Map.of("evidence", store)).getBeanProvider(MentorSourceEvidence.class));
+
+        assertThat(current(wiring, credential(lease))).isTrue();
+        assertThat(steps).containsExactly("authority", "store");
+
+        steps.clear();
+        authorized = false;
+        assertThat(current(wiring, credential(lease))).as("a revoke").isFalse();
+        assertThat(steps).containsExactly("authority");
     }
 
     private IngressEnvelope envelope(IngressKind kind, String event, String message, String revision) {
@@ -747,24 +776,27 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Waits until a session waits on a lock whose {@code pg_stat_activity} column ({@code query} or {@code
-     * application_name}) matches one of the patterns. The view keeps the first 1024 bytes of a statement.
+     * Waits until a session waits on a lock in a statement that matches one of the patterns. The view keeps only the
+     * first 1024 bytes of a statement, so a pattern matches its start.
      */
-    private void awaitLockWait(String column, String... patterns) throws Exception {
+    private void awaitLockWait(String... patterns) throws SQLException {
         try (var session = administratorSession()) {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(session, true));
-            for (int i = 0; i < 600; i++) {
-                Long waiting = jdbc.queryForObject(
-                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND " + column
-                                + " LIKE ANY (?)",
-                        Long.class,
-                        (Object) patterns);
-                session.rollback();
-                if (waiting != null && waiting > 0) return;
-                Thread.sleep(50);
-            }
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(30))
+                    .pollInterval(Duration.ofMillis(50))
+                    .untilAsserted(() -> {
+                        Long waiting = jdbc.queryForObject(
+                                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                                        + " AND query LIKE ANY (?)",
+                                Long.class,
+                                (Object) patterns);
+                        session.rollback();
+                        assertThat(waiting)
+                                .as("sessions that wait on a lock in a statement like %s", String.join(", ", patterns))
+                                .isPositive();
+                    });
         }
-        throw new AssertionError("No session waited on a lock with " + column + " like " + String.join(", ", patterns));
     }
 
     private static void awaitLatch(CountDownLatch latch) {

@@ -113,13 +113,20 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     int markRunning(@Param("account") long account, @Param("request") UUID request);
 
     /**
-     * The request that an attempt answers, its transport and its question's provider key. It locks nothing: none of
-     * these values changes on its row, and the fence locks the provider store, the source, the request and the attempt
-     * next, in that order.
+     * The request that an attempt answers, with the audience and the scope that intake stored, and its question's
+     * provider key. It locks nothing: intake writes none of these values after it opens the request, so the authority
+     * recheck can run on them before the fence takes a lock. The fence then locks the provider store, the source, the
+     * request and the attempt, in that order.
      */
     @Query(value = """
             SELECT a.request_id AS request, a.request_version AS version, r.source_id AS source,
-                r.audience_transport AS "audienceTransport", s.workspace_id AS "sourceWorkspaceId",
+                r.audience_transport AS "audienceTransport", r.audience_connection_id AS "audienceConnectionId",
+                r.audience_container_id AS "audienceContainerId", r.audience_thread_root AS "audienceThreadRoot",
+                r.scope_account_generation AS "scopeAccountGeneration", r.scope_reader_epoch AS "scopeReaderEpoch",
+                r.scope_consent_epoch AS "scopeConsentEpoch", r.scope_authority AS "scopeAuthority",
+                r.scope_workspace_id AS "scopeWorkspaceId", r.scope_workspace_generation AS "scopeWorkspaceGeneration",
+                r.scope_binding_id AS "scopeBindingId", r.scope_binding_generation AS "scopeBindingGeneration",
+                r.scope_native_actor_id AS "scopeNativeActorId", s.workspace_id AS "sourceWorkspaceId",
                 s.container_id AS "sourceContainerId", s.native_message_id AS "sourceMessageId"
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
@@ -139,19 +146,12 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     Optional<UUID> shareLiveSource(@Param("account") long account, @Param("source") UUID source);
 
     /**
-     * The live request at this version with its stored scope, held against a Stop, an edit or a settle. Its question
-     * must still read as the version admitted it: an edit that authority refused moves the source's revision, not the
-     * version. The caller holds the source, so its revision is the current one. A request without an admitted revision
-     * matches nothing.
+     * The live request at this version, held against a Stop, an edit or a settle. Its question must still read as the
+     * version admitted it: an edit that authority refused moves the source's revision, not the version. The caller
+     * holds the source, so its revision is the current one. A request without an admitted revision matches nothing.
      */
     @Query(value = """
-            SELECT audience_transport AS "audienceTransport", audience_connection_id AS "audienceConnectionId",
-                audience_container_id AS "audienceContainerId", audience_thread_root AS "audienceThreadRoot",
-                scope_account_generation AS "scopeAccountGeneration", scope_reader_epoch AS "scopeReaderEpoch",
-                scope_consent_epoch AS "scopeConsentEpoch", scope_authority AS "scopeAuthority",
-                scope_workspace_id AS "scopeWorkspaceId", scope_workspace_generation AS "scopeWorkspaceGeneration",
-                scope_binding_id AS "scopeBindingId", scope_binding_generation AS "scopeBindingGeneration",
-                scope_native_actor_id AS "scopeNativeActorId"
+            SELECT r.id AS "sharedRequest"
             FROM mentor_request r
             JOIN mentor_source s ON s.account_id = r.account_id AND s.id = r.source_id
             WHERE r.account_id = :account AND r.id = :request AND r.version = :version
@@ -159,7 +159,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                 AND s.revision = r.admitted_revision
             FOR SHARE OF r
             """, nativeQuery = true)
-    Optional<LiveRequest> shareLiveRequest(
+    Optional<UUID> shareLiveRequest(
             @Param("account") long account, @Param("request") UUID request, @Param("version") int version);
 
     /**
@@ -228,16 +228,12 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
         UUID getSource();
 
-        String getAudienceTransport();
-
         long getSourceWorkspaceId();
 
         String getSourceContainerId();
 
         String getSourceMessageId();
-    }
 
-    interface LiveRequest {
         String getAudienceTransport();
 
         @Nullable

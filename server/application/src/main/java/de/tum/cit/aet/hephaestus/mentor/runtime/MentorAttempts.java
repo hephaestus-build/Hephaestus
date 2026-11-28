@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository.DispatchTarget;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository.LiveRequest;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
@@ -107,37 +106,40 @@ public class MentorAttempts {
 
     /**
      * The dispatch fence: whether the credential may still make a model call, in the caller's transaction. Before
-     * evidence is read and inside each grant, it holds the Slack store's row of the question, the source, the request
-     * and the attempt, in that order, against a delete, an edit, a Stop, a reclaim and the commit. It then rechecks the
-     * request's stored authority under its guards. The order is the erasers': the provider store, then the mentor rows.
-     * Only a Slack attempt can pass, and it also needs a fresh observation of the asker, bound at this lease epoch.
-     * Database only.
+     * evidence is read and inside each grant, it first rechecks the request's stored authority, which holds the
+     * revocation writers' guards. It then holds the Slack store's row of the question, the source, the request and the
+     * attempt, in that order, against a delete, an edit, a Stop, a reclaim and the commit. Every writer that revokes or
+     * erases takes these in the same order: authority, then the provider store, then the mentor rows. Only a Slack
+     * attempt can pass, and it also needs a fresh observation of the asker, bound at this lease epoch. Database only.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean current(AttemptCredential credential) {
         long account = credential.accountId();
         owners.ofJob(account);
-        var target = attempts.dispatchTarget(account, credential.attemptId());
-        if (target.isEmpty()) return false;
-        boolean checked = switch (Transport.valueOf(target.get().getAudienceTransport())) {
+        var found = attempts.dispatchTarget(account, credential.attemptId());
+        if (found.isEmpty()) return false;
+        var target = found.get();
+        var audience = audience(target);
+        boolean checked = switch (audience.transport()) {
             case SLACK -> true;
             // No intake opens an app question yet. It refuses until the app intake (A1) brings its own checks.
             case APP -> false;
         };
-        if (!checked || storeShowsDeleted(target.get())) return false;
-        if (attempts.shareLiveSource(account, target.get().getSource()).isEmpty()) return false;
-        var request = attempts.shareLiveRequest(
-                account, target.get().getRequest(), target.get().getVersion());
-        if (request.isEmpty()) return false;
-        var observed = attempts.shareHeldAttempt(credential, seconds(ProviderObservation.FRESH_FOR));
-        if (observed.isEmpty() || !observed.get()) return false;
+        if (!checked) return false;
         @Nullable MentorAuthorization port = authorization.getIfAvailable();
-        return port != null && port.isCurrent(stamp(account, request.get()), audience(request.get()));
+        if (port == null || !port.isCurrent(stamp(account, target), audience)) return false;
+        if (storeShowsDeleted(target)) return false;
+        if (attempts.shareLiveSource(account, target.getSource()).isEmpty()) return false;
+        if (attempts.shareLiveRequest(account, target.getRequest(), target.getVersion())
+                .isEmpty()) return false;
+        return attempts.shareHeldAttempt(credential, seconds(ProviderObservation.FRESH_FOR))
+                .orElse(false);
     }
 
     /**
      * Intake can miss a delete that its retries never admitted, so a Slack question also needs the Slack store's own
-     * record: a tombstone there refuses, and so does an unwired port. Its row is held first, as the erasers take it.
+     * record: a tombstone there refuses, and so does an unwired port. Its row is held before the mentor rows, as the
+     * erasers take it.
      */
     private boolean storeShowsDeleted(DispatchTarget target) {
         @Nullable MentorSourceEvidence store = evidence.getIfAvailable();
@@ -146,7 +148,7 @@ public class MentorAttempts {
                         target.getSourceWorkspaceId(), target.getSourceContainerId(), target.getSourceMessageId());
     }
 
-    static Audience audience(LiveRequest request) {
+    static Audience audience(DispatchTarget request) {
         return new Audience(
                 Transport.valueOf(request.getAudienceTransport()),
                 request.getAudienceConnectionId(),
@@ -155,7 +157,7 @@ public class MentorAttempts {
     }
 
     /** The stamp that intake stored with the request, rebuilt for its live recheck. */
-    static ScopeStamp stamp(long account, LiveRequest request) {
+    static ScopeStamp stamp(long account, DispatchTarget request) {
         AuthorityScope authority = switch (request.getScopeAuthority()) {
             case "PERSONAL" -> new AuthorityScope.Personal();
             case "WORKSPACE" ->
