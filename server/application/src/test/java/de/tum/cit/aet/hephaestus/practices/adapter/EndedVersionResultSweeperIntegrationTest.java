@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -142,16 +143,42 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldClearWhatCanStillQuoteAnEndedVersionAndKeepTheRest() {
+        TeamWork board = teamWork(scm);
+        UUID ended = version(board, 1);
+        UUID staged = stagedReview(board, ended, "STAGED", null);
+        UUID refused = stagedReview(board, ended, "WITHHELD", "ROLE_UNAVAILABLE");
+        UUID settled = job(scm.workspace().getId(), staged, "DONE");
+        UUID available = version(board, 2);
+        UUID ofAvailable = stagedReview(board, available, "STAGED", null);
+        UUID kept = job(scm.workspace().getId(), ofAvailable, "DONE");
+        end(ended);
+        double successes = runs("success");
+
+        sweeper.sweepNow();
+
+        assertThat(reducedTo(staged, "WITHHELD", "VERSION_UNAVAILABLE")).isTrue();
+        assertThat(reducedTo(refused, "WITHHELD", "ROLE_UNAVAILABLE")).isTrue();
+        assertThat(rows("review_job", "output IS NULL AND capture IS NOT NULL AND id", settled))
+                .isOne();
+        assertThat(rows("review_item", "state = 'STAGED' AND staged_payload->'candidate'->>'summary' IS NOT NULL AND review_id", ofAvailable))
+                .isOne();
+        assertThat(rows("review_job", "output IS NOT NULL AND id", kept)).isOne();
+        assertThat(runs("success")).isEqualTo(successes + 1);
+    }
+
+    @Test
     void shouldWaitForAReviewJobToSettleBeforeItDeletes() {
         TeamWork board = teamWork(scm);
         UUID version = version(board, 1);
         Result result = teamResult(board, version.toString());
-        UUID job = job(result, "PENDING");
+        UUID job = job(result.getWorkspaceId(), result.getReviewId(), "PENDING");
         end(version);
 
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", result.getId())).isOne();
+        assertThat(rows("review_job", "output IS NOT NULL AND id", job)).isOne();
 
         jdbc.sql("UPDATE review_job SET processing_status = 'DONE' WHERE id = :id")
                 .param("id", job)
@@ -159,6 +186,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", result.getId())).isZero();
+        assertThat(rows("review_job", "output IS NULL AND id", job)).isOne();
     }
 
     @Test
@@ -305,16 +333,50 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                 .update();
     }
 
-    private UUID job(Result result, String processing) {
+    /** A review of the version with a staged candidate and copied evidence, and no result. */
+    private UUID stagedReview(TeamWork work, UUID version, String state, @Nullable String reason) {
+        long developer = developer(work.scenario());
+        UUID review = data.activeReview(work.scenario(), developer, ReviewStatus.QUEUED, Instant.now(), developer)
+                .getId();
+        submitted(review, work.team());
+        jdbc.sql("UPDATE review SET item_version = :version WHERE id = :id")
+                .param("version", version.toString())
+                .param("id", review)
+                .update();
+        jdbc.sql("UPDATE review_item SET state = :state, reason = :reason, staged_attempt = 0,"
+                        + " staged_payload = jsonb_build_object('digest', 'd',"
+                        + " 'candidate', jsonb_build_object('summary', 'a quote'),"
+                        + " 'evidence', jsonb_build_object('file', 'a copy'), 'reason', CAST(:reason AS text))"
+                        + " WHERE review_id = :review")
+                .param("state", state)
+                .param("reason", reason)
+                .param("review", review)
+                .update();
+        return review;
+    }
+
+    private boolean reducedTo(UUID review, String state, String reason) {
+        return jdbc.sql("SELECT state = :state AND reason = :reason AND staged_payload = jsonb_build_object("
+                        + "'digest', 'd', 'candidate', NULL, 'evidence', '{}'::jsonb, 'reason', CAST(:reason AS text))"
+                        + " FROM review_item WHERE review_id = :review")
+                .param("state", state)
+                .param("reason", reason)
+                .param("review", review)
+                .query(Boolean.class)
+                .single();
+    }
+
+    private UUID job(long workspaceId, UUID review, String processing) {
         UUID job = UUID.randomUUID();
-        UUID run = RuntimeJobTestData.insertRun(jdbc, result.getWorkspaceId(), result.getReviewId(), "FAILED", 0);
+        UUID run = RuntimeJobTestData.insertRun(jdbc, workspaceId, review, "FAILED", 0);
         jdbc.sql("INSERT INTO review_job(id, review_id, workspace_id, run_id, status, processing_status, trace_id,"
-                        + " input, config_snapshot, submitted_at, completed_at) VALUES (:id, :review, :ws, :run,"
-                        + " 'FAILED', :processing, :trace, '{}'::jsonb, '{}'::jsonb, now(), now())")
+                        + " input, config_snapshot, submitted_at, completed_at, output, capture) VALUES (:id, :review,"
+                        + " :ws, :run, 'FAILED', :processing, :trace, '{}'::jsonb, '{}'::jsonb, now(), now(),"
+                        + " '{\"rawOutput\":\"a quote\"}'::jsonb, '{}'::jsonb)")
                 .param("id", job)
                 .param("run", run)
-                .param("review", result.getReviewId())
-                .param("ws", result.getWorkspaceId())
+                .param("review", review)
+                .param("ws", workspaceId)
                 .param("processing", processing)
                 .param("trace", job.toString().replace("-", ""))
                 .update();

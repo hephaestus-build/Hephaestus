@@ -10,11 +10,14 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceStaleCause;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +36,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Deletes the results of submitted versions that have ended (ADR 0165), with the feedback and advice that rest on them:
- * nothing derived from a version outlives it. The review stays.
+ * Deletes the results of submitted versions that have ended (ADR 0165), with the feedback and advice that rest on them,
+ * and clears the staged content and the job output that can quote them: nothing derived from a version outlives it. The
+ * review stays.
  *
  * <p>One transaction for each review. It locks the review and the reviews that reuse its results, then the item, then
  * the results, the order that admission takes, so no admission reads a result between the read and the delete. A capture
@@ -65,6 +69,7 @@ class EndedVersionResultSweeper {
     private final ItemIndexService items;
     private final SubmittedVersions versions;
     private final ReviewRuntimeQuery runtime;
+    private final ReviewJobOutputs outputs;
     private final PrivacyJobMetrics metrics;
     private final TransactionTemplate transaction;
     private final Clock clock;
@@ -79,6 +84,7 @@ class EndedVersionResultSweeper {
             ItemIndexService items,
             SubmittedVersions versions,
             ReviewRuntimeQuery runtime,
+            ReviewJobOutputs outputs,
             PrivacyJobMetrics metrics,
             PlatformTransactionManager transactions,
             Clock clock) {
@@ -88,6 +94,7 @@ class EndedVersionResultSweeper {
         this.items = items;
         this.versions = versions;
         this.runtime = runtime;
+        this.outputs = outputs;
         this.metrics = metrics;
         this.transaction = new TransactionTemplate(transactions);
         this.transaction.setTimeout(60);
@@ -106,13 +113,13 @@ class EndedVersionResultSweeper {
         try {
             pass(run, clock.instant().plus(BUDGET));
         } catch (RuntimeException e) {
-            metrics.recordAffected(Job.TEAM_RESULT_CLEANUP, run.deleted);
+            metrics.recordAffected(Job.TEAM_RESULT_CLEANUP, run.removed);
             metrics.record(Job.TEAM_RESULT_CLEANUP, Outcome.FAILURE);
             throw e;
         }
-        metrics.recordAffected(Job.TEAM_RESULT_CLEANUP, run.deleted);
+        metrics.recordAffected(Job.TEAM_RESULT_CLEANUP, run.removed);
         metrics.record(Job.TEAM_RESULT_CLEANUP, run.outcome());
-        if (run.deleted > 0) log.info("team.results: deleted {} row(s) of ended versions", run.deleted);
+        if (run.removed > 0) log.info("team.results: removed content of {} row(s) of ended versions", run.removed);
     }
 
     /** Reads every review once, from where the last run stopped, until the deadline. */
@@ -169,7 +176,15 @@ class EndedVersionResultSweeper {
         KEEP
     }
 
-    private void judge(long workspaceId, List<ReviewedVersion> reviewed, Map<UUID, Verdict> verdicts) {
+    private void judge(long workspaceId, List<ReviewedVersion> submitted, Map<UUID, Verdict> verdicts) {
+        // A review with nothing left to remove needs no verdict, so it is never locked or reported.
+        var ids = submitted.stream().map(ReviewedVersion::getReviewId).toList();
+        var holding = new HashSet<>(reviews.holdingContent(workspaceId, ids.toArray(UUID[]::new)));
+        holding.addAll(outputs.reviewsHoldingOutput(workspaceId, ids));
+        var reviewed = submitted.stream()
+                .filter(review -> holding.contains(review.getReviewId()))
+                .toList();
+        if (reviewed.isEmpty()) return;
         var itemRows = items.findAll(
                 workspaceId,
                 reviewed.stream().map(ReviewedVersion::getItemId).distinct().toList());
@@ -223,21 +238,28 @@ class EndedVersionResultSweeper {
     private void delete(ReviewedVersion review, Run run) {
         long workspaceId = review.getWorkspaceId();
         try {
-            Integer deleted = transaction.execute(status -> {
+            Integer removed = transaction.execute(status -> {
                 var locked = reviews.lockReviewAndReusers(workspaceId, review.getReviewId());
                 if (locked.isEmpty()) return 0;
                 if (locked.stream().anyMatch(id -> unfinished(workspaceId, id))) return null;
                 items.lock(workspaceId, review.getItemId());
                 var ids = reviews.resultIds(workspaceId, review.getReviewId());
-                if (ids.isEmpty()) return 0;
-                results.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new));
-                // A reuse takes a key share on its result: none commits unseen once the results are locked.
-                if (!locked.containsAll(reviews.reviewsUsingResults(workspaceId, review.getReviewId()))) return null;
-                // Nothing derived from an ended version stays, so an answer that read advice from it goes too.
-                return eraser.erase(workspaceId, ids, AdviceStaleCause.WITHDRAWAL);
+                int erased = 0;
+                if (!ids.isEmpty()) {
+                    results.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new));
+                    // A reuse takes a key share on its result: none commits unseen once the results are locked.
+                    if (!locked.containsAll(reviews.reviewsUsingResults(workspaceId, review.getReviewId())))
+                        return null;
+                    // Nothing derived from an ended version stays, so an answer that read advice from it goes too.
+                    erased = eraser.erase(workspaceId, ids, AdviceStaleCause.WITHDRAWAL);
+                }
+                return erased
+                        + reviews.clearStagedContent(
+                                workspaceId, review.getReviewId(), ReviewWithholdings.VERSION_UNAVAILABLE)
+                        + outputs.clearSettled(workspaceId, review.getReviewId());
             });
-            if (deleted == null) run.incomplete = true;
-            else run.deleted += deleted;
+            if (removed == null) run.incomplete = true;
+            else run.removed += removed;
         } catch (ResponseStatusException e) {
             // A copy of feedback still waits for its cleanup receipt: the next run asks again.
             if (!HttpStatus.CONFLICT.equals(e.getStatusCode())) failed(review, e, run);
@@ -264,7 +286,7 @@ class EndedVersionResultSweeper {
     }
 
     private static final class Run {
-        private int deleted;
+        private int removed;
         private boolean incomplete;
         private boolean failed;
 

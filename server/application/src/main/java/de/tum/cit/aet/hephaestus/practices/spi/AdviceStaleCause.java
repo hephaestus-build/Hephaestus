@@ -4,7 +4,10 @@ package de.tum.cit.aet.hephaestus.practices.spi;
 public enum AdviceStaleCause {
     /** A person's erasure deleted the evidence. */
     ERASURE,
-    /** A source withdrawal (a disconnect, an uninstall or a channel erasure) deleted the evidence. */
+    /**
+     * A source withdrawal deleted the evidence: a disconnect, an uninstall, a channel erasure, or any end of a
+     * submitted team version, its expiry included.
+     */
     WITHDRAWAL,
     /** The evidence reached the end of its retention. An answer keeps its own retention (A2), so it does not go. */
     RETENTION

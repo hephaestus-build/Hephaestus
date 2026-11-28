@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceStaleCause;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -111,6 +112,18 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
         verify(reviews).page(eq(cursor), anyInt());
         verify(eraser, times(2)).erase(WORKSPACE, List.of(first.result()), AdviceStaleCause.WITHDRAWAL);
+        verify(eraser, times(2)).erase(WORKSPACE, List.of(second.result()), AdviceStaleCause.WITHDRAWAL);
+        assertThat(runs("success")).isOne();
+    }
+
+    @Test
+    void shouldLeaveAReviewThatHoldsNothingAloneEvenWhenItNamesNoKnownVersion() {
+        var emptied = review(1);
+        when(reviews.page(any(), anyInt())).thenReturn(List.of(emptied));
+
+        sweeper().sweepNow();
+
+        verify(reviews, never()).lockReviewAndReusers(anyLong(), any());
         assertThat(runs("success")).isOne();
     }
 
@@ -152,6 +165,10 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         when(items.findAll(anyLong(), anyCollection())).thenReturn(rows);
         when(reviews.page(any(), anyInt()))
                 .thenReturn(Arrays.stream(ended).map(Ended::row).toList());
+        var ids = Arrays.stream(ended)
+                .map(one -> one.row().getReviewId())
+                .toList();
+        when(reviews.holdingContent(anyLong(), any())).thenReturn(ids);
         Map<SubmittedVersions.Ref, SubmittedVersions.State> states =
                 Arrays.stream(ended).collect(Collectors.toMap(Ended::ref, ignored -> SubmittedVersions.State.ENDED));
         when(versions.states(anyLong(), any())).thenReturn(states);
@@ -169,6 +186,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
                 items,
                 versions,
                 mock(ReviewRuntimeQuery.class),
+                mock(ReviewJobOutputs.class),
                 new PrivacyJobMetrics(registry),
                 mock(PlatformTransactionManager.class),
                 clock);
