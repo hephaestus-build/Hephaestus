@@ -870,6 +870,26 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(result.getSeverity()).isEqualTo(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null);
     }
 
+    @Test
+    void shouldSealTheReviewAtItsFirstResultAndKeepTheSealThroughASaveOfTheLoadedReview() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        assertThat(reviews.findById(pending.review().getId()).orElseThrow().getSealedAt())
+                .isNull();
+
+        var result = admit(pending, ResultOutcome.MET).resultIds().getFirst();
+        var loaded = reviews.findById(pending.review().getId()).orElseThrow();
+        assertThat(loaded.requestCancel()).isTrue();
+        reviews.saveAndFlush(loaded);
+
+        assertThat(jdbc.sql("SELECT r.sealed_at = s.recorded_at FROM review r JOIN result s"
+                                + " ON s.review_id = r.id AND s.workspace_id = r.workspace_id WHERE s.id = :result")
+                        .param("result", result)
+                        .query(Boolean.class)
+                        .single())
+                .as("the seal is the first result, and a later save of the review keeps it")
+                .isTrue();
+    }
+
     @ParameterizedTest
     @EnumSource(ResultOutcome.class)
     void shouldWithholdAnOutcomeWhoseProblemShapeDoesNotMatch(ResultOutcome outcome) {

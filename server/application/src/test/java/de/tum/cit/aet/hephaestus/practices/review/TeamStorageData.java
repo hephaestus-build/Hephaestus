@@ -88,7 +88,20 @@ public class TeamStorageData {
             long itemId,
             String itemVersion,
             @Nullable Long person) {
-        Result base = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, Instant.now(), Instant.now(), itemVersion);
+        return result(scenario, audience, audienceTeam, versionKind, itemId, itemVersion, person, Instant.now());
+    }
+
+    /** The same, recorded at {@code recordedAt}: its seal. */
+    public UUID result(
+            ReviewIntegrationData.Scenario scenario,
+            @Nullable String audience,
+            @Nullable UUID audienceTeam,
+            @Nullable String versionKind,
+            long itemId,
+            String itemVersion,
+            @Nullable Long person,
+            Instant recordedAt) {
+        Result base = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, recordedAt, recordedAt, itemVersion);
         long ws = id(scenario.workspace());
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();

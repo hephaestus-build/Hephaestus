@@ -44,6 +44,19 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("producer") String producer);
 
     /**
+     * Writes the review's first seal once: its earliest result, or {@code at}. A review whose first results the
+     * previous release recorded thus keeps the earliest of them.
+     */
+    @Modifying
+    @Query(value = """
+        UPDATE review SET sealed_at = LEAST(:at, (SELECT min(s.recorded_at) FROM result s
+            WHERE s.workspace_id = review.workspace_id AND s.review_id = review.id))
+        WHERE workspace_id = :workspaceId AND id = :reviewId AND sealed_at IS NULL
+        """, nativeQuery = true)
+    int recordFirstSeal(
+            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("at") Instant at);
+
+    /**
      * Whether a later review of the item, not cancelled and not a trial, takes the practice over from this one: it
      * already judged or reused it, or it is still open with the practice selected. A later review that ended without
      * measuring the practice takes nothing over.

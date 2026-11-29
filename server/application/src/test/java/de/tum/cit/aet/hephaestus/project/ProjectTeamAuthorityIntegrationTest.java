@@ -24,7 +24,10 @@ import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -131,6 +134,35 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
 
         assertThat(isMember(course, removed, student)).isFalse();
         assertThat(isMember(course, left, student)).isFalse();
+    }
+
+    @Test
+    void shouldStartTheCurrentMembershipAtTheLatestJoinAndNowhereElse() {
+        join(otherCourse, student, WorkspaceRole.MEMBER);
+        UUID team = team(course);
+        UUID elsewhere = team(otherCourse, student);
+        Instant joined = Instant.parse("2026-10-01T08:00:00Z");
+        Instant rejoined = Instant.parse("2026-10-20T08:00:00Z");
+
+        add(course, team, student, joined);
+        assertThat(start(course, team, student)).contains(joined);
+        assertThat(start(course, team, classmate)).isEmpty();
+
+        // A leave deletes the row, so a rejoin is a new membership.
+        jdbc.update(
+                "DELETE FROM project_team_member WHERE team_id = ? AND workspace_id = ? AND account_id = ?",
+                team,
+                id(course),
+                student);
+        assertThat(start(course, team, student)).isEmpty();
+        add(course, team, student, rejoined);
+        assertThat(start(course, team, student)).contains(rejoined);
+
+        assertThat(start(course, elsewhere, student)).as("a team of another workspace").isEmpty();
+        assertThat(start(otherCourse, elsewhere, student)).isPresent();
+
+        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", team, id(course));
+        assertThat(start(course, team, student)).as("a removed team").isEmpty();
     }
 
     @Test
@@ -369,13 +401,22 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
     }
 
     private void add(Workspace workspace, UUID team, long account) {
+        add(workspace, team, account, Instant.now());
+    }
+
+    private void add(Workspace workspace, UUID team, long account, Instant joinedAt) {
         jdbc.update(
                 "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (?, ?, ?, ?, now())",
+                        + " VALUES (?, ?, ?, ?, ?)",
                 UUID.randomUUID(),
                 id(workspace),
                 team,
-                account);
+                account,
+                Timestamp.from(joinedAt));
+    }
+
+    private Optional<Instant> start(Workspace workspace, UUID team, long account) {
+        return teams.currentMembershipStart(id(workspace), team, account);
     }
 
     private boolean isMember(Workspace workspace, UUID team, long account) {
