@@ -59,18 +59,23 @@ async function scheduleRenewal(page: Page) {
 async function holdRenewal(context: BrowserContext, request: APIRequestContext) {
 	const processed = Promise.withResolvers<undefined>();
 	const release = Promise.withResolvers<undefined>();
-	await context.route(
-		"**/auth/refresh",
-		async (route) => {
-			// The isolated API context holds Set-Cookie back from the browser until fulfillment.
-			const response = await request.fetch(route.request());
-			expect(response.status()).toBe(204);
-			processed.resolve(undefined);
-			await release.promise;
-			await route.fulfill({ response });
-		},
-		{ times: 1 },
-	);
+	let held = false;
+	// The route stays for the whole test, and a later renewal passes through. Removing a route turns
+	// request interception off, and Playwright loses a request that a tab sends during that change: the
+	// identity reads that follow the held renewal at once would never reach `waitForResponse`.
+	await context.route("**/auth/refresh", async (route) => {
+		if (held) {
+			await route.fallback();
+			return;
+		}
+		held = true;
+		// The isolated API context holds Set-Cookie back from the browser until fulfillment.
+		const response = await request.fetch(route.request());
+		expect(response.status()).toBe(204);
+		processed.resolve(undefined);
+		await release.promise;
+		await route.fulfill({ response });
+	});
 	return {
 		processed: processed.promise,
 		release: () => {
