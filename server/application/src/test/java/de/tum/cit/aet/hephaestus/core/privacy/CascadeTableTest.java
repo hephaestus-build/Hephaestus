@@ -103,6 +103,7 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String ADVICE = "conversation.ConversationAdviceErasureIntegrationTest#";
     private static final String CLAIMED = "core.privacy.ClaimedFeedbackAnswerErasureIntegrationTest#";
     private static final String TEAM = "conversation.TeamMessageRedactionIntegrationTest#";
+    private static final String GUIDANCE = "practices.advice.TeamAdvicePersonDataIntegrationTest#";
 
     private static final String DELETE_PROOF =
             ENTRIES + "shouldEraseEverySummaryAndSearchResultOfAMessageWhenTheDeveloperDeletesIt";
@@ -513,7 +514,38 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.TEAM_MENTOR_MESSAGE,
                     Action.KEEP,
                     List.of(),
-                    "The source stays. A leave or a team removal withdraws versions, which redacts what rests on them."));
+                    "The source stays. A leave or a team removal withdraws versions, which redacts what rests on them."),
+            // TEAM_GUIDANCE
+            new Cell(
+                    CascadeCause.REMOVAL,
+                    CascadeDependent.TEAM_GUIDANCE,
+                    Action.KEEP,
+                    List.of(),
+                    "Team guidance rests on team results and team decisions, never on an entry of a conversation."),
+            new Cell(
+                    CascadeCause.SOURCE_ERASURE,
+                    CascadeDependent.TEAM_GUIDANCE,
+                    Action.KEEP,
+                    List.of(),
+                    "A source erasure deletes results of provider, chat and document items only, and a team guidance"
+                            + " source names a result of a submitted team version."),
+            new Cell(
+                    CascadeCause.ERASURE,
+                    CascadeDependent.TEAM_GUIDANCE,
+                    Action.ERASE,
+                    List.of(
+                            GUIDANCE + "shouldListAndRedactTheGuidanceThatRestsOnThePersonsVersion",
+                            GUIDANCE + "shouldRedactGuidanceThatRestsOnThePersonsVersionAndAnotherMembers"),
+                    "Each revision with text that rests on a version that the person submitted loses its text and"
+                            + " keeps its row. Another member's guidance stays, as does guidance that rests only on a"
+                            + " decision that the person recorded."),
+            new Cell(
+                    CascadeCause.NARROWING,
+                    CascadeDependent.TEAM_GUIDANCE,
+                    Action.KEEP,
+                    List.of(),
+                    "The source stays. A leave or a team removal withdraws versions, which removes the text of the"
+                            + " guidance that rests on them."));
 
     /**
      * The rows of the person-data map's main table that hold copies of their own, such as a copy outside PostgreSQL,
@@ -533,7 +565,6 @@ class CascadeTableTest extends BaseUnitTest {
             // Outside the inventory until the next release registers its store; nothing writes it before then.
             Map.entry("PostgreSQL team decisions", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its store; nothing writes it before then.
-            Map.entry("PostgreSQL team guidance", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until a later release registers its store; nothing writes it before then.
             Map.entry("PostgreSQL Slack DM producer pins", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
@@ -599,6 +630,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL runtime",
             "PostgreSQL sign-in rate limits",
             "PostgreSQL team discussion",
+            "PostgreSQL team guidance",
             "PostgreSQL transient composition",
             "PostgreSQL work-place handoff");
 
@@ -606,27 +638,18 @@ class CascadeTableTest extends BaseUnitTest {
      * The dependent kinds that each store of the person-data map holds. A store that holds none is in
      * {@link #NO_DEPENDENT}.
      */
-    static final Map<String, Set<CascadeDependent>> DEPENDENT_STORES = Map.of(
-            "conversation_entry",
-            EnumSet.of(CascadeDependent.CONVERSATION_COPY, CascadeDependent.DERIVED_ANSWER),
-            "conversation_entry_tool_result_copy",
-            EnumSet.of(CascadeDependent.CONVERSATION_COPY),
-            "conversation_entry_feedback_copy",
-            EnumSet.of(CascadeDependent.DERIVED_ANSWER),
-            "conversation_turn",
-            EnumSet.of(CascadeDependent.ANSWERING_TURN),
-            "agent_action",
-            EnumSet.of(CascadeDependent.SLACK_POST),
-            "account_export",
-            EnumSet.of(CascadeDependent.EXPORT),
-            "result",
-            EnumSet.of(CascadeDependent.PRACTICE_RESULT),
-            "feedback",
-            EnumSet.of(CascadeDependent.PRACTICE_RESULT),
-            "review_item",
-            EnumSet.of(CascadeDependent.PRACTICE_RESULT),
-            "team_message",
-            EnumSet.of(CascadeDependent.TEAM_MENTOR_MESSAGE));
+    static final Map<String, Set<CascadeDependent>> DEPENDENT_STORES = Map.ofEntries(
+            Map.entry("conversation_entry", EnumSet.of(CascadeDependent.CONVERSATION_COPY, CascadeDependent.DERIVED_ANSWER)),
+            Map.entry("conversation_entry_tool_result_copy", EnumSet.of(CascadeDependent.CONVERSATION_COPY)),
+            Map.entry("conversation_entry_feedback_copy", EnumSet.of(CascadeDependent.DERIVED_ANSWER)),
+            Map.entry("conversation_turn", EnumSet.of(CascadeDependent.ANSWERING_TURN)),
+            Map.entry("agent_action", EnumSet.of(CascadeDependent.SLACK_POST)),
+            Map.entry("account_export", EnumSet.of(CascadeDependent.EXPORT)),
+            Map.entry("result", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
+            Map.entry("feedback", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
+            Map.entry("review_item", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
+            Map.entry("team_message", EnumSet.of(CascadeDependent.TEAM_MENTOR_MESSAGE)),
+            Map.entry("team_advice_revision", EnumSet.of(CascadeDependent.TEAM_GUIDANCE)));
 
     /**
      * The stores of the person-data map that hold no words of a conversation entry. A provider's own record of a Slack

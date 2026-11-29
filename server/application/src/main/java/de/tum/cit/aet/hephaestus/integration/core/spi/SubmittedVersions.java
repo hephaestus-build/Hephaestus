@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -20,6 +21,9 @@ public interface SubmittedVersions {
      * passes without a write. Requires a transaction.
      */
     State hold(long workspaceId, Ref version);
+
+    /** The id of every version that {@code accountId} submitted, in any state and any workspace. */
+    List<UUID> submittedBy(long accountId);
 
     /** A version of one team item. */
     record Ref(long teamItemId, UUID versionId) {

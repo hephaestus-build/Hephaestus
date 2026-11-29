@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,12 @@ class SubmittedVersionsAdapter implements SubmittedVersions {
     @Transactional(readOnly = true)
     public Map<Ref, State> states(long workspaceId, Collection<Ref> refs) {
         return read(workspaceId, refs);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> submittedBy(long accountId) {
+        return versions.findIdsSubmittedBy(accountId);
     }
 
     private Map<Ref, State> read(long workspaceId, Collection<Ref> refs) {
