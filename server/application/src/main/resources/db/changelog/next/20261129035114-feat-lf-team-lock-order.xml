@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+      Every writer that holds a team member locks the account, then the team's key, then the member, then the team. A
+      delete of the team takes the team before its members, so a writer that waited at the team while it held a member
+      deadlocked with it. Replacing a function locks no table.
+    -->
+    <changeSet id="1795924274000-1" author="hephaestus">
+        <comment>A new team item version takes the team's key before the member row, so a delete of the team beside it cannot deadlock.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.admit_team_item_version() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    item_team uuid;
+BEGIN
+    IF NEW.state != 'AVAILABLE' THEN
+        RAISE EXCEPTION 'a new team item version is available' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.account a WHERE a.id = NEW.submitted_by AND a.status = 'ACTIVE' FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team item version needs an active account' USING ERRCODE = '23514';
+    END IF;
+    SELECT i.team_id INTO item_team FROM public.team_item i
+        WHERE i.id = NEW.item_id AND i.workspace_id = NEW.workspace_id;
+    PERFORM 1 FROM public.project_team t WHERE t.id = item_team AND t.workspace_id = NEW.workspace_id
+        FOR KEY SHARE;
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.team_id = item_team AND m.workspace_id = NEW.workspace_id AND m.account_id = NEW.submitted_by
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team item version needs a member of the item''s team' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team t
+        WHERE t.id = item_team AND t.workspace_id = NEW.workspace_id AND t.removed_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team item version needs a standing project team' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.team_item i
+        WHERE i.id = NEW.item_id AND i.workspace_id = NEW.workspace_id AND i.removed_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team item version needs a standing item' USING ERRCODE = '23514';
+    END IF;
+    NEW.created_in_transaction := pg_current_xact_id()::text::bigint;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.admit_team_item_version() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    item_team uuid;
+BEGIN
+    IF NEW.state != 'AVAILABLE' THEN
+        RAISE EXCEPTION 'a new team item version is available' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.account a WHERE a.id = NEW.submitted_by AND a.status = 'ACTIVE' FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team item version needs an active account' USING ERRCODE = '23514';
+    END IF;
+    SELECT i.team_id INTO item_team FROM public.team_item i
+        WHERE i.id = NEW.item_id AND i.workspace_id = NEW.workspace_id;
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.team_id = item_team AND m.workspace_id = NEW.workspace_id AND m.account_id = NEW.submitted_by
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team item version needs a member of the item''s team' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team t
+        WHERE t.id = item_team AND t.workspace_id = NEW.workspace_id AND t.removed_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team item version needs a standing project team' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.team_item i
+        WHERE i.id = NEW.item_id AND i.workspace_id = NEW.workspace_id AND i.removed_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team item version needs a standing item' USING ERRCODE = '23514';
+    END IF;
+    NEW.created_in_transaction := pg_current_xact_id()::text::bigint;
+    RETURN NEW;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795924274000-2" author="hephaestus">
+        <comment>A new team decision takes the team's key before the member row.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.admit_team_decision() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    version_item bigint;
+    earlier public.team_decision%ROWTYPE;
+    earlier_item bigint;
+BEGIN
+    IF NEW.decided_by IS NULL THEN
+        RAISE EXCEPTION 'a team decision names who recorded it' USING ERRCODE = '23514';
+    END IF;
+    SELECT t.id INTO version_item FROM public.team_item_version v
+        JOIN public.team_item t ON t.id = v.item_id AND t.workspace_id = v.workspace_id
+        WHERE v.id = NEW.version_id AND v.workspace_id = NEW.workspace_id AND t.team_id = NEW.team_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision names a version of its team''s item' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.practice p WHERE p.id = NEW.practice_id AND p.workspace_id = NEW.workspace_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision names a practice of its workspace' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.supersedes_id IS NULL THEN
+        IF NEW.root_id IS DISTINCT FROM NEW.id THEN
+            RAISE EXCEPTION 'a first team decision is the root of its chain' USING ERRCODE = '23514';
+        END IF;
+    ELSE
+        SELECT d.* INTO earlier FROM public.team_decision d
+            WHERE d.id = NEW.supersedes_id AND d.team_id = NEW.team_id AND d.workspace_id = NEW.workspace_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'a team decision supersedes an earlier record of its team' USING ERRCODE = '23514';
+        END IF;
+        SELECT v.item_id INTO earlier_item FROM public.team_item_version v
+            WHERE v.id = earlier.version_id AND v.workspace_id = NEW.workspace_id;
+        IF earlier.practice_id IS DISTINCT FROM NEW.practice_id
+                OR earlier.problem_identity IS DISTINCT FROM NEW.problem_identity
+                OR earlier_item IS DISTINCT FROM version_item
+                OR earlier.root_id IS DISTINCT FROM NEW.root_id THEN
+            RAISE EXCEPTION 'a team decision supersedes a record of the same problem and keeps its chain'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+    PERFORM 1 FROM public.account a WHERE a.id = NEW.decided_by AND a.status = 'ACTIVE' FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision needs an active account' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team t WHERE t.id = NEW.team_id AND t.workspace_id = NEW.workspace_id
+        FOR KEY SHARE;
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id AND m.account_id = NEW.decided_by
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision needs a member of the team' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team t
+        WHERE t.id = NEW.team_id AND t.workspace_id = NEW.workspace_id AND t.removed_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision needs a standing project team' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.admit_team_decision() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    version_item bigint;
+    earlier public.team_decision%ROWTYPE;
+    earlier_item bigint;
+BEGIN
+    IF NEW.decided_by IS NULL THEN
+        RAISE EXCEPTION 'a team decision names who recorded it' USING ERRCODE = '23514';
+    END IF;
+    SELECT t.id INTO version_item FROM public.team_item_version v
+        JOIN public.team_item t ON t.id = v.item_id AND t.workspace_id = v.workspace_id
+        WHERE v.id = NEW.version_id AND v.workspace_id = NEW.workspace_id AND t.team_id = NEW.team_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision names a version of its team''s item' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.practice p WHERE p.id = NEW.practice_id AND p.workspace_id = NEW.workspace_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision names a practice of its workspace' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.supersedes_id IS NULL THEN
+        IF NEW.root_id IS DISTINCT FROM NEW.id THEN
+            RAISE EXCEPTION 'a first team decision is the root of its chain' USING ERRCODE = '23514';
+        END IF;
+    ELSE
+        SELECT d.* INTO earlier FROM public.team_decision d
+            WHERE d.id = NEW.supersedes_id AND d.team_id = NEW.team_id AND d.workspace_id = NEW.workspace_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'a team decision supersedes an earlier record of its team' USING ERRCODE = '23514';
+        END IF;
+        SELECT v.item_id INTO earlier_item FROM public.team_item_version v
+            WHERE v.id = earlier.version_id AND v.workspace_id = NEW.workspace_id;
+        IF earlier.practice_id IS DISTINCT FROM NEW.practice_id
+                OR earlier.problem_identity IS DISTINCT FROM NEW.problem_identity
+                OR earlier_item IS DISTINCT FROM version_item
+                OR earlier.root_id IS DISTINCT FROM NEW.root_id THEN
+            RAISE EXCEPTION 'a team decision supersedes a record of the same problem and keeps its chain'
+                USING ERRCODE = '23514';
+        END IF;
+    END IF;
+    PERFORM 1 FROM public.account a WHERE a.id = NEW.decided_by AND a.status = 'ACTIVE' FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision needs an active account' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id AND m.account_id = NEW.decided_by
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision needs a member of the team' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team t
+        WHERE t.id = NEW.team_id AND t.workspace_id = NEW.workspace_id AND t.removed_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team decision needs a standing project team' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795924274000-3" author="hephaestus">
+        <comment>A new member message takes the team's key before the member row.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.admit_member_team_message() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.account a WHERE a.id = NEW.author_account_id AND a.status = 'ACTIVE' FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a member message needs an active account as its author' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team t WHERE t.id = NEW.team_id AND t.workspace_id = NEW.workspace_id
+        FOR KEY SHARE;
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id AND m.account_id = NEW.author_account_id
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a member message needs a member of the team' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team t
+        WHERE t.id = NEW.team_id AND t.workspace_id = NEW.workspace_id AND t.removed_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a member message needs a standing project team' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.admit_member_team_message() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.account a WHERE a.id = NEW.author_account_id AND a.status = 'ACTIVE' FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a member message needs an active account as its author' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id AND m.account_id = NEW.author_account_id
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a member message needs a member of the team' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.project_team t
+        WHERE t.id = NEW.team_id AND t.workspace_id = NEW.workspace_id AND t.removed_at IS NULL FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a member message needs a standing project team' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
