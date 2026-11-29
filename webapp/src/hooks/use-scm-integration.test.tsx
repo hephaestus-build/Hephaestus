@@ -27,6 +27,7 @@ it("refreshes the repository list and reports the pending copy after monitoring 
 		hasSlackToken: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
+		teamMentorEnabled: false,
 		practicesEnabled: false,
 		publicActivityEnabled: false,
 		createdAt: date,

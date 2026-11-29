@@ -38,6 +38,7 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
+		teamMentorEnabled: false,
 		updatedAt: listed.createdAt,
 	} satisfies Workspace;
 	const connects: unknown[] = [];

@@ -106,6 +106,7 @@ function selectWorkspaceFeatures(
 			? { practiceReviewRequestEnabled: source.practiceReviewRequestEnabled }
 			: {}),
 		...("practicesEnabled" in request ? { practicesEnabled: source.practicesEnabled } : {}),
+		...("teamMentorEnabled" in request ? { teamMentorEnabled: source.teamMentorEnabled } : {}),
 	};
 }
 

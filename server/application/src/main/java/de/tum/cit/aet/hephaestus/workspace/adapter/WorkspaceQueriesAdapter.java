@@ -114,7 +114,8 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
                 new ReviewFeatures(
                         Boolean.TRUE.equals(features.getPracticesEnabled()),
                         Boolean.TRUE.equals(features.getPracticeReviewEventEnabled()),
-                        Boolean.TRUE.equals(features.getPracticeReviewRequestEnabled())),
+                        Boolean.TRUE.equals(features.getPracticeReviewRequestEnabled()),
+                        Boolean.TRUE.equals(features.getTeamMentorEnabled())),
                 settings.snapshot(),
                 workspace.getPracticeCatalogInstalledAt());
     }

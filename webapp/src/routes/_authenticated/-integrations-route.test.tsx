@@ -42,6 +42,7 @@ function mockSlackPage() {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
+		teamMentorEnabled: false,
 		updatedAt: listed.createdAt,
 	} satisfies Workspace;
 	server.use(

@@ -58,7 +58,11 @@ public interface WorkspaceQueries {
         }
     }
 
-    record ReviewFeatures(boolean practicesEnabled, boolean eventReviewsEnabled, boolean requestReviewsEnabled) {}
+    record ReviewFeatures(
+            boolean practicesEnabled,
+            boolean eventReviewsEnabled,
+            boolean requestReviewsEnabled,
+            boolean teamMentorEnabled) {}
 
     record RepositorySettings(long id, List<String> generatedPaths) {
         public RepositorySettings {

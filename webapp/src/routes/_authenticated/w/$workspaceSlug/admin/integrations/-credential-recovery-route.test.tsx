@@ -68,6 +68,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
+		teamMentorEnabled: false,
 		updatedAt: listed.createdAt,
 	} satisfies Workspace;
 	const entry = {

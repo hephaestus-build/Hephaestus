@@ -134,11 +134,13 @@ public class WorkspaceSettingsService {
                 WorkspaceAuditSnapshots.FeaturesSnapshot.of(workspace.getFeatures())));
 
         log.info(
-                "Updated workspace features: workspaceId={}, practices={}, autoTrigger={}, manualTrigger={}",
+                "Updated workspace features: workspaceId={}, practices={}, autoTrigger={}, manualTrigger={},"
+                        + " teamMentor={}",
                 workspaceId,
                 request.practicesEnabled(),
                 request.practiceReviewEventEnabled(),
-                request.practiceReviewRequestEnabled());
+                request.practiceReviewRequestEnabled(),
+                request.teamMentorEnabled());
         return workspaceRepository.save(workspace);
     }
 
