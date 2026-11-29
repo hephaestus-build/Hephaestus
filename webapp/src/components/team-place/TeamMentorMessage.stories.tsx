@@ -106,7 +106,8 @@ export const Stale: Story = {
  * source is gone, so no options, draft note or way to record a decision show, even when a caller passes the choice.
  */
 export const ChoiceProblemDeleted: Story = {
-	args: { message: STALE_ANSWER },
+	// Only review feedback can carry a choice.
+	args: { message: { ...STALE_ANSWER, kind: "REVIEW_FEEDBACK" } },
 	render: (args) => (
 		<TeamMentorMessage {...args}>
 			<TeamChoicePoint choicePoint={CHOICE_POINT} onRecordDecision={fn()} />
