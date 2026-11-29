@@ -5,6 +5,7 @@ import {
 	Dialog,
 	DialogBody,
 	DialogContent,
+	DialogDescription,
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
@@ -27,11 +28,11 @@ export function LoginDialog({ open, onClose, ...signIn }: LoginDialogProps) {
 			<DialogContent>
 				<DialogHeader className="pr-8">
 					<DialogTitle>Sign in to Hephaestus</DialogTitle>
-				</DialogHeader>
-				<DialogBody className="space-y-4">
 					{/* A first-contact surface says that Hephaestus is software and can be wrong (ADR 0124). The
 					    privacy link is in the sign-in notice below. */}
-					<p className="text-sm text-muted-foreground">{FEEDBACK_TRUST}</p>
+					<DialogDescription>{FEEDBACK_TRUST}</DialogDescription>
+				</DialogHeader>
+				<DialogBody className="space-y-4">
 					<SignInButtons {...signIn} />
 					<SignInNotice />
 				</DialogBody>
