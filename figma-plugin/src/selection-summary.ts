@@ -2,6 +2,8 @@
 export interface SummaryNode {
 	readonly type: string;
 	readonly visible?: boolean;
+	/** FigJam's "Hide section": its children are hidden, whatever their own `visible` says. */
+	readonly sectionContentsHidden?: boolean;
 	readonly children?: readonly SummaryNode[];
 	/** A FigJam table has no `children`: its cells are counted from its rows and columns. */
 	readonly numRows?: number;
@@ -64,6 +66,10 @@ export function summarizeSelection(selection: readonly SummaryNode[]): Selection
 			elements += 1;
 		} else {
 			notCaptured += 1;
+		}
+		if (node.sectionContentsHidden === true) {
+			hidden += node.children?.length ?? 0;
+			return;
 		}
 		for (const child of node.children ?? []) {
 			visit(child);

@@ -1,4 +1,5 @@
 import type { CapturedElement, SelectionDocument } from "./capture.ts";
+import { ELEMENT_LIMIT } from "./selection-summary.ts";
 
 /** The January limit on one snapshot (CONTRACT § 3). */
 export const DOCUMENT_BYTE_LIMIT = 2 * 1024 * 1024;
@@ -28,7 +29,8 @@ function shown(text: string): string {
 /** A connector end, named by its element's first line. */
 function endName(element: CapturedElement | undefined): string {
 	if (element === undefined) {
-		return "outside the selection";
+		// Outside the selection, left out, or attached to no node: the document holds nothing there.
+		return "nothing in the selection";
 	}
 	let words = "";
 	if (element.kind === "section") {
@@ -91,6 +93,8 @@ export function previewOf(document: SelectionDocument): Preview {
 			text: rowText(element, byId),
 		})),
 		notes: document.limitations.map(({ code, count: value }) => NOTE[code](value)),
-		tooLarge: new TextEncoder().encode(JSON.stringify(document)).byteLength > DOCUMENT_BYTE_LIMIT,
+		tooLarge:
+			document.elements.length > ELEMENT_LIMIT ||
+			new TextEncoder().encode(JSON.stringify(document)).byteLength > DOCUMENT_BYTE_LIMIT,
 	};
 }

@@ -51,7 +51,7 @@ await test("previewOf: shows every element of the document, indented under its p
 			depth: 1,
 			text: "Connector “leads to” from “Users compare prices across three shops…” to a shape",
 		},
-		{ depth: 0, text: "Connector from outside the selection to a shape" },
+		{ depth: 0, text: "Connector from nothing in the selection to a shape" },
 	]);
 });
 
@@ -63,11 +63,21 @@ await test("previewOf: says what was left out and why", () => {
 	]);
 });
 
-await test("previewOf: flags a document over 2 MiB", () => {
+await test("previewOf: flags a document over 2 MiB or 5,000 elements", () => {
 	assert.equal(previewOf(DOCUMENT).tooLarge, false);
 	const large: SelectionDocument = {
 		...DOCUMENT,
 		elements: [{ id: "9:1", kind: "text", parent: null, text: "x".repeat(2 * 1024 * 1024) }],
 	};
 	assert.equal(previewOf(large).tooLarge, true);
+	const many: SelectionDocument = {
+		...DOCUMENT,
+		elements: Array.from({ length: 5001 }, (_, index) => ({
+			id: `9:${index}`,
+			kind: "text" as const,
+			parent: null,
+			text: "x",
+		})),
+	};
+	assert.equal(previewOf(many).tooLarge, true);
 });

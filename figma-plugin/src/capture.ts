@@ -21,6 +21,8 @@ export interface CaptureNode {
 	readonly id: string;
 	readonly type: string;
 	readonly visible?: boolean;
+	/** FigJam's "Hide section": the section shows, its contents do not, and each child keeps its own `visible`. */
+	readonly sectionContentsHidden?: boolean;
 	readonly name?: string;
 	readonly children?: readonly CaptureNode[];
 	/** A text node's own text. */
@@ -85,7 +87,8 @@ export function cellId(tableId: string, row: number, column: number): string {
 
 /** The same text on every platform: Figma can hold `\r\n` and `\r`, and a line break means a new citable line. */
 function normalizeText(value: string): string {
-	return value.replaceAll(/\r\n?/gu, "\n");
+	// Split and join, because the main thread targets ES2017, which has no `replaceAll`.
+	return value.split(/\r\n?/u).join("\n");
 }
 
 type Counts = Record<LimitationCode, number>;
@@ -184,6 +187,10 @@ export function captureSelection(
 					parent,
 					name: normalizeText(node.name ?? ""),
 				});
+			}
+			if (node.sectionContentsHidden === true) {
+				counts.HIDDEN += node.children?.length ?? 0;
+				return;
 			}
 			for (const child of node.children ?? []) {
 				visit(child, childParent);

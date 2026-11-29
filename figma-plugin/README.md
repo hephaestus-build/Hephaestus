@@ -20,7 +20,7 @@ The manifest allows only `https://hephaestus.build`, and `https://staging.hephae
 - Opening the panel reads only counts of the selection. Nothing leaves the file before **Request review**.
 - **Preview** captures a FigJam selection as a `figma-selection/1` document: sections, tables and their cells, sticky notes, shapes, text and connectors.
   The member sees that document, and Hephaestus stores exactly those bytes.
-  Hidden layers, and images, media, embeds, stamps, widgets and drawings, are counted and left out.
+  Hidden layers, the contents of a hidden section, and images, media, embeds, stamps, widgets and drawings, are counted and left out.
   Colour, authors, comments and plugin data are never read, and a note gets no table position from where it sits.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.
 - The only thing the plugin writes into a file is the **Review with Hephaestus** relaunch button, on an instructor's act.
