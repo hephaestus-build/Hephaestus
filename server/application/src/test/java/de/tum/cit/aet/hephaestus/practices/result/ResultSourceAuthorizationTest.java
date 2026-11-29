@@ -113,6 +113,14 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     }
 
     @BeforeEach
+    void storedHistory() {
+        // Every history row these fixtures read is still stored; no erasure deleted it after its facts were read.
+        Mockito.lenient()
+                .when(results.findStoredIds(anyLong(), any()))
+                .thenAnswer(call -> List.copyOf(call.<Collection<UUID>>getArgument(1)));
+    }
+
+    @BeforeEach
     void availableSource() {
         Mockito.lenient().when(items.find(1, 2)).thenReturn(Optional.of(item));
         // A read of many rows reads their items at once; it finds what the single lookup finds.

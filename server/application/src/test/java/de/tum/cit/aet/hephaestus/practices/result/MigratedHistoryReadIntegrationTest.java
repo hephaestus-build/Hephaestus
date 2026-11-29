@@ -335,6 +335,71 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(true);
     }
 
+    /**
+     * #5223: an erasure deletes a migrated result's review items before the result. Stopped between the two steps, it
+     * leaves a result whose custody names no copied person, which a history read would admit. Until the erasure
+     * completes, no history read admits a result that it froze for deletion; a preview freezes nothing.
+     */
+    @Test
+    void shouldKeepMigratedHistoryClosedWhileAStoppedErasureStillHasToDeleteIt() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        long workspaceId = scenario.workspace().getId();
+        var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
+        // What the erasure's review_item step leaves: no review item names whose words the result copied.
+        jdbc.update("DELETE FROM review_item WHERE workspace_id=? AND result_id=?", workspaceId, result.getId());
+        assertThat(authorization.permitsAllHistory(workspaceId, facts(List.of(stored(result))), purpose))
+                .containsExactly(result.getId());
+
+        UUID preview = erasureSelecting(result, "PREVIEW");
+        assertThat(authorization.permitsAllHistory(workspaceId, facts(List.of(stored(result))), purpose))
+                .containsExactly(result.getId());
+        jdbc.update("DELETE FROM person_data_request WHERE id=?", preview);
+
+        erasureSelecting(result, "FAILED");
+        assertThat(authorization.permitsAllHistory(workspaceId, facts(List.of(stored(result))), purpose))
+                .isEmpty();
+        assertThat(authorization.permitsHumanStanding(workspaceId, facts(List.of(stored(result)))))
+                .isEmpty();
+        assertThat(authorization.permitsHistory(workspaceId, result.getId(), purpose))
+                .isFalse();
+    }
+
+    /** #5223: an erasure that completed after the rows were read deleted the result; its words are not served. */
+    @Test
+    void shouldNotServeMigratedHistoryThatAnErasureDeletedAfterItsRowsWereRead() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        long workspaceId = scenario.workspace().getId();
+        jdbc.update("DELETE FROM review_item WHERE workspace_id=? AND result_id=?", workspaceId, result.getId());
+        var read = facts(List.of(stored(result)));
+
+        historical("DELETE FROM result WHERE workspace_id=? AND id=?", workspaceId, result.getId());
+
+        assertThat(authorization.permitsAllHistory(workspaceId, read, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                .isEmpty();
+    }
+
+    /** A person-data request in {@code state} whose frozen selection names the result for deletion. */
+    private UUID erasureSelecting(Result result, String state) {
+        UUID request = UUID.randomUUID();
+        var selections = json.createObjectNode();
+        selections
+                .putObject("result")
+                .putArray("rows")
+                .addObject()
+                .putObject("columns")
+                .put("id", result.getId().toString())
+                .put("workspace_id", Long.toString(scenario.workspace().getId()));
+        jdbc.update(
+                "INSERT INTO person_data_request(id,state,created_at,expires_at,version,selections_json,counts_json,"
+                        + "completed_json) VALUES (?,?,now(),now() + interval '1 day',0,?,'{}','{}')",
+                request,
+                state,
+                selections.toString());
+        return request;
+    }
+
     @Test
     void shouldPermitAnUnlinkedCopiedContributorUntilADisabledLinkNamesAnInactiveAccount() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());

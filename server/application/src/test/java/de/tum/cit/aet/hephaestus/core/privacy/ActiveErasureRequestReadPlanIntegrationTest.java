@@ -65,6 +65,19 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
         assertThat(restrictions.suppressedReviewJobs(List.of())).isEmpty();
     }
 
+    /** #5223: a result that an active erasure froze for deletion is suppressed until the erasure completes. */
+    @ParameterizedTest
+    @EnumSource(PersonDataRequest.State.class)
+    void shouldSuppressAFrozenResultOnlyWhileItsErasureIsActive(PersonDataRequest.State state) {
+        UUID result = UUID.randomUUID();
+        request(state, "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + result + "\",\"workspace_id\":\"1\"}}]}}");
+        boolean active = state == PersonDataRequest.State.ERASING || state == PersonDataRequest.State.FAILED;
+
+        assertThat(restrictions.suppressedResults(List.of(result, UUID.randomUUID())))
+                .isEqualTo(active ? Set.of(result) : Set.of());
+        assertThat(restrictions.suppressedResults(List.of())).isEmpty();
+    }
+
     @Test
     void shouldReadActiveErasuresThroughAnIndexWhenTheTableHoldsReceipts() {
         request(PersonDataRequest.State.COMPLETE, UUID.randomUUID());
@@ -73,10 +86,13 @@ class ActiveErasureRequestReadPlanIntegrationTest extends BaseIntegrationTest {
         var suppressedJobs =
                 reads.measure(() -> restrictions.suppressedReviewJobs(List.of(UUID.randomUUID(), UUID.randomUUID())));
         var interrupted = reads.measure(() -> requests.findInterruptedForPerson(1L, "[]"));
+        var suppressedResults =
+                reads.measure(() -> restrictions.suppressedResults(List.of(UUID.randomUUID(), UUID.randomUUID())));
 
         assertThat(plans.fullScans(suppressed.sql())).isEmpty();
         assertThat(plans.fullScans(suppressedJobs.sql())).isEmpty();
         assertThat(plans.fullScans(interrupted.sql())).isEmpty();
+        assertThat(plans.fullScans(suppressedResults.sql())).isEmpty();
     }
 
     /** Reaches each state the way the service does; only the preview expiry is SQL. */

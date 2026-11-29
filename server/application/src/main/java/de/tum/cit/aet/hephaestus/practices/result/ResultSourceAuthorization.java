@@ -148,6 +148,13 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         if (owned.isEmpty()) return Set.of();
         var lookups = lookups(workspaceId);
         var custody = prefetchedCustody(workspaceId, owned, lookups);
+        if (history)
+            lookups.prefetchErasedHistory(
+                    workspaceId,
+                    owned.stream()
+                            .filter(result -> ResultProofAccess.readsAsHistory(result, purpose))
+                            .toList(),
+                    custody);
         Set<UUID> permitted = new HashSet<>();
         for (var result : owned) {
             var facts = Objects.requireNonNull(custody.get(result.id()));
@@ -258,6 +265,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<Long, Optional<AccountDirectory.AccountView>> accounts = new HashMap<>();
         private final Map<Long, Boolean> suppressedAccounts = new HashMap<>();
         private final Map<UUID, Boolean> suppressedJobs = new HashMap<>();
+        private final Map<UUID, Boolean> erasedHistory = new HashMap<>();
         private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
         private final Map<UUID, HistoryCustody> receipts = new HashMap<>();
@@ -501,6 +509,43 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             return suppressedAccounts.computeIfAbsent(accountId, suppression::isAccountSuppressed);
         }
 
+        /**
+         * Reads, after the rows' custody, which history rows an active erasure froze for deletion, and which rows with
+         * no recorded custody are gone: an erasure that completed between the two reads cleared its selection.
+         */
+        void prefetchErasedHistory(long workspaceId, List<ResultFacts> history, Map<UUID, HistoryCustody> custody) {
+            var ids = history.stream()
+                    .map(ResultFacts::id)
+                    .filter(id -> !erasedHistory.containsKey(id))
+                    .distinct()
+                    .toList();
+            if (ids.isEmpty()) return;
+            var frozen = suppression.suppressedResults(ids);
+            var unnamed = Set.copyOf(ids.stream()
+                    .filter(id -> !frozen.contains(id) && unnamedCustody(custody.get(id)))
+                    .toList());
+            var stored = unnamed.isEmpty() ? Set.<UUID>of() : Set.copyOf(results.findStoredIds(workspaceId, unnamed));
+            for (var id : ids)
+                erasedHistory.put(id, frozen.contains(id) || (unnamed.contains(id) && !stored.contains(id)));
+        }
+
+        /**
+         * Custody that names no copied person and no producing job: what a row is left with once its review item is
+         * gone. A nested helper, so the bean stays within its business-method limit.
+         */
+        private static boolean unnamedCustody(@Nullable HistoryCustody custody) {
+            return custody == null
+                    || (!custody.complete()
+                            && custody.copiedIdentities().isEmpty()
+                            && custody.sourceJobIds().isEmpty());
+        }
+
+        /** Whether an erasure froze or already deleted the history row; read alone for a row no batch saw. */
+        boolean erasedHistory(ResultFacts result, HistoryCustody custody) {
+            prefetchErasedHistory(result.workspaceId(), List.of(result), Map.of(result.id(), custody));
+            return Boolean.TRUE.equals(erasedHistory.get(result.id()));
+        }
+
         boolean jobSuppressed(UUID job) {
             if (!suppressedJobs.containsKey(job) && pendingJobs.contains(job)) readPendingJobs();
             return suppressedJobs.computeIfAbsent(job, suppression::isReviewJobSuppressed);
@@ -615,6 +660,9 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             SourceReadAudience audience,
             Lookups lookups) {
         if (lookups.jobSuppressed(result.reviewId())) return false;
+        // A partial erasure deletes the review items that name copied people before their results (#5223): a result it
+        // froze stays closed until the erasure completes, and one it deleted since the rows were read is not served.
+        if (lookups.erasedHistory(result, facts)) return false;
         var developerId = result.developerId();
         if (developerId != null) {
             var developer = lookups.account(developerId);

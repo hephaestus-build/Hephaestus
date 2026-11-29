@@ -581,9 +581,14 @@ Hephaestus does not delete its own Slack replies yet. These copies stay in Slack
 - A Slack answer that repeated feedback without a claim.
 
 `PersonProcessingSuppression.isReviewJobSuppressed` reads the exact frozen job keys in a fresh
-transaction while an erasure is active or resumable. A leased-session check of the job capability
-hash rejects stale queued callers after completion. Erasure revokes that hash without retaining
+transaction while an erasure is active or resumable. `suppressedResults` reads the frozen result keys the
+same way. A history read refuses such a result until the erasure completes. A leased-session check of the job
+capability hash rejects stale queued callers after completion. Erasure revokes that hash without retaining
 a second subject identity. This applies to automatic feedback, approved feedback and recovery.
+
+An erasure deletes a result's review items before the result.
+`suppressedResults` keeps migrated history closed if the erasure stops between the two steps.
+During a rolling upgrade, an older server does not have this check yet.
 
 `AgentPersonDataCatalog` also includes legacy provider comment references retained on jobs,
 even when no feedback copy was recorded. It lists the exact reviewed-work
