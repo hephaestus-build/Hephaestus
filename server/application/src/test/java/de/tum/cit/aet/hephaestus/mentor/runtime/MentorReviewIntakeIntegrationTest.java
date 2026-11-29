@@ -391,14 +391,14 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 request);
     }
 
-    private List<String> attemptEnds(UUID request) {
+    private List<@Nullable String> attemptEnds(UUID request) {
         return owner.queryForList(
                 "SELECT state || ' ' || end_reason FROM mentor_attempt WHERE request_id = ? AND ended_at IS NOT NULL",
                 String.class,
                 request);
     }
 
-    private List<UUID> requests(Sealed review) {
+    private List<@Nullable UUID> requests(Sealed review) {
         return owner.queryForList("SELECT id FROM mentor_request WHERE review_id = ?", UUID.class, review.review());
     }
 
