@@ -162,7 +162,7 @@ function ScanHeading({ scan }: { scan: ScanDetail }) {
 	);
 }
 
-/** A team scan shows where it stands and how much it covered, and none of what it found. */
+/** A team scan shows where it stands and how far it got, and none of what it found. */
 function WithheldScan({ workspaceSlug, scan }: { workspaceSlug: string; scan: ScanDetail }) {
 	return (
 		<PageLayout>
@@ -172,6 +172,7 @@ function WithheldScan({ workspaceSlug, scan }: { workspaceSlug: string; scan: Sc
 					<ScanHeading scan={scan} />
 				</header>
 			</div>
+			<p className="text-sm text-muted-foreground">{progressSentence(scan)}</p>
 			<p className="text-sm text-muted-foreground">{WITHHELD_CONTENT.HIDDEN}</p>
 		</PageLayout>
 	);

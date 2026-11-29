@@ -211,6 +211,11 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
+        // Before the version check: a stale version answers as unknown too, never 412.
+        status(batch.getId(), batch.getVersion() + 7, "PAUSED")
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
 
         assertThat(batches.findByIdAndWorkspaceId(
                                 batch.getId(), scenario.workspace().getId())
