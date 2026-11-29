@@ -92,6 +92,10 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                     "an account- or team-owned row under row-level security; workspace_id names a team's workspace"
                             + " with its team, and is NULL for a person's edge, which its basis scopes"),
             Map.entry(
+                    "mentor_effect",
+                    "an account- or team-owned row under row-level security; workspace_id names the route's workspace,"
+                            + " so its purge and its Slack disconnect erase the row"),
+            Map.entry(
                     "llm_call_permit",
                     "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and"
                             + " is NULL only for a product feedback call"),

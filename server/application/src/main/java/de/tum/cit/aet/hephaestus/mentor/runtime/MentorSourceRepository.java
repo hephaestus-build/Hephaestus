@@ -17,11 +17,11 @@ import org.springframework.data.repository.query.Param;
  */
 @WorkspaceAgnostic("The mentor's rows are account-owned; row-level security scopes them to the bound account")
 public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
-    /** Every owner's rows of the workspace, locking the sources first as intake does. Returns the sources erased. */
+    /** Every owner's rows of the workspace, effects too, locking the sources first as intake does. Returns the sources erased. */
     @Query(value = "SELECT public.mentor_erase_workspace(:workspaceId)", nativeQuery = true)
     int eraseWorkspace(@Param("workspaceId") long workspaceId);
 
-    /** Every account's Slack questions of the workspace, as {@link #eraseWorkspace} erases them. A team's stay. */
+    /** Every account's Slack questions and Slack effects of the workspace, as {@link #eraseWorkspace} erases them. A team's app rows stay. */
     @Query(value = "SELECT public.mentor_erase_slack(:workspaceId)", nativeQuery = true)
     int eraseSlack(@Param("workspaceId") long workspaceId);
 

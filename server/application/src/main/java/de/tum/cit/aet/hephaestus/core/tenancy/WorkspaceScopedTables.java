@@ -79,6 +79,7 @@ public class WorkspaceScopedTables {
             "mentor_attempt",
             "mentor_attempt_basis",
             "mentor_attempt_basis_edge",
+            "mentor_effect",
             "mentor_event",
             "mentor_owner",
             "mentor_request",

@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795987354081-1" author="hephaestus">
+        <comment>A mentor effect is one post that the mentor will write for a request, or a person's notice on a binding: its key, route, scope stamp and settlement, as references and never as text. It belongs to its request's person or project team, and goes with its request, its team, its workspace and its workspace's Slack. Nothing writes these rows yet.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- workspace_id is the route's workspace, and a team row's team is of that workspace. A notice has no request: it is
+-- keyed by its person and binding, so the purge and the Slack disconnect delete it by its workspace.
+CREATE TABLE public.mentor_effect (
+    id UUID NOT NULL CONSTRAINT mentor_effectPK PRIMARY KEY,
+    account_id BIGINT,
+    owner_kind VARCHAR(16) NOT NULL,
+    team_id UUID,
+    workspace_id BIGINT NOT NULL,
+    request_id UUID,
+    request_version INTEGER,
+    effect_key VARCHAR(128) NOT NULL,
+    kind VARCHAR(32) NOT NULL,
+    audience_transport VARCHAR(16) NOT NULL,
+    audience_connection_id BIGINT,
+    audience_container_id VARCHAR(255) NOT NULL,
+    audience_thread_root VARCHAR(255),
+    transport VARCHAR(16) NOT NULL,
+    route_team_id VARCHAR(255) NOT NULL,
+    route_channel_id VARCHAR(255) NOT NULL,
+    route_outbound_parent VARCHAR(255),
+    route_source_ts VARCHAR(64) NOT NULL,
+    route_connection_id BIGINT NOT NULL,
+    route_linked_account_id BIGINT NOT NULL,
+    route_native_asker_id VARCHAR(255) NOT NULL,
+    route_fingerprint VARCHAR(64) NOT NULL,
+    scope_account_generation BIGINT NOT NULL,
+    scope_reader_epoch BIGINT NOT NULL,
+    scope_consent_epoch BIGINT NOT NULL,
+    scope_authority VARCHAR(16) NOT NULL,
+    scope_workspace_id BIGINT,
+    scope_workspace_generation BIGINT,
+    scope_binding_id BIGINT,
+    scope_binding_generation BIGINT,
+    scope_native_actor_id VARCHAR(255),
+    basis_id UUID,
+    deadline TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    marker VARCHAR(64) NOT NULL,
+    -- The outbox action that carries the effect, and the request's delivery generation that the commit read.
+    action_id UUID,
+    delivery_generation BIGINT,
+    outcome VARCHAR(16),
+    outcome_provider_ref VARCHAR(255),
+    outcome_reason VARCHAR(64),
+    settled_at TIMESTAMP(6) WITH TIME ZONE,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    CONSTRAINT ck_mentor_effect_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
+    CONSTRAINT ck_mentor_effect_team CHECK ((owner_kind = 'TEAM') = (team_id IS NOT NULL)),
+    CONSTRAINT ck_mentor_effect_owner CHECK (account_id IS NOT NULL OR owner_kind = 'TEAM'),
+    CONSTRAINT ck_mentor_effect_kind CHECK (kind IN ('RECEIPT', 'RETENTION_NOTICE', 'ANSWER', 'CONTINUATION',
+        'TERMINAL_FAILURE')),
+    -- Only a notice has no request, and a request's effect pins its version and delivery generation.
+    CONSTRAINT ck_mentor_effect_request CHECK ((request_id IS NULL) = (kind = 'RETENTION_NOTICE')
+        AND (request_version IS NULL) = (request_id IS NULL)
+        AND (delivery_generation IS NULL) = (request_id IS NULL)),
+    CONSTRAINT ck_mentor_effect_audience_transport CHECK (audience_transport IN ('SLACK', 'APP')),
+    CONSTRAINT ck_mentor_effect_transport CHECK (transport IN ('SLACK', 'APP')),
+    CONSTRAINT ck_mentor_effect_scope_authority CHECK (scope_authority IN ('PERSONAL', 'WORKSPACE', 'SLACK')),
+    CONSTRAINT ck_mentor_effect_outcome CHECK (outcome IN ('DELIVERED', 'REFUSED', 'UNCONFIRMED', 'EXPIRED')),
+    CONSTRAINT ck_mentor_effect_settlement CHECK ((settled_at IS NULL) = (outcome IS NULL)
+        AND (outcome_provider_ref IS NOT NULL) = (outcome IS NOT DISTINCT FROM 'DELIVERED')
+        AND (outcome_reason IS NOT NULL) = (outcome IS NOT DISTINCT FROM 'REFUSED')),
+    -- One effect per key and owner: a person's keys by the account, a team's by the team.
+    CONSTRAINT uk_mentor_effect_key UNIQUE (account_id, owner_kind, effect_key),
+    CONSTRAINT uk_mentor_effect_team_key UNIQUE (team_id, workspace_id, effect_key),
+    CONSTRAINT uk_mentor_effect_action UNIQUE (action_id),
+    -- A foreign key ignores row-level security, so the reference names its request's owner, as the attempt's does.
+    -- A key with a NULL column is not checked, so a person's row is held by the first key and a team's by the second.
+    CONSTRAINT sfk_mentor_effect_request FOREIGN KEY (account_id, owner_kind, request_id)
+        REFERENCES public.mentor_request (account_id, owner_kind, id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentor_effect_request_team FOREIGN KEY (team_id, workspace_id, request_id)
+        REFERENCES public.mentor_request (team_id, workspace_id, id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentor_effect_team FOREIGN KEY (team_id, workspace_id)
+        REFERENCES public.project_team (id, workspace_id) ON DELETE CASCADE
+);
+-- Each key leads an index, so a request's delete or a team's cascade does not scan the effects.
+CREATE INDEX idx_mentor_effect_request ON public.mentor_effect (account_id, owner_kind, request_id);
+CREATE INDEX idx_mentor_effect_team_request ON public.mentor_effect (team_id, workspace_id, request_id);
+CREATE INDEX idx_mentor_effect_workspace ON public.mentor_effect (workspace_id);
+
+-- A person's rows answer to the person and a team's rows to the team. A member's erasure also deletes the effects of
+-- the questions that they asked the team.
+ALTER TABLE public.mentor_effect ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentor_effect_owner ON public.mentor_effect TO hephaestus_app
+    USING (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account())
+    WITH CHECK (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account());
+CREATE POLICY mentor_effect_team ON public.mentor_effect TO hephaestus_app
+    USING (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team())
+    WITH CHECK (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team());
+CREATE POLICY mentor_effect_member_erasure ON public.mentor_effect FOR DELETE TO hephaestus_app
+    USING (account_id = public.current_owner_account());
+
+-- The purge and the disconnect delete the requests first, which cascades their effects in the wire proof's order,
+-- request before effect. Then they delete the effects that no erased request holds: the notices, and on a purge every
+-- other effect of the workspace.
+CREATE OR REPLACE FUNCTION public.mentor_erase_workspace(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE workspace_id = $1 ORDER BY id FOR UPDATE;
+        DELETE FROM public.mentor_event e USING public.mentor_source s WHERE e.source_id = s.id AND s.workspace_id = $1;
+        DELETE FROM public.mentor_request r USING public.mentor_source s
+            WHERE r.source_id = s.id AND s.workspace_id = $1;
+        DELETE FROM public.mentor_effect WHERE workspace_id = $1;
+        DELETE FROM public.mentor_source WHERE workspace_id = $1;
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+
+-- A Slack disconnect deletes every Slack effect of the workspace. A team's app effects stay with their questions.
+CREATE OR REPLACE FUNCTION public.mentor_erase_slack(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE workspace_id = $1 AND transport = 'SLACK' ORDER BY id FOR UPDATE;
+        DELETE FROM public.mentor_event e USING public.mentor_source s
+            WHERE e.source_id = s.id AND s.workspace_id = $1 AND s.transport = 'SLACK';
+        DELETE FROM public.mentor_request r USING public.mentor_source s
+            WHERE r.source_id = s.id AND s.workspace_id = $1 AND s.transport = 'SLACK';
+        DELETE FROM public.mentor_effect WHERE workspace_id = $1 AND transport = 'SLACK';
+        DELETE FROM public.mentor_source WHERE workspace_id = $1 AND transport = 'SLACK';
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_erase_slack(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE workspace_id = $1 AND transport = 'SLACK' ORDER BY id FOR UPDATE;
+        DELETE FROM public.mentor_event e USING public.mentor_source s
+            WHERE e.source_id = s.id AND s.workspace_id = $1 AND s.transport = 'SLACK';
+        DELETE FROM public.mentor_request r USING public.mentor_source s
+            WHERE r.source_id = s.id AND s.workspace_id = $1 AND s.transport = 'SLACK';
+        DELETE FROM public.mentor_source WHERE workspace_id = $1 AND transport = 'SLACK';
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+CREATE OR REPLACE FUNCTION public.mentor_erase_workspace(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE workspace_id = $1 ORDER BY id FOR UPDATE;
+        DELETE FROM public.mentor_event e USING public.mentor_source s WHERE e.source_id = s.id AND s.workspace_id = $1;
+        DELETE FROM public.mentor_request r USING public.mentor_source s
+            WHERE r.source_id = s.id AND s.workspace_id = $1;
+        DELETE FROM public.mentor_source WHERE workspace_id = $1;
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+DROP TABLE public.mentor_effect;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

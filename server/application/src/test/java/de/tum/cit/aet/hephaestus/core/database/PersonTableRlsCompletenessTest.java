@@ -39,6 +39,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             "mentor_attempt",
             "mentor_attempt_basis",
             "mentor_attempt_basis_edge",
+            "mentor_effect",
             "mentor_event",
             "mentor_request",
             "mentor_source");
