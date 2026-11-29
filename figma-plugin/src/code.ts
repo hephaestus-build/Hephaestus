@@ -1,3 +1,4 @@
+import { captureSelection } from "./capture.ts";
 import { parseUiMessage, type MainMessage } from "./messages.ts";
 import { setReviewRelaunch } from "./node-capabilities.ts";
 import { summarizeSelection } from "./selection-summary.ts";
@@ -34,6 +35,17 @@ sendSelection();
 figma.ui.on("message", (value: unknown) => {
 	const message = parseUiMessage(value);
 	if (message === undefined) {
+		return;
+	}
+	if (message.type === "preview") {
+		// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
+		send({
+			type: "preview",
+			result:
+				figma.editorType === "figjam"
+					? { kind: "DOCUMENT", document: captureSelection(figma.currentPage.selection) }
+					: { kind: "NOT_FIGJAM" },
+		});
 		return;
 	}
 	const { selection } = figma.currentPage;

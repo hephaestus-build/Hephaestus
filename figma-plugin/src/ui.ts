@@ -1,4 +1,5 @@
 import type { MainMessage } from "./messages.ts";
+import { previewOf } from "./preview.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 
 function count(value: number, one: string, many: string): string {
@@ -51,6 +52,53 @@ function byId<T extends HTMLElement>(id: string, kind: new () => T): T {
 
 const selection = byId("selection", HTMLParagraphElement);
 const relaunchStatus = byId("relaunch-status", HTMLParagraphElement);
+const preview = byId("preview", HTMLElement);
+const previewStatus = byId("preview-status", HTMLParagraphElement);
+const previewRows = byId("preview-rows", HTMLUListElement);
+const previewNotes = byId("preview-notes", HTMLUListElement);
+
+function fill(list: HTMLUListElement, items: readonly { text: string; depth?: number }[]) {
+	list.replaceChildren(
+		...items.map(({ text, depth = 0 }) => {
+			const item = document.createElement("li");
+			item.textContent = text;
+			item.style.paddingInlineStart = `${depth * 12}px`;
+			return item;
+		}),
+	);
+}
+
+function previewStatusText(elements: number, tooLarge: boolean): string {
+	if (elements === 0) {
+		return "Nothing in this selection can be sent.";
+	}
+	if (tooLarge) {
+		return "This selection is too large to send: at most 2 MiB. Select less.";
+	}
+	return `${count(elements, "element", "elements")}, exactly as Hephaestus would store them.`;
+}
+
+function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]) {
+	preview.hidden = false;
+	if (result.kind === "NOT_FIGJAM") {
+		previewStatus.textContent =
+			"Hephaestus reads FigJam boards for now. Figma Design files come later.";
+		fill(previewRows, []);
+		fill(previewNotes, []);
+		return;
+	}
+	const { rows, notes, tooLarge } = previewOf(result.document);
+	previewStatus.textContent = previewStatusText(rows.length, tooLarge);
+	fill(previewRows, rows);
+	fill(
+		previewNotes,
+		notes.map((text) => ({ text })),
+	);
+}
+
+byId("preview-show", HTMLButtonElement).addEventListener("click", () => {
+	parent.postMessage({ pluginMessage: { type: "preview" } }, "*");
+});
 
 for (const [id, enabled] of [
 	["relaunch-add", true],
@@ -65,9 +113,12 @@ globalThis.addEventListener("message", (event: MessageEvent<{ pluginMessage?: Ma
 	const message = event.data.pluginMessage;
 	if (message?.type === "selection") {
 		selection.textContent = selectionText(message.summary);
-		// A result about the previous selection would read as one about this one.
+		// A result or a preview of the previous selection would read as one of this one.
 		relaunchStatus.textContent = "";
+		preview.hidden = true;
 	} else if (message?.type === "relaunch") {
 		relaunchStatus.textContent = RELAUNCH_TEXT[message.result];
+	} else if (message?.type === "preview") {
+		showPreview(message.result);
 	}
 });

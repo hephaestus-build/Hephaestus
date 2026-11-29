@@ -5,16 +5,26 @@
 		<style>
 			body { font: 13px/1.45 Inter, system-ui, sans-serif; margin: 12px; color: #1e1e1e; }
 			h1 { font-size: 14px; margin: 0 0 8px; }
+			h2 { font-size: 13px; margin: 12px 0 4px; }
 			p { margin: 0 0 8px; }
 			.quiet { color: #6b6b6b; }
 			details { margin-top: 16px; }
 			button { font: inherit; margin: 4px 4px 4px 0; }
+			#preview ul { list-style: none; margin: 8px 0; padding: 0; max-height: 180px; overflow: auto; }
+			#preview li { white-space: pre-line; overflow-wrap: anywhere; padding: 2px 0; }
 		</style>
 	</head>
 	<body>
 		<h1>Hephaestus</h1>
 		<p id="selection" role="status" aria-live="polite"></p>
 		<p class="quiet">Nothing leaves this file until you choose Request review.</p>
+		<button id="preview-show" type="button">Preview</button>
+		<section id="preview" aria-labelledby="preview-heading" hidden>
+			<h2 id="preview-heading">What would be sent</h2>
+			<p id="preview-status" role="status" aria-live="polite"></p>
+			<ul id="preview-rows"></ul>
+			<ul id="preview-notes" class="quiet"></ul>
+		</section>
 		<details>
 			<summary>For instructors: a button on this section</summary>
 			<p class="quiet">It adds a “Review with Hephaestus” button to the selected section, frame or table. The node holds only that button.</p>
