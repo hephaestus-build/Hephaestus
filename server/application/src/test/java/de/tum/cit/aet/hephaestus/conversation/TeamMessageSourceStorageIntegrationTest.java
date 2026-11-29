@@ -26,49 +26,6 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
     private WorkspaceLifecycleService lifecycle;
 
     @Test
-    void probeShouldRefuseASourceOnUncomposedFeedback() {
-        UUID question = insert(member(1));
-        var feedback = with(composed("REVIEW_FEEDBACK", 2), "status", "NOT_COMPOSED");
-        UUID message = insert(with(with(feedback, "body", null), "body_digest", null));
-
-        assertSourceRefused(source(message, 0, "MESSAGE", question));
-    }
-
-    @Test
-    void probeShouldRefuseACommitReviewOfASubmittedTeamItem() {
-        var seen = teamProblem(place, team, author);
-        UUID message = insert(composed("ANSWER", 1));
-        UUID review = changedReview(
-                seen.review(), "{\"version_kind\": \"REPOSITORY_COMMIT\", \"kind\": \"SCAN\", \"budget_usd\": 1}");
-
-        assertRefused(() -> rest(source(message, 0, "REVIEW", review)));
-    }
-
-    @Test
-    void probeShouldRefuseAResultWhenItsExistingVersionSourceHasExpired() {
-        var seen = teamProblem(place, team, author);
-        UUID message = insert(composed("ANSWER", 1));
-        insertSource(source(message, 0, "VERSION", seen.version()));
-        end(seen.version(), "expires_at = now() - interval '1 second'");
-
-        assertRefused(() -> rest(source(message, 1, "RESULT", seen.result())));
-    }
-
-    @Test
-    void probeShouldAllowTeamDeletionInTheTransactionThatInsertedItsSources() {
-        var seen = teamProblem(place, team, author);
-        UUID message = insert(composed("ANSWER", 1));
-
-        transactions.executeWithoutResult(status -> {
-            insertSource(source(message, 0, "RESULT", seen.result()));
-            insertSource(source(message, 1, "VERSION", seen.version()));
-            jdbc.update("DELETE FROM project_team WHERE id = ?", team);
-        });
-
-        assertThat(sources(message)).isZero();
-    }
-
-    @Test
     void shouldAdmitEachKindOfSourceOfTheMessagesTeam() {
         var targets = targets(place, team, author, 1);
         UUID message = insert(composed("ANSWER", 2));
@@ -92,6 +49,15 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
         assertSourceRefused(with(source(answer, 0, "MESSAGE", question), "team_id", otherTeam));
         assertSourceRefused(with(source(answer, 0, "MESSAGE", question), "workspace_id", elsewhere.id()));
         insertSource(source(answer, 0, "MESSAGE", question));
+    }
+
+    @Test
+    void shouldRefuseASourceOnFeedbackThatWasNotComposed() {
+        UUID question = insert(member(1));
+        var feedback = with(composed("REVIEW_FEEDBACK", 2), "status", "NOT_COMPOSED");
+        UUID message = insert(with(with(feedback, "body", null), "body_digest", null));
+
+        assertSourceRefused(source(message, 0, "MESSAGE", question));
     }
 
     @Test
@@ -243,18 +209,36 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
     }
 
     @Test
+    void shouldRefuseASourceWhoseVersionExpiredAfterItWasAddedAsASource() {
+        int seq = 0;
+        for (String kind : new String[] {"RESULT", "PROBLEM", "REVIEW"}) {
+            var seen = teamProblem(place, team, author);
+            var targets = Map.of("RESULT", seen.result(), "PROBLEM", seen.problem(), "REVIEW", seen.review());
+            UUID message = insert(composed("ANSWER", ++seq));
+            insertSource(source(message, 0, "VERSION", seen.version()));
+            // Still AVAILABLE: the job that ends it has not run.
+            end(seen.version(), "expires_at = now() - interval '1 second'");
+
+            assertRefused(() -> rest(source(message, 1, kind, Objects.requireNonNull(targets.get(kind)))));
+        }
+    }
+
+    @Test
     void shouldAdmitAReviewWithoutAVersionOnlyForARepositoryCommit() {
         var seen = teamProblem(place, team, author);
         UUID answer = insert(composed("ANSWER", 1));
         var version = source(answer, 1, "VERSION", seen.version());
         UUID unnamed = changedReview(seen.review(), "{\"item_version\": null}");
         UUID revision = changedReview(seen.review(), "{\"version_kind\": \"ITEM_REVISION\"}");
-        UUID commit = changedReview(
+        // A commit label does not exempt a review of a team item.
+        UUID labelled = changedReview(
                 seen.review(), "{\"version_kind\": \"REPOSITORY_COMMIT\", \"kind\": \"SCAN\", \"budget_usd\": 1}");
 
-        assertRefused(() -> rest(source(answer, 0, "REVIEW", unnamed), version));
-        assertRefused(() -> rest(source(answer, 0, "REVIEW", revision), version));
-        rest(source(answer, 0, "REVIEW", commit));
+        for (UUID refused : new UUID[] {unnamed, revision, labelled}) {
+            assertRefused(() -> rest(source(answer, 0, "REVIEW", refused)));
+            assertRefused(() -> rest(source(answer, 0, "REVIEW", refused), version));
+        }
+        rest(source(answer, 0, "REVIEW", commitReview(seen)));
     }
 
     @Test
@@ -346,6 +330,27 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
     }
 
     @Test
+    void shouldSkipTheCommitChecksOfAMessageThatGoesInTheSameTransaction() {
+        var seen = teamProblem(place, team, author);
+        UUID redacted = insert(composed("ANSWER", 1));
+        UUID deleted = insert(composed("ANSWER", 2));
+
+        transactions.executeWithoutResult(status -> {
+            // Without the version, a standing message would be refused at commit.
+            insertSource(source(redacted, 0, "RESULT", seen.result()));
+            redact(redacted);
+        });
+        transactions.executeWithoutResult(status -> {
+            insertSource(source(deleted, 0, "RESULT", seen.result()));
+            insertRow(withChoice(composed("REVIEW_FEEDBACK", 3), seen));
+            jdbc.update("DELETE FROM project_team WHERE id = ?", team);
+        });
+
+        assertThat(sources(deleted)).isZero();
+        assertThat(count("team_id", team)).isZero();
+    }
+
+    @Test
     void shouldRefuseASourceThatWaitsForItsOwnMessageToBeRedacted() throws Exception {
         UUID question = insert(member(1));
         UUID answer = insert(composed("ANSWER", 2));
@@ -361,22 +366,25 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
     void shouldRefuseASourceThatWaitsForItsTargetToEndOrGo() throws Exception {
         var seen = teamProblem(place, team, author);
         UUID question = insert(member(1));
-        UUID review = teamReview(place, team);
+        UUID commit = commitReview(seen);
         UUID answer = insert(composed("ANSWER", 2));
 
         assertWaitsAndIsRefused(
                 () -> set(question, "author_account_id = NULL, body = NULL, redacted_at = now()"),
                 source(answer, 0, "MESSAGE", question));
+        // A review of a repository commit needs no version, so only the wait can refuse its source.
         assertWaitsAndIsRefused(
-                () -> jdbc.update("DELETE FROM review WHERE id = ?", review), source(answer, 0, "REVIEW", review));
-        // The problem goes with its result.
+                () -> jdbc.update("DELETE FROM review WHERE id = ?", commit), source(answer, 0, "REVIEW", commit));
+        // The problem goes with its result. Each source has its version beside it, so the commit would accept both.
         assertWaitsAndIsRefused(
                 () -> jdbc.update("DELETE FROM result WHERE id = ?", seen.result()),
-                source(answer, 0, "PROBLEM", seen.problem()));
+                source(answer, 0, "VERSION", seen.version()),
+                source(answer, 1, "PROBLEM", seen.problem()));
         var next = teamProblem(place, team, author);
         assertWaitsAndIsRefused(
                 () -> jdbc.update("DELETE FROM result WHERE id = ?", next.result()),
-                source(answer, 0, "RESULT", next.result()));
+                source(answer, 0, "VERSION", next.version()),
+                source(answer, 1, "RESULT", next.result()));
         assertWaitsAndIsRefused(
                 () -> end(next.version(), "state = 'WITHDRAWN', title = NULL"),
                 source(answer, 0, "VERSION", next.version()));
@@ -426,6 +434,19 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
         return id;
     }
 
+    /** A review of a commit of a repository, for the team of the problem's review. */
+    private UUID commitReview(Chosen seen) {
+        long repository = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'scm.repository', ?) RETURNING id",
+                Long.class,
+                place.id(),
+                System.nanoTime()));
+        return changedReview(
+                seen.review(),
+                "{\"version_kind\": \"REPOSITORY_COMMIT\", \"kind\": \"SCAN\", \"budget_usd\": 1, \"item_id\": "
+                        + repository + "}");
+    }
+
     /** Inserts the sources of one message in one transaction, as a writer does. */
     @SafeVarargs
     private void rest(Map<String, @Nullable Object>... rows) {
@@ -457,9 +478,10 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
         }));
     }
 
-    private void assertWaitsAndIsRefused(Runnable change, Map<String, @Nullable Object> source) throws Exception {
+    @SafeVarargs
+    private void assertWaitsAndIsRefused(Runnable change, Map<String, @Nullable Object>... sources) throws Exception {
         var changing = HeldTransaction.holdIn(transactions, jdbc, change);
-        var citing = CompletableFuture.runAsync(() -> insertSource(source));
+        var citing = CompletableFuture.runAsync(() -> rest(sources));
         changing.commitAfter(citing, () -> assertThat(citing).isNotDone());
         assertRefusedLater(citing);
     }

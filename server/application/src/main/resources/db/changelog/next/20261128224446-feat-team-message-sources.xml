@@ -64,7 +64,7 @@ ALTER TABLE public.team_message_source ADD CONSTRAINT ck_team_message_source_anc
         </rollback>
     </changeSet>
     <changeSet id="1795905886000-3" author="hephaestus">
-        <comment>The rules of message sources, for every writer. A source belongs to a mentor message of its team that still has its content, and names a standing target of that team. Share locks on the message and the target make a redaction, a withdrawal or a delete beside the insert wait or win. A source that rests on a submitted version needs that version beside it, and a choice needs its problem as a source; both are checked when the transaction commits. A kind without a rule is refused. A source changes only when its anchor goes, and it goes only with its message. The update guard only validates, so it runs after the row write.</comment>
+        <comment>The rules of message sources, for every writer. A source belongs to a composed mentor message of its team that still has its content, and names a standing target of that team. Share locks on the message and the target make a redaction, a withdrawal or a delete beside the insert wait or win. A source that rests on a team's work needs the submitted version that it read beside it, still available, and a choice needs its problem as a source. Both are checked when the transaction commits, for a message that still has its content then: a delete or a redaction in the same transaction removes what they protect. A kind without a rule is refused. A source changes only when its anchor goes, and it goes only with its message. The update guard only validates, so it runs after the row write.</comment>
         <sql>SET LOCAL lock_timeout = '5s';</sql>
         <createProcedure>
 CREATE FUNCTION public.admit_team_message_source() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -73,10 +73,11 @@ DECLARE
 BEGIN
     PERFORM 1 FROM public.team_message m
         WHERE m.id = NEW.message_id AND m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id
-            AND m.kind &lt;&gt; 'MEMBER' AND m.redacted_at IS NULL
+            AND m.status = 'COMPOSED' AND m.redacted_at IS NULL
         FOR SHARE;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'a source belongs to a mentor message of its team that has its content' USING ERRCODE = '23514';
+        RAISE EXCEPTION 'a source belongs to a composed mentor message of its team that has its content'
+            USING ERRCODE = '23514';
     END IF;
     IF NEW.ref_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
         RAISE EXCEPTION 'a source names its target by the canonical id' USING ERRCODE = '23514';
@@ -129,6 +130,10 @@ DECLARE
     read_version text;
     item_kind text;
 BEGIN
+    PERFORM 1 FROM public.team_message m WHERE m.id = NEW.message_id AND m.redacted_at IS NULL;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
     IF NEW.kind = 'REVIEW' THEN
         SELECT r.version_kind, r.item_version, i.kind INTO read_kind, read_version, item_kind
         FROM public.review r
@@ -147,12 +152,18 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'the target of a source went before the source was committed' USING ERRCODE = '23514';
     END IF;
-    IF (read_kind = 'SUBMITTED_VERSION'
-            OR (item_kind LIKE 'team.%' AND read_kind IS DISTINCT FROM 'REPOSITORY_COMMIT'))
-        AND NOT (read_kind IS NOT DISTINCT FROM 'SUBMITTED_VERSION' AND EXISTS (
-            SELECT 1 FROM public.team_message_source s
-            WHERE s.message_id = NEW.message_id AND s.kind = 'VERSION' AND s.ref_id = read_version)) THEN
-        RAISE EXCEPTION 'a source of a team review needs the submitted version that it read beside it'
+    -- Only work that is not a team's and not a submitted version, such as a repository commit, needs no version.
+    IF read_kind IS DISTINCT FROM 'SUBMITTED_VERSION' AND item_kind NOT LIKE 'team.%' THEN
+        RETURN NULL;
+    END IF;
+    -- The lock makes a withdrawal beside this commit wait, or this commit wait and then find the version ended.
+    PERFORM 1 FROM public.team_message_source s
+        JOIN public.team_item_version v ON v.id = s.ref_id::uuid AND v.workspace_id = s.workspace_id
+        WHERE s.message_id = NEW.message_id AND s.kind = 'VERSION' AND s.ref_id = read_version
+            AND read_kind = 'SUBMITTED_VERSION' AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()
+        FOR SHARE OF v;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source of team work needs the submitted version that it read beside it, still available'
             USING ERRCODE = '23514';
     END IF;
     RETURN NULL;
