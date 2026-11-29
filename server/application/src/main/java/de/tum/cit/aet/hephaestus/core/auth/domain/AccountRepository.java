@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.auth.domain;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -139,7 +140,8 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
      * persistence context already holds.
      */
     @Query("""
-        SELECT a.status AS status, a.aiChoice AS aiChoice, a.feedbackDeliveryEnabled AS feedbackDeliveryEnabled
+        SELECT a.status AS status, a.aiChoice AS aiChoice, a.feedbackDeliveryEnabled AS feedbackDeliveryEnabled,
+            a.aiPersonalScopeAt AS aiPersonalScopeAt
         FROM Account a WHERE a.id = :id
         """)
     Optional<ConsentRow> findCommittedConsent(@Param("id") long id);
@@ -151,6 +153,9 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
         AiChoice getAiChoice();
 
         boolean getFeedbackDeliveryEnabled();
+
+        @Nullable
+        Instant getAiPersonalScopeAt();
     }
 
     /**

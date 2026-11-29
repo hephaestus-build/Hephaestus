@@ -47,7 +47,11 @@ public class AccountDirectoryService implements AccountDirectory, CommittedConse
     @Transactional(readOnly = true)
     public Optional<Consent> committedConsent(long accountId) {
         return accounts.findCommittedConsent(accountId)
-                .map(row -> new Consent(row.getStatus(), row.getAiChoice(), row.getFeedbackDeliveryEnabled()));
+                .map(row -> new Consent(
+                        row.getStatus(),
+                        row.getAiChoice(),
+                        row.getFeedbackDeliveryEnabled(),
+                        row.getAiPersonalScopeAt()));
     }
 
     @Override
