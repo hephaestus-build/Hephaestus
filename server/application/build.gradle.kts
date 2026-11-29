@@ -508,13 +508,20 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 // upcall. While another thread loads the same class, it waits pinned for the
                 // loader's lock of that class, for one class load. The JDK causes that wait, so
                 // it is left out. A park in a class initializer, or a wait for one, has a frame
-                // of its own on top and fails.
+                // of its own on top and fails. On Linux, JDK 25 runs its socket sub-pollers as
+                // virtual threads, and JFR reports their loop as a pinned park. That park is the
+                // JDK's own too (PinnedParks.ownedByJdk leaves it out as well).
                 val pinned =
                     jdk.jfr.consumer.RecordingFile.readAllEvents(pinnedParks.toPath()).filter {
-                        val top = it.stackTrace?.frames?.firstOrNull()?.method
+                        val frames = it.stackTrace?.frames.orEmpty()
+                        val top = frames.firstOrNull()?.method
                         it.eventType.name == "jdk.VirtualThreadPinned" &&
                             !(top?.type?.name == "jdk.internal.loader.BuiltinClassLoader" &&
-                                top.name == "loadClassOrNull")
+                                top.name == "loadClassOrNull") &&
+                            frames.none { frame ->
+                                frame.method.type.name == "sun.nio.ch.Poller" &&
+                                    frame.method.name == "subPollerLoop"
+                            }
                     }
                 if (pinned.isNotEmpty()) {
                     val parks =
