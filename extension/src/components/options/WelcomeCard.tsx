@@ -65,7 +65,7 @@ export function WelcomeCard({
 					The extension shows the practice review of each pull request, merge request or issue you
 					open on GitHub or GitLab. It appears on the page, right after the description. It links to
 					the comments Hephaestus posted for you and shows what the review concluded about your
-					work.
+					work. AI writes the review and can make mistakes, so check it against your work.
 				</p>
 			</div>
 			<div className="flex flex-col gap-2">
