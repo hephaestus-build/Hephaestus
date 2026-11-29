@@ -101,6 +101,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                 .assemble(account)
                 .withErasableSources(
                         conversations.messages(account),
+                        List.of(),
                         feedbackExport.received(account),
                         feedbackExport.responses(account),
                         null);

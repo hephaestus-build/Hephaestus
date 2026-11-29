@@ -680,6 +680,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
                 accounts,
                 assembler,
                 messages,
+                accountId -> List.of(),
                 feedback,
                 ignored -> null,
                 objectMapper,

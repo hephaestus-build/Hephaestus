@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795988621000-1" author="hephaestus">
+        <comment>An account export holds its owner's own messages in team discussions. When an erasure empties one of them, or a delete removes it, in the same transaction, the triggers call EXPORT_SOURCES_CHANGED for the author, which expires a ready export. A statement trigger fences each author once for a delete of a team or a workspace.</comment>
+        <createProcedure>
+CREATE FUNCTION public.account_export_team_message_erased() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+    AS $$
+BEGIN
+    PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', OLD.author_account_id, NULL, NULL);
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.account_export_team_messages_deleted() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+    AS $$
+BEGIN
+    PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', owner.author_account_id, NULL, NULL)
+    FROM (SELECT DISTINCT deleted.author_account_id FROM deleted_messages deleted
+          WHERE deleted.author_account_id IS NOT NULL ORDER BY 1) owner;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <sql>
+DROP FUNCTION public.account_export_team_messages_deleted();
+DROP FUNCTION public.account_export_team_message_erased();
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795988621000-2" author="hephaestus">
+        <comment>The expiry of a ready export when a team message of its owner is erased or deleted.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <sql>
+CREATE TRIGGER trg_team_message_erased_exports AFTER UPDATE ON public.team_message
+    FOR EACH ROW WHEN (OLD.author_account_id IS NOT NULL AND OLD.redacted_at IS NULL AND NEW.redacted_at IS NOT NULL)
+    EXECUTE FUNCTION public.account_export_team_message_erased();
+CREATE TRIGGER trg_team_message_deleted_exports AFTER DELETE ON public.team_message
+    REFERENCING OLD TABLE AS deleted_messages
+    FOR EACH STATEMENT EXECUTE FUNCTION public.account_export_team_messages_deleted();
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER trg_team_message_deleted_exports ON public.team_message ;
+DROP TRIGGER trg_team_message_erased_exports ON public.team_message ;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

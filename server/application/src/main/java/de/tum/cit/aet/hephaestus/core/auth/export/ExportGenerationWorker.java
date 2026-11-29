@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportWriter.Generation
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalGoalExport;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Objects;
@@ -29,12 +30,12 @@ import tools.jackson.databind.ObjectMapper;
  * for a terminal export does nothing. A transient database failure leaves the publication open. A generation
  * that fails for another reason records FAILED and completes its publication.
  *
- * <p>Another person's erasure can remove what the export holds: an answer in the account's conversations that used
- * their data, or feedback to the account that was derived from it. So the worker reads the conversation messages and
- * the received feedback only at publication, under the owner's export fence, and the database expires the owner's ready
- * exports when such a source is removed or edited ({@code person_row_sweep('EXPORT_SOURCES_CHANGED', …)}). The change
- * shares the same fence, so either the worker reads after the change commits, or the change expires what the worker
- * published.
+ * <p>An erasure can remove what the export holds: an answer in the account's conversations that used another person's
+ * data, feedback to the account that was derived from it, or the account's own words in a team discussion. So the worker
+ * reads the conversation and team messages and the received feedback only at publication, under the owner's export
+ * fence, and the database expires the owner's ready exports when such a source is removed or edited ({@code
+ * person_row_sweep('EXPORT_SOURCES_CHANGED', …)}). The change shares the same fence, so either the worker reads after
+ * the change commits, or the change expires what the worker published.
  */
 @ConditionalOnServerRole
 @Component
@@ -47,6 +48,7 @@ public class ExportGenerationWorker {
     private final AccountRepository accounts;
     private final ExportBundleAssembler assembler;
     private final AccountConversationExport conversations;
+    private final AccountTeamMessageExport teamMessages;
     private final AccountFeedbackExport feedback;
     private final AccountPersonalGoalExport goals;
     private final ObjectMapper objectMapper;
@@ -60,6 +62,7 @@ public class ExportGenerationWorker {
             AccountRepository accounts,
             ExportBundleAssembler assembler,
             AccountConversationExport conversations,
+            AccountTeamMessageExport teamMessages,
             AccountFeedbackExport feedback,
             AccountPersonalGoalExport goals,
             ObjectMapper objectMapper,
@@ -71,6 +74,7 @@ public class ExportGenerationWorker {
         this.accounts = accounts;
         this.assembler = assembler;
         this.conversations = conversations;
+        this.teamMessages = teamMessages;
         this.feedback = feedback;
         this.goals = goals;
         this.objectMapper = objectMapper;
@@ -152,6 +156,7 @@ public class ExportGenerationWorker {
                 accountId,
                 () -> objectMapper.writeValueAsBytes(bundle.withErasableSources(
                         conversations.messages(accountId),
+                        teamMessages.messages(accountId),
                         feedback.received(accountId),
                         feedback.responses(accountId),
                         goals.words(accountId))),
