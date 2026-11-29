@@ -93,6 +93,7 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
         assertThat(membership.isCurrentMember(workspace, team, student)).isTrue();
 
         assertThat(locked(UUID.randomUUID())).isEmpty();
+        assertThat(teams.currentMemberAccounts(workspace, UUID.randomUUID())).isEmpty();
         List<ProjectTeams.Member> elsewhere =
                 Objects.requireNonNull(transactions.execute(status -> teams.lockCurrentMembers(workspace + 1, team)));
         assertThat(elsewhere).isEmpty();
@@ -103,6 +104,27 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
         assertThat(membership.isCurrentMember(workspace, team, student)).isFalse();
         assertThatThrownBy(() -> teams.lockCurrentMembers(workspace, team))
                 .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    /** A seal reads the member accounts and then locks the list in one transaction. */
+    @Test
+    void shouldListAMemberWhoRejoinsBetweenTheTwoReadsOfOneTransaction() {
+        memberships.leave(workspace, student);
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(membership.isCurrentMember(workspace, team, student)).isFalse();
+            CompletableFuture.runAsync(() -> {
+                        memberships.createMembership(course, student, WorkspaceRole.MEMBER);
+                        add(new UUID(0, 3), student, "2026-11-03T00:00:00Z");
+                    })
+                    .orTimeout(20, TimeUnit.SECONDS)
+                    .join();
+
+            assertThat(teams.currentMemberAccounts(workspace, team)).containsExactly(student, classmate);
+            assertThat(teams.lockCurrentMembers(workspace, team))
+                    .extracting(ProjectTeams.Member::accountId)
+                    .containsExactly(classmate, student);
+        });
     }
 
     @Test

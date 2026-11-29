@@ -9,8 +9,9 @@ import java.util.UUID;
  */
 public interface TeamItems {
     /**
-     * The team of the item. Empty for a removed item, an unknown id and an item of another workspace. It says nothing
-     * about whether the team still stands or who is in it: {@link ProjectTeamMembership} answers that.
+     * The team of the item. Empty for a removed item, an unknown id and an item of another workspace. A removal of a
+     * team removes its items. The answer says nothing about who is in the team: {@link ProjectTeamMembership} answers
+     * that.
      */
     Optional<UUID> teamOf(long workspaceId, long teamItemId);
 }

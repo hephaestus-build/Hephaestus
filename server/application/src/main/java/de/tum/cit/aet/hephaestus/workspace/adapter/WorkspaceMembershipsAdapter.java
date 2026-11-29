@@ -31,10 +31,7 @@ public class WorkspaceMembershipsAdapter implements WorkspaceMemberships {
 
     @Override
     public Optional<WorkspaceRole> activeRole(long workspaceId, long accountId) {
-        return memberships
-                .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
-                .filter(member -> member.getLeftAt() == null)
-                .map(Membership::getRole);
+        return memberships.findStandingRole(workspaceId, accountId);
     }
 
     @Override

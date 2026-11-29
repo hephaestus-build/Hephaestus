@@ -22,6 +22,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
 
     boolean existsByWorkspace_IdAndId_AccountIdAndLeftAtIsNull(long workspaceId, long accountId);
 
+    /** The role of a standing membership, from the database: an entity that the transaction holds can be older. */
+    @Query("""
+        SELECT m.role FROM Membership m
+        WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId AND m.leftAt IS NULL
+        """)
+    Optional<WorkspaceRole> findStandingRole(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
     @Query(
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.reviewSelected = true ORDER BY m.id.accountId")
     List<Long> findSelectedAccountIds(@Param("workspaceId") long workspaceId);
