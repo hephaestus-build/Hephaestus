@@ -77,7 +77,6 @@ public class FeedbackReadService {
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
         var actualCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id).stream()
-                .filter(copy -> !FeedbackListReadQuery.hiddenFromStaff(row, copy.getState()))
                 .map(copy -> staffCopy(copy, readable))
                 .toList();
         var activeSend = sends.current(workspaceId, id).map(FeedbackSendDTO::from).stream()

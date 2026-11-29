@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultSort;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
@@ -131,7 +133,7 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
 
     /** A filter selects people as surely as a field names them, so the staff filters are pinned. */
     @Test
-    void shouldGiveStaffNoFilterThatSelectsAPersonOrTheirAnswer() {
+    void shouldGiveStaffNoFeedbackFilterThatSelectsAPersonOrTheirAnswer() {
         assertThat(parameters(FeedbackQueryFilter.class))
                 .containsExactly(
                         "reviewId",
@@ -148,11 +150,51 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "sort",
                         "from",
                         "to");
-        // The item-scoped correction keeps `disagreed` on results and problems (ADR 0164 decision 4), never a person.
-        assertThat(Stream.concat(
-                        parameters(ReviewResultFilterParams.class).stream(),
-                        parameters(ReviewProblemFilterParams.class).stream()))
-                .noneMatch(name -> PERSON_FIELD.matcher(name).matches());
+    }
+
+    /**
+     * The correction of one result keeps its {@code disagreed} filter (ADR 0125 decision 3, ADR 0164 decision 4). It is
+     * about a finding. A filter or an order by the author, or by a field that names the author, would turn it into a
+     * list of the people who disagreed.
+     */
+    @Test
+    void shouldGiveStaffNoWayToListOrGroupCorrectionsByAuthor() {
+        assertThat(parameters(ReviewResultFilterParams.class))
+                .containsExactly(
+                        "reviewId",
+                        "itemId",
+                        "itemKind",
+                        "practiceSlug",
+                        "groupSlug",
+                        "outcome",
+                        "severity",
+                        "currentness",
+                        "markedIncorrect",
+                        "accepted",
+                        "disagreed",
+                        "from",
+                        "to");
+        assertThat(parameters(ReviewProblemFilterParams.class))
+                .containsExactly(
+                        "reviewId",
+                        "itemId",
+                        "itemKind",
+                        "practiceSlug",
+                        "groupSlug",
+                        "outcome",
+                        "severity",
+                        "currentness",
+                        "markedIncorrect",
+                        "accepted",
+                        "disagreed",
+                        "from",
+                        "to",
+                        "resultId",
+                        "path",
+                        "openOnly",
+                        "sort");
+        assertThat(ResultSort.values()).extracting(Enum::name).containsExactly("NEWEST", "OLDEST", "ACTIONABILITY");
+        assertThat(ReviewListSort.values()).extracting(Enum::name).containsExactly("NEWEST", "OLDEST");
     }
 
     private static List<String> parameters(Class<?> filter) {

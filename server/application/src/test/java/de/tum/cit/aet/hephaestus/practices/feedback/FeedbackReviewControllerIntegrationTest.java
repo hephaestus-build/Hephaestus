@@ -155,23 +155,18 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo("VOLUME_CAPPED");
     }
 
-    /** On feedback that is not itself withheld, only the developer's answer withholds a single copy. */
+    /** Staff see that a copy was not sent, never an answer as the reason why. */
     @Test
     @WithAdminUser
-    void shouldLeaveOutACopyThatOnlyAnAnswerWithholds() {
+    void shouldShowAndCountACopyThatWasNotSentWhileTheRestWas() {
         var live = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         summary(live, FeedbackCopyState.WITHHELD);
-        var held = withheld(FeedbackStopReason.VOLUME_CAPPED);
-        summary(held, FeedbackCopyState.WITHHELD);
 
         detail(live)
                 .jsonPath("$.copies.length()")
-                .isEqualTo(0)
-                .jsonPath("$.copyCounts.withheld")
-                .isEqualTo(0);
-        detail(held)
-                .jsonPath("$.copies.length()")
                 .isEqualTo(1)
+                .jsonPath("$.copies[0].state")
+                .isEqualTo("WITHHELD")
                 .jsonPath("$.copyCounts.withheld")
                 .isEqualTo(1);
     }

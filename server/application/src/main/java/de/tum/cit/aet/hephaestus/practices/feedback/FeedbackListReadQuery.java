@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackLocation;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -134,24 +133,10 @@ public class FeedbackListReadQuery {
                         .map(FeedbackBasisRepository.ReadRow::resultId)
                         .distinct()
                         .count(),
-                staffCounts(row, copies.counts()),
+                copies.counts(),
                 facts.withdrawn().contains(id),
                 // The developer's answer is theirs; the field stays for one release, for pages loaded before it.
                 null);
-    }
-
-    /**
-     * On a piece that is not itself withheld, only a developer's answer withholds a single copy, so a count of such
-     * copies would tell staff of the answer.
-     */
-    static boolean hiddenFromStaff(Feedback row, FeedbackCopyState copyState) {
-        return copyState == FeedbackCopyState.WITHHELD && row.getState() != FeedbackState.WITHHELD;
-    }
-
-    private static FeedbackCopyCountsDTO staffCounts(Feedback row, FeedbackCopyCountsDTO counts) {
-        if (!hiddenFromStaff(row, FeedbackCopyState.WITHHELD)) return counts;
-        return new FeedbackCopyCountsDTO(
-                counts.planned(), counts.writeStarted(), counts.posted(), counts.failed(), 0, counts.retracted());
     }
 
     private record CopyFacts(FeedbackCopyCountsDTO counts, boolean bodyPresent) {}

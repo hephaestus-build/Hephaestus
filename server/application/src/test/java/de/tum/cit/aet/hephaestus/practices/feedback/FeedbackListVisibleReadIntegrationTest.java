@@ -144,8 +144,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         assertThat(visible.bodyPreview()).isEqualTo("a".repeat(240));
         assertThat(visible.bodyTruncated()).isTrue();
         assertThat(visible.textHidden()).isFalse();
-        // The five withheld copies of a piece that is not itself withheld stay out of what staff count.
-        assertThat(visible.copyCounts()).isEqualTo(new FeedbackCopyCountsDTO(1, 2, 3, 4, 0, 6));
+        assertThat(visible.copyCounts()).isEqualTo(new FeedbackCopyCountsDTO(1, 2, 3, 4, 5, 6));
         for (var id : List.of(hiddenId, copyOnlyId, mixedId, privateIds.getFirst(), privateIds.getLast())) {
             var hidden = Objects.requireNonNull(byId.get(id));
             assertThat(hidden.bodyPreview()).isNull();
