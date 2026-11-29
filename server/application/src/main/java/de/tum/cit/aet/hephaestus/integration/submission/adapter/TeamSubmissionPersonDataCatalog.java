@@ -26,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
  * (ADR 0164); a request's preview counts the rows.
  *
  * <p>The stores are live: a version submitted between the preview and the request goes too. The version store ends all
- * of the person's versions in one statement, before the stores that delete memberships, empty messages and clear
+ * of the person's versions in one statement, before the stores that delete memberships, empty team messages and clear
  * decision authors. The content stores then have nothing to delete.
  */
 @Component
