@@ -449,62 +449,29 @@ export const PartialPackage: Story = {
 	},
 };
 
-export const Disagreed: Story = {
-	args: { feedback: ready({ ...longFeedbackDetail, destination: "ON_WORK" }) },
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		await expectHeaderChip(panelElement, "Disagreed");
-		const events = history(panelElement);
-		events.getByText("Disagreed");
-		events.getByText("The two cases share a cause, so one status is right here.");
-		await expect(events.queryByText(/Marked incorrect/u)).toBeNull();
-		within(panelElement).getByText(/While the developer’s disagreement stands/u);
-	},
-};
-
-const PRIVATE_DISAGREED_AT = new Date("2026-07-26T09:12:00Z");
-
-/** A disagreement with private feedback holds back only private feedback, so the panel says so. */
-export const DisagreedPrivately: Story = {
+/**
+ * The panel says nothing of the developer's answer (ADR 0125), also when a server of the previous release still sends
+ * one during an upgrade.
+ */
+export const SaysNothingOfTheDevelopersAnswer: Story = {
 	args: {
 		feedback: ready({
-			...practicePageCard,
-			item: null,
-			copies: [],
-			disagreedAt: PRIVATE_DISAGREED_AT,
+			...longFeedbackDetail,
+			destination: "ON_WORK",
+			disagreedAt: new Date("2026-07-26T09:12:00Z"),
 			answer: {
 				resolution: "DISAGREE",
-				comment: "The runbook already opens with this step.",
-				createdAt: PRIVATE_DISAGREED_AT,
+				comment: "The two cases share a cause, so one status is right here.",
+				createdAt: new Date("2026-07-26T09:12:00Z"),
 			},
 		}),
 	},
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
-		await expectHeaderChip(panelElement, "Disagreed");
 		const panel = within(panelElement);
-		panel.getByText(/later private feedback does not raise the same point again/u);
-		panel.getByText(/Feedback on that work still can\./u);
-		await expect(panel.queryByText(/a later review of the same work does not raise/u)).toBeNull();
-	},
-};
-
-export const ClearedResponse: Story = {
-	args: {
-		feedback: ready({
-			...longFeedbackDetail,
-			disagreedAt: null,
-			answer: null,
-		}),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const events = history(panelElement);
-		await expect(events.queryByText("Disagreed")).toBeNull();
-		await expect(events.queryByText("Answered")).toBeNull();
-		await expect(
-			within(panelElement).queryByText(/While the developer’s disagreement stands/u),
-		).toBeNull();
+		await expect(panel.queryByText("Disagreed")).toBeNull();
+		await expect(panel.queryByText(/The two cases share a cause/u)).toBeNull();
+		await expect(panel.queryByText(/disagreement stands/u)).toBeNull();
 	},
 };
 

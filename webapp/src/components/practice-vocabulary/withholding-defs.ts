@@ -39,8 +39,7 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		label: "The developer’s choice",
 		icon: UserRoundXIcon,
 		badgeVariant: "outline",
-		description:
-			"The developer opted out, or already disagreed with this kind of feedback or marked it not applicable.",
+		description: "The developer opted out, or cannot receive feedback.",
 	},
 	ADMIN_CORRECTION: {
 		label: "An admin corrected it",
@@ -90,6 +89,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	REACTED_NOT_APPLICABLE: "DEVELOPER_CHOICE",
 	RESULT_MARKED_INCORRECT: "ADMIN_CORRECTION",
 	COMPOSER_WITHHELD: "HOUSEKEEPING",
+	NOT_SENT_AGAIN: "HOUSEKEEPING",
 	NOTHING_NEW: "HOUSEKEEPING",
 	REPEATS_DELIVERED_NOTE: "HOUSEKEEPING",
 	PUBLIC_HISTORY_CHANGED: "HOUSEKEEPING",
@@ -142,6 +142,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	RESULT_MARKED_INCORRECT:
 		"A workspace admin marked an observation behind it as incorrect, so nothing more of it was sent.",
 	COMPOSER_WITHHELD: "The review decided, with a reason, not to put this on the work.",
+	NOT_SENT_AGAIN: "Hephaestus decided not to send it.",
 	NOTHING_NEW: "It said nothing the developer was not already told.",
 	REPEATS_DELIVERED_NOTE:
 		"It read word for word like the note already posted on the same work for the same person.",

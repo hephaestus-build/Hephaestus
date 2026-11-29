@@ -175,7 +175,6 @@ function filterFeedback(rows: readonly ReviewFeedback[], url: URL) {
 			equals(url, "location", row.location) &&
 			matches(values(url, "stopReason"), row.stopReason) &&
 			flag(url, "withdrawn", row.withdrawn) &&
-			flag(url, "disagreed", row.disagreedAt !== null) &&
 			flag(url, "partlyDelivered", isPartialDelivery(row)),
 	);
 }
