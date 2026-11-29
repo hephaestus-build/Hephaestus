@@ -161,7 +161,7 @@ Each concept links to the one entry that defines it.
 | [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Built, off |
 | [Mentor runtime](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) | Built in part, off |
 | [Composer](./practice-review-glossary.mdx#mentoring-terms-planned) | The composition run exists. The composer of one work place is built in part, off. |
-| [Mentoring Plan](#mentoring-plan) | Direction. Not 1.0 scope. |
+| [Mentoring plan](#mentoring-plans) | Direction. Not 1.0 scope. |
 
 ### The trust commitments
 
@@ -226,6 +226,8 @@ The story column groups them: **A** who speaks and when, **B** who owns and read
 | 0165 | A team reviews immutable submitted versions within its own scope. | B | Proposed |
 | 0166 | An editor host acts for one team project through a typed-code pairing and a team grant. | B | Proposed |
 | 0167 | A project has one Reviews workflow. | P | Proposed |
+| 0168 | A mentoring plan is an optional intent with immutable versions that an admin publishes and assigns explicitly. | B | Proposed |
+| 0169 | An MCP client drafts a mentoring plan under its own scopes, and only the browser publishes it. | P | Proposed |
 
 ADRs 0136, 0143, 0144, 0148 and 0152 are proposed for after 1.0. No ADR of this set depends on them.
 The [decision records](https://github.com/hephaestus-build/Hephaestus/tree/main/docs/decisions) hold the full text.
@@ -606,34 +608,36 @@ The figure shows a FigJam selection ([FigJam status](/user/integrations#what-con
 A team need not state a goal or record a decision to use reviews.
 Hephaestus infers no goal, assigns no owner and declares no agreement.
 
-## Mentoring Plan
+## Mentoring plans
 
-A Mentoring Plan is **Direction**. It is not 1.0 scope. No ADR proposes it, and nothing in the code holds it.
+A mentoring plan is **Direction**. It is not 1.0 scope.
+[ADR 0168](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md) and [ADR 0169](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) propose it, and nothing in the code holds it.
 
+A plan states the intent of a course or a project: what people do, when, what counts as evidence, and who confirms it.
 A plan is optional. Without one, Hephaestus works from the sources alone: a brief, evidence and criteria.
 That mode is valid.
 
-- A person writes a plan in Hephaestus, or imports it by reference.
-- The source of an import is authoritative, such as a course brief or a project brief.
-- A published revision never changes. A change makes a new revision.
-- A revision is assigned to a person, a team or a project. The assignment has versions too.
+- A workspace admin writes, publishes and assigns a plan.
+- A published plan version never changes. Publishing the draft creates the next version.
+- A plan version is assigned to a person, a solo project or a team project.
+- Only an explicit reassignment moves an assigned scope to another version.
 
-Each checkpoint of a revision has these parts:
+Each checkpoint of a version has these parts:
 
 - A purpose and an intended result.
-- References to exact practice versions, never copies.
-- The acceptable evidence.
-- Optionally, a date, a window, a work event or a handoff to a person.
+- References to existing practice versions, never copies.
+- Optionally, a window, the work that applies, the evidence that counts and a handoff to a person.
 
-The first pull request of an iteration is an example of a work event.
-A checkpoint never contacts anyone.
+The first pull request that opens in a window is an example of evidence.
+A checkpoint never creates a check-in, a contact or a review.
 
 | Case | Expected result |
 | --- | --- |
-| The author publishes a new revision | Earlier evidence does not change, and no approval loses what it approved |
-| Work must follow the new revision | Only an explicit forward reassignment moves it |
-| A person reads old history | Only under the authorization and withdrawal rules that hold at that time |
-| The criteria of a checkpoint changed | The comparison reads not comparable, never a trend |
+| A new version is published | Assignments to earlier versions stay |
+| A scope moves to another version | Earlier evidence keeps its version |
+| The criteria references changed | Comparisons across the change read not comparable, never a trend |
+| A person reads old history | Only under the current authorization and withdrawal rules |
+| Evidence was withdrawn | The view says **Evidence no longer available** |
 
 ### Views of a plan
 
@@ -641,8 +645,8 @@ These views show facts. None of them is the plan.
 
 | View | Shows |
 | --- | --- |
-| **Next up** | What the plan and the evidence say is next, for one person or one team |
-| A schedule named for its context, such as **Course schedule** | The checkpoints by date |
+| **Next up** | For the assigned people: what is open, what waits and what happened, each with its time. It gives no grade. |
+| A schedule named for its context, such as **Course schedule** | The checkpoints of a version, with no person's state |
 | **Timeline** on [Activity](/user/activity) | Past work. It needs no plan. |
 
 ### Who owns which facts
@@ -651,15 +655,14 @@ These views show facts. None of them is the plan.
 | --- | --- |
 | Work, with the dates and approvals of its provider | The provider |
 | The dates and expectations of a plan or a brief | Its author |
-| A decision | The person or the team |
+| A handoff decision | The person who records it |
 | A review and its coaching | Hephaestus |
 
-Three times stay distinct: when the source event happened, when Hephaestus learned of it, and the window that the author intended.
+Three times stay distinct: when the event happened, when Hephaestus learned of it, and the window that the author intended.
 
-One mentor and review runtime serves plans too.
-A plan adds no learning management system, delivery planner, workflow engine or checklist engine.
-A plan writes nothing back to a provider, sends no automated message and gives no grade.
-It adds no second set of permissions.
+A plan creates no review, schedule, check-in, contact, provider write or model call.
+Only a rehearsal of a draft calls a model, on synthetic data.
+A plan never changes who reads a review.
 
 ## Research use
 
