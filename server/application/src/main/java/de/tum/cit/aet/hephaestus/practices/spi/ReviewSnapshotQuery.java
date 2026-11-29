@@ -12,6 +12,9 @@ import java.util.UUID;
 public interface ReviewSnapshotQuery {
     Optional<ReviewSnapshot> find(long workspaceId, UUID reviewId);
 
+    /** The project team whose members read the review; empty unless the review's audience is a team. */
+    Optional<UUID> audienceTeamId(long workspaceId, UUID reviewId);
+
     /**
      * The pinned practices of each review {@link #find} finds, keyed by review id, read in a fixed number of queries.
      * A review that {@link #find} would not find is absent.

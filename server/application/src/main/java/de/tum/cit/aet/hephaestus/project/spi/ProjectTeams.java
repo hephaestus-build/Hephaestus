@@ -23,6 +23,13 @@ public interface ProjectTeams extends ProjectTeamMembership {
      */
     Optional<Hold> hold(long workspaceId, UUID teamId);
 
+    /**
+     * Holds the team's key {@code FOR KEY SHARE} until the caller's transaction ends: a delete of the team waits for
+     * that end, or came first, and a removal does not wait. A removed team counts. False for an unknown team and for a
+     * team of another workspace. Requires a transaction.
+     */
+    boolean holdKey(long workspaceId, UUID teamId);
+
     /** As {@link #hold}, but it does not wait: empty also while another transaction holds the team against it. */
     Optional<Hold> tryHold(long workspaceId, UUID teamId);
 
