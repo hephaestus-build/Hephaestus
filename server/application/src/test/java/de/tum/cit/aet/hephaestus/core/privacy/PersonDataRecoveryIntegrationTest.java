@@ -249,11 +249,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID elsewhere = teamVersion(other, student);
         UUID removed = teamOf(ofRemovedTeam);
         UUID left = teamOf(ofRemovedMember);
-        // A team that the restore lacks and one that another workspace names change nothing.
+        // A team that the restore lacks, and a team or a member that another workspace names, change nothing.
         Path manifest = manifest("""
                 {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","people":[],"noLaterErasures":false,
                  "teamRemovals":[{"workspaceId":%1$d,"teamId":"%2$s"},{"workspaceId":%1$d,"teamId":"%2$s"},{"workspaceId":%1$d,"teamId":"%3$s"},{"workspaceId":%1$d,"teamId":"%4$s"}],
-                 "teamMemberRemovals":[{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d},{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d},{"workspaceId":%7$d,"teamId":"%8$s","accountId":%9$d}]}
+                 "teamMemberRemovals":[{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d},{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d},{"workspaceId":%7$d,"teamId":"%8$s","accountId":%9$d},{"workspaceId":%1$d,"teamId":"%4$s","accountId":%6$d}]}
                 """.formatted(
                 course, removed, UUID.randomUUID(), teamOf(elsewhere), left, student, course, teamOf(kept), student));
         var processing = new AtomicBoolean();
@@ -266,9 +266,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(versionState(course, ofRemovedMember)).isEqualTo("WITHDRAWN");
         assertThat(versionState(course, kept)).isEqualTo("AVAILABLE");
         assertThat(versionState(other, elsewhere)).isEqualTo("AVAILABLE");
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM project_team_member WHERE account_id = ?", Long.class, classmate))
-                .isEqualTo(1);
+        assertThat(members(classmate)).isEqualTo(1);
+        // The student keeps the memberships of the removed team, which grants nothing, and of the other workspace.
+        assertThat(members(student)).isEqualTo(2);
+    }
+
+    private Long members(long account) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM project_team_member WHERE account_id = ?", Long.class, account));
     }
 
     private UUID teamOf(UUID version) {

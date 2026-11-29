@@ -57,13 +57,13 @@ Restrict access to the recovery log and keep it while the oldest retained backup
    Give its workspace ID, its message ID, and the change: `EDITED` or `DELETED`.
    The log event `slack.message_changed` carries them as `workspace.id`, `slack.message.id` and `slack.message.change`. It never carries the words.
 8. List withdrawn team work and removed team projects.
-   Nothing records these facts yet.
-   Leave out these four lists, or use empty ones.
+   List each person who left a workspace under `workspaceDepartures`.
+   Give the workspace ID and account ID of the `MEMBERSHIP_ENDED` fact.
    List each withdrawn version under `teamVersionWithdrawals`, with the workspace ID and version ID of its `TEAM_VERSION_WITHDRAWN` fact.
-   List each person who left a workspace under `workspaceDepartures`, with the workspace ID and account ID of the `MEMBERSHIP_ENDED` fact.
    List each removed team project under `teamRemovals`, with the workspace ID and team ID of its `TEAM_REMOVED` fact.
    List each person taken out of a team project under `teamMemberRemovals`.
    Give the workspace ID, team ID and account ID of its `TEAM_MEMBER_REMOVED` fact.
+   Leave out a list, or use an empty one, only when the recovery log holds no fact of its kind.
 9. List each erased person under `people`, including an account that its owner deleted.
    The log event `account.deleted` names each account that its owner deleted, by its `account.id`. That account ID alone identifies the person.
    Include the account ID of each person, when you know it, and all known exact native identities.
