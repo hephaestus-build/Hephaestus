@@ -49,8 +49,6 @@ public class CommitIdentityResolutionService {
             }
             case Answer.Erased ignored ->
                 finish(resolutionId, State.RESOLVED, "erased", write(repositoryId, email, NO_USER, "erased"));
-            case Answer.RetryAfterCredentialChange _ ->
-                throw new IllegalArgumentException("A deferred answer writes nothing");
         };
     }
 

@@ -2,11 +2,15 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity;
 
 import static de.tum.cit.aet.hephaestus.integration.scm.domain.common.DataSource.WEBHOOK;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.database.CommitIdentityResolutionSeedChange;
@@ -34,6 +38,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Batch;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.CredentialGeneration;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.CredentialLost;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Pause;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Question;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -83,6 +88,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -980,6 +986,113 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(authorOf(first)).isEqualTo(right.getId());
         assertThat(authorOf(second)).isEqualTo(right.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepAnswersAndAskAnotherScopeWhenTheCredentialIsLost(boolean alternateAnswers) throws Exception {
+        var project = repository();
+        String firstEmail = "partial@example.com";
+        long first = commit(project, null, null, firstEmail);
+        long second = commit(project, null, null, EMAIL);
+        seed();
+        int lastAttempt = CommitIdentityResolutionJob.MAX_ATTEMPTS - 1;
+        jdbc.update("UPDATE commit_identity_resolution SET attempts = ? WHERE commit_id = ?", lastAttempt, second);
+        long alternate = workspace();
+        when(scopes.getActiveScopesForRepository(eq(project.getNativeId()), eq(github.getId())))
+                .thenReturn(List.of(scope, alternate));
+        var right = user("right");
+        var account = new Answer.Account(id(right), right.getNativeId());
+        var adapter = mock(CommitIdentityProvider.class);
+        when(adapter.kind()).thenReturn(IntegrationKind.GITHUB);
+        when(adapter.answer(any(), anyLong(), eq(scope), any(), any())).thenAnswer(call -> {
+            Set<Question> questions = call.getArgument(4);
+            var answered = questions.stream()
+                    .filter(question -> question.email().equals(firstEmail))
+                    .findFirst()
+                    .orElseThrow();
+            return new Batch(Map.of(answered, account), new CredentialLost());
+        });
+        when(adapter.answer(any(), anyLong(), eq(alternate), any(), any())).thenAnswer(call -> {
+            Set<Question> questions = call.getArgument(4);
+            assertThat(questions).extracting(Question::email).containsExactly(EMAIL);
+            return new Batch(alternateAnswers ? Map.of(questions.iterator().next(), account) : Map.of(), null);
+        });
+        job = new CommitIdentityResolutionJob(
+                resolutions,
+                pauses,
+                service,
+                new CommitIdentityResolutionProperties(true, 50),
+                List.of(adapter),
+                scopes,
+                activeScm,
+                meters);
+
+        run(50);
+
+        assertThat(authorOf(first)).isEqualTo(right.getId());
+        assertThat(authorOf(second)).isEqualTo(alternateAnswers ? right.getId() : null);
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, attempts, deferred_until FROM commit_identity_resolution WHERE commit_id = ?",
+                        second))
+                .containsEntry("state", alternateAnswers ? "RESOLVED" : "PENDING")
+                .containsEntry("attempts", alternateAnswers ? CommitIdentityResolutionJob.MAX_ATTEMPTS : lastAttempt)
+                .containsEntry("deferred_until", null);
+    }
+
+    private enum Change {
+        NONE,
+        ROTATED_CREDENTIAL,
+        NEW_MONITOR
+    }
+
+    @ParameterizedTest
+    @EnumSource(Change.class)
+    void shouldSkipADeferredRepositoryUntilACredentialCanReadIt(Change change) throws Exception {
+        var project = repository();
+        long waiting = commit(project, null, null, EMAIL);
+        seed();
+        var watchedPauses = mock(ProviderCredentialPauseRepository.class, delegatesTo(pauses));
+        job = new CommitIdentityResolutionJob(
+                resolutions,
+                watchedPauses,
+                service,
+                new CommitIdentityResolutionProperties(true, 50),
+                List.of(new TableProvider()),
+                scopes,
+                activeScm,
+                meters);
+        Instant reset = Instant.now().plus(Duration.ofHours(1));
+        provider = question -> throttle(reset);
+        run(50);
+        long alternate = workspace();
+        if (change == Change.ROTATED_CREDENTIAL) {
+            assertThat(connections.rotateBearerToken(
+                            scope, IntegrationKind.GITHUB, new BearerToken("new-test-token", null), null))
+                    .isPresent();
+        } else if (change == Change.NEW_MONITOR) {
+            when(scopes.getActiveScopesForRepository(anyLong(), anyLong())).thenReturn(List.of(scope, alternate));
+        }
+        var right = user("right");
+        provider = question -> new Answer.Account(id(right), right.getNativeId());
+        clearInvocations(watchedPauses);
+
+        run(50);
+
+        if (change == Change.NONE) {
+            // Only a turn reads a credential's pause, so no read here means the job skipped the repository.
+            verify(watchedPauses, never()).pausedUntil(anyLong(), anyLong(), anyLong());
+            assertThat(authorOf(waiting)).isNull();
+            assertThat(askedCredentials).hasSize(1);
+        } else {
+            assertThat(authorOf(waiting)).isEqualTo(right.getId());
+            assertThat(askedCredentials)
+                    .hasSize(2)
+                    .last()
+                    .isEqualTo(activeScm
+                            .withToken(change == Change.NEW_MONITOR ? alternate : scope)
+                            .orElseThrow());
+        }
     }
 
     @Test

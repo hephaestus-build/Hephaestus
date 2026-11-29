@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -23,6 +24,14 @@ public interface ProviderCredentialPauseRepository extends JpaRepository<Provide
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
             @Param("generation") long generation);
+
+    /** How many of these scopes have a current credential under a pause. A rotated credential has none. */
+    @Query(value = """
+        SELECT count(DISTINCT workspace_id) FROM provider_credential_pause
+        WHERE workspace_id IN (:workspaceIds) AND paused_until > clock_timestamp()
+          AND public.scm_credential_is_active(connection_id, credentials_generation)
+        """, nativeQuery = true)
+    long countPausedScopes(@Param("workspaceIds") Collection<Long> workspaceIds);
 
     /** A late response can extend its own pause. It cannot replace the pause of a newer credential. */
     @Modifying

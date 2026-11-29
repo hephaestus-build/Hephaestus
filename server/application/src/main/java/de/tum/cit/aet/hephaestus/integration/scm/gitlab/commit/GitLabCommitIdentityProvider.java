@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.commit;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
+import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
@@ -20,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -68,13 +71,9 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
         Map<Question, Answer> answers = new HashMap<>();
         String serverUrl = Objects.requireNonNull(SourceProviderNamespaces.configuredUrl(initialCredential.config()));
         for (var question : questions) {
-            var current = connections
-                    .withToken(scopeId)
-                    .filter(credential -> credential.kind() == IntegrationKind.GITLAB
-                            && serverUrl.equals(SourceProviderNamespaces.configuredUrl(credential.config())));
+            var current = current(scopeId, serverUrl);
             if (current.isEmpty()) {
-                deferRest(questions, answers, new Answer.RetryAfterCredentialChange());
-                break;
+                return new Batch(answers, new CredentialLost());
             }
             var credential = current.get();
             var generation = new CredentialGeneration(credential.connectionId(), credential.credentialsGeneration());
@@ -154,8 +153,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                     }
                     if (reply instanceof ProviderReply.AuthLost && !connections.isCurrent(scopeId, credential)) {
                         clients.recordSuccess();
-                        deferRest(questions, answers, new Answer.RetryAfterCredentialChange());
-                        break;
+                        return new Batch(answers, new CredentialLost());
                     }
                 }
                 if (!readSucceeded) clients.recordFailure(exception);
@@ -168,9 +166,16 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
         return new Batch(answers, null);
     }
 
-    private static void deferRest(Set<Question> questions, Map<Question, Answer> answers, Answer deferred) {
-        for (var pending : questions) {
-            answers.putIfAbsent(pending, deferred);
+    /** The scope's credential for this server, if it still has one that reads. */
+    private Optional<ActiveScm> current(long scopeId, String serverUrl) {
+        try {
+            return connections
+                    .withToken(scopeId)
+                    .filter(credential -> credential.kind() == IntegrationKind.GITLAB
+                            && serverUrl.equals(SourceProviderNamespaces.configuredUrl(credential.config())));
+        } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
+            // The connection records the unreadable credential. The answers so far stay.
+            return Optional.empty();
         }
     }
 
