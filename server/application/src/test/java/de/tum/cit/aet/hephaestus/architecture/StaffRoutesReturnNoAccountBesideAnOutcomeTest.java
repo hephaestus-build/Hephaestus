@@ -5,7 +5,6 @@ import static java.util.stream.Collectors.toMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.practices.reviewoutput.PracticeReviewOutputController;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditActorRefDTO;
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryFilter;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewResultCountsDTO;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.PracticeReviewOutputController;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewProblemFilterParams;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewResultFilterParams;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
