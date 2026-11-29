@@ -273,7 +273,9 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                 .append("\\n".repeat(500_000))
                 .append("\"}");
         for (int i = 1; i < FigmaSelectionIndexer.MAX_ELEMENTS; i++)
-            elements.append(",{\"id\":\"c").append(i).append("\",\"kind\":\"connector\",\"parent\":null,")
+            elements.append(",{\"id\":\"c")
+                    .append(i)
+                    .append("\",\"kind\":\"connector\",\"parent\":null,")
                     .append("\"text\":\"\",\"from\":\"s\",\"to\":\"s\"}");
         var document = boardOf(elements);
 
@@ -288,13 +290,52 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                 .append(rows)
                 .append(",\"columns\":1,\"headerRow\":true,\"headerColumn\":false}");
         for (int row = 0; row < rows; row++)
-            elements.append(",{\"id\":\"t/").append(row).append("/0\",\"kind\":\"cell\",\"parent\":\"t\",\"row\":")
-                    .append(row).append(",\"column\":0,\"text\":\"")
+            elements.append(",{\"id\":\"t/")
+                    .append(row)
+                    .append("/0\",\"kind\":\"cell\",\"parent\":\"t\",\"row\":")
+                    .append(row)
+                    .append(",\"column\":0,\"text\":\"")
                     .append(row == 0 ? "a" + "\\n".repeat(500_000) : "")
                     .append("\"}");
         var document = boardOf(elements);
 
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> indexer.index(document));
+    }
+
+    /**
+     * 4,000 references to one first line cost about the same whether it holds 4,000 or 400,000 characters: the text is
+     * read once, not once for each reference. Reading it for each reference would make the long case take seconds, a
+     * hundred times the short one.
+     */
+    @Test
+    void shouldReadALongTextOnceHoweverManyReferencesNameIt() {
+        indexer.index(connectorsTo(100, 4_000));
+        long shortText = fastestOfThree(() -> indexer.index(connectorsTo(4_000, 4_000)));
+        long longText = fastestOfThree(() -> indexer.index(connectorsTo(4_000, 400_000)));
+
+        assertThat(longText).isLessThan(10 * shortText + Duration.ofMillis(300).toNanos());
+    }
+
+    private static byte[] connectorsTo(int references, int length) {
+        var elements = new StringBuilder("{\"id\":\"s\",\"kind\":\"sticky\",\"parent\":null,\"text\":\"")
+                .append("x".repeat(length))
+                .append("\"}");
+        for (int i = 0; i < references; i++)
+            elements.append(",{\"id\":\"c")
+                    .append(i)
+                    .append("\",\"kind\":\"connector\",\"parent\":null,")
+                    .append("\"text\":\"\",\"from\":\"s\",\"to\":\"s\"}");
+        return boardOf(elements);
+    }
+
+    private static long fastestOfThree(Runnable run) {
+        long fastest = Long.MAX_VALUE;
+        for (int i = 0; i < 3; i++) {
+            long start = System.nanoTime();
+            run.run();
+            fastest = Math.min(fastest, System.nanoTime() - start);
+        }
+        return fastest;
     }
 
     private static byte[] boardOf(CharSequence elements) {

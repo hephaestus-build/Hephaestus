@@ -47,7 +47,10 @@ final class FigmaText {
 
     /** The first line, or nothing. */
     static String firstLine(String text) {
-        List<String> lines = lines(text);
+        // Read only up to the first break: a long text costs no more than its first line.
+        int end = 0;
+        while (end < text.length() && !isLineBreak(text.charAt(end))) end++;
+        List<String> lines = lines(text.substring(0, end));
         return lines.isEmpty() ? "" : lines.getFirst();
     }
 

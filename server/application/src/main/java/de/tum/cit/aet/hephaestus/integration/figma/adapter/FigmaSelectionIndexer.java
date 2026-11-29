@@ -88,11 +88,12 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                     || id.length() > SnapshotIndex.Element.MAX_ID_LENGTH
                     || byId.putIfAbsent(id, element) != null) throw refused(SnapshotRefusal.MALFORMED);
         }
+        var names = Names.of(elements);
         var indexed = new ArrayList<SnapshotIndex.Element>();
         var seen = new HashSet<String>();
         for (JsonNode element : elements) {
             requireParentBefore(element, seen, byId);
-            indexed.add(element(element, byId));
+            indexed.add(element(element, byId, names));
             seen.add(string(element, "id"));
         }
         // Every parent and connector end was checked against the document, and every line was split above.
@@ -124,7 +125,41 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             throw refused(SnapshotRefusal.MALFORMED);
     }
 
-    private static SnapshotIndex.Element element(JsonNode element, Map<String, JsonNode> byId) {
+    /**
+     * Each element's name as another element refers to it: a connector end's name, and a cell's trimmed text as a
+     * header. Read once for each element, before any element is built, so a long text costs its length once however
+     * many connectors end at it or cells it heads.
+     */
+    private record Names(Map<String, String> ends, Map<String, String> headers) {
+        static Names of(JsonNode elements) {
+            var ends = new HashMap<String, String>();
+            var headers = new HashMap<String, String>();
+            for (JsonNode element : elements) {
+                String id = string(element, "id");
+                String kind = string(element, "kind");
+                String words = switch (kind) {
+                    case "section" -> string(element, "name");
+                    case "table" -> "";
+                    default -> string(element, "text");
+                };
+                String first = FigmaText.firstLine(words);
+                ends.put(id, first.isEmpty() ? "a " + kind : "“" + FigmaText.cut(first, END_NAME_LENGTH) + "”");
+                // The first line, trimmed: a header whose first line is blank names nothing, so the position names
+                // the cell.
+                String header = FigmaText.jsTrim(first);
+                if ("cell".equals(kind) && !header.isEmpty()) headers.put(id, header);
+            }
+            return new Names(ends, headers);
+        }
+
+        /** A connector end, by its element's first line. An end without an element holds no content. */
+        String end(@Nullable String id) {
+            // Outside the selection, left out, or attached to no node: the document holds nothing there.
+            return id == null ? "nothing in the selection" : ends.getOrDefault(id, "nothing in the selection");
+        }
+    }
+
+    private static SnapshotIndex.Element element(JsonNode element, Map<String, JsonNode> byId, Names names) {
         String id = string(element, "id");
         String kind = string(element, "kind");
         @Nullable String parent = nullableId(element, "parent", byId);
@@ -146,8 +181,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 String size = plural(rows, "row") + " × " + plural(columns, "column");
                 yield new SnapshotIndex.Element(id, "figma.table", "Table, " + size, parent, List.of("Table, " + size));
             }
-            case "cell" -> cell(element, id, parent, byId);
-            case "connector" -> connector(element, id, parent, byId);
+            case "cell" -> cell(element, id, parent, byId, names);
+            case "connector" -> connector(element, id, parent, byId, names);
             default -> {
                 String name = textName(kind);
                 yield new SnapshotIndex.Element(
@@ -167,7 +202,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
 
     /** A cell's id is its table's id, its row and its column, and its parent is that table. */
     private static SnapshotIndex.Element cell(
-            JsonNode element, String id, @Nullable String parent, Map<String, JsonNode> byId) {
+            JsonNode element, String id, @Nullable String parent, Map<String, JsonNode> byId, Names names) {
         int row = count(element, "row");
         int column = count(element, "column");
         if (parent == null) throw refused(SnapshotRefusal.MALFORMED);
@@ -177,7 +212,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 || row >= count(table, "rows")
                 || column >= count(table, "columns")
                 || !id.equals(parent + "/" + row + "/" + column)) throw refused(SnapshotRefusal.MALFORMED);
-        String label = cellLabel(table, parent, row, column, byId);
+        String label = cellLabel(table, parent, row, column, names);
         String text = string(element, "text");
         // An empty position whose capture is complete is the single line FigmaText.EMPTY, so a gap can be cited.
         List<String> lines = text.isEmpty() ? List.of(FigmaText.EMPTY) : prefixed(label, text);
@@ -188,57 +223,34 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
      * "row header × column header" where the member confirmed headers, the position otherwise. A header is read only
      * from this document, so a label never shows a cell that the member left out.
      */
-    private static String cellLabel(JsonNode table, String tableId, int row, int column, Map<String, JsonNode> byId) {
+    private static String cellLabel(JsonNode table, String tableId, int row, int column, Names names) {
         String position = "Row " + (row + 1) + ", column " + (column + 1);
         // A header cell is named by its position: the corner is not its header.
         if ((bool(table, "headerRow") && row == 0) || (bool(table, "headerColumn") && column == 0)) return position;
         @Nullable
         String rowHeader =
-                bool(table, "headerColumn") && column > 0 ? headerText(byId.get(tableId + "/" + row + "/0")) : null;
+                bool(table, "headerColumn") && column > 0 ? names.headers().get(tableId + "/" + row + "/0") : null;
         @Nullable
         String columnHeader =
-                bool(table, "headerRow") && row > 0 ? headerText(byId.get(tableId + "/0/" + column)) : null;
+                bool(table, "headerRow") && row > 0 ? names.headers().get(tableId + "/0/" + column) : null;
         if (rowHeader == null && columnHeader == null) return position;
         return (rowHeader == null ? "Row " + (row + 1) : rowHeader)
                 + " × "
                 + (columnHeader == null ? "column " + (column + 1) : columnHeader);
     }
 
-    private static @Nullable String headerText(@Nullable JsonNode cell) {
-        if (cell == null || !"cell".equals(string(cell, "kind"))) return null;
-        // The first line, trimmed: a header whose first line is blank names nothing, so the position names the cell.
-        String first = FigmaText.jsTrim(FigmaText.firstLine(string(cell, "text")));
-        return first.isEmpty() ? null : first;
-    }
-
     private static SnapshotIndex.Element connector(
-            JsonNode element, String id, @Nullable String parent, Map<String, JsonNode> byId) {
+            JsonNode element, String id, @Nullable String parent, Map<String, JsonNode> byId, Names names) {
         String text = string(element, "text");
         // Every line of the label, on one line: the member previewed all of it.
         String joined = String.join(
                 " ",
                 FigmaText.lines(text).stream().filter(line -> !line.isEmpty()).toList());
         String label = joined.isEmpty() ? "Connector" : "Connector “" + joined + "”";
-        String from = endName(nullableId(element, "from", byId), byId);
-        String to = endName(nullableId(element, "to", byId), byId);
+        String from = names.end(nullableId(element, "from", byId));
+        String to = names.end(nullableId(element, "to", byId));
         return new SnapshotIndex.Element(
                 id, "figma.connector", label, parent, List.of(label + " from " + from + " to " + to));
-    }
-
-    /** A connector end, by its element's first line. An end without an element holds no content. */
-    private static String endName(@Nullable String id, Map<String, JsonNode> byId) {
-        @Nullable JsonNode end = id == null ? null : byId.get(id);
-        // Outside the selection, left out, or attached to no node: the document holds nothing there.
-        if (end == null) return "nothing in the selection";
-        String kind = string(end, "kind");
-        String words = switch (kind) {
-            case "section" -> string(end, "name");
-            case "table" -> "";
-            default -> string(end, "text");
-        };
-        String first = FigmaText.firstLine(words);
-        if (first.isEmpty()) return "a " + kind;
-        return "“" + FigmaText.cut(first, END_NAME_LENGTH) + "”";
     }
 
     private static List<SnapshotIndex.Limitation> limitations(JsonNode limitations) {
