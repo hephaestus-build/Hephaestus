@@ -82,6 +82,12 @@ sequenceDiagram
    The script refuses to start while a queued pull request changes the version.
    Without `--hold`, it makes one attempt, and also approves the head and its waiting runs.
 
+   To pin an RC before its checks finish, add the `release-freeze` label to the open Version PR when you approve its exact head.
+   Maintenance leaves a labeled Version PR on its recorded base.
+   The required checks and the merge-group changeset check still apply.
+   If a changeset merges ahead of the pinned PR and is still unconsumed, remove the label and let maintenance refresh the PR.
+   After the draft targets the merged Version commit, remove the label and lift the queue freeze.
+
    In a release lane with a shared `queue-frozen` marker, use the release lock for an RC.
    Run the script with `--release-lock <absolute-path-to-queue-frozen>`.
    If it starts waiting checks, run the same command again when the exact head is green.

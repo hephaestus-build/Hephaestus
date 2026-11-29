@@ -13,6 +13,7 @@ import { asArray, asRecord, asString, at, parseJson } from "./lib/json.ts";
 import { output, run, succeeds } from "./lib/process.ts";
 
 export const VERSION_BRANCH = "changeset-release/main";
+const RELEASE_FREEZE_LABEL = "release-freeze";
 // The commit is made on this branch first. Resetting the Version PR's branch to a main commit
 // before the commit exists would leave its head inside main, and GitHub marks such a PR merged.
 const STAGING_BRANCH = "version-pr-staging/main";
@@ -52,6 +53,8 @@ export interface MaintenanceState {
 	readonly versionedBase: string | undefined;
 	/** The open Version PR waits in the merge queue, where GitHub refuses any update of its branch. */
 	readonly queued: boolean;
+	/** The release owner pinned the open Version PR while its checks run. */
+	readonly frozen: boolean;
 	/** The base is an ancestor of `versionedBase`, so versioning it would drop changesets. */
 	readonly baseIsBehind: boolean;
 	readonly pendingChangesets: boolean;
@@ -65,6 +68,9 @@ export function skipReason(state: MaintenanceState): string | undefined {
 	}
 	if (state.versionedBase === state.base) {
 		return `the Version PR already versions ${state.base}`;
+	}
+	if (state.frozen) {
+		return `the Version PR has the ${RELEASE_FREEZE_LABEL} label and stays on its pinned base`;
 	}
 	if (state.queued) {
 		return `the Version PR is in the merge queue, so the changesets after ${state.versionedBase ?? "its base"} go into the next Version PR`;
@@ -207,13 +213,19 @@ async function openPullRequest(repository: string): Promise<string> {
 	return listed.trim();
 }
 
-async function inMergeQueue(repository: string, number: string): Promise<boolean> {
+async function versionPrState(
+	repository: string,
+	number: string,
+): Promise<Pick<MaintenanceState, "queued" | "frozen">> {
+	if (number === "") {
+		return { queued: false, frozen: false };
+	}
 	const [owner, name] = repository.split("/");
 	const response = parseJson(
 		await gh([
 			"graphql",
 			"-f",
-			"query=query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { isInMergeQueue } } }",
+			"query=query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { isInMergeQueue labels(first: 100) { nodes { name } } } } }",
 			"-f",
 			`owner=${owner ?? ""}`,
 			"-f",
@@ -222,15 +234,18 @@ async function inMergeQueue(repository: string, number: string): Promise<boolean
 			`number=${number}`,
 		]),
 	);
-	const queued = at(
-		response,
-		["data", "repository", "pullRequest", "isInMergeQueue"],
-		"merge queue state",
-	);
+	const pull = asRecord(at(response, ["data", "repository", "pullRequest"], "PR"), "PR");
+	const queued = pull.isInMergeQueue;
 	if (typeof queued !== "boolean") {
 		throw new Error("GitHub did not return the Version PR's merge queue state");
 	}
-	return queued;
+	const labels = asArray(at(pull, ["labels", "nodes"], "Version PR labels"), "Version PR labels");
+	return {
+		queued,
+		frozen: labels.some(
+			(label) => asRecord(label, "Version PR label").name === RELEASE_FREEZE_LABEL,
+		),
+	};
 }
 
 async function maintain(): Promise<void> {
@@ -259,7 +274,7 @@ async function maintain(): Promise<void> {
 		baseVersion: await packageVersion(base),
 		tipVersion,
 		versionedBase,
-		queued: existing !== "" && (await inMergeQueue(repository, existing)),
+		...(await versionPrState(repository, existing)),
 		baseIsBehind:
 			versionedBase !== undefined &&
 			(await succeeds("git", ["merge-base", "--is-ancestor", base, versionedBase])),
@@ -323,6 +338,12 @@ async function maintain(): Promise<void> {
 				headline: pullRequest.title,
 			};
 			const commit = await createCommit(token, commitInput(target, contents, changes.deletions));
+			// The release owner may pin the PR while the new version is being prepared.
+			const { queued, frozen } = await versionPrState(repository, existing);
+			if (queued || frozen) {
+				console.log("The Version PR stays as it is: it was frozen or queued during versioning.");
+				return;
+			}
 			await pointBranch(repository, VERSION_BRANCH, commit.oid);
 			console.log(`Versioned ${base} as ${version} in ${commit.description}.`);
 		} finally {
