@@ -2098,9 +2098,9 @@ async function sandboxClaimIdentity(name: string, sandboxId: string): Promise<st
  * The Slack Web API that the servers of the drill call, and the member's Slack identity (`scripts/slack-fake.ts`).
  * The fake is the Service `slack` of the provider's namespace, on the port that `networkPolicy.modelEndpoints` opens.
  */
-const SLACK_API_BASE = `http://slack.${ROLL_PROVIDER}.svc.cluster.local:8080`;
+export const SLACK_API_BASE = `http://slack.${ROLL_PROVIDER}.svc.cluster.local:8080`;
 const SLACK_DM = "D0TURNROLL";
-const SLACK_API_BASE_ENV = "HEPHAESTUS_INTEGRATION_SLACK_API_BASE";
+export const SLACK_API_BASE_ENV = "HEPHAESTUS_INTEGRATION_SLACK_API_BASE";
 /** What the fake model says once the drill released it and no `bash` result is left to repeat. */
 const SLACK_ANSWER = "The commands printed";
 
@@ -2500,6 +2500,28 @@ export function proofPermissionChecks(logs: ReadonlyMap<string, string>): RollCh
 	];
 }
 
+/** Row 9 means something only if every server calls the Slack fake: a silent fake proves nothing otherwise. */
+export function slackFakeChecks(pods: readonly unknown[]): RollCheck[] {
+	return pods.map((pod) => {
+		const record = asRecord(pod, "server Pod");
+		const name = asString(asRecord(record.metadata, "server Pod metadata").name, "server Pod name");
+		const [container] = asArray(
+			asRecord(record.spec, "server Pod spec").containers,
+			"server containers",
+		);
+		const base = asArray(asRecord(container, "server container").env ?? [], "server env")
+			.map((variable) => asRecord(variable, "server env variable"))
+			.find((variable) => variable.name === SLACK_API_BASE_ENV)?.value;
+		return {
+			claim: `${name} calls the Slack fake`,
+			failure:
+				base === SLACK_API_BASE
+					? undefined
+					: `its ${SLACK_API_BASE_ENV} is ${typeof base === "string" ? base : "unset"}`,
+		};
+	});
+}
+
 /** The Slack Web API methods that only read; any other call that the fake received is a write. */
 const SLACK_READS = new Set([
 	"auth.test",
@@ -2567,7 +2589,8 @@ export async function teamProof(
 			for (const workspace of [PROOF_WORKSPACE, REFUSED_WORKSPACE]) {
 				await bindReplayModel(api, workspace.slug, `http://${REPLAY_HOST}:8080/v1`, 900);
 			}
-			const pods = asArray(
+			// The release's servers and the sign-in server, which carries their labels; not those a roll is removing.
+			const running = asArray(
 				asRecord(
 					parseJson(
 						await kubectl([
@@ -2584,15 +2607,22 @@ export async function teamProof(
 					"server Pods",
 				).items,
 				"server Pods",
-			)
-				.map((pod) => asRecord(asRecord(pod, "server Pod").metadata, "server Pod metadata"))
-				.filter((metadata) => metadata.deletionTimestamp === undefined)
-				.map((metadata) => asString(metadata.name, "server Pod name"));
+			).filter(
+				(pod) =>
+					asRecord(asRecord(pod, "server Pod").metadata, "server Pod metadata")
+						.deletionTimestamp === undefined,
+			);
+			const pods = running.map((pod) =>
+				asString(
+					asRecord(asRecord(pod, "server Pod").metadata, "server Pod metadata").name,
+					"server Pod name",
+				),
+			);
 			const logs = new Map<string, string>();
 			for (const pod of pods) {
 				logs.set(pod, await kubectl(["-n", NAMESPACE, "logs", pod, "--tail=-1"]));
 			}
-			report(proofPermissionChecks(logs), "team proof");
+			report([...proofPermissionChecks(logs), ...slackFakeChecks(running)], "team proof");
 			const images = await kubectl([
 				"-n",
 				NAMESPACE,

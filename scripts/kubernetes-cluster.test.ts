@@ -47,6 +47,9 @@ import {
 	proofPermissionChecks,
 	scriptChecks,
 	slackWriteChecks,
+	SLACK_API_BASE,
+	SLACK_API_BASE_ENV,
+	slackFakeChecks,
 } from "./kubernetes-cluster.ts";
 import { asArray, asRecord, isRecord } from "./lib/json.ts";
 import {
@@ -1403,4 +1406,26 @@ await test("the team proof's row 9 allows Slack reads and fails on any other cal
 		slackWriteChecks([slackCall("users.info"), slackCall("chat.postMessage")])[0]?.failure,
 		"chat.postMessage",
 	);
+});
+
+const serverPod = (name: string, env: { name: string; value: string }[]) => ({
+	metadata: { name },
+	spec: { containers: [{ name: "server", env }] },
+});
+
+await test("the team proof's row 9 counts only on servers that call the Slack fake", () => {
+	const fake = { name: SLACK_API_BASE_ENV, value: SLACK_API_BASE };
+	assert.deepEqual(
+		slackFakeChecks([serverPod("server-a", [fake]), serverPod("sign-in", [fake])]).map(
+			({ failure }) => failure,
+		),
+		[undefined, undefined],
+	);
+	const [, unset, real] = slackFakeChecks([
+		serverPod("server-a", [fake]),
+		serverPod("server-b", []),
+		serverPod("server-c", [{ name: SLACK_API_BASE_ENV, value: "https://slack.com/api/" }]),
+	]);
+	assert.match(unset?.failure ?? "", /unset/u);
+	assert.match(real?.failure ?? "", /slack\.com/u);
 });
