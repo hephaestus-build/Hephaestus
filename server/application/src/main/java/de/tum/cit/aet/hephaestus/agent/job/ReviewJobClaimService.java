@@ -47,8 +47,6 @@ public class ReviewJobClaimService {
     private static final Duration BUDGET_HOLD_INTERVAL = Duration.ofHours(1);
 
     /** How long a review that its pool refused waits before a dispatch may start a sandbox for it again. */
-    private static final Duration POOL_HOLD_INTERVAL = Duration.ofMinutes(1);
-
     private static final Duration BUDGET_HOLD_MAX_JOB_AGE = Duration.ofDays(7);
 
     /** How long a job whose team AI rule could not be read waits before a claim asks again; each wait spends a retry. */
@@ -173,9 +171,7 @@ public class ReviewJobClaimService {
                     yield Optional.empty();
                 }
                 case PoolWait waiting -> {
-                    // A deferral would keep the run due, so its ready sandbox would poll and hold its slot. A hold
-                    // spends nothing and keeps the run's place, and the lease returns the sandbox at once.
-                    runs.requeue(fence, AgentRuns.Charge.FREE, POOL_HOLD_INTERVAL, AgentRunHold.MODEL_POOL);
+                    runs.deferReviewForPool(fence);
                     yield Optional.empty();
                 }
                 case ClaimOutcome held
@@ -334,7 +330,7 @@ public class ReviewJobClaimService {
         if (!composing) {
             // The dispatch already held this review until its pool had room (ReviewPoolAdmission); the pool's lock
             // makes the check exact when two servers dispatched reviews of one pool at once.
-            pool = poolAdmission.claim(snapshot.model().connectionRef(), job);
+            pool = poolAdmission.claim(snapshot.model().connectionRef(), job, fence);
             if (!pool.admitted()) return new PoolWait(fence.runId(), pool.poolId());
         }
 

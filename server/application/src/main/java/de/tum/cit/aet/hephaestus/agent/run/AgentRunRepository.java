@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.run;
 
+import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.DUE_SINCE;
+import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.EFFECTIVE_BAND;
+
 import de.tum.cit.aet.hephaestus.core.EvaluationWork;
 import de.tum.cit.aet.hephaestus.core.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
@@ -143,23 +146,13 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
      */
     String BARRIER_LIFTED = "  AND " + MaintenanceBarrier.LIFTED + "\n";
 
-    /** A draft returns its report-specific sandbox while it waits. Its next attempt joins the other due drafts. */
-    String DUE_SINCE = "GREATEST(r.available_at, CASE WHEN r.kind = 'DRAFT_REPORT' THEN r.deferred_until END)";
-
-    /**
-     * Order by band, then the fewest leased runs of a workspace, then age. Every {@code :agingSeconds} since the
-     * run was due, it moves up one band, up to the batch band.
-     */
-    String ORDER = """
-            ORDER BY CASE WHEN r.band = 'INTERACTIVE' THEN 0
-                          ELSE GREATEST(1, (CASE r.band WHEN 'BATCH' THEN 1 ELSE 2 END)
-                               - FLOOR(EXTRACT(EPOCH FROM (clock_timestamp() -\s""" + DUE_SINCE + """
-                               )) / :agingSeconds))
-                     END,
-                     COALESCE(busy.leased, 0),
-                     CASE WHEN r.kind = 'DRAFT_REPORT' THEN (""" + DUE_SINCE + """
-                     ) ELSE r.created_at END, r.id
+    /** A new measurement attempt competes from the time it becomes ready again. The subject's order still uses creation. */
+    String ORDER_AGE = """
+            CASE WHEN r.kind IN ('REVIEW', 'DRAFT_REPORT') THEN (""" + DUE_SINCE + """
+                 ) ELSE r.created_at END
             """;
+
+    String ORDER = "ORDER BY " + EFFECTIVE_BAND + ", COALESCE(busy.leased, 0), " + ORDER_AGE + ", r.id\n";
 
     String PICK_ONE = """
             LIMIT 1 FOR UPDATE OF r SKIP LOCKED
@@ -299,7 +292,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
         long getRuns();
 
-        /** Of these runs, the ones with no hold that {@link AgentRunRepository#CLAIMABLE} offers: a claim could take them now. */
+        /** Of these runs, the ones that {@link AgentRunRepository#CLAIMABLE} offers without a hold in force. */
         long getDue();
 
         /** Seconds since the oldest due one became due; 0 when none is due. */
@@ -308,20 +301,22 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     /**
      * One pass over the runs that have not ended, for the run gauges ({@link AgentRunSampler}). The counts take every
-     * open run. A run is due when {@link AgentRunRepository#CLAIMABLE} offers it and it has no hold, so a run that no claim may take, such
+     * open run. A run is due when {@link AgentRunRepository#CLAIMABLE} offers it without a hold in force, so a run that no claim may take, such
      * as one of a suspended workspace, never reads as a stalled queue.
      */
     @WorkspaceAgnostic("The runs of the whole instance; the gauges name no workspace")
     @Query(value = TURN_STIMULI + """
             SELECT o.kind AS "kind", o.band AS "band", o.state AS "state", o.hold_reason AS "holdReason",
                    count(*) AS "runs",
-                   count(due.id) FILTER (WHERE o.hold_reason IS NULL) AS "due",
+                   count(due.id) AS "due",
                    COALESCE(floor(EXTRACT(EPOCH FROM clock_timestamp() - min(o.available_at)
-                       FILTER (WHERE due.id IS NOT NULL AND o.hold_reason IS NULL))), 0)::bigint
+                       FILTER (WHERE due.id IS NOT NULL))), 0)::bigint
                        AS "oldestDueSeconds"
               FROM agent_run o
               LEFT JOIN (SELECT r.id AS id
             """ + CLAIMABLE + """
+                          AND (r.hold_reason IS NULL
+                               OR (r.hold_reason = 'MODEL_POOL' AND r.deferred_until <= clock_timestamp()))
                         ) due ON due.id = o.id
              WHERE o.state <> 'ENDED'
              GROUP BY o.kind, o.band, o.state, o.hold_reason
@@ -406,7 +401,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Query(value = """
             UPDATE agent_run SET state = 'QUEUED', leased_until = NULL,
                    deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') THEN deadline ELSE NULL END,
-                   deferred_until = clock_timestamp() + make_interval(secs => :waitSeconds)
+                   deferred_until = clock_timestamp() + make_interval(secs => :waitSeconds), hold_reason = :hold
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
             RETURNING kind AS kind, concurrency_key AS "concurrencyKey",
                       EXTRACT(EPOCH FROM clock_timestamp() - available_at)::double precision AS "dueSeconds"
@@ -415,7 +410,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("runId") UUID runId,
             @Param("workspaceId") long workspaceId,
             @Param("epoch") int epoch,
-            @Param("waitSeconds") long waitSeconds);
+            @Param("waitSeconds") long waitSeconds,
+            @Param("hold") @Nullable String hold);
 
     /**
      * A holder's end. It keeps the caller's persistence context: a holder ends its run with its domain row, and the

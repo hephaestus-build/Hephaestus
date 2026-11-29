@@ -98,7 +98,7 @@ A run of a workspace that is not active is not offered.
 A queued run sends a PostgreSQL notification on the channel `agent_run`, which wakes an idle claimer.
 
 A claim that cannot start its run now defers it (`AgentRuns.defer`), as while the run's review is locked or its model pool takes no further review now.
-A deferral spends no attempt and keeps the run's `available_at`, so the run gauges count its wait and its start window keeps counting.
+A deferral spends no attempt and keeps the run's `available_at`. Its start window keeps counting. The due gauges count its wait once any hold expires.
 No claim takes it before `deferred_until`, 5 seconds later.
 
 The wait does not grow, so the runs that wait for one pool try it at the same rate.
@@ -337,7 +337,7 @@ Before a review starts capture or creates a Pod, its claim checks the review quo
 The parent review and its job start in one transaction after those checks pass.
 A model pool takes another measuring review only when it can serve it:
 
-- A pool with no running measurement always takes one, so a review can always start.
+- A pool with no running measurement has room to start one.
 - The next review in a busy pool can take its free slots.
   The pool reserves the smaller of the review's open practices and the available slots after the interactive reserve.
   The runner uses this limit for the attempt (`PI_SESSION_LIMIT`) and starts the practices in waves.
@@ -350,18 +350,18 @@ A model pool takes another measuring review only when it can serve it:
 The sandbox dispatch applies this rule as it walks the due runs in the claim order, and it admits at most one review for each pool in a pass.
 A held review gets no sandbox and keeps its place, so the workspace with the fewest leased runs still goes first.
 A due review whose sandbox has started, but has not claimed its run yet, holds its pool's place in the pass.
-A review that a hold or a backoff put back to a later time is not due, so its idle sandbox holds no place.
+A review that a pool deferral, hold or backoff puts back to a later time holds no place while it waits.
 The pass reads the due runs a page at a time until its room is used or the queue ends, so the reviews that a full pool holds do not hide the runs behind them.
 The claim applies the rule again while it holds the pool's row lock, so two servers that dispatched reviews of one pool at once admit only one.
+A retry uses the time it became ready again in the band and workspace order.
+If a first measurement ranks ahead in that order, a retry with open practices leaves one slot for it, even when the first measurement has no sandbox yet.
 It records the pool and the session limit on the job. The session limit stays fixed for the attempt even if more slots open.
 A wide review with a small limit can use more than one attempt. Each new attempt captures its inputs again.
 During a rolling upgrade, a previous server can prepare a new claim with the previous limit calculation.
 The live proxy permit limit still applies to every model call.
-A run that the rule refuses at its claim waits with the hold `MODEL_POOL` for one minute, and it spends nothing.
-The run is not due while it waits. Then it rejoins the due runs in its creation order. A review that comes due during that minute can take room that opens meanwhile.
+A run that the rule refuses at its claim waits five seconds with the hold `MODEL_POOL`. It spends no retry and keeps its ready time.
 The claim revokes the sandbox in the same transaction and deletes its claim after the commit, so its slot is free before the reaper's next tick.
 The sandbox's next pull answers `410`, and its driver stops. The dispatch starts a new sandbox only once the pool admits the review.
-A deferral would keep the run due, so its ready sandbox would ask for it again and again and hold its slot.
 A composition, a conversation and product feedback do not count and are not held.
 A held review starts no clock: its deadline, lease and work deadline start at its claim, and a review run has no start window.
 Its provider outage window counts from its first admission, not from its submission.

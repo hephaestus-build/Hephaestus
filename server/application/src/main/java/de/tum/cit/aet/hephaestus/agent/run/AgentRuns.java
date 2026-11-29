@@ -528,9 +528,25 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean defer(AgentRunFence fence, Deferral reason) {
-        var deferred = runs.defer(fence.runId(), fence.workspaceId(), fence.epoch(), DEFER_WAIT.toSeconds());
+        return defer(fence, reason, null);
+    }
+
+    /** Keeps a review's ready time while its pool refuses it, and returns the sandbox to dispatch. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deferReviewForPool(AgentRunFence fence) {
+        defer(fence, Deferral.MODEL_POOL, AgentRunHold.MODEL_POOL);
+    }
+
+    private boolean defer(AgentRunFence fence, Deferral reason, @Nullable AgentRunHold hold) {
+        var deferred = runs.defer(
+                fence.runId(),
+                fence.workspaceId(),
+                fence.epoch(),
+                DEFER_WAIT.toSeconds(),
+                hold == null ? null : hold.name());
         if (deferred.isEmpty()) return false;
         settled(runs.settleOpenCalls(fence.runId(), fence.workspaceId(), fence.epoch()));
+        if (hold != null) wake(AgentRunKind.REVIEW);
         observeRun(fence, EvaluationObservations.RunState.REQUEUED, reason);
         var row = deferred.get();
         TransactionCallbacks.afterCommit(() -> {

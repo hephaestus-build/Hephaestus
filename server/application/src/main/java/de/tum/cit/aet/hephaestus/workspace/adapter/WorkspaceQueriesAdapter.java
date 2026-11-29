@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeRepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.util.List;
@@ -21,11 +22,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProviderAccounts {
+public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProviderAccounts, ActiveWorkspaceIds {
     private final WorkspaceRepository workspaces;
     private final RepositoryToMonitorRepository monitors;
     private final ReviewScopeRepositoryRepository targets;
     private final WorkspaceQueryService metadata;
+
+    @Override
+    public List<Long> activeWorkspaceIds() {
+        return metadata.findActiveIds();
+    }
 
     @Override
     public Optional<ReviewWorkspace> findById(long workspaceId) {

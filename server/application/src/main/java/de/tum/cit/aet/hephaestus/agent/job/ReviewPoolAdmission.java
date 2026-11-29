@@ -6,11 +6,13 @@ import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.gateway.RunAdmission;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agent.proxy.LlmCallPools;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
+import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import java.time.Instant;
@@ -41,14 +43,23 @@ public class ReviewPoolAdmission implements RunAdmission {
     private final ReviewJobRepository jobs;
     private final LlmCallPools pools;
     private final ReviewAssignmentProgress progress;
+    private final AgentRuns runs;
+    private final ActiveWorkspaceIds workspaces;
     private final MeterRegistry meters;
     private final Map<String, AtomicLong> held = new ConcurrentHashMap<>();
 
     public ReviewPoolAdmission(
-            ReviewJobRepository jobs, LlmCallPools pools, ReviewAssignmentProgress progress, MeterRegistry meters) {
+            ReviewJobRepository jobs,
+            LlmCallPools pools,
+            ReviewAssignmentProgress progress,
+            AgentRuns runs,
+            ActiveWorkspaceIds workspaces,
+            MeterRegistry meters) {
         this.jobs = jobs;
         this.pools = pools;
         this.progress = progress;
+        this.runs = runs;
+        this.workspaces = workspaces;
         this.meters = meters;
     }
 
@@ -148,7 +159,7 @@ public class ReviewPoolAdmission implements RunAdmission {
     }
 
     /** Rechecks dispatch's decision while holding the pool's admission lock. */
-    Claim claim(LlmModelResolver.ConnectionRef model, ReviewJob job) {
+    Claim claim(LlmModelResolver.ConnectionRef model, ReviewJob job, AgentRunFence fence) {
         long poolId = pools.poolFor(model);
         pools.lockAdmission(poolId);
         var load = jobs.poolLoad(poolId);
@@ -156,7 +167,29 @@ public class ReviewPoolAdmission implements RunAdmission {
         jobIds.add(job.getId());
         var ended = progress.endedPracticeCounts(jobIds);
         int practices = remaining(originalWidth(job), ended.getOrDefault(job.getId(), 0));
-        return new Claim(poolId, reservation(poolId, load, ended, practices));
+        long free = room(load) - reserved(load, ended, null);
+        int limit = reservation(poolId, load, practices, free);
+        if (job.getAdmittedAt() != null
+                && practices > 0
+                && limit > 0
+                && limit >= free
+                && hasEarlierFirstMeasurement(poolId, fence)) {
+            // Keep room for the earlier first measurement even if its sandbox has not started.
+            limit = free > 1 ? sessionLimit(practices, free - 1) : 0;
+        }
+        return new Claim(poolId, limit);
+    }
+
+    private boolean hasEarlierFirstMeasurement(long poolId, AgentRunFence fence) {
+        var active = workspaces.activeWorkspaceIds();
+        return !active.isEmpty()
+                && jobs.hasEarlierFirstMeasurement(
+                        fence.runId(),
+                        fence.workspaceId(),
+                        poolId,
+                        ConfigSnapshot.SCHEMA_VERSION,
+                        runs.capacity().bandAging().toSeconds(),
+                        active);
     }
 
     String poolLabel(long poolId) {
@@ -167,12 +200,10 @@ public class ReviewPoolAdmission implements RunAdmission {
     private boolean admits(long poolId, int practices) {
         var load = jobs.poolLoad(poolId);
         var ended = progress.endedPracticeCounts(runningIds(load));
-        return reservation(poolId, load, ended, practices) > 0;
+        return reservation(poolId, load, practices, room(load) - reserved(load, ended, null)) > 0;
     }
 
-    private int reservation(
-            long poolId, List<ReviewJobRepository.PoolLoad> load, Map<UUID, Integer> ended, int practices) {
-        long free = room(load) - reserved(load, ended, null);
+    private int reservation(long poolId, List<ReviewJobRepository.PoolLoad> load, int practices, long free) {
         if (load.isEmpty() || load.getFirst().getJobId() == null) return sessionLimit(practices, free);
         if (free < 0 || (free == 0 && practices > 0) || pools.congested(poolId)) return 0;
         Instant startAllowedBy = Instant.now().minus(pools.admissionSpacing());

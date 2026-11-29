@@ -55,6 +55,7 @@ de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.failCompositionUnconfirm
 de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.findQueuedModels(java.util.Collection)
 de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.findStartingModels()
 de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.findTerminalForProcessing(int)
+de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.hasEarlierFirstMeasurement(java.util.UUID, long, long, int, long, java.util.Collection)
 de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.handOffToRun(java.util.UUID, java.util.UUID, int, java.util.UUID)
 de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.lockById(java.util.UUID)
 de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository.lockByRun(java.util.UUID, long)

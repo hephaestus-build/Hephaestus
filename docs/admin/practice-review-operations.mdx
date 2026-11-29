@@ -114,9 +114,9 @@ The server exports these meters.
 
 | Meter | Meaning |
 | --- | --- |
-| `agent.run.oldest_due_age_seconds` | By `kind` and `band`: the time since the oldest due run became due. A due run is queued, has no hold, and its `available_at` has passed. `0` when no run is due. Growth that continues means that the reviews have no capacity. |
-| `agent.run.due` | By `kind` and `band`: queued runs that can start now. |
-| `agent.run.runs` | Runs that have not ended, by `kind`, `band`, `state` (`queued` or `leased`) and `hold_reason` (`none`, `budget` or `sandbox_room`). `state="queued",hold_reason="budget"` separates a workspace that spent its budget from an idle instance. |
+| `agent.run.oldest_due_age_seconds` | By `kind` and `band`: the time since the oldest due run became due. `0` when no run is due. Growth that continues means that the reviews have no capacity. |
+| `agent.run.due` | By `kind` and `band`: queued runs whose `available_at` has passed and that have no hold in force. An expired `model_pool` hold counts as due. |
+| `agent.run.runs` | Runs that have not ended, by `kind`, `band`, `state` (`queued` or `leased`) and `hold_reason`. `state="queued",hold_reason="budget"` separates a workspace that spent its budget from an idle instance. |
 | `agent.run.sampler.failure` | Samples that failed. The gauges then keep their last values. |
 | `agent.run.claim.wait` | By `kind` and `band`: the time from a run's `available_at` to its claim. A run that returns to the queue waits again from its new `available_at`. |
 | `agent.job.infra.retry.requeued` | Attempts that run again after a retryable failure, by `cause`: `preparation`, `sandbox`, `server_unreachable`, `provider_unreachable` or `rate_limited`. A requeue for `provider_unreachable` or `rate_limited` spends no retry. |

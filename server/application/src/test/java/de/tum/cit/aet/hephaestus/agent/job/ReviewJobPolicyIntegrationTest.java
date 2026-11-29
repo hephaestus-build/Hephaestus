@@ -18,6 +18,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.AgentWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agent.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPermitRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPool;
@@ -38,6 +41,7 @@ import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunKind;
@@ -62,6 +66,7 @@ import de.tum.cit.aet.hephaestus.agent.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agent.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
@@ -91,6 +96,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
 import io.micrometer.core.instrument.Counter;
@@ -112,6 +118,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1303,7 +1310,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                     "UPDATE review_job SET status='COMPLETED', completed_at=now() WHERE id=?", runningReview.getId());
         });
         // The pool held the run for a later dispatch; that dispatch is now.
-        jdbc.update("UPDATE agent_run SET available_at=clock_timestamp() WHERE id=?", job.getRunId());
+        expirePoolDeferral(job);
 
         assertThat(claimLeased(job, pool.claims())).isPresent();
         var admitted = jobs.findById(job.getId()).orElseThrow();
@@ -1387,7 +1394,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
 
         jdbc.update("UPDATE llm_call_pool SET learned_limit=8 WHERE id=?", pool.poolId());
-        jdbc.update("UPDATE agent_run SET available_at=clock_timestamp() WHERE id=?", job.getRunId());
+        expirePoolDeferral(job);
         assertThat(claimLeased(job, pool.claims())).isPresent();
     }
 
@@ -1474,6 +1481,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         // At the learned limit of eight, three running sessions and the review's three fit the six calls of
         // measurements, so a dispatch admitted the review and started its sandbox.
         int attempt = runAttempt(job);
+        var ready =
+                jdbc.queryForObject("SELECT available_at FROM agent_run WHERE id=?", Timestamp.class, job.getRunId());
 
         // The provider lowers the pool's limit before the review's sandbox claims its run: five calls, less their
         // reserve of two, hold three, and the three running sessions fill them.
@@ -1481,17 +1490,152 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         assertThat(claimLeased(job, pool.claims())).isEmpty();
         var run = jdbc.queryForMap(
-                "SELECT state, hold_reason, available_at > clock_timestamp() AS waits FROM agent_run WHERE id=?",
+                "SELECT state, hold_reason, available_at, deferred_until IS NOT NULL AS waits FROM agent_run WHERE id=?",
                 job.getRunId());
         assertThat(run)
-                .as("held, not deferred: a deferred run stays due, and its ready sandbox would poll and keep its slot")
+                .as("a held run waits but keeps the time it became ready")
                 .containsEntry("state", "QUEUED")
                 .containsEntry("hold_reason", AgentRunHold.MODEL_POOL.name())
+                .containsEntry("available_at", ready)
                 .containsEntry("waits", true);
         assertThat(runAttempt(job)).as("a hold spends no attempt").isEqualTo(attempt);
+        expirePoolDeferral(job);
         assertThat(agentRuns.due(reviews, 0, 100))
-                .as("a held run is not due, so no dispatch starts a sandbox for it")
-                .noneMatch(due -> due.run().id().equals(job.getRunId()));
+                .anyMatch(due -> due.run().id().equals(job.getRunId()));
+    }
+
+    @Test
+    void shouldGiveFiveWaitingFirstMeasurementsAStartBeforeAnOlderWarmRetry() {
+        var pool = poolScenario();
+        jdbc.update("UPDATE llm_call_pool SET learned_limit=2 WHERE id=?", pool.poolId());
+        var retry = queueRetry(pool);
+        var first = LongStream.range(0, 5)
+                .mapToObj(offset -> {
+                    var job = queued(pool.selected());
+                    jdbc.update(
+                            "UPDATE agent_run SET available_at=clock_timestamp()-interval '95 hours'"
+                                    + " + make_interval(mins => ?) WHERE id=?",
+                            (int) offset,
+                            job.getRunId());
+                    return job;
+                })
+                .toList();
+        var kinds = EnumSet.of(AgentRunKind.REVIEW);
+        assertThat(agentRuns.due(kinds, 0, 6).stream().map(run -> run.run().id()))
+                .containsExactlyElementsOf(Stream.concat(first.stream(), Stream.of(retry))
+                        .map(ReviewJob::getRunId)
+                        .toList());
+
+        var owner = SandboxOwnerFixtures.owner(
+                context, new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())));
+        var retrySandbox = owner.ensure(retry.getWorkspaceId(), subject(retry), AgentSandboxKind.REVIEW);
+        assertThat(owner.lease(
+                        retrySandbox,
+                        kinds,
+                        lease -> pool.claims().claimLeased(lease.fence()).isPresent()))
+                .as("the warm retry leaves the only slot for a first measurement")
+                .isEmpty();
+        assertThat(owner.isLive(retrySandbox)).isFalse();
+        assertThat(runAttempt(retry)).isZero();
+
+        var dispatcher = new SandboxDispatcher(
+                owner,
+                agentRuns,
+                List.of(reviewSandboxRuns(pool.claims())),
+                Map.of(AgentSandboxKind.REVIEW, 2),
+                new ReviewAttemptCustody(agentRuns),
+                SandboxReviewClaims.poolAdmission(context, pool.pools()),
+                new SimpleMeterRegistry());
+        try {
+            for (var job : first) {
+                dispatcher.dispatch();
+                assertThat(owner.hasLive(job.getWorkspaceId(), subject(job))).isTrue();
+                assertThat(owner.hasLive(retry.getWorkspaceId(), subject(retry)))
+                        .isFalse();
+                var sandbox = owner.ensure(job.getWorkspaceId(), subject(job), AgentSandboxKind.REVIEW);
+                assertThat(owner.lease(
+                                sandbox,
+                                kinds,
+                                lease ->
+                                        pool.claims().claimLeased(lease.fence()).isPresent()))
+                        .isPresent();
+                // End this fixture's measurement so the next pass has the same free slot.
+                finishPoolMeasurement(job);
+                owner.release(job.getWorkspaceId(), sandbox.id());
+            }
+        } finally {
+            dispatcher.destroy();
+        }
+    }
+
+    @Test
+    void shouldCapAWideRetryToLeaveOneOfThreeFreeSlotsForAFirstMeasurement() {
+        var pool = poolScenario();
+        jdbc.update("UPDATE llm_call_pool SET learned_limit=4 WHERE id=?", pool.poolId());
+        var retry = queueRetry(pool);
+        withPractices(retry, 8);
+        var first = queued(pool.selected());
+        jdbc.update(
+                "UPDATE agent_run SET available_at=clock_timestamp()-interval '1 hour' WHERE id=?", first.getRunId());
+
+        assertThat(claimLeased(retry, pool.claims()))
+                .hasValueSatisfying(claimed -> assertThat(claimed.job()
+                                .getConfigSnapshot()
+                                .path(ReviewPoolAdmission.SESSION_LIMIT)
+                                .asInt())
+                        .isEqualTo(2));
+        jdbc.update(
+                "UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", retry.getId());
+        assertThat(claimLeased(first, pool.claims())).isPresent();
+    }
+
+    @Test
+    void shouldKeepTheLastSlotForARetryThatRanksAheadByWorkspaceShare() {
+        var pool = poolScenario();
+        jdbc.update("UPDATE llm_call_pool SET learned_limit=3 WHERE id=?", pool.poolId());
+        var retry = queueRetry(pool);
+        var running = runningMeasurement(pool, retry, Instant.now().minus(Duration.ofMinutes(2)), 1);
+        var first = new ReviewJob();
+        RuntimeJobTestData.initialize(first, running.getWorkspaceId());
+        first.setConfigSnapshot(retry.getConfigSnapshot());
+        jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, first));
+        jdbc.update(
+                "UPDATE agent_run SET available_at=clock_timestamp()-interval '1 hour' WHERE id=?", first.getRunId());
+
+        assertThat(agentRuns.due(EnumSet.of(AgentRunKind.REVIEW), 0, 2).stream()
+                        .map(run -> run.run().id()))
+                .containsExactly(retry.getRunId(), first.getRunId());
+        assertThat(claimLeased(retry, pool.claims()))
+                .as("the tentative retry lease must not increase its own workspace's count")
+                .isPresent();
+    }
+
+    private ReviewJob queueRetry(PoolScenario pool) {
+        var job = queued(pool.selected());
+        var first = claimLeased(job, pool.claims()).orElseThrow();
+        transactions.executeWithoutResult(status -> assertThat(
+                        reviewRuns.requeue(job.getId(), first.fence(), AgentRuns.Charge.FREE, Duration.ZERO, null))
+                .isTrue());
+        return job;
+    }
+
+    private String subject(ReviewJob job) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, job.getRunId()));
+    }
+
+    private void finishPoolMeasurement(ReviewJob job) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.update(
+                    "UPDATE agent_run SET state='ENDED', ended_at=now(), leased_until=NULL, stop_reason='COMPLETED'"
+                            + " WHERE id=?",
+                    job.getRunId());
+            jdbc.update("UPDATE review_job SET status='COMPLETED', completed_at=now() WHERE id=?", job.getId());
+        });
+    }
+
+    private void expirePoolDeferral(ReviewJob job) {
+        jdbc.update("UPDATE agent_run SET deferred_until=clock_timestamp() WHERE id=?", job.getRunId());
     }
 
     @Test
@@ -1591,8 +1735,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var second = queued(pool.selected());
         var third = queued(pool.selected());
         var meters = new SimpleMeterRegistry();
-        var admission =
-                new ReviewPoolAdmission(jobs, pool.pools(), context.getBean(ReviewAssignmentProgress.class), meters);
+        var admission = new ReviewPoolAdmission(
+                jobs,
+                pool.pools(),
+                context.getBean(ReviewAssignmentProgress.class),
+                agentRuns,
+                context.getBean(ActiveWorkspaceIds.class),
+                meters);
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
 
         var pass = admission.pass(reviews);
