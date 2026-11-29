@@ -11,6 +11,7 @@
             "core::runtime",
             "integration.core::spi",
             "project::spi",
+            "workspace::spi",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.integration.submission;

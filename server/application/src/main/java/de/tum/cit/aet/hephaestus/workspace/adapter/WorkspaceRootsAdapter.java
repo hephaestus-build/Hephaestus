@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceRoots;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -79,6 +80,16 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
                 .lockStatusForShare(workspaceId)
                 .map(Workspace.WorkspaceStatus.ACTIVE.name()::equals)
                 .orElse(false);
+    }
+
+    @Override
+    public void holdForErasure(Collection<Long> workspaceIds) {
+        if (workspaceIds.isEmpty()) return;
+        // The rest of the caller's transaction keeps its own lock bound.
+        var bound = workspaces.lockBound();
+        workspaces.setLockBound("0");
+        workspaces.lockIdsForShare(workspaceIds);
+        workspaces.setLockBound(bound);
     }
 
     @Override

@@ -4,8 +4,11 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -22,23 +25,12 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PersonalSpaceErasureAdapter personalSpaces;
+    private final WorkspaceLocks workspaces;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "membership",
-                        "membership",
-                        // A personal space is the owner's alone: PersonalSpacePersonDataStore exports it and disposes
-                        // of it whole.
-                        "t.account_id=:account AND NOT EXISTS (SELECT 1 FROM workspace w"
-                                + " WHERE w.id=t.workspace_id AND w.kind='PERSONAL')",
-                        "workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,public_activity_seen,joined_at,left_at",
-                        "workspace_id,account_id",
-                        "",
-                        550),
+                new Memberships(),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -50,5 +42,37 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
                         "",
                         0),
                 new PersonalSpacePersonDataStore(jdbc, mapper, personalSpaces));
+    }
+
+    /**
+     * The person's memberships of team workspaces. The workspace rows go first: deleting a membership also ends the
+     * person's team memberships and, with them, their submitted versions.
+     */
+    private final class Memberships extends JdbcPersonDataStore {
+        // A personal space is the owner's alone: PersonalSpacePersonDataStore exports it and disposes of it whole.
+        private static final String OF_THE_PERSON = "t.account_id=:account AND NOT EXISTS (SELECT 1 FROM workspace w"
+                + " WHERE w.id=t.workspace_id AND w.kind='PERSONAL')";
+
+        Memberships() {
+            super(
+                    jdbc,
+                    mapper,
+                    "membership",
+                    "membership",
+                    OF_THE_PERSON,
+                    "workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,public_activity_seen,joined_at,left_at",
+                    "workspace_id,account_id",
+                    "",
+                    550);
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            workspaces.holdForErasure(jdbc.query(
+                    "SELECT t.workspace_id FROM membership t WHERE " + OF_THE_PERSON,
+                    parameters(frozenScope, mapper),
+                    (rs, row) -> rs.getLong(1)));
+            return super.erase(selection, frozenScope);
+        }
     }
 }
