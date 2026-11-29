@@ -56,6 +56,7 @@ function workspace(slug: string, serverUrl: string | undefined): Workspace {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: true,
 		practiceReviewRequestEnabled: true,
+		teamMentorEnabled: false,
 		practicesEnabled: true,
 		providerType: "GITLAB",
 		serverUrl,

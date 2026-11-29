@@ -450,6 +450,7 @@ const workspaceDetail: Wire<Workspace> = {
 	installationId: 4242,
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
+	teamMentorEnabled: false,
 	practicesEnabled: true,
 	providerType: "GITHUB",
 	publicActivityEnabled: false,

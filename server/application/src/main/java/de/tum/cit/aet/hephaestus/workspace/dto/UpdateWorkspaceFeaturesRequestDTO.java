@@ -4,10 +4,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Turns practice reviews and their triggers on or off.
- * All fields are nullable — {@code null} means "no change" (PATCH semantics).
+ * Turns workspace features on or off. All fields are nullable — {@code null} means "no change" (PATCH semantics).
  */
-@Schema(description = "Request to turn practice reviews and their triggers on or off. Null fields are left unchanged.")
+@Schema(description = "Request to turn workspace features on or off. Null fields are left unchanged.")
 public record UpdateWorkspaceFeaturesRequestDTO(
         @Schema(description = "Enable the practice review feature") @Nullable
         Boolean practicesEnabled,
@@ -16,4 +15,7 @@ public record UpdateWorkspaceFeaturesRequestDTO(
         Boolean practiceReviewEventEnabled,
 
         @Schema(description = "Enable manual practice reviews triggered through a bot command") @Nullable
-        Boolean practiceReviewRequestEnabled) {}
+        Boolean practiceReviewRequestEnabled,
+
+        @Schema(description = "Enable team mentoring for the workspace's team projects") @Nullable
+        Boolean teamMentorEnabled) {}

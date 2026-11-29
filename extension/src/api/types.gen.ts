@@ -8230,7 +8230,7 @@ export type UpdateUserSettings = {
 };
 
 /**
- * Request to turn practice reviews and their triggers on or off. Null fields are left unchanged.
+ * Request to turn workspace features on or off. Null fields are left unchanged.
  */
 export type UpdateWorkspaceFeaturesRequest = {
 	/**
@@ -8245,6 +8245,10 @@ export type UpdateWorkspaceFeaturesRequest = {
 	 * Enable the practice review feature
 	 */
 	practicesEnabled?: boolean;
+	/**
+	 * Enable team mentoring for the workspace's team projects
+	 */
+	teamMentorEnabled?: boolean;
 };
 
 /**
@@ -8760,6 +8764,10 @@ export type Workspace = {
 	 * Current lifecycle status of the workspace
 	 */
 	status: WorkspaceStatus;
+	/**
+	 * Whether team mentoring is on
+	 */
+	teamMentorEnabled: boolean;
 	/**
 	 * Timestamp when the workspace was last updated
 	 */

@@ -207,6 +207,7 @@ function serveAcmeWorkspace() {
 				practicesEnabled: false,
 				practiceReviewEventEnabled: true,
 				practiceReviewRequestEnabled: true,
+				teamMentorEnabled: false,
 			}),
 		),
 	);

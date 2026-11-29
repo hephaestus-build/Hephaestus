@@ -9,9 +9,9 @@ import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 
 /**
- * Whether practice reviews run in a workspace, and which triggers start them. Practice reviews default
- * to {@code false} (a new workspace opts in once its practices and model are ready); the triggers default
- * to {@code true}, so turning reviews on activates both. Every {@code @ColumnDefault} mirrors the
+ * What a workspace turns on. Practice reviews default to {@code false} (a new workspace opts in once its
+ * practices and model are ready); their triggers default to {@code true}, so turning reviews on activates
+ * both. Team mentoring (ADR 0165) defaults to {@code false}. Every {@code @ColumnDefault} mirrors the
  * Liquibase default so Hibernate's hbm2ddl validation does not drift from the migration.
  *
  * @see UpdateWorkspaceFeaturesRequestDTO
@@ -36,6 +36,11 @@ public class WorkspaceFeatures {
     @Column(name = "practice_review_request_enabled", nullable = false)
     private Boolean practiceReviewRequestEnabled = true;
 
+    @NotNull
+    @ColumnDefault("false")
+    @Column(name = "team_mentor_enabled", nullable = false)
+    private Boolean teamMentorEnabled = false;
+
     /** PATCH semantics: null fields are ignored, non-null fields overwrite. */
     public void applyPatch(UpdateWorkspaceFeaturesRequestDTO request) {
         if (request.practicesEnabled() != null) this.practicesEnabled = request.practicesEnabled();
@@ -45,5 +50,6 @@ public class WorkspaceFeatures {
         if (request.practiceReviewRequestEnabled() != null) {
             this.practiceReviewRequestEnabled = request.practiceReviewRequestEnabled();
         }
+        if (request.teamMentorEnabled() != null) this.teamMentorEnabled = request.teamMentorEnabled();
     }
 }

@@ -1513,6 +1513,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(dto.practicesEnabled()).isFalse();
         assertThat(dto.practiceReviewEventEnabled()).isTrue();
         assertThat(dto.practiceReviewRequestEnabled()).isTrue();
+        assertThat(dto.teamMentorEnabled()).isFalse();
     }
 
     @Test
@@ -1527,7 +1528,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri("/workspaces/{workspaceSlug}/features", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, false, false))
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, false, false, true))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1539,6 +1540,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(patchResponse.practicesEnabled()).isTrue();
         assertThat(patchResponse.practiceReviewEventEnabled()).isFalse();
         assertThat(patchResponse.practiceReviewRequestEnabled()).isFalse();
+        assertThat(patchResponse.teamMentorEnabled()).isTrue();
 
         WorkspaceDTO getResponse = webTestClient
                 .get()
@@ -1555,6 +1557,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(getResponse.practicesEnabled()).isTrue();
         assertThat(getResponse.practiceReviewEventEnabled()).isFalse();
         assertThat(getResponse.practiceReviewRequestEnabled()).isFalse();
+        assertThat(getResponse.teamMentorEnabled()).isTrue();
     }
 
     @Test
@@ -1569,7 +1572,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri("/workspaces/{workspaceSlug}/features", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(null, false, null))
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(null, false, null, true))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1588,7 +1591,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri("/workspaces/{workspaceSlug}/features", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, null, null))
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, null, null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1600,6 +1603,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(afterSecond.practicesEnabled()).isTrue();
         assertThat(afterSecond.practiceReviewEventEnabled()).isFalse();
         assertThat(afterSecond.practiceReviewRequestEnabled()).isTrue();
+        assertThat(afterSecond.teamMentorEnabled()).isTrue();
     }
 
     @Test
@@ -1614,7 +1618,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri("/workspaces/{workspaceSlug}/features", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, null, null))
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, null, null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1626,7 +1630,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri("/workspaces/{workspaceSlug}/features", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(false, null, null))
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(false, null, null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1654,7 +1658,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri("/workspaces/{workspaceSlug}/features", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(null, false, null))
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(null, false, null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1672,7 +1676,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri("/workspaces/{workspaceSlug}/features", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(null, true, false))
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(null, true, false, null))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -1714,7 +1718,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri("/workspaces/{workspaceSlug}/features", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, null, null))
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, null, null, null))
                 .exchange()
                 .expectStatus()
                 .isNotFound()
@@ -1734,7 +1738,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri("/workspaces/{workspaceSlug}/features", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, null, null))
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, null, null, null))
                 .exchange()
                 .expectStatus()
                 .isForbidden()
@@ -1754,7 +1758,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri("/workspaces/{workspaceSlug}/features", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, null, null))
+                .bodyValue(new UpdateWorkspaceFeaturesRequestDTO(true, null, null, null))
                 .exchange()
                 .expectStatus()
                 .isOk()

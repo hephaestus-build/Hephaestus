@@ -74,7 +74,10 @@ public record WorkspaceDTO(
         Boolean practiceReviewEventEnabled,
 
         @NonNull @Schema(description = "Whether manual practice reviews triggered through a bot command are enabled")
-        Boolean practiceReviewRequestEnabled) {
+        Boolean practiceReviewRequestEnabled,
+
+        @NonNull @Schema(description = "Whether team mentoring is on")
+        Boolean teamMentorEnabled) {
     public static WorkspaceDTO from(
             Workspace workspace, ConnectionMetadataQuery.WorkspaceMetadata metadata, String workspaceAddress) {
         var kind = metadata.kind();
@@ -99,6 +102,7 @@ public record WorkspaceDTO(
                 metadata.gitlabWebhookRegistered(),
                 workspace.getFeatures().getPracticesEnabled(),
                 workspace.getFeatures().getPracticeReviewEventEnabled(),
-                workspace.getFeatures().getPracticeReviewRequestEnabled());
+                workspace.getFeatures().getPracticeReviewRequestEnabled(),
+                workspace.getFeatures().getTeamMentorEnabled());
     }
 }
