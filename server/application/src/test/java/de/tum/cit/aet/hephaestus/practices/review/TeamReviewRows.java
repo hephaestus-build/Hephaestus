@@ -1,6 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import java.sql.Timestamp;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -46,6 +50,64 @@ public final class TeamReviewRows {
                 .param("audience", audience.name())
                 .param("team", team)
                 .param("id", review)
+                .update();
+    }
+
+    /**
+     * Feedback of {@code review} to the developer of {@code basis}, which rests on it. A delivered row was delivered when
+     * the result was recorded; a withheld one needs {@code stopReason}.
+     */
+    public UUID feedback(
+            UUID review,
+            Result basis,
+            String destination,
+            String state,
+            @Nullable String stopReason,
+            boolean delivered) {
+        UUID id = UUID.randomUUID();
+        long developer = Objects.requireNonNull(basis.getDeveloperId());
+        var at = Timestamp.from(basis.getRecordedAt());
+        jdbc.sql(
+                        "INSERT INTO feedback(id, workspace_id, review_id, item_id, person_account_id, destination, state,"
+                                + " stop_reason, body, checks, created_at, delivered_at) VALUES (:id, :ws, :review, :item,"
+                                + " :developer, :destination, :state, :reason, 'Recorded feedback', '{}'::jsonb, :at, :delivered)")
+                .param("id", id)
+                .param("ws", basis.getWorkspaceId())
+                .param("review", review)
+                .param("item", basis.getItemId())
+                .param("developer", developer)
+                .param("destination", destination)
+                .param("state", state)
+                .param("reason", stopReason)
+                .param("at", at)
+                .param("delivered", delivered ? at : null)
+                .update();
+        jdbc.sql("INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                        + " VALUES (:id, :ws, :feedback, :result, :developer, 0)")
+                .param("id", UUID.randomUUID())
+                .param("ws", basis.getWorkspaceId())
+                .param("feedback", id)
+                .param("result", basis.getId())
+                .param("developer", developer)
+                .update();
+        return id;
+    }
+
+    /** A summary copy of {@code feedback} that the provider confirmed. */
+    public void postedCopy(Result basis, UUID feedback) {
+        UUID id = UUID.randomUUID();
+        var at = Timestamp.from(basis.getRecordedAt());
+        jdbc.sql("INSERT INTO feedback_copy(id, workspace_id, feedback_id, kind, position, state, write_started_at,"
+                        + " write_key, write_marker, external_ref, external_url, created_at, posted_at) VALUES (:id, :ws,"
+                        + " :feedback, 'SUMMARY', 0, 'POSTED', :at, :key, :marker, :ref, :url, :at, :at)")
+                .param("id", id)
+                .param("ws", basis.getWorkspaceId())
+                .param("feedback", feedback)
+                .param("at", at)
+                .param("key", id.toString())
+                .param("marker", FeedbackIds.writeMarker(id))
+                .param("ref", "comment-" + id)
+                .param("url", "https://example.test/comment/" + id)
                 .update();
     }
 }

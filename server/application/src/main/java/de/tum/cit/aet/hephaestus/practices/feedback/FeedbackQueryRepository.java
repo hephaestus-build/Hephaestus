@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -26,7 +27,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
           AND r.practiceId = :practiceId AND r.endedAt IS NULL
           AND r.outcome = de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome.NOT_MET
           AND r.evidenceVersion =\s""" + Result.CAPTURED_EVIDENCE_VERSION + """
-          AND r.recordedAt > :since
+          AND r.recordedAt > :since AND\s""" + TeamAudience.JPQL_RESULT + """
           AND NOT EXISTS (SELECT m.id FROM ResultMark m WHERE m.resultId = r.id
               AND m.workspaceId = r.workspaceId AND m.kind = :incorrect AND m.removedAt IS NULL)
         ORDER BY r.recordedAt DESC, r.id DESC
@@ -61,7 +62,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
           LEFT JOIN repository repo ON repo.id=CASE i.kind WHEN 'scm.repository' THEN i.source_id
             WHEN 'scm.file' THEN holder.source_id ELSE work.repository_id END
           LEFT JOIN identity_provider provider ON provider.id=repo.provider_id
-          WHERE f.workspace_id=:workspaceId
+          WHERE f.workspace_id=:workspaceId AND\s""" + TeamAudience.FEEDBACK + """
         )
         """;
     String FILTERED = LOCATED + """

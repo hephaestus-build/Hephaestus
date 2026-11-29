@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.workspace.Workspace.WorkspaceStatus;
@@ -98,12 +99,15 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
      * the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other result, and checking one
      * reads the work behind it, so the query leaves them out.
      */
-    @Query(value = """
+    @Query(
+            value = """
         SELECT r.* FROM result r JOIN review v ON v.workspace_id = r.workspace_id AND v.id = r.review_id
         WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(:developerIds)
            AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
-           AND r.ended_at IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND r.evidence_version <>
-        """ + Result.MIGRATED_EVIDENCE_VERSION + " ORDER BY r.recorded_at, r.id", nativeQuery = true)
+           AND r.ended_at IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND v.""" + TeamAudience.REVIEW + """
+           AND r.evidence_version <>""" + " " + Result.MIGRATED_EVIDENCE_VERSION
+                    + " ORDER BY r.recorded_at, r.id",
+            nativeQuery = true)
     List<Result> findLaterOpportunities(
             @Param("workspaceId") long workspaceId,
             @Param("developerIds") Long[] developerIds,

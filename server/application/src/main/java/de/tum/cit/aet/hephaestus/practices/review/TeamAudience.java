@@ -32,7 +32,11 @@ public final class TeamAudience {
             + " WHERE team_audience_review.id = r.review_id AND team_audience_review.workspace_id = r.workspace_id"
             + " AND team_audience_review.audience = 'TEAM')";
 
-    /** Native SQL on feedback alias {@code f}: it is not from a team review, and it rests on no result of one. */
+    /**
+     * Native SQL on feedback alias {@code f}: it is not from a team review, and it rests on no result of one. A
+     * statement with it reads {@code review} and {@code result}, so a class that a conversation calls directly asks
+     * {@code FeedbackVisibilityService.shown} instead ({@code AssessmentBoundaryArchitectureTest}).
+     */
     public static final String FEEDBACK = "(NOT EXISTS (SELECT 1 FROM review team_audience_review"
             + " WHERE team_audience_review.id = f.review_id AND team_audience_review.workspace_id = f.workspace_id"
             + " AND team_audience_review.audience = 'TEAM')"

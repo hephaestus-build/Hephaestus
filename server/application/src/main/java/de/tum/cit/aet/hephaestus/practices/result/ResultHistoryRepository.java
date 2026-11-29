@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -17,11 +18,15 @@ public interface ResultHistoryRepository extends Repository<Result, UUID> {
     String NEWEST_FIRST = " ORDER BY r.recorded_at DESC,r.id::text DESC";
 
     @Query(
-            value = HISTORY + " AND r.person_account_id=:accountId AND r.recorded_at>=:since" + NEWEST_FIRST,
+            value = HISTORY + " AND q." + TeamAudience.REVIEW + " AND r.person_account_id=:accountId"
+                    + " AND r.recorded_at>=:since" + NEWEST_FIRST,
             nativeQuery = true)
     List<Result> forDeveloper(long workspaceId, long accountId, Instant since, Pageable page);
 
-    @Query(value = HISTORY + " AND r.item_id=:itemId AND r.practice_id=:practiceId" + NEWEST_FIRST, nativeQuery = true)
+    @Query(
+            value = HISTORY + " AND q." + TeamAudience.REVIEW + " AND r.item_id=:itemId AND r.practice_id=:practiceId"
+                    + NEWEST_FIRST,
+            nativeQuery = true)
     List<Result> forItem(long workspaceId, long itemId, long practiceId, Pageable page);
 
     /** The history that {@code reviewId}'s assignment may read: results of reviews with its team, or with none. */

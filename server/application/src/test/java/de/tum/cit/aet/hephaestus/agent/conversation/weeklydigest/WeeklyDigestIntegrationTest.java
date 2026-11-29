@@ -65,6 +65,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
@@ -115,6 +116,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -376,6 +378,35 @@ class WeeklyDigestIntegrationTest extends BaseIntegrationTest {
         assertThat(schedule(Clock.fixed(due().plus(Duration.ofHours(3)), ZoneOffset.UTC))
                         .enqueueDue())
                 .isZero();
+    }
+
+    @Test
+    void shouldHoldNoFeedbackOfATeamReviewOrRestingOnATeamResult() {
+        Piece shown = save(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, inWeek(1));
+        Piece ofTeam = save(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, inWeek(2));
+        Piece restsOnTeam = save(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, inWeek(3));
+        var teams = new TeamReviewRows(JdbcClient.create(jdbcTemplate));
+        teams.readBy(ofTeam.result().getReviewId(), teams.team(workspaceId, accountId));
+        // An older row could rest on another review's team result; no writer binds one today.
+        basisRepository.saveAndFlush(FeedbackBasis.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspaceId)
+                .feedbackId(restsOnTeam.id())
+                .resultId(ofTeam.result().getId())
+                .developerId(accountId)
+                .ordinal(1)
+                .build());
+
+        var payload = facts.compose(workspaceId, accountId, week).orElseThrow();
+
+        assertThat(payload.feedbackIds()).contains(shown.id()).doesNotContain(ofTeam.id(), restsOnTeam.id());
+        assertThat(facts.render(
+                                workspaceId,
+                                accountId,
+                                List.of(new WeeklyDigestPayload(
+                                        week, List.of(shown.id(), ofTeam.id(), restsOnTeam.id()), List.of())))
+                        .toString())
+                .doesNotContain(ofTeam.id().toString(), restsOnTeam.id().toString());
     }
 
     @Test

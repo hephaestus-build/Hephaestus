@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackAnswerRead;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import java.util.List;
@@ -133,6 +134,7 @@ public class FeedbackReadService {
 
     public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .filter(TeamAudience::shown)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         return feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, review.getId()).stream()
                 .flatMap(row -> checks(row).stream())
@@ -147,8 +149,14 @@ public class FeedbackReadService {
                 .toList();
     }
 
+    /** Refuses, as for an unknown id, feedback that today's routes do not show: a write checks it first. */
+    public void requireShown(long workspaceId, UUID id) {
+        required(workspaceId, id);
+    }
+
+    /** A team review's feedback reads as unknown here (ADR 0167 decision 3). */
     private Feedback required(long workspaceId, UUID id) {
-        return feedback.findByIdAndWorkspaceId(id, workspaceId)
+        return feedback.findShown(id, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
     }
 

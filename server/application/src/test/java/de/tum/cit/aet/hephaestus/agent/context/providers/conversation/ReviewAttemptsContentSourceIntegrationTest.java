@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
@@ -467,6 +468,22 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(many.value().path("coverage").path("attributionComplete").asBoolean())
                 .isTrue();
         assertThat(many.cost()).isEqualTo(few.cost());
+    }
+
+    @Test
+    void shouldNameNoWorkOrPersonOfATeamReviewsRun() {
+        var assignment = retainedReview(null);
+        var jobId = retainedRun(UUID.randomUUID(), assignment.reviewId(), List.of(assignment));
+        assertThat(assignments.retained(workspace(), assignment.reviewId(), jobId, List.of(assignment)))
+                .as("before the review is a team's, as a control")
+                .hasSize(1);
+
+        var rows = new TeamReviewRows(jdbc);
+        rows.readBy(assignment.reviewId(), rows.team(workspace(), developerId));
+
+        assertThat(assignments.retained(workspace(), assignment.reviewId(), jobId, List.of(assignment)))
+                .as("no reader that exists today names a team review's work (ADR 0167 decision 3)")
+                .isEmpty();
     }
 
     @Test

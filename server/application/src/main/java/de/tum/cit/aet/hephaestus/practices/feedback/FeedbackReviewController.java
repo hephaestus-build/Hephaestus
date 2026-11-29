@@ -98,6 +98,7 @@ public class FeedbackReviewController {
             WorkspaceContext workspace,
             @PathVariable UUID feedbackId,
             @Valid @RequestBody CreateFeedbackDecisionRequestDTO request) {
+        reader.requireShown(workspace.id(), feedbackId);
         var outcome = decisions.decide(
                 workspace.id(),
                 feedbackId,
@@ -127,6 +128,7 @@ public class FeedbackReviewController {
     @Operation(operationId = "retryFeedback")
     @ApiResponse(responseCode = "202", description = "Feedback retry accepted")
     public ResponseEntity<ReviewFeedbackDetailDTO> retry(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
+        reader.requireShown(workspace.id(), feedbackId);
         store.retry(
                 workspace.id(), feedbackId, SecurityUtils.getCurrentAccountId().orElseThrow());
         return ResponseEntity.accepted().body(reader.detail(workspace.id(), feedbackId));
@@ -137,6 +139,7 @@ public class FeedbackReviewController {
     @Operation(operationId = "recheckFeedbackDelivery")
     @ApiResponse(responseCode = "202", description = "Feedback delivery recheck accepted")
     public ResponseEntity<ReviewFeedbackDetailDTO> recheck(WorkspaceContext workspace, @PathVariable UUID feedbackId) {
+        reader.requireShown(workspace.id(), feedbackId);
         store.recheck(
                 workspace.id(), feedbackId, SecurityUtils.getCurrentAccountId().orElseThrow());
         return ResponseEntity.accepted().body(reader.detail(workspace.id(), feedbackId));

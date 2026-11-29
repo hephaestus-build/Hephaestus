@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -57,6 +58,16 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     int deleteByWorkspaceIdAndIds(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     Optional<Feedback> findByIdAndWorkspaceId(UUID id, long workspaceId);
+
+    /** Feedback by id, as today's routes show it: a team review's feedback reads as unknown. */
+    @Query(value = """
+        SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
+    Optional<Feedback> findShown(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    /** Which of {@code ids} today's readers show: none of a team review, or resting on a team result. */
+    @Query(value = """
+        SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
+    List<UUID> findShownIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** The developer, read without loading the row: a later lock then reads the row as the lock found it. */
     @Query("SELECT f.developerId FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
@@ -141,6 +152,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id IN (:developerIds)
           AND f.destination = 'PRACTICE_PAGE' AND f.state IN ('READY','DELIVERED')
+          AND\s""" + TeamAudience.FEEDBACK + """
         ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
     List<Feedback> findReadablePracticePage(
