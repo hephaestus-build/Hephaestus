@@ -19,7 +19,10 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.ObjectMapper;
@@ -38,31 +41,51 @@ class ComposerAnswerReplayTest extends BaseUnitTest {
         SecurityContextHolder.clearContext();
     }
 
+    private final LlmProxyService proxy = mock(LlmProxyService.class);
+    private final ComposerTranscript transcript = mock(ComposerTranscript.class);
+
     @Test
     void shouldAnswerAResentConversationWithItsRecordedAnswerAndAskNoModel() throws Exception {
-        var attempt = new ProxyAttempt(ProxyAttempt.Caller.REVIEW, UUID.randomUUID(), 7L, 3, UUID.randomUUID(), null);
-        SecurityContextHolder.getContext()
-                .setAuthentication(new JobTokenAuthentication(ProxyIdentity.of(attempt), Set.of("llm_proxy")));
-        var transcript = mock(ComposerTranscript.class);
-        when(transcript.composes(7L, attempt.runId())).thenReturn(true);
-        when(transcript.check(eq(7L), eq(attempt.runId()), eq(3), any(), any()))
-                .thenReturn(new ComposerTranscript.Replay(ANSWER.getBytes(StandardCharsets.UTF_8)));
-        var proxy = mock(LlmProxyService.class);
-        var gateway = MockMvcBuilders.standaloneSetup(
-                        new LlmProxyController(proxy, transcript, mock(ProxyAccounting.class), new ObjectMapper()))
-                .setControllerAdvice(new GlobalControllerAdvice())
-                .build();
-
-        var response = gateway.perform(post("/internal/llm/chat/completions")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"stream\":true}"))
-                .andReturn()
-                .getResponse();
+        var response = resend();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
         assertThat(response.getContentAsByteArray()).isEqualTo(ANSWER.getBytes(StandardCharsets.UTF_8));
         verify(proxy, never()).proxy(any(), any(), any(), any(), any());
         verify(transcript, never()).served(anyLong(), any(), anyInt(), any(), any(), any());
+    }
+
+    /** A recorded answer can carry a tool call that publishes, so a replay asks the same rules as a model call. */
+    @Test
+    void shouldRefuseTheReplayWhenTheProxyRefusesTheCall() throws Exception {
+        when(proxy.replayRefusal())
+                .thenReturn(ResponseEntity.status(HttpStatus.CONFLICT)
+                        .header(LlmProxyService.REFUSAL_HEADER, ProxyRefusal.TEAM_AI_NOT_PERMITTED.name())
+                        .body(JobTokenAuthenticationFilter.ATTEMPT_ENDED));
+
+        var response = resend();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader(LlmProxyService.REFUSAL_HEADER)).isEqualTo("TEAM_AI_NOT_PERMITTED");
+        assertThat(response.getContentAsString()).doesNotContain("Done.");
+        verify(proxy, never()).proxy(any(), any(), any(), any(), any());
+    }
+
+    private MockHttpServletResponse resend() throws Exception {
+        var attempt = new ProxyAttempt(ProxyAttempt.Caller.REVIEW, UUID.randomUUID(), 7L, 3, UUID.randomUUID(), null);
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JobTokenAuthentication(ProxyIdentity.of(attempt), Set.of("llm_proxy")));
+        when(transcript.composes(7L, attempt.runId())).thenReturn(true);
+        when(transcript.check(eq(7L), eq(attempt.runId()), eq(3), any(), any()))
+                .thenReturn(new ComposerTranscript.Replay(ANSWER.getBytes(StandardCharsets.UTF_8)));
+        var gateway = MockMvcBuilders.standaloneSetup(
+                        new LlmProxyController(proxy, transcript, mock(ProxyAccounting.class), new ObjectMapper()))
+                .setControllerAdvice(new GlobalControllerAdvice())
+                .build();
+        return gateway.perform(post("/internal/llm/chat/completions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stream\":true}"))
+                .andReturn()
+                .getResponse();
     }
 }

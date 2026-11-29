@@ -70,6 +70,27 @@ void test("a run that loses its lease stops at once and closes nothing", async (
 	]);
 });
 
+void test("a call the team AI rule refuses stops the run as a lost lease, with no cause of its own", async () => {
+	const { paths, fetch } = gateway((path) =>
+		path.endsWith("/next")
+			? next()
+			: new Response("This attempt no longer holds its lease.", {
+					status: 409,
+					headers: { "Hephaestus-Proxy-Refusal": "TEAM_AI_NOT_PERMITTED" },
+				}),
+	);
+
+	const outcome = await composeReview({
+		compositionUrl: "http://gateway/composition",
+		proxyUrl: "http://gateway/llm",
+		headers: {},
+		fetch,
+	});
+
+	assert.deepEqual(outcome, { leaseLost: true });
+	assert.deepEqual(paths, ["/composition/next", "/llm/chat/completions"]);
+});
+
 void test("a run the driver aborts stops at its next await and closes nothing", async () => {
 	const driver = new AbortController();
 	const { paths, fetch } = gateway((path) => {

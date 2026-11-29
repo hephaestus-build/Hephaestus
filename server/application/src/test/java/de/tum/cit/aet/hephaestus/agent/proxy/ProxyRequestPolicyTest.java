@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -52,6 +54,9 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     @Mock
     private DigestAdmission digests;
 
+    @Mock
+    private TeamAiReviewCheck teamAi;
+
     private ProxyRequestPolicy policy;
     private final UUID id = UUID.fromString("5f6696f2-1557-4ea1-b3d2-bfc338ae41bc");
     private final LlmModelResolver.ConnectionRef model =
@@ -60,7 +65,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         policy = new ProxyRequestPolicy(
-                drafts, mock(LlmModelResolver.class), egress, digests, jobs, turns, reviews, routing);
+                drafts, mock(LlmModelResolver.class), egress, digests, jobs, turns, reviews, routing, teamAi);
     }
 
     private ProxyRouting request(UsageSourceType source) {
@@ -81,7 +86,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseASourceThatDoesNotBelongToTheAuthenticatedWorkspace() {
-        assertThat(policy.allows(request(UsageSourceType.REVIEW_JOB))).isFalse();
+        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.AI_CHOICE);
         verify(jobs).findCall(id, 1L);
         verifyNoInteractions(reviews, routing);
     }
@@ -93,9 +98,36 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         RuntimeJobTestData.initialize(entity, 1L);
         var job = RuntimeJobTestData.call(entity);
         when(jobs.findCall(id, 1L)).thenReturn(Optional.of(job));
+        when(teamAi.permits(1L, job.reviewId())).thenReturn(true);
         when(reviews.allows(job, model)).thenReturn(true, false);
-        assertThat(policy.allows(request(UsageSourceType.REVIEW_JOB))).isTrue();
-        assertThat(policy.allows(request(UsageSourceType.REVIEW_JOB))).isFalse();
+        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isNull();
+        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.AI_CHOICE);
+    }
+
+    @Test
+    void shouldRefuseTeamWorkThatNoTeamAiRulePermitsBeforeItReadsAnyMembersChoice() {
+        var job = reviewJob();
+        when(teamAi.permits(1L, job.reviewId())).thenReturn(false);
+        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+        verifyNoInteractions(reviews, routing);
+    }
+
+    @Test
+    void shouldThrowWhenTheTeamAiRuleCannotBeRead() {
+        var job = reviewJob();
+        when(teamAi.permits(1L, job.reviewId())).thenThrow(new IllegalStateException("read failed"));
+        assertThatThrownBy(() -> policy.refusal(request(UsageSourceType.REVIEW_JOB)))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(reviews);
+    }
+
+    private ReviewJobRepository.ReviewJobCall reviewJob() {
+        var entity = new ReviewJob();
+        entity.setId(id);
+        RuntimeJobTestData.initialize(entity, 1L);
+        var job = RuntimeJobTestData.call(entity);
+        when(jobs.findCall(id, 1L)).thenReturn(Optional.of(job));
+        return job;
     }
 
     @ParameterizedTest
@@ -103,7 +135,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
             value = UsageSourceType.class,
             names = {"PRACTICE_SCRIPT_DECISION", "PRACTICE_SCRIPT_EMBEDDING", "PRACTICE_SCRIPT_RERANKING"})
     void shouldRefuseHistoricalScriptSourcesWhenTheyAreUsedForANewCall(UsageSourceType source) {
-        assertThat(policy.allows(request(source))).isFalse();
+        assertThat(policy.refusal(request(source))).isEqualTo(ProxyRefusal.AI_CHOICE);
         verifyNoInteractions(jobs, turns, reviews, routing);
     }
 
@@ -111,9 +143,9 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     void shouldUseTheDurableConversationTurnAccountNotASuppliedUserId() {
         when(turns.findAccountId(1L, id)).thenReturn(Optional.of(20L));
         when(routing.allows(1L, 20L, model)).thenReturn(false);
-        assertThat(policy.allows(request(UsageSourceType.CONVERSATION_TURN))).isFalse();
+        assertThat(policy.refusal(request(UsageSourceType.CONVERSATION_TURN))).isEqualTo(ProxyRefusal.AI_CHOICE);
         verify(routing).allows(1L, 20L, model);
-        verifyNoInteractions(jobs);
+        verifyNoInteractions(jobs, teamAi);
     }
 
     @Test
@@ -131,12 +163,12 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 100L);
         when(drafts.waiting(id, 3))
                 .thenReturn(Optional.of(new ProductFeedbackDraftCalls.DraftCall(8L, "system", "report", 100)));
-        assertThat(policy.allows(request)).isTrue();
+        assertThat(policy.refusal(request)).isNull();
         when(drafts.waiting(id, 3))
                 .thenReturn(Optional.of(new ProductFeedbackDraftCalls.DraftCall(9L, "system", "report", 100)));
-        assertThat(policy.allows(request)).isFalse();
+        assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);
         when(drafts.waiting(id, 3)).thenReturn(Optional.empty());
-        assertThat(policy.allows(request)).isFalse();
+        assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);
         verifyNoInteractions(jobs, turns, routing, reviews);
     }
 
@@ -146,8 +178,8 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         when(routing.allows(1L, 21L, model)).thenReturn(true);
         when(digests.refuses(1L, id)).thenReturn(false, true);
         var request = request(UsageSourceType.CONVERSATION_TURN);
-        assertThat(policy.allows(request)).isTrue();
-        assertThat(policy.allows(request)).isFalse();
+        assertThat(policy.refusal(request)).isNull();
+        assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);
     }
 
     @Test
@@ -163,7 +195,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 new ProxyRouting.BilledAttempt(UsageSourceType.CONVERSATION_TURN, id, 0, LEASE),
                 null,
                 null);
-        assertThat(policy.allows(request)).isFalse();
+        assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);
         verifyNoInteractions(jobs, turns, routing, reviews);
     }
 }

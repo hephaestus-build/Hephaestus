@@ -79,6 +79,8 @@ public class LlmProxyController {
                             .body("This request does not continue this composition's conversation: " + refuse.reason());
                 }
                 case ComposerTranscript.Replay replay -> {
+                    var refused = proxyService.replayRefusal();
+                    if (refused != null) return refused;
                     // The composer lost the answer on its way; the model is not asked again.
                     log.info("Served a composer conversation its recorded answer again: runId={}", composing.runId());
                     return ResponseEntity.ok()

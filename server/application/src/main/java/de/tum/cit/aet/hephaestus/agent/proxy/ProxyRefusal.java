@@ -14,6 +14,11 @@ public enum ProxyRefusal {
     ATTEMPT_ENDED,
     /** The workspace's authority narrowed after the work was requested, so its run ended before the call (ADR 0134). */
     AUTHORITY_CHANGED,
+    /**
+     * The review is team work, and no team AI rule lets a model read it ({@code TeamAiReviewCheck}). Its attempt may send
+     * and admit nothing more, so the call is answered as an ended attempt is.
+     */
+    TEAM_AI_NOT_PERMITTED,
     /** The endpoint could not grant capacity before the attempt ended. */
     CAPACITY,
     /** The attempt already had its most model calls in flight, or the gateway its most request bodies: ask again. */

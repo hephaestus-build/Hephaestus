@@ -81,6 +81,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -474,7 +475,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 jobRepository,
                 turnAccess,
                 reviewAi,
-                memberAi);
+                memberAi,
+                // A probe has no review, so it never asks the team AI rule.
+                mock(TeamAiReviewCheck.class));
     }
 
     private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {
@@ -1743,7 +1746,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             LlmCallPermits capacity,
             ConversationCallProperties silence) {
         ProxyRequestPolicy policy = mock(ProxyRequestPolicy.class);
-        when(policy.allows(any())).thenReturn(true);
+        when(policy.refusal(any())).thenReturn(null);
         return proxyService(client, budgetService, capacity, silence, policy);
     }
 

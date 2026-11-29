@@ -10,9 +10,11 @@ import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,13 +31,38 @@ class ProxyRequestPolicy {
     private final ConversationTurnAccess turns;
     private final ReviewMemberAiPolicy reviews;
     private final MemberAiRoutingAdapter routing;
+    private final TeamAiReviewCheck teamAi;
 
     void validateTarget(String baseUrl) {
         egress.validate(baseUrl);
     }
 
+    /**
+     * Why the call may not be sent now, or null when it may. A review call of team work that no team AI rule permits is
+     * {@link ProxyRefusal#TEAM_AI_NOT_PERMITTED}, whatever its members chose; every other refusal is
+     * {@link ProxyRefusal#AI_CHOICE}. A read that fails throws: it is no refusal, and the call is not sent.
+     */
     @Transactional(readOnly = true)
-    public boolean allows(ProxyRouting request) {
+    public @Nullable ProxyRefusal refusal(ProxyRouting request) {
+        Long workspaceId = request.workspaceId();
+        if (request.attempt().sourceType() == UsageSourceType.REVIEW_JOB && workspaceId != null)
+            return reviewRefusal(workspaceId, request);
+        return allows(request) ? null : ProxyRefusal.AI_CHOICE;
+    }
+
+    private @Nullable ProxyRefusal reviewRefusal(long workspaceId, ProxyRouting request) {
+        var job = jobs.findCall(request.attempt().sourceId(), workspaceId).orElse(null);
+        if (job == null) return ProxyRefusal.AI_CHOICE;
+        if (!teamAi.permits(workspaceId, job.reviewId())) return ProxyRefusal.TEAM_AI_NOT_PERMITTED;
+        return reviews.allows(job, model(request)) ? null : ProxyRefusal.AI_CHOICE;
+    }
+
+    private static LlmModelResolver.ConnectionRef model(ProxyRouting request) {
+        return new LlmModelResolver.ConnectionRef(
+                request.connectionScope(), request.connectionId(), request.modelId(), request.workspaceId());
+    }
+
+    private boolean allows(ProxyRouting request) {
         Long workspaceId = request.workspaceId();
         var attempt = request.attempt();
         if (attempt.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT)
@@ -51,14 +78,10 @@ class ProxyRequestPolicy {
                                     request.connectionScope(), request.connectionId(), request.modelId(), workspaceId))
                             != null;
         if (workspaceId == null) return false;
-        var model = new LlmModelResolver.ConnectionRef(
-                request.connectionScope(), request.connectionId(), request.modelId(), workspaceId);
+        var model = model(request);
         return switch (attempt.sourceType()) {
-            case REVIEW_JOB ->
-                jobs.findCall(attempt.sourceId(), workspaceId)
-                        .filter(job -> reviews.allows(job, model))
-                        .isPresent();
-            case PRODUCT_FEEDBACK_DRAFT, PROBE -> false;
+            // reviewRefusal() decides a review call; the other two are decided above.
+            case REVIEW_JOB, PRODUCT_FEEDBACK_DRAFT, PROBE -> false;
             // A personal call has no workspace and no admission path yet, so it is refused here.
             case PERSONAL_CONVERSATION -> false;
             case CONVERSATION_TURN ->
