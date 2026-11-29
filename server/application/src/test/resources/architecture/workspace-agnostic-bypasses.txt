@@ -83,6 +83,7 @@ de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.findDue(java.util.Collect
 de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.findDueOfSubjects(java.util.Collection, java.util.Collection, java.util.Collection, de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)
 de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.findExpired(java.lang.String, java.util.Collection, de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)
 de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.findOverdueQueued(java.lang.String, java.util.Collection, de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)
+de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.hasEarlierFirstReview(java.util.UUID, long, long, int, long, de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)
 de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.lockKindClaims(java.lang.String)
 de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.notifyQueued(java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.agent.run.AgentRunRepository.open(de.tum.cit.aet.hephaestus.agent.run.AgentRunTiming$Reading)

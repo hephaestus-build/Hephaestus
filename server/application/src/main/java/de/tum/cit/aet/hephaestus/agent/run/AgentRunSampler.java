@@ -62,7 +62,7 @@ public class AgentRunSampler {
                         gauge(
                                 meters,
                                 AgentMetrics.AGENT_RUN_DUE,
-                                "Queued runs with no hold whose available_at has passed",
+                                "Queued runs with no hold in force whose available_at has passed",
                                 subject));
                 oldestDue.put(
                         subject,

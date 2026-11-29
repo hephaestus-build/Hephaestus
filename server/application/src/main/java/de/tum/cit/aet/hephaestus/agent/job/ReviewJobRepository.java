@@ -231,7 +231,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     /**
      * The models of due measurements whose sandbox has started but has not claimed the run yet. Each still takes its
      * pool's place: the pool load counts it only once its claim leases the run. A run that a hold or a backoff put back
-     * to a later time is not due, so its idle sandbox takes no place. A deferral keeps the run due.
+     * to a later time is not due, so its idle sandbox takes no place. A pool deferral returns the sandbox too.
      */
     @WorkspaceAgnostic(
             "A model pool is shared by the workspaces whose models it serves; the read returns model references only")
@@ -240,6 +240,8 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         JOIN workspace w ON w.id=r.workspace_id AND w.status='ACTIVE'
         JOIN agent_sandbox s ON s.workspace_id=r.workspace_id AND s.subject_key=r.concurrency_key
         WHERE j.status='QUEUED' AND r.kind='REVIEW' AND r.state='QUEUED' AND r.available_at <= clock_timestamp()
+          AND (r.hold_reason IS DISTINCT FROM 'MODEL_POOL' OR r.deferred_until IS NULL
+               OR r.deferred_until <= clock_timestamp())
           AND (r.deadline IS NULL OR r.deadline > clock_timestamp()) AND s.state IN ('REQUESTED','READY')
         """, nativeQuery = true)
     List<QueuedModel> findStartingModels();

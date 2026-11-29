@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.agent.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agent.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agent.sandbox.SandboxTestLimits;
@@ -262,6 +263,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                         jobs,
                         mock(LlmCallPools.class),
                         mock(ReviewAssignmentProgress.class),
+                        mock(AgentRuns.class),
                         new SimpleMeterRegistry()));
     }
 

@@ -48,6 +48,7 @@ public final class SandboxReviewClaims {
                 context.getBean(ReviewJobRepository.class),
                 calls,
                 context.getBean(ReviewAssignmentProgress.class),
+                context.getBean(AgentRuns.class),
                 new SimpleMeterRegistry());
     }
 
