@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.usage;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -75,7 +76,7 @@ interface UsageReleaseRepository extends Repository<UsageRelease, LocalDate> {
                 SELECT p.period, r.id, r.workspace_id
                 FROM review r
                 JOIN periods p ON r.created_at >= p.starts AND r.created_at < p.ends
-                WHERE r.origin <> 'TRIAL'
+                WHERE r.origin <> 'TRIAL' AND r.""" + TeamAudience.REVIEW + "\n" + """
             ),
             counts AS (
                 SELECT r.period, 'PRACTICE_REVIEWS' AS figure, r.workspace_id, count(*) AS n
@@ -94,14 +95,15 @@ interface UsageReleaseRepository extends Repository<UsageRelease, LocalDate> {
                 FROM result res
                 JOIN periods p ON res.recorded_at >= p.starts AND res.recorded_at < p.ends
                 JOIN review v ON v.id = res.review_id AND v.workspace_id = res.workspace_id
-                WHERE v.origin <> 'TRIAL' AND res.person_account_id IS NOT NULL
+                WHERE v.origin <> 'TRIAL' AND res.person_account_id IS NOT NULL AND v.""" + TeamAudience.REVIEW + "\n" + """
                 GROUP BY p.period, res.workspace_id
                 UNION ALL
                 SELECT p.period, 'FEEDBACK_DELIVERED', f.workspace_id, count(*)
                 FROM feedback f
                 JOIN periods p ON f.delivered_at >= p.starts AND f.delivered_at < p.ends
                 JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
-                WHERE v.origin <> 'TRIAL' AND f.state = 'DELIVERED'
+                WHERE v.origin <> 'TRIAL' AND f.state = 'DELIVERED' AND v.""" + TeamAudience.REVIEW + "\n"
+            + """
                 GROUP BY p.period, f.workspace_id
             )
             SELECT period, figure, count(*) AS workspaces, CAST(sum(n) AS bigint) AS total, max(n) AS largest
@@ -112,7 +114,7 @@ interface UsageReleaseRepository extends Repository<UsageRelease, LocalDate> {
             FROM result res
             JOIN periods p ON res.recorded_at >= p.starts AND res.recorded_at < p.ends
             JOIN review v ON v.id = res.review_id AND v.workspace_id = res.workspace_id
-            WHERE v.origin <> 'TRIAL' AND res.person_account_id IS NOT NULL
+            WHERE v.origin <> 'TRIAL' AND res.person_account_id IS NOT NULL AND v.""" + TeamAudience.REVIEW + "\n" + """
             GROUP BY p.period
             """)
     List<UsageCount> count(@Param("from") LocalDateTime from, @Param("through") LocalDateTime through);

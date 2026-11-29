@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
@@ -538,6 +539,26 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     private static HostCoverage incomplete(HostCoverage host) {
         return new HostCoverage(
                 false, host.omitted(), host.reads(), host.truncatedReads(), host.failedReads(), host.receipts());
+    }
+
+    @Test
+    void shouldCompareNoProblemWithAResultOfATeamReview() {
+        var ofTeam = sealed("v1", 30, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+        var rows = new TeamReviewRows(jdbc);
+        rows.readBy(
+                results.findById(ofTeam).orElseThrow().getReviewId(),
+                rows.team(scenario.workspace().getId(), scenarioAccountId));
+
+        var later = sealed(
+                "v2",
+                20,
+                ResultOutcome.NOT_MET,
+                c -> withProblems(c, p -> problem(p, p.explanation(), "commit-2")),
+                CapturedTextProbe.NONE);
+
+        assertThat(lineageOf(later))
+                .as("a review of no team compares with no team review's result (ADR 0167 decision 3)")
+                .isEmpty();
     }
 
     @Test
