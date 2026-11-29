@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+      Every writer of submitted team versions takes them in id order after the team row (ADR 0165). A removal ended
+      them in the order of its scan, so it could deadlock with a writer that holds several. Replacing a function locks no
+      table.
+    -->
+    <changeSet id="1795961400000-1" author="hephaestus">
+        <comment>An item's removal locks the item's versions in id order before it ends them.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.withdraw_removed_team_item() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- Every version lock comes before the first redaction, in id order, as every writer of versions takes them.
+    PERFORM 1 FROM public.team_item_version v
+        WHERE v.item_id = NEW.id AND v.workspace_id = NEW.workspace_id AND v.state = 'AVAILABLE'
+        ORDER BY v.id FOR UPDATE;
+    UPDATE public.team_item_version v SET state = 'WITHDRAWN', title = NULL
+        WHERE v.item_id = NEW.id AND v.workspace_id = NEW.workspace_id AND v.state = 'AVAILABLE';
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.withdraw_removed_team_item() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.team_item_version v SET state = 'WITHDRAWN', title = NULL
+        WHERE v.item_id = NEW.id AND v.workspace_id = NEW.workspace_id AND v.state = 'AVAILABLE';
+    RETURN NULL;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795961400000-2" author="hephaestus">
+        <comment>A team's removal locks its items and then all their versions in id order before it removes an item.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.remove_items_of_removed_project_team() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- The team row is locked already. The items, then every version of them, each in id order, before the first
+    -- item goes: removing one item ends its versions, and the redaction that follows must find every version locked.
+    PERFORM 1 FROM public.team_item i
+        WHERE i.team_id = NEW.id AND i.workspace_id = NEW.workspace_id AND i.removed_at IS NULL
+        ORDER BY i.id FOR UPDATE;
+    PERFORM 1 FROM public.team_item_version v
+        JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+        WHERE i.team_id = NEW.id AND i.workspace_id = NEW.workspace_id AND v.state = 'AVAILABLE'
+        ORDER BY v.id FOR UPDATE OF v;
+    UPDATE public.team_item i SET removed_at = NEW.removed_at
+        WHERE i.team_id = NEW.id AND i.workspace_id = NEW.workspace_id AND i.removed_at IS NULL;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.remove_items_of_removed_project_team() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.team_item i SET removed_at = NEW.removed_at
+        WHERE i.team_id = NEW.id AND i.workspace_id = NEW.workspace_id AND i.removed_at IS NULL;
+    RETURN NULL;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795961400000-3" author="hephaestus">
+        <comment>A deleted team membership locks the member's versions in id order before it ends them.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.withdraw_departed_team_member_versions() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.team_item_version v
+        JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+        WHERE i.team_id = OLD.team_id AND i.workspace_id = OLD.workspace_id
+        AND v.submitted_by = OLD.account_id AND v.state = 'AVAILABLE'
+        ORDER BY v.id FOR UPDATE OF v;
+    UPDATE public.team_item_version v SET state = 'WITHDRAWN', title = NULL FROM public.team_item i
+        WHERE i.id = v.item_id AND i.workspace_id = v.workspace_id
+        AND i.team_id = OLD.team_id AND i.workspace_id = OLD.workspace_id
+        AND v.submitted_by = OLD.account_id AND v.state = 'AVAILABLE';
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.withdraw_departed_team_member_versions() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.team_item_version v SET state = 'WITHDRAWN', title = NULL FROM public.team_item i
+        WHERE i.id = v.item_id AND i.workspace_id = v.workspace_id
+        AND i.team_id = OLD.team_id AND i.workspace_id = OLD.workspace_id
+        AND v.submitted_by = OLD.account_id AND v.state = 'AVAILABLE';
+    RETURN NULL;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795961400000-4" author="hephaestus">
+        <comment>An ended membership locks the person's team memberships, then their versions in id order, before it deletes a membership.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.end_project_team_memberships() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- Deleting one membership ends the versions of that team, so every version of the person is locked first.
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.account_id = NEW.account_id AND m.workspace_id = NEW.workspace_id
+        ORDER BY m.id FOR UPDATE;
+    PERFORM 1 FROM public.team_item_version v
+        JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+        JOIN public.project_team_member m ON m.team_id = i.team_id AND m.workspace_id = i.workspace_id
+            AND m.account_id = v.submitted_by
+        WHERE m.account_id = NEW.account_id AND m.workspace_id = NEW.workspace_id AND v.state = 'AVAILABLE'
+        ORDER BY v.id FOR UPDATE OF v;
+    DELETE FROM public.project_team_member m
+        WHERE m.account_id = NEW.account_id AND m.workspace_id = NEW.workspace_id;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.end_project_team_memberships() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM public.project_team_member m
+        WHERE m.account_id = NEW.account_id AND m.workspace_id = NEW.workspace_id;
+    RETURN NULL;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
