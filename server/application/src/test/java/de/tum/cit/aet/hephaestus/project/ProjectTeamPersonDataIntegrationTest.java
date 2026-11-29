@@ -87,7 +87,7 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
 
         UUID request = eraseThroughARequest(student, false);
 
-        // The stores did the work, and not a database cascade: each removed its own rows.
+        // The stores did the work, and not a database cascade: one deleted its rows, one cleared its authors.
         var receipts = PersonDataStoreReceipt.counts(
                 mapper, Objects.requireNonNull(personData.get(request).request().getCompletedJson()));
         assertThat(receipts).containsEntry("project_team_member", 2L).containsEntry("team_decision", 2L);
