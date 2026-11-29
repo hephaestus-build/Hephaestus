@@ -111,7 +111,12 @@ function rowText(element: CapturedElement, byId: ReadonlyMap<string, CapturedEle
 			return `Text: ${shown(element.text)}`;
 		}
 		case "connector": {
-			const label = element.text === "" ? "Connector" : `Connector “${element.text}”`;
+			// Every line of the label on one line, as the server's indexer writes it.
+			const joined = element.text
+				.split("\n")
+				.filter((line) => line !== "")
+				.join(" ");
+			const label = joined === "" ? "Connector" : `Connector “${joined}”`;
 			const from = endName(element.from === null ? undefined : byId.get(element.from));
 			const to = endName(element.to === null ? undefined : byId.get(element.to));
 			return `${label} from ${from} to ${to}`;

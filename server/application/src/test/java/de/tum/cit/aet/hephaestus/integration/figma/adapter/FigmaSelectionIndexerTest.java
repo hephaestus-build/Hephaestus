@@ -146,15 +146,18 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                 .containsExactly(
                         tuple("Section Refill", List.of("Section: Refill", "Section: journey")),
                         tuple(
-                                "Connector “returns”",
-                                List.of("Connector “returns” from “Kiosk staff refill cups” to “Deposit machine”")));
+                                "Connector “returns cup to”",
+                                List.of(
+                                        "Connector “returns cup to” from “Kiosk staff refill cups” to “Deposit machine”")));
     }
 
     @Test
     void shouldSplitUnicodeLineBreaksInNamesAndEvidence() throws IOException {
         var document = changed(fixture(), "Refill journey", "Refill\\u2028journey\\u2029map\\u0085draft");
 
-        assertThat(indexer.index(document.getBytes(StandardCharsets.UTF_8)).elements().getFirst())
+        assertThat(indexer.index(document.getBytes(StandardCharsets.UTF_8))
+                        .elements()
+                        .getFirst())
                 .isEqualTo(new SnapshotIndex.Element(
                         "10:1",
                         "figma.section",

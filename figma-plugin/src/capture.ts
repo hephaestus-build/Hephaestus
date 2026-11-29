@@ -85,10 +85,11 @@ export function cellId(tableId: string, row: number, column: number): string {
 	return `${tableId}/${row}/${column}`;
 }
 
-/** The same text on every platform: Figma can hold `\r\n` and `\r`, and a line break means a new citable line. */
+/** The same text on every platform: any line break becomes `\n`, and a line break means a new citable line. */
 function normalizeText(value: string): string {
 	// Split and join, because the main thread targets ES2017, which has no `replaceAll`.
-	return value.split(/\r\n?/u).join("\n");
+	// Every break that Java's `\R` matches, so the server's indexer splits the same lines.
+	return value.split(/\r\n|[\n\v\f\r\u0085\u2028\u2029]/u).join("\n");
 }
 
 type Counts = Record<LimitationCode, number>;

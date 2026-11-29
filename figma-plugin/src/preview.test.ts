@@ -171,3 +171,24 @@ await test("previewOf: falls back to the position when a header's first line is 
 	};
 	assert.equal(previewOf(blankFirstLine).rows.at(-1)?.text, "Row 2 × Awareness: Find the shop");
 });
+
+await test("previewOf: shows every line of a connector label on one line", () => {
+	const document: SelectionDocument = {
+		normalizer: "figma-selection/1",
+		elements: [
+			{
+				id: "6:1",
+				kind: "connector",
+				parent: null,
+				text: "returns cup to\n\nrefund on arrival\n",
+				from: null,
+				to: null,
+			},
+		],
+		limitations: [],
+	};
+	assert.equal(
+		previewOf(document).rows[0]?.text,
+		"Connector “returns cup to refund on arrival” from nothing in the selection to nothing in the selection",
+	);
+});

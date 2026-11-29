@@ -12,6 +12,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -52,6 +54,14 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             "connector", Set.of("id", "kind", "parent", "text", "from", "to"));
     private static final Set<String> LIMITATION_CODES = Set.of("HIDDEN", "EXCLUDED", "NOT_CAPTURED");
     private static final int END_NAME_LENGTH = 40;
+
+    /** Every line break, as the plugin normalizes them: `\n`, `\r\n`, `\r`, `\v`, `\f`, NEL, U+2028 and U+2029. */
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
+
+    /** What JavaScript's `trim()` removes, so a header the preview finds blank is blank here too. */
+    private static final Pattern EDGE_SPACE = Pattern.compile(
+            "^[\\t\\n\\x0B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+"
+                    + "|[\\t\\n\\x0B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+$");
 
     @Override
     public Set<ItemKind> kinds() {
@@ -185,14 +195,17 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
     private static @Nullable String headerText(@Nullable JsonNode cell) {
         if (cell == null || !"cell".equals(string(cell, "kind"))) return null;
         // The first line, trimmed: a header whose first line is blank names nothing, so the position names the cell.
-        String first = firstLine(string(cell, "text")).strip();
+        String first = EDGE_SPACE.matcher(firstLine(string(cell, "text"))).replaceAll("");
         return first.isEmpty() ? null : first;
     }
 
     private static SnapshotIndex.Element connector(
             JsonNode element, String id, @Nullable String parent, Map<String, JsonNode> byId) {
         String text = string(element, "text");
-        String label = text.isEmpty() ? "Connector" : "Connector “" + firstLine(text) + "”";
+        // Every line of the label, on one line: the member previewed all of it.
+        String joined =
+                String.join(" ", lines(text).filter(line -> !line.isEmpty()).toList());
+        String label = joined.isEmpty() ? "Connector" : "Connector “" + joined + "”";
         String from = endName(nullableId(element, "from", byId), byId);
         String to = endName(nullableId(element, "to", byId), byId);
         return new SnapshotIndex.Element(
@@ -268,12 +281,16 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
     /** One line for each line of the text, each with its name, so a cited line says what it is. */
     private static List<String> prefixed(String name, String text, String whenEmpty) {
         if (text.isEmpty()) return List.of(name + ": " + whenEmpty);
-        return text.lines().map(line -> name + ": " + line).toList();
+        return lines(text).map(line -> name + ": " + line).toList();
     }
 
-    /** The first line, ended by any line terminator, so a label never holds a line break of the text. */
+    private static Stream<String> lines(String text) {
+        return LINE_BREAK.splitAsStream(text);
+    }
+
+    /** The first line, ended by any line break, so a label never holds one. */
     private static String firstLine(String text) {
-        return text.lines().findFirst().orElse("");
+        return lines(text).findFirst().orElse("");
     }
 
     private static String shown(String text) {

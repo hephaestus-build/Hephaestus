@@ -165,3 +165,12 @@ await test("captureSelection: reads nothing inside a section whose contents are 
 	);
 	assert.deepStrictEqual(document.limitations, [{ code: "HIDDEN", count: 1 }]);
 });
+
+await test("captureSelection: turns every kind of line break into one", () => {
+	const document = captureSelection([
+		{ id: "5:1", type: "TEXT", characters: "a\u2028b\u2029c\u0085d\ve\ff\r\ng\rh" },
+	]);
+	assert.deepStrictEqual(document.elements, [
+		{ id: "5:1", kind: "text", parent: null, text: "a\nb\nc\nd\ne\nf\ng\nh" },
+	]);
+});
