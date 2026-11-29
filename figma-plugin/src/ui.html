@@ -12,6 +12,8 @@
 			button { font: inherit; margin: 4px 4px 4px 0; }
 			#preview ul { list-style: none; margin: 8px 0; padding: 0; max-height: 180px; overflow: auto; }
 			#preview li { white-space: pre-line; overflow-wrap: anywhere; padding: 2px 0; }
+			#preview .headers { padding-inline-start: 20px; color: #6b6b6b; }
+			#preview .headers label { display: block; }
 		</style>
 	</head>
 	<body>
@@ -21,6 +23,7 @@
 		<button id="preview-show" type="button">Preview</button>
 		<section id="preview" aria-labelledby="preview-heading" hidden>
 			<h2 id="preview-heading">What would be sent</h2>
+			<p class="quiet">Untick what should stay out. Tell Hephaestus which table rows or columns are headers.</p>
 			<p id="preview-status" role="status" aria-live="polite"></p>
 			<ul id="preview-rows"></ul>
 			<ul id="preview-notes" class="quiet"></ul>

@@ -1,5 +1,5 @@
-import type { MainMessage } from "./messages.ts";
-import { previewOf } from "./preview.ts";
+import type { MainMessage, PreviewRequest } from "./messages.ts";
+import { previewOf, type PreviewRow } from "./preview.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 
 function count(value: number, one: string, many: string): string {
@@ -57,12 +57,11 @@ const previewStatus = byId("preview-status", HTMLParagraphElement);
 const previewRows = byId("preview-rows", HTMLUListElement);
 const previewNotes = byId("preview-notes", HTMLUListElement);
 
-function fill(list: HTMLUListElement, items: readonly { text: string; depth?: number }[]) {
+function fill(list: HTMLUListElement, texts: readonly string[]) {
 	list.replaceChildren(
-		...items.map(({ text, depth = 0 }) => {
+		...texts.map((text) => {
 			const item = document.createElement("li");
 			item.textContent = text;
-			item.style.paddingInlineStart = `${depth * 12}px`;
 			return item;
 		}),
 	);
@@ -73,9 +72,69 @@ function previewStatusText(elements: number, tooLarge: boolean): string {
 		return "Nothing in this selection can be sent.";
 	}
 	if (tooLarge) {
-		return "This selection is too large to send: at most 2 MiB. Select less.";
+		return "This selection is too large to send: at most 5,000 elements and 2 MiB. Select less.";
 	}
 	return `${count(elements, "element", "elements")}, exactly as Hephaestus would store them.`;
+}
+
+// The member's choices for this selection. A new selection starts again with everything included and no headers.
+const excluded = new Set<string>();
+const headers = new Map<string, { row: boolean; column: boolean }>();
+
+function requestPreview() {
+	const request: PreviewRequest = {
+		type: "preview",
+		excluded: [...excluded],
+		headers: [...headers].map(([table, { row, column }]) => ({ table, row, column })),
+	};
+	parent.postMessage({ pluginMessage: request }, "*");
+}
+
+function checkbox(
+	label: string,
+	checked: boolean,
+	disabled: boolean,
+	onChange: (checked: boolean) => void,
+) {
+	const wrapper = document.createElement("label");
+	const input = document.createElement("input");
+	input.type = "checkbox";
+	input.checked = checked;
+	input.disabled = disabled;
+	input.addEventListener("change", () => {
+		onChange(input.checked);
+		requestPreview();
+	});
+	wrapper.append(input, ` ${label}`);
+	return wrapper;
+}
+
+function rowItem(row: PreviewRow): HTMLLIElement {
+	const item = document.createElement("li");
+	item.style.paddingInlineStart = `${row.depth * 12}px`;
+	item.append(
+		checkbox(row.text, row.included && !row.locked, row.locked, (checked) => {
+			if (checked) {
+				excluded.delete(row.id);
+			} else {
+				excluded.add(row.id);
+			}
+		}),
+	);
+	const { headers: choice } = row;
+	if (choice !== undefined && row.included) {
+		const set = (part: "row" | "column") => (checked: boolean) => {
+			headers.set(row.id, { ...choice, [part]: checked });
+		};
+		const options = document.createElement("div");
+		options.className = "headers";
+		options.append(
+			checkbox("First row holds headers", choice.row, false, set("row")),
+			checkbox("First column holds headers", choice.column, false, set("column")),
+		);
+		item.append(options);
+	}
+	return item;
 }
 
 function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]) {
@@ -83,22 +142,17 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 	if (result.kind === "NOT_FIGJAM") {
 		previewStatus.textContent =
 			"Hephaestus reads FigJam boards for now. Figma Design files come later.";
-		fill(previewRows, []);
 		fill(previewNotes, []);
+		previewRows.replaceChildren();
 		return;
 	}
-	const { rows, notes, tooLarge } = previewOf(result.document);
-	previewStatus.textContent = previewStatusText(rows.length, tooLarge);
-	fill(previewRows, rows);
-	fill(
-		previewNotes,
-		notes.map((text) => ({ text })),
-	);
+	const { rows, notes, tooLarge } = previewOf(result.document, result.offered);
+	previewStatus.textContent = previewStatusText(result.document.elements.length, tooLarge);
+	previewRows.replaceChildren(...rows.map((row) => rowItem(row)));
+	fill(previewNotes, notes);
 }
 
-byId("preview-show", HTMLButtonElement).addEventListener("click", () => {
-	parent.postMessage({ pluginMessage: { type: "preview" } }, "*");
-});
+byId("preview-show", HTMLButtonElement).addEventListener("click", requestPreview);
 
 for (const [id, enabled] of [
 	["relaunch-add", true],
@@ -116,6 +170,8 @@ globalThis.addEventListener("message", (event: MessageEvent<{ pluginMessage?: Ma
 		// A result or a preview of the previous selection would read as one of this one.
 		relaunchStatus.textContent = "";
 		preview.hidden = true;
+		excluded.clear();
+		headers.clear();
 	} else if (message?.type === "relaunch") {
 		relaunchStatus.textContent = RELAUNCH_TEXT[message.result];
 	} else if (message?.type === "preview") {

@@ -1,5 +1,5 @@
 import { captureSelection } from "./capture.ts";
-import { parseUiMessage, type MainMessage } from "./messages.ts";
+import { parseUiMessage, type MainMessage, type PreviewRequest } from "./messages.ts";
 import { setReviewRelaunch } from "./node-capabilities.ts";
 import { summarizeSelection } from "./selection-summary.ts";
 
@@ -15,6 +15,17 @@ function send(message: MainMessage) {
 
 function sendSelection() {
 	send({ type: "selection", summary: summarizeSelection(figma.currentPage.selection) });
+}
+
+/** The document with the member's choices, and the same selection with nothing left out, so a left-out row can return. */
+function previewDocuments({ excluded, headers }: PreviewRequest) {
+	const { selection } = figma.currentPage;
+	const confirmed = new Map(headers.map(({ table, row, column }) => [table, { row, column }]));
+	return {
+		kind: "DOCUMENT",
+		document: captureSelection(selection, { excluded: new Set(excluded), headers: confirmed }),
+		offered: captureSelection(selection, { headers: confirmed }),
+	} as const;
 }
 
 /** The node types an instructor can give the relaunch button (PLUGIN-DESIGN § 1). */
@@ -41,10 +52,7 @@ figma.ui.on("message", (value: unknown) => {
 		// The Design capture is a later unit (PLUGIN-DESIGN § 8, F3).
 		send({
 			type: "preview",
-			result:
-				figma.editorType === "figjam"
-					? { kind: "DOCUMENT", document: captureSelection(figma.currentPage.selection) }
-					: { kind: "NOT_FIGJAM" },
+			result: figma.editorType === "figjam" ? previewDocuments(message) : { kind: "NOT_FIGJAM" },
 		});
 		return;
 	}

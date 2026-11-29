@@ -5,9 +5,16 @@ import { ELEMENT_LIMIT } from "./selection-summary.ts";
 export const DOCUMENT_BYTE_LIMIT = 2 * 1024 * 1024;
 
 export interface PreviewRow {
+	id: string;
 	/** How many captured parents the element has, for indentation. */
 	depth: number;
 	text: string;
+	/** Whether the element is in the document that would be sent. */
+	included: boolean;
+	/** Whether a parent is left out, so this element is left out with it. */
+	locked: boolean;
+	/** A table's header choices, which only the member sets. */
+	headers?: { row: boolean; column: boolean };
 }
 
 export interface Preview {
@@ -44,6 +51,44 @@ function endName(element: CapturedElement | undefined): string {
 		: `“${first.length > 40 ? `${first.slice(0, 39)}…` : first}”`;
 }
 
+type Cell = Extract<CapturedElement, { kind: "cell" }>;
+
+/** A header cell's text, if the header is confirmed and that cell is in the document and not empty. */
+function headerText(byId: ReadonlyMap<string, CapturedElement>, id: string): string | undefined {
+	const header = byId.get(id);
+	return header?.kind === "cell" && header.text !== "" ? header.text.split("\n", 1)[0] : undefined;
+}
+
+/**
+ * "row header × column header" where the member confirmed headers (PLUGIN-DESIGN § 3), the position otherwise. A header
+ * is read only from the document, so the label never shows a cell the member left out. The server's
+ * `FigmaSelectionIndexer` names cells by the same rule.
+ */
+function cellLabel(cell: Cell, byId: ReadonlyMap<string, CapturedElement>): string {
+	const table = byId.get(cell.parent);
+	const tableId = cell.parent;
+	const position = `Row ${cell.row + 1}, column ${cell.column + 1}`;
+	// A header cell is named by its position: the corner is not its header.
+	if (
+		table?.kind === "table" &&
+		((table.headerRow && cell.row === 0) || (table.headerColumn && cell.column === 0))
+	) {
+		return position;
+	}
+	const rowHeader =
+		table?.kind === "table" && table.headerColumn && cell.column > 0
+			? headerText(byId, `${tableId}/${cell.row}/0`)
+			: undefined;
+	const columnHeader =
+		table?.kind === "table" && table.headerRow && cell.row > 0
+			? headerText(byId, `${tableId}/0/${cell.column}`)
+			: undefined;
+	if (rowHeader === undefined && columnHeader === undefined) {
+		return position;
+	}
+	return `${rowHeader ?? `Row ${cell.row + 1}`} × ${columnHeader ?? `column ${cell.column + 1}`}`;
+}
+
 function rowText(element: CapturedElement, byId: ReadonlyMap<string, CapturedElement>): string {
 	switch (element.kind) {
 		case "section": {
@@ -53,7 +98,7 @@ function rowText(element: CapturedElement, byId: ReadonlyMap<string, CapturedEle
 			return `Table, ${count(element.rows, "row", "rows")} × ${count(element.columns, "column", "columns")}`;
 		}
 		case "cell": {
-			return `Row ${element.row + 1}, column ${element.column + 1}: ${shown(element.text)}`;
+			return `${cellLabel(element, byId)}: ${shown(element.text)}`;
 		}
 		case "sticky": {
 			return `Sticky note: ${shown(element.text)}`;
@@ -80,18 +125,41 @@ const NOTE: Record<SelectionDocument["limitations"][number]["code"], (value: num
 		`${count(value, "item is", "items are")} not captured: images, media, embeds, stamps, widgets and drawings.`,
 };
 
-/** Exactly what Request review would send, in the panel's words. */
-export function previewOf(document: SelectionDocument): Preview {
-	const byId = new Map(document.elements.map((element) => [element.id, element]));
+/**
+ * Exactly what Request review would send, in the panel's words. `offered` is the same selection with nothing left out,
+ * so a row the member left out stays in the list and can be included again.
+ */
+export function previewOf(
+	document: SelectionDocument,
+	offered: SelectionDocument = document,
+): Preview {
+	const sent = new Map(document.elements.map((element) => [element.id, element]));
+	const all = new Map(offered.elements.map((element) => [element.id, element]));
+	const parentOf = (element: CapturedElement) =>
+		element.parent === null ? undefined : all.get(element.parent);
 	const depth = (element: CapturedElement): number => {
-		const parent = element.parent === null ? undefined : byId.get(element.parent);
+		const parent = parentOf(element);
 		return parent === undefined ? 0 : depth(parent) + 1;
 	};
+	const locked = (element: CapturedElement): boolean => {
+		const parent = parentOf(element);
+		return parent !== undefined && (!sent.has(parent.id) || locked(parent));
+	};
 	return {
-		rows: document.elements.map((element) => ({
-			depth: depth(element),
-			text: rowText(element, byId),
-		})),
+		rows: offered.elements.map((element) => {
+			const included = sent.get(element.id);
+			return {
+				id: element.id,
+				depth: depth(element),
+				// A row in the document reads as Hephaestus would store it; a row left out reads as offered.
+				text: rowText(included ?? element, included === undefined ? all : sent),
+				included: included !== undefined,
+				locked: locked(element),
+				...(element.kind === "table"
+					? { headers: { row: element.headerRow, column: element.headerColumn } }
+					: {}),
+			};
+		}),
 		notes: document.limitations.map(({ code, count: value }) => NOTE[code](value)),
 		tooLarge:
 			document.elements.length > ELEMENT_LIMIT ||
