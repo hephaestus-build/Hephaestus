@@ -18,6 +18,8 @@
  *            fake. --pod-cidr opens both fakes to the release
  *   turn-removal  with the same fakes: deleting a question fences the reply that runs on it, and the
  *            next model request holds none of a removed thread anchor's text
+ *   team-proof  with the same fakes, the model scripted by --script: the #5411 proof's two workspaces, only
+ *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md)
  *   gvisor   the pinned gVisor of k3s-containerd.toml.tmpl, unpacked into --work, for k3s nodes to mount
  *   render   the manifests of those values for synthetic images, with backups on and with an external
  *            PostgreSQL, for a schema check without a cluster
@@ -1760,6 +1762,8 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 
 /** The fake model provider's namespace: the capacity fixture renders only `capacity-bench-*` names. */
 const ROLL_PROVIDER = "capacity-bench-turn-roll";
+/** The fake model provider's Service. docs/admin/private-network.mdx § Admit a model endpoint on a private network. */
+const REPLAY_HOST = `replay.${ROLL_PROVIDER}.svc.cluster.local`;
 /** The synthetic workspace and admin that `scripts/capacity-bench/seed-identities.sql` links. */
 const ROLL_WORKSPACE = "capacity-bench-course";
 const ROLL_ADMIN = "capacity-bench-000";
@@ -1838,14 +1842,23 @@ export function forwardedPort(text: string): number | undefined {
 	return port === undefined ? undefined : Number(port);
 }
 
-/** A local port to `port` of the Pod, until `stop`. */
+/** A local port to `port` of the Pod, or of a `kind/name` resource such as `deployment/replay`, until `stop`. */
 export async function portForward(
 	pod: string,
 	port: number,
+	namespaceName = NAMESPACE,
 ): Promise<{ port: number; stop: () => void }> {
 	const child = spawn(
 		"kubectl",
-		["-n", NAMESPACE, "port-forward", "--address", "127.0.0.1", `pod/${pod}`, `:${port}`],
+		[
+			"-n",
+			namespaceName,
+			"port-forward",
+			"--address",
+			"127.0.0.1",
+			pod.includes("/") ? pod : `pod/${pod}`,
+			`:${port}`,
+		],
 		{ stdio: ["ignore", "pipe", "inherit"] },
 	);
 	const stop = () => {
@@ -2307,6 +2320,17 @@ interface TurnDrill {
 	slackSigningSecret: string;
 }
 
+/** What a drill adds to the turn drills' release: the model's scripted replies, and server settings. */
+interface TurnDrillOptions {
+	/** The fake provider answers from this script (scripts/lib/capacity-script.ts) instead of roll mode. */
+	script?: string;
+	/**
+	 * Server variables for settings that the chart has no value for. They are set before the sign-in server starts,
+	 * which copies the Deployment's environment, so both servers decide alike.
+	 */
+	serverEnv?: Readonly<Record<string, string>>;
+}
+
 /**
  * Installs the release with the fake model provider in roll mode and the Slack fake, starts the sign-in server,
  * signs in the synthetic admin and binds the fake model to its workspace, then runs `body` on that release.
@@ -2318,6 +2342,7 @@ async function withTurnDrill(
 	extra: readonly string[],
 	profiles: readonly string[],
 	body: (drill: TurnDrill) => Promise<void>,
+	options: TurnDrillOptions = {},
 ): Promise<void> {
 	const replay = path.join(work, `${name}-replay.json`);
 	const manifest = path.join(work, `${name}-provider.json`);
@@ -2339,7 +2364,8 @@ async function withTurnDrill(
 		"--out",
 		manifest,
 		"--tool-mode",
-		"roll",
+		options.script === undefined ? "roll" : "script",
+		...(options.script === undefined ? [] : ["--script", options.script]),
 		"--client",
 		NAMESPACE,
 		"--slack",
@@ -2368,7 +2394,7 @@ async function withTurnDrill(
 			}),
 		);
 		// docs/admin/private-network.mdx § Admit a model endpoint on a private network, with the Pod network as that network.
-		const host = `replay.${ROLL_PROVIDER}.svc.cluster.local`;
+		const host = REPLAY_HOST;
 		await install(
 			work,
 			[
@@ -2385,6 +2411,9 @@ async function withTurnDrill(
 			],
 			profiles,
 		);
+		if (options.serverEnv !== undefined) {
+			await rollRestart(`${RELEASE}-server`, options.serverEnv);
+		}
 		const server = parseJson(
 			await kubectl(["-n", NAMESPACE, "get", "deployment", `${RELEASE}-server`, "-o", "json"]),
 		);
@@ -2443,6 +2472,188 @@ async function withTurnDrill(
 		// Without its provider, a turn that a failed drill left fails at its next model call.
 		await kubectl(["delete", "namespace", ROLL_PROVIDER, "--ignore-not-found", "--wait=false"]);
 	}
+}
+
+/** The #5411 proof's workspaces (scripts/team-proof/seed-workspaces.sql). Only lf-proof may use team AI (A7). */
+export const PROOF_WORKSPACE = { id: 987_100, slug: "lf-proof" } as const;
+export const REFUSED_WORKSPACE = { id: 987_101, slug: "lf-refused" } as const;
+/** hephaestus.practice-review.team-ai.proof-workspace-ids, which the chart has no value for: a proof-only setting. */
+const PROOF_IDS_ENV = "HEPHAESTUS_PRACTICEREVIEW_TEAMAI_PROOFWORKSPACEIDS";
+
+/**
+ * The check that each server started with lf-proof alone permitted: ProofTeamAiPermission reads the list once, at
+ * start, and logs it. A run on a server that also permits lf-refused would prove nothing about A7.
+ */
+export function proofPermissionChecks(logs: ReadonlyMap<string, string>): RollCheck[] {
+	const permitted = `team work of workspaces [${PROOF_WORKSPACE.id}] may`;
+	return [
+		{
+			claim: "a server serves the proof",
+			failure: logs.size === 0 ? "no server Pod is running" : undefined,
+		},
+		...[...logs].map(([pod, log]) => ({
+			claim: `${pod} permits team AI for ${PROOF_WORKSPACE.slug} only`,
+			failure: log.includes(permitted)
+				? undefined
+				: `its start logged no "${permitted}" (an unset or wider proof-workspace-ids)`,
+		})),
+	];
+}
+
+/** The Slack Web API methods that only read; any other call that the fake received is a write. */
+const SLACK_READS = new Set([
+	"auth.test",
+	"conversations.history",
+	"conversations.info",
+	"conversations.replies",
+	"team.info",
+	"users.info",
+	"users.list",
+]);
+
+/** Row 9 of the team proof: the release, which points at the Slack fake, wrote nothing to Slack during the run. */
+export function slackWriteChecks(calls: readonly ReceivedCall[]): RollCheck[] {
+	const writes = calls.filter((call) => !SLACK_READS.has(call.method));
+	return [
+		{
+			claim: "the Slack fake received no write during the run (row 9)",
+			failure: writes.length === 0 ? undefined : writes.map((call) => call.method).join(", "),
+		},
+	];
+}
+
+/** The fake provider's account of the script: every turn used, and no request that the script did not answer. */
+export function scriptChecks(state: unknown): RollCheck[] {
+	const root = asRecord(state, "script state");
+	const unused = asArray(root.unused, "unused turns");
+	const { unscripted } = root;
+	return [
+		{
+			claim: "the model answered only from the script",
+			failure: unscripted === 0 ? undefined : `${String(unscripted)} request(s) matched no turn`,
+		},
+		{
+			claim: "the run used every scripted turn",
+			failure: unused.length === 0 ? undefined : `unused: ${unused.map(String).join(", ")}`,
+		},
+	];
+}
+
+/**
+ * The #5411 team proof on this release (learning-fund/TEAM-PROOF.md). It seeds the two proof workspaces, starts the
+ * servers with lf-proof alone permitted, binds the scripted fake model to both, and runs `journey` with the release's
+ * API and the fakes on local ports. Afterwards the script must be used up, and the Slack fake must have received
+ * nothing (row 9). The journey itself is the command's: the runner class over `TeamReviewDriver`.
+ */
+export async function teamProof(
+	work: string,
+	podCidr: string,
+	extra: readonly string[],
+	profiles: readonly string[],
+	script: string,
+	journey: string,
+): Promise<void> {
+	await withTurnDrill(
+		"team-proof",
+		work,
+		podCidr,
+		extra,
+		profiles,
+		async ({ base, token }) => {
+			await psql(
+				await readFile(path.join(ROOT, "scripts", "team-proof", "seed-workspaces.sql"), "utf8"),
+			);
+			const api = syntheticApi(base, token);
+			for (const workspace of [PROOF_WORKSPACE, REFUSED_WORKSPACE]) {
+				await bindReplayModel(api, workspace.slug, `http://${REPLAY_HOST}:8080/v1`, 900);
+			}
+			const pods = asArray(
+				asRecord(
+					parseJson(
+						await kubectl([
+							"-n",
+							NAMESPACE,
+							"get",
+							"pods",
+							"-l",
+							`app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=server`,
+							"-o",
+							"json",
+						]),
+					),
+					"server Pods",
+				).items,
+				"server Pods",
+			)
+				.map((pod) => asRecord(asRecord(pod, "server Pod").metadata, "server Pod metadata"))
+				.filter((metadata) => metadata.deletionTimestamp === undefined)
+				.map((metadata) => asString(metadata.name, "server Pod name"));
+			const logs = new Map<string, string>();
+			for (const pod of pods) {
+				logs.set(pod, await kubectl(["-n", NAMESPACE, "logs", pod, "--tail=-1"]));
+			}
+			report(proofPermissionChecks(logs), "team proof");
+			const images = await kubectl([
+				"-n",
+				NAMESPACE,
+				"get",
+				"pods",
+				"-o",
+				String.raw`jsonpath={range .items[*]}{.metadata.name}{"\t"}{.status.containerStatuses[*].imageID}{"\n"}{end}`,
+			]);
+			await writeFile(path.join(work, "team-proof-images.tsv"), images, { mode: 0o600 });
+			process.stdout.write(`team proof: images\n${images}`);
+			const [first] = pods;
+			if (first === undefined) {
+				throw new Error("team proof: no server Pod");
+			}
+			const forwards: { port: number; stop: () => void }[] = [];
+			try {
+				const local = async (target: string, namespaceName?: string) => {
+					const forward = await portForward(target, 8080, namespaceName);
+					forwards.push(forward);
+					return `http://127.0.0.1:${forward.port}`;
+				};
+				const release = await local(first);
+				const model = await local("deployment/replay", ROLL_PROVIDER);
+				const slack = await local("deployment/slack", ROLL_PROVIDER);
+				const slackCalls = async (after: number) => {
+					const listed = await fetch(`${slack}/received?after=${after}&timeoutMs=0`);
+					return receivedCalls(await listed.text());
+				};
+				// Row 9 counts from here: the setup above may have called Slack, the journey may not write.
+				const before = await slackCalls(0);
+				const cursor = before.length;
+				await run("sh", ["-c", journey], {
+					env: {
+						TEAM_PROOF_API: `${release}/api`,
+						TEAM_PROOF_SIGN_IN_API: base,
+						TEAM_PROOF_ADMIN_TOKEN: token,
+						TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
+						TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
+						TEAM_PROOF_MODEL: model,
+						TEAM_PROOF_SLACK: slack,
+						TEAM_PROOF_IMAGES: path.join(work, "team-proof-images.tsv"),
+					},
+				});
+				const scriptState = await fetch(`${model}/script`);
+				report(scriptChecks(parseJson(await scriptState.text())), "team proof");
+				report(slackWriteChecks(await slackCalls(cursor)), "team proof");
+			} finally {
+				for (const forward of forwards) {
+					forward.stop();
+				}
+			}
+		},
+		{
+			script,
+			// The release's own servers call the Slack fake, as the sign-in server does, so row 9 sees any write.
+			serverEnv: {
+				[PROOF_IDS_ENV]: String(PROOF_WORKSPACE.id),
+				[SLACK_API_BASE_ENV]: SLACK_API_BASE,
+			},
+		},
+	);
 }
 
 /** The drill turn's run fence and physical conversation sandbox, from the database. */
@@ -4153,6 +4364,8 @@ if (import.meta.main) {
 			release: { type: "string" },
 			architecture: { type: "string" },
 			receipt: { type: "string" },
+			script: { type: "string" },
+			journey: { type: "string" },
 		},
 	});
 	const [command = ""] = positionals;
@@ -4287,6 +4500,23 @@ if (import.meta.main) {
 			);
 			break;
 		}
+		case "team-proof": {
+			const { "pod-cidr": cidr, script, journey } = values;
+			if (cidr === undefined || script === undefined || journey === undefined) {
+				throw new Error(
+					"team-proof needs --pod-cidr <the cluster's Pod CIDR>, --script <the model's replies> and --journey <command>",
+				);
+			}
+			await teamProof(
+				work,
+				cidr,
+				values.set.flatMap((setting) => ["--set", setting]),
+				values.profile,
+				path.resolve(script),
+				journey,
+			);
+			break;
+		}
 		case "render": {
 			process.stdout.write(await render());
 			break;
@@ -4319,7 +4549,7 @@ if (import.meta.main) {
 		}
 		default: {
 			throw new Error(
-				"usage: kubernetes-cluster <prepare|gateway|install|upgrade|verify|request|backup-drill|turn-roll|turn-removal|render|gvisor|dev|down|reset|release-smoke> [--work dir]",
+				"usage: kubernetes-cluster <prepare|gateway|install|upgrade|verify|request|backup-drill|turn-roll|turn-removal|team-proof|render|gvisor|dev|down|reset|release-smoke> [--work dir]",
 			);
 		}
 	}
