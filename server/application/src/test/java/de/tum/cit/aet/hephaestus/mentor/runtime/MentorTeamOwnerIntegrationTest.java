@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -122,8 +123,9 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
                 member, workspace, "APP", null, "TEAM", another, "T1", UUID.randomUUID().toString()));
 
         for (UUID source : List.of(personal, otherTeam)) {
-            assertThatThrownBy(() ->
-                            as(() -> owners.ofTeamJob(workspace, team), () -> request(jdbc, source, "TEAM", team, workspace)))
+            assertThatThrownBy(() -> as(
+                            () -> owners.ofTeamJob(workspace, team),
+                            () -> request(jdbc, source, "TEAM", team, workspace)))
                     .as("the request cannot reference a source under a different owner")
                     .isInstanceOf(DataIntegrityViolationException.class);
         }
@@ -142,6 +144,25 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         assertThat(count("mentor_source", question.source())).isOne();
         assertThat(count("mentor_request", question.request())).isOne();
         assertThat(count("mentor_attempt", question.attempt())).isOne();
+    }
+
+    @Test
+    void shouldKeepTeamAskersOutOfThePersonalSlackOwnerLookup() {
+        long workspace = workspace();
+        UUID team = team(workspace);
+        String container = "D1";
+        String message = UUID.randomUUID().toString();
+        try {
+            source(new SourceRow(member, workspace, "SLACK", 7L, "TEAM", team, container, message));
+        } catch (DataIntegrityViolationException refused) {
+            assertThat(refused.getMostSpecificCause())
+                    .isInstanceOfSatisfying(SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
+            return;
+        }
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(public.mentor_source_owner(?, ?, ?))", Integer.class, 7L, container, message))
+                .isZero();
     }
 
     @Test
