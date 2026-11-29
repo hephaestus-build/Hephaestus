@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static java.util.stream.Collectors.toCollection;
+import static java.util.stream.Collectors.toMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -11,13 +12,14 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPersonDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewResultCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +39,8 @@ import org.springframework.web.bind.annotation.RestController;
  * also holds what Hephaestus concluded about a practice is a view of that person.
  *
  * <p>A response names a person through a field of one of {@link #PERSON_TYPES}, or a field that holds a person's ID. It
- * holds an outcome when it reaches one of {@link #OUTCOME_TYPES} or a field named for one, which is how an MCP tool
- * carries it as text. The walk covers every staff handler, every handler that a workspace MCP tool stands for, and
+ * holds an outcome when it reaches one of {@link #OUTCOME_TYPES} or a field named for one: the text that an MCP tool
+ * carries, a met or not-met count, or the time of a developer's disagreement. The walk covers every staff handler, every handler that a workspace MCP tool stands for, and
  * every record that a tool package builds for its output.
  */
 class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectureTest {
@@ -46,8 +48,8 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
     private static final Set<Class<?>> PERSON_TYPES =
             Set.of(AccountRefDTO.class, ConfigAuditActorRefDTO.class, ReviewPersonDTO.class, UserInfoDTO.class);
 
-    private static final Pattern PERSON_FIELD =
-            Pattern.compile("(?i)\\w*accountids?|(developer|author|member|subject|user)(id|ids|login|logins)");
+    private static final Pattern PERSON_FIELD = Pattern.compile(
+            "(?i)\\w*accountids?|\\w*(developer|author|member|subject|user|actor|reviewer|assignee|requester)(id|ids|login|logins)");
 
     private static final Set<Class<?>> OUTCOME_TYPES = Set.of(
             ResultOutcome.class,
@@ -56,34 +58,50 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
             FeedbackResolution.class,
             FeedbackUsefulness.class);
 
-    private static final Pattern OUTCOME_FIELD =
-            Pattern.compile("(?i)\\w*(outcome|standing|usefulness|resolution)s?|severity|severities");
+    private static final Pattern OUTCOME_FIELD = Pattern.compile(
+            "(?i)\\w*(outcome|usefulness|resolution|assessment)s?|\\w*(severity|severities|standing)\\w*|(not)?met|disagreed\\w*");
 
     /** A staff member's own act on the item: whoever it names is not the person the outcome is about. */
     private static final Set<String> MARKED_BY = Set.of("ResultMarkDTO.createdBy", "ResultMarkDTO.removedBy");
 
+    /** Who asked for a scan, beside the counts of what it found: the staff member's own act. */
+    private static final Set<String> REQUESTED_BY = Set.of("ScanSummaryDTO.requestedBy");
+
     /**
-     * Open against decision 4: the detail of feedback on the work names its developer, as the work does (decision 12),
-     * beside the results that the feedback rests on. The approval view of #5014 holds only the copy and its problems.
-     * {@code actor} is the staff member who decided.
+     * Open against decision 4: feedback on the work names its developer, as the work does (decision 12), and the list
+     * shows beside that name when the developer disagreed. The approval view of #5014 holds only the copy and its
+     * problems.
      */
-    private static final Set<String> FEEDBACK_ON_WORK =
+    private static final Set<String> FEEDBACK_LIST = Set.of("ReviewFeedbackDTO.person");
+
+    /**
+     * Open against decision 4: the detail of that feedback names its developer beside the results that the feedback
+     * rests on. {@code actor} is the staff member who decided.
+     */
+    private static final Set<String> FEEDBACK_DETAIL =
             Set.of("FeedbackDecisionDTO.actor", "ReviewFeedbackDetailDTO.person");
 
     /** The responses that hold both, each with every field through which it may name a person. */
     private static final Map<String, Set<String>> SANCTIONED = Map.of(
-            "FeedbackReviewController.detail", FEEDBACK_ON_WORK,
-            "FeedbackReviewController.recheck", FEEDBACK_ON_WORK,
-            "FeedbackReviewController.retry", FEEDBACK_ON_WORK,
-            "PracticeReviewOutputController.result", MARKED_BY);
+            "FeedbackReviewController.list", FEEDBACK_LIST,
+            "FeedbackReviewController.detail", FEEDBACK_DETAIL,
+            "FeedbackReviewController.recheck", FEEDBACK_DETAIL,
+            "FeedbackReviewController.retry", FEEDBACK_DETAIL,
+            "PracticeReviewOutputController.result", MARKED_BY,
+            "ScanController.listScans", REQUESTED_BY,
+            "ScanController.startScan", REQUESTED_BY,
+            "ScanController.getScan", REQUESTED_BY,
+            "ScanController.cancelScan", REQUESTED_BY,
+            "ScanController.getScanReport", REQUESTED_BY);
 
     @Test
     void shouldReturnNoAccountBesideAnOutcomeFromAStaffRoute() {
-        Map<String, ResolvableType> responses = new TreeMap<>();
-        Stream.concat(StaffResponses.staffHandlers(classes), toolHandlers())
-                .forEach(handler -> responses.put(
-                        handler.getDeclaringClass().getSimpleName() + "." + handler.getName(),
-                        ResolvableType.forMethodReturnType(handler)));
+        // Two handlers under one name would hide one response behind the other, so a duplicate name fails.
+        Map<String, ResolvableType> responses = Stream.concat(StaffResponses.staffHandlers(classes), toolHandlers())
+                .distinct()
+                .collect(toMap(
+                        handler -> handler.getDeclaringClass().getSimpleName() + "." + handler.getName(),
+                        ResolvableType::forMethodReturnType));
 
         assertThat(found(responses))
                 .as("staff routes whose response names a person beside an outcome, with the fields that name one")
@@ -118,6 +136,10 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
 
         record TextRow(String developerAccountId, String outcome) {}
 
+        record CountsRow(List<AccountRefDTO[]> authors, ReviewResultCountsDTO results) {}
+
+        record AnswerRow(Map<String, List<ReviewPersonDTO>> people, Instant disagreedAt) {}
+
         record WorkRow(String repositoryId, ResultOutcome result) {}
 
         @GetMapping("/developers")
@@ -127,6 +149,16 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
 
         @GetMapping("/rows")
         List<TextRow> rows() {
+            return List.of();
+        }
+
+        @GetMapping("/counts")
+        List<CountsRow> counts() {
+            return List.of();
+        }
+
+        @GetMapping("/answers")
+        List<AnswerRow> answers() {
             return List.of();
         }
 
@@ -145,6 +177,8 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
 
         assertThat(found(responses))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
+                        "answers", Set.of("AnswerRow.people"),
+                        "counts", Set.of("CountsRow.authors"),
                         "developers", Set.of("DeveloperDTO.account"),
                         "rows", Set.of("TextRow.developerAccountId")));
     }
@@ -172,7 +206,8 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
         StaffResponses.Reach reach = StaffResponses.reach(response);
         Set<String> fields = reach.fields().stream()
                 .filter(field -> !PERSON_TYPES.contains(field.getDeclaringClass()))
-                .filter(field -> PERSON_FIELD.matcher(field.getName()).matches() || holdsPersonType(field))
+                .filter(field -> PERSON_FIELD.matcher(field.getName()).matches()
+                        || holdsPersonType(ResolvableType.forField(field)))
                 .map(field -> field.getDeclaringClass().getSimpleName() + "." + field.getName())
                 .collect(toCollection(TreeSet::new));
         if (!fields.isEmpty()) return fields;
@@ -182,10 +217,12 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                 .collect(toCollection(TreeSet::new));
     }
 
-    private static boolean holdsPersonType(Field field) {
-        ResolvableType type = ResolvableType.forField(field);
-        return Stream.concat(Stream.of(type), Arrays.stream(type.getGenerics()))
-                .anyMatch(held -> PERSON_TYPES.stream().anyMatch(person -> person == held.resolve()));
+    /** Whether a person type is the field itself, or sits in its array or generic arguments. */
+    private static boolean holdsPersonType(ResolvableType type) {
+        Class<?> raw = type.resolve();
+        return PERSON_TYPES.stream().anyMatch(person -> person == raw)
+                || (type.isArray() && holdsPersonType(type.getComponentType()))
+                || Arrays.stream(type.getGenerics()).anyMatch(held -> holdsPersonType(held));
     }
 
     private static boolean holdsOutcome(ResolvableType response) {
