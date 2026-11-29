@@ -85,6 +85,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         WHERE f.workspaceId = :workspaceId
           AND f.destination = de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination.ON_WORK
           AND f.itemId = :itemId AND f.reviewId <> :reviewId AND f.deliveredAt IS NOT NULL
+          AND\s""" + TeamAudience.JPQL_FEEDBACK + """
         ORDER BY f.createdAt DESC, f.id DESC
         """)
     List<OnWorkPiece> findDeliveredOnWorkOfOtherReviews(
