@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
+import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, WorkspaceLocks {
     private final WorkspaceRepository workspaces;
     private final MembershipService memberships;
+    private final MembershipRepository membershipRows;
 
     @Override
     @Transactional(readOnly = true)
@@ -85,6 +87,11 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     public void holdForErasure(Collection<Long> workspaceIds) {
         if (!workspaceIds.isEmpty()) workspaces.lockIdsForShare(workspaceIds);
+    }
+
+    @Override
+    public boolean holdMember(long workspaceId, long accountId) {
+        return !membershipRows.lockStandingMembership(workspaceId, accountId).isEmpty();
     }
 
     @Override

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -48,6 +49,7 @@ public class TeamProjectService {
     private final AccountReferenceService accounts;
     private final ConfigAuditPort audit;
     private final PrivacyJournal journal;
+    private final PersonDataWriteFence personData;
 
     @Transactional(readOnly = true)
     public OffsetPageDTO<TeamProjectDTO> list(long workspaceId, int page, int size) {
@@ -81,19 +83,79 @@ public class TeamProjectService {
      */
     public void remove(long workspaceId, UUID teamId) {
         holdForChange(workspaceId);
-        var team = teams.lockForChange(workspaceId, teamId)
-                .orElseThrow(() -> new EntityNotFoundException("team project", teamId.toString()));
+        var team = teams.lockForChange(workspaceId, teamId).orElseThrow(() -> teamNotFound(teamId));
         Map<String, Object> fact = Map.of("workspaceId", workspaceId, "teamId", teamId);
         if (team.getRemoved()) {
             // The reply to a repeated removal waits for the first one's recovery record too.
             journal.confirmPending(PrivacyJournalKind.TEAM_REMOVED, fact);
             return;
         }
-        var before =
-                new TeamProjectAuditSnapshot(team.getName(), Math.toIntExact(members.countOfTeam(workspaceId, teamId)));
+        var before = new TeamProjectAuditSnapshot(team.getName(), memberCount(workspaceId, teamId));
         teams.removeIfStanding(workspaceId, teamId);
         journal.record(PrivacyJournalKind.TEAM_REMOVED, fact);
         audit.record(ConfigAuditEntry.deleted(ConfigAuditEntityType.TEAM_PROJECT, teamId, workspaceId, before));
+    }
+
+    /**
+     * Adds a current workspace member with an active account to the team. The locks go from the workspace over the
+     * account and its membership to the team, so a leave, a removal and an erasure come before the join or after it.
+     * Every refusal about the person is the same, so it tells nothing about an account.
+     */
+    public void addMember(long workspaceId, UUID teamId, long accountId) {
+        holdForChange(workspaceId);
+        if (!personData.holdForAccountRecordWrite(accountId) || !workspaceLocks.holdMember(workspaceId, accountId)) {
+            throw new EntityNotFoundException("member", Long.toString(accountId));
+        }
+        var team = standingTeam(workspaceId, teamId);
+        int before = memberCount(workspaceId, teamId);
+        if (members.insertIfAbsent(UUID.randomUUID(), workspaceId, teamId, accountId) == 0) return;
+        recordMembers(workspaceId, teamId, team.getName(), before, before + 1);
+    }
+
+    /**
+     * Takes the account out of the team. The database withdraws what the account submitted there. An account that is not
+     * in the team stays out of it.
+     */
+    public void removeMember(long workspaceId, UUID teamId, long accountId) {
+        holdForChange(workspaceId);
+        // The writers of the team's work lock the member before the team, so the removal does too. It takes the team's
+        // key first, which a delete of the team waits for.
+        if (members.holdTeamKey(workspaceId, teamId).isEmpty()) throw teamNotFound(teamId);
+        var held = members.lockMember(workspaceId, teamId, accountId);
+        var team = standingTeam(workspaceId, teamId);
+        Map<String, Object> fact = Map.of("workspaceId", workspaceId, "teamId", teamId, "accountId", accountId);
+        // No row was held: one that appeared since belongs to a later join, and its lock would come in the wrong order.
+        if (held.isEmpty()) {
+            journal.confirmPending(PrivacyJournalKind.TEAM_MEMBER_REMOVED, fact);
+            return;
+        }
+        int before = memberCount(workspaceId, teamId);
+        members.deleteRow(workspaceId, held.getFirst());
+        journal.record(PrivacyJournalKind.TEAM_MEMBER_REMOVED, fact);
+        recordMembers(workspaceId, teamId, team.getName(), before, before - 1);
+    }
+
+    private ProjectTeamRepository.Held standingTeam(long workspaceId, UUID teamId) {
+        return teams.lockForChange(workspaceId, teamId)
+                .filter(team -> !team.getRemoved())
+                .orElseThrow(() -> teamNotFound(teamId));
+    }
+
+    private int memberCount(long workspaceId, UUID teamId) {
+        return Math.toIntExact(members.countOfTeam(workspaceId, teamId));
+    }
+
+    private void recordMembers(long workspaceId, UUID teamId, String name, int before, int after) {
+        audit.record(ConfigAuditEntry.updated(
+                ConfigAuditEntityType.TEAM_PROJECT,
+                teamId,
+                workspaceId,
+                new TeamProjectAuditSnapshot(name, before),
+                new TeamProjectAuditSnapshot(name, after)));
+    }
+
+    private static EntityNotFoundException teamNotFound(UUID teamId) {
+        return new EntityNotFoundException("team project", teamId.toString());
     }
 
     private void holdForChange(long workspaceId) {

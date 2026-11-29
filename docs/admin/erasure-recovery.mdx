@@ -59,6 +59,8 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 8. List withdrawn team work and removed team projects.
    List each person who left a workspace under `workspaceDepartures`.
    Give the workspace ID and account ID of the `MEMBERSHIP_ENDED` fact.
+   Recovery takes each listed person out of every team project of that workspace, and withdraws what the person submitted there.
+   It does not end the workspace membership itself.
    List each withdrawn version under `teamVersionWithdrawals`, with the workspace ID and version ID of its `TEAM_VERSION_WITHDRAWN` fact.
    List each removed team project under `teamRemovals`, with the workspace ID and team ID of its `TEAM_REMOVED` fact.
    List each person taken out of a team project under `teamMemberRemovals`.
