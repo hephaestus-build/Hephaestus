@@ -425,9 +425,8 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         UUID review = UUID.randomUUID();
         owner.update("""
-                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, status, ordered_at,
-                    feedback_producer)
-                VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', 'COMPLETED', now(), ?)
+                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, feedback_producer)
+                VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', now(), ?)
                 """, review, workspace, item, producer);
         return new Sealed(review, job(review, DIGEST));
     }
@@ -435,9 +434,9 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
     private UUID job(UUID review, String digest) {
         UUID job = UUID.randomUUID();
         owner.update("""
-                INSERT INTO review_job(id, review_id, workspace_id, submitted_at, status, attempt, trace_id, input,
-                    config_snapshot, capture, admission_attempt, admission_digest)
-                VALUES (?, ?, ?, now(), 'COMPLETED', 0, 'trace', '{}', '{}', '{}', 0, ?)
+                INSERT INTO review_job(id, review_id, workspace_id, submitted_at, status, completed_at, attempt, trace_id,
+                    input, config_snapshot, capture, admission_attempt, admission_digest)
+                VALUES (?, ?, ?, now(), 'COMPLETED', now(), 0, 'trace', '{}', '{}', '{}', 0, ?)
                 """, job, review, workspace, digest);
         return job;
     }
