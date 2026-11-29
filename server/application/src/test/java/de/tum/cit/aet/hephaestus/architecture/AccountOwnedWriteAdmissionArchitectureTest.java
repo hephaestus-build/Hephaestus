@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -7,10 +8,14 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import de.tum.cit.aet.hephaestus.account.PersonalGoalController;
+import de.tum.cit.aet.hephaestus.account.PersonalGoals;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportWriter;
+import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
@@ -123,6 +128,42 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .anyMatch(call -> call.getName().equals("admitWrite"));
         assertThat(goals.getMethod("forget", PersonAct.class, long.class).getMethodCallsFromSelf())
                 .anyMatch(call -> call.getName().equals("admitWrite"));
+    }
+
+    /**
+     * Only the owner's route and the owner's export read a personal goal. No mentor, conversation, agent or Slack
+     * module may inject the export port or the service, and only the service may use the repository.
+     */
+    @Test
+    void shouldLetOnlyTheOwnerRouteAndTheExportReadAPersonalGoal() {
+        noClasses()
+                .that()
+                .doNotBelongToAnyOf(ExportGenerationWorker.class)
+                .and()
+                .doNotHaveFullyQualifiedName("de.tum.cit.aet.hephaestus.account.adapter.PersonalGoalExportAdapter")
+                .should()
+                .dependOnClassesThat()
+                .belongToAnyOf(AccountPersonalGoalExport.class)
+                .because("the export reads the goal only for its owner, under the export source fence")
+                .check(classes);
+        noClasses()
+                .that()
+                .doNotBelongToAnyOf(PersonalGoalController.class)
+                .and()
+                .resideOutsideOfPackage("de.tum.cit.aet.hephaestus.account.adapter")
+                .should()
+                .dependOnClassesThat()
+                .belongToAnyOf(PersonalGoals.class)
+                .because("a personal goal is read and changed only by its owner's route and the account adapters")
+                .check(classes);
+        noClasses()
+                .that()
+                .doNotBelongToAnyOf(PersonalGoals.class)
+                .should()
+                .dependOnClassesThat()
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.account.PersonalGoalRepository")
+                .because("PersonalGoals binds the owner and holds the write fence before each read and write")
+                .check(classes);
     }
 
     /**

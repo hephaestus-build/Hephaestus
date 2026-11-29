@@ -185,7 +185,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "real recovery profile, manifest binding and lifecycle ordering before scheduler and consumer startup"),
             Map.entry(
                     "personal-goal-export-race",
-                    "real account HTTP and export worker with a pause after assembling the export"),
+                    "real account HTTP and export worker with a pause after assembling the export or reading the goal"),
             Map.entry(
                     "repository-provider-scope",
                     "real SQL provider, tenant and monitor lifetime enforcement with controlled GitLab transport and sync orchestration boundary"),
