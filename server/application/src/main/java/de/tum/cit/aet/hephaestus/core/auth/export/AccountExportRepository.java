@@ -33,7 +33,7 @@ public interface AccountExportRepository extends JpaRepository<AccountExport, Lo
     boolean tryLockGeneration(@Param("id") Long id);
 
     /**
-     * The owner's export fence, alone, until the transaction ends. An erasure or an edit of the owner's conversation
+     * The owner's export fence, alone, until the transaction ends. A change of the owner's conversation messages, team
      * messages or received feedback shares it ({@code person_row_sweep('EXPORT_SOURCES_CHANGED', …)}), so the worker
      * reads those sources either after such a change commits or before it starts, and only a session that holds it may
      * publish a ready export ({@code account_export_published_fenced}). The key is the one that rule uses.
