@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -41,7 +42,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /** A server rebuilds an attempt's folder that another server captured, and never turns its own state into a refusal. */
@@ -57,6 +62,7 @@ class JobEvidenceRebuildTest {
     private final EvidenceReceipts copies = mock(EvidenceReceipts.class);
     private final EvidenceCaptures captures = mock(EvidenceCaptures.class);
     private final AttemptInputs inputs = mock(AttemptInputs.class);
+    private final ReviewWriteGuard writeGuard = mock(ReviewWriteGuard.class);
 
     private JobEvidenceFiles files() {
         return new JobEvidenceFiles(
@@ -75,7 +81,14 @@ class JobEvidenceRebuildTest {
 
     private AttemptCopyReceipts receipts(JobEvidenceFiles files) {
         return new AttemptCopyReceipts(
-                copies, captures, files, new FabricLayout(root.toString()), jobs, mock(AgentRunAuthority.class));
+                copies,
+                captures,
+                files,
+                new FabricLayout(root.toString()),
+                jobs,
+                mock(AgentRunAuthority.class),
+                writeGuard,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)));
     }
 
     @Test
@@ -86,7 +99,7 @@ class JobEvidenceRebuildTest {
         recorded(job);
         var files = files();
 
-        files.ensureAttemptFolder(job, () -> {});
+        files.ensureAttemptFolder(job, () -> {}, Runnable::run);
 
         assertThat(reads(files).readText(job, "context/item.json", SHA)).contains(RECORD);
     }
@@ -101,9 +114,12 @@ class JobEvidenceRebuildTest {
         var refused = new AuthorityRefusedException(new AuthorityRefusal(
                 AuthorityBoundary.CONTEXT_READ, AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED));
 
-        assertThatThrownBy(() -> files.ensureAttemptFolder(job, () -> {
-                    throw refused;
-                }))
+        assertThatThrownBy(() -> files.ensureAttemptFolder(
+                        job,
+                        () -> {
+                            throw refused;
+                        },
+                        Runnable::run))
                 .isSameAs(refused);
 
         try (var built = Files.walk(root)) {
@@ -113,7 +129,7 @@ class JobEvidenceRebuildTest {
                     .as("the recheck runs before the rebuild writes anything")
                     .isEmpty();
         }
-        files.ensureAttemptFolder(job, () -> {});
+        files.ensureAttemptFolder(job, () -> {}, Runnable::run);
         assertThat(reads(files).readText(job, "context/item.json", SHA))
                 .as("the refused rebuild released the folder and its lock")
                 .contains(RECORD);
@@ -126,7 +142,8 @@ class JobEvidenceRebuildTest {
         when(copies.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
                 .thenReturn(true);
         Files.writeString(root.resolve("jobs"), "obstructed volume path");
-        assertThatThrownBy(() -> files().ensureAttemptFolder(job, () -> {})).isInstanceOf(UncheckedIOException.class);
+        assertThatThrownBy(() -> files().ensureAttemptFolder(job, () -> {}, Runnable::run))
+                .isInstanceOf(UncheckedIOException.class);
     }
 
     @Test
@@ -145,12 +162,12 @@ class JobEvidenceRebuildTest {
         var files = files();
 
         var first = CompletableFuture.supplyAsync(() -> {
-            files.ensureAttemptFolder(job, () -> {});
+            files.ensureAttemptFolder(job, () -> {}, Runnable::run);
             return reads(files).readText(job, "context/item.json", SHA);
         });
         assertThat(listed.await(5, TimeUnit.SECONDS)).isTrue();
         var second = CompletableFuture.supplyAsync(() -> {
-            files.ensureAttemptFolder(job, () -> {});
+            files.ensureAttemptFolder(job, () -> {}, Runnable::run);
             return reads(files).readText(job, "context/item.json", SHA);
         });
         release.countDown();
@@ -174,7 +191,7 @@ class JobEvidenceRebuildTest {
                 () -> held.close(), CompletableFuture.delayedExecutor(300, TimeUnit.MILLISECONDS));
         var files = files();
 
-        files.ensureAttemptFolder(job, () -> {});
+        files.ensureAttemptFolder(job, () -> {}, Runnable::run);
 
         assertThat(reads(files).readText(job, "context/item.json", SHA)).contains(RECORD);
         released.get(5, TimeUnit.SECONDS);
@@ -200,7 +217,7 @@ class JobEvidenceRebuildTest {
                 .thenThrow(new CheckoutUnverifiedException(
                         CheckoutUnverifiedException.Reason.UNAVAILABLE, "A recorded file is no longer recorded"));
 
-        files().ensureAttemptFolder(job, () -> {});
+        files().ensureAttemptFolder(job, () -> {}, Runnable::run);
 
         assertThat(reads(files()).readText(job, "context/item.json", SHA)).isEmpty();
     }
@@ -214,7 +231,7 @@ class JobEvidenceRebuildTest {
                 .thenReturn(List.of(new AttemptInputs.RecordedFile("context/item.json", SHA, "r--------")));
         when(inputs.content(job, "context/item.json")).thenReturn("changed".getBytes(StandardCharsets.UTF_8));
 
-        assertThatThrownBy(() -> files().ensureAttemptFolder(job, () -> {}))
+        assertThatThrownBy(() -> files().ensureAttemptFolder(job, () -> {}, Runnable::run))
                 .isInstanceOfSatisfying(
                         CheckoutUnverifiedException.class,
                         failure -> assertThat(failure.reason()).isEqualTo(CheckoutUnverifiedException.Reason.MISMATCH));
@@ -227,7 +244,7 @@ class JobEvidenceRebuildTest {
         when(copies.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
                 .thenReturn(true);
 
-        assertThatThrownBy(() -> files().ensureAttemptFolder(job, () -> {}))
+        assertThatThrownBy(() -> files().ensureAttemptFolder(job, () -> {}, Runnable::run))
                 .isInstanceOfSatisfying(
                         CheckoutUnverifiedException.class,
                         failure ->
@@ -239,13 +256,13 @@ class JobEvidenceRebuildTest {
         var erased = runningJob();
         recorded(erased);
         when(copies.vouchesForLiveAttempt(any(), anyLong(), anyInt())).thenReturn(false);
-        files().ensureAttemptFolder(erased, () -> {});
+        files().ensureAttemptFolder(erased, () -> {}, Runnable::run);
         assertThat(reads(files()).readText(erased, "context/item.json", SHA)).isEmpty();
 
         var ended = runningJob();
         ReviewJobFixtures.withStatus(ended, ReviewJobStatus.FAILED);
         recorded(ended);
-        files().ensureAttemptFolder(ended, () -> {});
+        files().ensureAttemptFolder(ended, () -> {}, Runnable::run);
         assertThat(reads(files()).readText(ended, "context/item.json", SHA)).isEmpty();
     }
 
@@ -257,7 +274,7 @@ class JobEvidenceRebuildTest {
         recorded(job);
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
-            assertThatThrownBy(() -> files().ensureAttemptFolder(job, () -> {}))
+            assertThatThrownBy(() -> files().ensureAttemptFolder(job, () -> {}, Runnable::run))
                     .isInstanceOf(IllegalStateException.class);
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);
@@ -292,6 +309,32 @@ class JobEvidenceRebuildTest {
                 .ensureAttemptFolder(new ResultAdmissionService.AdmissionIdentity(
                         job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()));
         assertThat(reads(files).readText(job, "context/item.json", SHA)).contains(RECORD);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPublishNoFolderWhenTheSubmittedVersionEnded(boolean beforeTheRebuild) throws Exception {
+        var job = runningJob();
+        when(copies.vouchesForLiveAttempt(job.getId(), job.getWorkspaceId(), job.getAttempt()))
+                .thenReturn(true);
+        when(jobs.findByIdAndWorkspaceId(job.getId(), job.getWorkspaceId())).thenReturn(Optional.of(job));
+        recorded(job);
+        // Ended already, or by the time the built folder would be published.
+        when(writeGuard.holdsEndedVersion(job.getWorkspaceId(), job.getReviewId()))
+                .thenReturn(beforeTheRebuild, true);
+        var files = files();
+
+        receipts(files)
+                .ensureAttemptFolder(new ResultAdmissionService.AdmissionIdentity(
+                        job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()));
+
+        verify(inputs, times(beforeTheRebuild ? 0 : 1)).content(job, "context/item.json");
+        try (var built = Files.walk(root)) {
+            // The lease's lock file may stay; neither the folder nor its staging copy does.
+            assertThat(built.filter(Files::isRegularFile)
+                            .filter(path -> !path.getFileName().toString().endsWith(".lock")))
+                    .isEmpty();
+        }
     }
 
     @Test

@@ -171,7 +171,8 @@ public class JobEvidenceFiles implements SandboxResultListener {
             try {
                 afterLease.run();
                 var recorded = attemptInputs.list(job);
-                if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) rebuild(job, root, capture, recorded);
+                if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS))
+                    rebuild(job, root, capture, recorded, Runnable::run);
                 var paths = new LinkedHashMap<String, Path>();
                 for (var file : recorded) {
                     Path path = safePath(root, file.path());
@@ -412,13 +413,15 @@ public class JobEvidenceFiles implements SandboxResultListener {
      * no folder, also when an erasure commits while the folder is rebuilt. The readers of the folder never rebuild it:
      * they run in admission's transaction.
      *
+     * @param publication runs the step that moves the built folder into place, or does not, and then it is deleted
+     *
      * @throws IllegalStateException when a transaction is active: a checkout build can fetch from the provider for as
      *     long as the provider takes
      * @throws CheckoutUnverifiedException when the folder cannot be rebuilt with the recorded identity, or the running
      *     attempt's recorded files are missing: a capture failure, never missing evidence
      * @throws AttemptFolderBusyException when another process holds the folder longer than a rebuild waits: retryable
      */
-    public void ensureAttemptFolder(ReviewJob job, Runnable beforeRebuild) {
+    public void ensureAttemptFolder(ReviewJob job, Runnable beforeRebuild, Consumer<Runnable> publication) {
         requireNoTransaction();
         Path root = directory(layout.jobsRoot(), job);
         if (Files.exists(root, LinkOption.NOFOLLOW_LINKS)) return;
@@ -436,7 +439,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
             var lease = acquireForRebuild(job);
             try (lease) {
                 beforeRebuild.run();
-                rebuild(job, root, capture, files);
+                rebuild(job, root, capture, files, publication);
             }
         } catch (CheckoutUnverifiedException failure) {
             // An erasure that committed during the rebuild keeps its own reason. The reconcile removes a folder that
@@ -455,7 +458,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
     }
 
     /**
-     * Requires the folder of the job's running attempt, which {@link #ensureAttemptFolder(ReviewJob, Runnable)} builds with no
+     * Requires the folder of the job's running attempt, which {@link #ensureAttemptFolder(ReviewJob, Runnable, Consumer)} builds with no
      * transaction held.
      *
      * @throws AttemptFolderBusyException when the folder is not on this server: retryable, since the caller builds it
@@ -495,7 +498,12 @@ public class JobEvidenceFiles implements SandboxResultListener {
         }
     }
 
-    private void rebuild(ReviewJob job, Path root, JsonNode capture, List<AttemptInputs.RecordedFile> files) {
+    private void rebuild(
+            ReviewJob job,
+            Path root,
+            JsonNode capture,
+            List<AttemptInputs.RecordedFile> files,
+            Consumer<Runnable> publication) {
         Path staging = null;
         try {
             Files.createDirectories(root.getParent());
@@ -535,12 +543,11 @@ public class JobEvidenceFiles implements SandboxResultListener {
                 Files.write(target, content, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                 Files.setPosixFilePermissions(target, PosixFilePermissions.fromString(file.permissions()));
             }
-            try {
-                Files.move(staging, root, StandardCopyOption.ATOMIC_MOVE);
-                staging = null;
-            } catch (FileAlreadyExistsException | DirectoryNotEmptyException concurrent) {
-                // Another process published the same folder first.
-            }
+            var prepared = staging;
+            var published = new AtomicBoolean();
+            publication.accept(() -> published.set(publish(prepared, root)));
+            // What was not published is deleted below.
+            if (published.get()) staging = null;
         } catch (IllegalArgumentException | IllegalStateException malformed) {
             // A recorded path or key that does not rebuild: a capture failure, never a coverage refusal.
             throw new CheckoutUnverifiedException(
@@ -551,6 +558,18 @@ public class JobEvidenceFiles implements SandboxResultListener {
             throw new UncheckedIOException(exception);
         } finally {
             if (staging != null) delete(staging);
+        }
+    }
+
+    /** Moves a prepared folder into place. False when another process published the same folder first. */
+    private static boolean publish(Path prepared, Path root) {
+        try {
+            Files.move(prepared, root, StandardCopyOption.ATOMIC_MOVE);
+            return true;
+        } catch (FileAlreadyExistsException | DirectoryNotEmptyException concurrent) {
+            return false;
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
         }
     }
 

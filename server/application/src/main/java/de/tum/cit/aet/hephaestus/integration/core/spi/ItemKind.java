@@ -19,4 +19,9 @@ public record ItemKind(String value) {
     public String value() {
         return value;
     }
+
+    /** Whether the kind is work that a team project owns and submits (ADR 0165). */
+    public boolean isTeamWork() {
+        return value.startsWith("team.");
+    }
 }

@@ -19,4 +19,9 @@ public record SealResultsRequestDTO(
             throw new IllegalArgumentException("Unsupported practice script contract");
         if (attempt < 0) throw new IllegalArgumentException("Attempt must not be negative");
     }
+
+    /** The seal that the server itself asks for. */
+    public static SealResultsRequestDTO ofServer(UUID reviewId, UUID jobId, int attempt) {
+        return new SealResultsRequestDTO(SandboxLayout.PRACTICE_CONTRACT_VERSION, reviewId, jobId, attempt);
+    }
 }

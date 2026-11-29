@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
@@ -16,9 +18,12 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.practices.spi.WithheldItem;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -27,10 +32,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -38,7 +45,8 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ReviewAssignmentStoreService implements ReviewAssignmentStore, ReviewAssignmentProgress {
+public class ReviewAssignmentStoreService
+        implements ReviewAssignmentStore, ReviewAssignmentProgress, EndedVersionAssignments {
     private final ReviewRepository reviews;
     private final ReviewItemRepository items;
     private final ReviewStagedPayloadRepository payloads;
@@ -216,6 +224,37 @@ public class ReviewAssignmentStoreService implements ReviewAssignmentStore, Revi
     public void fail(
             long workspaceId, ReviewAssignmentId assignment, UUID jobId, ReviewStopReason reason, String message) {
         recordWithheld(workspaceId, assignment, reason.name(), message, jobId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<WithheldItem> withholdEndedVersion(long workspaceId, UUID reviewId, UUID jobId, int attempt) {
+        var review = fence.lock(workspaceId, reviewId, jobId, attempt);
+        var assigned = practices.lockAssignments(workspaceId, reviewId).stream()
+                .collect(Collectors.toMap(ReviewPractice::getPracticeId, Function.identity()));
+        var withheld = new ArrayList<WithheldItem>();
+        for (var member :
+                items.findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(workspaceId, reviewId, jobId)) {
+            var locked = items.lockAssignment(workspaceId, reviewId, member.getPracticeId(), member.getItemId())
+                    .orElseThrow();
+            if (locked.getState() == ReviewItemState.LISTED || locked.getState() == ReviewItemState.STAGED) {
+                locked.withhold(
+                        ReviewWithholdings.VERSION_UNAVAILABLE,
+                        "The submitted version that it reviewed is no longer available.",
+                        clock.instant());
+                // Both rows: a practice without a listed assignment would read as finished at the review's end.
+                if (review.getKind() == ReviewKind.ITEM)
+                    Objects.requireNonNull(assigned.get(locked.getPracticeId()))
+                            .withhold(ReviewWithholdings.VERSION_UNAVAILABLE);
+                withheld.add(new WithheldItem(
+                        locked.getPracticeId(), locked.getItemId(), ReviewWithholdings.VERSION_UNAVAILABLE));
+            }
+            if (locked.getStagedAttempt() != null) {
+                locked.setStagedAttempt(null);
+                payloads.write(workspaceId, reviewId, locked.getPracticeId(), locked.getItemId(), null);
+            }
+        }
+        return withheld;
     }
 
     private void recordWithheld(

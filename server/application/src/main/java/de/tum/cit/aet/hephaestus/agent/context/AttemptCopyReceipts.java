@@ -13,15 +13,19 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.core.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CheckoutUnverifiedException;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Result admission's view of a review attempt's evidence, addressed by the attempt's admission identity or by its job:
@@ -37,6 +41,8 @@ public class AttemptCopyReceipts {
     private final FabricLayout layout;
     private final ReviewJobRepository jobs;
     private final AgentRunAuthority authority;
+    private final ReviewWriteGuard writeGuard;
+    private final TransactionTemplate transactions;
 
     public AttemptCopyReceipts(
             EvidenceReceipts receipts,
@@ -44,19 +50,24 @@ public class AttemptCopyReceipts {
             JobEvidenceFiles folders,
             FabricLayout layout,
             ReviewJobRepository jobs,
-            AgentRunAuthority authority) {
+            AgentRunAuthority authority,
+            ReviewWriteGuard writeGuard,
+            TransactionTemplate transactions) {
         this.receipts = receipts;
         this.captures = captures;
         this.folders = folders;
         this.layout = layout;
         this.jobs = jobs;
         this.authority = authority;
+        this.writeGuard = writeGuard;
+        this.transactions = transactions;
     }
 
     /**
-     * {@link JobEvidenceFiles#ensureAttemptFolder(ReviewJob, Runnable)} for the attempt that {@code identity} names, when it is
+     * {@link JobEvidenceFiles#ensureAttemptFolder(ReviewJob, Runnable, Consumer)} for the attempt that {@code identity} names, when it is
      * still its job's attempt and not yet admitted. Admission calls it with no transaction or lock held. An admitted
-     * attempt reads no folder there: admission removes it once it commits.
+     * attempt reads no folder there: admission removes it once it commits. A review whose submitted version ended gets
+     * no folder either, because its seal reads none (ADR 0165).
      */
     public void ensureAttemptFolder(ResultAdmissionService.AdmissionIdentity identity) {
         JobEvidenceFiles.requireNoTransaction();
@@ -66,16 +77,34 @@ public class AttemptCopyReceipts {
         jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
                 .filter(job ->
                         directory(layout.jobsRoot(), job).equals(root) && !ResultAdmissionService.isAdmitted(job))
-                // A rebuild can wait for the folder and then fetch from the provider: it rechecks the run's authority
-                // once it holds the folder, before it reads (ADR 0134).
-                .ifPresent(job -> folders.ensureAttemptFolder(
-                        job,
-                        () -> authority.require(
-                                new AgentRunFence(
-                                        identity.runId(),
-                                        identity.workspaceId(),
-                                        ReviewRunKind.epoch(identity.attempt())),
-                                AuthorityBoundary.CONTEXT_READ)));
+                .filter(job -> !submittedVersionEnded(job))
+                .ifPresent(job -> rebuild(job, identity));
+    }
+
+    private void rebuild(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity) {
+        try {
+            // A rebuild can wait for the folder and then fetch from the provider: it rechecks the run's authority once
+            // it holds the folder, before it reads (ADR 0134).
+            folders.ensureAttemptFolder(
+                    job,
+                    () -> authority.require(
+                            new AgentRunFence(
+                                    identity.runId(), identity.workspaceId(), ReviewRunKind.epoch(identity.attempt())),
+                            AuthorityBoundary.CONTEXT_READ),
+                    // Published only while the version stands: an end beside it waits for the publication, or came
+                    // first and nothing is published.
+                    publication -> transactions.executeWithoutResult(status -> {
+                        if (!writeGuard.holdsEndedVersion(job.getWorkspaceId(), job.getReviewId())) publication.run();
+                    }));
+        } catch (CheckoutUnverifiedException failure) {
+            // A version that ended during the rebuild can take its recorded files with it. That ends no attempt.
+            if (!submittedVersionEnded(job)) throw failure;
+        }
+    }
+
+    private boolean submittedVersionEnded(ReviewJob job) {
+        return Boolean.TRUE.equals(
+                transactions.execute(status -> writeGuard.holdsEndedVersion(job.getWorkspaceId(), job.getReviewId())));
     }
 
     /** See {@link EvidenceReceipts#completeReceipt}. */

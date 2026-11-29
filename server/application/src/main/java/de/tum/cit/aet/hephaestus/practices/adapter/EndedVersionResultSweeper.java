@@ -191,13 +191,15 @@ class EndedVersionResultSweeper {
         Map<ReviewedVersion, SubmittedVersions.Ref> refs = new LinkedHashMap<>();
         for (var review : reviewed) {
             var item = itemRows.get(review.getItemId());
-            if (item == null || !item.kind().value().startsWith("team.")) {
+            if (item == null || !item.kind().isTeamWork()) {
                 // A team review of other work reads no submitted version; one that says it does is a writer defect.
                 if ("SUBMITTED_VERSION".equals(review.getVersionKind()))
                     verdicts.put(review.getReviewId(), Verdict.UNKNOWN);
                 continue;
             }
-            var ref = ref(review, item.sourceId());
+            var ref = "SUBMITTED_VERSION".equals(review.getVersionKind())
+                    ? SubmittedVersions.Ref.of(item.sourceId(), review.getItemVersion())
+                    : null;
             if (ref == null) verdicts.put(review.getReviewId(), Verdict.UNKNOWN);
             else refs.put(review, ref);
         }
@@ -210,19 +212,6 @@ class EndedVersionResultSweeper {
                     case UNKNOWN -> Verdict.UNKNOWN;
                     case AVAILABLE -> Verdict.KEEP;
                 }));
-    }
-
-    /** The version that the review reads, or null where the row names none that a writer may record. */
-    private static SubmittedVersions.@Nullable Ref ref(ReviewedVersion review, @Nullable Long teamItem) {
-        var version = review.getItemVersion();
-        if (!"SUBMITTED_VERSION".equals(review.getVersionKind()) || teamItem == null || version == null) return null;
-        try {
-            var id = UUID.fromString(version);
-            // fromString also reads shortened groups, which would then name another version than the row does.
-            return id.toString().equals(version) ? new SubmittedVersions.Ref(teamItem, id) : null;
-        } catch (IllegalArgumentException notAVersionId) {
-            return null;
-        }
     }
 
     /** Deleting on a guess cannot be undone, so the results stay and the run says that work remains. */

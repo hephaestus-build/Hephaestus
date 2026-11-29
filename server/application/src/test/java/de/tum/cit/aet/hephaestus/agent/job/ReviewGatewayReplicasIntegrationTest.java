@@ -65,6 +65,7 @@ import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -574,7 +575,9 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         files,
                         layout,
                         jobs,
-                        beans.getBean(AgentRunAuthority.class)),
+                        beans.getBean(AgentRunAuthority.class),
+                        beans.getBean(ReviewWriteGuard.class),
+                        transactions),
                 new ReviewAttemptMeasurements(
                         preparation,
                         custody,

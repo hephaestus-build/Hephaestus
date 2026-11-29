@@ -14,8 +14,8 @@ import java.util.stream.Stream;
  * Staging and admission write {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
  * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code STALE_ROLLOUT_REVISION} when the workspace's
  * review settings changed while the review waited. A team review that no team AI rule lets a model read writes
- * {@code TEAM_AI_NOT_PERMITTED}. The cleanup of an ended submitted version writes {@code VERSION_UNAVAILABLE} for each
- * assignment that was still staged.
+ * {@code TEAM_AI_NOT_PERMITTED}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
+ * open or staged assignment, and the cleanup of that version for each that is still staged.
  *
  * <p>Every other membership reason is a failure of a run or of admission: a {@link ReviewStopReason} of an attempt
  * that failed or stopped, a candidate refusal, {@code COPY_AUTHORITY_UNAVAILABLE}, or a reason that only history

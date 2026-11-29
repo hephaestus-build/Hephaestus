@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
+import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -60,11 +62,8 @@ public class PracticeResultStaging {
     @Transactional(propagation = Propagation.MANDATORY)
     public StageResponseDTO stage(
             ReviewJob job, AdmissionIdentity identity, AdmissionRequestDTO request, Runnable recheckAuthority) {
-        String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request));
-        if (request.results().size() + request.nonResults().size() != 1) throw new AdmissionConflictException();
-        String slug = request.results().isEmpty()
-                ? request.nonResults().getFirst().practiceSlug()
-                : request.results().getFirst().practiceSlug();
+        String digest = digest(request);
+        String slug = slug(request);
         var assignment = assignments.load(job).stream()
                 .filter(value -> value.practiceSlug().equals(slug))
                 .findFirst()
@@ -121,6 +120,43 @@ public class PracticeResultStaging {
                 })
                 .record(job);
         return new StageResponseDTO(slug, digest);
+    }
+
+    /** What staging answers for a request that it does not store: the practice and the digest of the request. */
+    public StageResponseDTO unstored(AdmissionRequestDTO request) {
+        return new StageResponseDTO(slug(request), digest(request));
+    }
+
+    /**
+     * Seals an attempt whose submitted version ended: its open and staged assignments end without a result, nothing of
+     * the version is kept, and no producer is handed the review.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void sealEnded(AdmissionIdentity identity, ReviewJob job, String digest) {
+        var slugs = assignments.load(job).stream()
+                .collect(
+                        Collectors.toMap(value -> value.id().practiceId(), value -> value.practiceSlug(), (a, b) -> a));
+        var withheld = assignments.withholdEndedVersion(job);
+        var choice = producers.observationsOnly(job);
+        job.setFeedbackProducer(choice.producer());
+        job.setFeedbackProducerReason(choice.reason());
+        var capture = job.getCapture() == null
+                ? mapper.createObjectNode()
+                : (ObjectNode) job.getCapture().deepCopy();
+        capture.set("admission", mapper.valueToTree(new AdmissionReceipt(List.of(), withheld)));
+        capture.set(
+                "withheld",
+                mapper.valueToTree(withheld.stream()
+                        .map(item -> new AdmissionResponseDTO.Withheld(
+                                Objects.requireNonNull(slugs.get(item.practiceId())),
+                                Long.toString(item.itemId()),
+                                item.reason()))
+                        .toList()));
+        capture.put(ResultAdmissionService.ADMITTED_STAGED, false);
+        job.setCapture(capture);
+        job.setAdmissionDigest(digest);
+        job.setAdmissionAttempt(identity.attempt());
+        jobs.saveAndFlush(job);
     }
 
     public List<StagedPractice> staged(ReviewJob job) {
@@ -268,5 +304,17 @@ public class PracticeResultStaging {
         original.forEach((path, bytes) -> staged.put(path, Base64.getEncoder().encodeToString(bytes)));
         basis.setPayload(payload);
         bases.save(basis);
+    }
+
+    private String digest(AdmissionRequestDTO request) {
+        return ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request));
+    }
+
+    /** The one practice that a staging request is about. */
+    private static String slug(AdmissionRequestDTO request) {
+        if (request.results().size() + request.nonResults().size() != 1) throw new AdmissionConflictException();
+        return request.results().isEmpty()
+                ? request.nonResults().getFirst().practiceSlug()
+                : request.results().getFirst().practiceSlug();
     }
 }
