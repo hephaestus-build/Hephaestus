@@ -1112,8 +1112,7 @@
 			"alreadySaid": [],
 			"discussion": [],
 			"discussionCapture": "COMPLETE",
-			"criteriaQuestion": null,
-			"countSupplyGap": "The cited description line is not quoted in the evaluation, so its #14 supplies no count."
+			"criteriaQuestion": null
 		},
 		{
 			"id": "gh-a-08-timer-store-state-and-queue",
@@ -3614,8 +3613,7 @@
 			"alreadySaid": [],
 			"discussion": [],
 			"discussionCapture": "COMPLETE",
-			"criteriaQuestion": null,
-			"countSupplyGap": "The cited description line is not quoted in the evaluation; production quotes it, and its \"three\" supplies the count."
+			"criteriaQuestion": null
 		},
 		{
 			"id": "gl-b-06-verify-steps-no-expected-result",
@@ -4214,8 +4212,7 @@
 			"alreadySaid": [],
 			"discussion": [],
 			"discussionCapture": "COMPLETE",
-			"criteriaQuestion": null,
-			"countSupplyGap": "The evaluation quotes only the first cited line, not the line that sets the total to 0."
+			"criteriaQuestion": null
 		},
 		{
 			"id": "gl-b-09-committed-sandbox-key-and-oops-commit",
@@ -6882,8 +6879,7 @@
 					}
 				}
 			],
-			"criteriaQuestion": null,
-			"countSupplyGap": "The evaluation quotes only the first cited line, not the line with the attempt limit."
+			"criteriaQuestion": null
 		},
 		{
 			"id": "gh-c-08-run-summary-empty-list",
@@ -7345,8 +7341,7 @@
 					}
 				}
 			],
-			"criteriaQuestion": null,
-			"countSupplyGap": "The cited description lines are not quoted in the evaluation, so their 5 and 2 supply no count."
+			"criteriaQuestion": null
 		},
 		{
 			"id": "gh-c-11-statement-import-test-files-not-captured",
@@ -7590,7 +7585,7 @@
 						"summary": null,
 						"inline": [
 							{
-								"body": "A request with `per_page=0` makes this division raise `ZeroDivisionError`. Reject a `per_page` below 1 before using it.",
+								"body": "A request with `per_page=0` makes this division raise `ZeroDivisionError`. Reject a `per_page` that is not positive before using it.",
 								"basedOn": [
 									"p1"
 								],
@@ -7670,8 +7665,7 @@
 					}
 				}
 			],
-			"criteriaQuestion": null,
-			"countSupplyGap": "The evaluation quotes only the first cited line, so the guard value supplies no count."
+			"criteriaQuestion": null
 		},
 		{
 			"id": "gh-c-13-committed-payments-key",

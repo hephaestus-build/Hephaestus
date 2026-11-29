@@ -29,6 +29,13 @@ import tools.jackson.databind.node.ObjectNode;
 @Tag("unit")
 class CompositionEvalTest {
 
+    /**
+     * Line 15 of the label case's view, as the turn prints the cited source: numbered, with its indentation. A quote
+     * holds the same code without the number, and the diff marks it {@code +}.
+     */
+    private static final String SOURCE_LINE =
+            "[L15]             .accessibilityLabel(isPaused ? \"Resume run\" : \"Pause run\")";
+
     @Test
     void shouldNameEveryWorkItemInThePrivatePageControls() throws Exception {
         var scenarios = CompositionEvalCases.privateScenarios(CompositionEvalCases.load());
@@ -119,10 +126,12 @@ class CompositionEvalTest {
         var index = files.json(SandboxLayout.MANIFEST_PATH, MAPPER).orElseThrow();
         String turn = ComposerTurns.privateTurn(
                 files, captured, scenario.request(), scenario.admission(), null, scenario.routes(), List.of());
-        assertThat(turn).contains(".accessibilityLabel(isPaused ? \"Resume run\" : \"Pause run\")");
+        assertThat(turn).contains(SOURCE_LINE);
         var publicConcern = scenario.admission().results().get(0).deepCopy();
         publicConcern.put("publicEligible", true).put("resultId", "00000000-0000-0000-0000-000000000001");
+        // The copy cites nothing of its own: a private result carries its citations in both places.
         publicConcern.putArray("citations");
+        ((ObjectNode) publicConcern.path("evidence")).putArray("citations");
         for (JsonNode problem : publicConcern.path("problems")) {
             ((ObjectNode) problem).put("id", "00000000-0000-0000-0000-000000000002");
             ((ObjectNode) problem).putArray("citations");
@@ -139,19 +148,19 @@ class CompositionEvalTest {
                 JSON.objectNode(),
                 List.of(),
                 PrimarySource.captured(files, index, ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
-        assertThat(publicTurn.text()).doesNotContain(".accessibilityLabel(isPaused");
+        assertThat(publicTurn.text()).doesNotContain(SOURCE_LINE);
         assertThat(ComposerTurns.privateTurn(
                         files, captured, scenario.request(), scenario.admission(), null, Map.of(), List.of()))
-                .doesNotContain(".accessibilityLabel(isPaused");
+                .doesNotContain(SOURCE_LINE);
         var closedConversation = new PrivateFeedback.Request(Map.of("PRACTICE_PAGE", 3), 2, List.of());
         assertThat(ComposerTurns.privateTurn(
                         files, captured, closedConversation, scenario.admission(), null, scenario.routes(), List.of()))
-                .doesNotContain(".accessibilityLabel(isPaused");
+                .doesNotContain(SOURCE_LINE);
         for (JsonNode text : index.path("citableTexts"))
             files.put(text.path("stagedPath").asString(), "tampered".getBytes(StandardCharsets.UTF_8));
         assertThat(ComposerTurns.privateTurn(
                         files, captured, scenario.request(), scenario.admission(), null, scenario.routes(), List.of()))
-                .doesNotContain(".accessibilityLabel(isPaused")
+                .doesNotContain(SOURCE_LINE)
                 .contains("Not shown");
     }
 
@@ -167,8 +176,7 @@ class CompositionEvalTest {
                     .isNull();
             assertThat(scenario.turn().text()).as(scenario.id()).contains("## The review to write");
             if (scenario.id().equals("gh-a-11-label-claim-contradicted-by-code"))
-                assertThat(scenario.turn().text())
-                        .contains(".accessibilityLabel(isPaused ? \"Resume run\" : \"Pause run\")");
+                assertThat(scenario.turn().text()).contains(SOURCE_LINE);
             requests.add(CompositionEvalCases.request(scenario));
             for (JsonNode composition : scenario.item().path("compositions")) {
                 var checked = CompositionEvalCases.check(scenario, scenario.toModel(composition.path("review")));
@@ -178,13 +186,6 @@ class CompositionEvalTest {
                         .put("accepted", checked.accepted())
                         .set("errors", CompositionEvalCases.strings(checked.errors()));
                 if (!"reference".equals(composition.path("id").asString())) continue;
-                // A case's data can name why the evaluation supplies no count that production quotes would supply.
-                if (scenario.item().path("countSupplyGap").isString()) {
-                    assertThat(checked.rule())
-                            .as("%s marks a count supply gap, so only COUNT may refuse its reference", scenario.id())
-                            .isEqualTo("COUNT");
-                    continue;
-                }
                 if (!checked.accepted()) refused.add(scenario.id() + ": " + String.join("; ", checked.errors()));
             }
         }
