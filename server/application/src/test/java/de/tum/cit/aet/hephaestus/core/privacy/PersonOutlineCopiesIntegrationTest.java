@@ -396,10 +396,15 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         var entry = entries.findByIdAndWorkspaceId(id, example.document().getWorkspaceId())
                 .orElseThrow();
         assertThat(entry.isRedacted()).isEqualTo(erased);
+        var payload = entry.getPayload();
         if (erased) {
             assertThat(entry.getText()).isEmpty();
             assertThat(entry.getSearchText()).isEmpty();
             assertThat(String.valueOf(entry.getPayload())).doesNotContain(COPIED_WORDS);
+        } else if (payload != null
+                && "read".equals(payload.path("message").path("toolName").asString(""))) {
+            // A stored context-tool result holds its note, never the words it read (ADR 0154).
+            assertThat(String.valueOf(entry.getPayload())).contains("[read an earlier path, read at ");
         } else {
             assertThat(String.valueOf(entry.getPayload())).contains(COPIED_WORDS);
         }

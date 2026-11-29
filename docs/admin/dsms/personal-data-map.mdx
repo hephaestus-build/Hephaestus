@@ -399,6 +399,10 @@ A `search_conversation` result quotes the conversation's own entries, and these 
 context folder result showed. Erasing an entry also erases the `search_conversation` results that quote it.
 Other tool results copy no one's data.
 
+The server stores a context folder result as a note of what was read and when, never its output (ADR 0154).
+A result that an earlier release stored keeps its output until a later release converts it.
+No model reads that output again: each turn replays the note in its place.
+
 The preview freezes every workspace that holds
 the person's data. Erasure redacts every context folder result in those workspaces, including results
 written after the preview, and exports none of them. This is the last step of the erasure. It runs
