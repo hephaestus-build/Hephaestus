@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.core.auth.export.ExportBundleAssembler;
 import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -20,7 +22,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -51,6 +55,9 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
 
     @MockitoSpyBean
     private ExportBundleAssembler assembler;
+
+    @MockitoSpyBean
+    private AccountPersonalGoalExport goalExport;
 
     @Autowired
     private PersonalGoalRepository goals;
@@ -95,6 +102,53 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(new PersonalGoalDTO(3, null));
         save(token, 0, WORDS).expectStatus().isEqualTo(HttpStatus.CONFLICT).expectBody(Void.class);
         assertThat(read(token)).isEqualTo(new PersonalGoalDTO(3, null));
+    }
+
+    @Test
+    void shouldRefuseAnEditAndAForgetAtAnEarlierRevisionOfALiveGoal() {
+        long owner = signup();
+        String token = token(owner);
+        save(token, 0, WORDS).expectStatus().isOk().expectBody(Void.class);
+        save(token, 1, EDIT).expectStatus().isOk().expectBody(Void.class);
+        var before = goalOf(owner);
+        long export = seedExport(owner);
+        exporter.generate(export, owner);
+        var payload = Objects.requireNonNull(exportOf(owner, export).getPayload());
+
+        save(token, 1, "Replay an edit from an old tab.")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody(Void.class);
+        forget(token, 1).expectStatus().isEqualTo(HttpStatus.CONFLICT).expectBody(Void.class);
+
+        var after = goalOf(owner);
+        assertThat(after.getWords()).isEqualTo(EDIT);
+        assertThat(after.getRevision()).isEqualTo(2);
+        assertThat(after.getGoalId()).isNotNull().isEqualTo(before.getGoalId());
+        var kept = exportOf(owner, export);
+        assertThat(kept.getStatus()).isEqualTo(AccountExport.Status.READY);
+        assertThat(kept.getPayload()).isEqualTo(payload);
+    }
+
+    @Test
+    void shouldKeepTheGoalIdThroughAnEditAndGiveANewOneToASaveAfterAForget() {
+        long owner = signup();
+        String token = token(owner);
+        save(token, 0, WORDS).expectStatus().isOk().expectBody(Void.class);
+        var saved = Objects.requireNonNull(goalOf(owner).getGoalId());
+        save(token, 1, EDIT).expectStatus().isOk().expectBody(Void.class);
+        assertThat(goalOf(owner).getGoalId()).isEqualTo(saved);
+
+        forget(token, 2).expectStatus().isOk().expectBody(Void.class);
+        var forgotten = goalOf(owner);
+        assertThat(forgotten.getWords()).isNull();
+        // The receipt keeps the forgotten goal's id, so a restore replays the forget by this id.
+        assertThat(forgotten.getGoalId()).isEqualTo(saved);
+
+        save(token, 3, WORDS).expectStatus().isOk().expectBody(Void.class);
+        var next = goalOf(owner);
+        assertThat(next.getWords()).isEqualTo(WORDS);
+        assertThat(next.getGoalId()).isNotNull().isNotEqualTo(saved);
     }
 
     @Test
@@ -185,6 +239,74 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldExpireOnlyTheOwnersReadyExportWhenTheGoalIsForgotten() {
+        long owner = signup();
+        long other = signup();
+        String ownerToken = token(owner);
+        save(ownerToken, 0, WORDS).expectStatus().isOk().expectBody(Void.class);
+        save(token(other), 0, "Write one example in a review.")
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        long ownerExport = seedExport(owner);
+        long otherExport = seedExport(other);
+        exporter.generate(ownerExport, owner);
+        exporter.generate(otherExport, other);
+        assertThat(exportOf(owner, ownerExport).getStatus()).isEqualTo(AccountExport.Status.READY);
+        var otherPayload = Objects.requireNonNull(exportOf(other, otherExport).getPayload());
+
+        forget(ownerToken, 1).expectStatus().isOk().expectBody(Void.class);
+
+        assertThat(goalOf(owner).getWords()).isNull();
+        var expired = exportOf(owner, ownerExport);
+        assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
+        assertThat(expired.getPayload()).isNull();
+        var kept = exportOf(other, otherExport);
+        assertThat(kept.getStatus()).isEqualTo(AccountExport.Status.READY);
+        assertThat(kept.getPayload()).isEqualTo(otherPayload);
+    }
+
+    @Test
+    void shouldExpireAnExportThatReadTheGoalBeforeTheForget() throws Exception {
+        long owner = signup();
+        String token = token(owner);
+        save(token, 0, WORDS).expectStatus().isOk().expectBody(Void.class);
+        long export = seedExport(owner);
+        var read = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        doAnswer(call -> {
+                    var words = call.callRealMethod();
+                    read.countDown();
+                    assertThat(resume.await(30, TimeUnit.SECONDS)).isTrue();
+                    return words;
+                })
+                .when(goalExport)
+                .words(owner);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var generating = executor.submit(() -> exporter.generate(export, owner));
+            Future<Integer> forgetting;
+            try {
+                assertThat(read.await(30, TimeUnit.SECONDS)).isTrue();
+                forgetting = executor.submit(() -> forget(token, 1)
+                        .expectBody(Void.class)
+                        .returnResult()
+                        .getStatus()
+                        .value());
+                // The worker holds the export source fence, so the forget waits until the export is ready.
+                assertThatThrownBy(() -> forgetting.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            } finally {
+                resume.countDown();
+            }
+            generating.get(30, TimeUnit.SECONDS);
+            assertThat(forgetting.get(30, TimeUnit.SECONDS)).isEqualTo(200);
+        }
+        assertThat(goalOf(owner).getWords()).isNull();
+        var expired = exportOf(owner, export);
+        assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
+        assertThat(expired.getPayload()).isNull();
+    }
+
+    @Test
     void shouldReadTheGoalAgainBeforeAnInFlightExportPublishes() throws Exception {
         long owner = signup();
         String token = token(owner);
@@ -234,6 +356,20 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
                 .headers(headers -> headers.setBearerAuth(token))
                 .bodyValue(new SavePersonalGoalDTO(revision, words))
                 .exchange();
+    }
+
+    private WebTestClient.ResponseSpec forget(String token, long revision) {
+        return client.delete()
+                .uri(GOAL + "?revision=" + revision)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange();
+    }
+
+    private PersonalGoal goalOf(long owner) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            owners.ofJob(owner);
+            return goals.findById(owner).orElseThrow();
+        }));
     }
 
     private PersonalGoalDTO read(String token) {
