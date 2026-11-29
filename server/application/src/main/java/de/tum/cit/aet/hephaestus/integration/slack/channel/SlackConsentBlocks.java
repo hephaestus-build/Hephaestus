@@ -42,6 +42,13 @@ public final class SlackConsentBlocks {
                     + "and helps Hephaestus answer them in direct messages. "
                     + "Examples are code reviews, tests, issues, questions, and collaboration.";
 
+    /**
+     * A notice is a member's first contact, so it says that AI writes what Hephaestus says and can be wrong (ADR 0124),
+     * in the words of the web app's {@code feedback-trust.ts}.
+     */
+    private static final String CAN_BE_WRONG_LINE =
+            "AI writes that feedback and those answers, and can make mistakes. Check them against your work.";
+
     private static final String SHARED_LINE =
             "Hephaestus does not read earlier history. It will not reply in this channel. "
                     + "You can tell Hephaestus to stop using your own channel messages at any time. "
@@ -61,14 +68,17 @@ public final class SlackConsentBlocks {
             "Hephaestus is now active in this channel. From now on, Hephaestus may use new messages and thread "
                     + "replies in this channel as context. This context helps Hephaestus give each person private feedback on "
                     + "software practices and helps Hephaestus answer them in direct messages. Examples are code reviews, tests, issues, questions, and collaboration. "
-                    + "Hephaestus does not read earlier history. It will not reply in this channel. "
+                    + CAN_BE_WRONG_LINE
+                    + " Hephaestus does not read earlier history. It will not reply in this channel. "
                     + "To stop the use of your own channel messages, select Do not use my channel messages. "
                     + "This also deletes the channel-message data that Hephaestus already collected from you.";
 
     private static final String LATE_JOIN_FALLBACK_TEXT =
             "You joined a channel that Hephaestus monitors. From now on, Hephaestus may use your new messages and "
                     + "thread replies in this channel as context. This context helps Hephaestus give you private feedback on "
-                    + "software practices and helps Hephaestus answer you in direct messages. Hephaestus does not read earlier history or reply in this channel. "
+                    + "software practices and helps Hephaestus answer you in direct messages. "
+                    + CAN_BE_WRONG_LINE
+                    + " Hephaestus does not read earlier history or reply in this channel. "
                     + "You can manage this at any time in App Home.";
 
     /** Ephemeral confirmation shown to a member right after they opt out via the in-message button. */
@@ -91,7 +101,7 @@ public final class SlackConsentBlocks {
     }
 
     private static LayoutBlock noticeText(String line1, String line2) {
-        return section(s -> s.text(markdownText(line1 + "\n\n" + line2 + "\n\n" + SHARED_LINE)));
+        return section(s -> s.text(markdownText(String.join("\n\n", line1, line2, CAN_BE_WRONG_LINE, SHARED_LINE))));
     }
 
     private static LayoutBlock optOutAction() {

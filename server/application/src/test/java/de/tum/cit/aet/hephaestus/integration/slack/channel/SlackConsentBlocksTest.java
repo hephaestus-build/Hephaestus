@@ -85,4 +85,16 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                 .doesNotContain("Starting now")
                 .doesNotContainPattern("\\bConversation\\b");
     }
+
+    @Test
+    void shouldSayThatAiCanMakeMistakesWhenAMemberFirstMeetsHephaestusInAChannel() {
+        assertThat(List.of(
+                        SlackConsentBlocks.activationNotice().toString(),
+                        SlackConsentBlocks.activationFallbackText(),
+                        SlackConsentBlocks.lateJoinNotice().toString(),
+                        SlackConsentBlocks.lateJoinFallbackText()))
+                .allSatisfy(notice -> assertThat(notice)
+                        .contains("AI writes that feedback and those answers, and can make mistakes."
+                                + " Check them against your work."));
+    }
 }
