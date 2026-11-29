@@ -56,6 +56,8 @@ Replay samples use that key and its call ordinal, so request UUIDs and arrival o
 Use the logged `replayKey` and `callOrdinal` for phase joins in these runs.
 
 `--tool-mode roll` scripts the turn of the k3s turn-roll drill ([CI/CD](./ci-cd.mdx)), not a capacity case.
+`--tool-mode script --script <file>` answers each model request from a list of scripted turns, for the k3d team proof drill ([E2E testing](./e2e-testing.mdx)).
+A request that no turn matches gets HTTP 500, so no synthetic text stands in for a scripted answer.
 
 ## 3. Install the test release
 

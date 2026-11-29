@@ -16,11 +16,20 @@ import {
 	sensitivityGrid,
 	type ReplaySample,
 } from "./lib/capacity-replay.ts";
+import {
+	claimTurn,
+	parseScript,
+	renderReply,
+	unusedTurns,
+	type Script,
+	type ToolCall,
+} from "./lib/capacity-script.ts";
 import { asArray, asRecord, isRecord, parseJson } from "./lib/json.ts";
 
 const { values } = parseArgs({
 	options: {
 		replay: { type: "string" },
+		script: { type: "string" },
 		grid: { type: "boolean" },
 		"tool-mode": { type: "string", default: "mixed-read" },
 		port: { type: "string", default: "8080" },
@@ -38,9 +47,20 @@ if (values.grid === true) {
 		throw new Error("Invalid run label");
 	}
 	const toolMode = values["tool-mode"];
-	if (!["none", "mixed-read", "roll"].includes(toolMode)) {
-		throw new Error("--tool-mode must be none|mixed-read|roll");
+	if (!["none", "mixed-read", "roll", "script"].includes(toolMode)) {
+		throw new Error("--tool-mode must be none|mixed-read|roll|script");
 	}
+	if ((toolMode === "script") !== (values.script !== undefined && values.script !== "")) {
+		throw new Error("--script goes with --tool-mode script, and only with it");
+	}
+	const script: Script | null =
+		toolMode === "script"
+			? parseScript(parseJson(await readFile(values.script ?? "", "utf8")))
+			: null;
+	// Script mode keeps every request body, synthetic by contract, for the drill's canary scans; `/requests` serves
+	// them and no log line holds one.
+	const scriptUsed = new Map<string, number>();
+	const scripted: { call: number; turn: string | null; sha256: string; body: string }[] = [];
 	const port = Number(values.port);
 	if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
 		throw new Error("--port must be 1..65535");
@@ -53,6 +73,38 @@ if (values.grid === true) {
 	// The turn-removal drill asks whether text it removed still reached the model. Only roll mode keeps the
 	// bodies, which hold the drill's synthetic questions, and only `/seen` reads them, as two counts.
 	const received: string[] = [];
+	/** The request's scripted reply: undefined outside script mode, null when no turn answers it. */
+	const scriptTurn = (raw: string, call: number): Scripted | null | undefined => {
+		if (script === null) {
+			return undefined;
+		}
+		const turn = claimTurn(script, scriptUsed, raw);
+		const rendered = turn === null ? null : renderReply(turn, raw);
+		scripted.push({
+			call,
+			// A turn whose capture found nothing did not answer, so it counts as unscripted.
+			turn: turn === null || rendered === null ? null : turn.id,
+			sha256: createHash("sha256").update(raw).digest("hex"),
+			body: raw,
+		});
+		return rendered;
+	};
+	/** The reply of this request, in the shape that both response paths write. */
+	const reply = (
+		body: Record<string, unknown>,
+		call: number,
+		sample: ReplaySample,
+		requestKey: string,
+		turn: Scripted | undefined,
+	) => {
+		if (turn !== undefined) {
+			return scriptCompletion(body, call, sample, turn);
+		}
+		if (toolMode === "roll") {
+			return rollCompletion(body, call, sample, released);
+		}
+		return completion(body, call, sample, toolSent, requestKey, toolMode === "mixed-read");
+	};
 	const server = createServer((request, response) => {
 		void handle();
 		async function handle() {
@@ -64,6 +116,32 @@ if (values.grid === true) {
 				}
 				response.end();
 			}
+		}
+		/** Script mode's account of its turns, and the requests it received; false for any other request. */
+		function scriptControl(): boolean {
+			if (script === null || request.method !== "GET") {
+				return false;
+			}
+			const url = new URL(request.url ?? "/", "http://provider");
+			if (url.pathname === "/script") {
+				response.writeHead(200, { "content-type": "application/json" }).end(
+					JSON.stringify({
+						used: Object.fromEntries(scriptUsed),
+						unused: unusedTurns(script, scriptUsed),
+						unscripted: scripted.filter((entry) => entry.turn === null).length,
+						requests: scripted.length,
+					}),
+				);
+				return true;
+			}
+			if (url.pathname === "/requests") {
+				const after = Number(url.searchParams.get("after") ?? "0");
+				response
+					.writeHead(200, { "content-type": "application/json" })
+					.end(JSON.stringify(scripted.filter((entry) => entry.call > after)));
+				return true;
+			}
+			return false;
 		}
 		/** Answers a request that is not a completion; false for a completion. */
 		function control(): boolean {
@@ -90,6 +168,8 @@ if (values.grid === true) {
 				response
 					.writeHead(200, { "content-type": "application/json" })
 					.end(JSON.stringify(seenCounts(received, text)));
+			} else if (scriptControl()) {
+				return true;
 			} else if (request.method !== "POST" || request.url !== "/v1/chat/completions") {
 				response.writeHead(404).end();
 			} else {
@@ -147,15 +227,19 @@ if (values.grid === true) {
 				);
 			log("arrival");
 			// Request/response bodies and headers never enter logs.
+			const turn = scriptTurn(raw, call);
+			if (turn === null) {
+				// No synthetic text may stand in for a scripted answer.
+				response.writeHead(500).end('{"error":{"type":"unscripted"}}');
+				log("unscripted");
+				return;
+			}
 			if (sample.status === 429) {
 				response.writeHead(429, { "retry-after": "1" }).end('{"error":{"type":"rate_limit"}}');
 				log("end");
 				return;
 			}
-			const { tool, text, model, usage } =
-				toolMode === "roll"
-					? rollCompletion(body, call, sample, released)
-					: completion(body, call, sample, toolSent, requestKey, toolMode === "mixed-read");
+			const { tool, text, model, usage } = reply(body, call, sample, requestKey, turn);
 			await sleep(sample.ttftMs);
 			if (response.destroyed) {
 				log("cancelled");
@@ -227,7 +311,10 @@ if (values.grid === true) {
 			log("end");
 		}
 	});
-	server.listen(port, "0.0.0.0");
+	server.listen(port, "0.0.0.0", () => {
+		// Stdout carries the per-call log lines, so the start goes to stderr, where a test can wait for it.
+		process.stderr.write(`capacity provider listening on ${port}\n`);
+	});
 	for (const signal of ["SIGTERM", "SIGINT"] as const) {
 		process.once(signal, () => {
 			server.close();
@@ -298,6 +385,38 @@ function rollCompletion(
 					}
 				: null,
 		text: "command" in step ? "Running the command." : step.text,
+		model: typeof body.model === "string" ? body.model : "capacity-replay",
+		usage: usageOf(sample),
+	};
+}
+
+/** A scripted turn's reply for one request, its captures filled in. */
+interface Scripted {
+	content: string | null;
+	toolCall: ToolCall | null;
+}
+
+/** A scripted turn's reply, in the shape that both response paths write. */
+function scriptCompletion(
+	body: Record<string, unknown>,
+	call: number,
+	sample: ReplaySample,
+	turn: Scripted,
+) {
+	return {
+		tool:
+			turn.toolCall === null
+				? null
+				: {
+						index: 0,
+						id: `call_${call}`,
+						type: "function",
+						function: {
+							name: turn.toolCall.name,
+							arguments: JSON.stringify(turn.toolCall.arguments),
+						},
+					},
+		text: turn.content ?? "",
 		model: typeof body.model === "string" ? body.model : "capacity-replay",
 		usage: usageOf(sample),
 	};

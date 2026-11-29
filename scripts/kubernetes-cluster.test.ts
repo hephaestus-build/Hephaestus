@@ -43,6 +43,10 @@ import {
 	seenResult,
 	useKubectl,
 	verify,
+	PROOF_WORKSPACE,
+	proofPermissionChecks,
+	scriptChecks,
+	slackWriteChecks,
 } from "./kubernetes-cluster.ts";
 import { asArray, asRecord, isRecord } from "./lib/json.ts";
 import {
@@ -1344,4 +1348,59 @@ await test("a removed question passes only when each thread reply sent its text 
 		"they made no model request",
 	]);
 	assert.deepEqual(failures({ afterNext: { requests: 9, containing: 4 } }), ["1 requests held it"]);
+});
+
+await test("the team proof runs only on servers that permit team AI for lf-proof alone", () => {
+	const permitted = `{"message":"...: all team work of workspaces [${PROOF_WORKSPACE.id}] may reach AI models."}`;
+	assert.deepEqual(
+		proofPermissionChecks(new Map([["server-a", permitted]])).map(({ failure }) => failure),
+		[undefined, undefined],
+	);
+	const wider = proofPermissionChecks(
+		new Map([
+			["server-a", permitted],
+			["server-b", `all team work of workspaces [${PROOF_WORKSPACE.id}, 987101] may`],
+		]),
+	);
+	assert.match(wider[2]?.failure ?? "", /unset or wider/u);
+	assert.match(proofPermissionChecks(new Map())[0]?.failure ?? "", /no server Pod/u);
+});
+
+await test("the team proof fails on an unscripted model request or an unused turn", () => {
+	assert.deepEqual(
+		scriptChecks({ used: { a: 1 }, unused: [], unscripted: 0, requests: 1 }).map(
+			({ failure }) => failure,
+		),
+		[undefined, undefined],
+	);
+	const [unscripted, unused] = scriptChecks({
+		used: {},
+		unused: ["review"],
+		unscripted: 2,
+		requests: 2,
+	});
+	assert.match(unscripted?.failure ?? "", /2 request/u);
+	assert.match(unused?.failure ?? "", /review/u);
+});
+
+const slackCall = (method: string) => ({
+	method,
+	authorized: true,
+	channel: null,
+	threadTs: null,
+	text: null,
+	blocksText: null,
+	ts: null,
+	error: null,
+});
+
+await test("the team proof's row 9 allows Slack reads and fails on any other call", () => {
+	assert.equal(
+		slackWriteChecks([slackCall("auth.test"), slackCall("users.info")])[0]?.failure,
+		undefined,
+	);
+	assert.equal(
+		slackWriteChecks([slackCall("users.info"), slackCall("chat.postMessage")])[0]?.failure,
+		"chat.postMessage",
+	);
 });

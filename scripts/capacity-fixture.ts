@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 import { parseReplay } from "./lib/capacity-replay.ts";
+import { parseScript } from "./lib/capacity-script.ts";
 import { parseJson } from "./lib/json.ts";
 
 const { values } = parseArgs({
@@ -11,6 +12,8 @@ const { values } = parseArgs({
 		replay: { type: "string" },
 		out: { type: "string" },
 		"tool-mode": { type: "string", default: "mixed-read" },
+		// The scripted replies of `--tool-mode script` (scripts/lib/capacity-script.ts).
+		script: { type: "string" },
 		// The namespaces whose Pods may call the provider; the fixture's own when absent.
 		client: { type: "string", multiple: true, default: [] },
 		// Also serve the Slack Web API fake of the turn-roll drill, as the Service `slack`.
@@ -26,8 +29,12 @@ if (
 ) {
 	throw new Error("Use a capacity-bench-* namespace and supply --replay and --out");
 }
-if (!["none", "mixed-read", "roll"].includes(values["tool-mode"])) {
-	throw new Error("--tool-mode must be none|mixed-read|roll");
+if (!["none", "mixed-read", "roll", "script"].includes(values["tool-mode"])) {
+	throw new Error("--tool-mode must be none|mixed-read|roll|script");
+}
+const scripted = values.script !== undefined && values.script !== "";
+if ((values["tool-mode"] === "script") !== scripted) {
+	throw new Error("--script goes with --tool-mode script, and only with it");
 }
 const clients = values.client.length === 0 ? [values.namespace] : values.client;
 if (!clients.every((client) => /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/u.test(client))) {
@@ -35,7 +42,18 @@ if (!clients.every((client) => /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/u.test(cl
 }
 const replay = parseReplay(parseJson(await readFile(values.replay, "utf8")));
 const data: Record<string, string> = { "replay.json": JSON.stringify(replay) };
-const sources = ["capacity-provider.ts", "lib/capacity-replay.ts", "lib/json.ts"];
+if (scripted) {
+	// The provider parses the file itself; reject a bad one here, before anything is applied.
+	const text = await readFile(values.script ?? "", "utf8");
+	parseScript(parseJson(text));
+	data["script.json"] = text;
+}
+const sources = [
+	"capacity-provider.ts",
+	"lib/capacity-replay.ts",
+	"lib/capacity-script.ts",
+	"lib/json.ts",
+];
 if (values.slack) {
 	sources.push("slack-fake.ts");
 }
@@ -163,6 +181,7 @@ await writeFile(
 					"/app/replay.json",
 					"--tool-mode",
 					values["tool-mode"],
+					...(scripted ? ["--script", "/app/script.json"] : []),
 				]),
 				...(values.slack ? serve("slack", ["/app/slack-fake.ts"]) : []),
 			],
