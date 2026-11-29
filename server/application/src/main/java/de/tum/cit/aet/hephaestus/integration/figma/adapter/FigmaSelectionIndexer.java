@@ -13,8 +13,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -55,14 +53,6 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             "connector", Set.of("id", "kind", "parent", "text", "from", "to"));
     private static final Set<String> LIMITATION_CODES = Set.of("HIDDEN", "EXCLUDED", "NOT_CAPTURED");
     private static final int END_NAME_LENGTH = 40;
-
-    /** Every line break, as the plugin normalizes them: `\n`, `\r\n`, `\r`, `\v`, `\f`, NEL, U+2028 and U+2029. */
-    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
-
-    /** What JavaScript's `trim()` removes, so a header the preview finds blank is blank here too. */
-    private static final Pattern EDGE_SPACE = Pattern.compile(
-            "^[\\t\\n\\x0B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+"
-                    + "|[\\t\\n\\x0B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+$");
 
     @Override
     public Set<ItemKind> kinds() {
@@ -144,9 +134,9 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 yield new SnapshotIndex.Element(
                         id,
                         "figma.section",
-                        "Section " + shown(firstLine(name)),
+                        "Section " + shown(FigmaText.firstLine(name)),
                         parent,
-                        prefixed("Section", name, "(no name)"));
+                        prefixed("Section", name));
             }
             case "table" -> {
                 int rows = count(element, "rows");
@@ -161,7 +151,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             default -> {
                 String name = textName(kind);
                 yield new SnapshotIndex.Element(
-                        id, "figma." + kind, name, parent, prefixed(name, string(element, "text"), "(no text)"));
+                        id, "figma." + kind, name, parent, prefixed(name, string(element, "text")));
             }
         };
     }
@@ -189,8 +179,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 || !id.equals(parent + "/" + row + "/" + column)) throw refused(SnapshotRefusal.MALFORMED);
         String label = cellLabel(table, parent, row, column, byId);
         String text = string(element, "text");
-        // An empty position whose capture is complete is the single line "(empty)", so a gap can be cited.
-        List<String> lines = text.isEmpty() ? List.of("(empty)") : prefixed(label, text, "");
+        // An empty position whose capture is complete is the single line FigmaText.EMPTY, so a gap can be cited.
+        List<String> lines = text.isEmpty() ? List.of(FigmaText.EMPTY) : prefixed(label, text);
         return new SnapshotIndex.Element(id, "figma.cell", label, parent, lines);
     }
 
@@ -217,7 +207,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
     private static @Nullable String headerText(@Nullable JsonNode cell) {
         if (cell == null || !"cell".equals(string(cell, "kind"))) return null;
         // The first line, trimmed: a header whose first line is blank names nothing, so the position names the cell.
-        String first = EDGE_SPACE.matcher(firstLine(string(cell, "text"))).replaceAll("");
+        String first = FigmaText.jsTrim(FigmaText.firstLine(string(cell, "text")));
         return first.isEmpty() ? null : first;
     }
 
@@ -225,8 +215,9 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             JsonNode element, String id, @Nullable String parent, Map<String, JsonNode> byId) {
         String text = string(element, "text");
         // Every line of the label, on one line: the member previewed all of it.
-        String joined =
-                String.join(" ", lines(text).filter(line -> !line.isEmpty()).toList());
+        String joined = String.join(
+                " ",
+                FigmaText.lines(text).stream().filter(line -> !line.isEmpty()).toList());
         String label = joined.isEmpty() ? "Connector" : "Connector “" + joined + "”";
         String from = endName(nullableId(element, "from", byId), byId);
         String to = endName(nullableId(element, "to", byId), byId);
@@ -245,12 +236,9 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             case "table" -> "";
             default -> string(end, "text");
         };
-        String first = firstLine(words);
+        String first = FigmaText.firstLine(words);
         if (first.isEmpty()) return "a " + kind;
-        // Cut by code points, as the preview does, so a character outside the Basic Multilingual Plane stays whole.
-        boolean longer = first.codePointCount(0, first.length()) > END_NAME_LENGTH;
-        return "“" + (longer ? first.substring(0, first.offsetByCodePoints(0, END_NAME_LENGTH - 1)) + "…" : first)
-                + "”";
+        return "“" + FigmaText.cut(first, END_NAME_LENGTH) + "”";
     }
 
     private static List<SnapshotIndex.Limitation> limitations(JsonNode limitations) {
@@ -303,23 +291,15 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         return value.booleanValue();
     }
 
-    /** One line for each line of the text, each with its name, so a cited line says what it is. */
-    private static List<String> prefixed(String name, String text, String whenEmpty) {
-        if (text.isEmpty()) return List.of(name + ": " + whenEmpty);
-        return lines(text).map(line -> name + ": " + line).toList();
-    }
-
-    private static Stream<String> lines(String text) {
-        return LINE_BREAK.splitAsStream(text);
-    }
-
-    /** The first line, ended by any line break, so a label never holds one. */
-    private static String firstLine(String text) {
-        return lines(text).findFirst().orElse("");
+    /** One citable line for each line of the text, each with its name; empty text is one line that says so. */
+    private static List<String> prefixed(String name, String text) {
+        List<String> lines = FigmaText.lines(text);
+        if (lines.isEmpty()) return List.of(name + ": " + FigmaText.EMPTY);
+        return lines.stream().map(line -> name + ": " + line).toList();
     }
 
     private static String shown(String text) {
-        return text.isEmpty() ? "(no name)" : text;
+        return text.isEmpty() ? FigmaText.EMPTY : text;
     }
 
     private static String plural(int count, String noun) {

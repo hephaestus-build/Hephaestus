@@ -12,7 +12,10 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Random;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -93,7 +96,8 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                                 "figma.connector",
                                 "Connector",
                                 "10:1",
-                                "Connector from “Deposit machine” to nothing in the selection"));
+                                "Connector from “Deposit machine” to nothing in the selection"),
+                        element("10:9", "figma.text", "Text", "10:1", "Text: " + FigmaText.EMPTY));
         assertThat(index.limitations())
                 .containsExactly(
                         new SnapshotIndex.Limitation("HIDDEN", 1), new SnapshotIndex.Limitation("NOT_CAPTURED", 1));
@@ -249,7 +253,8 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
 
         var index = indexer.index(document.getBytes(StandardCharsets.UTF_8));
 
-        assertThat(index.elements()).hasSize(15);
+        // 16 since the fixture holds an empty text too.
+        assertThat(index.elements()).hasSize(16);
     }
 
     /** Review probe: a header with a long run of inner spaces is trimmed in linear time, as {@code trim()} does. */
@@ -259,6 +264,89 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
 
         assertTimeoutPreemptively(
                 Duration.ofSeconds(10), () -> indexer.index(document.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * Any text a member can write, in a note, a section name, a header and a connector label: the index is valid and
+     * holds no line break or lone surrogate, or the whole document is refused with a code. Never another exception.
+     */
+    @Test
+    void shouldIndexOrRefuseEveryGeneratedTextWithinATimeBound() throws IOException {
+        String valid = fixture();
+        String[] pieces = {
+            "a",
+            " ",
+            "\u00A0",
+            "\n",
+            "\r",
+            "\r\n",
+            "\u000B",
+            "\f",
+            "\u0085",
+            "\u2028",
+            "\u2029",
+            "\uD800",
+            "\uDC00",
+            "\uD83D\uDE80",
+            "\uFEFF",
+            "\t"
+        };
+        var random = new Random(5577);
+        var texts =
+                new ArrayList<String>(List.of("", " ".repeat(100_000), "\n".repeat(100_000), "\uD800".repeat(100_000)));
+        for (int n = 0; n < 200; n++) {
+            var text = new StringBuilder();
+            int length = n < 190 ? random.nextInt(12) : 100_000;
+            for (int i = 0; i < length; i++) text.append(pieces[random.nextInt(pieces.length)]);
+            texts.add(text.toString());
+        }
+
+        assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
+            for (String text : texts) {
+                String json = escaped(text);
+                String document = valid.replace("\"Kiosk staff refill cups\\nwithout a queue\"", json)
+                        .replace("\"Refill journey\"", json)
+                        .replace("\"Gains\"", json)
+                        .replace("\"returns cup to\"", json);
+                try {
+                    for (var element : indexer.index(document.getBytes(StandardCharsets.UTF_8))
+                            .elements()) {
+                        for (String line : element.text())
+                            assertThat(line).satisfies(FigmaSelectionIndexerTest::isOneWellFormedLine);
+                        assertThat(element.label()).satisfies(FigmaSelectionIndexerTest::isOneWellFormedLine);
+                    }
+                } catch (SnapshotRefusedException refused) {
+                    assertThat(refused).hasMessage(refused.refusal().name());
+                }
+            }
+        });
+    }
+
+    private static void isOneWellFormedLine(String line) {
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            assertThat("\n\r\u000B\f\u0085\u2028\u2029".indexOf(c))
+                    .as("a line break in %s", line)
+                    .isNegative();
+            if (Character.isHighSurrogate(c)) {
+                assertThat(i + 1 < line.length() && Character.isLowSurrogate(line.charAt(i + 1)))
+                        .isTrue();
+                i++;
+            } else {
+                assertThat(Character.isLowSurrogate(c)).as("a lone surrogate").isFalse();
+            }
+        }
+    }
+
+    /** A JSON string with every character outside printable ASCII escaped, so a lone surrogate reaches the parser. */
+    private static String escaped(String text) {
+        var json = new StringBuilder("\"");
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= 0x20 && c < 0x7F && c != '"' && c != '\\') json.append(c);
+            else json.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+        }
+        return json.append('"').toString();
     }
 
     static Stream<Arguments> refusedDocuments() throws IOException {
