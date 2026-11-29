@@ -31,7 +31,10 @@ function refuseSignals(test: TestContext, command: string): Set<ChildProcess> {
 		function (this: ChildProcess, signal?: NodeJS.Signals | number) {
 			if (this.spawnfile !== command) return realKill.call(this, signal);
 			children.add(this);
-			this.emit("error", Object.assign(new Error("kill EPERM"), { code: "EPERM", syscall: "kill" }));
+			this.emit(
+				"error",
+				Object.assign(new Error("kill EPERM"), { code: "EPERM", syscall: "kill" }),
+			);
 			return false;
 		},
 	);
