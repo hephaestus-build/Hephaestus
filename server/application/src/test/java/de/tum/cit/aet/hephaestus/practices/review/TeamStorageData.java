@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.review;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -37,6 +38,17 @@ public class TeamStorageData {
                     .update();
         }
         return id;
+    }
+
+    /** Adds the account to the team, joined at {@code joinedAt}: the start of its current membership. */
+    public void join(Workspace workspace, UUID team, long account, Instant joinedAt) {
+        jdbc.sql("INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), :ws, :team, :account, :joined)")
+                .param("ws", id(workspace))
+                .param("team", team)
+                .param("account", account)
+                .param("joined", Timestamp.from(joinedAt))
+                .update();
     }
 
     public long teamItem(Workspace workspace, UUID team, String kind) {
@@ -191,16 +203,26 @@ public class TeamStorageData {
 
     /** The next revision of the entry, with the text {@link #GUIDANCE}. */
     public UUID revision(Workspace workspace, UUID team, UUID advice) {
+        return revision(workspace, team, advice, Instant.now());
+    }
+
+    /** The next revision of the entry, written at {@code writtenAt}; it becomes the entry's latest. */
+    public UUID revision(Workspace workspace, UUID team, UUID advice, Instant writtenAt) {
         UUID id = UUID.randomUUID();
         jdbc.sql("INSERT INTO team_advice_revision(id, workspace_id, team_id, advice_id, number, text, review_id,"
                         + " cited_count, source_count, written_at) VALUES (:id, :ws, :team, :advice, (SELECT count(*)"
                         + " + 1 FROM team_advice_revision WHERE advice_id = :advice), :text, gen_random_uuid(), 1, 1,"
-                        + " now())")
+                        + " :written)")
                 .param("id", id)
                 .param("ws", id(workspace))
                 .param("team", team)
                 .param("advice", advice)
                 .param("text", GUIDANCE)
+                .param("written", Timestamp.from(writtenAt))
+                .update();
+        jdbc.sql("UPDATE team_advice SET latest_revision = (SELECT max(number) FROM team_advice_revision"
+                        + " WHERE advice_id = :advice), version = version + 1 WHERE id = :advice")
+                .param("advice", advice)
                 .update();
         return id;
     }
