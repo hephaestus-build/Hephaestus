@@ -87,8 +87,8 @@ export function LoginPage({
 				<CardHeader>
 					<h1 className="text-xl font-semibold tracking-tight">{title}</h1>
 					<CardDescription>
-						Hephaestus is an AI mentor that helps software developers grow in the engineering
-						practices their team values.
+						An open-source AI mentor for learning through real project work. Get evidence-backed
+						feedback on pull requests and issues.
 					</CardDescription>
 				</CardHeader>
 				{/* Margins rather than `gap` or `space-y`: the live region has to exist before an error

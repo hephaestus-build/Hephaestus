@@ -13,8 +13,8 @@ export function AboutHeroSection() {
 				Get better at the work you already do.
 			</p>
 			<p className="mx-auto max-w-2xl text-xl leading-relaxed text-pretty text-muted-foreground">
-				Hephaestus is an AI mentor that helps software developers grow in the engineering practices
-				their team values.
+				Hephaestus is an open-source AI mentor for learning through real project work. It gives
+				evidence-backed feedback on pull requests and issues.
 			</p>
 			<p className="mx-auto max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground">
 				Developers grow by doing real work and getting feedback from people who know the craft:
