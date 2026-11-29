@@ -52,11 +52,7 @@ export interface TeamAnswerUseData {
  * the options and may draft a note; only a member records the team's decision.
  */
 export interface TeamChoicePoint {
-	/**
-	 * Absent when the problem or its practice no longer exists. The message still refers to the choice, but no decision
-	 * can be recorded on a problem that is gone.
-	 */
-	problemId?: string;
+	problemId: string;
 	/** Two or three. */
 	options: readonly { id: string; text: string }[];
 	draftNote?: string;
@@ -78,7 +74,9 @@ export interface TeamRevisit {
 
 /**
  * `COMPOSED`: Hephaestus wrote the message. `NOT_COMPOSED`: it did not, and the cause stays on the record.
- * `STALE`: a source it cited is gone, so the server sends no words.
+ * `STALE`: something it rests on is gone, such as a cited source or the problem of its choice. The server redacts it:
+ * no words, citations, choice or revisits, and an empty list of what it used. Every citation of a `COMPOSED` message is
+ * available: a cited source that goes makes the whole message `STALE`.
  */
 export type TeamMentorMessageStatus = "COMPOSED" | "NOT_COMPOSED" | "STALE";
 

@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 
 import { precedes } from "@/test/dom";
 
-import { ANSWER, UNAVAILABLE_CITATION } from "./fixtures";
+import { ANSWER, CHOICE_POINT, STALE_ANSWER } from "./fixtures";
+import { TeamChoicePoint } from "./TeamChoicePoint";
 import { TeamMentorMessage } from "./TeamMentorMessage";
 
 const meta = {
@@ -59,17 +60,6 @@ export const WithOptions: Story = {
 	},
 };
 
-/** A cited place whose source is gone says so, opens nothing, and shows no old label. */
-export const CitedSourceGone: Story = {
-	args: {
-		message: { ...ANSWER, citations: [...ANSWER.citations.slice(0, 1), UNAVAILABLE_CITATION] },
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No longer available")).toBeVisible();
-		await expect(canvas.getAllByRole("link")).toHaveLength(1);
-	},
-};
-
 /** Hephaestus did not write the review's feedback: one fixed line, with no cause. */
 export const NotMentoringThisReview: Story = {
 	args: {
@@ -97,16 +87,38 @@ export const CannotAnswerHere: Story = {
 	},
 };
 
-/** A message whose cited source is gone is hidden: no words, places or list of what it used. */
+/** A message that rests on a source that is gone arrives redacted, and shows one fixed line. */
 export const Stale: Story = {
-	args: {
-		message: { ...ANSWER, status: "STALE", body: undefined, citations: [UNAVAILABLE_CITATION] },
-	},
+	args: { message: STALE_ANSWER },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("This message is hidden because a source it cited is no longer available."),
+			canvas.getByText(
+				"This message is hidden because something it rests on is no longer available.",
+			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("region", { name: "Cited in the work" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /What Hephaestus used/u })).toBeNull();
+	},
+};
+
+/**
+ * A message whose choice was about a problem that was then deleted. The server redacts it like any message whose
+ * source is gone, so no options, draft note or way to record a decision show, even when a caller passes the choice.
+ */
+export const ChoiceProblemDeleted: Story = {
+	args: { message: STALE_ANSWER },
+	render: (args) => (
+		<TeamMentorMessage {...args}>
+			<TeamChoicePoint choicePoint={CHOICE_POINT} onRecordDecision={fn()} />
+		</TeamMentorMessage>
+	),
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				"This message is hidden because something it rests on is no longer available.",
+			),
+		).toBeVisible();
+		await expect(canvas.queryByRole("region", { name: "A choice for the team" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Record a decision" })).toBeNull();
 	},
 };
