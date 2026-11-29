@@ -197,12 +197,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "mentor_source",
                     "Mentor intake (ADR 0158). Intake writes come only in a release after the registration"),
             Map.entry(
-                    "host_grant",
-                    "Host team grants (ADR 0166). Grant writes come only in a release after the registration"),
-            Map.entry(
-                    "host_pairing",
-                    "Host pairing requests (ADR 0166). Pairing writes come only in a release after the registration"),
-            Map.entry(
                     "slack_dm_producer_pin",
                     "Slack DM producer pins stay empty until the erasure inventory registers the store"),
             Map.entry(

@@ -555,8 +555,6 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("PostgreSQL product feedback cleanup", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
             Map.entry("PostgreSQL mentor intake", EnumSet.noneOf(CascadeDependent.class)),
-            // Outside the inventory until the next release registers its stores; nothing writes it before then.
-            Map.entry("PostgreSQL host pairing and team grants", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until a later release registers its store; nothing writes it before then.
             Map.entry("PostgreSQL Slack DM producer pins", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
@@ -604,6 +602,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL contributor profiles",
             "PostgreSQL conversations",
             "PostgreSQL durable work",
+            "PostgreSQL host pairing and team grants",
             "PostgreSQL installed-client sessions",
             "PostgreSQL instance-administration records",
             "PostgreSQL notification subscriptions",
@@ -689,6 +688,8 @@ class CascadeTableTest extends BaseUnitTest {
             "github_installation_request",
             "github_installation_request_adopted",
             "github_installation_request_decider",
+            "host_grant",
+            "host_pairing",
             "identity",
             "identity_restriction",
             "installation_account",

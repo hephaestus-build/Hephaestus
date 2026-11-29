@@ -590,6 +590,7 @@ final class PersonErasureAllStoresFixture {
         seedTeamMessage(person);
         seedTeamGuidance(person, practice, now);
         seedProjectTeam(person, now, later);
+        seedHostGrant(person);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
@@ -996,6 +997,54 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "shared_with_review",
                 false);
+    }
+
+    /** A team grant of the person's editor host, and a pairing request that the person approved (ADR 0166). */
+    private void seedHostGrant(Subject person) {
+        UUID team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Host', now())",
+                team,
+                person.workspace());
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                person.workspace(),
+                team,
+                person.account());
+        Timestamp now = Timestamp.from(Instant.now());
+        row(
+                "host_grant",
+                "workspace_id",
+                person.workspace(),
+                "team_id",
+                team,
+                "account_id",
+                person.account(),
+                "host_kind",
+                "FIGJAM",
+                "token_hash",
+                CANARY + "-grant-" + person.account(),
+                "created_at",
+                now,
+                "expires_at",
+                now);
+        row(
+                "host_pairing",
+                "code_hash",
+                CANARY + "-pairing-" + person.account(),
+                "code_challenge",
+                "challenge",
+                "host_kind",
+                "FIGJAM",
+                "status",
+                "APPROVED",
+                "approved_account_id",
+                person.account(),
+                "created_at",
+                now,
+                "expires_at",
+                now);
     }
 
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */
