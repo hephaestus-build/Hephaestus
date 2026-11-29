@@ -18394,8 +18394,7 @@ export const UpdateUserSettingsSchema = {
 
 export const UpdateWorkspaceFeaturesRequestSchema = {
 	type: "object",
-	description:
-		"Request to turn practice reviews and their triggers on or off. Null fields are left unchanged.",
+	description: "Request to turn workspace features on or off. Null fields are left unchanged.",
 	properties: {
 		practiceReviewEventEnabled: {
 			type: "boolean",
@@ -18408,6 +18407,10 @@ export const UpdateWorkspaceFeaturesRequestSchema = {
 		practicesEnabled: {
 			type: "boolean",
 			description: "Enable the practice review feature",
+		},
+		teamMentorEnabled: {
+			type: "boolean",
+			description: "Enable team mentoring for the workspace's team projects",
 		},
 	},
 } as const;
@@ -19172,6 +19175,10 @@ export const WorkspaceSchema = {
 			$ref: "#/components/schemas/WorkspaceStatus",
 			description: "Current lifecycle status of the workspace",
 		},
+		teamMentorEnabled: {
+			type: "boolean",
+			description: "Whether team mentoring is on",
+		},
 		updatedAt: {
 			type: "string",
 			format: "date-time",
@@ -19200,6 +19207,7 @@ export const WorkspaceSchema = {
 		"practicesEnabled",
 		"publicActivityEnabled",
 		"status",
+		"teamMentorEnabled",
 		"updatedAt",
 		"workspaceAddress",
 		"workspaceSlug",

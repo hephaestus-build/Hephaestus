@@ -6271,12 +6271,13 @@ export const zUpdateUserSettings = z.object({
 });
 
 /**
- * Request to turn practice reviews and their triggers on or off. Null fields are left unchanged.
+ * Request to turn workspace features on or off. Null fields are left unchanged.
  */
 export const zUpdateWorkspaceFeaturesRequest = z.object({
 	practiceReviewEventEnabled: z.boolean().optional(),
 	practiceReviewRequestEnabled: z.boolean().optional(),
 	practicesEnabled: z.boolean().optional(),
+	teamMentorEnabled: z.boolean().optional(),
 });
 
 /**
@@ -7157,6 +7158,7 @@ export const zWorkspace = z.object({
 	serverUrl: z.string().optional(),
 	slackConnectionId: z.int().optional(),
 	status: zWorkspaceStatus,
+	teamMentorEnabled: z.boolean(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	workspaceAddress: z.string(),
 	workspaceSlug: z.string(),

@@ -32503,8 +32503,8 @@ components:
       - practiceFeedbackDeliveryEnabled
     UpdateWorkspaceFeaturesRequest:
       type: object
-      description: Request to turn practice reviews and their triggers on or off.
-        Null fields are left unchanged.
+      description: Request to turn workspace features on or off. Null fields are left
+        unchanged.
       properties:
         practiceReviewEventEnabled:
           type: boolean
@@ -32515,6 +32515,9 @@ components:
         practicesEnabled:
           type: boolean
           description: Enable the practice review feature
+        teamMentorEnabled:
+          type: boolean
+          description: Enable team mentoring for the workspace's team projects
     UpdateWorkspaceLlmConnectionRequest:
       type: object
       description: Update your AI provider connection (all fields optional)
@@ -33159,6 +33162,9 @@ components:
         status:
           $ref: "#/components/schemas/WorkspaceStatus"
           description: Current lifecycle status of the workspace
+        teamMentorEnabled:
+          type: boolean
+          description: Whether team mentoring is on
         updatedAt:
           type: string
           format: date-time
@@ -33184,6 +33190,7 @@ components:
       - practicesEnabled
       - publicActivityEnabled
       - status
+      - teamMentorEnabled
       - updatedAt
       - workspaceAddress
       - workspaceSlug
