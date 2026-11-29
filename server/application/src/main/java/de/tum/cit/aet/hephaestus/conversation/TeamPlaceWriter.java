@@ -24,7 +24,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,14 +46,12 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
     private final ProjectTeams teams;
     private final SubmittedVersions versions;
     private final ResultHolds results;
-    private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public long next(long workspaceId, UUID threadId) {
-        return store.advance(workspaceId, threadId)
-                .orElseThrow(() -> new IllegalStateException("The workspace has no such team thread"));
+        return take(workspaceId, threadId);
     }
 
     @Override
@@ -94,9 +91,8 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         requireReadCommitted();
         var asked = answerToRequest(post);
         if (asked.isPresent()) return asked.get();
-        String patience =
-                Objects.requireNonNull(jdbc.queryForObject("SELECT current_setting('lock_timeout')", String.class));
-        setLockTimeout(TRY_LOCK_TIMEOUT);
+        String patience = store.findLockBound();
+        store.boundLocks(TRY_LOCK_TIMEOUT);
         TeamPostResult result;
         try {
             result = writeIfFree(post);
@@ -105,7 +101,7 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
             if (isLockTimeout(failure)) return new TeamPostResult.Busy();
             throw failure;
         }
-        setLockTimeout(patience);
+        store.boundLocks(patience);
         return result;
     }
 
@@ -132,7 +128,7 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
             }
         }
         UUID id = UUID.randomUUID();
-        long seq = next(post.workspaceId(), thread);
+        long seq = take(post.workspaceId(), thread);
         var composed = post.content() instanceof TeamPost.Composed content ? content : null;
         var choice = composed == null ? null : composed.choice();
         store.insertMessage(new TeamPlaceRepository.NewMessage(
@@ -215,14 +211,15 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
                 .toList();
     }
 
-    private void requireReadCommitted() {
-        if (!"read committed".equals(jdbc.queryForObject("SHOW transaction_isolation", String.class))) {
-            throw new IllegalStateException("A post to a team thread requires READ COMMITTED");
-        }
+    private long take(long workspaceId, UUID threadId) {
+        return store.advance(workspaceId, threadId)
+                .orElseThrow(() -> new IllegalStateException("The workspace has no such team thread"));
     }
 
-    private void setLockTimeout(String value) {
-        jdbc.queryForObject("SELECT set_config('lock_timeout', ?, true)", String.class, value);
+    private void requireReadCommitted() {
+        if (!"read committed".equals(store.findIsolation())) {
+            throw new IllegalStateException("A post to a team thread requires READ COMMITTED");
+        }
     }
 
     private static boolean isLockTimeout(DataAccessException failure) {

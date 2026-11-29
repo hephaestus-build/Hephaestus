@@ -85,7 +85,7 @@ class TeamPostTest extends BaseUnitTest {
         return new TeamPost.Revisit(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                TeamPost.Finding.STILL_UNCERTAIN,
+                TeamPost.Conclusion.STILL_UNCERTAIN,
                 "The route is still unverified",
                 List.of(citation));
     }

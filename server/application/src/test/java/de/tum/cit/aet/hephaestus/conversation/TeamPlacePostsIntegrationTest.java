@@ -53,7 +53,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var revisit = new TeamPost.Revisit(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                TeamPost.Finding.STILL_UNCERTAIN,
+                TeamPost.Conclusion.STILL_UNCERTAIN,
                 "The route is still unverified",
                 List.of(0));
         var anchor = new TeamPost.Anchor(SNAPSHOT, "cell-1");
@@ -83,7 +83,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
                 .containsEntry("choice_problem_identity", IDENTITY)
                 .containsEntry("draft_note", null);
         assertThat(jdbc.queryForObject(
-                        "SELECT choice = ?::jsonb AND revisits -> 0 ->> 'finding' = 'STILL_UNCERTAIN'"
+                        "SELECT choice = ?::jsonb AND revisits -> 0 ->> 'conclusion' = 'STILL_UNCERTAIN'"
                                 + " FROM team_message WHERE id = ?",
                         Boolean.class,
                         "{\"options\": [{\"id\": \"a\", \"text\": \"Keep it\"}, {\"id\": \"b\", \"text\":"

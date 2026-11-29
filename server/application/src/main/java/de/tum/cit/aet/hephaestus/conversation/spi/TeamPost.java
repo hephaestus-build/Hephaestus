@@ -102,13 +102,13 @@ public record TeamPost(
     public record Option(String id, String text) {}
 
     public record Revisit(
-            UUID decisionId, UUID decisionRecordId, Finding finding, String statement, List<Integer> citationOrdinals) {
+            UUID decisionId, UUID decisionRecordId, Conclusion conclusion, String statement, List<Integer> citationOrdinals) {
         public Revisit {
             citationOrdinals = List.copyOf(citationOrdinals);
         }
     }
 
-    public enum Finding {
+    public enum Conclusion {
         CHANGE_SHOWN,
         STILL_UNCERTAIN,
         TRADE_OFF,

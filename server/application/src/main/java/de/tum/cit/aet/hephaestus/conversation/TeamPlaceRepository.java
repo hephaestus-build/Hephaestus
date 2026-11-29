@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,19 @@ interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
 
     String THREAD = "SELECT id FROM team_thread WHERE workspace_id = :workspaceId AND team_id = :teamId"
             + " AND review_id = :reviewId";
+
+    @WorkspaceAgnostic("Reads a setting of the current transaction and no table")
+    @NativeQuery("SELECT current_setting('transaction_isolation')")
+    String findIsolation();
+
+    @WorkspaceAgnostic("Reads a setting of the current transaction and no table")
+    @NativeQuery("SELECT current_setting('lock_timeout')")
+    String findLockBound();
+
+    /** Bounds each wait of the rest of the transaction. */
+    @WorkspaceAgnostic("Sets a bound of the current transaction and reads no table")
+    @NativeQuery("SELECT set_config('lock_timeout', :bound, true)")
+    String boundLocks(@Param("bound") String bound);
 
     @NativeQuery(POSTED + " AND m.request_id = :requestId")
     Optional<Posted> findByRequest(@Param("workspaceId") long workspaceId, @Param("requestId") UUID requestId);
