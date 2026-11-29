@@ -1,0 +1,322 @@
+package de.tum.cit.aet.hephaestus.integration.submission;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamSubmissionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * What a person-data request lists and erases of the work that a person submitted for their team (ADR 0165), also when
+ * an earlier release admitted the request. The rows are written with SQL, because nothing writes them yet.
+ */
+class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private TeamSubmissionPersonDataCatalog catalog;
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    private long student;
+    private long classmate;
+    private Board course;
+    private Board other;
+
+    private record Board(long workspace, UUID team, long item) {}
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        student = account(Account.Status.ACTIVE);
+        classmate = account(Account.Status.ACTIVE);
+        course = board("course");
+        other = board("other-course");
+    }
+
+    @Test
+    void shouldEndEveryVersionOfThePersonAndKeepTheOthers() {
+        UUID available = submit(course, student);
+        UUID withdrawn = submit(course, student);
+        end(withdrawn, "WITHDRAWN");
+        UUID expired = submit(other, student);
+        end(expired, "EXPIRED");
+        UUID theirs = submit(course, classmate);
+        // A version in a team that the person has left since.
+        jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", other.team(), student);
+
+        eraseThroughARequest(student, false);
+
+        for (UUID version : List.of(available, withdrawn, expired)) {
+            assertThat(version(version))
+                    .containsEntry("state", "ERASED")
+                    .containsEntry("submitted_by", null)
+                    .containsEntry("title", null);
+            assertThat(content(version)).isZero();
+        }
+        assertThat(version(theirs)).containsEntry("state", "AVAILABLE").containsEntry("submitted_by", classmate);
+        assertThat(content(theirs)).isEqualTo(3);
+    }
+
+    @Test
+    void shouldListThePersonsVersionsAndNotesAndNeverTheCapturedWork() {
+        UUID mine = submit(course, student);
+        submit(course, classmate);
+
+        assertThat(export("team_item_version", student)).singleElement().satisfies(record -> {
+            assertThat(record.path("id").asString()).isEqualTo(mine.toString());
+            assertThat(record.path("title").asString()).isEqualTo("Cup return");
+        });
+        assertThat(export("team_context", student)).singleElement().satisfies(record -> assertThat(
+                        record.path("text").asString())
+                .isEqualTo("My note"));
+        assertThat(export("team_snapshot", student)).singleElement().satisfies(record -> assertThat(
+                        record.propertyNames())
+                .containsExactlyInAnyOrder(
+                        "id",
+                        "workspace_id",
+                        "version_id",
+                        "snapshot_key",
+                        "role",
+                        "entry_route",
+                        "media_type",
+                        "content_sha256"));
+        assertThat(export("team_element", student)).singleElement().satisfies(record -> assertThat(
+                        record.propertyNames())
+                .containsExactlyInAnyOrder("id", "workspace_id", "snapshot_id", "element_id", "kind"));
+    }
+
+    @Test
+    void shouldEraseAVersionSubmittedAfterThePreviewAndChangeNothingWhenRunAgain() {
+        var frozen = select(student);
+        UUID late = submit(course, student);
+
+        long first = erase(frozen, student);
+        long again = erase(frozen, student);
+
+        // The version counts; the database deletes its content, so the content stores delete nothing.
+        assertThat(first).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(version(late)).containsEntry("state", "ERASED");
+        assertThat(content(late)).isZero();
+    }
+
+    @Test
+    void shouldSelectAndChangeNothingForAnotherPersonOrAPersonWithoutAnAccount() {
+        UUID mine = submit(course, student);
+        long outsider = account(Account.Status.ACTIVE);
+
+        for (PersonScope person : List.of(scope(outsider), new PersonScope(null, List.of(), List.of()))) {
+            for (PersonDataContributor store : catalog.contributors()) {
+                var selected = store.select(person);
+                assertThat(selected.rows()).isEmpty();
+                assertThat(transactions.<Long>execute(status -> store.erase(selected, person)))
+                        .isZero();
+            }
+        }
+        assertThat(version(mine)).containsEntry("state", "AVAILABLE");
+        assertThat(content(mine)).isEqualTo(3);
+    }
+
+    @Test
+    void shouldCompleteARequestAdmittedBeforeTheStoresWereAdded() {
+        UUID mine = submit(course, student);
+
+        UUID request = eraseThroughARequest(student, true);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(version(mine)).containsEntry("state", "ERASED");
+        assertThat(content(mine)).isZero();
+    }
+
+    @Test
+    void shouldRunTheVersionStoreBeforeTheContentStores() {
+        assertThat(catalog.contributors().stream()
+                        .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                        .map(PersonDataContributor::store))
+                .first()
+                .isEqualTo("team_item_version");
+    }
+
+    private Board board(String slug) {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug)
+                .organizationId(null)
+                .build());
+        long id = Objects.requireNonNull(workspace.getId());
+        UUID team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())", team, id);
+        for (long account : new long[] {student, classmate}) {
+            memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
+            jdbc.update(
+                    "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                            + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                    id,
+                    team,
+                    account);
+        }
+        long item = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
+                        + " RETURNING id",
+                Long.class,
+                id,
+                team));
+        return new Board(id, team, item);
+    }
+
+    private long account(Account.Status status) {
+        return Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", status))
+                .getId());
+    }
+
+    /** A version with its title, one snapshot, one element and a note. */
+    private UUID submit(Board board, long by) {
+        UUID version = UUID.randomUUID();
+        UUID snapshot = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> {
+            jdbc.update(
+                    "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by,"
+                            + " submitted_at, request_key, state, expires_at, title) VALUES (?, ?, ?,"
+                            + " (SELECT coalesce(max(sequence_number), 0) + 1 FROM team_item_version WHERE item_id = ?),"
+                            + " ?, now(), gen_random_uuid(), 'AVAILABLE', now() + interval '30 days', 'Cup return')",
+                    version,
+                    board.workspace(),
+                    board.item(),
+                    board.item(),
+                    by);
+            jdbc.update(
+                    "INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,"
+                            + " media_type, content_sha256, source_how, limitations) VALUES (?, ?, ?, 'board', 'MAIN',"
+                            + " 'PLUGIN_CAPTURE', 'board'::bytea, 'application/json',"
+                            + " encode(sha256('board'::bytea), 'hex'), 'MEMBER_SUPPLIED', '[]')",
+                    snapshot,
+                    board.workspace(),
+                    version);
+            jdbc.update(
+                    "INSERT INTO team_element(id, workspace_id, snapshot_id, element_id, kind, label, text,"
+                            + " first_line, last_line) VALUES (gen_random_uuid(), ?, ?, 'e1', 'cell', 'A cell',"
+                            + " 'A line', 1, 1)",
+                    board.workspace(),
+                    snapshot);
+            jdbc.update(
+                    "INSERT INTO team_context(id, workspace_id, version_id, text, shared_with_review)"
+                            + " VALUES (gen_random_uuid(), ?, ?, 'My note', false)",
+                    board.workspace(),
+                    version);
+        });
+        return version;
+    }
+
+    private void end(UUID version, String state) {
+        jdbc.update("UPDATE team_item_version SET state = ?, title = NULL WHERE id = ?", state, version);
+    }
+
+    private Map<String, @Nullable Object> version(UUID id) {
+        return jdbc.queryForMap("SELECT state, submitted_by, title FROM team_item_version WHERE id = ?", id);
+    }
+
+    /** The snapshots, elements and notes of the version. */
+    private long content(UUID version) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT (SELECT count(*) FROM team_snapshot WHERE version_id = ?)"
+                        + " + (SELECT count(*) FROM team_element e JOIN team_snapshot s ON s.id = e.snapshot_id"
+                        + " WHERE s.version_id = ?)"
+                        + " + (SELECT count(*) FROM team_context WHERE version_id = ?)",
+                Long.class,
+                version,
+                version,
+                version));
+    }
+
+    private Map<String, PersonDataContributor> stores() {
+        return catalog.contributors().stream()
+                .collect(Collectors.toMap(PersonDataContributor::store, Function.identity()));
+    }
+
+    private List<JsonNode> export(String name, long account) {
+        PersonDataContributor store = Objects.requireNonNull(stores().get(name));
+        return store.export(store.select(scope(account)), scope(account));
+    }
+
+    private Map<String, PersonDataSelection> select(long account) {
+        return catalog.contributors().stream()
+                .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(scope(account))));
+    }
+
+    private long erase(Map<String, PersonDataSelection> frozen, long account) {
+        return catalog.contributors().stream()
+                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                .mapToLong(store -> Objects.requireNonNull(transactions.<Long>execute(status ->
+                        store.erase(Objects.requireNonNull(frozen.get(store.store())), scope(account)))))
+                .sum();
+    }
+
+    /** An administrator's erasure of the person, optionally as an earlier release froze it: without these stores. */
+    private UUID eraseThroughARequest(long subject, boolean admittedByAnEarlierRelease) {
+        var administrator = AccountFixtures.withStatus("Operator", Account.Status.ACTIVE);
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var preview = personData.preview(administratorId, subject, List.of());
+        UUID id = preview.request().getId();
+        personData.requestErasure(id, administratorId, true);
+        if (admittedByAnEarlierRelease) {
+            var selections =
+                    mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
+            stores().keySet().forEach(selections::remove);
+            jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", selections.toString(), id);
+        }
+        personData.run(id);
+        return id;
+    }
+
+    private static PersonScope scope(long account) {
+        return new PersonScope(account, List.of(), List.of());
+    }
+}
