@@ -37,22 +37,25 @@ const DOCUMENT: SelectionDocument = {
 };
 
 await test("previewOf: shows every element of the document, indented under its parent", () => {
-	assert.deepStrictEqual(previewOf(DOCUMENT).rows, [
-		{ depth: 0, text: "Section: Journey" },
-		{ depth: 1, text: "Table, 1 row × 2 columns" },
-		{ depth: 2, text: "Row 1, column 1: Goal" },
-		{ depth: 2, text: "Row 1, column 2: (empty)" },
-		{
-			depth: 1,
-			text: "Sticky note: Users compare prices across three shops before they decide\nsecond line",
-		},
-		{ depth: 1, text: "Shape: (empty)" },
-		{
-			depth: 1,
-			text: "Connector “leads to” from “Users compare prices across three shops…” to a shape",
-		},
-		{ depth: 0, text: "Connector from nothing in the selection to a shape" },
-	]);
+	assert.deepStrictEqual(
+		previewOf(DOCUMENT).rows.map(({ depth, text }) => ({ depth, text })),
+		[
+			{ depth: 0, text: "Section: Journey" },
+			{ depth: 1, text: "Table, 1 row × 2 columns" },
+			{ depth: 2, text: "Row 1, column 1: Goal" },
+			{ depth: 2, text: "Row 1, column 2: (empty)" },
+			{
+				depth: 1,
+				text: "Sticky note: Users compare prices across three shops before they decide\nsecond line",
+			},
+			{ depth: 1, text: "Shape: (empty)" },
+			{
+				depth: 1,
+				text: "Connector “leads to” from “Users compare prices across three shops…” to a shape",
+			},
+			{ depth: 0, text: "Connector from nothing in the selection to a shape" },
+		],
+	);
 });
 
 await test("previewOf: says what was left out and why", () => {
@@ -80,4 +83,91 @@ await test("previewOf: flags a document over 2 MiB or 5,000 elements", () => {
 		})),
 	};
 	assert.equal(previewOf(many).tooLarge, true);
+});
+
+await test("previewOf: keeps a left-out row in the list, unticked, and locks what is below it", () => {
+	const offered = DOCUMENT;
+	const document: SelectionDocument = {
+		...DOCUMENT,
+		elements: DOCUMENT.elements.filter(
+			(element) => element.id !== "1:2" && element.parent !== "1:2",
+		),
+		limitations: [{ code: "EXCLUDED", count: 1 }],
+	};
+	const { rows } = previewOf(document, offered);
+	assert.deepStrictEqual(
+		rows
+			.slice(0, 3)
+			.map(({ id, included, locked, headers }) => ({ id, included, locked, headers })),
+		[
+			{ id: "1:1", included: true, locked: false, headers: undefined },
+			{ id: "1:2", included: false, locked: false, headers: { row: false, column: false } },
+			{ id: "1:2/0/0", included: false, locked: true, headers: undefined },
+		],
+	);
+	assert.deepStrictEqual(previewOf(document, offered).notes, ["1 item you left out."]);
+});
+
+const GRID: SelectionDocument = {
+	normalizer: "figma-selection/1",
+	elements: [
+		{
+			id: "2:1",
+			kind: "table",
+			parent: null,
+			rows: 2,
+			columns: 2,
+			headerRow: true,
+			headerColumn: true,
+		},
+		{ id: "2:1/0/0", kind: "cell", parent: "2:1", row: 0, column: 0, text: "Phase" },
+		{ id: "2:1/0/1", kind: "cell", parent: "2:1", row: 0, column: 1, text: "Awareness\nphase 1" },
+		{ id: "2:1/1/0", kind: "cell", parent: "2:1", row: 1, column: 0, text: "Goal" },
+		{ id: "2:1/1/1", kind: "cell", parent: "2:1", row: 1, column: 1, text: "Find the shop" },
+	],
+	limitations: [],
+};
+
+await test("previewOf: names a cell by its confirmed headers, by their first line, and a header cell by its position", () => {
+	assert.deepStrictEqual(
+		previewOf(GRID).rows.map(({ text }) => text),
+		[
+			"Table, 2 rows × 2 columns",
+			"Row 1, column 1: Phase",
+			"Row 1, column 2: Awareness\nphase 1",
+			"Row 2, column 1: Goal",
+			"Goal × Awareness: Find the shop",
+		],
+	);
+});
+
+await test("previewOf: falls back to the position when a header cell is left out or empty", () => {
+	const withoutHeader: SelectionDocument = {
+		...GRID,
+		elements: GRID.elements.filter((element) => element.id !== "2:1/1/0"),
+	};
+	assert.equal(
+		previewOf(withoutHeader, GRID).rows.at(-1)?.text,
+		"Row 2 × Awareness: Find the shop",
+	);
+
+	const rowOnly: SelectionDocument = {
+		...GRID,
+		elements: GRID.elements.map((element) =>
+			element.kind === "table" ? { ...element, headerColumn: false } : element,
+		),
+	};
+	assert.equal(previewOf(rowOnly).rows.at(-1)?.text, "Row 2 × Awareness: Find the shop");
+});
+
+await test("previewOf: falls back to the position when a header's first line is blank", () => {
+	const blankFirstLine: SelectionDocument = {
+		...GRID,
+		elements: GRID.elements.map((element) =>
+			element.id === "2:1/1/0" && element.kind === "cell"
+				? { ...element, text: "  \nGoal" }
+				: element,
+		),
+	};
+	assert.equal(previewOf(blankFirstLine).rows.at(-1)?.text, "Row 2 × Awareness: Find the shop");
 });

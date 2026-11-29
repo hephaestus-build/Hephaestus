@@ -1,6 +1,6 @@
-import { captureSelection } from "./capture.ts";
 import { parseUiMessage, type MainMessage } from "./messages.ts";
 import { setReviewRelaunch } from "./node-capabilities.ts";
+import { createPreviewer } from "./previewer.ts";
 import { summarizeSelection } from "./selection-summary.ts";
 
 /** Beside the first selected node, in canvas coordinates. The panel does not follow later moves. */
@@ -16,6 +16,8 @@ function send(message: MainMessage) {
 function sendSelection() {
 	send({ type: "selection", summary: summarizeSelection(figma.currentPage.selection) });
 }
+
+const preview = createPreviewer();
 
 /** The node types an instructor can give the relaunch button (PLUGIN-DESIGN § 1). */
 const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
@@ -43,7 +45,7 @@ figma.ui.on("message", (value: unknown) => {
 			type: "preview",
 			result:
 				figma.editorType === "figjam"
-					? { kind: "DOCUMENT", document: captureSelection(figma.currentPage.selection) }
+					? { kind: "DOCUMENT", ...preview(figma.currentPage.selection, message) }
 					: { kind: "NOT_FIGJAM" },
 		});
 		return;
