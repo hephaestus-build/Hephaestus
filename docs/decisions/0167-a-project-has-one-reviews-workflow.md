@@ -16,12 +16,12 @@ A repository scan writes the `review` row (`kind = SCAN`, origin `REQUEST` or `S
 ADR 0165 decided that a team submits versions of its work for review, but nothing builds that path yet.
 A team project would thus get practice feedback in two ways that never meet.
 The two ways would differ in who starts a review, who reads it, and how a reader compares two reviews.
-The real constraint is that a review's readers are fixed when the review is created.
+The real constraint is that a review's audience is fixed when the review is created, and the readers of its content can only shrink after it seals. Each read still checks who reads it now.
 An admin who configures reviews must not read a team's content because of that role.
 
 ## Decision drivers
 
-- The readers of a review follow from it at creation and never widen.
+- The audience of a review follows from it at creation. The readers of its content are fixed at seal and never widen, and every read checks current membership and sources.
 - One request, one record and one read model for every reviewed item.
 - A failed read never becomes a result, and missing coverage never reads as improvement.
 - No history moves: an existing review keeps its id and its meaning.
@@ -50,7 +50,12 @@ An admin who configures reviews must not read a team's content because of that r
    - A review created before this decision has no audience. It reads as `OPERATIONAL` if it is a scan or a trial, and as `PERSONAL` if not. No rule gives it a team.
 3. **The audience decides the readers, at every read** (ADR 0127).
    - `OPERATIONAL`: the workspace admins and owners, as for a scan or a trial today.
-   - `TEAM`: the current members of the team project. A removed member reads nothing.
+   - `TEAM`: a person reads the content of a `TEAM` review only if both checks pass. The first is fixed at seal: the person's current membership of the team project began at or before the seal. This is the content audience ceiling. The second runs at every read: the person is a current member now, and each cited source still allows the read.
+     - A member who joins after the seal does not read that review, its evidence or its discussion. Rejoining counts as joining.
+     - A removed member reads nothing.
+     - The rule holds for every reader: a direct link, a list or search, evidence and citations, a comparison, the composer and an export. A comparison whose baseline the person cannot read shows no problem from that baseline: it reads not comparable.
+     - A person's own export is the one exception to the check at read time. What a `TEAM` review addressed to the person, and what the person wrote, stays in their export after they leave, because a right of access does not end with a membership. The export holds nothing above the ceiling, and no team-wide content about other members.
+     - Current team decisions and guidance keep their own reader rule (ADR 0165, update of 2026-11-27, decision 12; #5403): every current member reads them, whatever their join date. They never replay the text, evidence or discussion of a review that the person cannot read. A decision shows its own record and its citations, and a citation into such a review reads unavailable.
    - `PERSONAL`: the readers of the person's work, as today.
    - An admin outside the team reads only the aggregate metadata of a `TEAM` review: its status, its coverage, its cost and its total counts. Until the maintainer decides staff visibility (ADR 0165), that admin reads no outcome for each practice.
    - A request for anything more gets the same answer as a review that does not exist. This includes the observations, problems, evidence text, discussion and guidance, and the submitted version with its title and snapshots.
@@ -99,11 +104,12 @@ An admin who configures reviews must not read a team's content because of that r
 
 ## Consequences
 
-- Good: one history holds a team's repository and its submitted work, and the readers are fixed at creation.
+- Good: one history holds a team's repository and its submitted work. The audience is fixed at creation, and the readers of the content at seal.
 - Good: the scan inventory, reuse, budget and SARIF do not change. The comparison keeps its rules, and it gains the evidence side.
 - Good: a scheduled and a requested review of one setup are two reviews in one history, each with its origin.
 - Bad: `review`, a large table, gets an expand migration now and a contract step later.
 - Bad: admins cannot read the content of the team reviews that they configure.
+- Bad: a member who joins a team later does not read its earlier reviews. They read the current decisions and guidance only.
 - Bad: the cutover of the scheduler needs its own compatibility and rollback proofs.
 - Bad: an item-level practice in a scan is new execution.
 
@@ -115,7 +121,7 @@ Not enforced yet. Each step adds its check:
 - The expand migration: a test that an older review reads as `OPERATIONAL` or `PERSONAL`, never `TEAM`.
 - The parity proof of #5464: two reviews of one setup on one commit with other CI evidence, a partial review, item-level and member-level coverage, and the readers of a `TEAM` review.
 - The request: route tests. The same key returns the same review. The same key with another input is refused. A `requestedBy` in the body never sets the requester.
-- The read model: an authority table as tests. It covers each route for a member, a removed member, an admin outside the team and a guessed id.
+- The read model: an authority table as tests. It covers each route for a member, a member who joined after the seal, a removed member, an admin outside the team and a guessed id. One synthetic case: A and B are members, and version 1 seals. C joins, and A and B record a current decision. C reads the decision, but not version 1's review, evidence or discussion, through any reader. Version 2 seals, and C reads it.
 - The seal: a test for each audience and origin that the seal records the producer of decision 7.
 - The cutover: exactly one scheduled review for each due time, and a rollback.
 
