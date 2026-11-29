@@ -103,7 +103,30 @@ function cellLabel(cell: Cell, byId: ReadonlyMap<string, CapturedElement>): stri
 	return `${rowHeader ?? `Row ${cell.row + 1}`} × ${columnHeader ?? `column ${cell.column + 1}`}`;
 }
 
-function rowText(element: CapturedElement, byId: ReadonlyMap<string, CapturedElement>): string {
+/**
+ * A connector end's name, read once for each element: a long note costs its length once, however many connectors end
+ * at it. The server's indexer reads each name once the same way.
+ */
+function endNames(): (element: CapturedElement | undefined) => string {
+	const names = new Map<CapturedElement, string>();
+	return (element) => {
+		if (element === undefined) {
+			return endName(undefined);
+		}
+		let name = names.get(element);
+		if (name === undefined) {
+			name = endName(element);
+			names.set(element, name);
+		}
+		return name;
+	};
+}
+
+function rowText(
+	element: CapturedElement,
+	byId: ReadonlyMap<string, CapturedElement>,
+	nameOf: (element: CapturedElement | undefined) => string,
+): string {
 	switch (element.kind) {
 		case "section": {
 			return `Section: ${shown(element.name)}`;
@@ -130,8 +153,8 @@ function rowText(element: CapturedElement, byId: ReadonlyMap<string, CapturedEle
 				.filter((line) => line !== "")
 				.join(" ");
 			const label = joined === "" ? "Connector" : `Connector “${joined}”`;
-			const from = endName(element.from === null ? undefined : byId.get(element.from));
-			const to = endName(element.to === null ? undefined : byId.get(element.to));
+			const from = nameOf(element.from === null ? undefined : byId.get(element.from));
+			const to = nameOf(element.to === null ? undefined : byId.get(element.to));
 			return `${label} from ${from} to ${to}`;
 		}
 	}
@@ -164,6 +187,7 @@ export function previewOf(
 		const parent = parentOf(element);
 		return parent !== undefined && (!sent.has(parent.id) || locked(parent));
 	};
+	const nameOf = endNames();
 	return {
 		rows: offered.elements.map((element) => {
 			const included = sent.get(element.id);
@@ -171,7 +195,7 @@ export function previewOf(
 				id: element.id,
 				depth: depth(element),
 				// A row in the document reads as Hephaestus would store it; a row left out reads as offered.
-				text: rowText(included ?? element, included === undefined ? all : sent),
+				text: rowText(included ?? element, included === undefined ? all : sent, nameOf),
 				included: included !== undefined,
 				locked: locked(element),
 				...(element.kind === "table"
