@@ -266,6 +266,44 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                 Duration.ofSeconds(10), () -> indexer.index(document.getBytes(StandardCharsets.UTF_8)));
     }
 
+    /** Review probe: a long text is read once, not once for every connector that ends at it. */
+    @Test
+    void shouldReadAManyLineNoteInLinearTimeWhenManyConnectorsEndAtIt() {
+        var elements = new StringBuilder("{\"id\":\"s\",\"kind\":\"sticky\",\"parent\":null,\"text\":\"a")
+                .append("\\n".repeat(500_000))
+                .append("\"}");
+        for (int i = 1; i < FigmaSelectionIndexer.MAX_ELEMENTS; i++)
+            elements.append(",{\"id\":\"c").append(i).append("\",\"kind\":\"connector\",\"parent\":null,")
+                    .append("\"text\":\"\",\"from\":\"s\",\"to\":\"s\"}");
+        var document = boardOf(elements);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> indexer.index(document));
+    }
+
+    /** Review probe: a header is read once, not once for every cell that it names. */
+    @Test
+    void shouldReadAManyLineHeaderInLinearTimeWhenItNamesManyCells() {
+        int rows = FigmaSelectionIndexer.MAX_ELEMENTS - 1;
+        var elements = new StringBuilder("{\"id\":\"t\",\"kind\":\"table\",\"parent\":null,\"rows\":")
+                .append(rows)
+                .append(",\"columns\":1,\"headerRow\":true,\"headerColumn\":false}");
+        for (int row = 0; row < rows; row++)
+            elements.append(",{\"id\":\"t/").append(row).append("/0\",\"kind\":\"cell\",\"parent\":\"t\",\"row\":")
+                    .append(row).append(",\"column\":0,\"text\":\"")
+                    .append(row == 0 ? "a" + "\\n".repeat(500_000) : "")
+                    .append("\"}");
+        var document = boardOf(elements);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> indexer.index(document));
+    }
+
+    private static byte[] boardOf(CharSequence elements) {
+        var document = ("{\"normalizer\":\"figma-selection/1\",\"elements\":[" + elements + "],\"limitations\":[]}")
+                .getBytes(StandardCharsets.UTF_8);
+        assertThat(document.length).isLessThanOrEqualTo(FigmaSelectionIndexer.MAX_BYTES);
+        return document;
+    }
+
     /**
      * Any text a member can write, in a note, a section name, a header and a connector label: the index is valid and
      * holds no line break or lone surrogate, or the whole document is refused with a code. Never another exception.
