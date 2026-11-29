@@ -306,6 +306,17 @@
 								"allowTypeImports": true,
 								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
 							}
+						],
+						"patterns": [
+							{
+								"group": [
+									"@ui-sdk/*/agent",
+									"@ui-sdk/web",
+									"@ui-sdk/web/**",
+									"@ui-sdk/core/web.css"
+								],
+								"message": "UI SDK supplies component behavior only. Its agent bridge (WebMCP) would be a second, ungoverned MCP surface (ADR 0110, ADR 0136), and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+							}
 						]
 					}
 				]
@@ -331,6 +342,15 @@
 							}
 						],
 						"patterns": [
+							{
+								"group": [
+									"@ui-sdk/*/agent",
+									"@ui-sdk/web",
+									"@ui-sdk/web/**",
+									"@ui-sdk/core/web.css"
+								],
+								"message": "UI SDK supplies component behavior only. Its agent bridge (WebMCP) would be a second, ungoverned MCP surface (ADR 0110, ADR 0136), and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+							},
 							{
 								"group": ["@/components/**"],
 								"message": "Logic and state must not reach into the view layer."
@@ -367,6 +387,15 @@
 						],
 						"patterns": [
 							{
+								"group": [
+									"@ui-sdk/*/agent",
+									"@ui-sdk/web",
+									"@ui-sdk/web/**",
+									"@ui-sdk/core/web.css"
+								],
+								"message": "UI SDK supplies component behavior only. Its agent bridge (WebMCP) would be a second, ungoverned MCP surface (ADR 0110, ADR 0136), and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+							},
+							{
 								"group": ["@/routes/**"],
 								"message": "A UI primitive cannot depend on a route. Take what it needs as a prop."
 							},
@@ -401,6 +430,15 @@
 							}
 						],
 						"patterns": [
+							{
+								"group": [
+									"@ui-sdk/*/agent",
+									"@ui-sdk/web",
+									"@ui-sdk/web/**",
+									"@ui-sdk/core/web.css"
+								],
+								"message": "UI SDK supplies component behavior only. Its agent bridge (WebMCP) would be a second, ungoverned MCP surface (ADR 0110, ADR 0136), and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+							},
 							{
 								"group": ["@/routes/**"],
 								"message": "A component cannot import a route; routes compose components."

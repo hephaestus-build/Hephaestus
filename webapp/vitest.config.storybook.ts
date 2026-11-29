@@ -25,9 +25,14 @@ export default defineConfig({
 		include: [
 			// `@shadcn/react` has no root export; only the subpath the app imports can be pre-bundled.
 			...runtimeDeps.filter(
-				(dependency) => dependency !== "monaco-editor" && dependency !== "@shadcn/react",
+				(dependency) =>
+					dependency !== "monaco-editor" &&
+					dependency !== "@shadcn/react" &&
+					dependency !== "@ui-sdk/react",
 			),
 			"@shadcn/react/questionnaire",
+			// `@ui-sdk/react` has no root export either.
+			"@ui-sdk/react/accordion",
 			// Base UI, TanStack Store and Recharts import React's shim; it is not an app dependency.
 			"@base-ui/react > use-sync-external-store/shim",
 			"@base-ui/react > use-sync-external-store/shim/with-selector",

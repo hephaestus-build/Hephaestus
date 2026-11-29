@@ -382,3 +382,37 @@ The docs build fails when an entry's page or heading is missing (`scripts/check-
 Improve one readable composition at a time. Start from the actual screen and its existing Storybook owner. A new token, variant or shared recipe needs a named product constraint that the current system cannot express. Keep brand inspiration separate from that constraint.
 
 Engineering, accessibility and verification requirements remain in `AGENTS.md` and its linked skills. Storybook is the living reference for how the real components compose. A second showcase route is unnecessary while those owners cover the need.
+
+### Behavior layer
+
+A primitive gets its behavior (keyboard, focus, ARIA and open state) from one of three sources.
+Hephaestus always owns the markup, the classes, the tokens and the props.
+Choose the first source that meets the bar:
+
+1. **Native HTML.** Use the element when it gives the same roles, names, states and heading levels as the pattern it replaces.
+   Compare the accessibility tree in Chromium. A story assertion that must change is a behavior change.
+2. **UI SDK** (`@ui-sdk/react`), for a primitive that is not an overlay.
+   Use it for a new primitive, or for one that a change touches and that gains from it.
+   - Its parts map onto the props of our wrapper, so no caller changes.
+   - No open [UI SDK issue](https://github.com/vercel-labs/ui/issues) breaks a behavior that our stories assert. Search for the component name before each adoption and each update.
+   - The growth lands on lazy loads, and an accepted-growth file records it. The first primitive pays for the shared core.
+3. **Base UI**, for every other primitive and for all overlays: dialog, drawer, popover, menu, select and tooltip.
+   Overlays move later as one family, because two focus managers in one stack can disagree.
+
+Where the files go:
+
+- `src/components/ui/` stays the shadcn `base-nova` install over Base UI. Do not re-vendor it to UI SDK.
+- `src/components/ui-sdk/` holds our wrappers over UI SDK.
+  A file there has the name, the exports and the props of its counterpart in `ui/`.
+  Thus, a caller moves by its import path.
+  The file says that it is not a registry install.
+
+Never import these:
+
+- `@ui-sdk/*/agent`. Its WebMCP tools would be a second MCP surface without consent, scopes or audit (ADR 0110, ADR 0136).
+- `@ui-sdk/core/web.css`. Its default focus ring has about 1.3:1 contrast, and our tokens style the parts.
+- `@ui-sdk/web`. Its web components have no JSX types.
+
+`no-restricted-imports` in `.oxlintrc.json` refuses all three.
+Pin `@ui-sdk/react` and `@ui-sdk/core` to one exact version that the release age in `pnpm-workspace.yaml` accepts.
+Take the version from the npm registry, not from the UI SDK website.
