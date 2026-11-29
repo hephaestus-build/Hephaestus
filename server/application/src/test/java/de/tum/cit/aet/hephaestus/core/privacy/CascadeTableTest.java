@@ -556,14 +556,9 @@ class CascadeTableTest extends BaseUnitTest {
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
             Map.entry("PostgreSQL mentor intake", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
-            Map.entry("PostgreSQL project teams", EnumSet.noneOf(CascadeDependent.class)),
-            // Outside the inventory until the next release registers its stores; nothing writes it before then.
             Map.entry("PostgreSQL host pairing and team grants", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
             Map.entry("PostgreSQL submitted team work", EnumSet.noneOf(CascadeDependent.class)),
-            // Outside the inventory until the next release registers its store; nothing writes it before then.
-            Map.entry("PostgreSQL team decisions", EnumSet.noneOf(CascadeDependent.class)),
-            // Outside the inventory until the next release registers its store; nothing writes it before then.
             // Outside the inventory until a later release registers its store; nothing writes it before then.
             Map.entry("PostgreSQL Slack DM producer pins", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
@@ -630,6 +625,8 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL sign-in rate limits",
             "PostgreSQL team discussion",
             "PostgreSQL team guidance",
+            "PostgreSQL project teams",
+            "PostgreSQL team decisions",
             "PostgreSQL transient composition",
             "PostgreSQL work-place handoff");
 
@@ -749,6 +746,8 @@ class CascadeTableTest extends BaseUnitTest {
             "repository_collaborator",
             "research_disclosure",
             "research_disclosure_subject",
+            "project_team_member",
+            "team_decision",
             "result_mark",
             "result_mark_created_actor",
             "result_mark_removed_actor",

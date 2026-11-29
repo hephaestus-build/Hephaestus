@@ -77,6 +77,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * {@code pull_request_requested_reviewers} carry a {@code user_id} and are mapped.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
+            // A project team's staff-given name and its times, no account. Its members are in project_team_member.
+            "project_team",
             // A team, a repository item and a time. The admin audit, not this table, records who mapped it.
             "project_team_repository",
             // The project team of a team observation: a result id, a team id and a workspace, no person. A row goes
@@ -193,12 +195,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "mentor_source",
                     "Mentor intake (ADR 0158). Intake writes come only in a release after the registration"),
             Map.entry(
-                    "project_team",
-                    "Project teams (ADR 0165). Team writes come only in a release after the registration"),
-            Map.entry(
-                    "project_team_member",
-                    "Project team members (ADR 0165). Membership writes come only in a release after the registration"),
-            Map.entry(
                     "host_grant",
                     "Host team grants (ADR 0166). Grant writes come only in a release after the registration"),
             Map.entry(
@@ -219,9 +215,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry(
                     "team_context",
                     "Submitted team notes (ADR 0165). Note writes come only in a release after the registration"),
-            Map.entry(
-                    "team_decision",
-                    "Team decisions (ADR 0165). Decision writes come only in a release after the registration"),
             Map.entry(
                     "slack_dm_producer_pin",
                     "Slack DM producer pins stay empty until the erasure inventory registers the store"),
