@@ -758,6 +758,22 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	const capture = (name: string, value: unknown) => {
 		appendFileSync(nodePath.join(cwd, "captured", `${name}.jsonl`), `${JSON.stringify(value)}\n`);
 	};
+	// PI_HOST_HOLD_UNTIL_STARTED={"slow":"quick-three"}: a practice's model call lasts until the named practice's
+	// call has started, or 5 s at most. A test can then order two sessions without racing a wall clock. The bound
+	// stays below the runner's 10 s start credit, so that credit cannot start the named practice in time.
+	const holds = parseJson(process.env.PI_HOST_HOLD_UNTIL_STARTED ?? "{}");
+	const starts = new Map<string, PromiseWithResolvers<undefined>>();
+	const startOf = (slug: string) => {
+		const start = starts.get(slug) ?? Promise.withResolvers<undefined>();
+		starts.set(slug, start);
+		return start;
+	};
+	const holdUntilStarted = async (slug: string) => {
+		const until = field(holds, slug);
+		if (typeof until === "string") {
+			await Promise.race([startOf(until).promise, sleep(5000)]);
+		}
+	};
 
 	await mockChange({
 		writeChangeView: () => {
@@ -1059,12 +1075,14 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 						const delays = parseJson(process.env.PI_HOST_DELAYS ?? "{}");
 						const delay = field(delays, slug);
 						capture("model-start", { slug, at: Date.now() });
+						startOf(slug).resolve(undefined);
 						capture("model-events", { slug, event: "start" });
 						emit({ type: "turn_start" });
 						await firstProviderEvent(slug);
 						if (typeof delay === "number") {
 							await sleep(delay);
 						}
+						await holdUntilStarted(slug);
 						if (behaviour === "budget") {
 							while (!isAborted()) {
 								const response = await agent.streamFunction({ maxTokens: 16_384 }, {}, {});
