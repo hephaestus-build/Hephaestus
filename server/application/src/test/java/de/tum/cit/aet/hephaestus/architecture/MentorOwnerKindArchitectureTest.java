@@ -40,7 +40,8 @@ class MentorOwnerKindArchitectureTest extends HephaestusArchitectureTest {
     private static Stream<String> unkeyedTables(String sql) {
         return OWNED_TABLE.matcher(sql).results().flatMap(reference -> {
             String alias = reference.group(2);
-            boolean named = alias == null || CLAUSES.contains(alias.toLowerCase(Locale.ROOT))
+            boolean unaliased = alias == null || CLAUSES.contains(alias.toLowerCase(Locale.ROOT));
+            boolean named = unaliased
                     ? BARE_OWNER_KIND.matcher(sql).find()
                     : Pattern.compile("\\b" + Pattern.quote(alias) + "\\.owner_kind\\b", Pattern.CASE_INSENSITIVE)
                             .matcher(sql)
