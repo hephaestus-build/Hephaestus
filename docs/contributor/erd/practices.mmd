@@ -514,6 +514,14 @@ erDiagram
         INTEGER ordinal "NOT NULL"
     }
 
+    TeamFeedback {
+        UUID review_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) stop_reason
+        TIMESTAMPTZ recorded_at "NOT NULL"
+    }
+
     TeamResult {
         UUID result_id PK,FK,UK
         UUID team_id UK "NOT NULL"
@@ -552,6 +560,7 @@ erDiagram
     %% One-to-One relationships
     PracticeVersion ||--|| Practice : references
     Problem ||--|| ProblemLineage : has
+    Review ||--|| TeamFeedback : has
     Result ||--|| TeamResult : has
     Workspace ||--|| WorkspacePracticeRepository : has
 
