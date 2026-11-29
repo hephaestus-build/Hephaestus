@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Project teams, their items and versions, and team results, written with SQL as the project and submission modules
@@ -113,7 +114,63 @@ public class TeamStorageData {
             String itemVersion,
             @Nullable Long person,
             Instant recordedAt) {
-        Result base = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, recordedAt, recordedAt, itemVersion);
+        return copy(
+                scenario,
+                ResultOutcome.DOES_NOT_APPLY,
+                audience,
+                audienceTeam,
+                versionKind,
+                itemId,
+                itemVersion,
+                person,
+                recordedAt);
+    }
+
+    /**
+     * The same, but the result is not met and has one problem, a copy of the scenario's problem. One transaction
+     * writes both, because a result that is not met must have a problem when it commits.
+     */
+    @Transactional
+    public UUID resultWithProblem(
+            ReviewIntegrationData.Scenario scenario,
+            @Nullable String audience,
+            @Nullable UUID audienceTeam,
+            @Nullable String versionKind,
+            long itemId,
+            String itemVersion,
+            @Nullable Long person,
+            Instant recordedAt) {
+        return copy(
+                scenario,
+                ResultOutcome.NOT_MET,
+                audience,
+                audienceTeam,
+                versionKind,
+                itemId,
+                itemVersion,
+                person,
+                recordedAt);
+    }
+
+    /** The one problem of a result. */
+    public UUID problemOf(UUID result) {
+        return jdbc.sql("SELECT id FROM problem WHERE result_id = :result")
+                .param("result", result)
+                .query(UUID.class)
+                .single();
+    }
+
+    private UUID copy(
+            ReviewIntegrationData.Scenario scenario,
+            ResultOutcome outcome,
+            @Nullable String audience,
+            @Nullable UUID audienceTeam,
+            @Nullable String versionKind,
+            long itemId,
+            String itemVersion,
+            @Nullable Long person,
+            Instant recordedAt) {
+        Result base = data.result(scenario, outcome, recordedAt, recordedAt, itemVersion);
         long ws = id(scenario.workspace());
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();
@@ -164,6 +221,15 @@ public class TeamStorageData {
                 .param("review", review.toString())
                 .param("item", itemId)
                 .param("person", person)
+                .param("base", base.getId())
+                .param("ws", ws)
+                .update();
+        jdbc.sql("""
+                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
+                  'id', CAST(gen_random_uuid() AS text), 'result_id', CAST(:result AS text)))).*
+                FROM problem p WHERE p.result_id = :base AND p.workspace_id = :ws
+                """)
+                .param("result", result.toString())
                 .param("base", base.getId())
                 .param("ws", ws)
                 .update();

@@ -129,6 +129,9 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         UUID lost = guidance(observation, SEALED);
         jdbc.update("DELETE FROM result WHERE id = ? AND workspace_id = ?", observation, id(course));
 
+        UUID unsourced = teams.revision(course, team, advice, SEALED);
+
+        assertHidden(reads.revision(id(course), team, unsourced, a), State.STALE);
         assertHidden(reads.revision(id(course), team, expired, a), State.STALE);
         assertHidden(reads.revision(id(course), team, lost, a), State.STALE);
         assertHidden(reads.revision(id(course), team, expired, c), State.STALE);
@@ -183,9 +186,7 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         UUID first = sealedResult(teams.version(course, board, a), earlier);
         UUID second = sealedResult(teams.version(course, board, a), NOW);
         UUID revision = guidance(first, NOW);
-        UUID secondVersion = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT CAST(item_version AS uuid) FROM result WHERE id = ?", UUID.class, second));
-        teams.source(course, team, revision, second, null, secondVersion);
+        teams.source(course, team, revision, second, null, observedVersion(second));
 
         assertThat(reads.currentForTeam(id(course), team, JOINED))
                 .singleElement()
@@ -201,6 +202,85 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.currentForTeam(id(course), team, JOINED)).isEmpty();
     }
 
+    @Test
+    void shouldReadARevisionWhoseTwoSourcesCiteOneObservation() {
+        UUID observation = teams.resultWithProblem(
+                scenario,
+                "TEAM",
+                team,
+                "SUBMITTED_VERSION",
+                item,
+                teams.version(course, board, a).toString(),
+                null,
+                NOW);
+        teams.link(course, observation, team);
+        UUID version = observedVersion(observation);
+        UUID revision = teams.revision(course, team, advice, NOW);
+        teams.source(course, team, revision, observation, null, version);
+        teams.source(course, team, revision, observation, teams.problemOf(observation), version);
+
+        assertThat(reads.revision(id(course), team, revision, c))
+                .satisfies(read -> assertThat(read.state()).isEqualTo(State.READABLE))
+                .satisfies(read -> assertThat(read.text()).isEqualTo(TeamStorageData.GUIDANCE));
+        assertThat(reads.currentForTeam(id(course), team, JOINED))
+                .singleElement()
+                .satisfies(read -> assertThat(read.revisionId()).isEqualTo(revision));
+    }
+
+    @Test
+    void shouldHideFromALaterMemberARevisionThatAlsoRestsOnAReviewSealedBeforeTheJoin() {
+        UUID earlier = sealedResult(teams.version(course, board, a), SEALED);
+        UUID later = sealedResult(teams.version(course, board, a), NOW);
+        UUID revision = guidance(later, NOW);
+        teams.source(course, team, revision, earlier, null, observedVersion(earlier));
+
+        assertThat(reads.revision(id(course), team, revision, a).state()).isEqualTo(State.READABLE);
+        assertHidden(reads.revision(id(course), team, revision, c), State.UNAVAILABLE);
+        assertThat(reads.currentForTeam(id(course), team, JOINED)).isEmpty();
+    }
+
+    @Test
+    void shouldHideFromALaterMemberARevisionWrittenBeforeTheJoinOnAReviewSealedAfterIt() {
+        UUID revision = guidance(sealedResult(teams.version(course, board, a), NOW), SEALED);
+
+        assertThat(reads.revision(id(course), team, revision, a).state()).isEqualTo(State.READABLE);
+        assertHidden(reads.revision(id(course), team, revision, c), State.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldLeaveAStaleRevisionOutOfTheTeamRead() {
+        UUID expiring = teams.version(course, board, a);
+        guidance(sealedResult(expiring, NOW), NOW);
+        assertThat(reads.currentForTeam(id(course), team, JOINED)).hasSize(1);
+
+        jdbc.update("UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ?", expiring);
+
+        assertThat(reads.currentForTeam(id(course), team, JOINED)).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveARetiredEntryOutOfTheTeamRead() {
+        guidance(sealedResult(teams.version(course, board, a), NOW), NOW);
+        assertThat(reads.currentForTeam(id(course), team, JOINED)).hasSize(1);
+
+        jdbc.update(
+                "UPDATE team_advice SET state = 'RETIRED', retire_reason = 'RESOLVED', retired_at = now(),"
+                        + " version = version + 1 WHERE id = ?",
+                advice);
+
+        assertThat(reads.currentForTeam(id(course), team, JOINED)).isEmpty();
+    }
+
+    @Test
+    void shouldFindNothingThroughAnotherWorkspace() {
+        UUID revision = guidance(sealedResult(teams.version(course, board, a), SEALED), SEALED);
+        long other = id(data.inAnotherWorkspace(scenario).workspace());
+
+        assertHidden(reads.revision(other, team, revision, a), State.MISSING);
+        assertThat(reads.current(other, team, practice, a)).isEmpty();
+        assertThat(reads.currentForTeam(other, team, BEFORE)).isEmpty();
+    }
+
     /** A team review's observation of {@code version}, sealed at {@code sealedAt}, linked to the team. */
     private UUID sealedResult(UUID version, Instant sealedAt) {
         UUID result =
@@ -211,11 +291,16 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
 
     /** A revision written at {@code writtenAt} whose one source is {@code result}. */
     private UUID guidance(UUID result, Instant writtenAt) {
-        UUID version = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT CAST(item_version AS uuid) FROM result WHERE id = ?", UUID.class, result));
+        UUID version = observedVersion(result);
         UUID revision = teams.revision(course, team, advice, writtenAt);
         teams.source(course, team, revision, result, null, version);
         return revision;
+    }
+
+    /** The version that a result observed. */
+    private UUID observedVersion(UUID result) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT CAST(item_version AS uuid) FROM result WHERE id = ?", UUID.class, result));
     }
 
     private static void assertHidden(TeamGuidance read, State state) {

@@ -84,7 +84,9 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
                     sourcesOf.stream().map(TeamAdviceSource::getResultId).toList());
             if (stale(revision.get(), sourcesOf, observed)) continue;
             var seals = sources.findReviewSeals(workspaceId, revision.get().getId());
-            if (seals.isEmpty() || seals.stream().anyMatch(seal -> seal == null || seal.isBefore(since))) continue;
+            // A result deleted after the stale check takes its seal along, so a missing seal keeps the revision out.
+            if (seals.size() < sourcesOf.size()
+                    || seals.stream().anyMatch(seal -> seal == null || seal.isBefore(since))) continue;
             var earliestSeal = seals.stream()
                     .filter(Objects::nonNull)
                     .min(Instant::compareTo)
@@ -128,7 +130,8 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
     /** Whether the revision no longer holds evidence that stands: no text, a lost source, or an ended version. */
     private boolean stale(TeamAdviceRevision revision, List<TeamAdviceSource> sourcesOf, List<Result> observed) {
         if (revision.getText() == null || revision.getStaleAt() != null) return true;
-        if (sourcesOf.size() < revision.getSourceCount() || observed.size() < sourcesOf.size()) return true;
+        // Several sources may cite problems of one result, so a lost result shows in the loop, not in a count.
+        if (sourcesOf.size() < revision.getSourceCount()) return true;
         var itemRows = items.findAll(
                 revision.getWorkspaceId(),
                 observed.stream().map(Result::getItemId).distinct().toList());

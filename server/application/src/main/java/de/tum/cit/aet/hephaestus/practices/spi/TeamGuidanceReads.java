@@ -10,6 +10,9 @@ import org.jspecify.annotations.Nullable;
  * A project team's lasting guidance as one member may read it (ADR 0160, ADR 0167). The text comes only with
  * {@link State#READABLE}: a member reads a revision written at or after the start of their current membership, whose
  * reviews they may read, and whose evidence still stands. A non-member finds nothing.
+ *
+ * <p>Like {@code ProjectTeamMembership} and {@code ContentAudienceCeiling}, the read does not check the reader's account
+ * status or the practice's feedback setting: the caller checks both before it shows the text.
  */
 public interface TeamGuidanceReads {
 
