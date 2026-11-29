@@ -78,8 +78,9 @@ public class ResultMarkService {
         return mark;
     }
 
+    /** A team review's result reads as unknown here, also for a write (ADR 0167 decision 3). */
     private Result requireResult(long workspaceId, UUID resultId) {
-        return results.findByIdAndWorkspaceId(resultId, workspaceId)
+        return results.findShown(resultId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Result", resultId.toString()));
     }
 

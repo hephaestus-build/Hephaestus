@@ -39,7 +39,7 @@ public class ResultViewQuery {
     private final ResultFreshness freshness;
 
     public Optional<ResultView> latestForDeveloper(long workspaceId, long developerId) {
-        return results.findFirstByWorkspaceIdAndDeveloperIdOrderByRecordedAtDescIdDesc(workspaceId, developerId)
+        return results.findLatestShownOfDeveloper(workspaceId, developerId)
                 .map(result -> views(workspaceId, List.of(result.facts()), true).getFirst());
     }
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import jakarta.persistence.LockModeType;
@@ -59,12 +60,20 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     int deleteWithoutFeedbackBasis(long workspaceId, UUID[] ids);
 
-    Optional<Result> findFirstByWorkspaceIdAndDeveloperIdOrderByRecordedAtDescIdDesc(
-            long workspaceId, long developerId);
+    /** The developer's newest result that today's routes show. */
+    @Query(value = """
+        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.person_account_id=:developerId AND\s""" + TeamAudience.RESULT + """
+        ORDER BY r.recorded_at DESC, r.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<Result> findLatestShownOfDeveloper(
+            @Param("workspaceId") long workspaceId, @Param("developerId") long developerId);
 
     Optional<Result> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    Optional<Result> findByIdAndDeveloperIdAndWorkspaceId(UUID id, long developerId, long workspaceId);
+    /** A result by id, as today's routes show it: a team review's result reads as unknown. */
+    @Query(value = """
+        SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.RESULT, nativeQuery = true)
+    Optional<Result> findShown(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     List<Result> findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(long workspaceId, UUID reviewId);
 

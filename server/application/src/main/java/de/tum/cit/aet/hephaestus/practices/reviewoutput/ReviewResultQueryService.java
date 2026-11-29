@@ -170,6 +170,7 @@ public class ReviewResultQueryService {
 
     public ReviewProblemDetailDTO problem(long ws, UUID id) {
         var p = problems.findByIdAndWorkspaceId(id, ws)
+                .filter(problem -> results.findShown(problem.getResultId(), ws).isPresent())
                 .orElseThrow(() -> new EntityNotFoundException("Problem", id.toString()));
         var parent = Objects.requireNonNull(parents(ws, List.of(p)).get(p.getResultId()));
         var row = problemRow(p, parent);
@@ -299,7 +300,6 @@ public class ReviewResultQueryService {
     }
 
     private Result require(long ws, UUID id) {
-        return results.findByIdAndWorkspaceId(id, ws)
-                .orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
+        return results.findShown(id, ws).orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
     }
 }

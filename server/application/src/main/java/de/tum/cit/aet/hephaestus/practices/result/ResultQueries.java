@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+/** The searches over results. None returns, counts or places a result of a team review ({@code TeamAudience}). */
 public interface ResultQueries {
     Page<Result> list(
             long workspaceId, ResultQueryFilter filter, ResultSort sort, boolean displayableOnly, Pageable page);
