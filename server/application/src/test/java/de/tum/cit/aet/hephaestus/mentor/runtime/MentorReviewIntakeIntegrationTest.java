@@ -71,7 +71,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                         + " feedback_delivery_enabled = true WHERE id = ?",
                 account);
         workspace = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("mentor-review-intake-" + UUID.randomUUID()))
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("mentor-intake-" + UUID.randomUUID()))
                 .getId());
         owner.update(
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
