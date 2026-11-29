@@ -537,15 +537,14 @@ class CascadeTableTest extends BaseUnitTest {
                             GUIDANCE + "shouldListAndRedactTheGuidanceThatRestsOnThePersonsVersion",
                             GUIDANCE + "shouldRedactGuidanceThatRestsOnThePersonsVersionAndAnotherMembers"),
                     "Each revision with text that rests on a version that the person submitted loses its text and"
-                            + " keeps its row. Another member's guidance stays, as does guidance that rests only on a"
-                            + " decision that the person recorded."),
+                            + " keeps its row. Another member's guidance stays, as does guidance that rests only on team"
+                            + " decisions."),
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.TEAM_GUIDANCE,
                     Action.KEEP,
                     List.of(),
-                    "The source stays. A leave or a team removal withdraws versions, which removes the text of the"
-                            + " guidance that rests on them."));
+                    "A narrowing keeps the source, so the guidance that rests on it stays."));
 
     /**
      * The rows of the person-data map's main table that hold copies of their own, such as a copy outside PostgreSQL,

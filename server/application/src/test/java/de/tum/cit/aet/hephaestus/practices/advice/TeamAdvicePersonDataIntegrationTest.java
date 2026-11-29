@@ -193,6 +193,23 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFindNothingLeftWhenAnOlderReplicaRanTheAccountStepFirst() {
+        UUID guidance = sourced(teams.version(course, board, person));
+        var frozen = store().select(scope(person));
+
+        // The account step of a replica without this store ends the person's versions, as account erasure does.
+        jdbc.update(
+                "UPDATE team_item_version SET state = 'ERASED', submitted_by = NULL, title = NULL"
+                        + " WHERE submitted_by = ?",
+                person);
+
+        assertThat(frozen.rows()).hasSize(1);
+        assertRedacted(guidance);
+        assertThat(store().select(scope(person)).rows()).isEmpty();
+        assertThat(erase(frozen, person)).isZero();
+    }
+
+    @Test
     void shouldRedactGuidanceOnAVersionPastItsExpiryThatIsStillAvailable() {
         UUID version = teams.version(course, board, person);
         UUID late = sourced(version);
