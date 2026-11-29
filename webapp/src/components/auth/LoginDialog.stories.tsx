@@ -47,6 +47,10 @@ export const ChooseProvider: Story = {
 		await expect(dialog.getByRole("button", { name: "Continue with GitLab" })).toBeEnabled();
 		// A first-contact surface says that Hephaestus is software and can be wrong.
 		await expect(dialog.getByText(/AI writes it and can make mistakes/u)).toBeVisible();
+		// The dialog's description, so a screen reader reads it when the dialog opens.
+		await expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+			/AI writes it and can make mistakes/u,
+		);
 	},
 };
 export const Dismiss: Story = {
