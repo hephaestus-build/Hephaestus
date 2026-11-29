@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.figma.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;
@@ -10,12 +11,14 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 
 class FigmaSelectionIndexerTest extends BaseUnitTest {
@@ -236,6 +239,26 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                 .filteredOn(e -> e.id().equals("10:6"))
                 .flatExtracting(SnapshotIndex.Element::text)
                 .containsExactly("Connector from “" + "x".repeat(38) + emoji + "…” to nothing in the selection");
+    }
+
+    /** Review probe: an author who only pressed Enter in a note, cell or section name gets it captured as {@code \n}. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Deposit machine", "Fewer cups in park bins", "Gains", "Refill journey"})
+    void shouldReadTextThatHoldsOnlyLineBreaks(String authored) throws IOException {
+        var document = changed(fixture(), "\"" + authored + "\"", "\"\\n\"");
+
+        var index = indexer.index(document.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(index.elements()).hasSize(15);
+    }
+
+    /** Review probe: a header with a long run of inner spaces is trimmed in linear time, as {@code trim()} does. */
+    @Test
+    void shouldTrimALongHeaderInLinearTime() throws IOException {
+        var document = changed(fixture(), "\"text\": \"Gains\"", "\"text\": \"x" + " ".repeat(40_000) + "y\"");
+
+        assertTimeoutPreemptively(
+                Duration.ofSeconds(10), () -> indexer.index(document.getBytes(StandardCharsets.UTF_8)));
     }
 
     static Stream<Arguments> refusedDocuments() throws IOException {
