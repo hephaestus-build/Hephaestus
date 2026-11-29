@@ -160,6 +160,80 @@ public class TeamStorageData {
                 .update();
     }
 
+    /** The text of every guidance revision that {@link #revision} writes. */
+    public static final String GUIDANCE = "Name who returns the cups.";
+
+    /** A current team guidance entry of the team on the practice. */
+    public UUID advice(Workspace workspace, UUID team, long practice) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO team_advice(id, workspace_id, team_id, practice_id, state, version, created_at)"
+                        + " VALUES (:id, :ws, :team, :practice, 'CURRENT', 0, now())")
+                .param("id", id)
+                .param("ws", id(workspace))
+                .param("team", team)
+                .param("practice", practice)
+                .update();
+        return id;
+    }
+
+    /** The next revision of the entry, with the text {@link #GUIDANCE}. */
+    public UUID revision(Workspace workspace, UUID team, UUID advice) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO team_advice_revision(id, workspace_id, team_id, advice_id, number, text, review_id,"
+                        + " cited_count, source_count, written_at) VALUES (:id, :ws, :team, :advice, (SELECT count(*)"
+                        + " + 1 FROM team_advice_revision WHERE advice_id = :advice), :text, gen_random_uuid(), 1, 1,"
+                        + " now())")
+                .param("id", id)
+                .param("ws", id(workspace))
+                .param("team", team)
+                .param("advice", advice)
+                .param("text", GUIDANCE)
+                .update();
+        return id;
+    }
+
+    /** A cited source of the revision: the linked team result and the version that it observed. */
+    public void source(
+            Workspace workspace, UUID team, UUID revision, UUID result, @Nullable UUID problem, UUID version) {
+        jdbc.sql("INSERT INTO team_advice_source(id, workspace_id, team_id, revision_id, result_id, problem_id,"
+                        + " version_id, cited, ordinal) VALUES (gen_random_uuid(), :ws, :team, :revision, :result,"
+                        + " :problem, :version, true, 0)")
+                .param("ws", id(workspace))
+                .param("team", team)
+                .param("revision", revision)
+                .param("result", result)
+                .param("problem", problem)
+                .param("version", version)
+                .update();
+    }
+
+    /** A decision that the revision read. */
+    public void decisionSource(Workspace workspace, UUID team, UUID revision, UUID decision) {
+        jdbc.sql("INSERT INTO team_advice_decision_source(id, workspace_id, team_id, revision_id, decision_id)"
+                        + " VALUES (gen_random_uuid(), :ws, :team, :revision, :decision)")
+                .param("ws", id(workspace))
+                .param("team", team)
+                .param("revision", revision)
+                .param("decision", decision)
+                .update();
+    }
+
+    /** An open first decision of the team about one problem of the version. */
+    public UUID decision(Workspace workspace, UUID team, UUID version, long practice, long decidedBy) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO team_decision(id, workspace_id, team_id, root_id, version_id, practice_id,"
+                        + " problem_identity, state, decided_by, decided_at) VALUES (:id, :ws, :team, :id, :version,"
+                        + " :practice, 'key:a', 'OPEN', :by, now())")
+                .param("id", id)
+                .param("ws", id(workspace))
+                .param("team", team)
+                .param("version", version)
+                .param("practice", practice)
+                .param("by", decidedBy)
+                .update();
+        return id;
+    }
+
     private static long id(Workspace workspace) {
         return Objects.requireNonNull(workspace.getId());
     }

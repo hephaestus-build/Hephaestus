@@ -87,7 +87,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The ids and times of what a team message rests on, no account and no text. A row goes with its message.
             "team_message_source",
             // A team's guidance entry and the references behind its revisions: ids and state, no text and no person.
-            // The revision text is registered with team_advice_revision.
+            // The revision text is in the team_advice_revision store.
             "team_advice",
             "team_advice_source",
             "team_advice_decision_source",
@@ -222,9 +222,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry(
                     "team_decision",
                     "Team decisions (ADR 0165). Decision writes come only in a release after the registration"),
-            Map.entry(
-                    "team_advice_revision",
-                    "Team guidance (ADR 0160). Guidance writes come only in a release after the registration"),
             Map.entry(
                     "slack_dm_producer_pin",
                     "Slack DM producer pins stay empty until the erasure inventory registers the store"),

@@ -160,7 +160,7 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
             assertThat(revisionRow(revision)).containsEntry("text", null);
             assertThat(revisionRow(revision).get("stale_at")).isNotNull();
         }
-        assertThat(revisionRow(untouched)).containsEntry("text", "Name who returns the cups.");
+        assertThat(revisionRow(untouched)).containsEntry("text", TeamStorageData.GUIDANCE);
         assertThat(revisionRow(untouched)).containsEntry("stale_at", null);
     }
 
@@ -353,30 +353,11 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID advice(UUID teamId, long practiceId) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_advice(id, workspace_id, team_id, practice_id, state, version, created_at)"
-                        + " VALUES (?, ?, ?, ?, 'CURRENT', 0, now())",
-                id,
-                id(course),
-                teamId,
-                practiceId);
-        return id;
+        return teams.advice(course, teamId, practiceId);
     }
 
     private UUID revision() {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_advice_revision(id, workspace_id, team_id, advice_id, number, text, review_id,"
-                        + " cited_count, source_count, written_at) VALUES (?, ?, ?, ?, (SELECT count(*) + 1 FROM"
-                        + " team_advice_revision WHERE advice_id = ?), 'Name who returns the cups.',"
-                        + " gen_random_uuid(), 1, 1, now())",
-                id,
-                id(course),
-                team,
-                advice,
-                advice);
-        return id;
+        return teams.revision(course, team, advice);
     }
 
     private void source(UUID revision, UUID result, UUID versionId) {
@@ -384,41 +365,15 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     private void source(UUID revision, UUID result, @Nullable UUID problem, UUID versionId) {
-        jdbc.update(
-                "INSERT INTO team_advice_source(id, workspace_id, team_id, revision_id, result_id, problem_id,"
-                        + " version_id, cited, ordinal) VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, true, 0)",
-                id(course),
-                team,
-                revision,
-                result,
-                problem,
-                versionId);
+        teams.source(course, team, revision, result, problem, versionId);
     }
 
     private void decisionSource(UUID revision, UUID decision) {
-        jdbc.update(
-                "INSERT INTO team_advice_decision_source(id, workspace_id, team_id, revision_id, decision_id)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, ?)",
-                id(course),
-                team,
-                revision,
-                decision);
+        teams.decisionSource(course, team, revision, decision);
     }
 
     private UUID decision(UUID teamId, UUID versionId, long decidedBy) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_decision(id, workspace_id, team_id, root_id, version_id, practice_id,"
-                        + " problem_identity, state, decided_by, decided_at) VALUES (?, ?, ?, ?, ?, ?, 'key:a',"
-                        + " 'OPEN', ?, now())",
-                id,
-                id(course),
-                teamId,
-                id,
-                versionId,
-                practice,
-                decidedBy);
-        return id;
+        return teams.decision(course, teamId, versionId, practice, decidedBy);
     }
 
     private Map<String, @Nullable Object> revisionRow(UUID revision) {

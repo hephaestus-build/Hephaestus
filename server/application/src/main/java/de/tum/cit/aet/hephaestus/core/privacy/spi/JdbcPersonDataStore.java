@@ -155,12 +155,20 @@ public class JdbcPersonDataStore implements PersonDataContributor {
     }
 
     protected long eraseIncludingCurrentMatches(PersonDataSelection selection, PersonScope frozenScope) {
+        return eraseIncludingCurrentMatches(selection, parameters(frozenScope, mapper));
+    }
+
+    protected long eraseIncludingCurrentMatches(PersonDataSelection selection, Map<String, Object> scopeBindings) {
         String where = redaction.isEmpty() ? "(" + selected() + ") OR (" + predicate + ")" : predicate;
-        return eraseWhere(selection, frozenScope, where);
+        return eraseWhere(selection, scopeBindings, where);
     }
 
     private long eraseWhere(PersonDataSelection selection, PersonScope frozenScope, String where) {
-        var bindings = new LinkedHashMap<>(parameters(frozenScope, mapper));
+        return eraseWhere(selection, parameters(frozenScope, mapper), where);
+    }
+
+    private long eraseWhere(PersonDataSelection selection, Map<String, Object> scopeBindings, String where) {
+        var bindings = new LinkedHashMap<>(scopeBindings);
         bindings.putAll(selectionParameters(selection));
         return jdbc.update(eraseStatement(where), bindings);
     }

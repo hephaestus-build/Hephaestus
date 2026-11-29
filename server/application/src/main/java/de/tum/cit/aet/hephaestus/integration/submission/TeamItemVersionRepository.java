@@ -91,6 +91,10 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             nativeQuery = true)
     int withdrawSubmittedBy(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
+    @WorkspaceAgnostic("Account erasure spans workspaces")
+    @Query(value = "SELECT id FROM team_item_version WHERE submitted_by = :accountId", nativeQuery = true)
+    List<UUID> findIdsSubmittedBy(@Param("accountId") long accountId);
+
     /** Ends every version of the account, whatever its state, and removes the account and the title from it. */
     @WorkspaceAgnostic("Account erasure spans workspaces")
     @Modifying

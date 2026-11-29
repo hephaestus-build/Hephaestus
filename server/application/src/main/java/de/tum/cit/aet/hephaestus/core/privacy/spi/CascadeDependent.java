@@ -49,7 +49,10 @@ public enum CascadeDependent {
     /**
      * A Hephaestus message in a project team's review discussion, which can repeat the words of what it rests on.
      */
-    TEAM_MENTOR_MESSAGE(Home.STORE);
+    TEAM_MENTOR_MESSAGE(Home.STORE),
+
+    /** A project team's guidance, which can repeat the words of the submitted work that it rests on. */
+    TEAM_GUIDANCE(Home.STORE);
 
     /** Where the dependent lives. */
     public enum Home {

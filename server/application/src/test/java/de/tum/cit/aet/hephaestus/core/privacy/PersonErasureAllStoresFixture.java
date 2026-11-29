@@ -588,6 +588,7 @@ final class PersonErasureAllStoresFixture {
                 "written_at",
                 now);
         seedTeamMessage(person);
+        seedTeamGuidance(person, practice, now);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
@@ -740,6 +741,135 @@ final class PersonErasureAllStoresFixture {
                 CANARY + " team words",
                 "created_at",
                 Timestamp.from(Instant.now()));
+    }
+
+    /**
+     * A project team's guidance that rests on a version the person submitted: the team, its board and the version, a
+     * team review's result on it (a copy of the person's review and result, without the person, the requester or the
+     * words), its link to the team, and the guidance with a source on it.
+     */
+    private void seedTeamGuidance(Subject person, long practice, Timestamp now) {
+        long workspace = person.workspace();
+        UUID team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                team,
+                workspace);
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                workspace,
+                team,
+                person.account());
+        long board = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
+                        + " RETURNING id",
+                Long.class,
+                workspace,
+                team));
+        long item = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
+                Long.class,
+                workspace,
+                board));
+        UUID version = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
+                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
+                version,
+                workspace,
+                board,
+                person.account());
+        UUID review = UUID.randomUUID();
+        UUID result = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+                  'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'requested_by_id', NULL,
+                  'item_id', ?::bigint, 'item_version', ?::text, 'audience', 'TEAM', 'audience_team_id', ?::text,
+                  'version_kind', 'SUBMITTED_VERSION'))).*
+                FROM review v WHERE v.id = ? AND v.workspace_id = ?
+                """, review.toString(), item, version.toString(), team.toString(), person.review(), workspace);
+        jdbc.update("""
+                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
+                  || jsonb_build_object('review_id', ?::text))).*
+                FROM review_practice p WHERE p.review_id = ? AND p.workspace_id = ? AND p.practice_id = ?
+                """, review.toString(), person.review(), workspace, practice);
+        jdbc.update("""
+                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
+                  || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'item_version', ?::text, 'state', 'LISTED',
+                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL,
+                    'detail', '{}'::jsonb))).*
+                FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ? AND m.practice_id = ?
+                """, review.toString(), item, version.toString(), person.review(), workspace, practice);
+        jdbc.update("""
+                INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
+                  'id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint, 'item_version', ?::text,
+                  'person_account_id', NULL, 'outcome', 'MET', 'severity', NULL, 'summary', NULL, 'explanation', NULL,
+                  'evidence', NULL, 'example', NULL,
+                  'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
+                FROM result r WHERE r.id = ? AND r.workspace_id = ?
+                """, result.toString(), review.toString(), item, version.toString(), person.result(), workspace);
+        jdbc.update(
+                "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)", result, team, workspace);
+        UUID advice = UUID.randomUUID();
+        UUID revision = UUID.randomUUID();
+        row(
+                "team_advice",
+                "id",
+                advice,
+                "workspace_id",
+                workspace,
+                "team_id",
+                team,
+                "practice_id",
+                practice,
+                "state",
+                "CURRENT",
+                "version",
+                1L,
+                "latest_revision",
+                1,
+                "created_at",
+                now);
+        row(
+                "team_advice_revision",
+                "id",
+                revision,
+                "workspace_id",
+                workspace,
+                "team_id",
+                team,
+                "advice_id",
+                advice,
+                "number",
+                1,
+                "text",
+                CANARY + " team guidance",
+                "review_id",
+                review,
+                "cited_count",
+                1,
+                "source_count",
+                1,
+                "written_at",
+                now);
+        row(
+                "team_advice_source",
+                "workspace_id",
+                workspace,
+                "team_id",
+                team,
+                "revision_id",
+                revision,
+                "result_id",
+                result,
+                "version_id",
+                version,
+                "cited",
+                true,
+                "ordinal",
+                0);
     }
 
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */
