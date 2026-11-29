@@ -6,15 +6,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobStateConflictException;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -43,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -288,5 +293,124 @@ class ScanDriverTest extends BaseUnitTest {
                 .tick();
         verify(inventory).record(review, prepared);
         assertThat(inside).isFalse();
+    }
+
+    /** The driver in transactions that run their work. */
+    private ScanDriver running() {
+        var manager = mock(PlatformTransactionManager.class);
+        lenient().when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        return new ScanDriver(
+                scans,
+                reuse,
+                reviews,
+                mock(ReviewStart.class),
+                inventory,
+                budget,
+                queue,
+                jobs,
+                lifecycle,
+                new TransactionTemplate(manager),
+                new ScanProperties(100, 10000, Duration.ofMinutes(1), Duration.ofHours(1)),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    /** #5527 row 4: a refused team scan reuses nothing, spends no budget, queues no file and says why it closed. */
+    @Test
+    void shouldCloseATeamScanThatNoTeamAiRulePermitsBeforeReuseOrBudget() {
+        var state = state(3, 0, 0, 0, false);
+        when(scans.active(anyInt())).thenReturn(List.of(state));
+        when(scans.lock(1, review.id())).thenReturn(state);
+        when(budget.refusesTeamWork(state)).thenReturn(true);
+
+        running().tick();
+
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        verifyNoInteractions(reuse, queue);
+        verify(budget, never()).permits(any(), any());
+    }
+
+    /** #5527 row 4: what the scan measured before stays, and it closes as partial. */
+    @Test
+    void shouldKeepWhatARefusedTeamScanMeasuredBefore() {
+        var state = state(3, 1, 1, 0, false);
+        when(scans.active(anyInt())).thenReturn(List.of(state));
+        when(scans.lock(1, review.id())).thenReturn(state);
+        when(budget.refusesTeamWork(state)).thenReturn(true);
+
+        running().tick();
+
+        assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        verifyNoInteractions(reuse, queue);
+    }
+
+    /** #5527 row 4: after a claim cancelled a file for the team AI rule, the scan queues no further file. */
+    @Test
+    void shouldCloseAfterATeamClaimCancelWithoutQueueingTheNextFile() {
+        when(jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
+                        review.id(), 1L, ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED))
+                .thenReturn(true);
+
+        driver.advance(state(3, 0, 0, 0, false));
+
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        verifyNoInteractions(budget, queue);
+    }
+
+    @Test
+    void shouldSkipReuseAfterATeamClaimCancelEvenWhenTheRuleNowPermitsWork() {
+        var state = state(3, 0, 0, 1, false);
+        when(scans.active(anyInt())).thenReturn(List.of(state));
+        when(scans.lock(1, review.id())).thenReturn(state);
+        when(jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
+                        review.id(), 1L, ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED))
+                .thenReturn(true);
+
+        running().tick();
+
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.TEAM_AI_NOT_PERMITTED);
+        verifyNoInteractions(reuse, queue);
+    }
+
+    @Test
+    void shouldNotCancelAQueuedFileAsRequesterWhenTheTeamRuleRefusesIt() {
+        var state = state(3, 0, 0, 0, false);
+        var job = RuntimeReviewTestData.job();
+        when(scans.active(anyInt())).thenReturn(List.of(state));
+        when(scans.lock(1, review.id())).thenReturn(state);
+        when(budget.refusesTeamWork(state)).thenReturn(true);
+        when(jobs.findActiveId(any(), anyLong(), any())).thenReturn(Optional.of(job.getId()));
+
+        running().tick();
+
+        verify(lifecycle, never()).cancel(1L, job.getId());
+        verify(lifecycle).cancel(1L, job.getId(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+        verifyNoInteractions(reuse, queue);
+    }
+
+    @Test
+    void shouldLeaveTheScanOpenWhenTheTeamRuleFailsDuringBudgetBinding() {
+        var state = state(3, 0, 0, 0, false);
+        when(scans.active(anyInt())).thenReturn(List.of(state));
+        when(scans.lock(1, review.id())).thenReturn(state);
+        when(budget.permits(state, List.of(assignment)))
+                .thenThrow(new ReviewMemberAiPolicy.TeamAiRuleUnreadable(
+                        new DataAccessResourceFailureException("Rule read failed")));
+
+        running().tick();
+
+        verifyNoInteractions(reviews, queue);
+    }
+
+    /** #5527 row 12: a team AI rule that cannot be read leaves the scan open, never closed as an error. */
+    @Test
+    void shouldLeaveTheScanOpenWhenTheTeamAiRuleCannotBeRead() {
+        var state = state(3, 0, 0, 0, false);
+        when(scans.active(anyInt())).thenReturn(List.of(state));
+        when(budget.refusesTeamWork(state)).thenThrow(new IllegalStateException("The rule cannot be read"));
+
+        running().tick();
+
+        verifyNoInteractions(reviews, reuse, queue);
+        verify(budget, never()).permits(any(), any());
     }
 }

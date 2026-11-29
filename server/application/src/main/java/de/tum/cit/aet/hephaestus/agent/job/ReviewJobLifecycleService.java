@@ -39,7 +39,12 @@ public class ReviewJobLifecycleService {
      * accounting and the state change stand or fall together.
      */
     public ReviewJob cancel(Long workspaceId, UUID jobId) {
-        CancelOutcome outcome = transactionTemplate.execute(status -> cancelTransition(workspaceId, jobId));
+        return cancel(workspaceId, jobId, ReviewJobCancellationReason.CANCELLED_BY_REQUESTER);
+    }
+
+    /** As {@link #cancel(Long, UUID)}, for a cancel that the server decides and names. */
+    public ReviewJob cancel(Long workspaceId, UUID jobId, ReviewJobCancellationReason reason) {
+        CancelOutcome outcome = transactionTemplate.execute(status -> cancelTransition(workspaceId, jobId, reason));
 
         // The gateway refuses the cancelled attempt's next call at once, and its sandbox's driver stops the run at its
         // next lease renewal.
@@ -52,12 +57,11 @@ public class ReviewJobLifecycleService {
                 .orElseThrow(() -> new EntityNotFoundException("ReviewJob", jobId.toString()));
     }
 
-    private int casToCancelled(UUID jobId) {
-        return jobRepository.transitionToCancelled(
-                jobId, Instant.now(), null, ReviewJobCancellationReason.CANCELLED_BY_REQUESTER, ACTIVE_STATUSES);
+    private int casToCancelled(UUID jobId, ReviewJobCancellationReason reason) {
+        return jobRepository.transitionToCancelled(jobId, Instant.now(), null, reason, ACTIVE_STATUSES);
     }
 
-    private CancelOutcome cancelTransition(Long workspaceId, UUID jobId) {
+    private CancelOutcome cancelTransition(Long workspaceId, UUID jobId, ReviewJobCancellationReason reason) {
         ReviewJob job = requireJob(workspaceId, jobId);
 
         if (job.getStatus() == ReviewJobStatus.CANCELLED) {
@@ -68,14 +72,14 @@ public class ReviewJobLifecycleService {
             throw new ReviewJobStateConflictException("This review already finished. You cannot cancel it.");
         }
 
-        if (casToCancelled(jobId) == 0) {
+        if (casToCancelled(jobId, reason) == 0) {
             ReviewJob raced = requireJob(workspaceId, jobId);
             if (!ACTIVE_STATUSES.contains(raced.getStatus())) {
                 throw new ReviewJobStateConflictException("This review finished before the server could cancel it.");
             }
             // Back inside the CAS window, so a concurrent claim moved it there; retry once and then
             // report whatever state the loser observes rather than spinning against the executor.
-            if (casToCancelled(jobId) == 0) {
+            if (casToCancelled(jobId, reason) == 0) {
                 ReviewJob racedAgain = requireJob(workspaceId, jobId);
                 if (racedAgain.getStatus() != ReviewJobStatus.CANCELLED) {
                     throw new ReviewJobStateConflictException(

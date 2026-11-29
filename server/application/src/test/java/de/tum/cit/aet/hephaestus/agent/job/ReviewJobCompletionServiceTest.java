@@ -335,4 +335,82 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(completion.getValue().reason()).isEqualTo(reason);
     }
+
+    /**
+     * #5527 row 1: a claim that cancelled a team job for the team AI rule, before it started, ends every practice with
+     * that reason and gives the review the same stop reason.
+     */
+    @Test
+    void shouldWithholdEveryPracticeOfATeamJobThatItsClaimCancelledBeforeItStarted() {
+        var job = RuntimeReviewTestData.job();
+        job.cancel(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, "Team work.", Instant.now());
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verify(members)
+                .fail(
+                        1,
+                        RuntimeReviewTestData.assignment(null, null).id(),
+                        job.getId(),
+                        ReviewStopReason.TEAM_AI_NOT_PERMITTED,
+                        "The execution ended without an admitted result (TEAM_AI_NOT_PERMITTED).");
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == ReviewStatus.CANCELLED
+                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
+
+    /**
+     * #5527 row 2: a composition that the team AI rule withheld keeps the sealed results, and the review ends partial with
+     * the team reason, not complete.
+     */
+    @Test
+    void shouldEndAReviewWhoseCompositionTheTeamAiRuleWithheldAsPartialWithItsReason() {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("proof");
+        var capture = new JsonMapper().createObjectNode();
+        capture.putObject("compositionClaim").putObject("snapshot").put("withholdOnly", "TEAM_AI_NOT_PERMITTED");
+        job.setCapture(capture);
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verifyNoInteractions(members);
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
+                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
+
+    @Test
+    void shouldKeepTheTeamStopWhenAnAdmittedMeasurementTimedOutBeforeComposition() {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.TIMED_OUT);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("proof");
+        var output = new JsonMapper().createObjectNode();
+        output.putObject(ReviewJobTerminal.MEASURED).put("status", ReviewJobStatus.TIMED_OUT.name());
+        job.setOutput(output);
+        var capture = new JsonMapper().createObjectNode();
+        capture.putObject("compositionClaim")
+                .putObject("snapshot")
+                .put("withholdOnly", "TEAM_AI_NOT_PERMITTED")
+                .put("withheld", true);
+        job.setCapture(capture);
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verifyNoInteractions(members);
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
+                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
 }

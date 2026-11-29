@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobStateConflictException;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ScanExecutionSnapshot;
 import java.time.Clock;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
@@ -88,6 +90,28 @@ public class ScanDriver {
                             inventory.record(state.review(), prepared);
                     });
                 }
+                // The team AI rule comes before reuse and the budget: a refused scan takes no new result and queues no
+                // file. A file that the rule cancelled ends the scan even if the rule permits work now, as a refused
+                // review never reruns by itself. A rule that cannot be read leaves the scan open for a later tick.
+                boolean teamRefused;
+                try {
+                    teamRefused = jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
+                                    candidate.review().id(),
+                                    candidate.review().workspaceId(),
+                                    ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED)
+                            || budget.refusesTeamWork(candidate);
+                } catch (RuntimeException unreadable) {
+                    log.warn(
+                            "Scan {} waits: the team AI rule could not be read ({})",
+                            candidate.review().id(),
+                            unreadable.getClass().getSimpleName());
+                    continue;
+                }
+                if (teamRefused) {
+                    transactions.executeWithoutResult(status -> closeForTeamRule(scans.lock(
+                            candidate.review().workspaceId(), candidate.review().id())));
+                    continue;
+                }
                 reuse.reuseListed(
                         candidate.review().workspaceId(),
                         candidate.review().id(),
@@ -96,6 +120,14 @@ public class ScanDriver {
                         candidate.review().workspaceId(), candidate.review().id())));
             } catch (ScanService.EnumerationFailure failure) {
                 closeAfterFailure(candidate, failure.reason());
+            } catch (ReviewMemberAiPolicy.TeamAiRuleUnreadable unreadable) {
+                // The binding reads the rule again; that read failing is no answer either.
+                log.warn(
+                        "Scan {} waits: the team AI rule could not be read ({})",
+                        candidate.review().id(),
+                        Objects.requireNonNullElse(unreadable.getCause(), unreadable)
+                                .getClass()
+                                .getSimpleName());
             } catch (RuntimeException failure) {
                 log.warn("Scan {} advance failed", candidate.review().id(), failure);
                 closeAfterFailure(candidate, ReviewStopReason.ERROR);
@@ -122,6 +154,12 @@ public class ScanDriver {
         if (jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
                 review.id(), review.workspaceId(), ReviewJobCancellationReason.NO_SANDBOX_ROOM)) {
             close(state, ReviewStatus.CANCELLED, ReviewStopReason.NO_SANDBOX_ROOM);
+            return;
+        }
+        // A file whose claim the team AI rule refused ends the scan with that reason; its files would be refused alike.
+        if (jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
+                review.id(), review.workspaceId(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED)) {
+            closeForTeamRule(state);
             return;
         }
         // A file refused because access narrowed while it ran ends the scan, as a refused review ends: what it measured
@@ -187,6 +225,26 @@ public class ScanDriver {
         } catch (ReviewJobStateConflictException changed) {
             close(state, ReviewStatus.PARTIAL, ReviewStopReason.MODEL_CHANGED);
         }
+    }
+
+    /**
+     * Closes a scan that the team AI rule refuses, once no file runs: what it measured stays, and the files it did not
+     * reach stay listed.
+     */
+    private void closeForTeamRule(ScanExecutionSnapshot state) {
+        if (state.status() != ReviewStatus.QUEUED && state.status() != ReviewStatus.RUNNING) return;
+        var review = state.review();
+        var active = jobs.findActiveId(review.id(), review.workspaceId(), ACTIVE);
+        if (active.isPresent()) {
+            // With the team reason, so settlement withholds the file's practices with it and the scan stays closed.
+            lifecycle.cancel(review.workspaceId(), active.get(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+            return;
+        }
+        if (jobs.hasUnsettledInvocation(review.workspaceId(), review.id())) return;
+        close(
+                state,
+                state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
+                ReviewStopReason.TEAM_AI_NOT_PERMITTED);
     }
 
     private void closeAfterFailure(ScanExecutionSnapshot candidate, ReviewStopReason reason) {

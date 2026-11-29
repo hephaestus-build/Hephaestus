@@ -34,6 +34,14 @@ public class ScanBudget {
     private final LlmBudgetService monthly;
     private final PracticeReviewProperties limits;
 
+    /**
+     * Whether the team AI rule keeps the scan from every model. It comes before reuse and the budget; a read that fails
+     * throws ({@link ReviewMemberAiPolicy#refusesTeamWork}).
+     */
+    public boolean refusesTeamWork(ScanExecutionSnapshot scan) {
+        return policy.refusesTeamWork(scan.review().workspaceId(), scan.review().id());
+    }
+
     public boolean permits(ScanExecutionSnapshot scan, List<ReviewAssignmentSnapshot> selected) {
         try {
             return permitsModel(scan, selected);

@@ -51,6 +51,9 @@ public class ReviewJobClaimService {
 
     private static final Duration BUDGET_HOLD_MAX_JOB_AGE = Duration.ofDays(7);
 
+    /** How long a job whose team AI rule could not be read waits before a claim asks again; each wait spends a retry. */
+    private static final Duration TEAM_CHECK_RETRY_INTERVAL = Duration.ofMinutes(1);
+
     private final ReviewJobRepository jobRepository;
     private final ReviewMemberAiPolicy memberAiPolicy;
     private final ReviewMethodVerifier methods;
@@ -109,7 +112,9 @@ public class ReviewJobClaimService {
 
     enum ClaimOutcome implements ClaimAttempt {
         /** The workspace's budget holds the job. */
-        BUDGET_HELD
+        BUDGET_HELD,
+        /** The team AI rule could not be read; the run waits and spends a retry, so the wait has an end. */
+        TEAM_CHECK_FAILED
     }
 
     /**
@@ -173,6 +178,11 @@ public class ReviewJobClaimService {
                     runs.requeue(fence, AgentRuns.Charge.FREE, POOL_HOLD_INTERVAL, AgentRunHold.MODEL_POOL);
                     yield Optional.empty();
                 }
+                case ClaimOutcome held
+                when held == ClaimOutcome.TEAM_CHECK_FAILED -> {
+                    runs.requeue(fence, AgentRuns.Charge.SPEND, TEAM_CHECK_RETRY_INTERVAL, null);
+                    yield Optional.empty();
+                }
                 case ClaimOutcome held -> {
                     runs.requeue(fence, AgentRuns.Charge.FREE, BUDGET_HOLD_INTERVAL, AgentRunHold.BUDGET);
                     yield Optional.empty();
@@ -233,6 +243,29 @@ public class ReviewJobClaimService {
             job.setErrorMessage(ResultAdmissionService.INTERRUPTED_AFTER_ADMISSION);
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
+        }
+
+        // Team work comes before every other refusal but erasure: no member's choice, budget or model may answer for a
+        // review that no model may read. A refused job is cancelled, also with staged results, because an attempt that
+        // only withholds still prepares its sandbox for an open practice. Only a composition, which reads no work, is
+        // claimed to withhold.
+        Boolean refused = refusesTeamWork(job);
+        if (refused == null) {
+            if (!reviewRuns.retriesExhausted(job, assignments.hasStaged(job))) return ClaimOutcome.TEAM_CHECK_FAILED;
+            job.fail(Instant.now());
+            job.setErrorMessage(ReviewRunKind.retriesExhausted(job));
+            jobRepository.save(job);
+            return new TerminalClaim(job, ReviewJobStatus.FAILED);
+        }
+        if (refused) {
+            if (composing) return claimToWithhold(job, fence, CompositionStop.TEAM_AI_NOT_PERMITTED);
+            job.cancel(
+                    ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED,
+                    "The review is team work, and no team AI rule lets a model read it.",
+                    Instant.now());
+            jobRepository.save(job);
+            jobTelemetry.claimRefused("team_ai_not_permitted");
+            return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
 
         if (!memberAiPolicy.permitsReview(job)) {
@@ -317,6 +350,19 @@ public class ReviewJobClaimService {
         jobRepository.save(job);
 
         return new ClaimResult(job, fence, snapshot, itemKind);
+    }
+
+    /** Whether the team AI rule keeps the job's review from every model; null when the rule could not be read. */
+    private @Nullable Boolean refusesTeamWork(ReviewJob job) {
+        try {
+            return memberAiPolicy.refusesTeamWork(job.getWorkspaceId(), job.getReviewId());
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "The team AI rule could not be read; the claim waits: jobId={}, failure={}",
+                    job.getId(),
+                    failure.getClass().getSimpleName());
+            return null;
+        }
     }
 
     /**

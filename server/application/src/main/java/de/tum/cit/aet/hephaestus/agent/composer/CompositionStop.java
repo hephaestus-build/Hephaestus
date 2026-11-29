@@ -46,7 +46,12 @@ public enum CompositionStop {
     /** The server could not read where the destination routes. */
     ROUTING_UNAVAILABLE(FeedbackStopReason.NOT_COMPOSED, true),
     /** Composition failed for a reason it did not expect. */
-    UNEXPECTED(FeedbackStopReason.NOT_COMPOSED, true);
+    UNEXPECTED(FeedbackStopReason.NOT_COMPOSED, true),
+    /**
+     * The review is team work, and no team AI rule lets a model read it. It never says {@link #NO_AI}: no member chose
+     * it.
+     */
+    TEAM_AI_NOT_PERMITTED(FeedbackStopReason.NOT_COMPOSED, false);
 
     private final FeedbackStopReason reason;
     private final boolean passing;
@@ -68,11 +73,11 @@ public enum CompositionStop {
 
     /**
      * Whether a composer loop may report this cause. The others only the server observes: the attempts it counts, the
-     * routing it reads and the model it resolves.
+     * routing it reads, the model it resolves and the team AI rule.
      */
     public static boolean loopReported(String name) {
         return switch (name) {
-            case "RETRIES_EXHAUSTED", "ROUTING_UNAVAILABLE", "MODEL_UNAVAILABLE" -> false;
+            case "RETRIES_EXHAUSTED", "ROUTING_UNAVAILABLE", "MODEL_UNAVAILABLE", "TEAM_AI_NOT_PERMITTED" -> false;
             default -> Arrays.stream(values()).anyMatch(stop -> stop.name().equals(name));
         };
     }
