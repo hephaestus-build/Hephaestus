@@ -6160,9 +6160,9 @@ export type ReviewChange = {
 };
 
 /**
- * What this read shows of the review's content. HIDDEN: a team review, whose content only the team's members read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: a team review, whose content only the team's members read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
  */
-export type ReviewContentState = "SHOWN" | "HIDDEN" | "UNAVAILABLE";
+export type ReviewContentState = string;
 
 export type ReviewContext = {
 	canInspectReviewDetails: boolean;
@@ -7000,7 +7000,11 @@ export type ScanDetail = {
 	budgetUsd: string;
 	chargedCostUsd: string | null;
 	completedAt?: string;
-	counts: ScanCounts;
+	contentState: ReviewContentState;
+	/**
+	 * The scan's counts; absent unless contentState is SHOWN
+	 */
+	counts?: ScanCounts;
 	createdAt: string;
 	id: string;
 	itemVersion: string;
@@ -7095,7 +7099,11 @@ export type ScanReportProblem = {
 export type ScanSummary = {
 	baselineScanId?: string;
 	completedAt?: string;
-	counts: ScanCounts;
+	contentState: ReviewContentState;
+	/**
+	 * The scan's counts; absent unless contentState is SHOWN
+	 */
+	counts?: ScanCounts;
 	createdAt: string;
 	id: string;
 	itemVersion: string;

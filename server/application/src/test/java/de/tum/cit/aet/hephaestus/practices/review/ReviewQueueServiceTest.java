@@ -59,6 +59,18 @@ class ReviewQueueServiceTest extends BaseUnitTest {
         verify(references, never()).accounts(anyLong(), anyCollection());
     }
 
+    /** A job whose review row is gone, or of another workspace, names no work: it reads as a team review would. */
+    @Test
+    void shouldNameNoWorkForAJobWhoseReviewWasNotRead() {
+        when(states.onTodaysRoutes(eq(WORKSPACE), anyCollection())).thenReturn(Map.of());
+
+        var item = service.queue(WORKSPACE).head().getFirst().item();
+
+        assertThat(item.label()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
+        assertThat(item.title()).isNull();
+        assertThat(item.url()).isNull();
+    }
+
     private static ItemRefDTO item() {
         return new ItemRefDTO(
                 "5",

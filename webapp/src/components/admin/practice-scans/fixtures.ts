@@ -95,6 +95,7 @@ const COMMIT = "4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39";
 export function scanSummary(overrides: Partial<ScanSummary> = {}): ScanSummary {
 	return {
 		id: "6f1c2a7e-0d4b-4a8e-9b51-1a2b3c4d5e6f",
+		contentState: "SHOWN",
 		repository: repositoryRef(),
 		ref: "main",
 		itemVersion: COMMIT,
@@ -156,10 +157,34 @@ export const FAILED_SCAN = scanSummary({
 	counts: EMPTY_COUNTS,
 });
 
+/**
+ * {@link scan} as a team scan on an admin route (ADR 0167 decision 3): the repository by its kind
+ * only, and no counts.
+ */
+export function teamScan(scan: ScanSummary): ScanSummary {
+	const { id, kind, provider } = scan.repository;
+	return {
+		id: `${scan.id.slice(0, -4)}7ea0`,
+		contentState: "HIDDEN",
+		repository: { id, kind, provider, label: "Team work" },
+		ref: scan.ref,
+		itemVersion: scan.itemVersion,
+		origin: scan.origin,
+		status: scan.status,
+		requestedBy: scan.requestedBy,
+		createdAt: scan.createdAt,
+		startedAt: scan.startedAt,
+		completedAt: scan.completedAt,
+		practiceCount: scan.practiceCount,
+		baselineScanId: scan.baselineScanId,
+	};
+}
+
 export const SCANS: ScanSummary[] = [RUNNING_SCAN, COMPLETE_SCAN, PARTIAL_SCAN, CANCELLED_SCAN];
 
 export function scanDetail(scan: ScanSummary, overrides: Partial<ScanDetail> = {}): ScanDetail {
 	const active = scan.status === "QUEUED" || scan.status === "RUNNING";
+	const counts = scan.counts ?? EMPTY_COUNTS;
 	return {
 		...scan,
 		practices: [
@@ -183,8 +208,8 @@ export function scanDetail(scan: ScanSummary, overrides: Partial<ScanDetail> = {
 		budgetUsd: "10",
 		chargedCostUsd: active ? null : "1.42",
 		progress: {
-			listedPairs: scan.counts.practiceItemPairs ?? null,
-			terminalPairs: scan.counts.reviewed + scan.counts.withheld + scan.counts.notReviewed,
+			listedPairs: counts.practiceItemPairs ?? null,
+			terminalPairs: counts.reviewed + counts.withheld + counts.notReviewed,
 			activeJobs: active ? 2 : 0,
 			queuedJobs: scan.status === "QUEUED" ? 1 : 0,
 		},
@@ -217,20 +242,21 @@ function practiceReport(
 
 export function scanReport(scan: ScanSummary, overrides: Partial<ScanReport> = {}): ScanReport {
 	const terminal = scan.status !== "QUEUED" && scan.status !== "RUNNING";
+	const counts = scan.counts ?? EMPTY_COUNTS;
 	return {
 		scan,
 		complete: scan.status === "COMPLETE",
-		listingComplete: scan.counts.files !== undefined,
+		listingComplete: counts.files !== undefined,
 		baselineScanId: scan.baselineScanId ?? null,
 		comparison: "COMPARABLE",
-		counts: scan.counts,
-		recordedCounts: terminal ? scan.counts : null,
+		counts,
+		recordedCounts: terminal ? counts : null,
 		problemChanges: { new: 1, unchanged: 1, updated: 1, absent: 2 },
 		practices: [
 			practiceReport("error-handling", "Errors are handled where they occur", {
-				...scan.counts,
-				files: scan.counts.files,
-				practiceItemPairs: scan.counts.files,
+				...counts,
+				files: counts.files,
+				practiceItemPairs: counts.files,
 				reviewed: 2,
 				reused: 1,
 				met: 1,
@@ -245,8 +271,8 @@ export function scanReport(scan: ScanSummary, overrides: Partial<ScanReport> = {
 				"comment-quality",
 				"Comments explain why",
 				{
-					...scan.counts,
-					practiceItemPairs: scan.counts.files,
+					...counts,
+					practiceItemPairs: counts.files,
 					reviewed: 2,
 					reused: 0,
 					met: 1,
@@ -261,11 +287,9 @@ export function scanReport(scan: ScanSummary, overrides: Partial<ScanReport> = {
 			),
 		],
 		withheldReasons:
-			scan.counts.withheld > 0 ? [{ reason: "BUDGET", description: "budget", count: 1 }] : [],
+			counts.withheld > 0 ? [{ reason: "BUDGET", description: "budget", count: 1 }] : [],
 		notReviewedReasons:
-			scan.counts.notReviewed > 0
-				? [{ reason: "DEADLINE", description: "deadline", count: 1 }]
-				: [],
+			counts.notReviewed > 0 ? [{ reason: "DEADLINE", description: "deadline", count: 1 }] : [],
 		exclusions: terminal ? [] : null,
 		removalGuard: { state: "NOT_NEEDED", previousFiles: 3, wouldRemove: 0 },
 		availability: {

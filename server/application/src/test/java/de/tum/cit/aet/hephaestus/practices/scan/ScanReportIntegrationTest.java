@@ -41,11 +41,14 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewAudienceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPracticeDTO;
@@ -278,16 +281,81 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
             assertThat(summary.id()).isEqualTo(scan.getId());
             assertThat(summary.practiceCount()).isOne();
             assertThat(summary.counts()).isEqualTo(query.summary(scan).counts());
-            assertThat(summary.counts().openProblems()).isEqualTo(2);
+            assertThat(Objects.requireNonNull(summary.counts()).openProblems()).isEqualTo(2);
         });
         when(authorization.permitsAll(anyLong(), anyCollection(), any())).thenReturn(Set.of());
         assertThat(query.list(scan.getWorkspaceId(), null, null, PageRequest.of(0, 20))
                         .getContent())
                 .singleElement()
                 .satisfies(summary -> {
-                    assertThat(summary.counts().openProblems()).isZero();
-                    assertThat(summary.counts().problems()).isEqualTo(2);
+                    var counts = Objects.requireNonNull(summary.counts());
+                    assertThat(counts.openProblems()).isZero();
+                    assertThat(counts.problems()).isEqualTo(2);
                 });
+    }
+
+    /** ADR 0167 decision 3: a team scan shows its metadata only, and its report and cancel read as an unknown scan's. */
+    @Test
+    void shouldShowATeamScanAsMetadataOnlyAndAnswerItsReportAndCancelAsUnknown() {
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, scan);
+        var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
+        long ws = scan.getWorkspaceId();
+        var team = new TeamReviewRows(jdbc).team(ws, scenarioAccountId);
+        for (var ofTeam : List.of(scan.getId(), running.getId()))
+            jdbc.sql("UPDATE review SET version_kind = 'REPOSITORY_COMMIT', audience = 'TEAM', audience_team_id = :team"
+                            + " WHERE id = :id")
+                    .param("team", team)
+                    .param("id", ofTeam)
+                    .update();
+        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
+        when(runtime.usage(anyLong(), any()))
+                .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
+        var other = data.scenario();
+        var twin = data.scan(other, ReviewStatus.COMPLETE, Instant.now());
+        data.result(other, twin);
+
+        var listed = query.list(ws, null, null, PageRequest.of(0, 20)).getContent().stream()
+                .filter(row -> row.id().equals(scan.getId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(listed.contentState()).isEqualTo(ReviewContentState.HIDDEN);
+        assertThat(listed.counts()).isNull();
+        assertThat(listed.repository().label()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
+        assertThat(listed.repository().title()).isNull();
+        var detail = query.detail(ws, scan.getId());
+        assertThat(detail.summary().contentState()).isEqualTo(ReviewContentState.HIDDEN);
+        assertThat(detail.practices()).isEmpty();
+        assertThat(detail.progress().terminalPairs()).isOne();
+        var shown = query.detail(twin.getWorkspaceId(), twin.getId());
+        assertThat(shown.summary().contentState()).isEqualTo(ReviewContentState.SHOWN);
+        assertThat(shown.summary().counts()).isNotNull();
+        assertThat(shown.practices()).isNotEmpty();
+
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
+        for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
+            for (var id : List.of(scan.getId(), UUID.randomUUID()))
+                http.get()
+                        .uri(root + id + path)
+                        .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario.owner())))
+                        .exchange()
+                        .expectStatus()
+                        .isNotFound()
+                        .expectBody(Void.class);
+        http.patch()
+                .uri(root + running.getId() + "/status")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario.owner())))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("status", "CANCELLED"))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(jdbc.sql("SELECT cancel_requested FROM review WHERE id = :id")
+                        .param("id", running.getId())
+                        .query(Boolean.class)
+                        .single())
+                .isFalse();
     }
 
     @ParameterizedTest

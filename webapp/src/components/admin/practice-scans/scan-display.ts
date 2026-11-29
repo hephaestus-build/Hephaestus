@@ -25,8 +25,14 @@ export function scanProgress(status: ScanSummary["status"]): ScanProgress {
 	return status === "COMPLETE" ? "complete" : "stopped";
 }
 
-/** A stopped scan that counted no practice and file pair. Its zeros would read as a clean result. */
+/**
+ * A scan that shows no counts: a team scan, or a stopped scan that counted no practice and file
+ * pair. Its zeros would read as a clean result.
+ */
 export function countedNothing(scan: Pick<ScanSummary, "status" | "counts">): boolean {
+	if (scan.counts === undefined) {
+		return true;
+	}
 	const { reviewed, withheld, notReviewed } = scan.counts;
 	return scanProgress(scan.status) === "stopped" && reviewed + withheld + notReviewed === 0;
 }

@@ -53,7 +53,7 @@ public class ScanExportService {
     private final JsonMapper json;
 
     public byte[] sarif(long workspaceId, UUID id) {
-        var review = reports.require(workspaceId, id);
+        var review = reports.requireShown(workspaceId, id);
         reports.requireRaw(review);
         if (!review.getStatus().isTerminal())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Wait for the scan to finish before exporting.");

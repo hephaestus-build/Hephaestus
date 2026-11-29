@@ -3890,9 +3890,9 @@ export const zReviewBucket = z.object({
 export const zReviewCadence = z.enum(["DAILY", "WEEKLY"]);
 
 /**
- * What this read shows of the review's content. HIDDEN: a team review, whose content only the team's members read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: a team review, whose content only the team's members read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
  */
-export const zReviewContentState = z.enum(["SHOWN", "HIDDEN", "UNAVAILABLE"]);
+export const zReviewContentState = z.string();
 
 export const zReviewContext = z.object({
 	canInspectReviewDetails: z.boolean(),
@@ -4879,7 +4879,8 @@ export const zScanDetail = z.object({
 	budgetUsd: z.string(),
 	chargedCostUsd: z.string().nullable(),
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	counts: zScanCounts,
+	contentState: zReviewContentState,
+	counts: zScanCounts.optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.uuid(),
 	itemVersion: z.string(),
@@ -4901,7 +4902,8 @@ export const zScanDetail = z.object({
 export const zScanSummary = z.object({
 	baselineScanId: z.uuid().optional(),
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	counts: zScanCounts,
+	contentState: zReviewContentState,
+	counts: zScanCounts.optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.uuid(),
 	itemVersion: z.string(),

@@ -95,9 +95,12 @@ export function useScanReport(
 				: false,
 	});
 	useQueryReadRefusal(scanOptions.queryKey, scanQuery.isError, scanQuery.error);
+	// A team scan's report reads as an unknown scan's, so only a scan whose content shows asks for it.
+	const shown = scanQuery.data?.contentState === "SHOWN";
 	const reportOptions = getScanReportOptions({ path });
 	const reportQuery = useQuery({
 		...reportOptions,
+		enabled: shown,
 		refetchInterval: (query) =>
 			query.state.data !== undefined && isActiveScan(query.state.data.scan.status)
 				? SCAN_POLL_MS
@@ -113,6 +116,7 @@ export function useScanReport(
 	});
 	const problemsQuery = useInfiniteQuery({
 		...problemsOptions,
+		enabled: shown,
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
 		refetchInterval: listsPoll,
@@ -124,6 +128,7 @@ export function useScanReport(
 	});
 	const itemsQuery = useInfiniteQuery({
 		...itemsOptions,
+		enabled: shown,
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
 		refetchInterval: listsPoll,
@@ -190,6 +195,8 @@ export function useScanReport(
 	let state: ScanReportState;
 	if (blocking !== undefined) {
 		state = { status: "error", error: blocking.error, onRetry: retry };
+	} else if (scanQuery.data !== undefined && !shown) {
+		state = { status: "withheld", scan: scanQuery.data };
 	} else if (scanQuery.data !== undefined && reportQuery.data !== undefined) {
 		state = {
 			status: "ready",

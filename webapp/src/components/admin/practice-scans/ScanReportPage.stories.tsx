@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 
 import type { ScanReport, ScanSummary } from "@/api/types.gen";
+import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
 import { withStandardPage } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { StatefulPatch } from "@/stories/stateful";
@@ -29,6 +30,7 @@ import {
 	scanReport,
 	scanSummary,
 	SUSPECT_LISTING_REPORT,
+	teamScan,
 	WITHHELD_ENTRY,
 	WITHHELD_NO_PROBLEMS_REPORT,
 } from "./fixtures";
@@ -482,5 +484,19 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByRole("table", { name: "Problems in this scan" })).toBeVisible();
 		await expect(canvas.getByText("Scan details may be out of date")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
+	},
+};
+
+/** A team scan: where it stands and who started it, and no report, problems, files or export. */
+export const TeamScan: Story = {
+	args: {
+		state: { status: "withheld", scan: scanDetail(teamScan(COMPLETE_SCAN), { practices: [] }) },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Team work" })).toBeVisible();
+		await expect(canvas.getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
+		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Export SARIF" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("tab", { name: "Problems" })).not.toBeInTheDocument();
 	},
 };
