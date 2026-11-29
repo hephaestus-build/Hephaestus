@@ -250,6 +250,19 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     }
 
     @Test
+    void shouldExcludeALaterReviewWithTheSameOrderingTime() {
+        UUID earlier = version(1);
+        closed(submitted(earlier, 30));
+        Instant orderedAt = Instant.now().minusSeconds(600);
+        UUID current = review(version(2), "SUBMITTED_VERSION", orderedAt).review().getId();
+        UUID later = version(3);
+        closed(review(later, "SUBMITTED_VERSION", orderedAt));
+
+        assertThat(admits(current, later.toString())).isFalse();
+        assertThat(admits(current, earlier.toString())).isTrue();
+    }
+
+    @Test
     void shouldTakeTheBaselineFromTheSameReviewSetupOnly() {
         UUID setup = UUID.randomUUID();
         jdbc.sql("INSERT INTO review_setup(id, workspace_id, name, item_kind, audience, evidence_slots, enabled,"
@@ -316,10 +329,13 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
         return review(version, versionKind, 1);
     }
 
-    /** A running team review of the board that says it reads {@code version}. */
     private ReviewAdmissionData.Pending review(UUID version, String versionKind, int minutesAgo) {
-        var pending =
-                admissions.pending(board, Instant.now().minusSeconds(60L * minutesAgo), developer, version.toString());
+        return review(version, versionKind, Instant.now().minusSeconds(60L * minutesAgo));
+    }
+
+    /** A running team review of the board that says it reads {@code version}. */
+    private ReviewAdmissionData.Pending review(UUID version, String versionKind, Instant orderedAt) {
+        var pending = admissions.pending(board, orderedAt, developer, version.toString());
         jdbc.sql("UPDATE review SET version_kind = :kind, audience = 'TEAM', audience_team_id = :team"
                         + " WHERE id = :id")
                 .param("kind", versionKind)
