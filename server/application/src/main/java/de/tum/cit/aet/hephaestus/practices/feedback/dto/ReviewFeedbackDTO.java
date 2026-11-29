@@ -55,7 +55,6 @@ public record ReviewFeedbackDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                deprecated = true,
                 description = "Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)")
         @Nullable
         Instant disagreedAt) {}

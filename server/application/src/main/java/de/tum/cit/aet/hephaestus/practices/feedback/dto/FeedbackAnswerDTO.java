@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 
 /** The schema of {@code answer} on a staff feedback read, which is always null. It goes with that field. */
 @JsonInclude(JsonInclude.Include.ALWAYS)
-@Schema(deprecated = true, description = "Not sent: a staff feedback read says nothing of the developer's answer")
+@Schema(description = "Not sent: a staff feedback read says nothing of the developer's answer")
 public record FeedbackAnswerDTO(
         @NonNull FeedbackResolution resolution,
 

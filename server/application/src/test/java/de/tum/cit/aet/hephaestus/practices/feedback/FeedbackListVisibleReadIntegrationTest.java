@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCopyCountsDTO;
-import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
@@ -71,9 +70,6 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackCopyRepository copies;
-
-    @Autowired
-    private FeedbackResponseRepository responses;
 
     @Autowired
     private FeedbackVisibilityService visibility;
@@ -236,7 +232,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     // Substitute only the policy without adding a Spring context for this visibility matrix.
     private FeedbackListReadQuery query(ResultVisibilityPolicy policy) {
         var snapshots = new FeedbackBasisRead(basisRows, results, views, policy, resultPresentation);
-        return new FeedbackListReadQuery(queries, snapshots, references, copies, responses, visibility, mapper);
+        return new FeedbackListReadQuery(queries, snapshots, references, copies, visibility, mapper);
     }
 
     private void authenticate(ReviewIntegrationData.Scenario scenario) {

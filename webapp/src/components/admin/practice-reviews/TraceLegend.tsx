@@ -5,7 +5,6 @@ import { cn } from "cn";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { type BadgeVariant, type StatusDef, statusValues } from "@/components/common/status-def";
 import { DELIVERY_STATE_DEFS } from "@/components/practice-vocabulary/delivery-state-defs";
-import { DEVELOPER_ANSWER_DEFS } from "@/components/practice-vocabulary/developer-answer-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +45,6 @@ const DOTS: readonly { dot: Dot; label: string; text: string }[] = [
 		text: "a practice not met, a delivery failed",
 	},
 	{ dot: { tone: "warning" }, label: "Lost or late", text: "withheld, not arrived, a long wait" },
-	{ dot: { tone: "default" }, label: "Answered or disagreed", text: "the answer stays private" },
 	{ dot: { tone: "secondary" }, label: "Open", text: "no outcome yet" },
 	{
 		dot: { tone: "outline", hollow: true },
@@ -77,10 +75,6 @@ const DESTINATIONS: readonly StatusDef[] = statusValues(FEEDBACK_DESTINATION_DEF
 // Every state the rail can draw, from the registry it draws them with.
 const DELIVERY: readonly StatusDef[] = statusValues(DELIVERY_STATE_DEFS).map(
 	(state) => DELIVERY_STATE_DEFS[state],
-);
-
-const ANSWERS: readonly StatusDef[] = statusValues(DEVELOPER_ANSWER_DEFS).map(
-	(answer) => DEVELOPER_ANSWER_DEFS[answer],
 );
 
 const TERMS: readonly TraceTerm[] = ["event", "result", "withheld", "coalesced"];
@@ -222,11 +216,6 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 								</IconRow>
 								<IconRow label="Delivery">
 									{DELIVERY.map((def) => (
-										<IconLabel key={def.label} def={def} />
-									))}
-								</IconRow>
-								<IconRow label="The developer’s answer">
-									{ANSWERS.map((def) => (
 										<IconLabel key={def.label} def={def} />
 									))}
 								</IconRow>

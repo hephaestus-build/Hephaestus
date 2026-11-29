@@ -357,9 +357,9 @@ export const Delivered: Story = {
 			expect.stringContaining("#issuecomment-"),
 		);
 		await expect(events.queryByText("Done")).toBeNull();
-		events.getByText("Answered");
-		events.getByText("Addressed");
-		// A rating stays the developer's: the server never sends it to an admin.
+		// The developer's answer and rating stay theirs.
+		await expect(events.queryByText("Answered")).toBeNull();
+		await expect(events.queryByText("Addressed")).toBeNull();
 		await expect(events.queryByText("Helpful")).toBeNull();
 		// Where it went, by provider: once, among What it is.
 		panel.getByText(/^Comment on GitHub pull request/u);
