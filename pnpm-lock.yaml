@@ -224,6 +224,7 @@ packageExtensionsChecksum: sha256-ChBILQqdXtGOCuyKacGzWKO81VuWqXMSipZ/neXqp+g=
 
 patchedDependencies:
   '@earendil-works/pi-ai@1.6.0': 27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7
+  '@earendil-works/pi-coding-agent@1.6.0': 5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252
   '@hey-api/openapi-ts@0.99.0': 073b5170f4aa526b98778d6e7fcd7a93680e30692d335c408ef6537738f9e08f
   wxt@0.21.5: d10a10b9acda18891b4a868a545c209f3450fff5046871ac09bed66b4a825c7f
 
@@ -257,7 +258,7 @@ importers:
         version: 1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(undici@8.13.0)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-coding-agent':
         specifier: 1.6.0
-        version: 1.6.0(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(ws@8.22.0)(zod@4.6.7)
+        version: 1.6.0(patch_hash=5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(ws@8.22.0)(zod@4.6.7)
       '@hephaestus-build/ichnaea':
         specifier: github:hephaestus-build/ichnaea#970b38b9425069c09a4484523775d98dd6c30f0b
         version: https://codeload.github.com/hephaestus-build/ichnaea/tar.gz/970b38b9425069c09a4484523775d98dd6c30f0b(zod@4.6.7)
@@ -11022,7 +11023,7 @@ snapshots:
     dependencies:
       quickjs-wasi: 3.6.2
 
-  '@earendil-works/pi-coding-agent@1.6.0(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(ws@8.22.0)(zod@4.6.7)':
+  '@earendil-works/pi-coding-agent@1.6.0(patch_hash=5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(ws@8.22.0)(zod@4.6.7)':
     dependencies:
       '@earendil-works/pi-agent-core': 1.6.0(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(undici@8.13.0)(ws@8.22.0)(zod@4.6.7)
       '@earendil-works/pi-ai': 1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@8.1.1))(supports-color@8.1.1)(undici@8.13.0)(ws@8.22.0)(zod@4.6.7)

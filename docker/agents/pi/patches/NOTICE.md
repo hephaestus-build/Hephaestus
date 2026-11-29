@@ -52,3 +52,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+# Owned fork of `@earendil-works/pi-coding-agent` 1.6.0
+
+Owned from: https://github.com/earendil-works/pi/tree/faac585884ae2c013a6b1400f3e9e77f10b34bac/packages/coding-agent
+Package: pkg:npm/%40earendil-works/pi-coding-agent@1.6.0
+License: MIT
+Changes: Ends local shell and search tool reads on a timeout, cancellation, or match limit even when the OS refuses to stop the child.
+Files: ["@earendil-works__pi-coding-agent@1.6.0.patch"]
+
+`server/application/src/test/resources/agent/pi-tool-stop.spec.ts` tests the installed package under simulated signal refusals. The MIT license text above also applies to this package.
+
+The pull request that moves the Pi SDK must reapply this patch in both `pnpm-workspace.yaml` files, or remove it if the new version contains the fix. Run the tool tests and `vp run gate:owned-code` after the update.
