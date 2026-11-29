@@ -28,6 +28,11 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     private final WorkspaceQueryService metadata;
 
     @Override
+    public List<Long> activeWorkspaceIds() {
+        return metadata.findActiveIds();
+    }
+
+    @Override
     public Optional<ReviewWorkspace> findById(long workspaceId) {
         return workspaces.findById(workspaceId).map(WorkspaceQueriesAdapter::snapshot);
     }

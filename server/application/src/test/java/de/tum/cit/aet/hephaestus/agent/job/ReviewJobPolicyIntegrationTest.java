@@ -98,6 +98,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -1735,7 +1736,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var third = queued(pool.selected());
         var meters = new SimpleMeterRegistry();
         var admission = new ReviewPoolAdmission(
-                jobs, pool.pools(), context.getBean(ReviewAssignmentProgress.class), agentRuns, meters);
+                jobs, pool.pools(), context.getBean(ReviewAssignmentProgress.class), agentRuns,
+                context.getBean(WorkspaceQueries.class), meters);
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
 
         var pass = admission.pass(reviews);

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import java.time.Instant;
@@ -43,6 +44,7 @@ public class ReviewPoolAdmission implements RunAdmission {
     private final LlmCallPools pools;
     private final ReviewAssignmentProgress progress;
     private final AgentRuns runs;
+    private final WorkspaceQueries workspaces;
     private final MeterRegistry meters;
     private final Map<String, AtomicLong> held = new ConcurrentHashMap<>();
 
@@ -51,11 +53,13 @@ public class ReviewPoolAdmission implements RunAdmission {
             LlmCallPools pools,
             ReviewAssignmentProgress progress,
             AgentRuns runs,
+            WorkspaceQueries workspaces,
             MeterRegistry meters) {
         this.jobs = jobs;
         this.pools = pools;
         this.progress = progress;
         this.runs = runs;
+        this.workspaces = workspaces;
         this.meters = meters;
     }
 
@@ -169,11 +173,19 @@ public class ReviewPoolAdmission implements RunAdmission {
                 && practices > 0
                 && limit > 0
                 && limit >= free
-                && runs.hasEarlierFirstReview(fence, poolId, ConfigSnapshot.SCHEMA_VERSION)) {
+                && hasEarlierFirstMeasurement(poolId, fence)) {
             // Keep room for the earlier first measurement even if its sandbox has not started.
             limit = free > 1 ? sessionLimit(practices, free - 1) : 0;
         }
         return new Claim(poolId, limit);
+    }
+
+    private boolean hasEarlierFirstMeasurement(long poolId, AgentRunFence fence) {
+        var active = workspaces.activeWorkspaceIds();
+        return !active.isEmpty()
+                && jobs.hasEarlierFirstMeasurement(
+                        fence.runId(), fence.workspaceId(), poolId, ConfigSnapshot.SCHEMA_VERSION,
+                        runs.capacity().bandAging().toSeconds(), active);
     }
 
     String poolLabel(long poolId) {

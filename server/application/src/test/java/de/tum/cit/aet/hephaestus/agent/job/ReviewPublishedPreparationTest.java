@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -264,6 +265,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                         mock(LlmCallPools.class),
                         mock(ReviewAssignmentProgress.class),
                         mock(AgentRuns.class),
+                        mock(WorkspaceQueries.class),
                         new SimpleMeterRegistry()));
     }
 

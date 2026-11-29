@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
+import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.EFFECTIVE_BAND;
+
 import de.tum.cit.aet.hephaestus.agent.job.ReviewAttemptHistory.RetainedAttempt;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
@@ -253,6 +255,69 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         WHERE j.run_id IN (:runIds) AND j.status='QUEUED'
         """, nativeQuery = true)
     List<QueuedModel> findQueuedModels(@Param("runIds") Collection<UUID> runIds);
+
+    /**
+     * A ready first measurement that ranks ahead of this retry. Its tentative lease counts in neither workspace's
+     * rank. The claim already holds the maintenance barrier. Do not lock candidates that may need the pool lock.
+     */
+    @WorkspaceAgnostic("The pool serves multiple active workspaces; the read returns whether earlier work exists")
+    @Query(value = """
+            WITH claimant AS MATERIALIZED (
+                SELECT r.workspace_id, r.id, (""" + EFFECTIVE_BAND + """
+                  ) AS band, r.available_at, (SELECT count(*) FROM agent_run l WHERE l.workspace_id = r.workspace_id
+                    AND l.state = 'LEASED' AND l.id <> r.id) AS leased
+                  FROM agent_run r
+                 WHERE r.id = :runId AND r.workspace_id = :workspaceId AND r.state = 'LEASED'
+            )
+            SELECT EXISTS (
+                SELECT 1 FROM review_job j
+                JOIN agent_run r ON r.id = j.run_id AND r.workspace_id = j.workspace_id
+                LEFT JOIN (SELECT workspace_id, count(*) AS leased FROM agent_run WHERE state = 'LEASED'
+                           AND id <> :runId GROUP BY workspace_id) busy ON busy.workspace_id = r.workspace_id
+                CROSS JOIN LATERAL (
+                    SELECT j.config_snapshot->'model' AS model,
+                           j.config_snapshot->'model'->>'modelId' AS model_id,
+                           j.config_snapshot->'model'->>'connectionId' AS connection_id
+                ) frozen
+                CROSS JOIN LATERAL (
+                    SELECT CASE WHEN pg_input_is_valid(frozen.model_id, 'bigint')
+                                THEN CAST(frozen.model_id AS bigint) END AS model_id,
+                           CASE WHEN pg_input_is_valid(frozen.connection_id, 'bigint')
+                                THEN CAST(frozen.connection_id AS bigint) END AS connection_id
+                ) catalog
+                WHERE j.status = 'QUEUED' AND j.admitted_at IS NULL
+                  AND r.workspace_id IN (:activeWorkspaces)
+                  AND r.kind = 'REVIEW' AND r.state = 'QUEUED' AND r.available_at <= clock_timestamp()
+                  AND (r.deferred_until IS NULL OR r.deferred_until <= clock_timestamp())
+                  AND (r.deadline IS NULL OR r.deadline > clock_timestamp())
+                  AND (r.start_within_seconds IS NULL
+                       OR r.available_at + make_interval(secs => r.start_within_seconds) > clock_timestamp())
+                  AND NOT EXISTS (SELECT 1 FROM agent_run s
+                      WHERE s.workspace_id = r.workspace_id AND s.concurrency_key = r.concurrency_key
+                        AND (s.state = 'LEASED' OR (s.state = 'QUEUED' AND (s.created_at, s.id) < (r.created_at, r.id))))
+                  AND (""" + EFFECTIVE_BAND + """
+                       , COALESCE(busy.leased, 0), r.available_at, r.id)
+                      < (SELECT band, leased, available_at, id FROM claimant)
+                  AND j.config_snapshot->'schemaVersion' = to_jsonb(CAST(:schema AS integer))
+                  AND :poolId = CASE frozen.model->>'connectionScope'
+                    WHEN 'INSTANCE' THEN (
+                        SELECT m.call_pool_id FROM llm_model m
+                         WHERE m.id = catalog.model_id AND m.connection_id = catalog.connection_id)
+                    WHEN 'WORKSPACE' THEN (
+                        SELECT m.call_pool_id FROM workspace_llm_model m
+                         WHERE m.id = catalog.model_id AND m.connection_id = catalog.connection_id
+                           AND m.workspace_id = j.workspace_id
+                           AND frozen.model->'workspaceId' = to_jsonb(j.workspace_id))
+                  END
+            )
+            """, nativeQuery = true)
+    boolean hasEarlierFirstMeasurement(
+            @Param("runId") UUID runId,
+            @Param("workspaceId") long workspaceId,
+            @Param("poolId") long poolId,
+            @Param("schema") int schema,
+            @Param("agingSeconds") long agingSeconds,
+            @Param("activeWorkspaces") Collection<Long> activeWorkspaces);
 
     @WorkspaceAgnostic("Bounded server completion pass; each selected job is reloaded under its own workspace")
     @Query(value = """

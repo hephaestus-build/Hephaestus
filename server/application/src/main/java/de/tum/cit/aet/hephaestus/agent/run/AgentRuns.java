@@ -565,18 +565,6 @@ public class AgentRuns {
         return true;
     }
 
-    /** Rechecks the measuring queue when a retry's sandbox could take the pool's last slot. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean hasEarlierFirstReview(AgentRunFence fence, long poolId, int snapshotSchema) {
-        return runs.hasEarlierFirstReview(
-                fence.runId(),
-                fence.workspaceId(),
-                poolId,
-                snapshotSchema,
-                capacity.bandAging().toSeconds(),
-                timing.read(false));
-    }
-
     private Counter deferred(String kind, Deferral reason) {
         return Counter.builder(AgentMetrics.AGENT_RUN_DEFERRED)
                 .description("Claims that could not start their run and deferred it")

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.run;
 
+import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.DUE_SINCE;
+import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.EFFECTIVE_BAND;
+
 import de.tum.cit.aet.hephaestus.core.EvaluationWork;
 import de.tum.cit.aet.hephaestus.core.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
@@ -143,18 +146,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
      */
     String BARRIER_LIFTED = "  AND " + MaintenanceBarrier.LIFTED + "\n";
 
-    /** A draft returns its report-specific sandbox while it waits. Its next attempt joins the other due drafts. */
-    String DUE_SINCE = "GREATEST(r.available_at, CASE WHEN r.kind = 'DRAFT_REPORT' THEN r.deferred_until END)";
-
-    /** Every {@code :agingSeconds} since the run was due, it moves up one band, up to the batch band. */
-    String EFFECTIVE_BAND = """
-                     CASE WHEN r.band = 'INTERACTIVE' THEN 0
-                          ELSE GREATEST(1, (CASE r.band WHEN 'BATCH' THEN 1 ELSE 2 END)
-                               - FLOOR(EXTRACT(EPOCH FROM (clock_timestamp() -\s""" + DUE_SINCE + """
-                               )) / :agingSeconds))
-                     END
-            """;
-
     /** A new measurement attempt competes from the time it becomes ready again. The subject's order still uses creation. */
     String ORDER_AGE = """
             CASE WHEN r.kind IN ('REVIEW', 'DRAFT_REPORT') THEN (""" + DUE_SINCE + """
@@ -202,67 +193,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("kinds") Collection<String> kinds,
             @Param("offset") int offset,
             @Param("limit") int limit,
-            @Param("agingSeconds") long agingSeconds,
-            @Param("time") AgentRunTiming.Reading time);
-
-    /**
-     * Whether a first measurement of this pool ranks ahead of a retry that's claiming through its own sandbox.
-     * The retry already took a tentative lease, so neither workspace's rank counts that lease. Do not lock competing
-     * runs here: their claims can be waiting for this pool's lock.
-     */
-    @WorkspaceAgnostic("A retry's pool is shared across workspaces; only the existence of earlier work leaves the read")
-    @Query(
-            value = TURN_STIMULI + """
-            , claimant AS MATERIALIZED (
-                SELECT r.workspace_id, r.id, (""" + EFFECTIVE_BAND + """
-                  ) AS band, (""" + ORDER_AGE + """
-                  ) AS age, (SELECT count(*) FROM agent_run l WHERE l.workspace_id = r.workspace_id
-                    AND l.state = 'LEASED' AND l.id <> r.id) AS leased
-                  FROM agent_run r
-                 WHERE r.id = :runId AND r.workspace_id = :workspaceId AND r.state = 'LEASED'
-            )
-            SELECT EXISTS (SELECT 1
-            """ + CLAIMABLE + NOT_DEFERRED
-                    + BARRIER_LIFTED + """
-                AND r.kind = 'REVIEW'
-                AND (""" + EFFECTIVE_BAND + """
-                    , COALESCE(busy.leased, 0)
-                        - CASE WHEN r.workspace_id = (SELECT workspace_id FROM claimant) THEN 1 ELSE 0 END,
-                    """ + ORDER_AGE + """
-                    , r.id) < (SELECT band, leased, age, id FROM claimant)
-                AND EXISTS (
-                    SELECT 1 FROM review_job j
-                    CROSS JOIN LATERAL (
-                        SELECT j.config_snapshot->'model' AS model,
-                               j.config_snapshot->'model'->>'modelId' AS model_id,
-                               j.config_snapshot->'model'->>'connectionId' AS connection_id
-                    ) frozen
-                    CROSS JOIN LATERAL (
-                        SELECT CASE WHEN pg_input_is_valid(frozen.model_id, 'bigint')
-                                    THEN CAST(frozen.model_id AS bigint) END AS model_id,
-                               CASE WHEN pg_input_is_valid(frozen.connection_id, 'bigint')
-                                    THEN CAST(frozen.connection_id AS bigint) END AS connection_id
-                    ) catalog
-                    WHERE j.run_id = r.id AND j.workspace_id = r.workspace_id AND j.status = 'QUEUED'
-                      AND j.admitted_at IS NULL AND j.config_snapshot->'schemaVersion' = to_jsonb(CAST(:schema AS integer))
-                      AND :poolId = CASE frozen.model->>'connectionScope'
-                        WHEN 'INSTANCE' THEN (
-                            SELECT m.call_pool_id FROM llm_model m
-                             WHERE m.id = catalog.model_id AND m.connection_id = catalog.connection_id)
-                        WHEN 'WORKSPACE' THEN (
-                            SELECT m.call_pool_id FROM workspace_llm_model m
-                             WHERE m.id = catalog.model_id AND m.connection_id = catalog.connection_id
-                               AND m.workspace_id = j.workspace_id
-                               AND frozen.model->'workspaceId' = to_jsonb(j.workspace_id))
-                      END
-                ))
-            """,
-            nativeQuery = true)
-    boolean hasEarlierFirstReview(
-            @Param("runId") UUID runId,
-            @Param("workspaceId") long workspaceId,
-            @Param("poolId") long poolId,
-            @Param("schema") int schema,
             @Param("agingSeconds") long agingSeconds,
             @Param("time") AgentRunTiming.Reading time);
 
