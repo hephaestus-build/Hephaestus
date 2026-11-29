@@ -90,22 +90,33 @@ function requestPreview() {
 	parent.postMessage({ pluginMessage: request }, "*");
 }
 
+/** A checkbox the list rebuild can find again, by `key`, to keep keyboard focus on it. */
 function checkbox(
+	key: string,
 	label: string,
 	checked: boolean,
 	disabled: boolean,
 	onChange: (checked: boolean) => void,
+	hiddenPrefix = "",
 ) {
 	const wrapper = document.createElement("label");
 	const input = document.createElement("input");
 	input.type = "checkbox";
+	input.dataset.key = key;
 	input.checked = checked;
 	input.disabled = disabled;
 	input.addEventListener("change", () => {
 		onChange(input.checked);
 		requestPreview();
 	});
-	wrapper.append(input, ` ${label}`);
+	wrapper.append(input, " ");
+	if (hiddenPrefix !== "") {
+		const prefix = document.createElement("span");
+		prefix.className = "sr-only";
+		prefix.textContent = hiddenPrefix;
+		wrapper.append(prefix);
+	}
+	wrapper.append(label);
 	return wrapper;
 }
 
@@ -113,24 +124,42 @@ function rowItem(row: PreviewRow): HTMLLIElement {
 	const item = document.createElement("li");
 	item.style.paddingInlineStart = `${row.depth * 12}px`;
 	item.append(
-		checkbox(row.text, row.included && !row.locked, row.locked, (checked) => {
-			if (checked) {
-				excluded.delete(row.id);
-			} else {
-				excluded.add(row.id);
-			}
-		}),
+		checkbox(
+			`${row.id}:include`,
+			row.text,
+			row.included && !row.locked,
+			row.locked,
+			(checked) => {
+				if (checked) {
+					excluded.delete(row.id);
+				} else {
+					excluded.add(row.id);
+				}
+			},
+			"Include ",
+		),
 	);
 	const { headers: choice } = row;
 	if (choice !== undefined && row.included) {
+		// The current choice, not the one this row was drawn with: a second tick can come before the next preview.
 		const set = (part: "row" | "column") => (checked: boolean) => {
-			headers.set(row.id, { ...choice, [part]: checked });
+			headers.set(row.id, { ...(headers.get(row.id) ?? choice), [part]: checked });
 		};
-		const options = document.createElement("div");
+		const options = document.createElement("fieldset");
 		options.className = "headers";
+		const legend = document.createElement("legend");
+		legend.className = "sr-only";
+		legend.textContent = `Headers of ${row.text}`;
 		options.append(
-			checkbox("First row holds headers", choice.row, false, set("row")),
-			checkbox("First column holds headers", choice.column, false, set("column")),
+			legend,
+			checkbox(`${row.id}:row`, "First row holds headers", choice.row, false, set("row")),
+			checkbox(
+				`${row.id}:column`,
+				"First column holds headers",
+				choice.column,
+				false,
+				set("column"),
+			),
 		);
 		item.append(options);
 	}
@@ -146,9 +175,30 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 		previewRows.replaceChildren();
 		return;
 	}
+	if (result.changed) {
+		excluded.clear();
+		headers.clear();
+	}
 	const { rows, notes, tooLarge } = previewOf(result.document, result.offered);
-	previewStatus.textContent = previewStatusText(result.document.elements.length, tooLarge);
+	const status = previewStatusText(result.document.elements.length, tooLarge);
+	previewStatus.textContent = result.changed
+		? `The selection changed, so your choices were cleared. ${status}`
+		: status;
+	// The list is drawn again on every choice: keep the focused checkbox and the scroll position.
+	const focused =
+		document.activeElement instanceof HTMLInputElement
+			? document.activeElement.dataset.key
+			: undefined;
+	const scroll = previewRows.scrollTop;
 	previewRows.replaceChildren(...rows.map((row) => rowItem(row)));
+	previewRows.scrollTop = scroll;
+	if (focused !== undefined) {
+		for (const input of previewRows.querySelectorAll("input")) {
+			if (input.dataset.key === focused) {
+				input.focus({ preventScroll: true });
+			}
+		}
+	}
 	fill(previewNotes, notes);
 }
 

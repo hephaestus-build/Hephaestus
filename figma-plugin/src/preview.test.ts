@@ -159,3 +159,15 @@ await test("previewOf: falls back to the position when a header cell is left out
 	};
 	assert.equal(previewOf(rowOnly).rows.at(-1)?.text, "Row 2 × Awareness: Find the shop");
 });
+
+await test("previewOf: falls back to the position when a header's first line is blank", () => {
+	const blankFirstLine: SelectionDocument = {
+		...GRID,
+		elements: GRID.elements.map((element) =>
+			element.id === "2:1/1/0" && element.kind === "cell"
+				? { ...element, text: "  \nGoal" }
+				: element,
+		),
+	};
+	assert.equal(previewOf(blankFirstLine).rows.at(-1)?.text, "Row 2 × Awareness: Find the shop");
+});

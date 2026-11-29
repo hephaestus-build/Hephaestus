@@ -1,5 +1,5 @@
-import type { SelectionDocument } from "./capture.ts";
 import type { RelaunchWrite } from "./node-capabilities.ts";
+import type { PreviewDocuments } from "./previewer.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 
 /** What the plugin's main thread tells the panel. A preview stays in the panel: nothing leaves the file. */
@@ -8,9 +8,7 @@ export type MainMessage =
 	| { type: "relaunch"; result: RelaunchWrite | "NOT_ONE_TAGGABLE_NODE" }
 	| {
 			type: "preview";
-			result:
-				| { kind: "DOCUMENT"; document: SelectionDocument; offered: SelectionDocument }
-				| { kind: "NOT_FIGJAM" };
+			result: ({ kind: "DOCUMENT" } & PreviewDocuments) | { kind: "NOT_FIGJAM" };
 	  };
 
 /** What the panel asks the main thread. Only an explicit press in the panel sends one. */

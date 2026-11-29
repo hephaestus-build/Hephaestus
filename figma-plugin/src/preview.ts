@@ -56,7 +56,8 @@ type Cell = Extract<CapturedElement, { kind: "cell" }>;
 /** A header cell's text, if the header is confirmed and that cell is in the document and not empty. */
 function headerText(byId: ReadonlyMap<string, CapturedElement>, id: string): string | undefined {
 	const header = byId.get(id);
-	return header?.kind === "cell" && header.text !== "" ? header.text.split("\n", 1)[0] : undefined;
+	const first = header?.kind === "cell" ? (header.text.split("\n", 1)[0] ?? "").trim() : "";
+	return first === "" ? undefined : first;
 }
 
 /**
