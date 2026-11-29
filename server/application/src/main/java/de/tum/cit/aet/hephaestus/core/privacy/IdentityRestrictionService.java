@@ -187,6 +187,23 @@ public class IdentityRestrictionService implements PersonProcessingSuppression {
         return reviewJobsSuppressed(jobIds);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public Set<UUID> suppressedResults(Collection<UUID> resultIds) {
+        if (resultIds.isEmpty()) return Set.of();
+        // Each active request's selection is converted once, not once for each result.
+        return Set.copyOf(jdbc.query(
+                """
+            SELECT DISTINCT result.id FROM person_data_request request
+            CROSS JOIN LATERAL jsonb_array_elements(
+                COALESCE((request.selections_json::jsonb)->'result'->'rows', '[]'::jsonb)) AS frozen(row)
+            JOIN unnest(CAST(? AS uuid[])) AS result(id) ON frozen.row->'columns'->>'id' = result.id::text
+            WHERE request.state IN ('ERASING','FAILED') AND request.selections_json IS NOT NULL
+            """,
+                (rs, row) -> rs.getObject(1, UUID.class),
+                new SqlArrayValue("uuid", resultIds.stream().distinct().toArray())));
+    }
+
     private Set<UUID> reviewJobsSuppressed(Collection<UUID> jobIds) {
         if (jobIds.isEmpty()) return Set.of();
         return Set.copyOf(jdbc.query(
