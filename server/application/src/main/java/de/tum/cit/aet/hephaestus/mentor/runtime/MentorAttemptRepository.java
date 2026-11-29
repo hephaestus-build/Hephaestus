@@ -145,8 +145,9 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
      * request: workspace erasure locks sources first, so one statement that locks both could deadlock with it.
      */
     @Query(
-            value = "SELECT id AS \"sharedSource\" FROM mentor_source"
-                    + " WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :source AND state = 'LIVE' FOR SHARE",
+            value =
+                    "SELECT id AS \"sharedSource\" FROM mentor_source"
+                            + " WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :source AND state = 'LIVE' FOR SHARE",
             nativeQuery = true)
     Optional<UUID> shareLiveSource(@Param("account") long account, @Param("source") UUID source);
 
