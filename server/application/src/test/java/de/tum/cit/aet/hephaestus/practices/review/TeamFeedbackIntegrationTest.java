@@ -252,7 +252,9 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
         assertThat(recorded(purged)).hasSize(1);
 
         // A workspace with open work refuses the purge.
-        jdbc.sql("DELETE FROM review_job WHERE workspace_id = :ws").param("ws", workspace).update();
+        jdbc.sql("DELETE FROM review_job WHERE workspace_id = :ws")
+                .param("ws", workspace)
+                .update();
         lifecycle.purgeWorkspace(course.workspace().getWorkspaceSlug());
 
         assertThat(recorded(purged)).isEmpty();
