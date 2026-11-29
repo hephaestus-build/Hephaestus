@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -14,7 +15,10 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.project.TeamProjectController;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import java.time.Instant;
 import java.util.Map;
@@ -24,6 +28,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -45,6 +50,9 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private FeedbackRepository feedback;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void shouldNotWaitForAnUnreachableBucketOnASettingChange() {
@@ -124,5 +132,48 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .jsonPath("$.kind")
                 .isEqualTo("INCORRECT");
         verifyNoInteractions(bucket);
+    }
+
+    @Test
+    void shouldAnswerATeamRemovalOnlyOnceItsRecoveryRecordIsStored() {
+        when(bucket.store(any(), any())).thenReturn(false);
+        var owner = persistUser("journal-team-owner");
+        var workspace = createWorkspace("journal-teams", "Journal teams", "journal-teams", AccountType.ORG, owner);
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", workspace.getId());
+        UUID team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                team,
+                workspace.getId());
+
+        // The first removal and its repeat wait for the same record.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            removeTeam(workspace.getWorkspaceSlug(), accountId(owner), team)
+                    .expectStatus()
+                    .isEqualTo(503)
+                    .expectBody()
+                    .jsonPath("$.type")
+                    .value(String.class, type -> assertThat(type).endsWith("#journal-pending"));
+        }
+        // The repeat changes nothing, so it writes no audit row.
+        AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "remove");
+        assertThat(jdbc.queryForObject(
+                        "SELECT removed_at IS NOT NULL FROM project_team WHERE id = ?", Boolean.class, team))
+                .isTrue();
+
+        when(bucket.store(any(), any())).thenReturn(true);
+
+        removeTeam(workspace.getWorkspaceSlug(), accountId(owner), team)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "remove");
+    }
+
+    private WebTestClient.ResponseSpec removeTeam(String slug, long accountId, UUID team) {
+        return client.delete()
+                .uri("/workspaces/{slug}/admin/team-projects/{team}", slug, team)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId))
+                .exchange();
     }
 }

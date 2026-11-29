@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795995900000-1" author="hephaestus">
+        <comment>What a create call of a team project sent, so that a repeat of the call makes no second team.</comment>
+        <addColumn tableName="project_team">
+            <column name="request_key" type="UUID"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1795995900000-2" author="hephaestus">
+        <comment>One team for each request key in a workspace. A partial index, so that the key is no key column of the team row: a writer that holds the row's key share does not wait for a change of the team.</comment>
+        <sql>CREATE UNIQUE INDEX uk_project_team_request_key ON project_team (workspace_id, request_key) WHERE request_key IS NOT NULL</sql>
+        <rollback>
+            <sql>DROP INDEX uk_project_team_request_key</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
