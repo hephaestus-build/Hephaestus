@@ -898,26 +898,9 @@ final class PersonErasureAllStoresFixture {
                 workspace,
                 team));
         UUID version = UUID.randomUUID();
-        row(
-                "team_item_version",
-                "id",
-                version,
-                "workspace_id",
-                workspace,
-                "item_id",
-                item,
-                "sequence_number",
-                1,
-                "submitted_by",
-                person.account(),
-                "submitted_at",
-                now,
-                "request_key",
-                UUID.randomUUID(),
-                "state",
-                "AVAILABLE",
-                "expires_at",
-                later);
+        // Content arrives only in the transaction of its version.
+        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())))
+                .executeWithoutResult(status -> seedSubmittedVersion(person, item, version, now, later));
         long practice = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT practice_id FROM result WHERE id = ? AND workspace_id = ?",
                 Long.class,
@@ -948,6 +931,71 @@ final class PersonErasureAllStoresFixture {
                 person.account(),
                 "decided_at",
                 now);
+    }
+
+    /** A version that the person submitted, with its title, one snapshot, one element and the person's note. */
+    private void seedSubmittedVersion(Subject person, long item, UUID version, Timestamp now, Timestamp later) {
+        long workspace = person.workspace();
+        row(
+                "team_item_version",
+                "id",
+                version,
+                "workspace_id",
+                workspace,
+                "item_id",
+                item,
+                "sequence_number",
+                1,
+                "submitted_by",
+                person.account(),
+                "submitted_at",
+                now,
+                "request_key",
+                UUID.randomUUID(),
+                "state",
+                "AVAILABLE",
+                "title",
+                CANARY,
+                "expires_at",
+                later);
+        UUID snapshot = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,"
+                        + " media_type, content_sha256, source_how, limitations) VALUES (?, ?, ?, 'board', 'MAIN',"
+                        + " 'PLUGIN_CAPTURE', 'board'::bytea, 'application/json',"
+                        + " encode(sha256('board'::bytea), 'hex'), 'MEMBER_SUPPLIED', '[]')",
+                snapshot,
+                workspace,
+                version);
+        seeded.add(new SeededRow("team_snapshot", Map.of("id", snapshot)));
+        row(
+                "team_element",
+                "workspace_id",
+                workspace,
+                "snapshot_id",
+                snapshot,
+                "element_id",
+                "e1",
+                "kind",
+                "cell",
+                "label",
+                CANARY,
+                "text",
+                CANARY,
+                "first_line",
+                1,
+                "last_line",
+                1);
+        row(
+                "team_context",
+                "workspace_id",
+                workspace,
+                "version_id",
+                version,
+                "text",
+                CANARY,
+                "shared_with_review",
+                false);
     }
 
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */

@@ -79,6 +79,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
             // A project team's staff-given name and its times, no account. Its members are in project_team_member.
             "project_team",
+            // A team, a kind and times, no account and no title: the title and the submitter are on each version.
+            "team_item",
             // A team, a repository item and a time. The admin audit, not this table, records who mapped it.
             "project_team_repository",
             // The project team of a team observation: a result id, a team id and a workspace, no person. A row goes
@@ -200,21 +202,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry(
                     "host_pairing",
                     "Host pairing requests (ADR 0166). Pairing writes come only in a release after the registration"),
-            Map.entry(
-                    "team_item",
-                    "Submitted team items (ADR 0165). Item writes come only in a release after the registration"),
-            Map.entry(
-                    "team_item_version",
-                    "Submitted team versions (ADR 0165). Version writes come only in a release after the registration"),
-            Map.entry(
-                    "team_snapshot",
-                    "Submitted team content (ADR 0165). Snapshot writes come only in a release after the registration"),
-            Map.entry(
-                    "team_element",
-                    "Submitted team content (ADR 0165). Element writes come only in a release after the registration"),
-            Map.entry(
-                    "team_context",
-                    "Submitted team notes (ADR 0165). Note writes come only in a release after the registration"),
             Map.entry(
                     "slack_dm_producer_pin",
                     "Slack DM producer pins stay empty until the erasure inventory registers the store"),
@@ -563,6 +550,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Map<String, String> PERSON_COLUMNS_OUTSIDE_THE_CATALOG = Map.of(
             "account.primary_email",
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
+            "team_snapshot.normalized_by",
+            "Whether the server or the client normalized the content: SERVER or CLIENT, never a person",
             "conversation.slack_user_id",
             "The owner's own Slack user id. The row goes when its owner is erased",
             "commit_contributor.email",

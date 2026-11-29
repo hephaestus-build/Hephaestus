@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
+import de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamSubmissionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -57,10 +59,10 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private TeamItemVersionRepository versions;
+    private TeamItems teamItems;
 
     @Autowired
-    private TeamItems teamItems;
+    private TeamSubmissionPersonDataCatalog submissions;
 
     private Workspace course;
     private Workspace otherCourse;
@@ -137,7 +139,12 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining("ck_team_item_version_submitter");
         assertThat(submitter(mine)).isEqualTo(student);
 
-        transactions.executeWithoutResult(status -> versions.eraseSubmitter(student));
+        var store = submissions.contributors().stream()
+                .filter(contributor -> contributor.store().equals("team_item_version"))
+                .findFirst()
+                .orElseThrow();
+        var person = new PersonScope(student, List.of(), List.of());
+        transactions.executeWithoutResult(status -> store.erase(store.select(person), person));
         deleteAccount(student);
 
         assertThat(count("SELECT count(*) FROM account WHERE id = ?", student)).isZero();
