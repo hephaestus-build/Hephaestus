@@ -50,57 +50,65 @@ void describe("grep", () => {
 		await assert.rejects(searching, { name: "AbortError" });
 	});
 
-	void it("closes a capped writer even when the sandbox denies signals", { timeout: 5000 }, async (test) => {
-		const children = refuseSignals(test, "yes");
-		let seen = 0;
-		await spawnedLines(
-			["yes", "synthetic match"],
-			() => ++seen < 6,
-			AbortSignal.timeout(3000),
-		);
-		assert.equal(seen, 6);
-		assert.equal(children.size, 1);
-		for (const child of children) {
-			assert.ok(child.exitCode !== null || child.signalCode !== null);
-		}
-	});
+	void it(
+		"closes a capped writer even when the sandbox denies signals",
+		{ timeout: 5000 },
+		async (test) => {
+			const children = refuseSignals(test, "yes");
+			let seen = 0;
+			await spawnedLines(["yes", "synthetic match"], () => ++seen < 6, AbortSignal.timeout(3000));
+			assert.equal(seen, 6);
+			assert.equal(children.size, 1);
+			for (const child of children) {
+				assert.ok(child.exitCode !== null || child.signalCode !== null);
+			}
+		},
+	);
 
-	void it("keeps the caller's abort when a cap and a denied signal race", { timeout: 5000 }, async (test) => {
-		const children = refuseSignals(test, "yes");
-		const cancel = new AbortController();
-		const reason = new Error("the practice ended");
-		const search = spawnedLines(
-			["yes", "synthetic match"],
-			() => {
-				cancel.abort(reason);
-				return false;
-			},
-			cancel.signal,
-		);
-		await assert.rejects(search, (error: unknown) => error === reason);
-		assert.equal(children.size, 1);
-	});
+	void it(
+		"keeps the caller's abort when a cap and a denied signal race",
+		{ timeout: 5000 },
+		async (test) => {
+			const children = refuseSignals(test, "yes");
+			const cancel = new AbortController();
+			const reason = new Error("the practice ended");
+			const search = spawnedLines(
+				["yes", "synthetic match"],
+				() => {
+					cancel.abort(reason);
+					return false;
+				},
+				cancel.signal,
+			);
+			await assert.rejects(search, (error: unknown) => error === reason);
+			assert.equal(children.size, 1);
+		},
+	);
 
-	void it("returns the abort even when a quiet child cannot be stopped", { timeout: 5000 }, async (test) => {
-		const children = refuseSignals(test, process.execPath);
-		const cancel = new AbortController();
-		const reason = new Error("the practice ended");
-		const search = spawnedLines(
-			[process.execPath, "-e", "console.log('ready'); setInterval(() => {}, 1000);"],
-			() => {
-				cancel.abort(reason);
-				return true;
-			},
-			cancel.signal,
-		);
-		await assert.rejects(search, (error: unknown) => error === reason);
-		assert.equal(children.size, 1);
-		for (const child of children) {
-			assert.equal(child.exitCode, null);
-			assert.equal(child.signalCode, null);
-			assert.equal(child.stdout?.destroyed, true);
-		}
-	});
+	void it(
+		"returns the abort even when a quiet child cannot be stopped",
+		{ timeout: 5000 },
+		async (test) => {
+			const children = refuseSignals(test, process.execPath);
+			const cancel = new AbortController();
+			const reason = new Error("the practice ended");
+			const search = spawnedLines(
+				[process.execPath, "-e", "console.log('ready'); setInterval(() => {}, 1000);"],
+				() => {
+					cancel.abort(reason);
+					return true;
+				},
+				cancel.signal,
+			);
+			await assert.rejects(search, (error: unknown) => error === reason);
+			assert.equal(children.size, 1);
+			for (const child of children) {
+				assert.equal(child.exitCode, null);
+				assert.equal(child.signalCode, null);
+				assert.equal(child.stdout?.destroyed, true);
+			}
+		},
+	);
 
 	void it("returns the caller's reason before starting an already cancelled search", async () => {
 		const reason = new Error("the practice ended");
