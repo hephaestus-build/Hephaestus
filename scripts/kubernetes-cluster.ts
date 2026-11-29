@@ -2813,7 +2813,17 @@ export async function teamProof(
 				// that address (SecurityConfig.managementListener). The API server's Pod proxy reaches it there from its own
 				// node, as the probes do, so the proof runs on a one-node cluster; a port forward arrives on the loopback.
 				const proxy = await freeLocalPort();
-				stops.push(lasting(["proxy", "--address", "127.0.0.1", `--port=${proxy}`]));
+				// The proxy serves only reads of the servers' metrics, not the rest of the API to every local process.
+				stops.push(
+					lasting([
+						"proxy",
+						"--address",
+						"127.0.0.1",
+						`--port=${proxy}`,
+						`--accept-paths=^/api/v1/namespaces/${NAMESPACE}/pods/[^/]+:9090/proxy/actuator/prometheus$`,
+						"--reject-methods=^(POST|PUT|PATCH|DELETE)$",
+					]),
+				);
 				await listening(proxy);
 				const metricsUrls = pods.map(
 					(pod) =>
@@ -2863,33 +2873,44 @@ export async function teamProof(
 				// Row 9 counts from here: the install above calls Slack, the journey may not write.
 				const before = await slackCalls(0);
 				const cursor = before.length;
-				await run("sh", ["-c", journey], {
-					env: {
-						...evidence,
-						TEAM_PROOF_API: `${release}/api`,
-						TEAM_PROOF_SIGN_IN_API: `${signInApi}/api`,
-						TEAM_PROOF_ADMIN_TOKEN: token,
-						TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
-						TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
-						TEAM_PROOF_MODEL: model,
-						TEAM_PROOF_SLACK: slack,
-						TEAM_PROOF_IMAGES: path.join(work, "team-proof-images.tsv"),
-					},
-				});
-				// The evidence leaves the cluster before the teardown deletes the fakes.
-				const scriptState = await fetch(`${model}/script`);
-				const state = await scriptState.text();
-				const requests = await fetch(`${model}/requests?after=0`);
-				const slackAfter = await slackCalls(cursor);
-				await writeFile(path.join(work, "team-proof-script.json"), state, { mode: 0o600 });
-				await writeFile(path.join(work, "team-proof-requests.json"), await requests.text(), {
-					mode: 0o600,
-				});
-				await writeFile(path.join(work, "team-proof-slack.json"), JSON.stringify(slackAfter), {
-					mode: 0o600,
-				});
-				report(scriptChecks(parseJson(state)), "team proof");
-				report(slackWriteChecks(slackAfter), "team proof");
+				// The evidence leaves the cluster before the teardown deletes the fakes, above all when the journey failed.
+				const kept: { state: string; slackAfter: ReceivedCall[] } = { state: "", slackAfter: [] };
+				const keepEvidence = async () => {
+					const scriptState = await fetch(`${model}/script`);
+					kept.state = await scriptState.text();
+					const requests = await fetch(`${model}/requests?after=0`);
+					kept.slackAfter = await slackCalls(cursor);
+					await writeFile(path.join(work, "team-proof-script.json"), kept.state, { mode: 0o600 });
+					await writeFile(path.join(work, "team-proof-requests.json"), await requests.text(), {
+						mode: 0o600,
+					});
+					await writeFile(
+						path.join(work, "team-proof-slack.json"),
+						JSON.stringify(kept.slackAfter),
+						{
+							mode: 0o600,
+						},
+					);
+				};
+				try {
+					await run("sh", ["-c", journey], {
+						env: {
+							...evidence,
+							TEAM_PROOF_API: `${release}/api`,
+							TEAM_PROOF_SIGN_IN_API: `${signInApi}/api`,
+							TEAM_PROOF_ADMIN_TOKEN: token,
+							TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
+							TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
+							TEAM_PROOF_MODEL: model,
+							TEAM_PROOF_SLACK: slack,
+							TEAM_PROOF_IMAGES: path.join(work, "team-proof-images.tsv"),
+						},
+					});
+				} finally {
+					await keepEvidence();
+				}
+				report(scriptChecks(parseJson(kept.state)), "team proof");
+				report(slackWriteChecks(kept.slackAfter), "team proof");
 			} finally {
 				for (const stop of stops) {
 					stop();
