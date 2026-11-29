@@ -113,6 +113,38 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseARequestWhoseSourceBelongsToAnotherOwner() {
+        long workspace = workspace();
+        UUID team = team(workspace);
+        UUID another = team(workspace);
+        UUID personal = personalSource(workspace);
+        UUID otherTeam = source(new SourceRow(
+                member, workspace, "APP", null, "TEAM", another, "T1", UUID.randomUUID().toString()));
+
+        for (UUID source : List.of(personal, otherTeam)) {
+            assertThatThrownBy(() ->
+                            as(() -> owners.ofTeamJob(workspace, team), () -> request(jdbc, source, "TEAM", team, workspace)))
+                    .as("the request cannot reference a source under a different owner")
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+    }
+
+    @Test
+    void shouldKeepAnAppQuestionDuringSlackDisconnect() {
+        long workspace = workspace();
+        UUID team = team(workspace);
+        Rows question = rows(workspace, "TEAM", team);
+        Rows slack = rows(workspace, "PERSONAL", null);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> cleanup.eraseWorkspace(workspace));
+
+        assertThat(count("mentor_source", slack.source())).isZero();
+        assertThat(count("mentor_source", question.source())).isOne();
+        assertThat(count("mentor_request", question.request())).isOne();
+        assertThat(count("mentor_attempt", question.attempt())).isOne();
+    }
+
+    @Test
     void shouldEraseEveryOwnersMentorRowsOfOnlyThePurgedWorkspace() {
         long purged = workspace();
         long kept = workspace();
