@@ -17,7 +17,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class SnapshotIndexerContractTest extends BaseUnitTest {
 
     static Stream<Captures.Capture> captures() {
-        return Stream.of(Captures.board(), Captures.model());
+        return Stream.of(Captures.board(), Captures.model(), Captures.figma());
     }
 
     @ParameterizedTest

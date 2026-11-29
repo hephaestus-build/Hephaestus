@@ -1,0 +1,237 @@
+package de.tum.cit.aet.hephaestus.integration.figma.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusedException;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.core.io.ClassPathResource;
+
+class FigmaSelectionIndexerTest extends BaseUnitTest {
+    private final FigmaSelectionIndexer indexer = new FigmaSelectionIndexer();
+
+    private static String fixture() throws IOException {
+        return new ClassPathResource("team-review/figma-v1.json").getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private static SnapshotIndex.Element element(String id, String kind, String label, String parent, String... text) {
+        return new SnapshotIndex.Element(id, kind, label, parent, List.of(text));
+    }
+
+    @Test
+    void shouldIndexEachElementWithItsLabelAndCitableLinesWhenTheDocumentIsTheFixture() throws IOException {
+        var index = indexer.index(fixture().getBytes(StandardCharsets.UTF_8));
+
+        assertThat(index.elements())
+                .containsExactly(
+                        new SnapshotIndex.Element(
+                                "10:1",
+                                "figma.section",
+                                "Section Refill journey",
+                                null,
+                                List.of("Section: Refill journey")),
+                        element(
+                                "10:2",
+                                "figma.table",
+                                "Table, 3 rows × 3 columns",
+                                "10:1",
+                                "Table, 3 rows × 3 columns"),
+                        element("10:2/0/0", "figma.cell", "Row 1, column 1", "10:2", "Row 1, column 1: Phase"),
+                        element("10:2/0/1", "figma.cell", "Row 1, column 2", "10:2", "Row 1, column 2: Use"),
+                        element("10:2/0/2", "figma.cell", "Row 1, column 3", "10:2", "Row 1, column 3: Return"),
+                        element("10:2/1/0", "figma.cell", "Row 2, column 1", "10:2", "Row 2, column 1: Gains"),
+                        element(
+                                "10:2/1/1",
+                                "figma.cell",
+                                "Gains × Use",
+                                "10:2",
+                                "Gains × Use: Refunds arrive the same day"),
+                        element(
+                                "10:2/1/2",
+                                "figma.cell",
+                                "Gains × Return",
+                                "10:2",
+                                "Gains × Return: Fewer cups in park bins"),
+                        element("10:2/2/0", "figma.cell", "Row 3, column 1", "10:2", "Row 3, column 1: Wider impact"),
+                        element("10:2/2/1", "figma.cell", "Wider impact × Use", "10:2", "(empty)"),
+                        element(
+                                "10:2/2/2",
+                                "figma.cell",
+                                "Wider impact × Return",
+                                "10:2",
+                                "Wider impact × Return: Less waste at events"),
+                        element(
+                                "10:3",
+                                "figma.sticky",
+                                "Sticky note",
+                                "10:1",
+                                "Sticky note: Kiosk staff refill cups",
+                                "Sticky note: without a queue"),
+                        element("10:4", "figma.shape", "Shape", "10:1", "Shape: Deposit machine"),
+                        element(
+                                "10:5",
+                                "figma.connector",
+                                "Connector “returns cup to”",
+                                "10:1",
+                                "Connector “returns cup to” from “Kiosk staff refill cups” to “Deposit machine”"),
+                        element(
+                                "10:6",
+                                "figma.connector",
+                                "Connector",
+                                "10:1",
+                                "Connector from “Deposit machine” to nothing in the selection"));
+        assertThat(index.limitations())
+                .containsExactly(
+                        new SnapshotIndex.Limitation("HIDDEN", 1), new SnapshotIndex.Limitation("NOT_CAPTURED", 1));
+        assertThat(indexer.index(fixture().getBytes(StandardCharsets.UTF_8))).isEqualTo(index);
+    }
+
+    /** The fixture with one exact change. A change that matches nothing fails, so no case passes by accident. */
+    private static String changed(String document, String target, String replacement) {
+        assertThat(document).contains(target);
+        return document.replace(target, replacement);
+    }
+
+    @Test
+    void shouldNameACellByItsPositionWhenItsHeaderCellIsNotInTheDocument() throws IOException {
+        var withoutHeader = changed(
+                fixture(),
+                "    {\n      \"id\": \"10:2/1/0\",\n      \"kind\": \"cell\",\n      \"parent\": \"10:2\",\n"
+                        + "      \"row\": 1,\n      \"column\": 0,\n      \"text\": \"Gains\"\n    },\n",
+                "");
+
+        var index = indexer.index(withoutHeader.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(index.elements())
+                .filteredOn(e -> e.id().equals("10:2/1/1"))
+                .extracting(SnapshotIndex.Element::label)
+                .containsExactly("Row 2 × Use");
+    }
+
+    @Test
+    void shouldNameACellByItsPositionWhenItsHeaderStartsWithABlankLine() throws IOException {
+        var blankFirstLine = changed(fixture(), "\"text\": \"Gains\"", "\"text\": \"  \\nGains\"");
+
+        var index = indexer.index(blankFirstLine.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(index.elements())
+                .filteredOn(e -> e.id().equals("10:2/1/1"))
+                .extracting(SnapshotIndex.Element::label)
+                .containsExactly("Row 2 × Use");
+    }
+
+    @Test
+    void shouldSplitEveryLineBreakIntoItsOwnCitableLineWhenANameOrLabelHoldsOne() throws IOException {
+        var document = changed(
+                changed(fixture(), "\"name\": \"Refill journey\"", "\"name\": \"Refill\\njourney\""),
+                "\"text\": \"returns cup to\"",
+                "\"text\": \"returns\\rcup to\"");
+
+        var index = indexer.index(document.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(index.elements())
+                .filteredOn(e -> e.id().equals("10:1") || e.id().equals("10:5"))
+                .extracting(SnapshotIndex.Element::label, SnapshotIndex.Element::text)
+                .containsExactly(
+                        tuple("Section Refill", List.of("Section: Refill", "Section: journey")),
+                        tuple(
+                                "Connector “returns”",
+                                List.of("Connector “returns” from “Kiosk staff refill cups” to “Deposit machine”")));
+    }
+
+    static Stream<Arguments> refusedDocuments() throws IOException {
+        String valid = fixture();
+        return Stream.of(
+                Arguments.of(
+                        "another normalizer",
+                        changed(valid, "figma-selection/1", "figma-selection/2"),
+                        SnapshotRefusal.UNSUPPORTED_VERSION),
+                Arguments.of("not JSON", "{\"normalizer\":", SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a duplicate key",
+                        changed(valid, "\"name\": \"Refill journey\"", "\"name\": \"A\", \"name\": \"B\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "an unpublished root key",
+                        changed(valid, "\"elements\":", "\"author\": \"Ada\", \"elements\":"),
+                        SnapshotRefusal.UNKNOWN_FIELD),
+                Arguments.of(
+                        "an author on a note",
+                        changed(
+                                valid,
+                                "\"text\": \"Deposit machine\"",
+                                "\"text\": \"Deposit machine\", \"authorName\": \"Ada\""),
+                        SnapshotRefusal.UNKNOWN_FIELD),
+                Arguments.of(
+                        "a missing key",
+                        changed(valid, "\"headerRow\": true,\n      \"headerColumn\": true", "\"headerRow\": true"),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a kind it does not read",
+                        changed(valid, "\"kind\": \"shape\"", "\"kind\": \"image\""),
+                        SnapshotRefusal.UNSUPPORTED_CONTENT),
+                Arguments.of(
+                        "a cell id that is not its position",
+                        changed(valid, "\"id\": \"10:2/1/1\"", "\"id\": \"10:2/9/9\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a connector end the document does not hold",
+                        changed(valid, "\"from\": \"10:3\"", "\"from\": \"99:1\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a parent the document does not hold",
+                        changed(
+                                valid,
+                                "\"parent\": \"10:1\",\n      \"text\": \"Deposit machine\"",
+                                "\"parent\": \"99:1\",\n      \"text\": \"Deposit machine\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a limitation code it does not publish",
+                        changed(valid, "\"code\": \"HIDDEN\"", "\"code\": \"COLOUR\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a negative row count",
+                        changed(valid, "\"rows\": 3", "\"rows\": -3"),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "two elements with one id",
+                        changed(valid, "\"id\": \"10:6\"", "\"id\": \"10:5\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "more than 2 MiB",
+                        changed(valid, "Deposit machine", "x".repeat(FigmaSelectionIndexer.MAX_BYTES)),
+                        SnapshotRefusal.TOO_LARGE),
+                Arguments.of("more than 5,000 elements", tooManyElements(), SnapshotRefusal.TOO_LARGE));
+    }
+
+    private static String tooManyElements() {
+        var elements = new StringBuilder();
+        for (int i = 0; i <= FigmaSelectionIndexer.MAX_ELEMENTS; i++) {
+            if (i > 0) elements.append(',');
+            elements.append("{\"id\":\"t").append(i).append("\",\"kind\":\"text\",\"parent\":null,\"text\":\"x\"}");
+        }
+        return "{\"normalizer\":\"figma-selection/1\",\"elements\":[" + elements + "],\"limitations\":[]}";
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusedDocuments")
+    void shouldRefuseTheWholeDocumentWithACodeAloneWhenItIsNotExactlyThePublishedShape(
+            String name, String document, SnapshotRefusal expected) {
+        assertThatThrownBy(() -> indexer.index(document.getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOfSatisfying(
+                        SnapshotRefusedException.class,
+                        refused -> assertThat(refused.refusal()).isEqualTo(expected))
+                .hasMessage(expected.name());
+    }
+}

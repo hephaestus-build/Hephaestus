@@ -98,9 +98,19 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
             Set<String> actual = children.map(p -> p.getFileName().toString()).collect(Collectors.toSet());
             // {identity} owns the OIDC login adapters (ADR 0017). It lives here rather than in core.auth
             // because core.auth must never import integration.*. {submission} holds the work a team submits itself and
-            // has no provider connection (ADR 0165).
+            // has no provider connection (ADR 0165). {figma} reads what the Figma plugin captures; the plugin, not the
+            // server, talks to Figma.
             Set<String> expected = Set.of(
-                    "core", "scm", "chat", "docs", "slack", "identity", "outline", "submission", "package-info.java");
+                    "core",
+                    "scm",
+                    "chat",
+                    "docs",
+                    "slack",
+                    "identity",
+                    "outline",
+                    "submission",
+                    "figma",
+                    "package-info.java");
             assertThat(actual).isEqualTo(expected);
         }
     }

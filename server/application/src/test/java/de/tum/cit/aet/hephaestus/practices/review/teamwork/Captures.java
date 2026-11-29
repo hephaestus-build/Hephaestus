@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review.teamwork;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.integration.figma.adapter.FigmaSelectionIndexer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -49,6 +50,18 @@ final class Captures {
                 List.of(
                         new Cited("e-lines", "Multiplicity at Order: not written"),
                         new Cited("c-order", "Class Order")));
+    }
+
+    /** The document the Figma plugin captures in FigJam; the plugin's own test produces the same bytes. */
+    static Capture figma() {
+        return new Capture(
+                "figma",
+                new FigmaSelectionIndexer(),
+                fixture("figma-v1.json"),
+                fixture("figma-v2.json"),
+                List.of(
+                        new Cited("10:2/1/1", "Gains × Use: Refunds arrive the same day"),
+                        new Cited("10:2/2/1", "(empty)")));
     }
 
     private static String fixture(String name) {
