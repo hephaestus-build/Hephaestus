@@ -105,4 +105,9 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
     @WorkspaceAgnostic("Account erasure spans workspaces")
     @Query(value = "SELECT id FROM team_item_version WHERE submitted_by = :accountId", nativeQuery = true)
     List<UUID> findIdsSubmittedBy(@Param("accountId") long accountId);
+
+    @Query(
+            value = "SELECT id FROM team_item_version WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE",
+            nativeQuery = true)
+    List<UUID> lockWorkspace(@Param("workspaceId") long workspaceId);
 }

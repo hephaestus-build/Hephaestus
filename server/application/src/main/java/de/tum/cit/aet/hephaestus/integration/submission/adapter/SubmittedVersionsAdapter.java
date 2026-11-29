@@ -36,6 +36,12 @@ class SubmittedVersionsAdapter implements SubmittedVersions {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockWorkspace(long workspaceId) {
+        versions.lockWorkspace(workspaceId);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Map<Ref, State> states(long workspaceId, Collection<Ref> refs) {
         return read(workspaceId, refs);

@@ -84,6 +84,11 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "DELETE FROM practice_advice WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceAdvice(long ws);
 
+    @Query(
+            value = "SELECT EXISTS(SELECT 1 FROM team_advice_revision WHERE workspace_id=:ws AND text IS NOT NULL)",
+            nativeQuery = true)
+    boolean hasTeamGuidanceText(long ws);
+
     /** Deletes the workspace's team guidance; its revisions and sources go with it (ON DELETE CASCADE). */
     @Modifying
     @Query(value = "DELETE FROM team_advice WHERE workspace_id=:ws", nativeQuery = true)
