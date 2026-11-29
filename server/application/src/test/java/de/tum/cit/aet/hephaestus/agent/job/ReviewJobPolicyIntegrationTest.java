@@ -96,9 +96,9 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -1740,7 +1740,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 pool.pools(),
                 context.getBean(ReviewAssignmentProgress.class),
                 agentRuns,
-                context.getBean(WorkspaceQueries.class),
+                context.getBean(ActiveWorkspaceIds.class),
                 meters);
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
 

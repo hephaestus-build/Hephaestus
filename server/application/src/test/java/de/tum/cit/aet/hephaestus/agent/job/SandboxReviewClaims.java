@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetDecision;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.context.ApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
@@ -50,7 +50,7 @@ public final class SandboxReviewClaims {
                 calls,
                 context.getBean(ReviewAssignmentProgress.class),
                 context.getBean(AgentRuns.class),
-                context.getBean(WorkspaceQueries.class),
+                context.getBean(ActiveWorkspaceIds.class),
                 new SimpleMeterRegistry());
     }
 

@@ -11,9 +11,6 @@ import org.jspecify.annotations.Nullable;
 
 /** Workspace-owned snapshots; no returned value is a managed entity. */
 public interface WorkspaceQueries {
-    /** The active workspace IDs for fleet scheduling. */
-    List<Long> activeWorkspaceIds();
-
     Optional<ReviewWorkspace> findById(long workspaceId);
 
     Optional<ReviewWorkspace> findByIdForUpdate(long workspaceId);

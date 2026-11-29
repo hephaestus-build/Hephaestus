@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import java.time.Instant;
@@ -44,7 +44,7 @@ public class ReviewPoolAdmission implements RunAdmission {
     private final LlmCallPools pools;
     private final ReviewAssignmentProgress progress;
     private final AgentRuns runs;
-    private final WorkspaceQueries workspaces;
+    private final ActiveWorkspaceIds workspaces;
     private final MeterRegistry meters;
     private final Map<String, AtomicLong> held = new ConcurrentHashMap<>();
 
@@ -53,7 +53,7 @@ public class ReviewPoolAdmission implements RunAdmission {
             LlmCallPools pools,
             ReviewAssignmentProgress progress,
             AgentRuns runs,
-            WorkspaceQueries workspaces,
+            ActiveWorkspaceIds workspaces,
             MeterRegistry meters) {
         this.jobs = jobs;
         this.pools = pools;
