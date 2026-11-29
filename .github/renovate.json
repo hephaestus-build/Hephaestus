@@ -254,6 +254,14 @@
 			"groupName": "Pi SDK"
 		},
 		{
+			"description": "UI SDK is in beta, and its React package needs the core of the same version, so both move together in one pull request",
+			"matchPackageNames": ["@ui-sdk/*"],
+			"groupName": "UI SDK",
+			"prBodyNotes": [
+				"Keep `@ui-sdk/react` and `@ui-sdk/core` on one exact version. Read the release notes of every version this skips, and run `vp run test:webapp:stories` and `vp run test:webapp`."
+			]
+		},
+		{
 			"matchDepNames": ["vite-plus"],
 			"prBodyNotes": [
 				"Run `vp run sync:toolchain-pins && vp install` and commit the result: the catalog must restate the versions this vite-plus bundles, and `gate:toolchain` fails until it does."
