@@ -25,12 +25,16 @@ afterEach(async () => {
 function refuseSignals(test: TestContext, command: string): Set<ChildProcess> {
 	const realKill = ChildProcess.prototype.kill;
 	const children = new Set<ChildProcess>();
-	test.mock.method(ChildProcess.prototype, "kill", function (this: ChildProcess, signal) {
-		if (this.spawnfile !== command) return realKill.call(this, signal);
-		children.add(this);
-		this.emit("error", Object.assign(new Error("kill EPERM"), { code: "EPERM", syscall: "kill" }));
-		return false;
-	});
+	test.mock.method(
+		ChildProcess.prototype,
+		"kill",
+		function (this: ChildProcess, signal?: NodeJS.Signals | number) {
+			if (this.spawnfile !== command) return realKill.call(this, signal);
+			children.add(this);
+			this.emit("error", Object.assign(new Error("kill EPERM"), { code: "EPERM", syscall: "kill" }));
+			return false;
+		},
+	);
 	test.after(() => {
 		for (const child of children) {
 			child.stdout?.destroy();
