@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { captureSelection, cellId, type CaptureNode } from "./capture.ts";
+
+const TABLE_TEXT = [
+	["", "Awareness", "Purchase"],
+	["Goal", "Find the shop", ""],
+];
+
+/** A synthetic journey board: a section with a two-by-three table, two notes and a connector between them. */
+function journey(): CaptureNode {
+	// The author, the colour and plugin data are on the node, and none of them may reach the document.
+	const sticky = {
+		id: "1:3",
+		type: "STICKY",
+		text: { characters: "Users\r\ncompare prices" },
+		authorName: "Ada",
+		fills: [{ type: "SOLID" }],
+		getPluginData: () => "private",
+	};
+	return {
+		id: "1:1",
+		type: "SECTION",
+		name: "Journey",
+		children: [
+			{
+				id: "1:2",
+				type: "TABLE",
+				numRows: 2,
+				numColumns: 3,
+				cellAt: (row, column) => ({ text: { characters: TABLE_TEXT[row]?.[column] ?? "" } }),
+			},
+			sticky,
+			{ id: "1:4", type: "SHAPE_WITH_TEXT", text: { characters: "Checkout" } },
+			{
+				id: "1:5",
+				type: "CONNECTOR",
+				text: { characters: "leads to" },
+				connectorStart: { endpointNodeId: "1:3" },
+				connectorEnd: { endpointNodeId: "1:4" },
+			},
+			{
+				id: "1:6",
+				type: "CONNECTOR",
+				text: { characters: "" },
+				connectorStart: { endpointNodeId: "1:4" },
+				connectorEnd: { endpointNodeId: "9:9" },
+			},
+			{ id: "1:7", type: "STICKY", visible: false, text: { characters: "hidden draft" } },
+			{ id: "1:8", type: "MEDIA" },
+		],
+	};
+}
+
+await test("captureSelection: writes the section, the table with every cell, the notes and the connectors in order", () => {
+	assert.deepStrictEqual(captureSelection([journey()]), {
+		normalizer: "figma-selection/1",
+		elements: [
+			{ id: "1:1", kind: "section", parent: null, name: "Journey" },
+			{
+				id: "1:2",
+				kind: "table",
+				parent: "1:1",
+				rows: 2,
+				columns: 3,
+				headerRow: false,
+				headerColumn: false,
+			},
+			{ id: "1:2/0/0", kind: "cell", parent: "1:2", row: 0, column: 0, text: "" },
+			{ id: "1:2/0/1", kind: "cell", parent: "1:2", row: 0, column: 1, text: "Awareness" },
+			{ id: "1:2/0/2", kind: "cell", parent: "1:2", row: 0, column: 2, text: "Purchase" },
+			{ id: "1:2/1/0", kind: "cell", parent: "1:2", row: 1, column: 0, text: "Goal" },
+			{ id: "1:2/1/1", kind: "cell", parent: "1:2", row: 1, column: 1, text: "Find the shop" },
+			{ id: "1:2/1/2", kind: "cell", parent: "1:2", row: 1, column: 2, text: "" },
+			{ id: "1:3", kind: "sticky", parent: "1:1", text: "Users\ncompare prices" },
+			{ id: "1:4", kind: "shape", parent: "1:1", text: "Checkout" },
+			{ id: "1:5", kind: "connector", parent: "1:1", text: "leads to", from: "1:3", to: "1:4" },
+			{ id: "1:6", kind: "connector", parent: "1:1", text: "", from: "1:4", to: null },
+		],
+		limitations: [
+			{ code: "HIDDEN", count: 1 },
+			{ code: "NOT_CAPTURED", count: 1 },
+		],
+	});
+});
+
+await test("captureSelection: marks headers only where the member confirmed them", () => {
+	const document = captureSelection([journey()], {
+		headers: new Map([["1:2", { row: true, column: false }]]),
+	});
+	assert.deepStrictEqual(document.elements[1], {
+		id: "1:2",
+		kind: "table",
+		parent: "1:1",
+		rows: 2,
+		columns: 3,
+		headerRow: true,
+		headerColumn: false,
+	});
+});
+
+await test("captureSelection: leaves out what the member excluded, everything below it, and any connector end it held", () => {
+	const document = captureSelection([journey()], {
+		excluded: new Set(["1:3", cellId("1:2", 1, 1)]),
+	});
+	const ids = new Set(document.elements.map((element) => element.id));
+	assert.ok(!ids.has("1:3"));
+	assert.ok(!ids.has("1:2/1/1"));
+	assert.deepStrictEqual(
+		document.elements.find((element) => element.id === "1:5"),
+		{ id: "1:5", kind: "connector", parent: "1:1", text: "leads to", from: null, to: "1:4" },
+	);
+	assert.deepStrictEqual(document.limitations, [
+		{ code: "HIDDEN", count: 1 },
+		{ code: "EXCLUDED", count: 2 },
+		{ code: "NOT_CAPTURED", count: 1 },
+	]);
+
+	const withoutSection = captureSelection([journey()], { excluded: new Set(["1:1"]) });
+	assert.deepStrictEqual(withoutSection, {
+		normalizer: "figma-selection/1",
+		elements: [],
+		limitations: [{ code: "EXCLUDED", count: 1 }],
+	});
+});
+
+await test("captureSelection: a group adds no element, and its children keep the group's parent", () => {
+	const document = captureSelection([
+		{ id: "2:1", type: "GROUP", children: [{ id: "2:2", type: "TEXT", characters: "Persona" }] },
+	]);
+	assert.deepStrictEqual(document.elements, [
+		{ id: "2:2", kind: "text", parent: null, text: "Persona" },
+	]);
+});
+
+await test("captureSelection: reads nothing below a node it does not capture", () => {
+	const document = captureSelection([
+		{
+			id: "3:1",
+			type: "WIDGET",
+			children: [{ id: "3:2", type: "STICKY", text: { characters: "inside a widget" } }],
+		},
+	]);
+	assert.deepStrictEqual(document, {
+		normalizer: "figma-selection/1",
+		elements: [],
+		limitations: [{ code: "NOT_CAPTURED", count: 1 }],
+	});
+});
+
+await test("captureSelection: reads nothing inside a section whose contents are hidden", () => {
+	// FigJam's "Hide section" sets this flag on the section. The children keep their own `visible`.
+	const section = {
+		id: "4:1",
+		type: "SECTION",
+		name: "Facilitator notes",
+		sectionContentsHidden: true,
+		children: [{ id: "4:2", type: "STICKY", visible: true, text: { characters: "hidden answer" } }],
+	};
+	const document = captureSelection([section]);
+	assert.deepStrictEqual(
+		document.elements.map((element) => element.id),
+		["4:1"],
+	);
+	assert.deepStrictEqual(document.limitations, [{ code: "HIDDEN", count: 1 }]);
+});

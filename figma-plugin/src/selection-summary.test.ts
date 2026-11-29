@@ -72,3 +72,18 @@ await test("summarizeSelection: an all-hidden selection says so", () => {
 		hidden: 1,
 	});
 });
+
+await test("summarizeSelection: counts the children of a section whose contents are hidden as hidden", () => {
+	const section = {
+		type: "SECTION",
+		sectionContentsHidden: true,
+		children: [{ type: "STICKY" }, { type: "TABLE", numRows: 2, numColumns: 2 }],
+	};
+	assert.deepStrictEqual(summarizeSelection([section]), {
+		kind: "READY",
+		selected: 1,
+		elements: 1,
+		notCaptured: 0,
+		hidden: 2,
+	});
+});
