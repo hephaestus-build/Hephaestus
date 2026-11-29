@@ -1,64 +1,30 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspace.MembershipService;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Which team threads and messages the database admits, how a message changes, and how both go (ADR 0165). Nothing writes
  * them yet, so the rows are written with SQL.
  */
-class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
-
-    private static final String DIGEST = "a".repeat(64);
-    private static final String IDENTITY = "key:problem-1";
-    private static final String TWO_OPTIONS = """
-            {"options": [{"id": "a", "text": "Keep it"}, {"id": "b", "text": "Change it"}]}""";
-
-    @Autowired
-    private JdbcTemplate jdbc;
-
-    @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
-    private ReviewIntegrationData data;
-
-    @Autowired
-    private AccountRepository accounts;
-
-    @Autowired
-    private MembershipService memberships;
+class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
 
     @Autowired
     private PersonDataService personData;
@@ -68,36 +34,6 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
-
-    private final AtomicLong sources = new AtomicLong(1);
-
-    private Place place;
-    private long author;
-    private UUID team;
-    private UUID thread;
-
-    /** A workspace with the review that each fixture review is copied from. */
-    private record Place(ReviewIntegrationData.Scenario scenario, UUID baseReview) {
-        Workspace workspace() {
-            return scenario.workspace();
-        }
-
-        long id() {
-            return Objects.requireNonNull(workspace().getId());
-        }
-    }
-
-    /** What a choice names: a problem, its result and its practice. */
-    private record Chosen(UUID problem, UUID result, long practice) {}
-
-    @BeforeEach
-    void setUp() {
-        databaseTestUtils.cleanDatabase();
-        place = place();
-        author = account(place, Account.Status.ACTIVE);
-        team = team(place, author);
-        thread = thread(place, team, teamReview(place, team));
-    }
 
     @Test
     void shouldAdmitOnlyATeamReviewOfTheThreadsOwnTeamAndWorkspace() {
@@ -170,11 +106,11 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
         Place elsewhere = place();
         var outside = composed("ANSWER", 1);
 
-        assertRefused(() -> insert(with(outside, "team_id", otherTeam)));
-        assertRefused(() -> insert(with(outside, "workspace_id", elsewhere.id())));
-        assertRefused(() -> insert(with(composed("ANSWER", 1), "seq", 0)));
+        assertInsertRefused(with(outside, "team_id", otherTeam));
+        assertInsertRefused(with(outside, "workspace_id", elsewhere.id()));
+        assertInsertRefused(with(composed("ANSWER", 1), "seq", 0));
         insert(member(1));
-        assertRefused(() -> insert(composed("ANSWER", 1)));
+        assertInsertRefused(composed("ANSWER", 1));
     }
 
     @Test
@@ -218,29 +154,29 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
         }
 
         for (var row : refused) {
-            assertRefused(() -> insert(row));
+            assertInsertRefused(row);
         }
     }
 
     @Test
     void shouldRefuseAMentorMessageWithAnAuthorOrWithoutItsRequestAndStatus() {
         for (String kind : new String[] {"REVIEW_FEEDBACK", "ANSWER"}) {
-            assertRefused(() -> insert(with(composed(kind, 1), "author_account_id", author)));
-            assertRefused(() -> insert(with(composed(kind, 1), "request_id", null)));
-            assertRefused(() -> insert(with(composed(kind, 1), "status", null)));
-            assertRefused(() -> insert(with(composed(kind, 1), "status", "STALE")));
+            assertInsertRefused(with(composed(kind, 1), "author_account_id", author));
+            assertInsertRefused(with(composed(kind, 1), "request_id", null));
+            assertInsertRefused(with(composed(kind, 1), "status", null));
+            assertInsertRefused(with(composed(kind, 1), "status", "STALE"));
         }
-        assertRefused(() -> insert(with(composed("ANSWER", 1), "kind", "TOPIC")));
+        assertInsertRefused(with(composed("ANSWER", 1), "kind", "TOPIC"));
     }
 
     @Test
     void shouldRequireTheBodyAndItsDigestOfAComposedMessage() {
         insert(composed("ANSWER", 1));
 
-        assertRefused(() -> insert(with(composed("ANSWER", 2), "body", null)));
-        assertRefused(() -> insert(with(composed("ANSWER", 2), "body_digest", null)));
-        assertRefused(() -> insert(with(composed("ANSWER", 2), "body_digest", "A".repeat(64))));
-        assertRefused(() -> insert(with(composed("ANSWER", 2), "body_digest", "a".repeat(63))));
+        assertInsertRefused(with(composed("ANSWER", 2), "body", null));
+        assertInsertRefused(with(composed("ANSWER", 2), "body_digest", null));
+        assertInsertRefused(with(composed("ANSWER", 2), "body_digest", "A".repeat(64)));
+        assertInsertRefused(with(composed("ANSWER", 2), "body_digest", "a".repeat(63)));
     }
 
     @Test
@@ -253,7 +189,7 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
                 with(empty, "body_digest", DIGEST),
                 withChoice(empty),
                 with(empty, "revisits", "[]"))) {
-            assertRefused(() -> insert(content));
+            assertInsertRefused(content);
         }
         insert(empty);
     }
@@ -262,18 +198,18 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAnAnswerThatWasNotComposed() {
         var answer = with(with(composed("ANSWER", 1), "status", "NOT_COMPOSED"), "body", null);
 
-        assertRefused(() -> insert(with(answer, "body_digest", null)));
+        assertInsertRefused(with(answer, "body_digest", null));
     }
 
     @Test
     void shouldPairAChoiceWithItsProblemAndKeepTheProblemsIdsTogether() {
         var chosen = withChoice(composed("REVIEW_FEEDBACK", 1));
 
-        assertRefused(() -> insert(with(chosen, "choice", null)));
+        assertInsertRefused(with(chosen, "choice", null));
         for (String column : new String[] {"choice_problem_id", "choice_practice_id", "choice_problem_identity"}) {
-            assertRefused(() -> insert(with(chosen, column, null)));
+            assertInsertRefused(with(chosen, column, null));
             var only = composed("REVIEW_FEEDBACK", 1);
-            assertRefused(() -> insert(with(only, column, chosen.get(column))));
+            assertInsertRefused(with(only, column, chosen.get(column)));
         }
         insert(chosen);
     }
@@ -286,7 +222,7 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
 
         var feedback = with(withChoice(composed("REVIEW_FEEDBACK", 1)), "choice_practice_id", foreignPractice);
 
-        assertRefused(() -> insert(feedback));
+        assertInsertRefused(feedback);
     }
 
     @Test
@@ -306,12 +242,13 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
         for (Chosen refused : new Chosen[] {
             teamProblem(place, otherTeam, classmate),
             teamProblem(elsewhere, theirTeam, stranger),
-            new Chosen(personalProblem, personal.getId(), personal.getPracticeId()),
-            new Chosen(UUID.randomUUID(), own.result(), own.practice())
+            new Chosen(
+                    personalProblem, personal.getId(), personal.getPracticeId(), personal.getReviewId(), own.version()),
+            new Chosen(UUID.randomUUID(), own.result(), own.practice(), own.review(), own.version())
         }) {
-            assertRefused(() -> insert(withChoice(feedback, refused)));
+            assertInsertRefused(withChoice(feedback, refused));
         }
-        assertRefused(() -> insert(with(withChoice(feedback, own), "choice_problem_identity", "key:other")));
+        assertInsertRefused(with(withChoice(feedback, own), "choice_problem_identity", "key:other"));
         insert(withChoice(feedback, own));
     }
 
@@ -339,7 +276,7 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
             "{\"options\": [" + option + "]}",
             "{\"options\": [" + String.join(",", Collections.nCopies(4, option)) + "]}"
         }) {
-            assertRefused(() -> insert(with(withChoice(composed("REVIEW_FEEDBACK", 1)), "choice", refused)));
+            assertInsertRefused(with(withChoice(composed("REVIEW_FEEDBACK", 1)), "choice", refused));
         }
         insert(withChoice(composed("REVIEW_FEEDBACK", 1)));
         UUID next = thread(place, team, teamReview(place, team));
@@ -349,11 +286,11 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepChoicesNotesAndRevisitsOnTheReviewFeedback() {
-        assertRefused(() -> insert(withChoice(composed("ANSWER", 1))));
-        assertRefused(() -> insert(with(composed("ANSWER", 1), "revisits", "[]")));
-        assertRefused(() -> insert(with(composed("ANSWER", 1), "draft_note", "note")));
-        assertRefused(() -> insert(with(composed("REVIEW_FEEDBACK", 1), "draft_note", "note")));
-        assertRefused(() -> insert(with(composed("REVIEW_FEEDBACK", 1), "revisits", "{}")));
+        assertInsertRefused(withChoice(composed("ANSWER", 1)));
+        assertInsertRefused(with(composed("ANSWER", 1), "revisits", "[]"));
+        assertInsertRefused(with(composed("ANSWER", 1), "draft_note", "note"));
+        assertInsertRefused(with(composed("REVIEW_FEEDBACK", 1), "draft_note", "note"));
+        assertInsertRefused(with(composed("REVIEW_FEEDBACK", 1), "revisits", "{}"));
 
         var feedback = with(withChoice(composed("REVIEW_FEEDBACK", 1)), "draft_note", "note");
         insert(with(feedback, "revisits", "[]"));
@@ -364,10 +301,10 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
         var first = composed("REVIEW_FEEDBACK", 1);
         insert(first);
 
-        assertRefused(() -> insert(composed("REVIEW_FEEDBACK", 2)));
+        assertInsertRefused(composed("REVIEW_FEEDBACK", 2));
         UUID next = thread(place, team, teamReview(place, team));
         var repeated = with(composed("ANSWER", 1), "thread_id", next);
-        assertRefused(() -> insert(with(repeated, "request_id", first.get("request_id"))));
+        assertInsertRefused(with(repeated, "request_id", first.get("request_id")));
     }
 
     @Test
@@ -378,8 +315,8 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
         long stranger = account(elsewhere, Account.Status.ACTIVE);
         team(elsewhere, stranger);
 
-        assertRefused(() -> insert(with(member(1), "author_account_id", classmate)));
-        assertRefused(() -> insert(with(member(1), "author_account_id", stranger)));
+        assertInsertRefused(with(member(1), "author_account_id", classmate));
+        assertInsertRefused(with(member(1), "author_account_id", stranger));
     }
 
     @Test
@@ -396,7 +333,7 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
                     status.name(),
                     account);
 
-            assertRefused(() -> insert(with(member(1), "author_account_id", account)));
+            assertInsertRefused(with(member(1), "author_account_id", account));
         }
     }
 
@@ -404,7 +341,7 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAMemberMessageInARemovedTeam() {
         remove(team);
 
-        assertRefused(() -> insert(member(1)));
+        assertInsertRefused(member(1));
     }
 
     @Test
@@ -646,264 +583,5 @@ class TeamMessageStorageIntegrationTest extends BaseIntegrationTest {
         assertThat(count("thread_id", gone)).isZero();
         assertThat(threads(team)).isOne();
         assertThat(count("thread_id", thread)).isOne();
-    }
-
-    private Place place() {
-        var scenario = data.scenario();
-        var result = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, Instant.now());
-        return new Place(scenario, result.getReviewId());
-    }
-
-    private long account(Place in, Account.Status status) {
-        long id = Objects.requireNonNull(
-                accounts.save(AccountFixtures.withStatus("Student", status)).getId());
-        memberships.createMembership(in.workspace(), id, WorkspaceRole.MEMBER);
-        return id;
-    }
-
-    private UUID team(Place in, long member) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, ?, now())",
-                id,
-                in.id(),
-                "Cups " + sources.incrementAndGet());
-        addToTeam(in, id, member);
-        return id;
-    }
-
-    private void addToTeam(Place in, UUID teamId, long account) {
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                in.id(),
-                teamId,
-                account);
-    }
-
-    private UUID teamReview(Place in, UUID teamId) {
-        return review(in, "TEAM", teamId, "SUBMITTED_VERSION");
-    }
-
-    /** A copy of the place's review with this audience, on an item of its own. */
-    private UUID review(Place in, @Nullable String audience, @Nullable UUID teamId, @Nullable String versionKind) {
-        UUID id = UUID.randomUUID();
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
-                Long.class,
-                in.id(),
-                sources.incrementAndGet()));
-        copyReview(in, in.baseReview(), id, item, audience, teamId, versionKind);
-        return id;
-    }
-
-    private void copyReview(
-            Place in,
-            UUID base,
-            UUID id,
-            long item,
-            @Nullable String audience,
-            @Nullable UUID teamId,
-            @Nullable String versionKind) {
-        jdbc.update(
-                """
-                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
-                  'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
-                  'audience', ?::text, 'audience_team_id', ?::text, 'version_kind', ?::text))).*
-                FROM review v WHERE v.id = ? AND v.workspace_id = ?
-                """,
-                id.toString(),
-                item,
-                audience,
-                teamId == null ? null : teamId.toString(),
-                versionKind,
-                base,
-                in.id());
-    }
-
-    /**
-     * A problem of a team result on a submitted version of the team's item, as a team review will seal it: a copy of a
-     * personal result with its review and problem, without a person, linked to the team.
-     */
-    private Chosen teamProblem(Place in, UUID teamId, long member) {
-        long teamItem = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
-                        + " VALUES (?, ?, 'team.repository', now()) RETURNING id",
-                Long.class,
-                in.id(),
-                teamId));
-        UUID version = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
-                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
-                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
-                version,
-                in.id(),
-                teamItem,
-                member);
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.repository', ?) RETURNING id",
-                Long.class,
-                in.id(),
-                teamItem));
-        var base = data.result(
-                data.onOtherWork(in.scenario()),
-                ResultOutcome.NOT_MET,
-                Instant.now(),
-                Instant.now(),
-                version.toString());
-        UUID review = UUID.randomUUID();
-        UUID result = UUID.randomUUID();
-        UUID problem = UUID.randomUUID();
-        copyReview(in, base.getReviewId(), review, item, "TEAM", teamId, "SUBMITTED_VERSION");
-        jdbc.update("""
-                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
-                  || jsonb_build_object('review_id', ?::text))).*
-                FROM review_practice p WHERE p.review_id = ?
-                """, review.toString(), base.getReviewId());
-        jdbc.update("""
-                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                  || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'state', 'LISTED',
-                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL))).*
-                FROM review_item m WHERE m.review_id = ?
-                """, review.toString(), item, base.getReviewId());
-        // A result that was not met needs its problem when the transaction commits.
-        transactions.executeWithoutResult(status -> {
-            jdbc.update("""
-                    INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
-                      'id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint, 'person_account_id', NULL,
-                      'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
-                    FROM result r WHERE r.id = ?
-                    """, result.toString(), review.toString(), item, base.getId());
-            jdbc.update("""
-                    INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
-                      'id', ?::text, 'result_id', ?::text, 'identity', ?::text))).*
-                    FROM problem p WHERE p.result_id = ?
-                    """, problem.toString(), result.toString(), IDENTITY, base.getId());
-        });
-        jdbc.update(
-                "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)", result, teamId, in.id());
-        return new Chosen(problem, result, base.getPracticeId());
-    }
-
-    private UUID thread(Place in, UUID teamId, UUID review) {
-        UUID id = UUID.randomUUID();
-        insertThread(id, in, teamId, "REVIEW", review, 0);
-        return id;
-    }
-
-    private void insertThread(UUID id, Place in, UUID teamId, String kind, @Nullable UUID review, long lastSeq) {
-        jdbc.update(
-                "INSERT INTO team_thread(id, workspace_id, team_id, kind, review_id, last_seq, created_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, now())",
-                id,
-                in.id(),
-                teamId,
-                kind,
-                review,
-                lastSeq);
-    }
-
-    private Map<String, @Nullable Object> message(String kind, int seq) {
-        var row = new LinkedHashMap<String, @Nullable Object>();
-        row.put("workspace_id", place.id());
-        row.put("team_id", team);
-        row.put("thread_id", thread);
-        row.put("seq", seq);
-        row.put("kind", kind);
-        return row;
-    }
-
-    private Map<String, @Nullable Object> member(int seq) {
-        return with(with(message("MEMBER", seq), "author_account_id", author), "body", "We keep it");
-    }
-
-    private Map<String, @Nullable Object> composed(String kind, int seq) {
-        var row = with(message(kind, seq), "request_id", UUID.randomUUID());
-        return with(with(with(row, "status", "COMPOSED"), "body", "Look at the label"), "body_digest", DIGEST);
-    }
-
-    /** The row with a choice for a new problem of the thread's team. */
-    private Map<String, @Nullable Object> withChoice(Map<String, @Nullable Object> row) {
-        return withChoice(row, teamProblem(place, team, author));
-    }
-
-    private static Map<String, @Nullable Object> withChoice(Map<String, @Nullable Object> row, Chosen problem) {
-        var chosen = with(row, "choice_problem_id", problem.problem());
-        chosen = with(with(chosen, "choice_practice_id", problem.practice()), "choice_problem_identity", IDENTITY);
-        return with(chosen, "choice", TWO_OPTIONS);
-    }
-
-    private static Map<String, @Nullable Object> with(
-            Map<String, @Nullable Object> row, String column, @Nullable Object value) {
-        var changed = new LinkedHashMap<String, @Nullable Object>(row);
-        changed.put(column, value);
-        return changed;
-    }
-
-    /** Inserts the row with SQL; the text values of {@code choice}, {@code revisits} and times are cast. */
-    private UUID insert(Map<String, @Nullable Object> row) {
-        UUID id = UUID.randomUUID();
-        var columns = new StringBuilder("id, created_at");
-        var values = new StringBuilder("?, now()");
-        var arguments = new ArrayList<@Nullable Object>();
-        arguments.add(id);
-        row.forEach((column, value) -> {
-            if (value == null) return;
-            columns.append(", ").append(column);
-            values.append(
-                    switch (column) {
-                        case "choice", "revisits" -> ", ?::jsonb";
-                        case "redacted_at" -> ", ?::timestamptz";
-                        default -> ", ?";
-                    });
-            arguments.add(value);
-        });
-        jdbc.update("INSERT INTO team_message(" + columns + ") VALUES (" + values + ")", arguments.toArray());
-        return id;
-    }
-
-    private void set(UUID message, String change) {
-        jdbc.update("UPDATE team_message SET " + change + " WHERE id = ?", message);
-    }
-
-    /** Runs the write in a transaction that carries the redaction function's mark. */
-    private void marked(Runnable write) {
-        transactions.executeWithoutResult(status -> {
-            jdbc.queryForObject("SELECT set_config('hephaestus.team_redaction', 'on', true)", String.class);
-            write.run();
-        });
-    }
-
-    private void deleting(long account) {
-        jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", account);
-    }
-
-    private void remove(UUID teamId) {
-        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", teamId);
-    }
-
-    private Map<String, @Nullable Object> row(UUID message) {
-        return jdbc.queryForMap("SELECT * FROM team_message WHERE id = ?", message);
-    }
-
-    private long threads(UUID teamId) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT count(*) FROM team_thread WHERE team_id = ?", Long.class, teamId));
-    }
-
-    private long count(String column, Object value) {
-        return Objects.requireNonNull(
-                jdbc.queryForObject("SELECT count(*) FROM team_message WHERE " + column + " = ?", Long.class, value));
-    }
-
-    private static void assertRefused(Runnable write) {
-        assertThatThrownBy(write::run).isInstanceOf(DataIntegrityViolationException.class);
-    }
-
-    private static void assertRefusedLater(CompletableFuture<?> write) {
-        assertThatThrownBy(write::join)
-                .isInstanceOf(CompletionException.class)
-                .hasCauseInstanceOf(DataIntegrityViolationException.class);
     }
 }

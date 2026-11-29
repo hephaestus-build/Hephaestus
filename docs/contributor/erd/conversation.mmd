@@ -121,6 +121,20 @@ erDiagram
         TIMESTAMPTZ redacted_at
     }
 
+    TeamMessageSource {
+        UUID message_id PK,FK
+        INTEGER ordinal PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID team_id FK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        VARCHAR(64) ref_id "NOT NULL"
+        VARCHAR(64) ref_revision "NOT NULL"
+        TIMESTAMPTZ ref_at "NOT NULL"
+        BOOLEAN cited "NOT NULL"
+        UUID anchor_snapshot_id
+        VARCHAR(255) anchor_element_id
+    }
+
     TeamThread {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -160,6 +174,7 @@ erDiagram
     Workspace ||--o{ SupportShare : has
     Account ||--o{ TeamMessage : has
     TeamThread ||--o{ TeamMessage : has
+    TeamMessage ||--o{ TeamMessageSource : has
     ProjectTeam ||--o{ TeamThread : has
 
     %% Styling

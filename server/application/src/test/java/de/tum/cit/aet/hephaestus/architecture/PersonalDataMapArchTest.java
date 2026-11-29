@@ -84,6 +84,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "team_result",
             // Names a project team and a review, no account.
             "team_thread",
+            // The ids and times of what a team message rests on, no account and no text. A row goes with its message.
+            "team_message_source",
             // Scoped authorization reference, no provider identifier or local person; workspace purge cascades it.
             "connection_provider_repair",
             // The queue points at a commit and holds no email and no user.

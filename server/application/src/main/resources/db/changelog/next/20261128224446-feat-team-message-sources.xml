@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795905886000-1" author="hephaestus">
+        <comment>What a mentor message of a team thread rests on (ADR 0165): one row for each basis edge of the attempt that wrote it. A row holds ids and times, never text. Nothing writes it yet.</comment>
+        <createTable tableName="team_message_source">
+            <column name="message_id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_message_sourcePK"/>
+            </column>
+            <column name="ordinal" type="INTEGER">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_message_sourcePK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ref_id" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ref_revision" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ref_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="cited" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+            <column name="anchor_snapshot_id" type="UUID"/>
+            <column name="anchor_element_id" type="VARCHAR(255)"/>
+        </createTable>
+        <createIndex tableName="team_message_source" indexName="idx_team_message_source_message">
+            <column name="message_id"/>
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <createIndex tableName="team_message_source" indexName="idx_team_message_source_ref">
+            <column name="workspace_id"/>
+            <column name="kind"/>
+            <column name="ref_id"/>
+        </createIndex>
+        <sql>
+ALTER TABLE public.team_message_source ADD CONSTRAINT ck_team_message_source_kind
+    CHECK (kind IN ('RESULT', 'PROBLEM', 'REVIEW', 'DECISION', 'MESSAGE', 'SUMMARY', 'ADVICE', 'VERSION'));
+ALTER TABLE public.team_message_source ADD CONSTRAINT ck_team_message_source_ordinal CHECK (ordinal >= 0);
+ALTER TABLE public.team_message_source ADD CONSTRAINT ck_team_message_source_anchor CHECK (
+    (anchor_snapshot_id IS NULL) = (anchor_element_id IS NULL)
+    AND (anchor_snapshot_id IS NULL OR (kind = 'RESULT' AND cited)));
+        </sql>
+        <rollback>
+            <dropTable tableName="team_message_source"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795905886000-2" author="hephaestus">
+        <comment>A source belongs to its message and goes with it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <addForeignKeyConstraint baseTableName="team_message_source" baseColumnNames="message_id,team_id,workspace_id" constraintName="sfk_team_message_source_message" onDelete="CASCADE" referencedTableName="team_message" referencedColumnNames="id,team_id,workspace_id"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="team_message_source" constraintName="sfk_team_message_source_message"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795905886000-3" author="hephaestus">
+        <comment>The rules of message sources, for every writer. A source belongs to a composed mentor message of its team that still has its content, and names a standing target of that team. Share locks on the message and the target make a redaction, a withdrawal or a delete beside the insert wait or win. A source that rests on a team's work needs the submitted version that it read beside it, still available, and a choice needs its problem as a source. Both are checked when the transaction commits, for a message that still has its content then: a delete or a redaction in the same transaction removes what they protect. A kind without a rule is refused. A source changes only when its anchor goes, and it goes only with its message. The update guard only validates, so it runs after the row write.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <createProcedure>
+CREATE FUNCTION public.admit_team_message_source() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    target uuid;
+BEGIN
+    PERFORM 1 FROM public.team_message m
+        WHERE m.id = NEW.message_id AND m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id
+            AND m.status = 'COMPOSED' AND m.redacted_at IS NULL
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source belongs to a composed mentor message of its team that has its content'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NEW.ref_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        RAISE EXCEPTION 'a source names its target by the canonical id' USING ERRCODE = '23514';
+    END IF;
+    target := NEW.ref_id::uuid;
+    CASE NEW.kind
+    WHEN 'MESSAGE' THEN
+        PERFORM 1 FROM public.team_message m
+            WHERE m.id = target AND m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id
+                AND m.redacted_at IS NULL
+            FOR SHARE;
+    WHEN 'VERSION' THEN
+        PERFORM 1 FROM public.team_item_version v
+            JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+            WHERE v.id = target AND v.workspace_id = NEW.workspace_id AND i.team_id = NEW.team_id
+                AND i.removed_at IS NULL AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()
+            FOR SHARE OF v;
+    WHEN 'RESULT' THEN
+        PERFORM 1 FROM public.result r
+            JOIN public.team_result l ON l.result_id = r.id AND l.workspace_id = r.workspace_id
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id AND l.team_id = NEW.team_id
+            FOR SHARE OF r;
+    WHEN 'PROBLEM' THEN
+        PERFORM 1 FROM public.problem p
+            JOIN public.team_result l ON l.result_id = p.result_id AND l.workspace_id = p.workspace_id
+            WHERE p.id = target AND p.workspace_id = NEW.workspace_id AND l.team_id = NEW.team_id
+            FOR SHARE OF p;
+    WHEN 'REVIEW' THEN
+        PERFORM 1 FROM public.review r
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id
+                AND r.audience = 'TEAM' AND r.audience_team_id = NEW.team_id
+            FOR SHARE;
+    WHEN 'DECISION' THEN
+        PERFORM 1 FROM public.team_decision d
+            WHERE d.id = target AND d.team_id = NEW.team_id AND d.workspace_id = NEW.workspace_id
+            FOR SHARE;
+    ELSE
+        RAISE EXCEPTION 'this kind of team message source has no admission rule' USING ERRCODE = '23514';
+    END CASE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source names a standing target of the team of its message' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.require_team_message_source_version() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    read_kind text;
+    read_version text;
+    item_kind text;
+BEGIN
+    PERFORM 1 FROM public.team_message m WHERE m.id = NEW.message_id AND m.redacted_at IS NULL;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    IF NEW.kind = 'REVIEW' THEN
+        SELECT r.version_kind, r.item_version, i.kind INTO read_kind, read_version, item_kind
+        FROM public.review r
+        JOIN public.item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id
+        WHERE r.id = NEW.ref_id::uuid AND r.workspace_id = NEW.workspace_id;
+    ELSE
+        SELECT r.version_kind, o.item_version, i.kind INTO read_kind, read_version, item_kind
+        FROM public.result o
+        JOIN public.review r ON r.id = o.review_id AND r.workspace_id = o.workspace_id
+        JOIN public.item i ON i.id = o.item_id AND i.workspace_id = o.workspace_id
+        WHERE o.workspace_id = NEW.workspace_id AND o.id = CASE NEW.kind
+            WHEN 'RESULT' THEN NEW.ref_id::uuid
+            ELSE (SELECT p.result_id FROM public.problem p
+                WHERE p.id = NEW.ref_id::uuid AND p.workspace_id = NEW.workspace_id) END;
+    END IF;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'the target of a source went before the source was committed' USING ERRCODE = '23514';
+    END IF;
+    -- Only work that is not a team's and not a submitted version, such as a repository commit, needs no version.
+    IF read_kind IS DISTINCT FROM 'SUBMITTED_VERSION' AND item_kind NOT LIKE 'team.%' THEN
+        RETURN NULL;
+    END IF;
+    -- The lock makes a withdrawal beside this commit wait, or this commit wait and then find the version ended.
+    PERFORM 1 FROM public.team_message_source s
+        JOIN public.team_item_version v ON v.id = s.ref_id::uuid AND v.workspace_id = s.workspace_id
+        WHERE s.message_id = NEW.message_id AND s.kind = 'VERSION' AND s.ref_id = read_version
+            AND read_kind = 'SUBMITTED_VERSION' AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()
+        FOR SHARE OF v;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source of team work needs the submitted version that it read beside it, still available'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.require_team_message_choice_source() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.team_message m
+        WHERE m.id = NEW.id AND m.redacted_at IS NULL AND NOT EXISTS (
+            SELECT 1 FROM public.team_message_source s
+            WHERE s.message_id = m.id AND s.kind = 'PROBLEM' AND s.ref_id = m.choice_problem_id::text);
+    IF FOUND THEN
+        RAISE EXCEPTION 'a choice needs its problem as a source of the message' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.guard_team_message_source() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    anchor text[] := ARRAY['anchor_snapshot_id', 'anchor_element_id'];
+BEGIN
+    IF NEW.anchor_snapshot_id IS NOT NULL OR NEW.anchor_element_id IS NOT NULL
+        OR to_jsonb(NEW) - anchor IS DISTINCT FROM to_jsonb(OLD) - anchor THEN
+        RAISE EXCEPTION 'a team message source changes only when its anchor goes' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.refuse_team_message_source_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.team_message m WHERE m.id = OLD.message_id;
+    IF FOUND THEN
+        RAISE EXCEPTION 'a team message source goes only with its message' USING ERRCODE = '23514';
+    END IF;
+    RETURN OLD;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_message_source_admit BEFORE INSERT ON public.team_message_source
+    FOR EACH ROW EXECUTE FUNCTION public.admit_team_message_source();
+CREATE CONSTRAINT TRIGGER team_message_source_version AFTER INSERT ON public.team_message_source
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.kind IN ('RESULT', 'PROBLEM', 'REVIEW'))
+    EXECUTE FUNCTION public.require_team_message_source_version();
+CREATE CONSTRAINT TRIGGER team_message_choice_source AFTER INSERT ON public.team_message
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.choice_problem_id IS NOT NULL)
+    EXECUTE FUNCTION public.require_team_message_choice_source();
+CREATE TRIGGER team_message_source_guard AFTER UPDATE ON public.team_message_source
+    FOR EACH ROW EXECUTE FUNCTION public.guard_team_message_source();
+CREATE TRIGGER team_message_source_delete BEFORE DELETE ON public.team_message_source
+    FOR EACH ROW EXECUTE FUNCTION public.refuse_team_message_source_delete();
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER team_message_source_delete ON public.team_message_source ;
+DROP TRIGGER team_message_source_guard ON public.team_message_source ;
+DROP TRIGGER team_message_choice_source ON public.team_message ;
+DROP TRIGGER team_message_source_version ON public.team_message_source ;
+DROP TRIGGER team_message_source_admit ON public.team_message_source ;
+DROP FUNCTION public.refuse_team_message_source_delete();
+DROP FUNCTION public.guard_team_message_source();
+DROP FUNCTION public.require_team_message_choice_source();
+DROP FUNCTION public.require_team_message_source_version();
+DROP FUNCTION public.admit_team_message_source();
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
