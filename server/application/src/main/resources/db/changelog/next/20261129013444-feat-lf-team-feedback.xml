@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795916084000-1" author="hephaestus">
+        <comment>How the team feedback of a review ended, one row for each team review (ADR 0165). It holds no content and no person. Nothing writes it yet.</comment>
+        <createTable tableName="team_feedback">
+            <column name="review_id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_feedbackPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="stop_reason" type="VARCHAR(32)"/>
+            <column name="recorded_at" type="TIMESTAMP(6) WITH TIME ZONE" defaultValueComputed="clock_timestamp()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="team_feedback" indexName="idx_team_feedback_review">
+            <column name="review_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <sql>
+ALTER TABLE public.team_feedback
+    ADD CONSTRAINT ck_team_feedback_state CHECK (state IN ('DELIVERED', 'WITHHELD')),
+    ADD CONSTRAINT ck_team_feedback_stop_reason CHECK (stop_reason ~ '^[A-Z][A-Z_]{0,31}$'),
+    ADD CONSTRAINT ck_team_feedback_reason CHECK ((state = 'DELIVERED') = (stop_reason IS NULL));
+        </sql>
+        <rollback>
+            <dropTable tableName="team_feedback"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795916084000-2" author="hephaestus">
+        <comment>The record goes with its review.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <addForeignKeyConstraint baseTableName="team_feedback" baseColumnNames="review_id,workspace_id" constraintName="sfk_team_feedback_review" onDelete="CASCADE" referencedTableName="review" referencedColumnNames="id,workspace_id"/>
+    </changeSet>
+    <changeSet id="1795916084000-3" author="hephaestus">
+        <comment>The rules of the record, for every writer. It is written only for a team review that the team or observations producer took, never changes, and goes only with its review. A review's audience and producer are set once.</comment>
+        <createProcedure>
+CREATE FUNCTION public.admit_team_feedback() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.review r
+        WHERE r.id = NEW.review_id AND r.workspace_id = NEW.workspace_id AND r.audience = 'TEAM'
+        AND (r.feedback_producer = 'TEAM'
+            OR (r.feedback_producer = 'OBSERVATIONS' AND NEW.state = 'WITHHELD'));
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'team feedback records only a team review that its producer took' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.refuse_team_feedback_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'the team feedback of a review never changes' USING ERRCODE = '23514';
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.keep_team_feedback_of_review() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- Where the review is being deleted, nothing is found.
+    PERFORM 1 FROM public.review r WHERE r.id = OLD.review_id AND r.workspace_id = OLD.workspace_id;
+    IF FOUND THEN
+        RAISE EXCEPTION 'the team feedback of a review goes only with it' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_feedback_admit BEFORE INSERT ON public.team_feedback
+    FOR EACH ROW EXECUTE FUNCTION public.admit_team_feedback();
+CREATE TRIGGER team_feedback_guard AFTER UPDATE ON public.team_feedback
+    FOR EACH ROW EXECUTE FUNCTION public.refuse_team_feedback_change();
+CREATE TRIGGER team_feedback_kept AFTER DELETE ON public.team_feedback
+    FOR EACH ROW EXECUTE FUNCTION public.keep_team_feedback_of_review();
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER team_feedback_kept ON public.team_feedback;
+DROP TRIGGER team_feedback_guard ON public.team_feedback;
+DROP TRIGGER team_feedback_admit ON public.team_feedback;
+DROP FUNCTION public.keep_team_feedback_of_review();
+DROP FUNCTION public.refuse_team_feedback_change();
+DROP FUNCTION public.admit_team_feedback();
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

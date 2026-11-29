@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.thread.FeedbackThreadResolut
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.practices.review.TeamFeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
@@ -38,6 +39,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 class LifecycleContractTest extends HephaestusArchitectureTest {
     private static List<Contract<?>> contracts() {
         return List.of(
+                new Contract<>(
+                        TeamFeedbackState.class,
+                        Set.of(TeamFeedbackState.DELIVERED, TeamFeedbackState.WITHHELD),
+                        Set.of(TeamFeedbackState.DELIVERED, TeamFeedbackState.WITHHELD)),
                 new Contract<>(
                         TeamMessageStatus.class,
                         Set.of(TeamMessageStatus.COMPOSED, TeamMessageStatus.NOT_COMPOSED),

@@ -150,6 +150,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_setup",
             "review_setup_practice",
             "review_setup_team",
+            "team_feedback", // How a team review's feedback ended: a review, a state and a reason code.
             "workspace_practice_repository", // A repository item id and a directory.
             "review_scope_repository",
             "pull_request_closing_issue",
