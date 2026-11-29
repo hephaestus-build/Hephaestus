@@ -129,7 +129,7 @@ class TeamMessagePersonDataIntegrationTest extends AbstractTeamDiscussionStorage
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var preview = personData.preview(administratorId, subject, List.of());
         UUID id = preview.request().getId();
-        personData.requestErasure(id, administratorId, true);
+        personData.requestErasure(id, administratorId, true, false);
         if (admittedByAnEarlierRelease) {
             var selections =
                     mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
