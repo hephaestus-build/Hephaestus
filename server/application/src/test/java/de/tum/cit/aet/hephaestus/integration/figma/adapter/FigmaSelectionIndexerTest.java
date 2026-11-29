@@ -186,6 +186,19 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                 .containsExactly("Row 2 × Use");
     }
 
+    /** Review probe: the plugin writes a connector label's line break as {@code \n} and previews the whole label. */
+    @Test
+    void shouldKeepEveryLineOfAConnectorLabelCitableWhenTheLabelHoldsALineBreak() throws IOException {
+        var document = changed(fixture(), "\"text\": \"returns cup to\"", "\"text\": \"returns cup to\\nfor a refund\"");
+
+        var index = indexer.index(document.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(index.elements())
+                .filteredOn(e -> e.id().equals("10:5"))
+                .flatExtracting(SnapshotIndex.Element::text)
+                .anySatisfy(line -> assertThat(line).contains("for a refund"));
+    }
+
     static Stream<Arguments> refusedDocuments() throws IOException {
         String valid = fixture();
         return Stream.of(
