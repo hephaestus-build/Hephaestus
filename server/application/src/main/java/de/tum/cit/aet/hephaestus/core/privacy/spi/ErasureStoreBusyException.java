@@ -6,6 +6,8 @@ package de.tum.cit.aet.hephaestus.core.privacy.spi;
  * fence, the holder can wait for that fence, and PostgreSQL sees no cycle between them.
  */
 public class ErasureStoreBusyException extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
     public ErasureStoreBusyException(Throwable cause) {
         super("Another transaction holds a row that an erasure store needs", cause);
     }
