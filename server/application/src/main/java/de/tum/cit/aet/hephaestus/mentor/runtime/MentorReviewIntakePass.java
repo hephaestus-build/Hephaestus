@@ -33,6 +33,8 @@ public class MentorReviewIntakePass {
     /** A review's mentor work ends this long after its seal: when its work-place handoff expires. */
     static final Duration LIFETIME = Duration.ofHours(2);
 
+    private static final double LIFETIME_SECONDS = (double) LIFETIME.toSeconds();
+
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence fence;
     private final OwnerScope owners;
@@ -58,7 +60,7 @@ public class MentorReviewIntakePass {
             var _ = rows.insertOwner(account);
             if (rows.lockOwnerOrSkip(account).isEmpty()) return 0;
         }
-        var pending = rows.lockPendingOrSkip(account, LIFETIME.toSeconds(), limit);
+        var pending = rows.lockPendingOrSkip(account, LIFETIME_SECONDS, limit);
         for (var event : pending) {
             @Nullable Reason refused = admitted ? refusal(account, event) : Reason.OWNER_REFUSED;
             if (refused != null) {
@@ -66,7 +68,7 @@ public class MentorReviewIntakePass {
                 continue;
             }
             UUID request = UUID.randomUUID();
-            if (rows.openRequest(request, event.getId(), account, LIFETIME.toSeconds()) != 1
+            if (rows.openRequest(request, event.getId(), account, LIFETIME_SECONDS) != 1
                     || rows.queueAttempt(UUID.randomUUID(), request, account) != 1
                     || rows.markOpened(event.getId(), account, request) != 1) {
                 throw new IllegalStateException("Mentor event " + event.getId() + " opened no single request");
