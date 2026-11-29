@@ -184,8 +184,12 @@ public class ReviewPoolAdmission implements RunAdmission {
         var active = workspaces.activeWorkspaceIds();
         return !active.isEmpty()
                 && jobs.hasEarlierFirstMeasurement(
-                        fence.runId(), fence.workspaceId(), poolId, ConfigSnapshot.SCHEMA_VERSION,
-                        runs.capacity().bandAging().toSeconds(), active);
+                        fence.runId(),
+                        fence.workspaceId(),
+                        poolId,
+                        ConfigSnapshot.SCHEMA_VERSION,
+                        runs.capacity().bandAging().toSeconds(),
+                        active);
     }
 
     String poolLabel(long poolId) {

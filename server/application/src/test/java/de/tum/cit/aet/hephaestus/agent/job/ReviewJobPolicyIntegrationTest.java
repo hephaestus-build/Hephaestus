@@ -1736,8 +1736,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var third = queued(pool.selected());
         var meters = new SimpleMeterRegistry();
         var admission = new ReviewPoolAdmission(
-                jobs, pool.pools(), context.getBean(ReviewAssignmentProgress.class), agentRuns,
-                context.getBean(WorkspaceQueries.class), meters);
+                jobs,
+                pool.pools(),
+                context.getBean(ReviewAssignmentProgress.class),
+                agentRuns,
+                context.getBean(WorkspaceQueries.class),
+                meters);
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
 
         var pass = admission.pass(reviews);
