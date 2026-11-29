@@ -32,11 +32,53 @@ function exitCodeOf(code: number | null, signal: NodeJS.Signals | null): number 
 }
 
 /** The child's exit code, or the error that kept it from running. */
-async function exited(child: ChildProcess) {
+async function exited(child: ChildProcess, stopping?: () => boolean) {
 	const done = Promise.withResolvers<number>();
-	child.once("error", done.reject);
+	child.on("error", (error: NodeJS.ErrnoException) => {
+		// A failed signal leaves the child alive and possibly still writing results.
+		if (error.syscall !== "kill" || stopping?.() !== true) {
+			done.reject(error);
+		}
+	});
 	child.once("exit", (code, signal) => done.resolve(exitCodeOf(code, signal)));
 	return done.promise;
+}
+
+/** Wait for the command to exit before collecting its output. */
+export async function finishMeasurement(
+	child: ChildProcess,
+	workDeadline: number,
+	signal?: AbortSignal,
+) {
+	let stopping = false;
+	let timedOut = false;
+	let escalation: ReturnType<typeof setTimeout> | undefined;
+	const stop = () => {
+		if (stopping) {
+			return;
+		}
+		stopping = true;
+		child.kill("SIGTERM");
+		escalation = setTimeout(() => {
+			child.kill("SIGKILL");
+		}, CHILD_STOP_GRACE_MS).unref();
+	};
+	const measured = exited(child, () => stopping);
+	const deadline = setTimeout(
+		() => {
+			timedOut = true;
+			stop();
+		},
+		Math.max(0, workDeadline - Date.now()),
+	).unref();
+	signal?.addEventListener("abort", stop, { once: true });
+	try {
+		return { exitCode: await measured, timedOut };
+	} finally {
+		clearTimeout(deadline);
+		clearTimeout(escalation);
+		signal?.removeEventListener("abort", stop);
+	}
 }
 
 async function run(command: string, args: string[]) {
@@ -702,25 +744,13 @@ async function main() {
 	) {
 		throw new Error("Valid sandbox work and upload deadlines are required");
 	}
-	const child = spawn(command, args, { stdio: "inherit" });
-	const stopChild = () => {
-		child.kill("SIGTERM");
-		setTimeout(() => {
-			child.kill("SIGKILL");
-		}, CHILD_STOP_GRACE_MS).unref();
-	};
-	const workTimeout = new AbortController();
-	const deadlineTimer = setTimeout(
-		() => {
-			workTimeout.abort();
-			stopChild();
-		},
-		Math.max(0, workDeadline - Date.now()),
+	const shutdown = new AbortController();
+	process.once("SIGTERM", () => shutdown.abort());
+	const { exitCode, timedOut } = await finishMeasurement(
+		spawn(command, args, { stdio: "inherit" }),
+		workDeadline,
+		shutdown.signal,
 	);
-	deadlineTimer.unref();
-	process.once("SIGTERM", stopChild);
-	const exitCode = await exited(child);
-	clearTimeout(deadlineTimer);
 	await collectTraces("/workspace/.sessions", "/workspace/out", token);
 	await redactOutput("/workspace/out", token);
 	const directory = await mkdtemp(path.join(tmpdir(), "gateway-output-"));
@@ -744,7 +774,7 @@ async function main() {
 			await upload(new URL(`${endpoint}/result`), token, archive, uploadDeadline, undefined, {
 				...claim,
 				[EXIT_CODE_HEADER]: String(exitCode),
-				[TIMED_OUT_HEADER]: String(workTimeout.signal.aborted),
+				[TIMED_OUT_HEADER]: String(timedOut),
 			});
 		} catch (error) {
 			console.error(error);
@@ -754,7 +784,7 @@ async function main() {
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
-	process.exitCode = workTimeout.signal.aborted ? EXIT_WORK_TIMEOUT : exitCode;
+	process.exitCode = timedOut ? EXIT_WORK_TIMEOUT : exitCode;
 }
 
 if (import.meta.main) {

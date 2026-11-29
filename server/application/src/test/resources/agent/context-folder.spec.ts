@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { ChildProcess, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -64,6 +64,61 @@ const DOCUMENTS = {
 	"inputs/context/a.json": "{}\n",
 };
 const { signal } = new AbortController();
+
+await test(
+	"context summary handles a second denied stop after its timeout",
+	{ timeout: 15_000 },
+	async (context) => {
+		const turn = new AbortController();
+		const handled = Promise.withResolvers<undefined>();
+		let denied = 0;
+		// oxlint-disable-next-line typescript/unbound-method -- forward calls with their original receiver
+		const realKill = ChildProcess.prototype.kill;
+		context.mock.method(
+			ChildProcess.prototype,
+			"kill",
+			function (this: ChildProcess, stopSignal?: NodeJS.Signals | number) {
+				if (this.spawnfile !== process.execPath) {
+					return realKill.call(this, stopSignal);
+				}
+				denied += 1;
+				try {
+					this.emit(
+						"error",
+						Object.assign(new Error("kill EPERM"), { code: "EPERM", syscall: "kill" }),
+					);
+				} finally {
+					if (denied === 1) {
+						queueMicrotask(() => turn.abort());
+					} else {
+						realKill.call(this, "SIGKILL");
+						handled.resolve(undefined);
+					}
+				}
+				return false;
+			},
+		);
+		const { folder, close } = folderIn(
+			server(DOCUMENTS, async () =>
+				loaded(
+					{ "README.md": "api\n" },
+					{
+						summary: [process.execPath, "-e", "setTimeout(() => {}, 20000)"],
+					},
+				),
+			),
+		);
+		try {
+			const result = await folder.load({ path: "repos/github.com/acme/api" }, turn.signal);
+			assert.ok(result.ok);
+			assert.equal(result.note, "Loaded the default branch of acme/api.");
+			await handled.promise;
+			assert.equal(denied, 2);
+		} finally {
+			close();
+		}
+	},
+);
 
 await test("a turn's folder holds its documents once, and an earlier turn's files are gone", async () => {
 	const fake = server(DOCUMENTS);

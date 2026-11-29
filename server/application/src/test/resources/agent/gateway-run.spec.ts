@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -10,7 +10,38 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 // oxlint-disable-next-line no-restricted-imports -- mocks the module's setTimeout, so the test needs the module object
 import timers from "node:timers/promises";
-import { collectTraces, redactOutput, upload } from "../../../main/resources/agent/gateway-run.ts";
+import {
+	collectTraces,
+	finishMeasurement,
+	redactOutput,
+	upload,
+} from "../../../main/resources/agent/gateway-run.ts";
+
+await test("gateway shutdown still collects the exit after two denied signals", async (context) => {
+	const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { stdio: "ignore" });
+	const kill = child.kill.bind(child);
+	const refused: (NodeJS.Signals | number | undefined)[] = [];
+	context.mock.method(child, "kill", (signal?: NodeJS.Signals | number) => {
+		refused.push(signal);
+		try {
+			child.emit(
+				"error",
+				Object.assign(new Error("kill EPERM"), { code: "EPERM", syscall: "kill" }),
+			);
+		} finally {
+			if (refused.length === 2) {
+				kill("SIGTERM");
+			}
+		}
+		return false;
+	});
+	try {
+		assert.deepEqual(await finishMeasurement(child, Date.now()), { exitCode: 143, timedOut: true });
+		assert.deepEqual(refused, ["SIGTERM", "SIGKILL"]);
+	} finally {
+		kill("SIGKILL");
+	}
+});
 
 function traceManifest(text: string) {
 	const value: unknown = JSON.parse(text);

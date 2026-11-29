@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, type SpawnOptions, spawnSync } from "node:child_process";
 import {
 	appendFileSync,
 	existsSync,
@@ -178,6 +178,20 @@ export default definePracticeScript({
 });
 `;
 
+const SEARCH_PROGRAM = `import { definePracticeScript } from "@hephaestus/practice-scripts";
+import { scm } from "@hephaestus/practice-scripts/scm";
+export default definePracticeScript({
+	meta: {},
+	async run(ctx) {
+		const head = scm(ctx, "scm.pull_request").head;
+		if (!head) throw new Error("No captured tree");
+		await head.grep("fixture-match", { maxResults: 1 });
+		await head.grep("fixture-quiet");
+		return ctx.review({});
+	},
+});
+`;
+
 function recordOf(value: unknown): Record<string, unknown> {
 	assert.ok(isRecord(value), JSON.stringify(value));
 	return value;
@@ -331,6 +345,53 @@ if (scenario !== undefined && scenario !== "") {
 	let now = 1_000_000;
 	mock.method(Date, "now", () => now);
 	const record = (event: string) => appendFileSync(nodePath.join(cwd, "events"), `${event}\n`);
+	if (scenario === "search-signal-stall") {
+		const processes = await import("node:child_process");
+		const searches = new Set<ChildProcess>();
+		// oxlint-disable-next-line typescript/unbound-method -- the fallback receives its original child.
+		const realKill = processes.ChildProcess.prototype.kill;
+		mock.method(
+			processes.ChildProcess.prototype,
+			"kill",
+			function (this: ChildProcess, signal?: NodeJS.Signals | number) {
+				if (!searches.has(this)) {
+					return realKill.call(this, signal);
+				}
+				record("search:denied");
+				this.emit(
+					"error",
+					Object.assign(new Error("kill EPERM"), { code: "EPERM", syscall: "kill" }),
+				);
+				return false;
+			},
+		);
+		mock.module("node:child_process", {
+			exports: {
+				...processes,
+				spawn(file: string, args: readonly string[], options: SpawnOptions) {
+					if (file !== "grep") {
+						return processes.spawn(file, args, options);
+					}
+					record("search:opened");
+					const quiet = args.includes("fixture-quiet");
+					const child = quiet
+						? processes.spawn(process.execPath, ["-e", "setTimeout(() => {}, 6000)"], options)
+						: processes.spawn(file, args, options);
+					searches.add(child);
+					if (quiet) {
+						now += 301_000;
+					} else {
+						// The old helper can block the producer at its cap. Drive the watchdog if it does.
+						const guard = startFixtureGuard(() => {
+							now += 301_000;
+						}, 500);
+						child.once("close", () => clearTimeout(guard));
+					}
+					return child;
+				},
+			},
+		});
+	}
 	// Drive the same watchdog as the session-stall scenario, at the child program boundary.
 	if (scenario.startsWith("practice-program-")) {
 		const file = new URL(
@@ -2259,6 +2320,7 @@ if (scenario !== undefined && scenario !== "") {
 		"stall",
 		"practice-program-stall",
 		"practice-program-alone-stall",
+		"search-signal-stall",
 		"settle-safety",
 		"request-caps",
 		"provider-error",
@@ -2494,8 +2556,16 @@ export default definePracticeScript({
 							"Third criterion.",
 						);
 					}
+					if (stage === "search-signal-stall") {
+						writeFileSync(nodePath.join(cwd, "package.json"), '{"type":"module"}\n');
+						symlinkSync(LIB, nodePath.join(cwd, nodePath.dirname(PRACTICES_DIR), "lib"));
+						writeFileSync(nodePath.join(cwd, PRACTICES_DIR, "test-practice.ts"), SEARCH_PROGRAM);
+						const repo = nodePath.join(cwd, "repos/primary");
+						mkdirSync(repo, { recursive: true });
+						writeFileSync(nodePath.join(repo, "probe.txt"), "fixture-match\n".repeat(200_000));
+					}
 					const verification = stage.startsWith("verification-");
-					if (stage === "tree-citation" || verification) {
+					if (stage === "tree-citation" || stage === "search-signal-stall" || verification) {
 						// A real checkout with one commit in its history, so a citation at a commit is read
 						// through .git like admission reads it.
 						mkdirSync(nodePath.join(cwd, "repos/primary/src"), { recursive: true });
@@ -2603,6 +2673,8 @@ export default definePracticeScript({
 						index = ["test-practice", "second-practice", "third-practice"].map((slug) =>
 							practice(slug),
 						);
+					} else if (stage === "search-signal-stall") {
+						index = [practice("test-practice", ["scm.pull-request.core", "scm.repository.tree"])];
 					} else if (stage === "stall") {
 						index = [practice("test-practice"), practice("second-practice")];
 					} else if (stage === "comment-undecided") {
@@ -2668,7 +2740,10 @@ export default definePracticeScript({
 						}),
 					);
 					const budgetMs = stage === "stall" || stage.endsWith("-stall") ? "3600000" : "60000";
-					const fixtureTimeout = stage.startsWith("practice-program-") ? 25_000 : undefined;
+					const fixtureTimeout =
+						stage.startsWith("practice-program-") || stage === "search-signal-stall"
+							? 25_000
+							: undefined;
 					const verificationTimeout = verification ? 10_000 : undefined;
 					// The fixture's runner clock excludes the native SDK's startup time.
 					const child = spawnSync(
@@ -3362,6 +3437,19 @@ export default definePracticeScript({
 							// job failed, with no retry, on exit 1 (docs/contributor/agent-runs.mdx, The runner's exit).
 							assert.equal(child.status, 76, child.stderr);
 							assert.match(child.stderr, /review\.unreachable unanswered_calls=0 reason=stalled/u);
+							break;
+						}
+						case "search-signal-stall": {
+							assert.equal(child.status, 76, child.stderr);
+							assert.doesNotMatch(child.stderr, /review\.fatal/u);
+							assert.deepEqual(
+								events.filter((event) => event.startsWith("search:")),
+								["search:opened", "search:denied", "search:opened", "search:denied"],
+								child.stderr,
+							);
+							assert.match(child.stderr, /review\.unreachable unanswered_calls=0 reason=stalled/u);
+							reached({ "test-practice": "NOT_REACHED" });
+							ran({ "test-practice": "failed (unavailable)" });
 							break;
 						}
 						case "practice-program-stall": {
