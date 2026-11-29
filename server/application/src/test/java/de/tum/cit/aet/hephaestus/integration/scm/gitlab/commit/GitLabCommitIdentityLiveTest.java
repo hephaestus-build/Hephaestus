@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository.GitLabProject
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
@@ -316,11 +317,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
                 .isPositive();
         assertThat(resolutions.findPendingRepositories().getFirst().getRepositoryId())
                 .isEqualTo(scope.repositoryId());
-        // ShedLock stores UTC without a zone; this test session uses Europe/Berlin.
-        await().atMost(Duration.ofSeconds(70))
-                .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
-                        "SELECT coalesce(max(lock_until),timezone('utc',now())) <= timezone('utc',now()) FROM shedlock WHERE name='commit-identity-resolution'",
-                        Boolean.class)));
+        ScheduledLocks.free(jdbc, CommitIdentityResolutionJob.class, "run");
         // As on the scheduled path: no ambient transaction or tenant is held by this caller.
         job.run();
         assertThat(jdbc.queryForObject(

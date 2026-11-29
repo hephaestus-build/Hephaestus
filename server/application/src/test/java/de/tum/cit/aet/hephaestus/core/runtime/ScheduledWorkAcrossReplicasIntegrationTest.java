@@ -40,7 +40,7 @@ import org.springframework.scheduling.support.ScheduledMethodRunnable;
 
 /**
  * Two server replicas share one database. {@link ScheduledJobLockTest} holds every {@code @Scheduled} method to a
- * ShedLock or a stated reason; this test proves the locks: a second application context on the same database plays
+ * ShedLock or a stated reason, and every lock to its bounds; this test proves the locks: a second application context on the same database plays
  * the other replica. The second replica waits for the schema that the first context migrated as the owner.
  */
 class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
@@ -114,10 +114,6 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
                 LockConfiguration annotated = extractor
                         .getLockConfiguration(new ScheduledMethodRunnable(new Object(), job.getValue()))
                         .orElseThrow();
-                assertThat(annotated.getLockAtLeastFor())
-                        .as("%s keeps its lock past the other replica's tick", job.getKey())
-                        .isGreaterThanOrEqualTo(Duration.ofSeconds(1))
-                        .isLessThan(annotated.getLockAtMostFor());
                 // The real durations under a fresh name, so locks that other tests left behind do not interfere.
                 String name =
                         annotated.getName() + "-" + UUID.randomUUID().toString().substring(0, 8);
