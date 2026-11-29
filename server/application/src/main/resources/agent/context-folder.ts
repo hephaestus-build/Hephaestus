@@ -250,7 +250,12 @@ async function run(
 		child.stdout?.on("data", onOutput);
 	}
 	const closed = Promise.withResolvers<number | null>();
-	child.once("error", () => closed.resolve(null));
+	// The timeout and the caller's abort may both try to stop the same child.
+	child.on("error", () => {
+		child.stdout?.destroy();
+		child.unref();
+		closed.resolve(null);
+	});
 	// A program that the timeout or the signal ended has no exit code of its own.
 	child.once("close", (code, ended) => closed.resolve(ended === null ? code : null));
 	return closed.promise;

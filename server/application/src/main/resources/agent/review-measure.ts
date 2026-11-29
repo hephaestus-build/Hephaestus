@@ -98,29 +98,35 @@ export function measureEnvironment(
 	};
 }
 
-async function exitOf(child: ChildProcess): Promise<number> {
+async function exitOf(child: ChildProcess, signal: AbortSignal): Promise<number> {
 	const exited = Promise.withResolvers<number>();
-	child.once("error", exited.reject);
-	child.once("exit", (code, signal) => {
-		exited.resolve(code ?? (signal === null ? 1 : 128));
+	child.on("error", (error: NodeJS.ErrnoException) => {
+		// A refused stop leaves the child using the workspace. Wait for its exit before reusing it.
+		if (!signal.aborted || error.syscall !== "kill") {
+			exited.reject(error);
+		}
+	});
+	child.once("exit", (code, ended) => {
+		exited.resolve(code ?? (ended === null ? 1 : 128));
 	});
 	return exited.promise;
 }
 
 /** Runs one program to its end, or stops it when the run's signal aborts. */
-async function runToEnd(
+export async function runToEnd(
 	command: string,
 	args: string[],
 	env: Record<string, string>,
 	signal: AbortSignal,
 ) {
+	signal.throwIfAborted();
 	const child = spawn(command, args, { env, stdio: "inherit" });
 	const stop = () => {
 		child.kill("SIGTERM");
 	};
 	signal.addEventListener("abort", stop, { once: true });
 	try {
-		return await exitOf(child);
+		return await exitOf(child, signal);
 	} finally {
 		signal.removeEventListener("abort", stop);
 	}

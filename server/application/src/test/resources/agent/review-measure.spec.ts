@@ -1,11 +1,13 @@
 // A review's measurement reads the server's context strictly, and gives each program the gateway's routes and claim.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { ChildProcess, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import type { RunContext } from "../../../main/resources/agent/driver.ts";
 
 import { extract, extractArguments } from "../../../main/resources/agent/gateway-init.ts";
@@ -14,6 +16,7 @@ import {
 	measureEnvironment,
 	parseMeasureContext,
 	readMeasureContext,
+	runToEnd,
 } from "../../../main/resources/agent/review-measure.ts";
 
 const RUN = "0b1d4b71-5f1e-4a52-9a43-7e0c4b0d8a11";
@@ -230,4 +233,48 @@ void test("the driver's stop aborts a context wait without another request", asy
 	});
 	await assert.rejects(reading, { name: "AbortError" });
 	assert.equal(calls, 1);
+});
+
+void test("a denied stop keeps the measurement workspace occupied until its child exits", async (testContext) => {
+	const stop = new AbortController();
+	const script = "setTimeout(() => {}, 10000)";
+	let endChild: (() => Promise<void>) | undefined;
+	// oxlint-disable-next-line typescript/unbound-method -- cleanup signals the original child.
+	const { kill } = ChildProcess.prototype;
+	testContext.mock.method(
+		ChildProcess.prototype,
+		"kill",
+		function (this: ChildProcess, signal?: NodeJS.Signals | number) {
+			if (!this.spawnargs.includes(script)) {
+				return kill.call(this, signal);
+			}
+			assert.equal(signal, "SIGTERM");
+			endChild = async () => {
+				const exited = once(this, "exit");
+				kill.call(this, "SIGTERM");
+				await exited;
+			};
+			this.emit(
+				"error",
+				Object.assign(new Error("kill EPERM"), { code: "EPERM", syscall: "kill" }),
+			);
+			return false;
+		},
+	);
+	const running = runToEnd(process.execPath, ["-e", script], {}, stop.signal);
+	const settled = (async () => {
+		try {
+			return await running;
+		} catch {
+			return "rejected";
+		}
+	})();
+	stop.abort();
+	assert.ok(endChild);
+	try {
+		assert.equal(await Promise.race([settled, nextTurn("running")]), "running");
+	} finally {
+		await endChild();
+	}
+	assert.equal(await running, 128);
 });
