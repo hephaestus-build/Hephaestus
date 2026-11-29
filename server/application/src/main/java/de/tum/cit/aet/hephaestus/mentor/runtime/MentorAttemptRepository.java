@@ -209,6 +209,79 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             @Param("token") UUID token,
             @Param("lease") double leaseSeconds);
 
+    /**
+     * The account's live requests of the kind that a precedence rule ends, with the rule's request reason: the request
+     * deadline passed, its current attempt's work deadline passed, or that attempt's lease lapsed with no claim left. It
+     * locks nothing. Each rule stays true once it holds: no transition moves a deadline, and neither a claim nor a renew
+     * takes a lapsed lease that has no claim left.
+     */
+    @Query(value = """
+            SELECT r.id AS request,
+                CASE WHEN r.deadline <= clock_timestamp() THEN 'DEADLINE_PASSED'
+                    WHEN a.deadline <= clock_timestamp() THEN 'TIMED_OUT'
+                    ELSE 'ATTEMPTS_EXHAUSTED' END AS reason
+            FROM mentor_request r
+            LEFT JOIN mentor_attempt a ON a.account_id = r.account_id AND a.request_id = r.id
+                AND a.request_version = r.version AND a.owner_kind = 'PERSONAL' AND a.state <> 'ENDED'
+            WHERE r.account_id = :account AND r.owner_kind = 'PERSONAL' AND r.kind = :kind
+                AND r.state IN ('OPEN', 'RUNNING')
+                AND (r.deadline <= clock_timestamp() OR a.deadline <= clock_timestamp()
+                    OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims >= :maxClaims))
+            ORDER BY r.deadline, r.id
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<Overdue> overdue(
+            @Param("account") long account,
+            @Param("kind") String kind,
+            @Param("maxClaims") int maxClaims,
+            @Param("limit") int limit);
+
+    /** The live request, or nothing when it settled or another transition holds it. */
+    @Query(value = """
+            SELECT id FROM mentor_request
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND state IN ('OPEN', 'RUNNING')
+            FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    Optional<UUID> lockLiveOrSkip(@Param("account") long account, @Param("request") UUID request);
+
+    /** The request's attempts that have not ended. The caller holds the request, so no attempt is added meanwhile. */
+    @Query(value = """
+            SELECT count(*) FROM mentor_attempt
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND request_id = :request AND state <> 'ENDED'
+            """, nativeQuery = true)
+    int liveAttempts(@Param("account") long account, @Param("request") UUID request);
+
+    /** Ends the request's attempts that have not ended, skipping any that another transition holds. */
+    @Modifying
+    @Query(value = """
+            WITH live AS (
+                SELECT id FROM mentor_attempt
+                WHERE account_id = :account AND owner_kind = 'PERSONAL' AND request_id = :request AND state <> 'ENDED'
+                FOR UPDATE SKIP LOCKED)
+            UPDATE mentor_attempt t SET state = 'ENDED', end_reason = :reason, ended_at = clock_timestamp()
+            FROM live WHERE t.id = live.id AND t.account_id = :account AND t.owner_kind = 'PERSONAL'
+            """, nativeQuery = true)
+    int endLiveOrSkip(@Param("account") long account, @Param("request") UUID request, @Param("reason") String reason);
+
+    /**
+     * Settles the live request that the caller holds. A review request records every outcome as not run; a message
+     * request has no outcome columns.
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_request
+            SET state = :state, end_reason = :reason, settled_at = clock_timestamp(),
+                work_outcome = CASE WHEN kind = 'REVIEW' THEN 'NOT_RUN' END,
+                advice_outcome = CASE WHEN kind = 'REVIEW' THEN 'NOT_RUN' END,
+                contact_outcome = CASE WHEN kind = 'REVIEW' THEN 'NOT_RUN' END
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND state IN ('OPEN', 'RUNNING')
+            """, nativeQuery = true)
+    int settle(
+            @Param("account") long account,
+            @Param("request") UUID request,
+            @Param("state") String state,
+            @Param("reason") String reason);
+
     interface LiveLeases {
         long getTotal();
 
@@ -221,6 +294,12 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
         UUID getRequest();
 
         int getVersion();
+    }
+
+    interface Overdue {
+        UUID getRequest();
+
+        String getReason();
     }
 
     interface Leased {

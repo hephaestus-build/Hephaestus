@@ -1,0 +1,86 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Turns one account's sealed reviews into mentor work (ADR 0160): each {@code PENDING} {@code REVIEW_SEALED} event
+ * opens request v1 of kind {@code REVIEW} with one queued background attempt and becomes {@code OPENED}, or becomes
+ * {@code RECORDED} with the reason it opened nothing. Database only, and it never waits: the copy fence, the owner row
+ * and the events are try-locks, so a held one leaves its work to the next pass.
+ *
+ * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the events, then the authority's
+ * membership row, before the request and attempt inserts. The seal takes the review, then the fence shared; two share
+ * locks never wait on each other, so the seal never waits for this pass.
+ */
+@Component
+@ConditionalOnServerRole
+@OwnerScope.StoredOwnerOperation
+@RequiredArgsConstructor
+public class MentorReviewIntakePass {
+    /** A review's mentor work ends this long after its seal: when its work-place handoff expires. */
+    static final Duration LIFETIME = Duration.ofHours(2);
+
+    private final PersonDataCopyFence copies;
+    private final PersonDataWriteFence fence;
+    private final OwnerScope owners;
+    private final MentorReviewRepository rows;
+    private final ReviewAuthority authority;
+
+    /**
+     * The accounts after {@code after}, in id order, with a sealed review that waits for intake or a live review
+     * request. Each account's work then runs in its own transaction, bound to that account.
+     */
+    public List<Long> owners(long after, int limit) {
+        return rows.owners(after, limit);
+    }
+
+    /** Takes up to {@code limit} of the account's waiting events; returns how many it opened or recorded. */
+    @Transactional
+    public int admit(long account, int limit) {
+        if (limit <= 0 || !copies.tryHoldForCapture()) return 0;
+        boolean admitted = fence.holdForAccountWrite(account);
+        owners.ofJob(account);
+        // A refused account writes no owner row; recording its events needs only the events' own locks.
+        if (admitted) {
+            var _ = rows.insertOwner(account);
+            if (rows.lockOwnerOrSkip(account).isEmpty()) return 0;
+        }
+        var pending = rows.lockPendingOrSkip(account, LIFETIME.toSeconds(), limit);
+        for (var event : pending) {
+            @Nullable Reason refused = admitted ? refusal(account, event) : Reason.OWNER_REFUSED;
+            if (refused != null) {
+                var _ = rows.record(event.getId(), account, refused.name());
+                continue;
+            }
+            UUID request = UUID.randomUUID();
+            if (rows.openRequest(request, event.getId(), account, LIFETIME.toSeconds()) != 1
+                    || rows.queueAttempt(UUID.randomUUID(), request, account) != 1
+                    || rows.markOpened(event.getId(), account, request) != 1) {
+                throw new IllegalStateException("Mentor event " + event.getId() + " opened no single request");
+            }
+        }
+        return pending.size();
+    }
+
+    private @Nullable Reason refusal(long account, MentorReviewRepository.Pending event) {
+        // A pass that starts after the deadline, such as the first one after the flag goes on, opens no late work.
+        if (event.getExpired()) return Reason.EXPIRED;
+        String digest = event.getAdmissionDigest();
+        if (digest == null) return Reason.EVENT_MISMATCH;
+        var review = new SealedReviewRef(event.getWorkspaceId(), event.getReviewId(), event.getJobId(), digest);
+        return authority.refusal(new ReviewScope.Personal(account), review).orElse(null);
+    }
+}

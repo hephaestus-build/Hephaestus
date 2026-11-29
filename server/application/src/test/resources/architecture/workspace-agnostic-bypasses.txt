@@ -487,6 +487,7 @@ de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.expir
 de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.findIdsSubmittedBy(long)
 de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamVersionExpirySweeper
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository
 de.tum.cit.aet.hephaestus.notification.NotificationRedeliveryJob
 de.tum.cit.aet.hephaestus.notification.OverduePublicationMeter

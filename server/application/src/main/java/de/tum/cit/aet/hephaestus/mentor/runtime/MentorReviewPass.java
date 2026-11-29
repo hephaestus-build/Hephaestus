@@ -1,0 +1,49 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * Runs the mentor's review work on its own thread while {@link MentorReviewProperties#enabled()} is set: for each
+ * account with review work, the intake of its sealed reviews, then the control pass over its review requests. Both
+ * are database only and never wait, so every replica can run them at once. An account that fails is passed over until
+ * the next run.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class MentorReviewPass {
+    private static final Logger log = LoggerFactory.getLogger(MentorReviewPass.class);
+
+    static final int OWNERS_PER_PAGE = 100;
+    static final int EVENTS_PER_ACCOUNT = 20;
+
+    private final MentorReviewProperties properties;
+    private final MentorReviewIntakePass intake;
+    private final MentorAttempts attempts;
+
+    @Scheduled(fixedDelay = 15, initialDelay = 30, timeUnit = TimeUnit.SECONDS)
+    public void run() {
+        if (!properties.enabled()) return;
+        long after = Long.MIN_VALUE;
+        List<Long> page;
+        do {
+            page = intake.owners(after, OWNERS_PER_PAGE);
+            for (long account : page) {
+                try {
+                    var _ = intake.admit(account, EVENTS_PER_ACCOUNT);
+                    var _ = attempts.control(account, MentorRequest.Kind.REVIEW, EVENTS_PER_ACCOUNT);
+                } catch (RuntimeException failed) {
+                    log.warn("The mentor's review pass failed for one account; the next run tries it again", failed);
+                }
+            }
+            if (!page.isEmpty()) after = page.getLast();
+        } while (page.size() == OWNERS_PER_PAGE);
+    }
+}

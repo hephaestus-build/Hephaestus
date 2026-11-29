@@ -39,6 +39,7 @@ class DefinerFunctionAllowlistDatabaseTest {
                     + " skip_account_ids bigint[], max_rows integer)",
             "public.mentor_erase_slack(workspace bigint)",
             "public.mentor_erase_workspace(workspace bigint)",
+            "public.mentor_review_owners(after bigint, lim integer)",
             "public.mentor_source_owner(binding bigint, container text, message text)",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 

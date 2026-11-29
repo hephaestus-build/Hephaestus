@@ -218,7 +218,8 @@ public class MentorRequest {
         @Override
         public boolean canTransitionTo(State next) {
             return switch (this) {
-                case OPEN -> next != OPEN && next != ANSWERED && next != CONTINUED && next != FAILED;
+                // A queued attempt that runs out of work time before any claim fails its open request.
+                case OPEN -> next != OPEN && next != ANSWERED && next != CONTINUED;
                 case RUNNING -> next.settled();
                 default -> false;
             };

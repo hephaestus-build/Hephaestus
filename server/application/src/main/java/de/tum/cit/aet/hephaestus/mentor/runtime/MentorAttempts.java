@@ -105,6 +105,38 @@ public class MentorAttempts {
     }
 
     /**
+     * The control pass over one account's live requests of one kind (R2 § 2.2). A request whose deadline passed expires;
+     * one whose current attempt ran out of work time, or out of claims after its lease lapsed, fails. Its attempts end
+     * first, and the request settles only once none is left. A review request records every outcome as not run. It
+     * never waits: a held owner row, request or attempt leaves that request to the next pass.
+     */
+    @Transactional
+    public int control(long account, MentorRequest.Kind kind, int limit) {
+        if (limit <= 0 || !fence.holdForAccountWrite(account)) return 0;
+        owners.ofJob(account);
+        if (attempts.lockOwnerOrSkip(account).isEmpty()) return 0;
+        int settled = 0;
+        for (var overdue : attempts.overdue(account, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
+            UUID request = overdue.getRequest();
+            if (attempts.lockLiveOrSkip(account, request).isEmpty()) continue;
+            var reason = MentorRequest.EndReason.valueOf(overdue.getReason());
+            var end = switch (reason) {
+                case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
+                case TIMED_OUT -> MentorAttempt.EndReason.TIMED_OUT;
+                case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
+                default -> throw new IllegalStateException("The control pass never ends a request as " + reason);
+            };
+            int live = attempts.liveAttempts(account, request);
+            if (attempts.endLiveOrSkip(account, request, end.name()) < live) continue;
+            var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
+                    ? MentorRequest.State.EXPIRED
+                    : MentorRequest.State.FAILED;
+            settled += attempts.settle(account, request, state.name(), reason.name());
+        }
+        return settled;
+    }
+
+    /**
      * The dispatch fence: whether the credential may still make a model call, in the caller's transaction. Before
      * evidence is read and inside each grant, it first rechecks the request's stored authority, which holds the
      * revocation writers' guards. It then holds the Slack store's row of the question, the source, the request and the
