@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
@@ -434,10 +435,10 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
     private UUID job(UUID review, String digest) {
         UUID job = UUID.randomUUID();
         owner.update("""
-                INSERT INTO review_job(id, review_id, workspace_id, submitted_at, status, completed_at, attempt, trace_id,
-                    input, config_snapshot, capture, admission_attempt, admission_digest)
-                VALUES (?, ?, ?, now(), 'COMPLETED', now(), 0, 'trace', '{}', '{}', '{}', 0, ?)
-                """, job, review, workspace, digest);
+                INSERT INTO review_job(id, review_id, workspace_id, status, run_id, processing_status, trace_id, input,
+                    config_snapshot, submitted_at, started_at, completed_at, admission_attempt, admission_digest)
+                VALUES (?, ?, ?, 'COMPLETED', ?, 'DONE', 'trace', '{}'::jsonb, '{}'::jsonb, now(), now(), now(), 0, ?)
+                """, job, review, workspace, RuntimeJobTestData.insertRun(owner, workspace, review, "COMPLETED", 0), digest);
         return job;
     }
 
