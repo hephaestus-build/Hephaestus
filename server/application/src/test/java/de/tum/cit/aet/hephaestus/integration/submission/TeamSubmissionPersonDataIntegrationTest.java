@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamSubmissionPe
 import de.tum.cit.aet.hephaestus.project.adapter.ProjectTeamPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -23,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -182,6 +185,35 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(content(mine)).isZero();
     }
 
+    /**
+     * Holds the first version as a writer does, starts the erasure, and while it waits takes the second version too. An
+     * erasure that held the second one there would deadlock with that writer.
+     */
+    @Test
+    void shouldHoldNoLaterVersionWhileAnErasureWaits() throws Exception {
+        UUID first = new UUID(0, 1);
+        UUID second = new UUID(0, 2);
+        // Written in the other order, so a scan reaches the second one first.
+        submit(second, course, student);
+        submit(first, course, student);
+        var frozen = select(student);
+        var writer = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList("SELECT id FROM team_item_version WHERE id = ? FOR SHARE", first));
+        var erasing = CompletableFuture.runAsync(() -> erase(frozen, student));
+
+        writer.commitAfter(erasing, () -> {
+            assertThat(erasing).as("the erasure waits for the writer").isNotDone();
+            transactions.executeWithoutResult(status ->
+                    jdbc.queryForList("SELECT id FROM team_item_version WHERE id = ? FOR SHARE NOWAIT", second));
+        });
+        erasing.get(20, TimeUnit.SECONDS);
+
+        assertThat(List.of(version(first), version(second)))
+                .allSatisfy(ended -> assertThat(ended).containsEntry("state", "ERASED"));
+    }
+
     /** Every version is ended before a membership, a decision or the content goes. */
     @Test
     void shouldRunTheVersionStoreBeforeEveryOtherTeamStore() {
@@ -224,6 +256,11 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
     /** A version with its title, one snapshot, one element and a note. */
     private UUID submit(Board board, long by) {
         UUID version = UUID.randomUUID();
+        submit(version, board, by);
+        return version;
+    }
+
+    private void submit(UUID version, Board board, long by) {
         UUID snapshot = UUID.randomUUID();
         transactions.executeWithoutResult(status -> {
             jdbc.update(
@@ -256,7 +293,6 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
                     board.workspace(),
                     version);
         });
-        return version;
     }
 
     private void end(UUID version, String state) {
@@ -311,7 +347,7 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var preview = personData.preview(administratorId, subject, List.of());
         UUID id = preview.request().getId();
-        personData.requestErasure(id, administratorId, true);
+        personData.requestErasure(id, administratorId, true, false);
         if (admittedByAnEarlierRelease) {
             var selections =
                     mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);

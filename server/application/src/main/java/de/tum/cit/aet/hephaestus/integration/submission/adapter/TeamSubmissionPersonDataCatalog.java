@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.submission.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -42,16 +44,7 @@ public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new LiveJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "team_item_version",
-                        "team_item_version",
-                        "t.submitted_by=:account",
-                        "id,workspace_id,item_id,sequence_number,submitted_at,state,expires_at,title",
-                        "id,workspace_id",
-                        "state='ERASED',submitted_by=NULL,title=NULL",
-                        -135),
+                new Versions(),
                 new Content(
                         "team_context", OF_A_SUBMITTED_VERSION, "id,workspace_id,version_id,text,shared_with_review"),
                 new Content(
@@ -65,6 +58,35 @@ public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
                                 + " WHERE s.id=t.snapshot_id AND s.workspace_id=t.workspace_id"
                                 + " AND v.submitted_by=:account)",
                         "id,workspace_id,snapshot_id,element_id,kind"));
+    }
+
+    /** Ends every version that the person submitted. */
+    private final class Versions extends LiveJdbcPersonDataStore {
+        Versions() {
+            super(
+                    jdbc,
+                    mapper,
+                    "team_item_version",
+                    "team_item_version",
+                    "t.submitted_by=:account",
+                    "id,workspace_id,item_id,sequence_number,submitted_at,state,expires_at,title",
+                    "id,workspace_id",
+                    "state='ERASED',submitted_by=NULL,title=NULL",
+                    -135);
+        }
+
+        /**
+         * Locks the versions in id order before the update, as every writer that holds several takes them, so the two
+         * cannot deadlock.
+         */
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            jdbc.queryForList(
+                    "SELECT id FROM team_item_version WHERE submitted_by=:account ORDER BY id FOR UPDATE",
+                    JdbcPersonDataStore.parameters(frozenScope, mapper),
+                    UUID.class);
+            return super.erase(selection, frozenScope);
+        }
     }
 
     /**
