@@ -1,0 +1,130 @@
+{
+  "normalizer": "figma-selection/1",
+  "elements": [
+    {
+      "id": "10:1",
+      "kind": "section",
+      "parent": null,
+      "name": "Refill journey"
+    },
+    {
+      "id": "10:2",
+      "kind": "table",
+      "parent": "10:1",
+      "rows": 3,
+      "columns": 3,
+      "headerRow": true,
+      "headerColumn": true
+    },
+    {
+      "id": "10:2/0/0",
+      "kind": "cell",
+      "parent": "10:2",
+      "row": 0,
+      "column": 0,
+      "text": "Phase"
+    },
+    {
+      "id": "10:2/0/1",
+      "kind": "cell",
+      "parent": "10:2",
+      "row": 0,
+      "column": 1,
+      "text": "Use"
+    },
+    {
+      "id": "10:2/0/2",
+      "kind": "cell",
+      "parent": "10:2",
+      "row": 0,
+      "column": 2,
+      "text": "Return"
+    },
+    {
+      "id": "10:2/1/0",
+      "kind": "cell",
+      "parent": "10:2",
+      "row": 1,
+      "column": 0,
+      "text": "Gains"
+    },
+    {
+      "id": "10:2/1/1",
+      "kind": "cell",
+      "parent": "10:2",
+      "row": 1,
+      "column": 1,
+      "text": "Refunds arrive within a week"
+    },
+    {
+      "id": "10:2/1/2",
+      "kind": "cell",
+      "parent": "10:2",
+      "row": 1,
+      "column": 2,
+      "text": "Fewer cups in park bins"
+    },
+    {
+      "id": "10:2/2/0",
+      "kind": "cell",
+      "parent": "10:2",
+      "row": 2,
+      "column": 0,
+      "text": "Wider impact"
+    },
+    {
+      "id": "10:2/2/1",
+      "kind": "cell",
+      "parent": "10:2",
+      "row": 2,
+      "column": 1,
+      "text": ""
+    },
+    {
+      "id": "10:2/2/2",
+      "kind": "cell",
+      "parent": "10:2",
+      "row": 2,
+      "column": 2,
+      "text": "Less waste at events"
+    },
+    {
+      "id": "10:4",
+      "kind": "shape",
+      "parent": "10:1",
+      "text": "Deposit machine"
+    },
+    {
+      "id": "10:5",
+      "kind": "connector",
+      "parent": "10:1",
+      "text": "returns cup to",
+      "from": null,
+      "to": "10:4"
+    },
+    {
+      "id": "10:6",
+      "kind": "connector",
+      "parent": "10:1",
+      "text": "",
+      "from": "10:4",
+      "to": null
+    },
+    {
+      "id": "10:9",
+      "kind": "text",
+      "parent": "10:1",
+      "text": ""
+    }
+  ],
+  "limitations": [
+    {
+      "code": "HIDDEN",
+      "count": 1
+    },
+    {
+      "code": "NOT_CAPTURED",
+      "count": 1
+    }
+  ]
+}

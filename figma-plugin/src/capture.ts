@@ -85,10 +85,23 @@ export function cellId(tableId: string, row: number, column: number): string {
 	return `${tableId}/${row}/${column}`;
 }
 
-/** The same text on every platform: Figma can hold `\r\n` and `\r`, and a line break means a new citable line. */
+/** With the `u` flag a lone half of a surrogate pair is its own code point, and a whole pair is never in this range. */
+const LONE_SURROGATE = /^[\uD800-\uDFFF]$/u;
+
+/**
+ * The same text on every platform, read the way the server's `FigmaText` reads it: any line break becomes `\n`, and a
+ * line break means a new citable line. A lone half of a surrogate pair is no character, so it becomes U+FFFD.
+ */
 function normalizeText(value: string): string {
-	// Split and join, because the main thread targets ES2017, which has no `replaceAll`.
-	return value.split(/\r\n?/u).join("\n");
+	// Split and join, because the main thread targets ES2017, which has no `replaceAll` or `toWellFormed`.
+	// Every break that Java's `\R` matches, so the server's indexer splits the same lines.
+	const joined = value.split(/\r\n|[\n\v\f\r\u0085\u2028\u2029]/u).join("\n");
+	let wellFormed = "";
+	// `for…of` walks code points: a pair arrives whole, a lone half alone.
+	for (const point of joined) {
+		wellFormed += LONE_SURROGATE.test(point) ? "\uFFFD" : point;
+	}
+	return wellFormed;
 }
 
 type Counts = Record<LimitationCode, number>;
