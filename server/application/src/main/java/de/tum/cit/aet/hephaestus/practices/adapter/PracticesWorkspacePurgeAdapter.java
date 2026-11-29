@@ -30,6 +30,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         if (rows.hasTeamGuidanceText(ws)) redaction.take(TeamRedactionLock.Taker.WORKSPACE_PURGE);
         rows.deleteWorkspaceTeamAdvice(ws);
         rows.deleteWorkspaceFeedback(ws);
+        rows.deleteWorkspaceGrowthPoints(ws);
         rows.deleteWorkspaceMembers(ws);
         rows.deleteWorkspaceResults(ws);
         rows.deleteWorkspaceReviews(ws);

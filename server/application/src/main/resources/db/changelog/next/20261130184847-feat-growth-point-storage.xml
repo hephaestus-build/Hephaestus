@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796045089833-1" author="hephaestus">
+        <createTable tableName="growth_point">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="growth_pointPK"/>
+            </column>
+            <column name="account_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="canonical_item_key" type="VARCHAR(64)"/>
+            <column name="comparability_class" type="VARCHAR(96)"/>
+            <column name="identity_key" type="VARCHAR(160)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="made_by" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="occurred_week" type="date"/>
+            <column name="origin_instance_id" type="UUID"/>
+            <column name="origin_portable_id" type="UUID"/>
+            <column name="outcome" type="VARCHAR(16)"/>
+            <column name="portable_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revision" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="work_ref" type="BIGINT"/>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1796045089833-2" author="hephaestus">
+        <addUniqueConstraint columnNames="account_id, origin_instance_id, origin_portable_id" constraintName="uk_growth_point_origin" tableName="growth_point"/>
+    </changeSet>
+    <changeSet id="1796045089833-3" author="hephaestus">
+        <addUniqueConstraint columnNames="portable_id" constraintName="uk_growth_point_portable" tableName="growth_point"/>
+    </changeSet>
+    <changeSet id="1796045089833-4" author="hephaestus">
+        <addUniqueConstraint columnNames="account_id, canonical_item_key, identity_key" constraintName="uk_growth_point_work" tableName="growth_point"/>
+    </changeSet>
+    <changeSet id="1796045089833-5" author="hephaestus">
+        <createIndex indexName="idx_growth_point_work_ref" tableName="growth_point">
+            <column name="work_ref"/>
+            <column name="workspace_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1796045089833-6" author="hephaestus">
+        <createIndex indexName="idx_growth_point_workspace" tableName="growth_point">
+            <column name="workspace_id"/>
+            <column name="account_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1796045089833-7" author="hephaestus">
+        <comment>The person of a growth point. The points are the person's own and go with the account row. An erasure keeps the account as a tombstone, so its store deletes the points itself. The account key comes before the workspace key, because an account erasure locks the account first.</comment>
+        <addForeignKeyConstraint baseTableName="growth_point" baseColumnNames="account_id" constraintName="sfk_growth_point_account" onDelete="CASCADE" referencedTableName="account" referencedColumnNames="id"/>
+    </changeSet>
+    <changeSet id="1796045089833-8" author="hephaestus">
+        <comment>A growth point is a row of one workspace. Workspace purge deletes the points through its practices step.</comment>
+        <addForeignKeyConstraint baseTableName="growth_point" baseColumnNames="workspace_id" constraintName="sfk_growth_point_workspace" onDelete="CASCADE" referencedTableName="workspace" referencedColumnNames="id"/>
+    </changeSet>
+    <changeSet id="1796045089833-9" author="hephaestus">
+        <comment>The reviewed item of a growth point, in the point's own workspace. The point outlives the item: an item delete sets only work_ref to NULL. Liquibase cannot write a column list for SET NULL.</comment>
+        <sql>
+ALTER TABLE public.growth_point ADD CONSTRAINT sfk_growth_point_work_ref FOREIGN KEY (work_ref, workspace_id) REFERENCES public.item (id, workspace_id) ON DELETE SET NULL (work_ref);
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE public.growth_point DROP CONSTRAINT sfk_growth_point_work_ref;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796045089833-10" author="hephaestus">
+        <comment>The shape of a growth point. What made it decides its fields: a review point has the digest of its work and a comparability class, an import has its origin. A deleted point is its own tombstone: it keeps its ids, its practice, its work digest and its origin, and drops its outcome, week, class and item.</comment>
+        <sql>
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_made_by CHECK (made_by IN ('REVIEW', 'SELF_REPORT', 'IMPORT'));
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_outcome CHECK (outcome IN ('MET', 'NOT_MET'));
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_state CHECK (state IN ('ACTIVE', 'WITHDRAWN', 'DELETED'));
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_revision CHECK (revision BETWEEN 1 AND 9007199254740991);
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_identity_key CHECK (identity_key ~ '^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$' AND identity_key NOT LIKE 'local/%');
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_canonical_item_key CHECK ((made_by = 'REVIEW') = (canonical_item_key IS NOT NULL) AND (canonical_item_key IS NULL OR canonical_item_key ~ '^[0-9a-f]{64}$'));
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_origin CHECK ((origin_instance_id IS NULL) = (origin_portable_id IS NULL) AND (made_by = 'IMPORT') = (origin_instance_id IS NOT NULL));
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_work_ref CHECK (work_ref IS NULL OR (made_by = 'REVIEW' AND state &lt;&gt; 'DELETED'));
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_class CHECK (CASE WHEN state = 'DELETED' OR made_by = 'IMPORT' THEN comparability_class IS NULL WHEN made_by = 'REVIEW' THEN comparability_class IS NOT NULL ELSE true END);
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_content CHECK ((state = 'DELETED') = (outcome IS NULL) AND (outcome IS NULL) = (occurred_week IS NULL));
+ALTER TABLE public.growth_point ADD CONSTRAINT ck_growth_point_week CHECK (occurred_week IS NULL OR extract(isodow FROM occurred_week) = 1);
+        </sql>
+        <rollback>
+            <sql>
+ALTER TABLE public.growth_point DROP CONSTRAINT ck_growth_point_week, DROP CONSTRAINT ck_growth_point_content, DROP CONSTRAINT ck_growth_point_class, DROP CONSTRAINT ck_growth_point_work_ref, DROP CONSTRAINT ck_growth_point_origin, DROP CONSTRAINT ck_growth_point_canonical_item_key, DROP CONSTRAINT ck_growth_point_identity_key, DROP CONSTRAINT ck_growth_point_revision, DROP CONSTRAINT ck_growth_point_state, DROP CONSTRAINT ck_growth_point_outcome, DROP CONSTRAINT ck_growth_point_made_by;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796045089833-11" author="hephaestus">
+        <comment>The rules of growth points, for every writer. A point starts active, and an import lives in a personal space. Its writer takes share locks on the active account and then on the person's current membership of the workspace, so an erasure, a block or a leave beside it either waits or wins and the insert is refused. A leave that removes points therefore sees every point that was written before it. An update keeps what identifies the point, moves the state only as GrowthPointState allows, and raises the revision whenever the state, the outcome or the week changes. The SET NULL of an item delete changes only work_ref, which no bundle carries. The update guard only validates, so it runs after the row write. Nothing writes the table yet.</comment>
+        <createProcedure>
+CREATE FUNCTION public.admit_growth_point() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.state IS DISTINCT FROM 'ACTIVE' THEN
+        RAISE EXCEPTION 'a growth point starts active' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.made_by = 'IMPORT' THEN
+        PERFORM 1 FROM public.workspace w WHERE w.id = NEW.workspace_id AND w.kind = 'PERSONAL';
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'an imported growth point lives in a personal space' USING ERRCODE = '23514';
+        END IF;
+    END IF;
+    PERFORM 1 FROM public.account a WHERE a.id = NEW.account_id AND a.status = 'ACTIVE' FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a growth point needs an active account' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.membership m
+        WHERE m.workspace_id = NEW.workspace_id AND m.account_id = NEW.account_id AND m.left_at IS NULL
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a growth point needs a current member of its workspace' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.guard_growth_point() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.state = 'DELETED' AND NEW IS DISTINCT FROM OLD THEN
+        RAISE EXCEPTION 'a deleted growth point is final' USING ERRCODE = '23514';
+    END IF;
+    IF ROW(NEW.id, NEW.portable_id, NEW.workspace_id, NEW.account_id, NEW.made_by, NEW.identity_key,
+            NEW.canonical_item_key, NEW.origin_instance_id, NEW.origin_portable_id)
+        IS DISTINCT FROM ROW(OLD.id, OLD.portable_id, OLD.workspace_id, OLD.account_id, OLD.made_by,
+            OLD.identity_key, OLD.canonical_item_key, OLD.origin_instance_id, OLD.origin_portable_id) THEN
+        RAISE EXCEPTION 'a growth point keeps what identifies it' USING ERRCODE = '23514';
+    END IF;
+    IF (NEW.comparability_class IS DISTINCT FROM OLD.comparability_class AND NEW.comparability_class IS NOT NULL)
+            OR (NEW.work_ref IS DISTINCT FROM OLD.work_ref AND NEW.work_ref IS NOT NULL) THEN
+        RAISE EXCEPTION 'a growth point drops its class or item, and never takes another' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.state IS DISTINCT FROM OLD.state AND NOT (
+            (OLD.state = 'ACTIVE' AND NEW.state IN ('WITHDRAWN', 'DELETED'))
+            OR (OLD.state = 'WITHDRAWN' AND NEW.state IN ('ACTIVE', 'DELETED'))) THEN
+        RAISE EXCEPTION 'a growth point moves from % to % only as its lifecycle allows', OLD.state, NEW.state
+            USING ERRCODE = '23514';
+    END IF;
+    IF NEW.revision &lt; OLD.revision
+            OR (ROW(NEW.state, NEW.outcome, NEW.occurred_week) IS DISTINCT FROM ROW(OLD.state, OLD.outcome, OLD.occurred_week)
+                AND NEW.revision &lt;= OLD.revision) THEN
+        RAISE EXCEPTION 'a growth point raises its revision with every change that a bundle carries'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER growth_point_admit BEFORE INSERT ON public.growth_point
+    FOR EACH ROW EXECUTE FUNCTION public.admit_growth_point();
+CREATE TRIGGER growth_point_guard AFTER UPDATE ON public.growth_point
+    FOR EACH ROW EXECUTE FUNCTION public.guard_growth_point();
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER growth_point_guard ON public.growth_point ;
+DROP TRIGGER growth_point_admit ON public.growth_point ;
+DROP FUNCTION public.guard_growth_point();
+DROP FUNCTION public.admit_growth_point();
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
