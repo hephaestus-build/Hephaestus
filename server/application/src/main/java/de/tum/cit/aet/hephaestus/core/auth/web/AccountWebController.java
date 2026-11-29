@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.core.auth.web;
 
 import de.tum.cit.aet.hephaestus.core.AuditLedger;
 import de.tum.cit.aet.hephaestus.core.Audited;
-import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.consent.ConsentService;
@@ -150,11 +149,17 @@ public class AccountWebController {
         return ResponseEntity.ok(views);
     }
 
-    @RecentSignInExempt(reason = "the link can be added again, and adding it asks for a recent sign-in")
+    // A stolen session alone must not remove a way to sign in: that is a lockout, or the first step of a takeover.
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "IDENTITY_UNLINKED")
+    @RequiresRecentSignIn
     @DeleteMapping("/identities/{id}")
     @Operation(summary = "Unlink one of the current user's linked identity providers", operationId = "unlinkIdentity")
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "Identity unlinked"),
+        @ApiResponse(
+                responseCode = "403",
+                description = "The caller has not signed in recently (problem type step-up-required)",
+                content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
         @ApiResponse(responseCode = "404", description = "No such identity on the current account"),
         @ApiResponse(responseCode = "409", description = "Cannot unlink the account's only remaining sign-in method"),
     })
