@@ -6,7 +6,9 @@ import { ReviewDayTable } from "@/components/practice-trace/ReviewDayTable";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
-import { reviews } from "./fixtures";
+import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+
+import { reviews, withheldReview } from "./fixtures";
 import { REQUEST_BLOCKED } from "./RequestReviewAction";
 import { REVIEW_SUMMARY_COLUMNS, ReviewSummaryRow } from "./ReviewSummaryRow";
 
@@ -65,6 +67,26 @@ export const Complete: Story = {
 		await expect(
 			levelsOpenedBy(canvas.getByRole("link", { name: /^Open review of #1423,/u })),
 		).toEqual([`review:${completed.id}`]);
+	},
+};
+
+/** A team review names the kind of work only, and says that its findings stay with the team. */
+export const TeamReview: Story = {
+	args: { review: withheldReview(completed, "HIDDEN") },
+	play: async ({ canvas }) => {
+		canvas.getByText(WITHHELD_CONTENT.HIDDEN);
+		await expect(canvas.queryByText(/^#1423/u)).toBeNull();
+		canvas.getByRole("link", { name: /^Open review of Team work,/u });
+	},
+};
+
+/** A review of a submitted version that ended names no cause and shows no evidence. */
+export const EvidenceNoLongerAvailable: Story = {
+	args: { review: withheldReview(completed, "UNAVAILABLE") },
+	play: async ({ canvas }) => {
+		canvas.getByText(WITHHELD_CONTENT.UNAVAILABLE);
+		await expect(canvas.queryByText(WITHHELD_CONTENT.HIDDEN)).toBeNull();
+		await expect(canvas.queryByText(/^#1423/u)).toBeNull();
 	},
 };
 

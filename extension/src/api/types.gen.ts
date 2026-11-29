@@ -6035,6 +6035,7 @@ export type Review = {
 	activeJobCount: number;
 	batchId: string | null;
 	completedAt: string | null;
+	contentState: ReviewContentState;
 	createdAt: string;
 	feedback: ReviewFeedbackCounts;
 	id: string;
@@ -6047,7 +6048,10 @@ export type Review = {
 	origin: ReviewOrigin;
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
-	results: ReviewResultCounts;
+	/**
+	 * The review's outcome counts; null unless contentState is SHOWN
+	 */
+	results: ReviewResultCounts | null;
 	startedBy: ItemEvent | null;
 	status: ReviewStatus;
 	stopReason: ReviewStopReason | null;
@@ -6155,6 +6159,11 @@ export type ReviewChange = {
 	version: ReviewDifference;
 };
 
+/**
+ * What this read shows of the review's content. HIDDEN: a team review, whose content only the team's members read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
+ */
+export type ReviewContentState = "SHOWN" | "HIDDEN" | "UNAVAILABLE";
+
 export type ReviewContext = {
 	canInspectReviewDetails: boolean;
 	item?: ItemRef;
@@ -6180,6 +6189,7 @@ export type ReviewDetail = {
 	batchId: string | null;
 	change: ReviewChange | null;
 	completedAt: string | null;
+	contentState: ReviewContentState;
 	coverage: Array<ReviewCoverage>;
 	createdAt: string;
 	evidence: Array<ReviewEvidence>;
@@ -6195,7 +6205,10 @@ export type ReviewDetail = {
 	origin: ReviewOrigin;
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
-	results: ReviewResultCounts;
+	/**
+	 * The review's outcome counts; null unless contentState is SHOWN
+	 */
+	results: ReviewResultCounts | null;
 	reviewedVersion: ReviewedVersion | null;
 	runtime: ReviewRuntime | null;
 	setup: ReviewSetupRef | null;
@@ -6740,6 +6753,7 @@ export type ReviewSummary = {
 	batchId: string | null;
 	change: ReviewChange | null;
 	completedAt: string | null;
+	contentState: ReviewContentState;
 	coverage: Array<ReviewCoverage>;
 	createdAt: string;
 	feedback: ReviewFeedbackCounts;
@@ -6753,7 +6767,10 @@ export type ReviewSummary = {
 	origin: ReviewOrigin;
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
-	results: ReviewResultCounts;
+	/**
+	 * The review's outcome counts; null unless contentState is SHOWN
+	 */
+	results: ReviewResultCounts | null;
 	reviewedVersion: ReviewedVersion | null;
 	setup: ReviewSetupRef | null;
 	startedBy: ItemEvent | null;

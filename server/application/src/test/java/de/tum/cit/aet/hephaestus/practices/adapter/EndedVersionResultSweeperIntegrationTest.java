@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -45,6 +47,9 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private EndedVersionResultSweeper sweeper;
+
+    @Autowired
+    private ReviewSummaryQueryService summaries;
 
     @Autowired
     private MeterRegistry registry;
@@ -104,6 +109,24 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
         assertThat(rows("result", "id", ofAvailable.getId())).isOne();
         assertThat(runs("success")).isEqualTo(successes + 2);
+    }
+
+    /** W5: the review stays, and with its results gone it reads unavailable, never as zero. */
+    @Test
+    void shouldLeaveAReviewThatReadsUnavailableAndNotZeroOnceItsResultsAreDeleted() {
+        TeamWork board = teamWork(scm);
+        UUID version = version(board, 1);
+        Result result = closed(teamResult(board, version.toString()));
+        end(version);
+
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", result.getId())).isZero();
+        var review = summaries.detail(result.getWorkspaceId(), result.getReviewId());
+        assertThat(review.contentState()).isEqualTo(ReviewContentState.UNAVAILABLE);
+        assertThat(review.results()).isNull();
+        assertThat(review.practices()).isEmpty();
+        assertThat(review.coverage()).isEmpty();
     }
 
     @Test

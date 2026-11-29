@@ -5,6 +5,7 @@ import type { PracticeScriptRun, ReviewDetail, ReviewJob } from "@/api/types.gen
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { eventLabel } from "@/components/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
+import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
@@ -35,6 +36,7 @@ import {
 	reviewUsageTwoAttempts,
 	reviewUsageUnpriced,
 	resultCounts,
+	withheldReview,
 } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
@@ -139,6 +141,44 @@ export const Default: Story = {
 		}
 		await userEvent.click(panel.getByRole("button", { name: "Request another review" }));
 		await expect(args.onRequestReview).toHaveBeenCalledOnce();
+	},
+};
+
+/**
+ * A team review on an admin route: its status, times, cost and coverage, and none of what it found
+ * (ADR 0167 decision 3). Its title is the kind of work, and no list of observations opens from it.
+ */
+export const TeamReview: Story = {
+	args: { review: ready(withheldReview(reviewDetailCompleted, "HIDDEN")) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getAllByText(WITHHELD_CONTENT.HIDDEN)).toHaveLength(2);
+		await expect(panel.queryByRole("list", { name: "Every practice in this review" })).toBeNull();
+		await expect(panel.queryByRole("link", { name: /met/iu })).toBeNull();
+		panel.getByRole("list", { name: "History" });
+		panel.getByText("Review ID");
+	},
+};
+
+/** A running team review offers no cancel here: only the team's members act on it. */
+export const TeamReviewRunning: Story = {
+	args: { review: ready(withheldReview(reviewDetailRunning, "HIDDEN")) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.queryByRole("button", { name: /Cancel/u })).toBeNull();
+		await expect(panel.getAllByText(WITHHELD_CONTENT.HIDDEN)).toHaveLength(2);
+	},
+};
+
+/** The submitted version that the review read ended: the row stays, the evidence does not. */
+export const EvidenceNoLongerAvailable: Story = {
+	args: { review: ready(withheldReview(reviewDetailCompleted, "UNAVAILABLE")) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getAllByText(WITHHELD_CONTENT.UNAVAILABLE)).toHaveLength(2);
+		await expect(panel.queryByText(WITHHELD_CONTENT.HIDDEN)).toBeNull();
+		await expect(panel.queryByRole("list", { name: "Every practice in this review" })).toBeNull();
+		await expect(panel.queryByText(/withdrawn|expired|erased/iu)).toBeNull();
 	},
 };
 

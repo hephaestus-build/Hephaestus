@@ -12567,6 +12567,9 @@ export const ReviewSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		contentState: {
+			$ref: "#/components/schemas/ReviewContentState",
+		},
 		createdAt: {
 			type: "string",
 			format: "date-time",
@@ -12618,7 +12621,16 @@ export const ReviewSchema = {
 			],
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewResultCounts",
+					description: "The review's outcome counts; null unless contentState is SHOWN",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "The review's outcome counts; null unless contentState is SHOWN",
 		},
 		startedBy: {
 			anyOf: [
@@ -12648,6 +12660,7 @@ export const ReviewSchema = {
 		"activeJobCount",
 		"batchId",
 		"completedAt",
+		"contentState",
 		"createdAt",
 		"feedback",
 		"id",
@@ -13001,6 +13014,13 @@ export const ReviewChangeSchema = {
 	required: ["baselineReviewId", "evidence", "setup", "version"],
 } as const;
 
+export const ReviewContentStateSchema = {
+	type: "string",
+	description:
+		"What this read shows of the review's content. HIDDEN: a team review, whose content only the team's members read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.",
+	enum: ["SHOWN", "HIDDEN", "UNAVAILABLE"],
+} as const;
+
 export const ReviewContextSchema = {
 	type: "object",
 	properties: {
@@ -13075,6 +13095,9 @@ export const ReviewDetailSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		contentState: {
+			$ref: "#/components/schemas/ReviewContentState",
+		},
 		coverage: {
 			type: "array",
 			items: {
@@ -13148,7 +13171,16 @@ export const ReviewDetailSchema = {
 			],
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewResultCounts",
+					description: "The review's outcome counts; null unless contentState is SHOWN",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "The review's outcome counts; null unless contentState is SHOWN",
 		},
 		reviewedVersion: {
 			anyOf: [
@@ -13216,6 +13248,7 @@ export const ReviewDetailSchema = {
 		"batchId",
 		"change",
 		"completedAt",
+		"contentState",
 		"coverage",
 		"createdAt",
 		"evidence",
@@ -15200,6 +15233,9 @@ export const ReviewSummarySchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		contentState: {
+			$ref: "#/components/schemas/ReviewContentState",
+		},
 		coverage: {
 			type: "array",
 			items: {
@@ -15257,7 +15293,16 @@ export const ReviewSummarySchema = {
 			],
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewResultCounts",
+					description: "The review's outcome counts; null unless contentState is SHOWN",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "The review's outcome counts; null unless contentState is SHOWN",
 		},
 		reviewedVersion: {
 			anyOf: [
@@ -15312,6 +15357,7 @@ export const ReviewSummarySchema = {
 		"batchId",
 		"change",
 		"completedAt",
+		"contentState",
 		"coverage",
 		"createdAt",
 		"feedback",

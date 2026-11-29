@@ -55,6 +55,8 @@ public class ReviewSummaryController {
     @ApiResponse(responseCode = "200", description = "Completed")
     @ApiResponse(responseCode = "202", description = "Accepted")
     public ResponseEntity<ReviewDTO> cancelReview(WorkspaceContext context, @PathVariable UUID reviewId) {
+        // Cancelling a team review is a member's action; here it reads as an unknown review (ADR 0167 decision 3).
+        queryService.requireShown(context.id(), reviewId);
         reviews.cancel(context.id(), reviewId);
         var review = queryService.view(context.id(), reviewId);
         return ResponseEntity.status(

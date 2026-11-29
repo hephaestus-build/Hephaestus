@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
@@ -23,6 +24,8 @@ class ReviewQueueService {
     private final ProductReferenceQuery references;
     private final Clock clock;
     private final ReviewProgressService progressService;
+    private final ReviewRepository reviews;
+    private final ReviewContentStates contentStates;
 
     @Transactional(readOnly = true)
     public ReviewQueueDTO queue(long workspaceId) {
@@ -38,13 +41,21 @@ class ReviewQueueService {
                                         ? ReviewStatus.QUEUED
                                         : ReviewStatus.RUNNING,
                                 (first, second) -> first)));
+        var states = contentStates.onTodaysRoutes(
+                workspaceId,
+                reviews.findByWorkspaceIdAndIdIn(
+                        workspaceId,
+                        snapshot.head().stream().map(job -> job.reviewId()).collect(Collectors.toSet())));
         var head = snapshot.head().stream()
                 .map(job -> new ReviewQueueItemDTO(
                         job.jobId(),
                         job.reviewId(),
                         job.status(),
                         job.heldForBudget(),
-                        Objects.requireNonNull(items.get(job.itemId())),
+                        // A job whose review row is gone names no work.
+                        states.getOrDefault(job.reviewId(), ReviewContentState.HIDDEN) == ReviewContentState.SHOWN
+                                ? Objects.requireNonNull(items.get(job.itemId()))
+                                : ReviewContentStates.withheld(Objects.requireNonNull(items.get(job.itemId()))),
                         job.since(),
                         progress.get(job.reviewId())))
                 .toList();

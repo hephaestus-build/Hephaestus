@@ -16,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ReviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewContentState contentState,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewKind kind,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ItemRefDTO item,
 
@@ -41,7 +42,13 @@ public record ReviewDTO(
         ReviewStopReason stopReason,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReviewPracticeDTO> practices,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewResultCountsDTO results,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The review's outcome counts; null unless contentState is SHOWN")
+        @Nullable
+        ReviewResultCountsDTO results,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewFeedbackCountsDTO feedback,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int jobCount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int activeJobCount,

@@ -3889,6 +3889,11 @@ export const zReviewBucket = z.object({
 
 export const zReviewCadence = z.enum(["DAILY", "WEEKLY"]);
 
+/**
+ * What this read shows of the review's content. HIDDEN: a team review, whose content only the team's members read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
+ */
+export const zReviewContentState = z.enum(["SHOWN", "HIDDEN", "UNAVAILABLE"]);
+
 export const zReviewContext = z.object({
 	canInspectReviewDetails: z.boolean(),
 	item: zItemRef.optional(),
@@ -5020,6 +5025,7 @@ export const zReview = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	batchId: z.uuid().nullable(),
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	contentState: zReviewContentState,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
 	id: z.uuid(),
@@ -5035,7 +5041,7 @@ export const zReview = z.object({
 	origin: zReviewOrigin,
 	practices: z.array(zReviewPractice),
 	progress: zReviewProgress.nullable(),
-	results: zReviewResultCounts,
+	results: zReviewResultCounts.nullable(),
 	startedBy: zItemEvent.nullable(),
 	status: zReviewStatus,
 	stopReason: zReviewStopReason.nullable(),
@@ -5298,6 +5304,7 @@ export const zReviewSummary = z.object({
 	batchId: z.uuid().nullable(),
 	change: zReviewChange.nullable(),
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	contentState: zReviewContentState,
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
@@ -5314,7 +5321,7 @@ export const zReviewSummary = z.object({
 	origin: zReviewOrigin,
 	practices: z.array(zReviewPractice),
 	progress: zReviewProgress.nullable(),
-	results: zReviewResultCounts,
+	results: zReviewResultCounts.nullable(),
 	reviewedVersion: zReviewedVersion.nullable(),
 	setup: zReviewSetupRef.nullable(),
 	startedBy: zItemEvent.nullable(),
@@ -6424,6 +6431,7 @@ export const zReviewDetail = z.object({
 	batchId: z.uuid().nullable(),
 	change: zReviewChange.nullable(),
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	contentState: zReviewContentState,
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	evidence: z.array(zReviewEvidence),
@@ -6442,7 +6450,7 @@ export const zReviewDetail = z.object({
 	origin: zReviewOrigin,
 	practices: z.array(zReviewPractice),
 	progress: zReviewProgress.nullable(),
-	results: zReviewResultCounts,
+	results: zReviewResultCounts.nullable(),
 	reviewedVersion: zReviewedVersion.nullable(),
 	runtime: zReviewRuntime.nullable(),
 	setup: zReviewSetupRef.nullable(),

@@ -2458,6 +2458,7 @@ function toReview(review: ReviewSpec): ReviewSummary {
 	const practices = practicesOf(review);
 	return {
 		id: review.id,
+		contentState: "SHOWN",
 		kind: review.kind ?? "ITEM",
 		item: review.item,
 		itemVersion: review.item.kind === ITEM_KIND.pullRequest ? ITEM_VERSION : null,
@@ -2486,6 +2487,30 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		reviewedVersion: null,
 		coverage: coverageOf(practices),
 		change: null,
+	};
+}
+
+/**
+ * {@link review} as a read that does not show its content (ADR 0167 decision 3): a team review on an
+ * admin route, or a review whose submitted version ended. It names the work by its kind only, and a
+ * hidden review keeps its coverage.
+ */
+export function withheldReview<T extends ReviewSummary>(
+	review: T,
+	contentState: "HIDDEN" | "UNAVAILABLE",
+): T {
+	const { id, kind, provider, removedAt } = review.item;
+	return {
+		...review,
+		contentState,
+		item: { id, kind, provider, removedAt, label: "Team work" },
+		itemVersion: null,
+		startedBy: null,
+		practices: [],
+		results: null,
+		reviewedVersion: null,
+		change: null,
+		coverage: contentState === "HIDDEN" ? review.coverage : [],
 	};
 }
 

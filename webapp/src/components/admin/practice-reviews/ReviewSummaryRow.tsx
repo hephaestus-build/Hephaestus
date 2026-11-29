@@ -7,6 +7,7 @@ import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLi
 import { type ReviewColumn, ReviewItemCell } from "@/components/practice-trace/ReviewDayTable";
 import { PracticeTableRow } from "@/components/practice-vocabulary/PracticeTable";
 import { RecordTimeCell } from "@/components/practice-vocabulary/RecordTable";
+import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	REVIEW_STATUS_DEFS,
@@ -82,6 +83,7 @@ function ReviewMarkers({ review }: { review: ReviewSummary }) {
 	const reason =
 		review.stopReason === null ? undefined : reviewStopReasonSentence(review.stopReason);
 	const progress = reviewProgressWords(review.progress);
+	const withheld = withheldContentWords(review.contentState);
 	return (
 		<>
 			{reviewMarkers(review).map((def) => (
@@ -90,6 +92,7 @@ function ReviewMarkers({ review }: { review: ReviewSummary }) {
 			{progress !== undefined && (
 				<span className="text-xs text-muted-foreground tabular-nums">{progress}</span>
 			)}
+			{withheld !== undefined && <span className="text-xs text-muted-foreground">{withheld}</span>}
 		</>
 	);
 }
