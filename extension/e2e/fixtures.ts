@@ -403,17 +403,25 @@ export async function watchServer(
  * stopped. It waits on the worker's state, not on its target: Chrome keeps the target id when the worker starts
  * again, and a `Target.getTargets` call while the worker's target closes can wait forever. The CDP session is left
  * to end with its page for the same reason.
+ *
+ * On a timeout, the error lists every state that Chrome reported for the extension's versions, in order.
  */
 export async function stopWorker(context: BrowserContext, page: Page): Promise<void> {
 	const session = await context.newCDPSession(page);
 	let running: string | undefined;
 	let stopRequested = false;
 	let stopped = false;
+	const enabledAt = Date.now();
+	const reported: string[] = [];
+	const report = (entry: string) => {
+		reported.push(`+${Date.now() - enabledAt}ms ${entry}`);
+	};
 	session.on("ServiceWorker.workerVersionUpdated", ({ versions }) => {
 		for (const version of versions) {
 			if (!version.scriptURL.startsWith(`chrome-extension://${EXTENSION_ID}/`)) {
 				continue;
 			}
+			report(`version ${version.versionId} ${version.runningStatus}`);
 			if (version.runningStatus === "running") {
 				running = version.versionId;
 			}
@@ -430,10 +438,19 @@ export async function stopWorker(context: BrowserContext, page: Page): Promise<v
 		.toBeDefined();
 	const versionId = required(running, "the running service worker version");
 	stopRequested = true;
+	report(`stop ${versionId} requested`);
 	await session.send("ServiceWorker.stopWorker", { versionId });
-	await expect
-		.poll(() => stopped, { message: "The extension's service worker stopped" })
-		.toBe(true);
+	report(`stop ${versionId} accepted`);
+	try {
+		await expect
+			.poll(() => stopped, { message: "The extension's service worker stopped" })
+			.toBe(true);
+	} catch (error) {
+		const states = reported.join(", ");
+		throw new Error(`The extension's service worker did not report stopped: ${states}`, {
+			cause: error,
+		});
+	}
 }
 
 export async function serverAvailable(): Promise<boolean> {
