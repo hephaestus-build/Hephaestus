@@ -451,6 +451,9 @@ import type {
 	GetOpenWorkData,
 	GetOpenWorkErrors,
 	GetOpenWorkResponses,
+	GetOperatorStatementData,
+	GetOperatorStatementErrors,
+	GetOperatorStatementResponses,
 	GetOutlineTokenStatusData,
 	GetOutlineTokenStatusErrors,
 	GetOutlineTokenStatusResponses,
@@ -631,6 +634,9 @@ import type {
 	GetWorkspacePublicActivitySettingsErrors,
 	GetWorkspacePublicActivitySettingsResponses,
 	GetWorkspaceResponses,
+	GetWorkspaceSupportResourcesData,
+	GetWorkspaceSupportResourcesErrors,
+	GetWorkspaceSupportResourcesResponses,
 	GetWorkspaceSyncProgressData,
 	GetWorkspaceSyncProgressErrors,
 	GetWorkspaceSyncProgressResponses,
@@ -3257,6 +3263,22 @@ export const callbackPost = <ThrowOnError extends boolean = false>(
 		querySerializer: { parameters: { allParams: { object: { style: "form" } } } },
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/oauth/callback/{kind}",
+		...options,
+	});
+
+/**
+ * Get who runs this server and its support resources
+ */
+export const getOperatorStatement = <ThrowOnError extends boolean = false>(
+	options?: Options<GetOperatorStatementData, ThrowOnError>,
+): RequestResult<GetOperatorStatementResponses, GetOperatorStatementErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		GetOperatorStatementResponses,
+		GetOperatorStatementErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/operator",
 		...options,
 	});
 
@@ -7696,6 +7718,26 @@ export const updateStatus = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Get the support resources that apply in a workspace
+ */
+export const getWorkspaceSupportResources = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceSupportResourcesData, ThrowOnError>,
+): RequestResult<
+	GetWorkspaceSupportResourcesResponses,
+	GetWorkspaceSupportResourcesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetWorkspaceSupportResourcesResponses,
+		GetWorkspaceSupportResourcesErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/support-resources",
+		...options,
 	});
 
 /**

@@ -28,6 +28,8 @@ public enum ConfigAuditEntityType {
     /** The workspace's stored SCM access token (rotation only — the value is never recorded). */
     WORKSPACE_TOKEN,
     WORKSPACE_VISIBILITY,
+    /** The workspace's own support resources, which replace the instance's in that workspace. */
+    WORKSPACE_SUPPORT_RESOURCES,
 
     /** Historical only — the earlier spelling of {@link #PRACTICE_USAGE}. */
     PRACTICE_ACTIVE,

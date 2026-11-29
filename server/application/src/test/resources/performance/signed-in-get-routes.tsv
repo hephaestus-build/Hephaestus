@@ -56,6 +56,7 @@ getMemberOnboardingLinkOptions	/workspaces/{workspaceSlug}/onboarding/settings/l
 getMemberOnboardingSettings	/workspaces/{workspaceSlug}/onboarding/settings
 getNotificationPreferences	/user/notification-preferences
 getOpenWork	/workspaces/{workspaceSlug}/activity/members/{login}/open-work
+getOperatorStatement	/operator
 getOutlineTokenStatus	/workspaces/{workspaceSlug}/connections/outline/token
 getOwnActivity	/workspaces/{workspaceSlug}/activity/me
 getOwnActivityWork	/workspaces/{workspaceSlug}/activity/me/work
@@ -107,6 +108,7 @@ getUsersWithTeams	/workspaces/{workspaceSlug}/users
 getWorkspace	/workspaces/{workspaceSlug}
 getWorkspacePasskeyPolicy	/workspaces/{workspaceSlug}/passkey-policy
 getWorkspacePublicActivitySettings	/workspaces/{workspaceSlug}/public-activity
+getWorkspaceSupportResources	/workspaces/{workspaceSlug}/support-resources
 getWorkspaceSyncProgress	/workspaces/{workspaceSlug}/sync/progress
 list	/workspaces/{workspaceSlug}/connections
 listAdoptablePractices	/workspaces/{workspaceSlug}/practice-catalog/adoption

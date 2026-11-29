@@ -872,6 +872,7 @@ export const AuthEventEventTypeSchema = {
 		"LOGIN_PROVIDER_UPDATED",
 		"LOGIN_PROVIDER_DELETED",
 		"SILENT_MODE_CHANGED",
+		"OPERATOR_STATEMENT_CHANGED",
 		"PUBLIC_ACTIVITY_CHANGED",
 		"PUBLIC_USAGE_CHANGED",
 		"PUBLIC_USAGE_WITHDRAWN",
@@ -1839,6 +1840,7 @@ export const ConfigAuditEntityTypeSchema = {
 		"WORKSPACE_STATUS",
 		"WORKSPACE_TOKEN",
 		"WORKSPACE_VISIBILITY",
+		"WORKSPACE_SUPPORT_RESOURCES",
 		"PRACTICE_ACTIVE",
 		"PRACTICE_USAGE",
 		"PRACTICE_DEFINITION",
@@ -7756,6 +7758,31 @@ export const OpenWorkSchema = {
 		},
 	},
 	required: ["issues", "pullRequests", "reviewRequests", "teamReviewRequests"],
+} as const;
+
+export const OperatorStatementSchema = {
+	type: "object",
+	description:
+		"What the operator of this server says about itself, for every person who uses it (ADR 0125 decision 10). A null value\n is one the operator has not set.",
+	properties: {
+		name: {
+			type: "string",
+		},
+		notEmployer: {
+			type: "boolean",
+			description:
+				"the operator's declaration that it is not the employer of the people who use this server. A\n     privacy promise about the employer may appear only when it is true.",
+		},
+		statementUrl: {
+			type: "string",
+		},
+		supportResources: {
+			type: "string",
+			description:
+				"where a person finds human help: plain text, shown verbatim, whose links the client follows",
+		},
+	},
+	required: ["notEmployer"],
 } as const;
 
 export const OutcomeVectorSchema = {
@@ -16968,6 +16995,28 @@ export const SubmittedVersionSchema = {
 	description:
 		"The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.",
 	required: ["kind", "number", "versionId"],
+} as const;
+
+export const SupportResourcesSchema = {
+	type: "object",
+	description:
+		"The support resources that apply in one workspace: its own text, or else the instance's.",
+	properties: {
+		source: {
+			$ref: "#/components/schemas/SupportResourcesSource",
+			description: "whose text it is; null when neither is set",
+		},
+		text: {
+			type: "string",
+			description:
+				"plain text, shown verbatim, whose links the client follows; null when neither is set",
+		},
+	},
+} as const;
+
+export const SupportResourcesSourceSchema = {
+	type: "string",
+	enum: ["WORKSPACE", "INSTANCE"],
 } as const;
 
 export const SupportShareSchema = {

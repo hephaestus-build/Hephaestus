@@ -407,6 +407,7 @@ export type AuthEventEventType =
 	| "LOGIN_PROVIDER_UPDATED"
 	| "LOGIN_PROVIDER_DELETED"
 	| "SILENT_MODE_CHANGED"
+	| "OPERATOR_STATEMENT_CHANGED"
 	| "PUBLIC_ACTIVITY_CHANGED"
 	| "PUBLIC_USAGE_CHANGED"
 	| "PUBLIC_USAGE_WITHDRAWN"
@@ -830,6 +831,7 @@ export type ConfigAuditEntityType =
 	| "WORKSPACE_STATUS"
 	| "WORKSPACE_TOKEN"
 	| "WORKSPACE_VISIBILITY"
+	| "WORKSPACE_SUPPORT_RESOURCES"
 	| "PRACTICE_ACTIVE"
 	| "PRACTICE_USAGE"
 	| "PRACTICE_DEFINITION"
@@ -4132,6 +4134,24 @@ export type OpenWork = {
 	teamReviewRequests: WorkItemList;
 };
 
+/**
+ * What the operator of this server says about itself, for every person who uses it (ADR 0125 decision 10). A null value
+ * is one the operator has not set.
+ */
+export type OperatorStatement = {
+	name?: string;
+	/**
+	 * the operator's declaration that it is not the employer of the people who use this server. A
+	 * privacy promise about the employer may appear only when it is true.
+	 */
+	notEmployer: boolean;
+	statementUrl?: string;
+	/**
+	 * where a person finds human help: plain text, shown verbatim, whose links the client follows
+	 */
+	supportResources?: string;
+};
+
 export type OutcomeVector = {
 	couldNotDetermine: number;
 	doesNotApply: number;
@@ -7383,6 +7403,22 @@ export type SubmittedVersion = {
 	number: number;
 	versionId: string;
 };
+
+/**
+ * The support resources that apply in one workspace: its own text, or else the instance's.
+ */
+export type SupportResources = {
+	/**
+	 * whose text it is; null when neither is set
+	 */
+	source?: SupportResourcesSource;
+	/**
+	 * plain text, shown verbatim, whose links the client follows; null when neither is set
+	 */
+	text?: string;
+};
+
+export type SupportResourcesSource = "WORKSPACE" | "INSTANCE";
 
 /**
  * A share as the person who made it sees it: to whom, until when, and how often it was read.
@@ -13370,6 +13406,37 @@ export type CallbackPostResponses = {
 };
 
 export type CallbackPostResponse = CallbackPostResponses[keyof CallbackPostResponses];
+
+export type GetOperatorStatementData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/operator";
+};
+
+export type GetOperatorStatementErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOperatorStatementError =
+	GetOperatorStatementErrors[keyof GetOperatorStatementErrors];
+
+export type GetOperatorStatementResponses = {
+	/**
+	 * OK
+	 */
+	200: OperatorStatement;
+};
+
+export type GetOperatorStatementResponse =
+	GetOperatorStatementResponses[keyof GetOperatorStatementResponses];
 
 export type SubmitInstanceProductFeedbackData = {
 	body: FeedbackRequest;
@@ -23466,6 +23533,42 @@ export type UpdateStatusResponses = {
 };
 
 export type UpdateStatusResponse = UpdateStatusResponses[keyof UpdateStatusResponses];
+
+export type GetWorkspaceSupportResourcesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/support-resources";
+};
+
+export type GetWorkspaceSupportResourcesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceSupportResourcesError =
+	GetWorkspaceSupportResourcesErrors[keyof GetWorkspaceSupportResourcesErrors];
+
+export type GetWorkspaceSupportResourcesResponses = {
+	/**
+	 * OK
+	 */
+	200: SupportResources;
+};
+
+export type GetWorkspaceSupportResourcesResponse =
+	GetWorkspaceSupportResourcesResponses[keyof GetWorkspaceSupportResourcesResponses];
 
 export type CreateSupportShareData = {
 	body: SupportShareRequest;

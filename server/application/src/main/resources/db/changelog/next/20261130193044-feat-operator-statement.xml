@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795962900959-1" author="hephaestus">
+        <comment>Who runs the server and the support resources the operator sets (ADR 0125 decision 10, ADR 0157 decision 12). Nothing writes them in this release. An unset text is NULL, and only a named operator can declare that it is not the employer.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE instance_settings
+    ADD COLUMN operator_name VARCHAR(200),
+    ADD COLUMN operator_statement_url VARCHAR(2000),
+    ADD COLUMN operator_not_employer BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN support_resources VARCHAR(4000),
+    ADD CONSTRAINT ck_instance_settings_operator_not_blank
+        CHECK (operator_name ~ '\S' AND operator_statement_url ~ '\S' AND support_resources ~ '\S'),
+    ADD CONSTRAINT ck_instance_settings_operator_not_employer
+        CHECK (NOT operator_not_employer OR operator_name IS NOT NULL);
+]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $operator_statement_instance_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE instance_settings IN ACCESS EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM instance_settings WHERE operator_name IS NOT NULL
+            OR operator_statement_url IS NOT NULL OR operator_not_employer OR support_resources IS NOT NULL) THEN
+        RAISE EXCEPTION 'The instance settings hold an operator statement or support resources; keep the columns';
+    END IF;
+    ALTER TABLE instance_settings
+        DROP COLUMN operator_name,
+        DROP COLUMN operator_statement_url,
+        DROP COLUMN operator_not_employer,
+        DROP COLUMN support_resources;
+END
+$operator_statement_instance_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1795962900959-2" author="hephaestus">
+        <comment>A workspace's own support resources, which replace the instance's in that workspace. NULL means the instance's apply.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE workspace
+    ADD COLUMN support_resources VARCHAR(4000),
+    ADD CONSTRAINT ck_workspace_support_resources_not_blank CHECK (support_resources ~ '\S');
+]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $operator_statement_workspace_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE workspace IN ACCESS EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM workspace WHERE support_resources IS NOT NULL) THEN
+        RAISE EXCEPTION 'A workspace holds its own support resources; keep the column';
+    END IF;
+    ALTER TABLE workspace DROP COLUMN support_resources;
+END
+$operator_statement_workspace_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1795962900959-3" author="hephaestus">
+        <comment>The auth event trail can record OPERATOR_STATEMENT_CHANGED. Nothing writes it in this release, so an older server never reads it. NOT VALID adds the wider check without a scan; the next change set validates it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE auth_event DROP CONSTRAINT ck_auth_event_event_type, ADD CONSTRAINT ck_auth_event_event_type CHECK (event_type IN ('USER_VIEW', 'LOGIN', 'PASSKEY_CHANGED', 'PASSKEY_VERIFIED', 'LOGIN_FAILED', 'LOGOUT', 'TOKEN_REFRESH', 'JWT_REVOKED', 'IDENTITY_LINKED', 'IDENTITY_UNLINKED', 'IMPERSONATION_BEGIN', 'IMPERSONATION_END', 'ACCOUNT_DELETED', 'EXPORT_REQUESTED', 'PERSON_DATA_PREVIEWED', 'PERSON_DATA_EXPORTED', 'PERSON_DATA_ERASURE_REQUESTED', 'APP_ROLE_CHANGED', 'ACCOUNT_STATUS_CHANGED', 'RESEARCH_CONSENT_REVOKED', 'WORKSPACE_ELEVATION', 'INSTALLATION_EVENT_REPLAYED', 'GITHUB_INSTALLATION_ADOPTED', 'GITHUB_INSTALLATION_DECLINED', 'WORKSPACE_OWNER_CHANGE', 'WORKSPACE_DELETION', 'PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REPOSITORY_CHANGE', 'LLM_CONNECTION_CREATED', 'LLM_CONNECTION_UPDATED', 'LLM_CONNECTION_DELETED', 'LLM_MODEL_CREATED', 'LLM_MODEL_UPDATED', 'LLM_MODEL_DELETED', 'LLM_MODEL_PRICE_CHANGED', 'LLM_MODEL_SHARING_CHANGED', 'LLM_SETTINGS_CHANGED', 'LOGIN_PROVIDER_CREATED', 'LOGIN_PROVIDER_UPDATED', 'LOGIN_PROVIDER_DELETED', 'SILENT_MODE_CHANGED', 'PUBLIC_ACTIVITY_CHANGED', 'PUBLIC_USAGE_CHANGED', 'PUBLIC_USAGE_WITHDRAWN', 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED', 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED', 'PRODUCT_FEEDBACK_FILED_BY_ADMIN', 'RESEARCH_DATASET_RELEASED', 'RESEARCH_REMOVAL_RECORDED', 'MCP_CLIENT_APPROVED', 'MCP_CLIENT_REFUSED', 'MCP_CLIENT_REVOKED', 'OPERATOR_STATEMENT_CHANGED')) NOT VALID</sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $operator_statement_auth_event_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE auth_event IN SHARE ROW EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM auth_event WHERE event_type = 'OPERATOR_STATEMENT_CHANGED') THEN
+        RAISE EXCEPTION 'The audit trail holds OPERATOR_STATEMENT_CHANGED rows; keep the wider check';
+    END IF;
+    ALTER TABLE auth_event DROP CONSTRAINT ck_auth_event_event_type, ADD CONSTRAINT ck_auth_event_event_type CHECK (event_type IN ('USER_VIEW', 'LOGIN', 'PASSKEY_CHANGED', 'PASSKEY_VERIFIED', 'LOGIN_FAILED', 'LOGOUT', 'TOKEN_REFRESH', 'JWT_REVOKED', 'IDENTITY_LINKED', 'IDENTITY_UNLINKED', 'IMPERSONATION_BEGIN', 'IMPERSONATION_END', 'ACCOUNT_DELETED', 'EXPORT_REQUESTED', 'PERSON_DATA_PREVIEWED', 'PERSON_DATA_EXPORTED', 'PERSON_DATA_ERASURE_REQUESTED', 'APP_ROLE_CHANGED', 'ACCOUNT_STATUS_CHANGED', 'RESEARCH_CONSENT_REVOKED', 'WORKSPACE_ELEVATION', 'INSTALLATION_EVENT_REPLAYED', 'GITHUB_INSTALLATION_ADOPTED', 'GITHUB_INSTALLATION_DECLINED', 'WORKSPACE_OWNER_CHANGE', 'WORKSPACE_DELETION', 'PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REPOSITORY_CHANGE', 'LLM_CONNECTION_CREATED', 'LLM_CONNECTION_UPDATED', 'LLM_CONNECTION_DELETED', 'LLM_MODEL_CREATED', 'LLM_MODEL_UPDATED', 'LLM_MODEL_DELETED', 'LLM_MODEL_PRICE_CHANGED', 'LLM_MODEL_SHARING_CHANGED', 'LLM_SETTINGS_CHANGED', 'LOGIN_PROVIDER_CREATED', 'LOGIN_PROVIDER_UPDATED', 'LOGIN_PROVIDER_DELETED', 'SILENT_MODE_CHANGED', 'PUBLIC_ACTIVITY_CHANGED', 'PUBLIC_USAGE_CHANGED', 'PUBLIC_USAGE_WITHDRAWN', 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED', 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED', 'PRODUCT_FEEDBACK_FILED_BY_ADMIN', 'RESEARCH_DATASET_RELEASED', 'RESEARCH_REMOVAL_RECORDED', 'MCP_CLIENT_APPROVED', 'MCP_CLIENT_REFUSED', 'MCP_CLIENT_REVOKED'));
+END
+$operator_statement_auth_event_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1795962900959-4" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE auth_event VALIDATE CONSTRAINT ck_auth_event_event_type</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1795962900959-5" author="hephaestus">
+        <comment>The configuration audit trail can record WORKSPACE_SUPPORT_RESOURCES. Nothing writes it in this release, so an older server never reads it. NOT VALID adds the wider check without a scan; the next change set validates it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES')) NOT VALID</sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $operator_statement_config_audit_event_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE config_audit_event IN SHARE ROW EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM config_audit_event WHERE entity_type = 'WORKSPACE_SUPPORT_RESOURCES') THEN
+        RAISE EXCEPTION 'The audit trail holds WORKSPACE_SUPPORT_RESOURCES rows; keep the wider check';
+    END IF;
+    ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT'));
+END
+$operator_statement_config_audit_event_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1795962900959-6" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event VALIDATE CONSTRAINT ck_config_audit_event_entity_type</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

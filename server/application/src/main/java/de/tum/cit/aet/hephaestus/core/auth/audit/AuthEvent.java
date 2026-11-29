@@ -154,6 +154,8 @@ public class AuthEvent {
         LOGIN_PROVIDER_DELETED,
         // Instance emergency brake: GLOBAL, so the workspace-scoped config trail cannot carry it.
         SILENT_MODE_CHANGED,
+        // Who runs this server, its declaration that it is not the employer, and its support resources.
+        OPERATOR_STATEMENT_CHANGED,
         PUBLIC_ACTIVITY_CHANGED,
         // The public usage page: turned on or off, or a released period or figure withdrawn for good (ADR 0153).
         PUBLIC_USAGE_CHANGED,

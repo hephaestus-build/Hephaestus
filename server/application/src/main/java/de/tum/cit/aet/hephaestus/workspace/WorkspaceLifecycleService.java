@@ -207,6 +207,8 @@ public class WorkspaceLifecycleService {
 
         workspaceSlugHistoryRepository.deleteAllByWorkspaceId(workspaceId);
         workspace.setOrganizationId(null);
+        // The row survives the purge, and an admin's words may name people.
+        workspace.setSupportResources(null);
 
         workspace.setUsersSyncedAt(null);
         workspace.setTeamsSyncedAt(null);
