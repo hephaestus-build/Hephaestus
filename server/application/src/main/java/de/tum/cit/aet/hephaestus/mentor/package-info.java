@@ -10,7 +10,7 @@
             "core::auth-types",
             "core::person-data",
             "core::runtime",
-            // A mentor row goes with its review: the review keys point at practices (sfk_mentor_event_review).
+            // The review keys point at practices: sfk_mentor_event_review and sfk_mentor_request_review.
             "practices::spi",
             "project::spi",
             "workspace::spi"

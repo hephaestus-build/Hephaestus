@@ -48,7 +48,8 @@ public class MentorEvent {
     @Id
     private UUID id;
 
-    private long accountId;
+    /** The person the event is about. Only a team's sealed review has none. */
+    private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -121,6 +122,15 @@ public class MentorEvent {
         SOURCE_DELETED,
         REQUEST_SETTLED,
         /** A Stop by a person who does not own the message. */
-        NOT_OWNER
+        NOT_OWNER,
+        EVENT_MISMATCH,
+        AUTHOR_NOT_CONSENTING,
+        AUTHOR_NOT_MEMBER,
+        OWNER_REFUSED,
+        MEMBER_UNAVAILABLE,
+        TEAM_GONE,
+        TEAM_NOT_ADMITTED,
+        FEATURE_OFF,
+        EXPIRED
     }
 }
