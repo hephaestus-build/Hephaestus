@@ -43,7 +43,7 @@ import tools.jackson.databind.JsonNode;
  * A person's erasure admits a conversation copy that a receipt settled unconfirmed (#5440) or delivered (#5447). Its
  * words stay in Hephaestus, which the erasure redacts, unless a Slack turn that ended done posted a reply that may hold
  * them. Then the preview lists that reply in the DM it went to, and the erasure waits for an administrator to resolve
- * it: removed, or looked for and not found. A claim that no receipt settled still refuses.
+ * it: all removed, or at least one not confirmed gone. A claim that no receipt settled still refuses.
  */
 class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final ConversationLlmConfig ADMITTED = LlmCatalogTestFixtures.admittedConversationConfig();
@@ -358,16 +358,22 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
-     * #5447 A14: an administrator who looked for the reply and found none finishes the erasure. The journal records that
-     * the reply was not found, never that it was removed, so recovery replays what happened.
+     * #5447 A14: an administrator who could not confirm that the reply is gone finishes the erasure. The journal records
+     * that a copy is not confirmed gone, never that it was removed, so recovery replays what happened.
      */
     @Test
-    void shouldFinishAnErasureWhoseListedReplyWasNotFoundAndRecordItAsNotFound() {
+    void shouldFinishAnErasureWhoseListedReplyIsNotConfirmedGoneAndRecordItSo() {
         delivered(main);
         UUID request = personData
                 .preview(administrator, developer, List.of())
                 .request()
                 .getId();
+        // A resolution is one of the two: a request that claims both erases nothing.
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, true, true))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(400));
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
 
         personData.requestErasure(request, administrator, false, true);
         personData.run(request);
@@ -377,7 +383,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 "SELECT refs::text FROM privacy_journal WHERE kind='PERSON_ERASED' AND entry_id=?",
                 String.class,
                 request);
-        assertThat(fact).contains("\"externalCopiesNotFound\": true").contains("\"externalCopiesRemoved\"");
+        assertThat(fact).contains("\"externalCopiesUnconfirmed\": true").contains("\"externalCopiesRemoved\"");
         assertThat(fact).doesNotContain("\"externalCopiesRemoved\": true");
     }
 

@@ -107,7 +107,7 @@ public class IdentityRestrictionService implements PersonProcessingSuppression {
     private record ProviderAlias(long id, Optional<String> origin) {}
 
     public void suppress(
-            PersonScope scope, UUID requestId, boolean externalCopiesRemoved, boolean externalCopiesNotFound) {
+            PersonScope scope, UUID requestId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
         for (PersonIdentity i : scope.identities()) {
             jdbc.update(
                     "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key,"
@@ -143,7 +143,7 @@ public class IdentityRestrictionService implements PersonProcessingSuppression {
             if (accountId != null) refs.put("accountId", accountId);
             refs.put("identities", scope.identities());
             if (externalCopiesRemoved) refs.put("externalCopiesRemoved", true);
-            if (externalCopiesNotFound) refs.put("externalCopiesNotFound", true);
+            if (externalCopiesUnconfirmed) refs.put("externalCopiesUnconfirmed", true);
             journal.record(requestId, PrivacyJournalKind.PERSON_ERASED, refs);
         }
     }

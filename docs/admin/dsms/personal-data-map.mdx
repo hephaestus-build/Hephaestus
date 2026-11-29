@@ -557,7 +557,8 @@ in Hephaestus, which the same erasure redacts, or in a Slack reply. The preview 
 external copy with a `slack:` locator. A claim that no receipt settled still fails closed.
 
 The administrator confirms the removal of each listed copy. An erasure recovery manifest can also record
-that a copy was not found. A self-service account deletion stops until an administrator confirms.
+that at least one copy is not confirmed gone (`externalCopiesUnconfirmed`). A self-service account deletion
+stops until an administrator confirms.
 
 `ConversationSlackReplyLocators` names the reply from the turn and the Slack DM that the reply went to. It
 also reads the stored `slack_ts` and the question's entry ID, which the reply carries as Slack metadata. It

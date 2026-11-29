@@ -119,12 +119,17 @@ public class PersonDataService {
 
     /**
      * Starts the erasure of a previewed person. The administrator resolves the external copies that the preview lists:
-     * removed, or looked for and not found. The journal records which, so that recovery replays what really happened.
+     * all removed, or at least one not confirmed gone. The journal records which, so that recovery replays what really
+     * happened. A resolution is one of the two, never both.
      */
     @Transactional
     public void requestErasure(
-            UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesNotFound) {
-        boolean resolved = externalCopiesRemoved || externalCopiesNotFound;
+            UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
+        if (externalCopiesRemoved && externalCopiesUnconfirmed)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Confirm that the external copies are removed, or that one is not, not both.");
+        boolean resolved = externalCopiesRemoved || externalCopiesUnconfirmed;
         // Acquire global admission, native keys and accounts before the request row.
         // The unlocked snapshot contains only the immutable admission scope; revalidate after
         // locking.
@@ -163,7 +168,7 @@ public class PersonDataService {
                     if (person.accountId() != null) refs.put("accountId", person.accountId());
                     refs.put("identities", person.identities());
                     refs.put("externalCopiesRemoved", externalCopiesRemoved);
-                    if (externalCopiesNotFound) refs.put("externalCopiesNotFound", true);
+                    if (externalCopiesUnconfirmed) refs.put("externalCopiesUnconfirmed", true);
                     journal.record(PrivacyJournalKind.PERSON_ERASED, refs);
                 });
             }
@@ -186,7 +191,7 @@ public class PersonDataService {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "An erasure request already owns this account. Resume that request.");
         }
-        hold.suppress(person, id, externalCopiesRemoved, externalCopiesNotFound);
+        hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed);
         if (person.accountId() != null) {
             jdbc.update(
                     "UPDATE account SET status='DELETING',deleted_at=CURRENT_TIMESTAMP,version=version+1"

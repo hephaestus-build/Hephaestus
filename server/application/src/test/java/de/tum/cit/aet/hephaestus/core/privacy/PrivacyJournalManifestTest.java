@@ -119,15 +119,15 @@ class PrivacyJournalManifestTest {
     }
 
     /**
-     * #5447: an administrator who looked for each listed copy and found none is recorded as such, never as a removal,
-     * and recovery reads it back.
+     * #5447: an erasure whose listed copies are not all confirmed gone is recorded as such, never as a removal, and
+     * recovery reads it back. A resolution is one of the two, never both.
      */
     @Test
-    void shouldRecordAndReplayAnErasureWhoseExternalCopiesWereNotFound() {
+    void shouldRecordAndReplayAnErasureWhoseExternalCopiesAreNotConfirmedGone() {
         var time = Instant.parse("2026-11-29T12:00:00Z");
         var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
-        Map<String, Object> refs =
-                Map.of("identities", List.of(identity), "externalCopiesRemoved", false, "externalCopiesNotFound", true);
+        Map<String, Object> refs = Map.of(
+                "identities", List.of(identity), "externalCopiesRemoved", false, "externalCopiesUnconfirmed", true);
         PrivacyJournalReferences.validate(PrivacyJournalKind.PERSON_ERASED, refs);
 
         var row = new PrivacyJournalRow(
@@ -142,8 +142,18 @@ class PrivacyJournalManifestTest {
                                 List.of(identity),
                                 "externalCopiesRemoved",
                                 false,
-                                "externalCopiesNotFound",
+                                "externalCopiesUnconfirmed",
                                 false)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(
+                        PrivacyJournalKind.PERSON_ERASED,
+                        Map.of(
+                                "identities",
+                                List.of(identity),
+                                "externalCopiesRemoved",
+                                true,
+                                "externalCopiesUnconfirmed",
+                                true)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
