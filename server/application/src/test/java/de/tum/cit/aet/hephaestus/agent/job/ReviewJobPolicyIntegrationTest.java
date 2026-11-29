@@ -1573,6 +1573,25 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimLeased(first, pool.claims())).isPresent();
     }
 
+    @Test
+    void shouldKeepTheLastSlotForARetryThatRanksAheadByWorkspaceShare() {
+        var pool = poolScenario();
+        jdbc.update("UPDATE llm_call_pool SET learned_limit=3 WHERE id=?", pool.poolId());
+        var retry = queueRetry(pool);
+        var running = runningMeasurement(pool, retry, Instant.now().minus(Duration.ofMinutes(2)), 1);
+        var first = new ReviewJob();
+        RuntimeJobTestData.initialize(first, running.getWorkspaceId());
+        first.setConfigSnapshot(retry.getConfigSnapshot());
+        jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, first));
+        jdbc.update("UPDATE agent_run SET available_at=clock_timestamp()-interval '1 hour' WHERE id=?", first.getRunId());
+
+        assertThat(agentRuns.due(EnumSet.of(AgentRunKind.REVIEW), 0, 2).stream().map(run -> run.run().id()))
+                .containsExactly(retry.getRunId(), first.getRunId());
+        assertThat(claimLeased(retry, pool.claims()))
+                .as("the tentative retry lease must not increase its own workspace's count")
+                .isPresent();
+    }
+
     private ReviewJob queueRetry(PoolScenario pool) {
         var job = queued(pool.selected());
         var first = claimLeased(job, pool.claims()).orElseThrow();
