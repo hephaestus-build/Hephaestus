@@ -414,7 +414,7 @@ The conversation agent, the composer and the review agent are agents. Hephaestus
 | **Inbox event** | An inbox item that no person typed, such as a finished review, a finished task, a due check-in or a withheld copy. **Event** alone keeps its review meaning. | ADR 0120 |
 | **Custody** | Who answers for an inbox item until it ends. A required item ends only with its disposition, at its deadline at the latest. A message is never a required item. | ADR 0120 |
 | **Start policy** | The table in code that decides whether and when an inbox item starts a turn. No model decides it. | ADR 0120 |
-| **Commit rule** | A turn writes its entries, consumes its inbox items, and inserts its effects and tasks in one transaction, or it writes nothing. | ADR 0120 |
+| **Commit rule** | One transaction commits a result with its effects, or writes nothing. No tool call writes outside it. | ADR 0158 |
 | **Steering** | A compatible message that enters an interactive turn at the next tool-result boundary. | ADR 0120 |
 | **Route** | The one output place of a turn, `APP`, `SLACK_DM`, `WORK` or `CHANNEL`, with its readers. It is fixed when the turn is claimed. | ADR 0120 |
 | **Task** | Background work that only a turn's commit inserts. It reads only what every reader of its result route may read. Each task kind names the routes that may request it and show its result. A done or failed task inserts one inbox event. A cancelled task inserts none. | ADR 0120 |

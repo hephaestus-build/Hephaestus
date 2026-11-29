@@ -515,7 +515,7 @@ The feedback mode is Automatic, and the producer is the mentor runtime.
 
 1. **The review seals.** In one transaction the server records the observations and hands the review to the mentor runtime.
 2. **The result is available.** Sam's item card shows both problems at once, with no model.
-3. **The composer writes the copy.** The mentor runtime starts it as a task. It reads the eligible problems of #412 at the reviewed version, and its guardrails pass.
+3. **The composer writes the copy.** The mentor runtime starts it as a task. The composer reads the eligible problems of #412 at the reviewed version, and its guardrails pass.
 4. **The outbox posts the copy.** After GitHub confirms, the card says "Posted on PR #412 · View · Withdraw".
 5. **The mentor runtime decides on advice and contact.** It may add advice about the Minor problem, and it may stay silent.
 6. **Sam asks a question.** The question gets its own answer. It does not cancel other work (ADR 0158).
@@ -619,7 +619,8 @@ A plan is optional. Without one, Hephaestus works from the sources alone: a brie
 That mode is valid.
 
 - A workspace admin writes, publishes and assigns a plan.
-- A published plan version never changes. Publishing the draft creates the next version.
+- Publishing the draft creates the next plan version.
+- A published version changes only when an erasure redacts text that came from the erased source.
 - A plan version is assigned to a person, a solo project or a team project.
 - Only an explicit reassignment moves an assigned scope to another version.
 
@@ -632,6 +633,13 @@ Each checkpoint of a version has these parts:
 The first pull request that opens in a window is an example of evidence.
 A checkpoint never creates a check-in, a contact or a review.
 
+A conversation turn can read the active checkpoints of its owner, as the intent of their author (ADR 0168 decision 27).
+A checkpoint of a person or a solo project enters only that person's turns in the app.
+It enters a Slack direct message only with the grant of proposed ADR 0161.
+A checkpoint of a team project enters only turns in that team's place. No shared channel receives one.
+
+Hephaestus can propose a link to work, which a person confirms. It never records a link, a decision or "met".
+
 | Case | Expected result |
 | --- | --- |
 | A new version is published | Assignments to earlier versions stay |
@@ -642,13 +650,14 @@ A checkpoint never creates a check-in, a contact or a review.
 
 ### Views of a plan
 
-These views show facts. None of them is the plan.
+These two views show facts of a plan. Neither of them is the plan.
 
 | View | Shows |
 | --- | --- |
 | **Next up** | For the assigned people: what is open, what waits and what happened, each with its time. It gives no grade. |
 | A schedule named for its context, such as **Course schedule** | The checkpoints of a version, with no person's state |
-| **Timeline** on [Activity](/user/activity) | Past work. It needs no plan. |
+
+The **Timeline** on [Activity](/user/activity) exists today. It lists past work and needs no plan.
 
 ### Who owns which facts
 
@@ -662,7 +671,7 @@ These views show facts. None of them is the plan.
 Three times stay distinct: when the event happened, when Hephaestus learned of it, and the window that the author intended.
 
 A plan creates no review, schedule, check-in, contact, provider write or model call.
-Only a rehearsal of a draft calls a model, on synthetic data.
+Only a rehearsal calls a model, on synthetic data (ADR 0169).
 A plan never changes who reads a review.
 
 ## Research use
