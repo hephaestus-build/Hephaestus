@@ -68,7 +68,9 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 12. Set `administratorAccountId` to an administrator who is active and has instance-admin rights in the restored database.
    Only `people` needs the administrator. Another administrator must authorize the erasure of that administrator.
 13. Set `externalCopiesRemoved` to `true` only after you confirm that the provider copies are gone, as [Remove feedback from a provider](./remove-feedback-from-a-provider) requires.
+   If you looked for each listed copy and did not find it, set `externalCopiesNotFound` to `true` instead, and keep `externalCopiesRemoved` at `false`.
    The recovery does not delete provider-hosted copies.
+   It stops when the restored data lists a copy and neither value is `true`. An erasure from an earlier release can list such a copy, for example a delivered Slack reply.
 
 The manifest has this structure:
 

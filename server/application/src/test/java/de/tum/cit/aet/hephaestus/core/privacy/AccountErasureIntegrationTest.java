@@ -381,7 +381,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var selection = mapper.readTree(preview.request().getCountsJson());
         assertThat(selection.path("feedback").asLong()).isOne();
         assertThat(selection.path("feedback_decision").asLong()).isOne();
-        personData.requestErasure(requestId, operator, false);
+        personData.requestErasure(requestId, operator, false, false);
 
         // The service asks for journal proof after each committed step. Stop just before the feedback step.
         var stores =
@@ -463,7 +463,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(freshAccountExport(erased)).contains("OIDC");
 
         var preview = personData.preview(administratorId, erased, List.of());
-        personData.requestErasure(preview.request().getId(), administratorId, true);
+        personData.requestErasure(preview.request().getId(), administratorId, true, false);
         personData.run(preview.request().getId());
 
         assertThat(personData.get(preview.request().getId()).request().getState())
@@ -498,7 +498,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .getId());
         var preview = personData.preview(adminId, subject, List.of());
         UUID id = preview.request().getId();
-        personData.requestErasure(id, adminId, true);
+        personData.requestErasure(id, adminId, true, false);
 
         // An older replica had the same scope and admission hold, with no advice keys in its inventory.
         var oldSelection =
@@ -532,7 +532,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE delivery_key=?", Long.class, delivery))
                 .isZero();
-        personData.requestErasure(preview.request().getId(), administratorId, true);
+        personData.requestErasure(preview.request().getId(), administratorId, true, false);
         personData.run(preview.request().getId());
         assertThat(personData.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -568,7 +568,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         kind == IntegrationKind.SLACK ? "T1" : null)));
         UUID request = preview.request().getId();
         String beforeAdmission = inboxArrival(second.getId(), kind, origin, "T1", body);
-        personData.requestErasure(request, administratorId, true);
+        personData.requestErasure(request, administratorId, true, false);
         String afterAdmission = inboxArrival(first.getId(), kind, origin, "T1", body);
         List<String> erasedDeliveries = new ArrayList<>(List.of(frozen, beforeAdmission, afterAdmission));
         if (resume) {
@@ -586,7 +586,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     completed,
                     request);
             erasedDeliveries.add(inboxArrival(second.getId(), kind, origin, "T1", body));
-            personData.requestErasure(request, administratorId, true);
+            personData.requestErasure(request, administratorId, true, false);
         }
         personData.run(request);
         var erasedRequest = personData.get(request).request();
@@ -710,7 +710,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(
                         personalInstallation + " Target-Login", activeInstallation + " target-login");
 
-        personData.requestErasure(requestId, administratorId, false);
+        personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
 
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -805,7 +805,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .preview(administratorId, targetId, List.of())
                 .request()
                 .getId();
-        personData.requestErasure(requestId, administratorId, false);
+        personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
 
         var receipt = personData.get(requestId).request();
@@ -861,7 +861,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
         var preview = personData.preview(operatorId, deciderId, List.of());
         UUID requestId = preview.request().getId();
-        personData.requestErasure(requestId, operatorId, false);
+        personData.requestErasure(requestId, operatorId, false, false);
         personData.run(requestId);
 
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -905,7 +905,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(preview.externalDeliveries())
                 .contains(new PersonDataContributor.ExternalDelivery(
                         fixture.workspaceId(), "https://privacy-gitlab.example.com/team/repo/-/merge_requests/19"));
-        assertThatThrownBy(() -> personData.requestErasure(preview.request().getId(), fixture.administratorId(), false))
+        assertThatThrownBy(() ->
+                        personData.requestErasure(preview.request().getId(), fixture.administratorId(), false, false))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("un-deliver runbook");
         assertThat(jdbc.queryForObject(
@@ -923,7 +924,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         + " state='POSTED',posted_at=CURRENT_TIMESTAMP,external_ref='note-99'"
                         + " WHERE feedback_id=?",
                 fixture.feedbackId());
-        assertThatThrownBy(() -> personData.requestErasure(preview.request().getId(), fixture.administratorId(), true))
+        assertThatThrownBy(() ->
+                        personData.requestErasure(preview.request().getId(), fixture.administratorId(), true, false))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("preview scope changed");
         assertThat(personData.get(preview.request().getId()).request().getState())
@@ -939,7 +941,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 fixture.feedbackId());
         var preview = personData.preview(
                 fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
-        personData.requestErasure(preview.request().getId(), fixture.administratorId(), true);
+        personData.requestErasure(preview.request().getId(), fixture.administratorId(), true, false);
         assertThat(suppression.isReviewJobSuppressed(fixture.jobId())).isTrue();
         personData.run(preview.request().getId());
         assertThat(personData.get(preview.request().getId()).request().getState())
@@ -1035,7 +1037,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         long providerId = Objects.requireNonNull(provider.getId());
         var preview = personData.preview(administratorId, null, List.of(new PersonIdentity(providerId, "42", null)));
         UUID requestId = preview.request().getId();
-        personData.requestErasure(requestId, administratorId, false);
+        personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
 
@@ -1119,7 +1121,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // A claim that still runs adds a part after the preview; the erasure deletes it too.
         transcriptPart(workspaceId, runId, "TEXT", null);
 
-        personData.requestErasure(requestId, administratorId, false);
+        personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
 
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -1683,7 +1685,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("workspace"))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("slug").asString()).isEqualTo("me--aaaaaaaaaaaaaaaa"));
-        personData.requestErasure(requestId, administratorId, false);
+        personData.requestErasure(requestId, administratorId, false, false);
         assertThat(oauthNonces.tryConsume("nonce-credential-canary", targetOAuthBinding))
                 .isFalse();
         assertThat(issuedTokens.findActive(targetTokenId, Instant.now())).isEmpty();
@@ -1736,7 +1738,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     + " DROP FUNCTION test_hold_provider_answer();");
         }
 
-        personData.requestErasure(requestId, administratorId, false);
+        personData.requestErasure(requestId, administratorId, false, false);
         // The erasure waits for no server; the server that holds the folders removes them in its next pass.
         personData.run(requestId);
         assertThat(conversationEntryRepository
@@ -1923,7 +1925,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                                     .map(DerivedConversation::messageId)
                                     .toList()));
         }
-        personData.requestErasure(requestId, administratorId, false);
+        personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getCompletedJson()).isEqualTo(receipt.getCompletedJson());
     }
@@ -1963,7 +1965,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 administratorId, null, List.of(new PersonIdentity(Objects.requireNonNull(scm.getId()), "42", null)));
         administrator.setAppRole(Account.AppRole.USER);
         accounts.saveAndFlush(administrator);
-        assertThatThrownBy(() -> personData.requestErasure(preview.request().getId(), administratorId, true))
+        assertThatThrownBy(() -> personData.requestErasure(preview.request().getId(), administratorId, true, false))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("403");
         assertThat(personData.get(preview.request().getId()).request().getState())
@@ -1988,10 +1990,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         long administratorId = Objects.requireNonNull(administrator.getId());
         var preview = personData.preview(personId, personId, List.of());
         UUID requestId = preview.request().getId();
-        assertThatThrownBy(() -> personData.requestErasure(requestId, personId, true))
+        assertThatThrownBy(() -> personData.requestErasure(requestId, personId, true, false))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Another instance admin");
-        personData.requestErasure(requestId, administratorId, true);
+        personData.requestErasure(requestId, administratorId, true, false);
         personData.run(requestId);
         var receipt = personData.get(requestId).request();
         assertThat(receipt.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -2116,7 +2118,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 seedToolResult(firstAffected, other, "load_context"));
         UUID linkedAnswer =
                 seedFeedbackAnswer(firstAffected, other, affected.getFirst().deliveredId());
-        personData.requestErasure(requestId, administratorId, true);
+        personData.requestErasure(requestId, administratorId, true, false);
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         for (var derived : affected) {
@@ -2245,7 +2247,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID stillOut = openCall(
                 workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, admitted.price());
 
-        personData.requestErasure(requestId, administratorId, false);
+        personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
 

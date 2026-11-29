@@ -104,8 +104,9 @@ class SlackPostAdapter implements ActionAdapter {
         if (found.isEmpty()) return unavailable(attempt, ActionStopReason.WITHDRAWN);
         var turn = found.get();
         String questionTs = turn.questionSlackTs();
+        // A write that started went to the DM recorded before it: a relink since moves only later replies.
         var destination = new Destination(
-                turn.channelId(),
+                attempt.writeStarted() ? turn.postedChannelId() : turn.channelId(),
                 turn.threadTs(),
                 questionTs == null ? SlackTs.ofInstant(turn.question().getCreatedAt()) : questionTs,
                 null);
@@ -137,6 +138,9 @@ class SlackPostAdapter implements ActionAdapter {
                 + (answered && turn.firstAnswer()
                         ? " " + SlackConversationPosts.escape(SlackConversationPosts.aiLabel(workspaceName))
                         : "");
+        // Before the write starts, so that a person's erasure can name the reply wherever the conversation moves.
+        String team = turn.teamId();
+        if (team != null) messages.recordDestination(workspace, payload.entryId(), team, destination.channelId());
         return post(attempt, payload.entryId(), new Post(destination, blocks, fallback));
     }
 
@@ -291,7 +295,8 @@ class SlackPostAdapter implements ActionAdapter {
             if (turn.getStatus() != ConversationTurn.Status.DONE) return;
             if (receipt != null) {
                 var delivered = messages.slackTurn(workspace, turn.getId());
-                if (delivered.isEmpty()) {
+                // An answer redacted since the post is still in Slack, and the reply can no longer tell what it showed.
+                if (delivered.isEmpty() || delivered.get().answerRedacted()) {
                     completion.recordUncertain(workspace, turn.getId());
                     return;
                 }

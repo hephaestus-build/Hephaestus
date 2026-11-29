@@ -35,8 +35,8 @@ class PersonDataErasureHold {
         writes.holdForErasure(person.identities());
     }
 
-    void suppress(PersonScope person, UUID requestId, boolean externalCopiesRemoved) {
-        suppression.suppress(person, requestId, externalCopiesRemoved);
+    void suppress(PersonScope person, UUID requestId, boolean externalCopiesRemoved, boolean externalCopiesNotFound) {
+        suppression.suppress(person, requestId, externalCopiesRemoved, externalCopiesNotFound);
     }
 
     PersonDataCopyFence.Lease erase() {

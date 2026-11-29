@@ -332,7 +332,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Instant.parse("2026-01-01T00:00:00Z"),
                 false,
                 administratorId,
-                List.of(new PersonDataRecovery.Person(accountId, List.of(), false)),
+                List.of(new PersonDataRecovery.Person(accountId, List.of(), false, null)),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -377,7 +377,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             var id = service.preview(administratorId, personId, List.of())
                     .request()
                     .getId();
-            service.requestErasure(id, administratorId, false);
+            service.requestErasure(id, administratorId, false, false);
             var refs = Objects.requireNonNull(beans.getBean(JdbcTemplate.class)
                     .queryForObject(
                             "SELECT refs::text FROM privacy_journal WHERE entry_id = ? AND kind = 'PERSON_ERASED'",
@@ -440,7 +440,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         long personId = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Interrupted person")).getId());
         var request = service.preview(administratorId, personId, List.of()).request();
-        service.requestErasure(request.getId(), administratorId, false);
+        service.requestErasure(request.getId(), administratorId, false, false);
         jdbc.update(
                 "UPDATE person_data_request SET state=?,failure_code='STORE_ERASURE_FAILED' WHERE id=?",
                 state,
@@ -506,7 +506,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Instant.parse("2026-01-01T00:00:00Z"),
                 false,
                 administratorId,
-                List.of(new PersonDataRecovery.Person(null, identities, false)),
+                List.of(new PersonDataRecovery.Person(null, identities, false, null)),
                 List.of(),
                 List.of(),
                 List.of(),

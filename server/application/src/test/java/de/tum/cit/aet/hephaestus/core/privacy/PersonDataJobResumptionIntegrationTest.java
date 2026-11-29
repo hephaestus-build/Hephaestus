@@ -158,7 +158,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
         var preview = Objects.requireNonNull(tx.execute(status -> service.preview(adminId, null, identities)));
         UUID requestId = preview.request().getId();
-        tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true));
+        tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false));
         service.run(requestId);
 
         var failed = requests.findById(requestId).orElseThrow();
@@ -183,14 +183,15 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         service.run(requestId);
         assertThat(preparationCalls.get()).isEqualTo(1);
         assertThat(requests.findById(requestId).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true)))
+        assertThatThrownBy(() ->
+                        tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false)))
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(secondCalls.get()).isEqualTo(1);
         var resumingAdministrator = new Account("Resuming administrator");
         resumingAdministrator.setAppRole(Account.AppRole.APP_ADMIN);
         long resumingId = Objects.requireNonNull(
                 accounts.saveAndFlush(resumingAdministrator).getId());
-        tx.executeWithoutResult(status -> service.requestErasure(requestId, resumingId, true));
+        tx.executeWithoutResult(status -> service.requestErasure(requestId, resumingId, true, false));
         service.run(requestId);
         var completed = requests.findById(requestId).orElseThrow();
         assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -215,7 +216,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         assertThat(suppression.isSuppressed(provider.getId(), "42", null)).isTrue();
         assertThat(preferenceCount(other.getId())).isEqualTo(1L);
         assertThat(profileName(other.getId())).isEqualTo("Other profile");
-        tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true));
+        tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false));
         service.run(requestId);
         assertThat(firstCalls.get()).isEqualTo(1);
         assertThat(secondCalls.get()).isEqualTo(2);

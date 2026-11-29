@@ -1189,7 +1189,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         UUID id = erasures.preview(administratorId, null, identities).request().getId();
         var preview = erasures.get(id);
         assertThat(preview.request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
-        erasures.requestErasure(id, administratorId, true);
+        erasures.requestErasure(id, administratorId, true, false);
 
         erasures.run(id);
 
@@ -1264,7 +1264,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .param("id", id)
                 .update();
 
-        assertThatThrownBy(() -> erasures.requestErasure(id, administratorId, true))
+        assertThatThrownBy(() -> erasures.requestErasure(id, administratorId, true, false))
                 .hasMessageContaining("Create a new preview");
         assertThat(erasures.get(id).request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
         assertThat(jdbc.sql("SELECT count(*) FROM result WHERE id=:id")

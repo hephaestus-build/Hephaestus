@@ -423,7 +423,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         var preview = personData.preview(administrator, null, List.of(erased));
         assertThat(preview.request().getScopeJson()).contains(copyingJob.toString());
         UUID request = preview.request().getId();
-        personData.requestErasure(request, administrator, false);
+        personData.requestErasure(request, administrator, false, false);
         personData.run(request);
         var receipt = personData.get(request).request();
         assertThat(receipt.getState())

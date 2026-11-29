@@ -2229,7 +2229,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             machine.getNativeId().toString(),
                             null)));
             UUID requestId = preview.request().getId();
-            personData.requestErasure(requestId, administrator, true);
+            personData.requestErasure(requestId, administrator, true, false);
             jdbc.update("UPDATE person_data_request SET state=? WHERE id=?", state.name(), requestId);
 
             assertThatThrownBy(() -> automationService.classify(workspace.getId(), machine.getId(), true))
@@ -2237,7 +2237,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var classification = new ActivityAutomation.Id(workspace.getId(), machine.getId());
             assertThat(automationRepository.existsById(classification)).isFalse();
             if (state == PersonDataRequest.State.FAILED) {
-                personData.requestErasure(requestId, administrator, true);
+                personData.requestErasure(requestId, administrator, true, false);
             }
             personData.run(requestId);
             assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);

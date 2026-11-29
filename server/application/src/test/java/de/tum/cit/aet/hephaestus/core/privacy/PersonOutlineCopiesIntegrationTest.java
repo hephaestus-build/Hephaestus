@@ -291,7 +291,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 """, request);
         service.run(request);
         if (resume) {
-            service.requestErasure(request, fixture.admin(), true);
+            service.requestErasure(request, fixture.admin(), true, false);
             service.run(request);
         }
         assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -410,7 +410,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         UUID request = service.preview(fixture.admin(), null, List.of(identity))
                 .request()
                 .getId();
-        service.requestErasure(request, fixture.admin(), true);
+        service.requestErasure(request, fixture.admin(), true, false);
         return request;
     }
 
@@ -606,7 +606,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(export.toString())
                 .contains("Target copied body")
                 .doesNotContain("Other profile canary", "Other editor canary", "Unrelated body canary");
-        service.requestErasure(preview.request().getId(), adminId, true);
+        service.requestErasure(preview.request().getId(), adminId, true, false);
         service.run(preview.request().getId());
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);

@@ -115,7 +115,36 @@ class PrivacyJournalManifestTest {
                 UUID.randomUUID(), PrivacyJournalKind.PERSON_ERASED, mapper.valueToTree(refs), time);
 
         assertThat(mapper.treeToValue(row.manifestEntry().refs(), PersonDataRecovery.Person.class))
-                .isEqualTo(new PersonDataRecovery.Person(null, List.of(identity), true));
+                .isEqualTo(new PersonDataRecovery.Person(null, List.of(identity), true, null));
+    }
+
+    /**
+     * #5447: an administrator who looked for each listed copy and found none is recorded as such, never as a removal,
+     * and recovery reads it back.
+     */
+    @Test
+    void shouldRecordAndReplayAnErasureWhoseExternalCopiesWereNotFound() {
+        var time = Instant.parse("2026-11-29T12:00:00Z");
+        var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
+        Map<String, Object> refs =
+                Map.of("identities", List.of(identity), "externalCopiesRemoved", false, "externalCopiesNotFound", true);
+        PrivacyJournalReferences.validate(PrivacyJournalKind.PERSON_ERASED, refs);
+
+        var row = new PrivacyJournalRow(
+                UUID.randomUUID(), PrivacyJournalKind.PERSON_ERASED, mapper.valueToTree(refs), time);
+
+        assertThat(mapper.treeToValue(row.manifestEntry().refs(), PersonDataRecovery.Person.class))
+                .isEqualTo(new PersonDataRecovery.Person(null, List.of(identity), false, true));
+        assertThatThrownBy(() -> PrivacyJournalReferences.validate(
+                        PrivacyJournalKind.PERSON_ERASED,
+                        Map.of(
+                                "identities",
+                                List.of(identity),
+                                "externalCopiesRemoved",
+                                false,
+                                "externalCopiesNotFound",
+                                false)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

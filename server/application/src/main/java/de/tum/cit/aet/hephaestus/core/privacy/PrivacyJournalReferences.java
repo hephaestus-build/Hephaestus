@@ -72,7 +72,7 @@ final class PrivacyJournalReferences {
 
     private static Set<String> optional(PrivacyJournalKind kind) {
         return switch (kind) {
-            case PERSON_ERASED -> Set.of("accountId");
+            case PERSON_ERASED -> Set.of("accountId", "externalCopiesNotFound");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough");
             case SESSION_REVOKED -> Set.of("keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId");
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId");
@@ -138,6 +138,8 @@ final class PrivacyJournalReferences {
             case "entryId", "keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId", "versionId" ->
                 value instanceof UUID;
             case "externalCopiesRemoved" -> value instanceof Boolean;
+            // The administrator looked for each listed copy and found none; never written as a removal.
+            case "externalCopiesNotFound" -> Boolean.TRUE.equals(value);
             case "identities" ->
                 value instanceof List<?> entries
                         && entries.stream().allMatch(PersonDataRecovery.NativeIdentity.class::isInstance);

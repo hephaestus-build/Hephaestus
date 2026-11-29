@@ -146,7 +146,15 @@ final class PersonDataRecovery implements SmartLifecycle {
         }
     }
 
-    record Person(@Nullable Long accountId, List<NativeIdentity> identities, boolean externalCopiesRemoved) {}
+    /**
+     * @param externalCopiesNotFound the administrator looked for each external copy that the erasure lists and found
+     *     none; absent in a manifest from before it existed
+     */
+    record Person(
+            @Nullable Long accountId,
+            List<NativeIdentity> identities,
+            boolean externalCopiesRemoved,
+            @Nullable Boolean externalCopiesNotFound) {}
 
     record NativeIdentity(
             String providerType,
@@ -278,7 +286,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                             Objects.requireNonNull(administrator),
                             manifest.people().get(index).accountId(),
                             identities.get(index),
-                            manifest.people().get(index).externalCopiesRemoved());
+                            manifest.people().get(index).externalCopiesRemoved(),
+                            Boolean.TRUE.equals(manifest.people().get(index).externalCopiesNotFound()));
                 }
             }
             running = true;
@@ -301,19 +310,20 @@ final class PersonDataRecovery implements SmartLifecycle {
             long administratorId,
             @Nullable Long accountId,
             List<PersonIdentity> identities,
-            boolean externalCopiesRemoved) {
+            boolean externalCopiesRemoved,
+            boolean externalCopiesNotFound) {
         PersonScope person = resolver.resolve(accountId, identities);
         List<UUID> interrupted =
                 requests.findInterruptedForPerson(person.accountId(), mapper.writeValueAsString(person.identities()));
         for (UUID id : interrupted) {
-            service.requestErasure(id, administratorId, externalCopiesRemoved);
+            service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesNotFound);
             service.runRecovery(id);
             requireRecoveryComplete(id);
         }
         UUID id = service.preview(administratorId, accountId, identities)
                 .request()
                 .getId();
-        service.requestErasure(id, administratorId, externalCopiesRemoved);
+        service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesNotFound);
         service.runRecovery(id);
         requireRecoveryComplete(id);
     }

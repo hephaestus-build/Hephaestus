@@ -183,7 +183,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("commit_file_change").get(0).path("filename").asString())
                 .isEqualTo("target-path");
         assertThat(export.toString()).doesNotContain("Other milestone content", "other-path", "Other commit");
-        service.requestErasure(preview.request().getId(), adminId, true);
+        service.requestErasure(preview.request().getId(), adminId, true, false);
         service.run(preview.request().getId());
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -309,7 +309,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                 .satisfies(row -> assertThat(row.path("signature_signer_login").asString())
                         .isEqualTo("signing-target"));
         assertThat(export.toString()).doesNotContain("signing-other");
-        service.requestErasure(preview.request().getId(), adminId, true);
+        service.requestErasure(preview.request().getId(), adminId, true, false);
         service.run(preview.request().getId());
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);

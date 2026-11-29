@@ -38,11 +38,13 @@ public class ConversationSlackMessages {
     public record SlackTurn(
             ConversationTurn turn,
             long accountId,
+            @Nullable String teamId,
             String channelId,
             @Nullable String threadTs,
             ConversationEntry question,
             List<ConversationEntryDTO> messages,
-            boolean firstAnswer) {
+            boolean firstAnswer,
+            boolean answerRedacted) {
 
         public boolean inThread() {
             return threadTs != null;
@@ -50,6 +52,14 @@ public class ConversationSlackMessages {
 
         public @Nullable String questionSlackTs() {
             return question.getSlackTs();
+        }
+
+        /**
+         * Where the reply went once its write started: the DM recorded before the send, or, for a reply sent before
+         * that was recorded, the conversation's current DM.
+         */
+        public String postedChannelId() {
+            return Objects.requireNonNullElse(question.getSlackPostChannelId(), channelId);
         }
 
         /** Hephaestus's answer: the last message of the turn. Its Slack post carries the reply. */
@@ -91,21 +101,31 @@ public class ConversationSlackMessages {
                 return Optional.empty();
             }
         }
-        List<ConversationEntry> stored = entries
-                .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(workspaceId, turnId, ConversationEntry.Kind.ANSWER)
-                .stream()
-                .filter(entry -> !entry.isRedacted())
-                .toList();
+        List<ConversationEntry> answers = entries.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
+                workspaceId, turnId, ConversationEntry.Kind.ANSWER);
+        List<ConversationEntry> stored =
+                answers.stream().filter(entry -> !entry.isRedacted()).toList();
         ConversationEntry question = entries.findStimulus(turn.getWorkspaceId(), turn.getId());
         return Optional.of(new SlackTurn(
                 turn,
                 conversation.get().getAccountId(),
+                main.map(Conversation::getSlackTeamId).orElse(null),
                 channelId,
                 threadTs,
                 question,
                 views.shown(conversation.get(), stored),
                 !entries.answeredInSlackBefore(
-                        workspaceId, Objects.requireNonNull(conversation.get().getId()), question.getSeq())));
+                        workspaceId, Objects.requireNonNull(conversation.get().getId()), question.getSeq()),
+                answers.size() > stored.size()));
+    }
+
+    /**
+     * Records the Slack DM that the question's reply goes to, committed before the send starts its write. A send whose
+     * write has not started may record it again, as no reply can exist yet.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordDestination(long workspaceId, UUID questionId, String teamId, String channelId) {
+        entries.setSlackPostDestination(workspaceId, questionId, teamId, channelId);
     }
 
     /**
