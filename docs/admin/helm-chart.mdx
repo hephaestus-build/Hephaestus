@@ -240,6 +240,7 @@ Each integration takes its settings from your values file and its secrets from t
 | Integration | Values | Secret keys |
 | --- | --- | --- |
 | GitHub login | `config.github.oauthClientId` | `GITHUB_OAUTH_CLIENT_SECRET` |
+| OpenID Connect login ([Sign in with OpenID Connect](./sign-in-with-openid-connect)) | `config.auth.oidcProviders.<id>` | `OIDC_<ID>_CLIENT_SECRET` |
 | GitHub App | `config.github.appId`, `config.github.appClientId`, `config.github.appInstallationUrl` | `GH_APP_PRIVATE_KEY`, `GH_APP_CLIENT_SECRET` |
 | GitLab | `config.gitlab.*` | `GITLAB_OAUTH_CLIENT_SECRET` |
 | Slack | `config.slack.*` | `HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET`, `HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET` |

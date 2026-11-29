@@ -5,6 +5,7 @@
 | `config.auth.assuranceEnforced` | boolean | `true` | yes | — |
 | `config.auth.bootstrapAdmins` | array | `[]` | yes | — |
 | `config.auth.browserExtensionIds` | array | `[]` | yes | — |
+| `config.auth.oidcProviders` | object | `{}` | yes | OpenID Connect login providers that the server adds at its first start, keyed by registration ID. The Secret holds OIDC_\<ID\>_CLIENT_SECRET.<br />`additionalProperties: {"type":"object","additionalProperties":false,"required":["issuer","clientId","displayName"],"properties":{"issuer":{"type":"string","pattern":"^https://[^/?#@\\s]+(/[^?#\\s]*)?$","maxLength":512,"description":"The issuer exactly as the provider's discovery document names it."},"clientId":{"type":"string","minLength":1,"maxLength":512},"displayName":{"type":"string","minLength":1,"maxLength":255}}}` |
 | `config.auth.passkeys.adminMaxAge` | string | `"6h"` | yes | Time parsed by Spring Boot Duration. Use a nonnegative integer followed by ms, s, m, h or d; d is 24 hours.<br />`pattern: "^[0-9]+(?:ms\|s\|m\|h\|d)$"` |
 | `config.auth.passkeys.allowedOrigins` | array | `[]` | yes | — |
 | `config.auth.passkeys.instanceAdminRequired` | boolean | `true` | yes | — |

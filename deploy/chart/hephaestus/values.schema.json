@@ -1421,6 +1421,7 @@
 						"assuranceEnforced",
 						"bootstrapAdmins",
 						"browserExtensionIds",
+						"oidcProviders",
 						"signingKeyNotBefore",
 						"passkeys"
 					],
@@ -1438,6 +1439,39 @@
 						},
 						"browserExtensionIds": {
 							"$ref": "#/definitions/stringList"
+						},
+						"oidcProviders": {
+							"type": "object",
+							"description": "OpenID Connect login providers that the server adds at its first start, keyed by registration ID. The Secret holds OIDC_<ID>_CLIENT_SECRET.",
+							"propertyNames": {
+								"pattern": "^[a-z][a-z0-9]{1,30}$",
+								"not": {
+									"enum": ["github", "gitlab", "slack", "outline"]
+								}
+							},
+							"additionalProperties": {
+								"type": "object",
+								"additionalProperties": false,
+								"required": ["issuer", "clientId", "displayName"],
+								"properties": {
+									"issuer": {
+										"type": "string",
+										"pattern": "^https://[^/?#@\\s]+(/[^?#\\s]*)?$",
+										"maxLength": 512,
+										"description": "The issuer exactly as the provider's discovery document names it."
+									},
+									"clientId": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 512
+									},
+									"displayName": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 255
+									}
+								}
+							}
 						},
 						"passkeys": {
 							"type": "object",
