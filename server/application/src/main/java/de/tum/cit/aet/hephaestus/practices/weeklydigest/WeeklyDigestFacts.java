@@ -289,7 +289,15 @@ public class WeeklyDigestFacts {
      * The pieces among {@code reached} that still show: evidence that may no longer be shown hides a piece whole. A
      * withdrawn piece shows by its practice only.
      */
-    private List<Row> rows(long workspaceId, List<Feedback> reached) {
+    private List<Row> rows(long workspaceId, List<Feedback> found) {
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        // No digest holds a team review's feedback (ADR 0167 decision 3).
+        Set<UUID> shown = visibility.shown(
+                workspaceId, found.stream().map(Feedback::getId).toList());
+        List<Feedback> reached =
+                found.stream().filter(row -> shown.contains(row.getId())).toList();
         if (reached.isEmpty()) {
             return List.of();
         }

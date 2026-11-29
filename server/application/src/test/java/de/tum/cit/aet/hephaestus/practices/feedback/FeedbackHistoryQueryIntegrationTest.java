@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.practices.result.ResultSourceAuthorization;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
@@ -70,6 +71,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -939,6 +941,24 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
 
         assertThat(status.feedbackId()).isEqualTo(edit.getId());
         assertThat(status.repeats()).containsExactly(race.repeatOf(editNote));
+    }
+
+    @Test
+    void shouldFlagNoNoteOfATeamReviewInAReadback() {
+        UUID earlierReview = reviewId;
+        var race = race(AT.plusSeconds(120));
+        var later = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(60));
+        var laterNote = postedNote(later, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT);
+        readBack(later, laterNote);
+        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        rows.readBy(earlierReview, rows.team(workspace.getId(), developerId));
+        assertThat(feedback.findShown(race.other().getFeedbackId(), workspace.getId()))
+                .as("control: today's readers call the other piece unknown")
+                .isEmpty();
+
+        var status = repairs.statusWithRepeats(workspace.getId(), reviewId);
+
+        assertThat(status.repeats()).isEmpty();
     }
 
     /** Another review's note on the work, and this review's result of the same problem for another developer. */

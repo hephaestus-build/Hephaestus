@@ -112,7 +112,10 @@ public class FeedbackResponseService {
                 .build()));
     }
 
+    /** A team review's feedback reads as unknown, as in every reader that exists today (ADR 0167 decision 3). */
     private Feedback requireShown(long workspaceId, UUID feedbackId, long developerId, boolean lock) {
+        if (feedbackRepository.findShown(feedbackId, workspaceId).isEmpty())
+            throw new EntityNotFoundException("Feedback", feedbackId.toString());
         Feedback feedback = (lock
                         ? feedbackRepository.lockByIdAndWorkspaceId(feedbackId, workspaceId)
                         : feedbackRepository.findByIdAndWorkspaceId(feedbackId, workspaceId))

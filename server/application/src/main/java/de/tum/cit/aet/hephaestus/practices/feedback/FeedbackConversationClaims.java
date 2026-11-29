@@ -51,7 +51,9 @@ class FeedbackConversationClaims implements ConversationClaims {
         // Refuses feedback of another person before the claim takes a lock. The same check after the feedback's lock
         // decides, because the feedback can change before that lock.
         var existing = feedback.findByIdAndWorkspaceId(feedbackId, workspaceId);
+        // A team review's feedback is claimed by no conversation that exists today (ADR 0167 decision 3).
         if (existing.isEmpty()
+                || visibility.shown(workspaceId, List.of(feedbackId)).isEmpty()
                 || existing.get().getDeveloperId() != accountId
                 || existing.get().getDestination() != FeedbackDestination.CONVERSATION
                 || !privacy.holdForAccountWrite(accountId)) return Optional.empty();

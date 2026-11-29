@@ -66,13 +66,14 @@ class FeedbackResponseServiceTest {
     }
 
     void shown(@Nullable Instant at) {
-        when(feedback.lockByIdAndWorkspaceId(id, 1))
-                .thenReturn(Optional.of(Feedback.builder()
-                        .id(id)
-                        .developerId(2)
-                        .state(FeedbackState.UNCONFIRMED)
-                        .deliveredAt(at)
-                        .build()));
+        var row = Feedback.builder()
+                .id(id)
+                .developerId(2)
+                .state(FeedbackState.UNCONFIRMED)
+                .deliveredAt(at)
+                .build();
+        when(feedback.findShown(id, 1)).thenReturn(Optional.of(row));
+        when(feedback.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
     }
 
     @Test

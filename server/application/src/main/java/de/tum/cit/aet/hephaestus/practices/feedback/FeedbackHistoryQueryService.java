@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -137,7 +138,8 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         };
         Instant readAt = Instant.now();
         var rows = feedback.findAll(
-                        selected, PageRequest.of(0, limit + 1, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
+                        selected.and(TeamAudience.feedbackShown()),
+                        PageRequest.of(0, limit + 1, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
                 .getContent();
         var entries = new ArrayList<PrivateFeedbackHistory.Entry>();
         int withoutCopyAuthority = 0;
@@ -203,7 +205,10 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
             int limit,
             SourceUsePurpose purpose) {
         if (limit < 1) throw new InvalidInputException("A history read needs a positive limit.");
-        var rows = feedback.findAll(selected, PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
+        // No history that a job or a conversation reads holds a team review's feedback (ADR 0167 decision 3).
+        var rows = feedback.findAll(
+                        selected.and(TeamAudience.feedbackShown()),
+                        PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
                 .getContent();
         // A read across viewers, which one transaction may make for several: it reads no conversation, as each
         // conversation has one owner.
@@ -218,8 +223,8 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     private List<FeedbackHistoryEntry> readOwn(
             long workspaceId, Specification<Feedback> selected, long developerAccountId, int limit) {
         if (limit < 1) throw new InvalidInputException("A history read needs a positive limit.");
-        Specification<Feedback> visible =
-                selected.and((row, query, cb) -> row.get("state").in(FeedbackState.VISIBLE_TO_DEVELOPER));
+        Specification<Feedback> visible = selected.and(TeamAudience.feedbackShown())
+                .and((row, query, cb) -> row.get("state").in(FeedbackState.VISIBLE_TO_DEVELOPER));
         // Withdrawal is a decision on the piece, not a column: page on until the limit holds pieces that are kept, so
         // a caller that asks for one more row than it lists still learns whether more exist.
         List<FeedbackHistoryEntry> kept = new ArrayList<>();

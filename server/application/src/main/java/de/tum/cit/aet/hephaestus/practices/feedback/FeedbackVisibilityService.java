@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class FeedbackVisibilityService {
 
     private final FeedbackDecisionRepository decisions;
+    private final FeedbackRepository feedback;
+
+    /**
+     * Which of {@code feedbackIds} today's readers show (ADR 0167 decision 3), for a reader that a conversation calls
+     * directly and that may therefore not read reviews or results itself.
+     */
+    public Set<UUID> shown(long workspaceId, Collection<UUID> feedbackIds) {
+        return feedbackIds.isEmpty() ? Set.of() : Set.copyOf(feedback.findShownIds(workspaceId, feedbackIds));
+    }
 
     public boolean withdrawn(long workspaceId, UUID feedbackId) {
         return decisions.findCurrentVisibilityForFeedbackIds(workspaceId, List.of(feedbackId)).stream()

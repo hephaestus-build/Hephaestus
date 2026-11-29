@@ -65,8 +65,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery {
     @Transactional(readOnly = true)
     public boolean recordedBetween(long workspaceId, long developerAccountId, Instant after, Instant through) {
         return memberships.isActiveVisibleMember(workspaceId, developerAccountId)
-                && results.existsByWorkspaceIdAndDeveloperIdAndRecordedAtGreaterThanAndRecordedAtLessThanEqual(
-                        workspaceId, developerAccountId, after, through);
+                && results.existsShownOfDeveloperBetween(workspaceId, developerAccountId, after, through);
     }
 
     @Override
@@ -102,8 +101,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery {
         @Nullable Boolean administrator = null;
         // One read holds at most a history limit of rows, so its collection reads stay far below the bind limit.
         for (int from = 0; from < ids.size(); from += MAX_LIMIT) {
-            var rows = results.findByWorkspaceIdAndIdIn(
-                    workspaceId, ids.subList(from, Math.min(ids.size(), from + MAX_LIMIT)));
+            var rows = results.findShownIn(workspaceId, ids.subList(from, Math.min(ids.size(), from + MAX_LIMIT)));
             // Only an operator reads another developer's result, so only such a row asks whether they administer.
             if (administrator == null
                     && purpose == SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW

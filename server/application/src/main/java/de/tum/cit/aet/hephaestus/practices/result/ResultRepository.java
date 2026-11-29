@@ -19,8 +19,15 @@ import org.springframework.data.repository.query.Param;
 
 @RawObservationAccess
 public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQueries {
-    boolean existsByWorkspaceIdAndDeveloperIdAndRecordedAtGreaterThanAndRecordedAtLessThanEqual(
-            long workspaceId, long developerId, Instant after, Instant through);
+    /** Whether the developer has a result in (after, through] that today's readers show. */
+    @Query(value = """
+        SELECT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=:workspaceId AND r.person_account_id=:developerId
+          AND r.recorded_at>:after AND r.recorded_at<=:through AND\s""" + TeamAudience.RESULT + ")", nativeQuery = true)
+    boolean existsShownOfDeveloperBetween(
+            @Param("workspaceId") long workspaceId,
+            @Param("developerId") long developerId,
+            @Param("after") Instant after,
+            @Param("through") Instant through);
 
     // Partly delivered feedback counts: the developer saw the copy that appeared, as their own pages show it.
     @Query(value = """
@@ -109,6 +116,11 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("reviewId") UUID reviewId);
 
     List<Result> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
+
+    /** The results of {@code ids} that today's readers show: none of a team review. */
+    @Query(value = """
+        SELECT r.* FROM result r WHERE r.workspace_id=:workspaceId AND r.id IN (:ids) AND\s""" + TeamAudience.RESULT, nativeQuery = true)
+    List<Result> findShownIn(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** The results that a feedback rests on. */
     @Query(value = """

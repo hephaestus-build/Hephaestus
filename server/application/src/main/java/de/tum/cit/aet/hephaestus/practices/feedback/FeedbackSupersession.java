@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import java.util.UUID;
@@ -47,9 +48,11 @@ public class FeedbackSupersession {
                 .distinct()
                 .toList();
         var support = results.findByWorkspaceIdAndIdIn(workspaceId, ids);
-        var primary = reviews.findByIdAndWorkspaceId(previous.getReviewId(), workspaceId)
-                .orElseThrow()
-                .getChecks()
+        var review = reviews.findByIdAndWorkspaceId(previous.getReviewId(), workspaceId)
+                .orElseThrow();
+        // A team review's feedback is never another review's to replace (ADR 0167 decision 3).
+        if (!TeamAudience.shown(review)) return null;
+        var primary = review.getChecks()
                 .path("feedbackComposition")
                 .path(previousId.toString())
                 .path("primaryResultId");
