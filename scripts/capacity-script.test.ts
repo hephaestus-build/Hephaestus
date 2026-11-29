@@ -71,6 +71,14 @@ await test("a script that could answer without a scripted reply is refused", () 
 		() => parseScript({ version: 1, turns: [{ ...turn, capture: { problem: "(a)(b)" } }] }),
 		/exactly one group/u,
 	);
+	assert.throws(
+		() => parseScript({ version: 1, turns: [{ ...turn, capture: { "review-id": "(a)" } }] }),
+		/a name is a letter/u,
+	);
+	assert.throws(
+		() => parseScript({ version: 1, turns: [{ ...turn, reply: { content: "see {{ id }}" } }] }),
+		/no \{\{name\}\} placeholder/u,
+	);
 });
 
 await test("a capture from the request fills the reply, and a capture that finds nothing answers nothing", () => {
@@ -166,11 +174,18 @@ await test("the provider answers scripted turns, refuses the rest and serves wha
 		assert.equal(repeated.status, 500);
 		const other = await ask("anything else");
 		assert.equal(other.status, 500);
+		// A model call that never reaches the script still counts against the run.
+		const malformed = await fetch(`${base}/v1/chat/completions`, {
+			method: "POST",
+			body: "not json",
+		});
+		assert.equal(malformed.status, 400);
 		const state = await fetch(`${base}/script`);
 		assert.deepEqual(await state.json(), {
 			used: { first: 1 },
 			unused: ["never"],
-			unscripted: 2,
+			unscripted: 3,
+			refused: 1,
 			requests: 3,
 		});
 		const requests = await fetch(`${base}/requests?after=1`);

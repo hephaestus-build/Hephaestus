@@ -1767,6 +1767,8 @@ const ROLL_PROVIDER = "capacity-bench-turn-roll";
 const REPLAY_HOST = `replay.${ROLL_PROVIDER}.svc.cluster.local`;
 /** The synthetic workspace and admin that `scripts/capacity-bench/seed-identities.sql` links. */
 const ROLL_WORKSPACE = "capacity-bench-course";
+/** That workspace's id and slug, as `scripts/capacity-bench/seed-identities.sql` seeds it. */
+const ROLL_WORKSPACE_REF = { id: 986_600, slug: ROLL_WORKSPACE } as const;
 const ROLL_ADMIN = "capacity-bench-000";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const DNS_LABEL = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/u;
@@ -2130,9 +2132,13 @@ async function slackReceived(
 }
 
 /** Installs Slack in the workspace through the server's OAuth callback, and links the member's Slack identity. */
-async function installSlack(base: string, token: string): Promise<void> {
+async function installSlack(
+	base: string,
+	token: string,
+	workspace: { id: number; slug: string } = ROLL_WORKSPACE_REF,
+): Promise<void> {
 	const started = asRecord(
-		await syntheticApi(base, token)("POST", `/workspaces/${ROLL_WORKSPACE}/connections`, {
+		await syntheticApi(base, token)("POST", `/workspaces/${workspace.slug}/connections`, {
 			kind: "SLACK",
 		}),
 		"install",
@@ -2144,7 +2150,7 @@ async function installSlack(base: string, token: string): Promise<void> {
 	);
 	const callbackBody = await callback.text();
 	const installed = await psql(
-		`SELECT state FROM connection WHERE workspace_id = 986600 AND kind = 'SLACK'`,
+		`SELECT state FROM connection WHERE workspace_id = ${workspace.id} AND kind = 'SLACK'`,
 	);
 	const connection = installed.trim();
 	report([
@@ -2795,7 +2801,12 @@ export async function teamProof(
 				await mkdir(store, { recursive: true, mode: 0o700 });
 				stops.push(collectLogs(store));
 				const signInApi = await lastingForward(stops, signIn, 8080);
-				const release = await lastingForward(stops, `deployment/${RELEASE}-server`, 8080);
+				// A release server by name: a Deployment forward could pick the sign-in Pod, which carries the same labels.
+				const [releasePod] = pods.filter((pod) => pod !== signIn).toSorted();
+				if (releasePod === undefined) {
+					throw new Error("team proof: no release server Pod");
+				}
+				const release = await lastingForward(stops, releasePod, 8080);
 				const model = await lastingForward(stops, "deployment/replay", 8080, ROLL_PROVIDER);
 				const slack = await lastingForward(stops, "deployment/slack", 8080, ROLL_PROVIDER);
 				// The management port listens on the Pod IP, where the kubelet's probes reach it and metrics answer only on
@@ -2836,7 +2847,20 @@ export async function teamProof(
 					const listed = await fetch(`${slack}/received?after=${after}&timeoutMs=0`);
 					return receivedCalls(await listed.text());
 				};
-				// Row 9 counts from here: the setup above may have called Slack, the journey may not write.
+				// Row 9 needs a path that could write: Slack installed for lf-proof, and Silent Mode, which a release
+				// starts with and which refuses every outbound post, released as an operator does.
+				const engaged = await releaseSilentMode(base, token);
+				report(
+					[
+						{
+							claim: "Silent Mode is released",
+							failure: engaged ? "it is still engaged" : undefined,
+						},
+					],
+					"team proof",
+				);
+				await installSlack(base, token, PROOF_WORKSPACE);
+				// Row 9 counts from here: the install above calls Slack, the journey may not write.
 				const before = await slackCalls(0);
 				const cursor = before.length;
 				await run("sh", ["-c", journey], {
@@ -2852,9 +2876,20 @@ export async function teamProof(
 						TEAM_PROOF_IMAGES: path.join(work, "team-proof-images.tsv"),
 					},
 				});
+				// The evidence leaves the cluster before the teardown deletes the fakes.
 				const scriptState = await fetch(`${model}/script`);
-				report(scriptChecks(parseJson(await scriptState.text())), "team proof");
-				report(slackWriteChecks(await slackCalls(cursor)), "team proof");
+				const state = await scriptState.text();
+				const requests = await fetch(`${model}/requests?after=0`);
+				const slackAfter = await slackCalls(cursor);
+				await writeFile(path.join(work, "team-proof-script.json"), state, { mode: 0o600 });
+				await writeFile(path.join(work, "team-proof-requests.json"), await requests.text(), {
+					mode: 0o600,
+				});
+				await writeFile(path.join(work, "team-proof-slack.json"), JSON.stringify(slackAfter), {
+					mode: 0o600,
+				});
+				report(scriptChecks(parseJson(state)), "team proof");
+				report(slackWriteChecks(slackAfter), "team proof");
 			} finally {
 				for (const stop of stops) {
 					stop();

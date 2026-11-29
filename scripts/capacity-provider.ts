@@ -61,6 +61,8 @@ if (values.grid === true) {
 	// them and no log line holds one.
 	const scriptUsed = new Map<string, number>();
 	const scripted: { call: number; turn: string | null; sha256: string; body: string }[] = [];
+	// Model calls that script mode refused before any turn could see them: too large, malformed, or to another path.
+	let refused = 0;
 	const port = Number(values.port);
 	if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
 		throw new Error("--port must be 1..65535");
@@ -111,6 +113,9 @@ if (values.grid === true) {
 			try {
 				await serve();
 			} catch {
+				if (script !== null) {
+					refused += 1;
+				}
 				if (!response.headersSent) {
 					response.writeHead(400);
 				}
@@ -128,7 +133,8 @@ if (values.grid === true) {
 					JSON.stringify({
 						used: Object.fromEntries(scriptUsed),
 						unused: unusedTurns(script, scriptUsed),
-						unscripted: scripted.filter((entry) => entry.turn === null).length,
+						unscripted: scripted.filter((entry) => entry.turn === null).length + refused,
+						refused,
 						requests: scripted.length,
 					}),
 				);
@@ -142,6 +148,13 @@ if (values.grid === true) {
 				return true;
 			}
 			return false;
+		}
+		/** Refuses the request; in script mode a refused POST counts as an unscripted model call. */
+		function refuse(status: number) {
+			if (script !== null && request.method === "POST") {
+				refused += 1;
+			}
+			response.writeHead(status).end();
 		}
 		/** Answers a request that is not a completion; false for a completion. */
 		function control(): boolean {
@@ -171,7 +184,7 @@ if (values.grid === true) {
 			} else if (scriptControl()) {
 				return true;
 			} else if (request.method !== "POST" || request.url !== "/v1/chat/completions") {
-				response.writeHead(404).end();
+				refuse(404);
 			} else {
 				return false;
 			}
@@ -187,7 +200,7 @@ if (values.grid === true) {
 				const chunk = Buffer.isBuffer(part) ? part : Buffer.from(String(part));
 				size += chunk.length;
 				if (size > 4 * 1024 * 1024) {
-					response.writeHead(413).end();
+					refuse(413);
 					return;
 				}
 				chunks.push(chunk);
