@@ -9,7 +9,7 @@ const faqItems = [
 	{
 		key: "ai-mentor",
 		q: "What does an AI mentor do?",
-		a: "It gives you feedback alongside the people who already mentor you, on the practices your team chose, such as writing clear issues or testing a change. If a review finds a problem it can support, Hephaestus can show you the evidence and suggest a next step. You can ask about the feedback in a conversation, and you decide what to do with it.",
+		a: "It gives you feedback alongside the people who already mentor you, on the practices your team chose, such as writing clear issues or testing a change. When a review finds a problem it can point to in your work, it can suggest a next step. You can ask about the feedback in a conversation, and you decide what to do with it.",
 	},
 	{
 		key: "audiences",

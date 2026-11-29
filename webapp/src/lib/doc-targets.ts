@@ -22,6 +22,7 @@ export const DOC_TARGETS = {
 	// The public pages of the site.
 	contributorGuide: { path: "contributor/overview" },
 	userGuide: { path: "user/overview" },
+	whoCanSeeWhat: { path: "user/privacy", anchor: "who-can-see-what" },
 
 	// Setup steps that the reader finishes outside Hephaestus.
 	installationGuide: { path: "admin/kubernetes" },
