@@ -947,7 +947,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(event.get("binding_id")).isNull();
             });
             // A Slack disconnect erases only the provider events of the workspace.
-            transactions.executeWithoutResult(status -> workspaceErasure.eraseWorkspace(review.workspaceId()));
+            transactions.executeWithoutResult(status -> workspaceErasure.eraseSlackRows(review.workspaceId()));
             assertThat(mentorEvents(review)).hasSize(1);
         }
     }

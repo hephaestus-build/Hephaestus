@@ -8,6 +8,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -33,7 +34,18 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"account_id", "source_id"}),
             @UniqueConstraint(
                     name = "uk_mentor_request_owner",
-                    columnNames = {"account_id", "id"})
+                    columnNames = {"account_id", "id"}),
+            // A reference names its owner too: the account and owner kind, and a team row's team and workspace.
+            @UniqueConstraint(
+                    name = "uk_mentor_request_owner_kind",
+                    columnNames = {"account_id", "owner_kind", "id"}),
+            @UniqueConstraint(
+                    name = "uk_mentor_request_team",
+                    columnNames = {"team_id", "workspace_id", "id"})
+        },
+        indexes = {
+            @Index(name = "idx_mentor_request_source", columnList = "account_id, source_id, owner_kind"),
+            @Index(name = "idx_mentor_request_team_source", columnList = "team_id, workspace_id, source_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -42,6 +54,17 @@ public class MentorRequest {
     private UUID id;
 
     private long accountId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    @ColumnDefault("'PERSONAL'")
+    private OwnerKind ownerKind;
+
+    /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
+    private @Nullable UUID teamId;
+
+    /** The team's workspace, which a team's row always names. */
+    private @Nullable Long workspaceId;
 
     @Column(nullable = false)
     private UUID sourceId;

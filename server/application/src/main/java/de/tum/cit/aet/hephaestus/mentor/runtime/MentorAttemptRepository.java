@@ -28,7 +28,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     @Query(value = """
             SELECT count(*) AS total, count(*) FILTER (WHERE work_class = 'BACKGROUND') AS background
             FROM mentor_attempt
-            WHERE account_id = :account AND state = 'LEASED' AND leased_until > clock_timestamp()
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND state = 'LEASED' AND leased_until > clock_timestamp()
             """, nativeQuery = true)
     LiveLeases liveLeases(@Param("account") long account);
 
@@ -37,7 +37,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             SELECT a.id AS attempt, a.request_id AS request, a.request_version AS version
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
-            WHERE a.account_id = :account AND a.work_class = :workClass AND a.deadline > clock_timestamp()
+            WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL' AND a.work_class = :workClass AND a.deadline > clock_timestamp()
                 AND ((a.state = 'QUEUED' AND a.due_at <= clock_timestamp())
                     OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims < :maxClaims))
                 AND r.state IN ('OPEN', 'RUNNING') AND r.version = a.request_version
@@ -54,7 +54,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     /** The live request at this version, or nothing when it moved, settled, expired or is held by another claim. */
     @Query(value = """
             SELECT id FROM mentor_request
-            WHERE account_id = :account AND id = :request AND version = :version AND state IN ('OPEN', 'RUNNING')
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND version = :version
+                AND state IN ('OPEN', 'RUNNING')
                 AND deadline > clock_timestamp()
             FOR UPDATE SKIP LOCKED
             """, nativeQuery = true)
@@ -68,7 +69,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     @Query(value = """
             WITH due AS (
                 SELECT id FROM mentor_attempt
-                WHERE account_id = :account AND id = :attempt AND deadline > clock_timestamp()
+                WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt AND deadline > clock_timestamp()
                     AND ((state = 'QUEUED' AND due_at <= clock_timestamp())
                         OR (state = 'LEASED' AND leased_until <= clock_timestamp() AND claims < :maxClaims))
                 FOR UPDATE SKIP LOCKED),
@@ -76,7 +77,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                 UPDATE mentor_attempt t
                 SET state = 'LEASED', lease_epoch = t.lease_epoch + 1, lease_token = :token, claims = t.claims + 1,
                     leased_until = LEAST(clock_timestamp() + make_interval(secs => :lease), t.deadline)
-                FROM due WHERE t.id = due.id AND t.account_id = :account
+                FROM due WHERE t.id = due.id AND t.account_id = :account AND t.owner_kind = 'PERSONAL'
                 RETURNING t.lease_epoch AS epoch, t.leased_until AS leased_until)
             SELECT epoch, leased_until AS "leasedUntil" FROM leased
             """, nativeQuery = true)
@@ -96,19 +97,22 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             WITH stale AS (
                 SELECT a.id FROM mentor_attempt a
                 JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
-                WHERE a.account_id = :account AND r.version > a.request_version
+                WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
+                    AND r.version > a.request_version
                     AND (a.state = 'QUEUED' OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp()))
                 FOR UPDATE OF a SKIP LOCKED)
             UPDATE mentor_attempt t SET state = 'ENDED', end_reason = 'VERSION_STALE', ended_at = clock_timestamp()
-            FROM stale WHERE t.id = stale.id AND t.account_id = :account
+            FROM stale WHERE t.id = stale.id AND t.account_id = :account AND t.owner_kind = 'PERSONAL'
             """, nativeQuery = true)
     int endStaleOrSkip(@Param("account") long account);
 
     /** Under the request lock that the claim holds. */
     @Modifying
     @Query(
-            value = "UPDATE mentor_request SET state = 'RUNNING' WHERE account_id = :account AND id = :request"
-                    + " AND state = 'OPEN'",
+            value =
+                    "UPDATE mentor_request SET state = 'RUNNING' WHERE account_id = :account AND owner_kind = 'PERSONAL'"
+                            + " AND id = :request"
+                            + " AND state = 'OPEN'",
             nativeQuery = true)
     int markRunning(@Param("account") long account, @Param("request") UUID request);
 
@@ -131,7 +135,9 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
             JOIN mentor_source s ON s.account_id = r.account_id AND s.id = r.source_id
-            WHERE a.account_id = :account AND a.id = :attempt
+            WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
+                AND s.owner_kind = 'PERSONAL'
+                AND a.id = :attempt
             """, nativeQuery = true)
     Optional<DispatchTarget> dispatchTarget(@Param("account") long account, @Param("attempt") UUID attempt);
 
@@ -140,8 +146,9 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
      * request: workspace erasure locks sources first, so one statement that locks both could deadlock with it.
      */
     @Query(
-            value = "SELECT id AS \"sharedSource\" FROM mentor_source"
-                    + " WHERE account_id = :account AND id = :source AND state = 'LIVE' FOR SHARE",
+            value =
+                    "SELECT id AS \"sharedSource\" FROM mentor_source"
+                            + " WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :source AND state = 'LIVE' FOR SHARE",
             nativeQuery = true)
     Optional<UUID> shareLiveSource(@Param("account") long account, @Param("source") UUID source);
 
@@ -154,9 +161,9 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             SELECT r.id AS "sharedRequest"
             FROM mentor_request r
             JOIN mentor_source s ON s.account_id = r.account_id AND s.id = r.source_id
-            WHERE r.account_id = :account AND r.id = :request AND r.version = :version
+            WHERE r.account_id = :account AND r.owner_kind = 'PERSONAL' AND r.id = :request AND r.version = :version
                 AND r.state IN ('OPEN', 'RUNNING') AND r.deadline > clock_timestamp()
-                AND s.revision = r.admitted_revision
+                AND s.revision = r.admitted_revision AND s.owner_kind = 'PERSONAL'
             FOR SHARE OF r
             """, nativeQuery = true)
     Optional<UUID> shareLiveRequest(
@@ -177,7 +184,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                     AND r.scope_native_actor_id = ANY(a.observed_readers), false)
             FROM mentor_attempt a
             JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
-            WHERE a.account_id = :#{#c.accountId()} AND a.id = :#{#c.attemptId()}
+            WHERE a.account_id = :#{#c.accountId()} AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
+                AND a.id = :#{#c.attemptId()}
                 AND a.lease_epoch = :#{#c.leaseEpoch()} AND a.lease_token = :#{#c.leaseToken()} AND a.state = 'LEASED'
                 AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()
                 AND a.route_model_id = :#{#c.modelId()} AND a.route_connection_id = :#{#c.connectionId()}
@@ -191,7 +199,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     @Modifying
     @Query(value = """
             UPDATE mentor_attempt SET leased_until = LEAST(clock_timestamp() + make_interval(secs => :lease), deadline)
-            WHERE account_id = :account AND id = :attempt AND lease_epoch = :epoch AND lease_token = :token
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt AND lease_epoch = :epoch AND lease_token = :token
                 AND state = 'LEASED' AND leased_until > clock_timestamp() AND deadline > clock_timestamp()
             """, nativeQuery = true)
     int renew(

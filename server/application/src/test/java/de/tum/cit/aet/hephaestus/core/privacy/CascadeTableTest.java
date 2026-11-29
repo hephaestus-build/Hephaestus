@@ -506,6 +506,8 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("PostgreSQL Slack DM producer pins", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
             Map.entry("PostgreSQL mentor control", EnumSet.noneOf(CascadeDependent.class)),
+            // A team's ordering lock: workspace and team IDs only.
+            Map.entry("PostgreSQL mentor team ordering", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL retained occasion evidence", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("Temporary review capture and context copies", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry(

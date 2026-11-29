@@ -90,6 +90,6 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
         verify(conversationEntries).redactCopyingToolResults(42L, null, true);
         verify(conversations).clearSlackIdentities(42L);
         // The mentor's intake rows of the workspace, of every account.
-        verify(mentorRows).eraseWorkspace(42L);
+        verify(mentorRows).eraseSlackRows(42L);
     }
 }

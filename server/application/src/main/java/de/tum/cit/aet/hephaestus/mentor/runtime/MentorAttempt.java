@@ -16,6 +16,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
@@ -37,7 +38,11 @@ import org.jspecify.annotations.Nullable;
                     name = "uk_mentor_attempt_owner",
                     columnNames = {"account_id", "id"})
         },
-        indexes = @Index(name = "idx_mentor_attempt_due", columnList = "account_id, work_class, state, due_at"))
+        indexes = {
+            @Index(name = "idx_mentor_attempt_due", columnList = "account_id, work_class, state, due_at"),
+            @Index(name = "idx_mentor_attempt_request", columnList = "account_id, request_id, owner_kind"),
+            @Index(name = "idx_mentor_attempt_team_request", columnList = "team_id, workspace_id, request_id")
+        })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MentorAttempt {
@@ -51,6 +56,17 @@ public class MentorAttempt {
     private UUID id;
 
     private long accountId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    @ColumnDefault("'PERSONAL'")
+    private OwnerKind ownerKind;
+
+    /** The owning team, set only for a {@link OwnerKind#TEAM} row. */
+    private @Nullable UUID teamId;
+
+    /** The team's workspace, which a team's row always names. */
+    private @Nullable Long workspaceId;
 
     @Column(nullable = false)
     private UUID requestId;

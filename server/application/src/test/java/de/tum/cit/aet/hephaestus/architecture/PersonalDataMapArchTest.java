@@ -91,6 +91,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "team_advice",
             "team_advice_source",
             "team_advice_decision_source",
+            // A project team's mentor ordering lock: workspace and team IDs. Its team's or workspace's deletion removes
+            // it.
+            "mentor_team_owner",
             // Scoped authorization reference, no provider identifier or local person; workspace purge cascades it.
             "connection_provider_repair",
             // The queue points at a commit and holds no email and no user.

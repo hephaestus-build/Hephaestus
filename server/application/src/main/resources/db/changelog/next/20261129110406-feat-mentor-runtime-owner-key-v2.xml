@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795815984808-1" author="hephaestus">
+        <comment>A mentor source, request, event and attempt name their owner: a person, or a project team of a workspace (ADR 0158). A team member's question in the team's thread is an app source with no Slack binding. Every row stays a person's until a later release writes team rows, and a team's deletion removes its rows. Each reference names its parent's owner, and a Slack disconnect erases only the questions that came through Slack.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- A member's question in a team thread is an APP source: its container is the thread and its native id the team
+-- message, whose row holds the words.
+ALTER TABLE public.mentor_source
+    ADD COLUMN transport VARCHAR(16) NOT NULL DEFAULT 'SLACK',
+    ADD COLUMN owner_kind VARCHAR(16) NOT NULL DEFAULT 'PERSONAL',
+    ADD COLUMN team_id UUID,
+    ALTER COLUMN binding_id DROP NOT NULL,
+    ADD CONSTRAINT ck_mentor_source_transport CHECK (transport IN ('SLACK', 'APP')),
+    ADD CONSTRAINT ck_mentor_source_shape CHECK ((transport = 'SLACK') = (binding_id IS NOT NULL)),
+    ADD CONSTRAINT ck_mentor_source_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
+    ADD CONSTRAINT ck_mentor_source_team CHECK ((owner_kind = 'TEAM') = (team_id IS NOT NULL)),
+    -- A team's question comes through the app. mentor_source_owner returns a Slack message's owner as a person, so a
+    -- team Slack path must first make it skip team rows.
+    ADD CONSTRAINT ck_mentor_source_team_transport CHECK (owner_kind <> 'TEAM' OR transport = 'APP'),
+    -- A foreign key ignores row-level security, so the team's deletion removes its rows for every account.
+    ADD CONSTRAINT sfk_mentor_source_team FOREIGN KEY (team_id, workspace_id)
+        REFERENCES public.project_team (id, workspace_id) ON DELETE CASCADE,
+    -- The keys that a reference to the source names its owner by.
+    ADD CONSTRAINT uk_mentor_source_owner_kind UNIQUE (account_id, owner_kind, id),
+    ADD CONSTRAINT uk_mentor_source_team UNIQUE (team_id, workspace_id, id);
+-- uk_mentor_source_message does not hold without a binding. A retried question derives the same team message id.
+CREATE UNIQUE INDEX uk_mentor_source_app ON public.mentor_source (container_id, native_message_id)
+    WHERE transport = 'APP';
+
+ALTER TABLE public.mentor_request
+    ADD COLUMN owner_kind VARCHAR(16) NOT NULL DEFAULT 'PERSONAL',
+    ADD COLUMN team_id UUID,
+    ADD COLUMN workspace_id BIGINT,
+    ADD CONSTRAINT ck_mentor_request_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
+    ADD CONSTRAINT ck_mentor_request_team CHECK ((owner_kind = 'TEAM') = (team_id IS NOT NULL)),
+    ADD CONSTRAINT ck_mentor_request_team_workspace CHECK (owner_kind <> 'TEAM' OR workspace_id IS NOT NULL),
+    ADD CONSTRAINT sfk_mentor_request_team FOREIGN KEY (team_id, workspace_id)
+        REFERENCES public.project_team (id, workspace_id) ON DELETE CASCADE,
+    ADD CONSTRAINT uk_mentor_request_owner_kind UNIQUE (account_id, owner_kind, id),
+    ADD CONSTRAINT uk_mentor_request_team UNIQUE (team_id, workspace_id, id);
+
+-- The event names its workspace already: a team's event is a sealed review.
+ALTER TABLE public.mentor_event
+    ADD COLUMN owner_kind VARCHAR(16) NOT NULL DEFAULT 'PERSONAL',
+    ADD COLUMN team_id UUID,
+    ADD CONSTRAINT ck_mentor_event_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
+    ADD CONSTRAINT ck_mentor_event_team CHECK ((owner_kind = 'TEAM') = (team_id IS NOT NULL)),
+    ADD CONSTRAINT ck_mentor_event_team_workspace CHECK (owner_kind <> 'TEAM' OR workspace_id IS NOT NULL),
+    ADD CONSTRAINT sfk_mentor_event_team FOREIGN KEY (team_id, workspace_id)
+        REFERENCES public.project_team (id, workspace_id) ON DELETE CASCADE;
+
+ALTER TABLE public.mentor_attempt
+    ADD COLUMN owner_kind VARCHAR(16) NOT NULL DEFAULT 'PERSONAL',
+    ADD COLUMN team_id UUID,
+    ADD COLUMN workspace_id BIGINT,
+    ADD CONSTRAINT ck_mentor_attempt_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
+    ADD CONSTRAINT ck_mentor_attempt_team CHECK ((owner_kind = 'TEAM') = (team_id IS NOT NULL)),
+    ADD CONSTRAINT ck_mentor_attempt_team_workspace CHECK (owner_kind <> 'TEAM' OR workspace_id IS NOT NULL),
+    ADD CONSTRAINT sfk_mentor_attempt_team FOREIGN KEY (team_id, workspace_id)
+        REFERENCES public.project_team (id, workspace_id) ON DELETE CASCADE;
+
+-- A foreign key ignores row-level security, so each reference names its parent's owner: the account and owner kind,
+-- and a team row's team and workspace. No row points across owners, so no delete or cascade crosses them. A key with
+-- a NULL column is not checked, so a person's row is held by the first key and a team's row by the second.
+ALTER TABLE public.mentor_request
+    DROP CONSTRAINT sfk_mentor_request_source,
+    ADD CONSTRAINT sfk_mentor_request_source FOREIGN KEY (account_id, owner_kind, source_id)
+        REFERENCES public.mentor_source (account_id, owner_kind, id),
+    ADD CONSTRAINT sfk_mentor_request_source_team FOREIGN KEY (team_id, workspace_id, source_id)
+        REFERENCES public.mentor_source (team_id, workspace_id, id);
+ALTER TABLE public.mentor_event
+    DROP CONSTRAINT sfk_mentor_event_source,
+    ADD CONSTRAINT sfk_mentor_event_source FOREIGN KEY (account_id, owner_kind, source_id)
+        REFERENCES public.mentor_source (account_id, owner_kind, id),
+    ADD CONSTRAINT sfk_mentor_event_source_team FOREIGN KEY (team_id, workspace_id, source_id)
+        REFERENCES public.mentor_source (team_id, workspace_id, id),
+    DROP CONSTRAINT sfk_mentor_event_request,
+    ADD CONSTRAINT sfk_mentor_event_request FOREIGN KEY (account_id, owner_kind, request_id)
+        REFERENCES public.mentor_request (account_id, owner_kind, id),
+    ADD CONSTRAINT sfk_mentor_event_request_team FOREIGN KEY (team_id, workspace_id, request_id)
+        REFERENCES public.mentor_request (team_id, workspace_id, id);
+ALTER TABLE public.mentor_attempt
+    DROP CONSTRAINT sfk_mentor_attempt_request,
+    ADD CONSTRAINT sfk_mentor_attempt_request FOREIGN KEY (account_id, owner_kind, request_id)
+        REFERENCES public.mentor_request (account_id, owner_kind, id) ON DELETE CASCADE,
+    ADD CONSTRAINT sfk_mentor_attempt_request_team FOREIGN KEY (team_id, workspace_id, request_id)
+        REFERENCES public.mentor_request (team_id, workspace_id, id) ON DELETE CASCADE;
+-- Each of these keys leads an index, so a parent's delete or a team's cascade does not scan the child table. The
+-- person's keys keep their old columns first, so a read by account and parent still uses them.
+DROP INDEX public.idx_mentor_event_source;
+DROP INDEX public.idx_mentor_event_request;
+CREATE INDEX idx_mentor_event_source ON public.mentor_event (account_id, source_id, owner_kind);
+CREATE INDEX idx_mentor_event_request ON public.mentor_event (account_id, request_id, owner_kind);
+CREATE INDEX idx_mentor_event_team_source ON public.mentor_event (team_id, workspace_id, source_id);
+CREATE INDEX idx_mentor_event_team_request ON public.mentor_event (team_id, workspace_id, request_id);
+CREATE INDEX idx_mentor_request_source ON public.mentor_request (account_id, source_id, owner_kind);
+CREATE INDEX idx_mentor_request_team_source ON public.mentor_request (team_id, workspace_id, source_id);
+CREATE INDEX idx_mentor_attempt_request ON public.mentor_attempt (account_id, request_id, owner_kind);
+CREATE INDEX idx_mentor_attempt_team_request ON public.mentor_attempt (team_id, workspace_id, request_id);
+
+-- A Slack disconnect erases every account's Slack questions of the workspace, with their events, requests and
+-- attempts. A team's app questions stay: only a workspace purge (mentor_erase_workspace) erases them. The sources are
+-- locked first and by id, as intake and the purge lock them.
+CREATE FUNCTION public.mentor_erase_slack(workspace bigint) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE workspace_id = $1 AND transport = 'SLACK' ORDER BY id FOR UPDATE;
+        DELETE FROM public.mentor_event e USING public.mentor_source s
+            WHERE e.source_id = s.id AND s.workspace_id = $1 AND s.transport = 'SLACK';
+        DELETE FROM public.mentor_request r USING public.mentor_source s
+            WHERE r.source_id = s.id AND s.workspace_id = $1 AND s.transport = 'SLACK';
+        DELETE FROM public.mentor_source WHERE workspace_id = $1 AND transport = 'SLACK';
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+ALTER FUNCTION public.mentor_erase_slack(bigint) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_erase_slack(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_erase_slack(bigint) TO hephaestus_app;
+
+-- The team bound to the transaction, as current_owner_account() is the account: OwnerScope.ofTeamJob binds both. A
+-- team worker never binds an account, and a person's binding never shows a team's row.
+CREATE FUNCTION public.current_owner_workspace() RETURNS bigint
+    LANGUAGE sql STABLE
+    AS $$ SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_workspace', true), '')::bigint $$;
+CREATE FUNCTION public.current_owner_team() RETURNS uuid
+    LANGUAGE sql STABLE
+    AS $$ SELECT NULLIF(pg_catalog.current_setting('hephaestus.owner_team', true), '')::uuid $$;
+
+-- A person's rows answer to the person and a team's rows to the team. A member's erasure also deletes the questions
+-- that they asked the team, which their own binding cannot read.
+DROP POLICY mentor_source_owner ON public.mentor_source;
+CREATE POLICY mentor_source_owner ON public.mentor_source TO hephaestus_app
+    USING (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account())
+    WITH CHECK (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account());
+CREATE POLICY mentor_source_team ON public.mentor_source TO hephaestus_app
+    USING (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team())
+    WITH CHECK (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team());
+CREATE POLICY mentor_source_member_erasure ON public.mentor_source FOR DELETE TO hephaestus_app
+    USING (account_id = public.current_owner_account());
+
+DROP POLICY mentor_request_owner ON public.mentor_request;
+CREATE POLICY mentor_request_owner ON public.mentor_request TO hephaestus_app
+    USING (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account())
+    WITH CHECK (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account());
+CREATE POLICY mentor_request_team ON public.mentor_request TO hephaestus_app
+    USING (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team())
+    WITH CHECK (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team());
+CREATE POLICY mentor_request_member_erasure ON public.mentor_request FOR DELETE TO hephaestus_app
+    USING (account_id = public.current_owner_account());
+
+DROP POLICY mentor_event_owner ON public.mentor_event;
+CREATE POLICY mentor_event_owner ON public.mentor_event TO hephaestus_app
+    USING (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account())
+    WITH CHECK (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account());
+CREATE POLICY mentor_event_team ON public.mentor_event TO hephaestus_app
+    USING (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team())
+    WITH CHECK (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team());
+CREATE POLICY mentor_event_member_erasure ON public.mentor_event FOR DELETE TO hephaestus_app
+    USING (account_id = public.current_owner_account());
+
+DROP POLICY mentor_attempt_owner ON public.mentor_attempt;
+CREATE POLICY mentor_attempt_owner ON public.mentor_attempt TO hephaestus_app
+    USING (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account())
+    WITH CHECK (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account());
+CREATE POLICY mentor_attempt_team ON public.mentor_attempt TO hephaestus_app
+    USING (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team())
+    WITH CHECK (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team());
+CREATE POLICY mentor_attempt_member_erasure ON public.mentor_attempt FOR DELETE TO hephaestus_app
+    USING (account_id = public.current_owner_account());
+
+-- The ordering lock of a team, as mentor_owner is a person's: commitment and control transitions of a team's
+-- requests lock it at the same step.
+CREATE TABLE public.mentor_team_owner (
+    workspace_id BIGINT NOT NULL,
+    team_id UUID NOT NULL,
+    CONSTRAINT mentor_team_ownerPK PRIMARY KEY (team_id, workspace_id),
+    CONSTRAINT sfk_mentor_team_owner_workspace FOREIGN KEY (workspace_id)
+        REFERENCES public.workspace (id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentor_team_owner_team FOREIGN KEY (team_id, workspace_id)
+        REFERENCES public.project_team (id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_mentor_team_owner_workspace ON public.mentor_team_owner (workspace_id);
+ALTER TABLE public.mentor_team_owner ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentor_team_owner_team ON public.mentor_team_owner TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace() AND team_id = public.current_owner_team())
+    WITH CHECK (workspace_id = public.current_owner_workspace() AND team_id = public.current_owner_team());
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TABLE public.mentor_team_owner;
+DROP POLICY mentor_source_member_erasure ON public.mentor_source;
+DROP POLICY mentor_source_team ON public.mentor_source;
+DROP POLICY mentor_source_owner ON public.mentor_source;
+CREATE POLICY mentor_source_owner ON public.mentor_source TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+DROP POLICY mentor_request_member_erasure ON public.mentor_request;
+DROP POLICY mentor_request_team ON public.mentor_request;
+DROP POLICY mentor_request_owner ON public.mentor_request;
+CREATE POLICY mentor_request_owner ON public.mentor_request TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+DROP POLICY mentor_event_member_erasure ON public.mentor_event;
+DROP POLICY mentor_event_team ON public.mentor_event;
+DROP POLICY mentor_event_owner ON public.mentor_event;
+CREATE POLICY mentor_event_owner ON public.mentor_event TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+DROP POLICY mentor_attempt_member_erasure ON public.mentor_attempt;
+DROP POLICY mentor_attempt_team ON public.mentor_attempt;
+DROP POLICY mentor_attempt_owner ON public.mentor_attempt;
+CREATE POLICY mentor_attempt_owner ON public.mentor_attempt TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+DROP FUNCTION public.current_owner_team();
+DROP FUNCTION public.current_owner_workspace();
+DELETE FROM public.mentor_attempt WHERE owner_kind = 'TEAM';
+DELETE FROM public.mentor_event WHERE owner_kind = 'TEAM';
+DELETE FROM public.mentor_request WHERE owner_kind = 'TEAM';
+DELETE FROM public.mentor_source WHERE owner_kind = 'TEAM' OR transport = 'APP';
+DROP FUNCTION public.mentor_erase_slack(bigint);
+DROP INDEX public.idx_mentor_attempt_team_request;
+DROP INDEX public.idx_mentor_attempt_request;
+DROP INDEX public.idx_mentor_request_team_source;
+DROP INDEX public.idx_mentor_request_source;
+DROP INDEX public.idx_mentor_event_team_request;
+DROP INDEX public.idx_mentor_event_team_source;
+DROP INDEX public.idx_mentor_event_request;
+DROP INDEX public.idx_mentor_event_source;
+CREATE INDEX idx_mentor_event_source ON public.mentor_event (account_id, source_id);
+CREATE INDEX idx_mentor_event_request ON public.mentor_event (account_id, request_id);
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT sfk_mentor_attempt_request_team,
+    DROP CONSTRAINT sfk_mentor_attempt_request,
+    ADD CONSTRAINT sfk_mentor_attempt_request FOREIGN KEY (account_id, request_id)
+        REFERENCES public.mentor_request (account_id, id) ON DELETE CASCADE;
+ALTER TABLE public.mentor_event DROP CONSTRAINT sfk_mentor_event_request_team,
+    DROP CONSTRAINT sfk_mentor_event_request, DROP CONSTRAINT sfk_mentor_event_source_team,
+    DROP CONSTRAINT sfk_mentor_event_source,
+    ADD CONSTRAINT sfk_mentor_event_source FOREIGN KEY (account_id, source_id)
+        REFERENCES public.mentor_source (account_id, id),
+    ADD CONSTRAINT sfk_mentor_event_request FOREIGN KEY (account_id, request_id)
+        REFERENCES public.mentor_request (account_id, id);
+ALTER TABLE public.mentor_request DROP CONSTRAINT sfk_mentor_request_source_team,
+    DROP CONSTRAINT sfk_mentor_request_source,
+    ADD CONSTRAINT sfk_mentor_request_source FOREIGN KEY (account_id, source_id)
+        REFERENCES public.mentor_source (account_id, id);
+ALTER TABLE public.mentor_attempt DROP COLUMN workspace_id, DROP COLUMN team_id, DROP COLUMN owner_kind;
+ALTER TABLE public.mentor_event DROP COLUMN team_id, DROP COLUMN owner_kind;
+ALTER TABLE public.mentor_request DROP COLUMN workspace_id, DROP COLUMN team_id, DROP COLUMN owner_kind;
+DROP INDEX public.uk_mentor_source_app;
+ALTER TABLE public.mentor_source DROP COLUMN team_id, DROP COLUMN owner_kind, DROP COLUMN transport,
+    ALTER COLUMN binding_id SET NOT NULL;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

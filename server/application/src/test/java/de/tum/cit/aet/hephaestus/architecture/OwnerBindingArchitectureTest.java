@@ -30,7 +30,7 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
                         || type.isMetaAnnotatedWith(Controller.class))
                 .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
                 .filter(access -> access.getTargetOwner().isAssignableTo(OwnerScope.class)
-                        && access.getName().equals("ofJob"))
+                        && (access.getName().equals("ofJob") || access.getName().equals("ofTeamJob")))
                 .map(access -> access.getDescription())
                 .toList();
     }

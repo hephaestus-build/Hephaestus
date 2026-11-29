@@ -63,6 +63,6 @@ public class SlackWorkspaceContentEraser {
         conversationEntries.redactCopyingToolResults(workspaceId, null, true);
         conversations.clearSlackIdentities(workspaceId);
         slackParticipantConsentRepository.deleteByWorkspaceId(workspaceId);
-        mentorRows.eraseWorkspace(workspaceId);
+        mentorRows.eraseSlackRows(workspaceId);
     }
 }

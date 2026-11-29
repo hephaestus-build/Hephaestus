@@ -34,6 +34,9 @@ erDiagram
         TIMESTAMPTZ observed_at
         BIGINT observed_reader_epoch
         ARRAY observed_readers
+        VARCHAR(16) owner_kind FK "NOT NULL"
+        UUID team_id FK
+        BIGINT workspace_id FK
     }
 
     MentorEvent {
@@ -53,6 +56,8 @@ erDiagram
         UUID review_id FK,UK
         UUID job_id
         VARCHAR(64) admission_digest
+        VARCHAR(16) owner_kind FK "NOT NULL"
+        UUID team_id FK
     }
 
     MentorOwner {
@@ -87,21 +92,34 @@ erDiagram
         VARCHAR(16) delivery_fence
         VARCHAR(32) end_reason
         TIMESTAMPTZ settled_at
+        VARCHAR(16) owner_kind FK,UK "NOT NULL"
+        UUID team_id FK,UK
+        BIGINT workspace_id FK,UK
     }
 
     MentorSource {
         UUID id PK,UK
         BIGINT account_id UK "NOT NULL"
-        BIGINT binding_id UK "NOT NULL"
-        BIGINT workspace_id "NOT NULL"
+        BIGINT binding_id UK
+        BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(255) container_id UK "NOT NULL"
         VARCHAR(255) native_message_id UK "NOT NULL"
         VARCHAR(16) producer "NOT NULL"
         VARCHAR(64) revision "NOT NULL"
         VARCHAR(16) state "NOT NULL"
+        VARCHAR(16) transport "NOT NULL"
+        VARCHAR(16) owner_kind UK "NOT NULL"
+        UUID team_id FK,UK
     }
 
+    MentorTeamOwner {
+        BIGINT workspace_id PK,FK
+        UUID team_id PK,FK
+    }
+
+    ProjectTeam["ProjectTeam · Project Teams"]
     Review["Review · Practices"]
+    Workspace["Workspace · Workspace (Tenancy)"]
 
     %% Relationships
     %% One-to-One relationships
@@ -109,9 +127,21 @@ erDiagram
     MentorSource ||--|| MentorRequest : references
 
     %% One-to-Many relationships
-    MentorRequest ||--o{ MentorAttempt : references
-    MentorRequest ||--o{ MentorEvent : references
-    MentorSource ||--o{ MentorEvent : references
+    MentorRequest ||--o{ MentorAttempt : account_id
+    MentorRequest ||--o{ MentorAttempt : team_id
+    ProjectTeam ||--o{ MentorAttempt : has
+    MentorRequest ||--o{ MentorEvent : account_id
+    MentorRequest ||--o{ MentorEvent : team_id
+    MentorSource ||--o{ MentorEvent : account_id
+    MentorSource ||--o{ MentorEvent : team_id
+    ProjectTeam ||--o{ MentorEvent : has
+    MentorSource ||--o{ MentorRequest : references
+    ProjectTeam ||--o{ MentorRequest : has
+    ProjectTeam ||--o{ MentorSource : has
+
+    %% Many-to-Many relationships
+    ProjectTeam }o--o{ MentorTeamOwner : has
+    Workspace }o--o{ MentorTeamOwner : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -119,4 +149,6 @@ erDiagram
     classDef metadataEntity stroke-width:1px
     classDef referenceEntity stroke-dasharray:5 5
 
+    class ProjectTeam referenceEntity
     class Review referenceEntity
+    class Workspace referenceEntity
