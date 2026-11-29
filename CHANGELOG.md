@@ -1,5 +1,57 @@
 # Changelog
 
+## 1.0.0-rc.25
+
+### Minor Changes
+
+- People can sign in through an OpenID Connect login provider, such as a university's single sign-on. Hephaestus keys each person on the provider's issuer and subject and never joins accounts by email. Upgrade to this release only from the release before it, and add an OpenID Connect provider only after every server runs this release.
+- Instance admins can add an OpenID Connect login provider under Login providers: enter its issuer, and the dialog shows the redirect URI and client settings to register. The sign-in page offers "Continue with" the provider's name and tells people who already have an account to connect it in Settings, where they can connect and disconnect it.
+
+### Patch Changes
+
+- When an erasure or a disconnect deletes the practice results behind lasting advice, every Hephaestus answer that read that advice is erased in the same step, with the answers that build on it. When the advice ends because its results reach their retention, the answers stay. Lasting advice still stays off in every workspace by default.
+- When Hephaestus erases one of its answers, for example in a person's erasure, when conversation history expires, or when Slack is removed, Hephaestus's feedback history and later self-service data exports no longer show the words of the feedback that the answer showed. A self-service data export that was ready to download before the erasure expires, so you request a new one. The feedback still shows as delivered.
+
+  The upgrade rolls, and you do not need to do anything.
+
+- When a review's composition ends, Hephaestus now stops a repair whose retries are spent, or resumes a repair that waits for the composition. It also removes the inputs that it kept for the composition, unless a repair still waits for them or they hold the composition's record of tool calls. That record stays until the inputs expire. Before, this step ran after the end committed but without a transaction of its own, so it failed each time and logged "Could not remove original composition inputs".
+- When a submitted team version ends, the hourly cleanup job now also clears what could still quote it: the stored output of its review jobs, and staged candidates with their copied evidence. Nothing submits team work yet.
+- An hourly job deletes the review results of a submitted team version that was withdrawn, erased or expired, with the feedback and advice that rest on them. A review of another version no longer reuses a result of submitted work. Nothing submits team work yet.
+- A person's erasure, and a person's own account deletion, no longer stop for good when an answer that showed feedback about them stopped, failed or was not confirmed. Hephaestus erases its own answer. When the answer was a Slack reply that may hold the feedback, the erasure preview lists it as a copy outside Hephaestus, and the erasure waits for an administrator to confirm its removal.
+- The landing page now starts with what you can do: get feedback on pull requests and issues, see what it is based on, and decide what to try next. The landing page and the About page also say that feedback is about your work, without scores, grades or ranks, and that AI writes it and can make mistakes, with a link to who can see what. The product feature list now says that a workspace admin approves each feedback comment by default and that each member chooses which AI handles their reviews and answers.
+- The landing page now says what an instance admin can export: the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name. It no longer says that instance admins cannot download your data, or suggests that workspace admins can be shown names.
+- The landing page no longer says that a workspace owner can let admins see who practice results are about, or that an instance admin can export your conversation with Hephaestus. Workspace admins see practice results, problems and feedback with no names. Instance admins see a question of your conversation only when you share it with support.
+- Prepares a completed review to hand its results to the mentor without starting the earlier feedback composition. Nothing selects the mentor yet, so every review produces its feedback as before.
+- Each completed review now records which part of Hephaestus acts on its results, and keeps that choice for later attempts of the same review. Every review still produces its feedback as before. The new choice stays off, and only a staging test environment turns it on.
+- The personal mentor now records one try at answering for each version of a question, with a time limit that the question's own deadline caps. Nothing runs these tries yet, so nothing changes for operators or people.
+- The personal mentor can now take a queued try at answering under a lease that another server cannot take at the same time, and take it again once the lease lapses. One person runs at most two tries at once, and background work never takes the one a question needs. Nothing calls this yet, so nothing changes for operators or people.
+- The personal mentor can now check, before each model call, that a try at answering still holds its lease on the route it was given, that the question was not stopped or edited, that the person's access still holds, and that Slack proved the asker moments before. It can also extend a running lease up to the try's time limit. Nothing calls this yet, so nothing changes for operators or people.
+- The personal mentor can now record a Stop from the person who asked. A Stop ends an unanswered question, and it also keeps an answer that is not yet sent from being sent. No Slack or app route uses the mentor yet, so nothing changes for operators or people.
+- A person-data erasure now deletes a developer's lasting advice: its entries, revisions, observation references and the decision of each review, also advice written after the preview. The erasure's records list them without the advice text.
+- The landing page, its title and its share card now call Hephaestus an open-source AI mentor for learning through real project work, with software engineering first. The sign-in page says what Hephaestus is, and the About page shows the tagline. The Chrome extension's description no longer repeats the old category.
+- The release history on the instance overview no longer shows a false rollback when an older server restarts during a rolling update.
+  On Kubernetes, each rollout of the server now appears once, with the revision that Kubernetes gave it. A rollback through `helm rollback` or `kubectl rollout undo` is a new revision, so it appears as the newest entry, even when it runs an earlier release.
+  The server reads its revision with `get` on Pods and ReplicaSets in the release namespace. The chart grants this read-only access when it gives the server the Kubernetes API: with sandboxes, with backups, or with `networkPolicy.kubernetesApi` alone.
+  Without the Kubernetes API, each server start appears as one entry without a revision.
+  The server reads its revision when it becomes ready and then every minute. An entry can appear up to a minute late, and a revision that no server read is missing, which leaves a gap in the revisions.
+  The history starts with this release: entries that earlier releases recorded stay in the database but are no longer shown.
+- A Slack disconnect, or the erasure of a Slack channel that Hephaestus collected messages from, now also erases the Hephaestus answers that used the erased Slack messages, and the answers that build on them. As with a person's erasure, this includes every answer written after a file read in the same conversation and its threads. Removing a channel that never activated keeps every answer. When a disconnect deletes the practice results behind feedback that Hephaestus showed in a conversation, the answers that showed it are erased too, unless the results only reached their retention. A person's erasure of Outline content also erases the later answers that read an erased copy.
+- A review of a submitted team version now compares its problems only with the version that the review before it read, and only while that version is still available. Nothing submits team work yet.
+- A review of a submitted team version that has ended now stores nothing new about it: no result and no staged candidate. Its open practices end as "The submitted version that it reviewed is no longer available." Nothing submits team work yet.
+- The database gains storage for the lasting guidance that a team project receives about its submitted work. A guidance revision loses its text when the submitted version or the observation behind it ends or is deleted. Nothing writes it yet, and the upgrade needs no action.
+- No change for people yet: nothing creates team reviews. A new optional setting, `hephaestus.practice-review.team-ai.proof-workspace-ids`, lists the workspaces whose team work may reach an AI model, for a proof with synthetic data only. It is empty by default, and the server warns at startup while it is set. The checks that read it at each model call follow before anything creates team work.
+- In a team's review discussion, a Hephaestus message whose choice was about a problem that was then deleted is hidden. It shows one line saying that something it rests on is no longer available, with no options and no way to record a decision, like any message whose source is gone. No page shows team choices yet.
+- The database gains storage for the decisions that a team project records about the observations of its submitted work. Nothing writes it yet, and the upgrade needs no action.
+- The database gains storage for the citable parts of work that a team project submits, and for the note sent with it. Nothing writes them yet, and the upgrade needs no action.
+- The database gains a record of how the feedback of a project team's review ended: delivered, or withheld with a reason code. Nothing writes it yet, and the upgrade needs no action.
+- Writing to a project team and deleting that team at the same moment no longer deadlock in the database. Nothing writes team work yet, and the upgrade needs no action.
+- When something that a mentor message in a project team's review discussion rests on is erased, withdrawn or deleted, the database now empties that message. Nothing writes these messages yet, and the upgrade needs no action.
+- The database gains storage for what a mentor message in a project team's review discussion rests on. Nothing writes it yet, and the upgrade needs no action.
+- The database gains storage for the review discussions of a project team. Nothing writes them yet, and the upgrade needs no action.
+- The database gains storage that links the observations of a team project's submitted work to the team. Nothing writes it yet, and the upgrade needs no action.
+- An hourly job now ends submitted team work past its expiry date and deletes its content. Nothing submits team work yet. The privacy-job alerts also watch the new job, `team_version_expiry`.
+- The erasure recovery manifest can withdraw submitted team work again after a database restore, with the optional lists `teamVersionWithdrawals` and `workspaceDepartures`. Nothing submits team work yet, so existing manifests stay valid. Recovery now stops on a manifest that has a fraction where it expects a whole number, such as an account ID, instead of cutting it off.
+
 ## 1.0.0-rc.24
 
 ### Minor Changes
