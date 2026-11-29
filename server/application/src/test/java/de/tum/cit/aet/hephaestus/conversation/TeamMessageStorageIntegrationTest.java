@@ -257,10 +257,11 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
         var problem = teamProblem(place, team, author);
         UUID message = insert(withChoice(composed("REVIEW_FEEDBACK", 1), problem));
 
+        // The delete redacts the message, whose choice rests on the problem.
         jdbc.update("DELETE FROM result WHERE id = ?", problem.result());
-        marked(() -> set(message, "body = NULL, body_digest = NULL, choice = NULL, redacted_at = now()"));
 
         assertThat(row(message))
+                .containsEntry("choice", null)
                 .containsEntry("choice_problem_id", problem.problem())
                 .containsEntry("choice_practice_id", problem.practice())
                 .containsEntry("choice_problem_identity", IDENTITY);
