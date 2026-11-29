@@ -187,7 +187,10 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 "ck_mentor_request_kind_shape");
     }
 
-    /** A review's purge or retention removes its request for either owner, and a person's attempts with it. */
+    /**
+     * A review's purge or retention removes its request for either owner, and a person's attempts with it. The event
+     * that opened the request names it, and goes in the same delete.
+     */
     @ParameterizedTest
     @ValueSource(strings = {"PERSONAL", "TEAM"})
     void shouldEraseAReviewsRequestWithTheReview(String ownerKind) {
@@ -196,13 +199,9 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         @Nullable Long account = team == null ? member : null;
         UUID review = review(workspace);
         UUID kept = review(workspace);
-        UUID request = reviewRequest(
-                workspace,
-                review,
-                event(workspace, review, account, ownerKind, team, "PENDING", null),
-                account,
-                ownerKind,
-                team);
+        UUID opened = event(workspace, review, account, ownerKind, team, "PENDING", null);
+        UUID request = reviewRequest(workspace, review, opened, account, ownerKind, team);
+        owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, opened);
         UUID keptRequest = reviewRequest(
                 workspace,
                 kept,
@@ -215,6 +214,7 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         owner.update("DELETE FROM review WHERE id = ?", review);
 
         assertThat(count("mentor_request", request)).isZero();
+        assertThat(count("mentor_event", opened)).isZero();
         if (attempt != null) {
             assertThat(count("mentor_attempt", attempt)).isZero();
         }

@@ -177,12 +177,12 @@ public class MentorRequest {
         SOURCE_EDITED
     }
 
-    /** Why a request settled. */
     public enum Kind {
         MESSAGE,
         REVIEW
     }
 
+    /** Why a request settled. */
     public enum EndReason {
         STOPPED,
         SOURCE_DELETED,

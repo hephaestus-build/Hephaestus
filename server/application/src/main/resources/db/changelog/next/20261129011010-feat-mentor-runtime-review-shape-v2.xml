@@ -90,8 +90,6 @@ ALTER TABLE public.mentor_request
         'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT',
         'NOT_RUN')),
     ADD CONSTRAINT uk_mentor_request_event UNIQUE (event_id),
-    -- A team attempt names its request by the team: an account key is not checked when the account is NULL.
-    ADD CONSTRAINT uk_mentor_request_team UNIQUE (team_id, id),
     -- A foreign key ignores row-level security, so the review's purge or retention removes its request for every
     -- owner, and the request's attempts with it.
     ADD CONSTRAINT sfk_mentor_request_review FOREIGN KEY (review_id, workspace_id)
@@ -106,9 +104,9 @@ DELETE FROM public.mentor_event WHERE account_id IS NULL OR request_id IS NOT NU
 DELETE FROM public.mentor_request WHERE kind = 'REVIEW';
 DROP INDEX public.uk_mentor_request_review;
 UPDATE public.mentor_request SET end_reason = NULL WHERE end_reason NOT IN ('STOPPED', 'SOURCE_DELETED');
-ALTER TABLE public.mentor_request DROP CONSTRAINT sfk_mentor_request_review, DROP CONSTRAINT uk_mentor_request_team,
-    DROP CONSTRAINT uk_mentor_request_event, DROP CONSTRAINT ck_mentor_request_owner,
-    DROP CONSTRAINT ck_mentor_request_kind_shape, DROP CONSTRAINT ck_mentor_request_end_reason,
+ALTER TABLE public.mentor_request DROP CONSTRAINT sfk_mentor_request_review, DROP CONSTRAINT uk_mentor_request_event,
+    DROP CONSTRAINT ck_mentor_request_owner, DROP CONSTRAINT ck_mentor_request_kind_shape,
+    DROP CONSTRAINT ck_mentor_request_end_reason,
     ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN ('STOPPED', 'SOURCE_DELETED')),
     DROP COLUMN post_outcome, DROP COLUMN contact_outcome, DROP COLUMN advice_outcome, DROP COLUMN work_outcome,
     DROP COLUMN review_id, DROP COLUMN event_id, DROP COLUMN kind,
