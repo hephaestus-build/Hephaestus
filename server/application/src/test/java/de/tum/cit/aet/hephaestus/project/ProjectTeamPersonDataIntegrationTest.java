@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,8 +101,10 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
         var memberRecords = export("project_team_member", student);
         var decisionRecords = export("team_decision", student);
 
-        assertThat(memberRecords).hasSize(2).allSatisfy(record -> assertThat(record.propertyNames())
-                .containsExactlyInAnyOrder("id", "workspace_id", "team_id", "joined_at"));
+        assertThat(memberRecords)
+                .hasSize(2)
+                .allSatisfy(record -> assertThat(record.propertyNames())
+                        .containsExactlyInAnyOrder("id", "workspace_id", "team_id", "joined_at"));
         assertThat(decisionRecords).singleElement().satisfies(record -> {
             assertThat(record.path("id").asString()).isEqualTo(mine.toString());
             assertThat(record.propertyNames())
@@ -177,7 +180,8 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = scenario.workspace();
         long id = Objects.requireNonNull(workspace.getId());
         UUID team = UUID.randomUUID();
-        jdbc.update("INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())", team, id);
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())", team, id);
         for (long account : new long[] {student, classmate}) {
             memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
             jdbc.update(
@@ -231,13 +235,12 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
                 "SELECT count(*) FROM project_team_member WHERE account_id = ?", Long.class, account));
     }
 
-    private Map<String, Object> decision(UUID id) {
+    private Map<String, @Nullable Object> decision(UUID id) {
         return jdbc.queryForMap("SELECT decided_by, note FROM team_decision WHERE id = ?", id);
     }
 
     private Map<String, PersonDataContributor> stores() {
-        return catalog.contributors().stream()
-                .collect(Collectors.toMap(PersonDataContributor::store, store -> store));
+        return catalog.contributors().stream().collect(Collectors.toMap(PersonDataContributor::store, store -> store));
     }
 
     private List<JsonNode> export(String name, long account) {
@@ -247,8 +250,8 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
 
     private long erase(Map<String, PersonDataSelection> frozen, long account) {
         return catalog.contributors().stream()
-                .mapToLong(store -> Objects.requireNonNull(transactions.<Long>execute(status ->
-                        store.erase(Objects.requireNonNull(frozen.get(store.store())), scope(account)))))
+                .mapToLong(store -> Objects.requireNonNull(transactions.<Long>execute(
+                        status -> store.erase(Objects.requireNonNull(frozen.get(store.store())), scope(account)))))
                 .sum();
     }
 
