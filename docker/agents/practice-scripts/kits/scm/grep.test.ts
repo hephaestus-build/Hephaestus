@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, type TestContext } from "node:test";
 
 import { globFilesSync } from "./files.ts";
-import { grep } from "./grep.ts";
+import { grep, spawnedLines } from "./grep.ts";
 
 const tempDirs: string[] = [];
 
@@ -21,6 +22,24 @@ afterEach(async () => {
 	);
 });
 
+function refuseSignals(test: TestContext, command: string): Set<ChildProcess> {
+	const realKill = ChildProcess.prototype.kill;
+	const children = new Set<ChildProcess>();
+	test.mock.method(ChildProcess.prototype, "kill", function (this: ChildProcess, signal) {
+		if (this.spawnfile !== command) return realKill.call(this, signal);
+		children.add(this);
+		this.emit("error", Object.assign(new Error("kill EPERM"), { code: "EPERM", syscall: "kill" }));
+		return false;
+	});
+	test.after(() => {
+		for (const child of children) {
+			child.stdout?.destroy();
+			realKill.call(child);
+		}
+	});
+	return children;
+}
+
 void describe("grep", () => {
 	void it("cancels a running search and settles its child process", async () => {
 		const dir = await createTempDir();
@@ -30,6 +49,67 @@ void describe("grep", () => {
 		cancelled.abort();
 		await assert.rejects(searching, { name: "AbortError" });
 	});
+
+	void it("closes a capped writer even when the sandbox denies signals", { timeout: 5000 }, async (test) => {
+		const children = refuseSignals(test, "yes");
+		let seen = 0;
+		await spawnedLines(
+			["yes", "synthetic match"],
+			() => ++seen < 6,
+			AbortSignal.timeout(3000),
+		);
+		assert.equal(seen, 6);
+		assert.equal(children.size, 1);
+		for (const child of children) {
+			assert.ok(child.exitCode !== null || child.signalCode !== null);
+		}
+	});
+
+	void it("keeps the caller's abort when a cap and a denied signal race", { timeout: 5000 }, async (test) => {
+		const children = refuseSignals(test, "yes");
+		const cancel = new AbortController();
+		const reason = new Error("the practice ended");
+		const search = spawnedLines(
+			["yes", "synthetic match"],
+			() => {
+				cancel.abort(reason);
+				return false;
+			},
+			cancel.signal,
+		);
+		await assert.rejects(search, (error: unknown) => error === reason);
+		assert.equal(children.size, 1);
+	});
+
+	void it("returns the abort even when a quiet child cannot be stopped", { timeout: 5000 }, async (test) => {
+		const children = refuseSignals(test, process.execPath);
+		const cancel = new AbortController();
+		const reason = new Error("the practice ended");
+		const search = spawnedLines(
+			[process.execPath, "-e", "console.log('ready'); setInterval(() => {}, 1000);"],
+			() => {
+				cancel.abort(reason);
+				return true;
+			},
+			cancel.signal,
+		);
+		await assert.rejects(search, (error: unknown) => error === reason);
+		assert.equal(children.size, 1);
+		for (const child of children) {
+			assert.equal(child.exitCode, null);
+			assert.equal(child.signalCode, null);
+			assert.equal(child.stdout?.destroyed, true);
+		}
+	});
+
+	void it("returns the caller's reason before starting an already cancelled search", async () => {
+		const reason = new Error("the practice ended");
+		await assert.rejects(
+			spawnedLines(["no-such-fixture-command"], () => true, AbortSignal.abort(reason)),
+			(error: unknown) => error === reason,
+		);
+	});
+
 	void it("treats fixed-string patterns literally without shell interpretation", async () => {
 		const dir = await createTempDir();
 		const nestedDir = path.join(dir, "nested dir");

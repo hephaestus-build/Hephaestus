@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { isSafeRelativePath } from "../../lib/core/contract.ts";
 import { globFilesSync } from "./files.ts";
@@ -49,6 +50,7 @@ export type LineRunner = (
 
 /** The search as a child of this process. */
 export const spawnedLines: LineRunner = async (argv, onLine, signal) => {
+	signal?.throwIfAborted();
 	const [command, ...commandArgs] = argv;
 	if (command === undefined || command === "") {
 		throw new Error("grep command is empty");
@@ -59,35 +61,61 @@ export const spawnedLines: LineRunner = async (argv, onLine, signal) => {
 	});
 	let stoppedEarly = false;
 	let failure: Error | undefined;
-	const completed = Promise.withResolvers<undefined>();
-	child.once("error", (error) => {
-		failure = error;
+	const closed = Promise.withResolvers<number | null>();
+	// A signal can be refused even after an earlier stop failed. Consume errors until the child closes.
+	child.on("error", (error) => {
+		failure ??= error;
 	});
-	child.once("close", (code) => {
-		if (failure !== undefined) {
-			completed.reject(failure);
-		} else if (stoppedEarly || code === 0 || code === 1) {
-			completed.resolve(undefined);
-		} else {
-			completed.reject(new Error(`grep exited with status ${String(code)}`));
-		}
-	});
+	child.once("close", closed.resolve);
 	const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+	const stopping = Promise.withResolvers<undefined>();
+	const closeOutput = () => {
+		lines.close();
+		child.stdout.destroy();
+	};
+	const stopReading = () => {
+		closeOutput();
+		stopping.resolve(undefined);
+	};
+	signal?.addEventListener("abort", stopReading, { once: true });
 
-	const collected = (async () => {
-		try {
-			for await (const line of lines) {
-				if (!onLine(line)) {
-					stoppedEarly = true;
+	try {
+		for await (const line of lines) {
+			if (signal?.aborted === true) break;
+			if (!onLine(line)) {
+				stoppedEarly = true;
+				// Closing the pipe releases a writer even if the sandbox denies the signal.
+				stopReading();
+				try {
 					child.kill();
-					break;
+				} catch {
+					// The closed pipe still stops a writer when the signal fails.
 				}
+				break;
 			}
-		} finally {
-			lines.close();
 		}
-	})();
-	await Promise.all([collected, completed.promise]);
+		const code = await Promise.race([closed.promise, stopping.promise]);
+		if (code === undefined) {
+			// A quiet child can outlive its pipe. Keep this wait shorter than the host's request drain.
+			const timer = new AbortController();
+			try {
+				await Promise.race([closed.promise, sleep(1000, undefined, { signal: timer.signal })]);
+			} finally {
+				timer.abort();
+			}
+		}
+		signal?.throwIfAborted();
+		if (stoppedEarly) return;
+		if (failure !== undefined) throw failure;
+		if (code !== 0 && code !== 1) throw new Error(`grep exited with status ${String(code)}`);
+	} catch (error) {
+		signal?.throwIfAborted();
+		throw error;
+	} finally {
+		signal?.removeEventListener("abort", stopReading);
+		closeOutput();
+		child.unref();
+	}
 };
 
 async function collectGrepMatches(
