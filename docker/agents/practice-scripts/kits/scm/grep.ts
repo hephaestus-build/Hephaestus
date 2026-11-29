@@ -81,7 +81,9 @@ export const spawnedLines: LineRunner = async (argv, onLine, signal) => {
 
 	try {
 		for await (const line of lines) {
-			if (signal?.aborted === true) break;
+			if (signal?.aborted === true) {
+				break;
+			}
 			if (!onLine(line)) {
 				stoppedEarly = true;
 				// Closing the pipe releases a writer even if the sandbox denies the signal.
@@ -105,9 +107,15 @@ export const spawnedLines: LineRunner = async (argv, onLine, signal) => {
 			}
 		}
 		signal?.throwIfAborted();
-		if (stoppedEarly) return;
-		if (failure !== undefined) throw failure;
-		if (code !== 0 && code !== 1) throw new Error(`grep exited with status ${String(code)}`);
+		if (stoppedEarly) {
+			return;
+		}
+		if (failure !== undefined) {
+			throw failure;
+		}
+		if (code !== 0 && code !== 1) {
+			throw new Error(`grep exited with status ${String(code)}`);
+		}
 	} catch (error) {
 		signal?.throwIfAborted();
 		throw error;

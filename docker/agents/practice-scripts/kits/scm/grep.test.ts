@@ -23,13 +23,14 @@ afterEach(async () => {
 });
 
 function refuseSignals(test: TestContext, command: string): Set<ChildProcess> {
-	const realKill = ChildProcess.prototype.kill;
 	const children = new Set<ChildProcess>();
-	test.mock.method(
+	const kill = test.mock.method(
 		ChildProcess.prototype,
 		"kill",
-		function (this: ChildProcess, signal?: NodeJS.Signals | number) {
-			if (this.spawnfile !== command) return realKill.call(this, signal);
+		function (this: ChildProcess, signal?: NodeJS.Signals | number): boolean {
+			if (this.spawnfile !== command) {
+				return kill.mock.original.call(this, signal);
+			}
 			children.add(this);
 			this.emit(
 				"error",
@@ -39,9 +40,10 @@ function refuseSignals(test: TestContext, command: string): Set<ChildProcess> {
 		},
 	);
 	test.after(() => {
+		kill.mock.restore();
 		for (const child of children) {
 			child.stdout?.destroy();
-			realKill.call(child);
+			child.kill();
 		}
 	});
 	return children;
@@ -63,7 +65,14 @@ void describe("grep", () => {
 		async (test) => {
 			const children = refuseSignals(test, "yes");
 			let seen = 0;
-			await spawnedLines(["yes", "synthetic match"], () => ++seen < 6, AbortSignal.timeout(3000));
+			await spawnedLines(
+				["yes", "synthetic match"],
+				() => {
+					seen += 1;
+					return seen < 6;
+				},
+				AbortSignal.timeout(3000),
+			);
 			assert.equal(seen, 6);
 			assert.equal(children.size, 1);
 			for (const child of children) {
