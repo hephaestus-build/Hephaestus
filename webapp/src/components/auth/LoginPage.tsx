@@ -4,6 +4,7 @@ import type { AccountDeletionNotice } from "@/runtime/auth/account-deleted-notic
 import { SignInButtons, type SignInButtonsProps } from "@/components/auth/SignInButtons";
 import { SignInNotice } from "@/components/auth/SignInNotice";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { FeedbackTrustNote } from "@/components/site/FeedbackTrustNote";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { hasText } from "@/lib/text";
@@ -90,6 +91,8 @@ export function LoginPage({
 						An open-source AI mentor for learning through real project work. Get evidence-backed
 						feedback on pull requests and issues.
 					</CardDescription>
+					{/* A first-contact page says that Hephaestus is software and can be wrong (ADR 0124). */}
+					<FeedbackTrustNote className="text-sm text-muted-foreground" />
 				</CardHeader>
 				{/* Margins rather than `gap` or `space-y`: the live region has to exist before an error
 				    lands in it or nothing is announced, and as a flex or space-y sibling its empty box

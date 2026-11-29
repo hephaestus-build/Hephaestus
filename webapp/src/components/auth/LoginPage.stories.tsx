@@ -38,6 +38,12 @@ export const Default: Story = {
 			"target",
 			"_blank",
 		);
+		// A first-contact page says that Hephaestus is software and can be wrong.
+		await expect(screen.getByText(/AI writes it and can make mistakes/u)).toBeVisible();
+		await expect(screen.getByRole("link", { name: /Who can see what/u })).toHaveAttribute(
+			"href",
+			expect.stringMatching(/\/user\/privacy#who-can-see-what$/u),
+		);
 	},
 };
 /** After the person deleted their own account: the notice stays until they leave the page. */
