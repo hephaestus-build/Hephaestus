@@ -26,17 +26,25 @@ public class ProjectTeamAuthority implements ProjectTeams {
         var locked = members.lockMembersOfTeam(workspaceId, teamId);
         if (members.holdStandingTeam(workspaceId, teamId).isEmpty()) return List.of();
         return locked.stream()
-                .filter(row -> workspaceMembers
-                        .activeRole(workspaceId, row.getAccountId())
-                        .isPresent())
+                .filter(row -> isInWorkspace(workspaceId, row.getAccountId()))
                 .map(row -> new Member(row.getAccountId(), row.getJoinedAt()))
+                .toList();
+    }
+
+    @Override
+    public List<Long> currentMemberAccounts(long workspaceId, UUID teamId) {
+        return members.findStandingTeamAccounts(workspaceId, teamId).stream()
+                .filter(account -> isInWorkspace(workspaceId, account))
                 .toList();
     }
 
     @Override
     public boolean isCurrentMember(long workspaceId, UUID teamId, long accountId) {
         // Both memberships are read now: the authority does not rest on the rows having been cleaned up.
-        return workspaceMembers.activeRole(workspaceId, accountId).isPresent()
-                && members.isInStandingTeam(workspaceId, teamId, accountId);
+        return isInWorkspace(workspaceId, accountId) && members.isInStandingTeam(workspaceId, teamId, accountId);
+    }
+
+    private boolean isInWorkspace(long workspaceId, long accountId) {
+        return workspaceMembers.activeRole(workspaceId, accountId).isPresent();
     }
 }

@@ -88,17 +88,43 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(
                         new ProjectTeams.Member(classmate, Instant.parse("2026-11-02T00:00:00Z")),
                         new ProjectTeams.Member(student, Instant.parse("2026-11-01T00:00:00Z")));
+        // By account id, not by row id.
+        assertThat(teams.currentMemberAccounts(workspace, team)).containsExactly(student, classmate);
         assertThat(membership.isCurrentMember(workspace, team, student)).isTrue();
 
         assertThat(locked(UUID.randomUUID())).isEmpty();
+        assertThat(teams.currentMemberAccounts(workspace, UUID.randomUUID())).isEmpty();
         List<ProjectTeams.Member> elsewhere =
                 Objects.requireNonNull(transactions.execute(status -> teams.lockCurrentMembers(workspace + 1, team)));
         assertThat(elsewhere).isEmpty();
+        assertThat(teams.currentMemberAccounts(workspace + 1, team)).isEmpty();
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", team, workspace);
         assertThat(locked(team)).isEmpty();
+        assertThat(teams.currentMemberAccounts(workspace, team)).isEmpty();
         assertThat(membership.isCurrentMember(workspace, team, student)).isFalse();
         assertThatThrownBy(() -> teams.lockCurrentMembers(workspace, team))
                 .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    /** A seal reads the member accounts and then locks the list in one transaction. */
+    @Test
+    void shouldListAMemberWhoRejoinsBetweenTheTwoReadsOfOneTransaction() {
+        memberships.leave(workspace, student);
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(membership.isCurrentMember(workspace, team, student)).isFalse();
+            CompletableFuture.runAsync(() -> {
+                        memberships.createMembership(course, student, WorkspaceRole.MEMBER);
+                        add(new UUID(0, 3), student, "2026-11-03T00:00:00Z");
+                    })
+                    .orTimeout(20, TimeUnit.SECONDS)
+                    .join();
+
+            assertThat(teams.currentMemberAccounts(workspace, team)).containsExactly(student, classmate);
+            assertThat(teams.lockCurrentMembers(workspace, team))
+                    .extracting(ProjectTeams.Member::accountId)
+                    .containsExactly(classmate, student);
+        });
     }
 
     @Test
@@ -110,6 +136,7 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
         leaving.get(20, TimeUnit.SECONDS);
 
         assertThat(locked(team)).extracting(ProjectTeams.Member::accountId).containsExactly(classmate);
+        assertThat(teams.currentMemberAccounts(workspace, team)).containsExactly(classmate);
     }
 
     @Test
@@ -133,7 +160,7 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAdmitNoWriteThatHoldsAMemberWhileItWaitsForTheTeam() throws Exception {
+    void shouldHoldNoMemberRowWhileTheListOrAnAdmissionWaitsForTheTeam() throws Exception {
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
                         + " VALUES (?, ?, 'team.board', now()) RETURNING id",
@@ -143,7 +170,7 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
         UUID version = UUID.randomUUID();
         // The decision names a version that exists.
         insertVersion(version, item, 1);
-        List<Runnable> writes = List.of(
+        List<Runnable> work = List.of(
                 () -> insertDecision(version),
                 () -> jdbc.update(
                         "INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, author_account_id,"
@@ -152,31 +179,32 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
                         workspace,
                         team,
                         student),
-                () -> insertVersion(UUID.randomUUID(), item, 2));
-        for (Runnable write : writes) assertHoldsNoMemberAtTheTeam(write);
+                () -> insertVersion(UUID.randomUUID(), item, 2),
+                () -> locked(team));
+        for (Runnable task : work) assertHoldsNoMemberAtTheTeam(task);
     }
 
     /**
-     * Holds the team as a delete of it does, starts the write, and while the write waits takes every member row, as the
-     * delete's cascade does. A write that held a member row there would deadlock with it. Whether the write then
-     * succeeds is not the subject.
+     * Holds the team as a delete of it does, starts the work, and while the work waits takes every member row, as the
+     * delete's cascade does. Work that held a member row there would deadlock with it. Whether it then succeeds is not
+     * the subject.
      */
-    private void assertHoldsNoMemberAtTheTeam(Runnable write) throws Exception {
+    private void assertHoldsNoMemberAtTheTeam(Runnable task) throws Exception {
         var deleting = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
                 () -> jdbc.queryForList(
                         "SELECT id FROM project_team WHERE id = ? AND workspace_id = ? FOR UPDATE", team, workspace));
-        var writing = CompletableFuture.runAsync(write).exceptionally(refused -> null);
+        var running = CompletableFuture.runAsync(task).exceptionally(refused -> null);
 
-        deleting.commitAfter(writing, () -> {
-            assertThat(writing).as("the write waits for the team").isNotDone();
+        deleting.commitAfter(running, () -> {
+            assertThat(running).as("the work waits for the team").isNotDone();
             transactions.executeWithoutResult(status -> jdbc.queryForList(
                     "SELECT id FROM project_team_member WHERE team_id = ? AND workspace_id = ? FOR UPDATE NOWAIT",
                     team,
                     workspace));
         });
-        writing.get(20, TimeUnit.SECONDS);
+        running.get(20, TimeUnit.SECONDS);
     }
 
     private void awaitBlockedBy(int holder) {

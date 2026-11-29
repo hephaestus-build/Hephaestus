@@ -20,6 +20,15 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
     boolean isInStandingTeam(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
 
+    @Query("""
+        SELECT m.accountId FROM ProjectTeamMember m
+        JOIN ProjectTeam t ON t.id = m.teamId AND t.workspaceId = m.workspaceId
+        WHERE m.workspaceId = :workspaceId AND t.workspaceId = :workspaceId
+          AND m.teamId = :teamId AND t.removedAt IS NULL
+        ORDER BY m.accountId
+        """)
+    List<Long> findStandingTeamAccounts(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
     /** Holds the team's key until the transaction ends, which a delete of the team waits for. */
     @Query(
             value = "SELECT id FROM project_team WHERE id = :teamId AND workspace_id = :workspaceId FOR KEY SHARE",

@@ -160,9 +160,7 @@ class ReviewRequestServiceTest extends BaseUnitTest {
     void shouldKeepMembershipAuthorityWhenAProviderCommentRequestsTheReview() {
         requesting(snapshot(1, AboutRole.REVIEWER, true));
         when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
-        var admin = new Membership();
-        admin.setRole(Membership.WorkspaceRole.ADMIN);
-        when(memberships.findByWorkspace_IdAndId_AccountId(1L, 7L)).thenReturn(Optional.of(admin));
+        when(memberships.findStandingRole(1L, 7L)).thenReturn(Optional.of(Membership.WorkspaceRole.ADMIN));
 
         var outcome =
                 service.requestByComment(1, 3, new PersonIdentity(1, "native-user", null), UUID.randomUUID(), null);
