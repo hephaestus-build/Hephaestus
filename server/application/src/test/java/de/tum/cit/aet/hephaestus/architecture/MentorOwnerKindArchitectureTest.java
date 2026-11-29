@@ -21,9 +21,30 @@ class MentorOwnerKindArchitectureTest extends HephaestusArchitectureTest {
             Pattern.CASE_INSENSITIVE);
     /** A word after the table that starts the next clause, not an alias. */
     private static final Set<String> CLAUSES = Set.of(
-            "where", "set", "on", "for", "join", "left", "right", "inner", "outer", "full", "cross", "natural",
-            "using", "order", "group", "limit", "offset", "returning", "union", "having", "window");
-    private static final Pattern BARE_OWNER_KIND = Pattern.compile("(?<!\\.)\\bowner_kind\\b", Pattern.CASE_INSENSITIVE);
+            "where",
+            "set",
+            "on",
+            "for",
+            "join",
+            "left",
+            "right",
+            "inner",
+            "outer",
+            "full",
+            "cross",
+            "natural",
+            "using",
+            "order",
+            "group",
+            "limit",
+            "offset",
+            "returning",
+            "union",
+            "having",
+            "window");
+
+    private static final Pattern BARE_OWNER_KIND =
+            Pattern.compile("(?<!\\.)\\bowner_kind\\b", Pattern.CASE_INSENSITIVE);
 
     @Test
     void shouldNameTheOwnerKindOfEveryMentorTableThatAQueryNames() {
@@ -34,7 +55,9 @@ class MentorOwnerKindArchitectureTest extends HephaestusArchitectureTest {
                 .flatMap(method -> SourceSql.annotationSql(method, false).stream()
                         .flatMap(sql -> unkeyedTables(sql).map(table -> method.getFullName() + " names " + table)))
                 .toList();
-        assertThat(unkeyed).as("Name owner_kind beside account_id, once per table").isEmpty();
+        assertThat(unkeyed)
+                .as("Name owner_kind beside account_id, once per table")
+                .isEmpty();
     }
 
     private static Stream<String> unkeyedTables(String sql) {

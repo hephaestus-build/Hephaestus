@@ -426,7 +426,15 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID teamSource(long workspace, UUID team) {
-        return source(new SourceRow(member, workspace, "APP", null, "TEAM", team, "T1", UUID.randomUUID().toString()));
+        return source(new SourceRow(
+                member,
+                workspace,
+                "APP",
+                null,
+                "TEAM",
+                team,
+                "T1",
+                UUID.randomUUID().toString()));
     }
 
     private UUID teamRequest(UUID team) {
