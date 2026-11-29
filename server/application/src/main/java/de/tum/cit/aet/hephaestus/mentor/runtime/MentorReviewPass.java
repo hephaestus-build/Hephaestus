@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@WorkspaceAgnostic("It iterates accounts, not workspaces: each account's work runs bound to that account alone")
 public class MentorReviewPass {
     private static final Logger log = LoggerFactory.getLogger(MentorReviewPass.class);
 

@@ -35,7 +35,7 @@ class ReviewAuthority {
 
     /** Why the scope may not act on the review now, or empty when it may. MANDATORY. */
     @Transactional(propagation = Propagation.MANDATORY)
-    Optional<Reason> refusal(ReviewScope scope, SealedReviewRef review) {
+    public Optional<Reason> refusal(ReviewScope scope, SealedReviewRef review) {
         return switch (scope) {
             case ReviewScope.Personal(long account) -> personal(account, review);
             // The team's mentor has no authority check yet, so a team review is never admitted here.
