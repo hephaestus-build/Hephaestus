@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.reviewoutput;
 
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -66,7 +67,8 @@ interface ReviewLineageRepository extends Repository<Feedback, UUID> {
         """;
 
     @Query(value = FEEDBACK_COLUMNS + """
-        WHERE f.workspace_id = :workspaceId AND f.id IN (:ids) ORDER BY f.created_at DESC, f.id DESC
+        WHERE f.workspace_id = :workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK + """
+        ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
     List<FeedbackRow> findFeedback(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
@@ -94,8 +96,9 @@ interface ReviewLineageRepository extends Repository<Feedback, UUID> {
     }
 
     @Query(value = """
-        SELECT id FROM feedback WHERE workspace_id = :workspaceId AND review_id = :reviewId
-        ORDER BY created_at DESC, id DESC
+        SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.review_id = :reviewId
+          AND\s""" + TeamAudience.FEEDBACK + """
+        ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
     List<UUID> findFeedbackIdsOfReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 

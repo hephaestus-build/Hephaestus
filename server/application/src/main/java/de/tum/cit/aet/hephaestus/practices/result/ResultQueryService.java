@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -54,7 +55,8 @@ public class ResultQueryService {
 
     public ResultDetailDTO ownResult(long ws, UUID id) {
         long developer = this.developer.currentDeveloperIdElseThrow();
-        var r = results.findByIdAndDeveloperIdAndWorkspaceId(id, developer, ws)
+        var r = results.findShown(id, ws)
+                .filter(row -> Objects.equals(row.getDeveloperId(), developer))
                 .orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
         return presentation.detail(
                 r,

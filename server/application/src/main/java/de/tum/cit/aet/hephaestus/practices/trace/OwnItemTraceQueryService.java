@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -40,6 +41,7 @@ public class OwnItemTraceQueryService {
     public OwnItemTraceDTO own(long ws, long itemId, UUID reviewId) {
         var item = query.requireItem(ws, itemId);
         var review = reviewQuery.require(ws, reviewId);
+        if (!TeamAudience.shown(review)) throw new EntityNotFoundException("Review", reviewId.toString());
         long account = developer.currentDeveloperIdElseThrow();
         var found = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws, reviewId).stream()
                 .filter(r -> Objects.equals(r.getDeveloperId(), account) && r.getItemId() == itemId)

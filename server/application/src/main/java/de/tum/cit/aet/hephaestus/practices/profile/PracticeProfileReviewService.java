@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.profile;
 
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackRefDTO;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReusedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.review.dto.OutcomeVectorDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
@@ -148,6 +150,7 @@ public class PracticeProfileReviewService {
     public ProfileReviewDetailDTO get(WorkspaceContext ws, UUID id) {
         long account = developer.currentDeveloperIdElseThrow();
         var review = reviews.require(ws.id(), id);
+        if (!TeamAudience.shown(review)) throw new EntityNotFoundException("Review", id.toString());
         // A reused result keeps the id of the review that recorded it, so this review's list adds what it reused.
         var rows = Stream.concat(
                         results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream(),

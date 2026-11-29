@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.result.dto.ProblemSummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewLineageDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewLineageEdgeDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewLineageNodeDTO;
@@ -79,13 +80,15 @@ public class ReviewLineageService {
             if (item == null) throw missing(root);
             nodes.put(key(kind, root), new ReviewLineageNodeDTO(key(kind, root), kind, item, null, null, null, null));
             reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(ws, itemId).stream()
+                    .filter(TeamAudience::shown)
                     .limit(LIMIT)
                     .map(r -> r.getId())
                     .forEach(reviewIds::add);
         }
         if (kind == LineageKind.REVIEW) {
             reviewIds.add(Objects.requireNonNull(reviewId));
-            reviewQuery.require(ws, reviewId);
+            if (!TeamAudience.shown(reviewQuery.require(ws, reviewId)))
+                throw new EntityNotFoundException("Review", reviewId.toString());
         }
         if (kind == LineageKind.PROBLEM) {
             var problem = problems.findByIdAndWorkspaceId(Objects.requireNonNull(problemId), ws)
@@ -99,7 +102,7 @@ public class ReviewLineageService {
             lineage.findBindings(ws, feedbackIds).forEach(row -> resultIds.add(row.getResultId()));
         }
         for (var id : List.copyOf(resultIds)) {
-            var result = results.findByIdAndWorkspaceId(id, ws).orElseThrow(() -> missing(root));
+            var result = results.findShown(id, ws).orElseThrow(() -> missing(root));
             reviewIds.add(result.getReviewId());
         }
         for (var id : List.copyOf(reviewIds)) {

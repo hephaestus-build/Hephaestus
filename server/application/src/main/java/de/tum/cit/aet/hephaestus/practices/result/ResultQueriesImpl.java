@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.result;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -146,7 +147,8 @@ public class ResultQueriesImpl implements ResultQueries {
             long workspaceId, Collection<Long> developers, Instant since, boolean currentOnly) {
         if (developers.isEmpty()) return List.of();
         var where = new StringBuilder(
-                " WHERE r.workspace_id=:ws AND r.person_account_id IN (:developers) AND r.recorded_at>=:since");
+                " WHERE r.workspace_id=:ws AND r.person_account_id IN (:developers) AND r.recorded_at>=:since AND "
+                        + TeamAudience.RESULT);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", workspaceId);
         params.put("developers", developers);
@@ -234,7 +236,8 @@ public class ResultQueriesImpl implements ResultQueries {
                         "SELECT placed.id,placed.position,placed.total FROM (SELECT rv.id,"
                                 + " row_number() OVER (PARTITION BY rv.item_id ORDER BY rv.created_at,rv.id::text)"
                                 + " AS position,count(*) OVER (PARTITION BY rv.item_id) AS total FROM review rv"
-                                + " WHERE rv.workspace_id=:ws AND rv.item_id IN (SELECT listed.item_id FROM review"
+                                + " WHERE rv.workspace_id=:ws AND rv." + TeamAudience.REVIEW
+                                + " AND rv.item_id IN (SELECT listed.item_id FROM review"
                                 + " listed WHERE listed.workspace_id=:ws AND listed.id IN (:reviews)) AND EXISTS(SELECT 1"
                                 + JOIN
                                 + "WHERE r.workspace_id=:ws AND r.review_id=rv.id AND r.person_account_id=:developer))"
@@ -255,7 +258,8 @@ public class ResultQueriesImpl implements ResultQueries {
         return session()
                 .createNativeQuery(
                         "SELECT DISTINCT r.person_account_id FROM result r WHERE r.workspace_id=:ws"
-                                + " AND r.person_account_id IS NOT NULL AND r.recorded_at>=:since",
+                                + " AND r.person_account_id IS NOT NULL AND r.recorded_at>=:since AND "
+                                + TeamAudience.RESULT,
                         Long.class)
                 .setParameter("ws", workspaceId)
                 .setParameter("since", since)
@@ -309,7 +313,7 @@ public class ResultQueriesImpl implements ResultQueries {
     }
 
     private Selection selection(long ws, ResultQueryFilter f) {
-        var where = new StringBuilder(" WHERE r.workspace_id=:ws");
+        var where = new StringBuilder(" WHERE r.workspace_id=:ws AND " + TeamAudience.RESULT);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
         add(where, params, "r.review_id=:reviewId", "reviewId", f.reviewId());

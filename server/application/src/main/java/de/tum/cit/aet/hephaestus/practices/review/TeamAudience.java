@@ -1,0 +1,101 @@
+package de.tum.cit.aet.hephaestus.practices.review;
+
+import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasis;
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import java.util.Objects;
+import org.springframework.data.jpa.domain.Specification;
+
+/**
+ * The one spelling of "not the content of a {@code TEAM} review", for every route, job and export that exists today
+ * (ADR 0167 decision 3). Only the member routes read a team's content, through the audience guard; this class is what
+ * every other reader leaves out with.
+ *
+ * <p>Each fragment drops only {@code TEAM}: a review without an audience, written before the audience columns, is shown
+ * as before. The fragments are constants, so a {@code @Query} can concatenate them. A correlated subquery has to name
+ * the row it guards, so {@link #RESULT} reads result alias {@code r} and {@link #FEEDBACK} reads feedback alias
+ * {@code f}; a statement with another alias renames it. The correlated {@code NOT EXISTS} reads one review by its key;
+ * {@code review_id NOT IN (SELECT ...)} would scan every review, which has no index on its audience.
+ *
+ * <p>Where two reviews meet (reuse, the previous result, history, the baseline), the rule is the team boundary instead,
+ * written inline: {@code a.audience_team_id IS NOT DISTINCT FROM b.audience_team_id}.
+ */
+public final class TeamAudience {
+
+    /** Native SQL, after a review alias: {@code "q." + REVIEW}. */
+    public static final String REVIEW = "audience IS DISTINCT FROM 'TEAM'";
+
+    /** Native SQL on result alias {@code r}: it is not the result of a team review. */
+    public static final String RESULT = "NOT EXISTS (SELECT 1 FROM review team_audience_review"
+            + " WHERE team_audience_review.id = r.review_id AND team_audience_review.workspace_id = r.workspace_id"
+            + " AND team_audience_review.audience = 'TEAM')";
+
+    /** Native SQL on feedback alias {@code f}: it is not from a team review, and it rests on no result of one. */
+    public static final String FEEDBACK = "(NOT EXISTS (SELECT 1 FROM review team_audience_review"
+            + " WHERE team_audience_review.id = f.review_id AND team_audience_review.workspace_id = f.workspace_id"
+            + " AND team_audience_review.audience = 'TEAM')"
+            + " AND NOT EXISTS (SELECT 1 FROM feedback_basis team_audience_basis"
+            + " JOIN result team_audience_result ON team_audience_result.id = team_audience_basis.result_id"
+            + " AND team_audience_result.workspace_id = team_audience_basis.workspace_id"
+            + " JOIN review team_audience_source ON team_audience_source.id = team_audience_result.review_id"
+            + " AND team_audience_source.workspace_id = team_audience_result.workspace_id"
+            + " WHERE team_audience_basis.feedback_id = f.id AND team_audience_basis.workspace_id = f.workspace_id"
+            + " AND team_audience_source.audience = 'TEAM'))";
+
+    private static final String TEAM = "de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience.TEAM";
+
+    /** JPQL on {@code Result r}, as {@link #RESULT}. */
+    public static final String JPQL_RESULT = "NOT EXISTS (SELECT 1 FROM Review team_audience_review"
+            + " WHERE team_audience_review.id = r.reviewId AND team_audience_review.workspaceId = r.workspaceId"
+            + " AND team_audience_review.audience = " + TEAM + ")";
+
+    /** JPQL on {@code Feedback f}, as {@link #FEEDBACK}. */
+    public static final String JPQL_FEEDBACK = "(NOT EXISTS (SELECT 1 FROM Review team_audience_review"
+            + " WHERE team_audience_review.id = f.reviewId AND team_audience_review.workspaceId = f.workspaceId"
+            + " AND team_audience_review.audience = " + TEAM + ")"
+            + " AND NOT EXISTS (SELECT 1 FROM FeedbackBasis team_audience_basis, Result team_audience_result,"
+            + " Review team_audience_source WHERE team_audience_basis.feedbackId = f.id"
+            + " AND team_audience_basis.workspaceId = f.workspaceId"
+            + " AND team_audience_result.id = team_audience_basis.resultId"
+            + " AND team_audience_result.workspaceId = team_audience_basis.workspaceId"
+            + " AND team_audience_source.id = team_audience_result.reviewId"
+            + " AND team_audience_source.workspaceId = team_audience_result.workspaceId"
+            + " AND team_audience_source.audience = " + TEAM + "))";
+
+    private TeamAudience() {}
+
+    /** For a reader that holds the review: whether today's routes show its content. */
+    public static boolean shown(Review review) {
+        return review.getAudience() != ReviewAudience.TEAM;
+    }
+
+    /** Criteria, for a reader built as a {@link Specification}, as {@link #FEEDBACK}. */
+    public static Specification<Feedback> feedbackShown() {
+        return (feedback, criteria, cb) -> {
+            var query = Objects.requireNonNull(criteria);
+            var own = query.subquery(Integer.class);
+            var review = own.from(Review.class);
+            own.select(cb.literal(1))
+                    .where(
+                            cb.equal(review.get("id"), feedback.get("reviewId")),
+                            cb.equal(review.get("workspaceId"), feedback.get("workspaceId")),
+                            cb.equal(review.get("audience"), ReviewAudience.TEAM));
+            var basis = query.subquery(Integer.class);
+            var edge = basis.from(FeedbackBasis.class);
+            var result = basis.from(Result.class);
+            var source = basis.from(Review.class);
+            basis.select(cb.literal(1))
+                    .where(
+                            cb.equal(edge.get("feedbackId"), feedback.get("id")),
+                            cb.equal(edge.get("workspaceId"), feedback.get("workspaceId")),
+                            cb.equal(result.get("id"), edge.get("resultId")),
+                            cb.equal(result.get("workspaceId"), edge.get("workspaceId")),
+                            cb.equal(source.get("id"), result.get("reviewId")),
+                            cb.equal(source.get("workspaceId"), result.get("workspaceId")),
+                            cb.equal(source.get("audience"), ReviewAudience.TEAM));
+            return cb.and(cb.not(cb.exists(own)), cb.not(cb.exists(basis)));
+        };
+    }
+}
