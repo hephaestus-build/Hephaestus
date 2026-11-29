@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureStoreBusyException;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -10,12 +11,15 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceRoots;
+import java.sql.SQLException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -85,11 +89,16 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     @Override
     public void holdForErasure(Collection<Long> workspaceIds) {
         if (workspaceIds.isEmpty()) return;
-        // The rest of the caller's transaction keeps its own lock bound.
-        var bound = workspaces.lockBound();
-        workspaces.setLockBound("0");
-        workspaces.lockIdsForShare(workspaceIds);
-        workspaces.setLockBound(bound);
+        try {
+            workspaces.lockIdsForShare(workspaceIds);
+        } catch (DataAccessException failure) {
+            // lock_not_available: the wait outlasted lock_timeout.
+            if (NestedExceptionUtils.getMostSpecificCause(failure) instanceof SQLException cause
+                    && "55P03".equals(cause.getSQLState())) {
+                throw new ErasureStoreBusyException(failure);
+            }
+            throw failure;
+        }
     }
 
     @Override

@@ -482,7 +482,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Person erasure keeps waiting for a replica that knows its stores
+          summary: Person erasure keeps waiting for a later pass
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewPreparationFailing
         expr: sum(increase(agent_job_infra_retry_requeued_total{job="hephaestus",cause="preparation"}[30m])) >= 5

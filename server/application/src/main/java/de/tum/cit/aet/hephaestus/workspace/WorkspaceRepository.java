@@ -233,14 +233,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(value = "SELECT status FROM workspace WHERE id = :id FOR SHARE", nativeQuery = true)
     Optional<String> lockStatusForShare(@Param("id") long id);
 
-    /** The transaction's {@code lock_timeout}. */
-    @Query(value = "SELECT current_setting('lock_timeout')", nativeQuery = true)
-    String lockBound();
-
-    /** Sets {@code lock_timeout} until the transaction ends; {@code 0} waits without a bound. */
-    @Query(value = "SELECT set_config('lock_timeout', :bound, true)", nativeQuery = true)
-    String setLockBound(@Param("bound") String bound);
-
     /** Share-locks the workspaces in id order ({@code holdForErasure}). */
     @Query(value = "SELECT id FROM workspace WHERE id IN (:ids) ORDER BY id FOR SHARE", nativeQuery = true)
     List<Long> lockIdsForShare(@Param("ids") Collection<Long> ids);

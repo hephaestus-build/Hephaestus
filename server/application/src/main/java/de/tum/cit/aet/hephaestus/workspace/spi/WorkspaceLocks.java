@@ -20,9 +20,9 @@ public interface WorkspaceLocks {
     boolean holdActive(long workspaceId);
 
     /**
-     * Share-locks these workspaces in id order until the caller's transaction ends, however long a holder runs: an
-     * erasure waits for a workspace purge here instead of failing at the pool's lock bound. A caller takes this lock
-     * before any row of those workspaces.
+     * Share-locks these workspaces in id order until the caller's transaction ends, before any row of them. When
+     * another transaction, such as a workspace purge, holds one past the lock bound, throws
+     * {@code ErasureStoreBusyException}, so the erasure pass ends without a failure and a later one continues.
      */
     void holdForErasure(Collection<Long> workspaceIds);
 
