@@ -105,10 +105,8 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 () -> owner.update("UPDATE mentor_request SET kind = 'SURVEY' WHERE id = ?", request),
                 "ck_mentor_request_kind");
 
-        for (String change : List.of(
-                "event_id = gen_random_uuid()",
-                "work_outcome = 'WRITTEN'",
-                "admitted_source_ref = NULL")) {
+        for (String change :
+                List.of("event_id = gen_random_uuid()", "work_outcome = 'WRITTEN'", "admitted_source_ref = NULL")) {
             refused(
                     () -> owner.update("UPDATE mentor_request SET " + change + " WHERE id = ?", question),
                     "ck_mentor_request_kind_shape");
