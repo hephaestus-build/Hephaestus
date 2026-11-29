@@ -7615,7 +7615,7 @@
 						"summary": null,
 						"inline": [
 							{
-								"body": "`per_page` comes from the query string and is used as a divisor without a check, so `per_page=0` fails here. Return a 400 for values below 1.",
+								"body": "`per_page` comes from the query string and is used as a divisor without a check, so `per_page=0` fails here. Answer with a client error when `per_page` is not positive.",
 								"basedOn": [
 									"p1"
 								],

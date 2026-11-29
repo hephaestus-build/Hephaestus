@@ -36,6 +36,9 @@ class CompositionEvalTest {
     private static final String SOURCE_LINE =
             "[L15]             .accessibilityLabel(isPaused ? \"Resume run\" : \"Pause run\")";
 
+    /** That line in either view the turn can print: the file, or the change with its {@code +}. */
+    private static final String SOURCE_VIEWS = "\\[L15\\] \\+? *\\.accessibilityLabel\\(isPaused";
+
     @Test
     void shouldNameEveryWorkItemInThePrivatePageControls() throws Exception {
         var scenarios = CompositionEvalCases.privateScenarios(CompositionEvalCases.load());
@@ -148,19 +151,19 @@ class CompositionEvalTest {
                 JSON.objectNode(),
                 List.of(),
                 PrimarySource.captured(files, index, ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
-        assertThat(publicTurn.text()).doesNotContain(SOURCE_LINE);
+        assertThat(publicTurn.text()).doesNotContainPattern(SOURCE_VIEWS);
         assertThat(ComposerTurns.privateTurn(
                         files, captured, scenario.request(), scenario.admission(), null, Map.of(), List.of()))
-                .doesNotContain(SOURCE_LINE);
+                .doesNotContainPattern(SOURCE_VIEWS);
         var closedConversation = new PrivateFeedback.Request(Map.of("PRACTICE_PAGE", 3), 2, List.of());
         assertThat(ComposerTurns.privateTurn(
                         files, captured, closedConversation, scenario.admission(), null, scenario.routes(), List.of()))
-                .doesNotContain(SOURCE_LINE);
+                .doesNotContainPattern(SOURCE_VIEWS);
         for (JsonNode text : index.path("citableTexts"))
             files.put(text.path("stagedPath").asString(), "tampered".getBytes(StandardCharsets.UTF_8));
         assertThat(ComposerTurns.privateTurn(
                         files, captured, scenario.request(), scenario.admission(), null, scenario.routes(), List.of()))
-                .doesNotContain(SOURCE_LINE)
+                .doesNotContainPattern(SOURCE_VIEWS)
                 .contains("Not shown");
     }
 
