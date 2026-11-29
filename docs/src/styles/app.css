@@ -23,3 +23,12 @@ body {
 html {
 	scrollbar-gutter: stable;
 }
+
+/* The link colour is close to the text colour, so a link in a paragraph is underlined (WCAG 1.4.1).
+   Pages made of MDX get the same from the theme's prose styles. */
+@layer base {
+	p a {
+		text-decoration-line: underline;
+		text-underline-offset: 3.5px;
+	}
+}
