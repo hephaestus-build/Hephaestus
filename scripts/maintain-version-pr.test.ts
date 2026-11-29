@@ -52,10 +52,12 @@ void test("maintenance versions a validated base only while its changesets are s
 		tipVersion: "1.0.0-rc.0",
 		versionedBase: "a".repeat(40),
 		queued: false,
+		frozen: false,
 		baseIsBehind: false,
 		pendingChangesets: true,
 	};
 	assert.equal(skipReason(state), undefined);
+	assert.match(skipReason({ ...state, frozen: true }) ?? "", /release-freeze.*pinned base/u);
 	// GitHub refuses to update a queued branch, so the newer changesets wait for the next Version PR.
 	assert.match(
 		skipReason({ ...state, queued: true }) ?? "",
