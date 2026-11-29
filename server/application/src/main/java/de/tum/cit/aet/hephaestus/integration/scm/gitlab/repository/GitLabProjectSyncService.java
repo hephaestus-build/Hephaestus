@@ -203,11 +203,12 @@ public class GitLabProjectSyncService {
 
     /** Checks whether the configured instance reports a project-specific miss without a workspace credential. */
     public boolean isPublicProjectMissing(long nativeId) {
-        String origin = ScmOrigin.of(gitLabProperties.defaultServerUrl()).orElseThrow();
+        // The whole URL, not its origin: an instance can serve GitLab under a path.
+        String server = gitLabProperties.defaultServerUrl().replaceAll("/+$", "");
         try {
             publicClient
                     .get()
-                    .uri(origin + "/api/v4/projects/{id}", nativeId)
+                    .uri(server + "/api/v4/projects/{id}", nativeId)
                     .retrieve()
                     .toBodilessEntity()
                     .block(gitLabProperties.graphqlTimeout());

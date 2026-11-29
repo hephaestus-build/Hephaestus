@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -120,12 +121,16 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     }
 
     private GitLabProjectSyncService newService(GitLabWebClients clients) {
+        return newService(gitLabProperties, clients);
+    }
+
+    private GitLabProjectSyncService newService(GitLabProperties properties, GitLabWebClients clients) {
         return new GitLabProjectSyncService(
                 graphQlClientProvider,
                 responseHandler,
                 projectProcessor,
                 groupProcessor,
-                gitLabProperties,
+                properties,
                 providerNamespaces,
                 new GitLabExceptionClassifier(new SimpleMeterRegistry()),
                 projectAdmission,
@@ -151,6 +156,29 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> publicProjectResponse(HttpStatus.TOO_MANY_REQUESTS, "Try later")
                         .isPublicProjectMissing(42L))
                 .isInstanceOf(WebClientResponseException.TooManyRequests.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://gitlab.example.test/gitlab", "https://gitlab.example.test/gitlab/"})
+    void shouldAskThePublicProjectUnderTheConfiguredPath(String serverUrl) {
+        var asked = new ArrayList<String>();
+        var underPath = new GitLabProperties(
+                serverUrl,
+                Duration.ofSeconds(30),
+                Duration.ofSeconds(60),
+                Duration.ofMillis(10),
+                Duration.ofMinutes(5));
+
+        newService(
+                        underPath,
+                        () -> WebClient.builder().exchangeFunction(request -> {
+                            asked.add(request.url().toString());
+                            return Mono.just(
+                                    ClientResponse.create(HttpStatus.OK).build());
+                        }))
+                .isPublicProjectMissing(42L);
+
+        assertThat(asked).containsExactly("https://gitlab.example.test/gitlab/api/v4/projects/42");
     }
 
     private GitLabProjectSyncService publicProjectResponse(HttpStatus status, String message) {
