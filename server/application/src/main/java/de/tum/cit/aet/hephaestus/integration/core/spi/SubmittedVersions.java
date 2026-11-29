@@ -31,6 +31,13 @@ public interface SubmittedVersions {
      */
     void holdAll(long workspaceId, UUID teamId, Collection<UUID> versionIds);
 
+    /**
+     * Locks every version of the workspace for update, in id order, until the caller's transaction ends. A workspace
+     * purge calls it before it locks results or redacts, so a job that ends a version of the workspace waits for the
+     * purge. Requires a transaction.
+     */
+    void lockWorkspace(long workspaceId);
+
     /** A version of one team item. */
     record Ref(long teamItemId, UUID versionId) {
         /** The version that a review's rows name, or null where they name none that a writer may record. */

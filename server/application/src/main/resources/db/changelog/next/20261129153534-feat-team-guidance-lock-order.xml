@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795957375886-1" author="hephaestus">
+        <comment>The team guidance redactions take the team redaction lock before their first revision lock, and only when a revision with text rests on what is going. The ending or deleting statement already holds its version or result, so every version and result lock comes before the redaction. Only functions change: no table is locked.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.redact_team_advice_of_deleted_source() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.team_advice_revision r
+            WHERE r.id = OLD.revision_id AND r.workspace_id = OLD.workspace_id AND r.text IS NOT NULL) THEN
+        PERFORM public.lock_team_redaction();
+        UPDATE public.team_advice_revision r SET text = NULL, stale_at = COALESCE(r.stale_at, clock_timestamp())
+            WHERE r.id = OLD.revision_id AND r.workspace_id = OLD.workspace_id AND r.text IS NOT NULL;
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.redact_team_advice_of_ended_version() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    ended public.team_item_version%ROWTYPE;
+BEGIN
+    IF TG_OP = 'DELETE' THEN ended := OLD; ELSE ended := NEW; END IF;
+    IF EXISTS (SELECT 1 FROM public.team_advice_source s
+            JOIN public.team_advice_revision r ON r.id = s.revision_id AND r.workspace_id = s.workspace_id
+            WHERE s.version_id = ended.id AND s.workspace_id = ended.workspace_id AND r.text IS NOT NULL) THEN
+        PERFORM public.lock_team_redaction();
+        UPDATE public.team_advice_revision r SET text = NULL, stale_at = COALESCE(r.stale_at, clock_timestamp())
+            WHERE r.workspace_id = ended.workspace_id AND r.text IS NOT NULL
+                AND r.id IN (SELECT s.revision_id FROM public.team_advice_source s
+                    WHERE s.version_id = ended.id AND s.workspace_id = ended.workspace_id);
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>
+COMMENT ON FUNCTION public.lock_team_redaction() IS 'The team redaction lock, held until the transaction ends. Rule: a transaction takes every version and result lock it needs before its first redaction, and every team redactor takes this lock before its first team message or team guidance revision lock, and only when a message or a revision with text rests on what is going. When the transaction''s own statement locks a team message or revision (an update, a delete or a cascade), it takes the lock before that statement, not in a trigger it fires. Takers: every caller of redact_team_mentor_messages (the version-end, version-delete, result-delete, problem-delete, review-delete, message-delete and message-tombstone triggers); the team guidance redactions on a version end, a version delete and a source delete; the person-data store of team guidance; and the workspace purge. A user-facing request that can reach a taker, such as leaving a workspace, removing a member or deleting a workspace, sets a short lock_timeout; the wait then ends in SQLSTATE 55P03, the whole transaction rolls back, and the caller retries. The workspace purge is one transaction and takes the lock right before its first team message or revision lock; during a workspace purge, other redacting requests may get 55P03 and retry. A wait above one second is logged where the lock is taken; a wait that ends in 55P03 logs the lock timeout error instead.';
+        </sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.redact_team_advice_of_deleted_source() RETURNS trigger LANGUAGE plpgsql AS $f$
+BEGIN
+    UPDATE public.team_advice_revision r SET text = NULL, stale_at = COALESCE(r.stale_at, clock_timestamp())
+        WHERE r.id = OLD.revision_id AND r.workspace_id = OLD.workspace_id AND r.text IS NOT NULL;
+    RETURN NULL;
+END $f$;
+CREATE OR REPLACE FUNCTION public.redact_team_advice_of_ended_version() RETURNS trigger LANGUAGE plpgsql AS $f$
+DECLARE
+    ended public.team_item_version%ROWTYPE;
+BEGIN
+    IF TG_OP = 'DELETE' THEN ended := OLD; ELSE ended := NEW; END IF;
+    UPDATE public.team_advice_revision r SET text = NULL, stale_at = COALESCE(r.stale_at, clock_timestamp())
+        WHERE r.workspace_id = ended.workspace_id AND r.text IS NOT NULL
+            AND r.id IN (SELECT s.revision_id FROM public.team_advice_source s
+                WHERE s.version_id = ended.id AND s.workspace_id = ended.workspace_id);
+    RETURN NULL;
+END $f$;
+COMMENT ON FUNCTION public.lock_team_redaction() IS 'The team redaction lock, held until the transaction ends. Nothing takes it yet; each taker adopts it in its owner''s change. Rule: a transaction takes every version and result lock it needs before its first redaction, and every team redactor takes this lock before its first team message or team guidance revision lock, and only when a message or a revision with text rests on what is going. When the transaction''s own statement locks a team message or revision (an update, a delete or a cascade), it takes the lock before that statement, not in a trigger it fires. Takers: every caller of redact_team_mentor_messages (the version-end, version-delete, result-delete, problem-delete, review-delete, message-delete and message-tombstone triggers); the team guidance redactions on a version end, a version delete and a source delete; the person-data store of team guidance; and the workspace purge. A user-facing request that can reach a taker, such as leaving a workspace, removing a member or deleting a workspace, sets a short lock_timeout; the wait then ends in SQLSTATE 55P03, the whole transaction rolls back, and the caller retries. The workspace purge is one transaction and takes the lock right before its first team message or revision lock; during a workspace purge, other redacting requests may get 55P03 and retry. A wait above one second is logged where the lock is taken; a wait that ends in 55P03 logs the lock timeout error instead.';
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

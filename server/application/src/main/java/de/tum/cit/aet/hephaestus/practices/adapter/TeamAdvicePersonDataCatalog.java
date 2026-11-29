@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import java.util.HashMap;
@@ -42,6 +43,7 @@ public class TeamAdvicePersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final SubmittedVersions submitted;
+    private final TeamRedactionLock redaction;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -82,7 +84,7 @@ public class TeamAdvicePersonDataCatalog implements PersonDataCatalog {
             if (Boolean.TRUE.equals(jdbc.queryForObject(
                     "SELECT EXISTS (SELECT 1 FROM team_advice_revision t WHERE " + PREDICATE + ")",
                     bindings,
-                    Boolean.class))) jdbc.queryForList("SELECT public.lock_team_redaction()", Map.of());
+                    Boolean.class))) redaction.take(TeamRedactionLock.Taker.TEAM_GUIDANCE_ERASURE);
             return eraseIncludingCurrentMatches(selection, bindings);
         }
 

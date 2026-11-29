@@ -1,0 +1,63 @@
+package de.tum.cit.aet.hephaestus.core.redaction;
+
+import de.tum.cit.aet.hephaestus.core.database.TeamRedactionLockStatement;
+import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.time.Duration;
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The team redaction lock, {@code lock_team_redaction()}: one instance-wide lock that orders every redaction of team
+ * text. Its function comment in the database states the rule that every taker follows. A Java taker is background
+ * work: it takes the lock here, after its version and result locks and right before its first team message or
+ * revision lock, and waits however long the holder runs. The wait is timed by taker, a long one is logged, and an
+ * alert fires on one above a minute. A user-facing request takes the lock only in a database trigger, within the pool's
+ * lock bound, and retries.
+ */
+@Slf4j
+@Component
+public class TeamRedactionLock {
+
+    /** Who waits for the lock: a closed set, so the timer's tag stays bounded. */
+    public enum Taker {
+        WORKSPACE_PURGE,
+        TEAM_GUIDANCE_ERASURE
+    }
+
+    private static final Duration LOGGED_WAIT = Duration.ofSeconds(1);
+
+    private final TeamRedactionLockStatement statement;
+    private final Map<Taker, Timer> waits = new EnumMap<>(Taker.class);
+
+    public TeamRedactionLock(TeamRedactionLockStatement statement, MeterRegistry registry) {
+        this.statement = statement;
+        for (Taker taker : Taker.values())
+            waits.put(
+                    taker,
+                    Timer.builder(CoreMetrics.TEAM_REDACTION_LOCK_WAIT)
+                            .description("Time a taker waited for the team redaction lock")
+                            .tag("taker", taker.name().toLowerCase(Locale.ROOT))
+                            .serviceLevelObjectives(
+                                    Duration.ofSeconds(1), Duration.ofSeconds(10), Duration.ofSeconds(60))
+                            .register(registry));
+    }
+
+    /** Takes the lock until the caller's transaction ends. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void take(Taker taker) {
+        long started = System.nanoTime();
+        statement.takeUnbounded();
+        Duration waited = Duration.ofNanos(System.nanoTime() - started);
+        Objects.requireNonNull(waits.get(taker)).record(waited);
+        if (waited.compareTo(LOGGED_WAIT) > 0)
+            log.info("Waited for the team redaction lock: taker={}, waitMs={}", taker, waited.toMillis());
+    }
+}

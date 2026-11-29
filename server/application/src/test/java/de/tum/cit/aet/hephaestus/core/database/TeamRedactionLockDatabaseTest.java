@@ -99,7 +99,6 @@ class TeamRedactionLockDatabaseTest {
                 .contains("only when a message or a revision with text rests on what is going")
                 .contains("during a workspace purge, other redacting requests may get 55P03 and retry")
                 .contains("message-tombstone")
-                .contains("Nothing takes it yet")
                 .contains("55P03");
     }
 
