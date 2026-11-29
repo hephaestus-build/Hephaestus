@@ -45,6 +45,8 @@ public class SealedReviewReadsService implements SealedReviewReads {
         var states = versions.states(workspaceId, refs);
         if (refs.stream().anyMatch(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE)) return List.of();
         var snapshots = proof.snapshots(workspaceId, linked);
-        return linked.stream().map(result -> Objects.requireNonNull(snapshots.get(result.getId()))).toList();
+        return linked.stream()
+                .map(result -> Objects.requireNonNull(snapshots.get(result.getId())))
+                .toList();
     }
 }

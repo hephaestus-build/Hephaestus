@@ -80,14 +80,12 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         UUID notMet = result(review, null, true, false);
         link(notMet);
 
-        assertThat(reads.forTeam(id(course), team, review))
-                .singleElement()
-                .satisfies(snapshot -> {
-                    assertThat(snapshot.id()).isEqualTo(notMet);
-                    assertThat(snapshot.problems())
-                            .extracting(AdmittedProblemSnapshot::id)
-                            .containsExactly(problemOf(notMet));
-                });
+        assertThat(reads.forTeam(id(course), team, review)).singleElement().satisfies(snapshot -> {
+            assertThat(snapshot.id()).isEqualTo(notMet);
+            assertThat(snapshot.problems())
+                    .extracting(AdmittedProblemSnapshot::id)
+                    .containsExactly(problemOf(notMet));
+        });
     }
 
     @Test
@@ -97,8 +95,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         UUID classmatesTeam = team(account());
 
         assertThat(reads.forTeam(id(course), classmatesTeam, review)).isEmpty();
-        assertThat(reads.forTeam(id(data.scenario().workspace()), team, review))
-                .isEmpty();
+        assertThat(reads.forTeam(id(data.scenario().workspace()), team, review)).isEmpty();
         assertThat(reads.forTeam(id(course), team, review("TEAM"))).isEmpty();
     }
 
@@ -160,8 +157,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         UUID review = review("TEAM");
         link(result(review, null, false, false));
 
-        jdbc.update(
-                "UPDATE team_item SET removed_at = now() WHERE id = ? AND workspace_id = ?", teamItem, id(course));
+        jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ? AND workspace_id = ?", teamItem, id(course));
 
         assertThat(reads.forTeam(id(course), team, review)).isEmpty();
     }
@@ -178,23 +174,16 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     /** A team review of the version, copied from the scenario's personal review, with this producer. */
     private UUID review(String producer) {
-        Result base = data.result(
-                scenario, ResultOutcome.DOES_NOT_APPLY, Instant.now(), Instant.now(), version.toString());
+        Result base =
+                data.result(scenario, ResultOutcome.DOES_NOT_APPLY, Instant.now(), Instant.now(), version.toString());
         UUID review = UUID.randomUUID();
-        jdbc.update(
-                """
+        jdbc.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
                   'audience', 'TEAM', 'audience_team_id', ?::text, 'version_kind', 'SUBMITTED_VERSION',
                   'feedback_producer', ?::text))).*
                 FROM review v WHERE v.id = ? AND v.workspace_id = ?
-                """,
-                review.toString(),
-                item,
-                team.toString(),
-                producer,
-                base.getReviewId(),
-                id(course));
+                """, review.toString(), item, team.toString(), producer, base.getReviewId(), id(course));
         jdbc.update("""
                 INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
                   || jsonb_build_object('review_id', ?::text))).*
@@ -274,10 +263,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     private void link(UUID result) {
         jdbc.update(
-                "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)",
-                result,
-                team,
-                id(course));
+                "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)", result, team, id(course));
     }
 
     private static long id(Workspace workspace) {
