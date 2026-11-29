@@ -1,0 +1,141 @@
+diff --git a/dist/core/tools/bash.js b/dist/core/tools/bash.js
+index 60e7b06fee..d6bc593980 100644
+--- a/dist/core/tools/bash.js
++++ b/dist/core/tools/bash.js
+@@ -93,11 +93,18 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
+             let timedOut = false;
+             let exitedBeforeDeadlineAfterMs;
+             let timeoutHandle;
+-            const onAbort = () => {
++            const interrupted = Promise.withResolvers();
++            const stop = () => {
+                 if (child.pid)
+                     killProcessTree(child.pid);
++                // The OS may refuse the signal. End the tool's read even if the command is still running.
++                child.stdout?.destroy();
++                child.stderr?.destroy();
++                child.unref();
++                interrupted.resolve(child.exitCode);
+             };
+             try {
++                const exited = waitForChildProcess(child);
+                 // Set timeout if provided.
+                 if (timeoutMs !== undefined) {
+                     timeoutHandle = setTimeout(() => {
+@@ -105,8 +112,7 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
+                         exitedBeforeDeadlineAfterMs = shellExitedAfterMs;
+                         // Also when the shell already exited: on Unix the group kill still reaches background
+                         // processes holding the pipes. Windows cannot find them once the shell pid is gone.
+-                        if (child.pid)
+-                            killProcessTree(child.pid);
++                        stop();
+                     }, timeoutMs);
+                 }
+                 // Stream stdout and stderr.
+@@ -115,13 +121,13 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
+                 // Handle abort signal by killing the entire process tree.
+                 if (signal) {
+                     if (signal.aborted)
+-                        onAbort();
++                        stop();
+                     else
+-                        signal.addEventListener("abort", onAbort, { once: true });
++                        signal.addEventListener("abort", stop, { once: true });
+                 }
+                 // Handle shell spawn errors and wait for the process to terminate without hanging
+                 // on inherited stdio handles held by detached descendants.
+-                const exitCode = await waitForChildProcess(child);
++                const exitCode = await Promise.race([exited, interrupted.promise]);
+                 if (signal?.aborted) {
+                     throw new Error("aborted");
+                 }
+@@ -142,7 +148,7 @@ export function createLocalShellOperations(shellName, resolveShellConfig) {
+                 if (timeoutHandle)
+                     clearTimeout(timeoutHandle);
+                 if (signal)
+-                    signal.removeEventListener("abort", onAbort);
++                    signal.removeEventListener("abort", stop);
+             }
+         },
+     };
+@@ -360,4 +366,4 @@ export function createBashTool(cwd, options) {
+     });
+     return tool;
+ }
+-//# sourceMappingURL=bash.js.map
+\ No newline at end of file
++//# sourceMappingURL=bash.js.map
+diff --git a/dist/core/tools/grep.js b/dist/core/tools/grep.js
+index 7ef0a0d2c0..91a06dcd32 100644
+--- a/dist/core/tools/grep.js
++++ b/dist/core/tools/grep.js
+@@ -102,6 +102,10 @@ export function createGrepToolDefinition(cwd, options) {
+                         // It searches "." because rg canonicalizes its cwd: with an absolute path, a symlinked
+                         // searchPath (macOS /tmp) would no longer lie under the glob root.
+                         args.push("--", pattern, isDirectory ? "." : searchPath);
++                        if (signal?.aborted) {
++                            settle(() => reject(new Error("Operation aborted")));
++                            return;
++                        }
+                         const child = spawn(rgPath, args, {
+                             cwd: isDirectory ? searchPath : undefined,
+                             stdio: ["ignore", "pipe", "pipe"],
+@@ -119,10 +123,14 @@ export function createGrepToolDefinition(cwd, options) {
+                             signal?.removeEventListener("abort", onAbort);
+                         };
+                         const stopChild = (dueToLimit = false) => {
+-                            if (!child.killed) {
+-                                killedDueToLimit = dueToLimit;
+-                                child.kill();
+-                            }
++                            done = true;
++                            killedDueToLimit = dueToLimit;
++                            // Keep the bounded result even if the OS refuses to signal ripgrep.
++                            complete(child.exitCode);
++                            child.stdout.destroy();
++                            child.stderr?.destroy();
++                            child.kill();
++                            child.unref();
+                         };
+                         const onAbort = () => {
+                             aborted = true;
+@@ -142,7 +150,6 @@ export function createGrepToolDefinition(cwd, options) {
+                         let trailingContextEnd = 0;
+                         let done = false;
+                         const finish = () => {
+-                            done = true;
+                             stopChild(true);
+                         };
+                         const pushLine = (filePath, lineNumber, lineText, isMatch) => {
+@@ -204,10 +211,12 @@ export function createGrepToolDefinition(cwd, options) {
+                                 finish();
+                         });
+                         child.on("error", (error) => {
++                            if (done)
++                                return;
+                             cleanup();
+                             settle(() => reject(new Error(`Failed to run ripgrep: ${error.message}`)));
+                         });
+-                        child.on("close", (code) => {
++                        function complete(code) {
+                             cleanup();
+                             if (aborted) {
+                                 settle(() => reject(new Error("Operation aborted")));
+@@ -249,6 +258,10 @@ export function createGrepToolDefinition(cwd, options) {
+                                 content: [{ type: "text", text: output }],
+                                 details: Object.keys(details).length > 0 ? details : undefined,
+                             }));
++                        }
++                        child.on("close", (code) => {
++                            if (!done)
++                                complete(code);
+                         });
+                     }
+                     catch (err) {
+@@ -263,4 +276,4 @@ export function createGrepToolDefinition(cwd, options) {
+ export function createGrepTool(cwd, options) {
+     return wrapToolDefinition(createGrepToolDefinition(cwd, options));
+ }
+-//# sourceMappingURL=grep.js.map
+\ No newline at end of file
++//# sourceMappingURL=grep.js.map

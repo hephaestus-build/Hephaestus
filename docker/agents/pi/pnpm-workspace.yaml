@@ -22,7 +22,7 @@ overrides:
   "undici@>=8.0.0 <8.13.0": 8.13.0
   "minimatch@>=11.0.0 <11.0.9": 11.0.9
 
-# OpenAI-compatible proxies may name cache writes created_cache_tokens; read it like cache_write_tokens.
-# The repository root workspace applies the same file.
+# The repository root workspace applies the same SDK patches.
 patchedDependencies:
   "@earendil-works/pi-ai@1.6.0": patches/@earendil-works__pi-ai@1.6.0.patch
+  "@earendil-works/pi-coding-agent@1.6.0": patches/@earendil-works__pi-coding-agent@1.6.0.patch

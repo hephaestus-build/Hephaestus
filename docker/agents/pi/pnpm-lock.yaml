@@ -10,6 +10,7 @@ overrides:
 
 patchedDependencies:
   '@earendil-works/pi-ai@1.6.0': 27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7
+  '@earendil-works/pi-coding-agent@1.6.0': 5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252
 
 importers:
 
@@ -20,7 +21,7 @@ importers:
         version: 1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.21.3)
       '@earendil-works/pi-coding-agent':
         specifier: 1.6.0
-        version: 1.6.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.21.3)
+        version: 1.6.0(patch_hash=5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.21.3)
     devDependencies:
       typescript:
         specifier: 7.0.2
@@ -900,7 +901,7 @@ snapshots:
     dependencies:
       quickjs-wasi: 3.6.2
 
-  '@earendil-works/pi-coding-agent@1.6.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.21.3)':
+  '@earendil-works/pi-coding-agent@1.6.0(patch_hash=5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(ws@8.21.3)':
     dependencies:
       '@earendil-works/pi-agent-core': 1.6.0(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.21.3)
       '@earendil-works/pi-ai': 1.6.0(patch_hash=27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7)(@aws-sdk/credential-provider-node@3.972.84)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.13.0)(ws@8.21.3)
