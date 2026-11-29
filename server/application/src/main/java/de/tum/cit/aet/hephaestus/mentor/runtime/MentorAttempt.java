@@ -36,12 +36,21 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"account_id", "request_id", "request_version"}),
             @UniqueConstraint(
                     name = "uk_mentor_attempt_owner",
-                    columnNames = {"account_id", "id"})
+                    columnNames = {"account_id", "id"}),
+            // A reference names its owner too: the account and owner kind, and a team row's team and workspace. The
+            // team's copy of uk_mentor_attempt_version is a partial index of the changelog.
+            @UniqueConstraint(
+                    name = "uk_mentor_attempt_owner_kind",
+                    columnNames = {"account_id", "owner_kind", "id"}),
+            @UniqueConstraint(
+                    name = "uk_mentor_attempt_team",
+                    columnNames = {"team_id", "workspace_id", "id"})
         },
         indexes = {
             @Index(name = "idx_mentor_attempt_due", columnList = "account_id, work_class, state, due_at"),
             @Index(name = "idx_mentor_attempt_request", columnList = "account_id, request_id, owner_kind"),
-            @Index(name = "idx_mentor_attempt_team_request", columnList = "team_id, workspace_id, request_id")
+            @Index(name = "idx_mentor_attempt_team_request", columnList = "team_id, workspace_id, request_id"),
+            @Index(name = "idx_mentor_attempt_team_due", columnList = "team_id, work_class, state, due_at")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -55,7 +64,8 @@ public class MentorAttempt {
     @Id
     private UUID id;
 
-    private long accountId;
+    /** The request's account, copied at insert. Only a team's review attempt has none. */
+    private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

@@ -233,6 +233,12 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "Mentor control (ADR 0158). Intake writes come only in a release after the registration"),
             Map.entry(
                     "mentor_attempt",
+                    "Mentor control (ADR 0158). Intake writes come only in a release after the registration"),
+            Map.entry(
+                    "mentor_attempt_basis",
+                    "Mentor control (ADR 0158). Intake writes come only in a release after the registration"),
+            Map.entry(
+                    "mentor_attempt_basis_edge",
                     "Mentor control (ADR 0158). Intake writes come only in a release after the registration"));
 
     /**

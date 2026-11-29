@@ -53,30 +53,49 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
      * Global tables that still have a {@code workspace_id}, and why it does not make the row workspace data. SQL tenancy
      * enforcement does not check these tables, so the column gives them no isolation.
      */
-    private static final Map<String, String> GLOBAL_NAMING_A_WORKSPACE = Map.of(
-            "auth_event",
-            "an account's audit trail; workspace_id only names the workspace of an event that has one",
-            "github_installation_request",
-            "an instance-level installation request; workspace_id only names the workspace an adoption created",
-            "mentor_source",
-            "an account-owned row under row-level security; workspace_id names the binding's workspace, so its purge"
-                    + " and its Slack disconnect erase the row",
-            "support_share",
-            "a person's share with one instance admin; workspace_id only names the workspace of the shared turn",
-            "mentor_event",
-            "an account-owned row under row-level security; workspace_id names a sealed review's workspace, and is"
-                    + " NULL for a provider event, which its source scopes",
-            "mentor_request",
-            "an account- or team-owned row under row-level security; workspace_id names a team's workspace with its"
-                    + " team, and is NULL for a person's question, which its source scopes",
-            "mentor_attempt",
-            "an account- or team-owned row under row-level security; workspace_id names a team's workspace with its"
-                    + " team, and is NULL for a person's attempt, which its request scopes",
-            "llm_call_permit",
-            "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and is NULL"
-                    + " only for a product feedback call",
-            "workspace_slug_history",
-            "a former slug resolves to its workspace before any workspace context exists");
+    private static final Map<String, String> GLOBAL_NAMING_A_WORKSPACE = Map.ofEntries(
+            Map.entry(
+                    "auth_event",
+                    "an account's audit trail; workspace_id only names the workspace of an event that has one"),
+            Map.entry(
+                    "github_installation_request",
+                    "an instance-level installation request; workspace_id only names the workspace an adoption"
+                            + " created"),
+            Map.entry(
+                    "mentor_source",
+                    "an account-owned row under row-level security; workspace_id names the binding's workspace, so"
+                            + " its purge and its Slack disconnect erase the row"),
+            Map.entry(
+                    "support_share",
+                    "a person's share with one instance admin; workspace_id only names the workspace of the shared"
+                            + " turn"),
+            Map.entry(
+                    "mentor_event",
+                    "an account-owned row under row-level security; workspace_id names a sealed review's workspace,"
+                            + " and is NULL for a provider event, which its source scopes"),
+            Map.entry(
+                    "mentor_request",
+                    "an account- or team-owned row under row-level security; workspace_id names a team's workspace"
+                            + " with its team, and is NULL for a person's question, which its source scopes"),
+            Map.entry(
+                    "mentor_attempt",
+                    "an account- or team-owned row under row-level security; workspace_id names a team's workspace"
+                            + " with its team, and is NULL for a person's attempt, which its request scopes"),
+            Map.entry(
+                    "mentor_attempt_basis",
+                    "an account- or team-owned row under row-level security; workspace_id names a team's workspace"
+                            + " with its team, and is NULL for a person's basis, which its attempt scopes"),
+            Map.entry(
+                    "mentor_attempt_basis_edge",
+                    "an account- or team-owned row under row-level security; workspace_id names a team's workspace"
+                            + " with its team, and is NULL for a person's edge, which its basis scopes"),
+            Map.entry(
+                    "llm_call_permit",
+                    "instance-owned admission to shared provider capacity; workspace_id only orders fair grants, and"
+                            + " is NULL only for a product feedback call"),
+            Map.entry(
+                    "workspace_slug_history",
+                    "a former slug resolves to its workspace before any workspace context exists"));
 
     private static final String TABLES_WITHOUT_WORKSPACE_ID = """
             SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
