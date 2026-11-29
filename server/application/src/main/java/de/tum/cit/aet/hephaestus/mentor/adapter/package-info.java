@@ -1,4 +1,4 @@
-/** The mentor's registrations with core services, such as person export and erasure. */
+/** The mentor's registrations with core services: person export and erasure, and the workspace purge. */
 @NullMarked
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 

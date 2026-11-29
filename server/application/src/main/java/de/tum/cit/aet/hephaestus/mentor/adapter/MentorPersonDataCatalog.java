@@ -1,0 +1,148 @@
+package de.tum.cit.aet.hephaestus.mentor.adapter;
+
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * The mentor's intake and control rows of a person (ADR 0158): references and metadata, never message text. The
+ * person's own rows answer to the owner that the person-data job binds. A question that a member asked a project team
+ * belongs to the team, so the member's binding cannot read it: the owner functions {@code mentor_member_rows} and
+ * {@code mentor_erase_member} list and erase those rows, only for the one account. A team's sealed review and its
+ * request name no person, so they stay with the review and the team.
+ *
+ * <p>The stores are live: a row admitted between the preview and the erasure goes too. Each erasure step locks the
+ * account's sources and then its requests, by id, as intake and the workspace purge do. Events and attempts go before
+ * their requests, and requests before their sources.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@PersonDataStores({"mentor_event", "mentor_attempt", "mentor_request", "mentor_source", "mentor_owner"})
+// Each store deletes the rows by their account: the person's own under the binding, a team question by the function.
+// A request's native actor is its own asker.
+@ErasesColumns({
+    "mentor_event.account_id",
+    "mentor_attempt.account_id",
+    "mentor_request.account_id",
+    "mentor_request.scope_native_actor_id",
+    "mentor_source.account_id",
+    "mentor_owner.account_id"
+})
+public class MentorPersonDataCatalog implements PersonDataCatalog {
+    private static final String PERSONAL = "t.owner_kind = 'PERSONAL' AND t.account_id = :account";
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+
+    @Override
+    public List<PersonDataContributor> contributors() {
+        return List.of(
+                new MentorStore(
+                        "mentor_event",
+                        PERSONAL,
+                        "id,owner_kind,team_id,workspace_id,kind,binding_id,native_event_id,source_id,request_id,"
+                                + "review_id,disposition,reason,occurred_at,received_at",
+                        "id",
+                        390),
+                new MentorStore(
+                        "mentor_attempt",
+                        PERSONAL,
+                        "id,owner_kind,team_id,workspace_id,request_id,request_version,work_class,state,end_reason,"
+                                + "claims,due_at,deadline,created_at,ended_at,route_payer,route_model_id",
+                        "id",
+                        391),
+                new MentorStore(
+                        "mentor_request",
+                        PERSONAL,
+                        "id,owner_kind,team_id,workspace_id,kind,source_id,event_id,review_id,version,state,"
+                                + "audience_transport,audience_container_id,audience_thread_root,scope_authority,"
+                                + "scope_native_actor_id,opened_at,deadline,admitted_revision,delivery_fence,end_reason,"
+                                + "settled_at,work_outcome,advice_outcome,contact_outcome,post_outcome",
+                        "id",
+                        392),
+                new MentorStore(
+                        "mentor_source",
+                        PERSONAL,
+                        "id,owner_kind,team_id,workspace_id,transport,binding_id,container_id,native_message_id,"
+                                + "producer,revision,state",
+                        "id",
+                        393),
+                // A person's ordering row. A team's is mentor_team_owner, which names no person.
+                new MentorStore("mentor_owner", "t.account_id = :account", "account_id,created_at", "account_id", 394));
+    }
+
+    /** One table: the person's own rows under the binding, and the team questions through the owner functions. */
+    private final class MentorStore extends LiveJdbcPersonDataStore {
+        private final List<String> columns;
+        private final String key;
+
+        MentorStore(String table, String predicate, String columns, String key, int order) {
+            super(jdbc, mapper, table, table, predicate, columns, key, "", order);
+            this.columns = List.of(columns.split(","));
+            this.key = key;
+        }
+
+        @Override
+        public PersonDataSelection select(PersonScope scope) {
+            var rows = new ArrayList<>(super.select(scope).rows());
+            for (JsonNode row : teamQuestions(scope)) rows.add(new PersonDataSelection.RowKey(Map.of(key, row.path(key).asString())));
+            rows.sort(Comparator.comparing(row -> Objects.requireNonNull(row.columns().get(key))));
+            return new PersonDataSelection(rows);
+        }
+
+        @Override
+        public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+            Set<String> selected = selection.rows().stream()
+                    .map(row -> Objects.requireNonNull(row.columns().get(key)))
+                    .collect(Collectors.toSet());
+            var records = new ArrayList<>(super.export(selection, frozenScope));
+            for (JsonNode row : teamQuestions(frozenScope)) {
+                if (!selected.contains(row.path(key).asString())) continue;
+                var record = mapper.createObjectNode();
+                for (String column : columns) record.set(column, Objects.requireNonNull(row.get(column)));
+                records.add(record);
+            }
+            return records;
+        }
+
+        /** The function locks the account's sources and requests first, so the person's own delete comes second. */
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            Long account = frozenScope.accountId();
+            long team = account == null
+                    ? 0
+                    : Objects.requireNonNull(jdbc.queryForObject(
+                            "SELECT public.mentor_erase_member(:account, :store)",
+                            Map.of("account", account, "store", store()),
+                            Long.class));
+            return team + super.erase(selection, frozenScope);
+        }
+
+        private List<JsonNode> teamQuestions(PersonScope scope) {
+            Long account = scope.accountId();
+            if (account == null) return List.of();
+            return jdbc.query(
+                    "SELECT r::text FROM public.mentor_member_rows(:account, :store) r",
+                    Map.of("account", account, "store", store()),
+                    (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))));
+        }
+    }
+}

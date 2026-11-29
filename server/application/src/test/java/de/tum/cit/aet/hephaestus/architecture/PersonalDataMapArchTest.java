@@ -190,21 +190,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      */
     private static final Map<String, String> REGISTERED_NEXT_RELEASE = Map.ofEntries(
             Map.entry(
-                    "mentor_event",
-                    "Mentor intake (ADR 0158). Intake writes come only in a release after the registration"),
-            Map.entry(
-                    "mentor_request",
-                    "Mentor intake (ADR 0158). Intake writes come only in a release after the registration"),
-            Map.entry(
-                    "mentor_source",
-                    "Mentor intake (ADR 0158). Intake writes come only in a release after the registration"),
-            Map.entry(
-                    "mentor_owner",
-                    "Mentor control (ADR 0158). Intake writes come only in a release after the registration"),
-            Map.entry(
-                    "mentor_attempt",
-                    "Mentor control (ADR 0158). Intake writes come only in a release after the registration"),
-            Map.entry(
                     "mentor_attempt_basis",
                     "Mentor control (ADR 0158). Intake writes come only in a release after the registration"),
             Map.entry(

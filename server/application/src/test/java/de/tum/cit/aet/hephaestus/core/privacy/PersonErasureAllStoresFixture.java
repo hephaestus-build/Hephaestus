@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -593,6 +594,7 @@ final class PersonErasureAllStoresFixture {
         seedProjectTeam(person, now, later);
         seedGrowthPoint(person);
         seedHostGrant(person);
+        seedMentor(person);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
@@ -1077,6 +1079,83 @@ final class PersonErasureAllStoresFixture {
                 "ACTIVE");
     }
 
+    /**
+     * The person's own mentor question with its request, attempt and event, the person's ordering row, and a question
+     * that the person asked a project team with its request and attempt. Row-level security hides these rows from an
+     * unbound application role, so the table owner writes and reads them.
+     */
+    private void seedMentor(Subject person) {
+        long account = person.account();
+        long workspace = person.workspace();
+        UUID team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Mentor', now())",
+                team,
+                workspace);
+        UUID own = mentorSource(account, workspace, "SLACK", 7L, "PERSONAL", null);
+        UUID ownRequest = mentorRequest(account, own, "PERSONAL", null, null);
+        mentorAttempt(ownRequest);
+        UUID event = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_event(id, account_id, binding_id, native_event_id, kind, source_id, request_id,
+                    disposition, source_ref, occurred_at, received_at)
+                VALUES (?, ?, 7, ?, 'MESSAGE', ?, ?, 'OPENED', 'provider-event:1', now(), now())
+                """, event, account, CANARY + "-event-" + account, own, ownRequest);
+        seeded.add(new SeededRow("mentor_event", Map.of("id", event)));
+        owner.update("INSERT INTO mentor_owner(account_id, created_at) VALUES (?, now())", account);
+        seeded.add(new SeededRow("mentor_owner", Map.of("account_id", account)));
+        UUID asked = mentorSource(account, workspace, "APP", null, "TEAM", team);
+        mentorAttempt(mentorRequest(account, asked, "TEAM", team, workspace));
+    }
+
+    private UUID mentorSource(
+            long account, long workspace, String transport, @Nullable Long binding, String ownerKind, @Nullable UUID team) {
+        UUID source = UUID.randomUUID();
+        owner.update(
+                """
+                INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
+                    producer, revision, state, transport, owner_kind, team_id)
+                VALUES (?, ?, ?, ?, ?, ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?)
+                """,
+                source,
+                account,
+                binding,
+                workspace,
+                "D-" + source,
+                CANARY + "-" + source,
+                transport,
+                ownerKind,
+                team);
+        seeded.add(new SeededRow("mentor_source", Map.of("id", source)));
+        return source;
+    }
+
+    private UUID mentorRequest(
+            long account, UUID source, String ownerKind, @Nullable UUID team, @Nullable Long workspace) {
+        UUID request = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
+                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
+                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, owner_kind, team_id,
+                    workspace_id)
+                VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
+                    '1700000000.000100', 'app-message:1', ?, ?, ?)
+                """, request, account, source, ownerKind, team, workspace);
+        seeded.add(new SeededRow("mentor_request", Map.of("id", request)));
+        return request;
+    }
+
+    private void mentorAttempt(UUID request) {
+        UUID attempt = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
+                    lease_epoch, due_at, deadline, created_at, owner_kind, team_id, workspace_id)
+                SELECT ?, account_id, id, 1, 'INTERACTIVE', 'QUEUED', 0, 0, now(), now() + interval '1 hour', now(),
+                    owner_kind, team_id, workspace_id FROM mentor_request WHERE id = ?
+                """, attempt, request);
+        seeded.add(new SeededRow("mentor_attempt", Map.of("id", attempt)));
+    }
+
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */
     void seedActivityPublication(long workspace, long actor, String sourceKey) {
         row(
@@ -1478,7 +1557,9 @@ final class PersonErasureAllStoresFixture {
             predicates.add("t.\"" + key + "\"=?");
             arguments.add(value);
         });
-        JdbcTemplate reader = "account_export".equals(row.table()) ? owner : jdbc;
+        // Row-level security hides an export and a mentor row from the unbound application role.
+        JdbcTemplate reader =
+                "account_export".equals(row.table()) || row.table().startsWith("mentor_") ? owner : jdbc;
         return reader.query(
                 "SELECT to_jsonb(t)::text FROM \"" + row.table() + "\" t WHERE " + String.join(" AND ", predicates),
                 (result, index) -> Objects.requireNonNull(result.getString(1)),
