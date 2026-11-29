@@ -254,7 +254,8 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
         UUID earlier = version(1);
         closed(submitted(earlier, 30));
         Instant orderedAt = Instant.now().minusSeconds(600);
-        UUID current = review(version(2), "SUBMITTED_VERSION", orderedAt).review().getId();
+        UUID current =
+                review(version(2), "SUBMITTED_VERSION", orderedAt).review().getId();
         UUID later = version(3);
         closed(review(later, "SUBMITTED_VERSION", orderedAt));
 
