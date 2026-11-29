@@ -26,7 +26,8 @@ export interface TeamMentorMessageProps {
 /**
  * Hephaestus in a team place thread: the feedback posted when a review sealed, or an answer to a member's question.
  * A written message shows its words, the places in the work it cites, and What Hephaestus used. A message Hephaestus
- * did not write, or one hidden because a cited source is gone, shows one fixed line and no old words.
+ * did not write, or one the server hid because something it rests on is gone (a cited source, or the problem of its
+ * choice), shows one fixed line and no old words.
  */
 export function TeamMentorMessage({ message, anchorLink, children }: TeamMentorMessageProps) {
 	const composed = message.status === "COMPOSED";
