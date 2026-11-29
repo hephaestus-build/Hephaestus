@@ -5,6 +5,10 @@ import java.util.UUID;
 /**
  * Writes Hephaestus's messages into the review discussions of project teams (ADR 0165). Every method requires the
  * caller's transaction, and what it writes commits or rolls back with it.
+ *
+ * <p>Before {@link #post} or {@link #tryPost} the caller holds the workspace row {@code FOR SHARE}, taken before any
+ * other lock of its transaction. A workspace purge holds that row for update, so a post and a purge wait for each other
+ * while one of them holds nothing the other needs. This port does not take the lock.
  */
 public interface TeamPlacePosts {
     /**
