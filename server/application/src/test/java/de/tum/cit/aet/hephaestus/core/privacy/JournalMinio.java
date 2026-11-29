@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import org.testcontainers.containers.Container;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.containers.wait.strategy.WaitAllStrategy;
 import org.testcontainers.images.builder.Transferable;
 
 /**
@@ -29,11 +31,18 @@ final class JournalMinio implements AutoCloseable {
             .withEnv("MINIO_ROOT_USER", "fixture-admin")
             .withEnv("MINIO_ROOT_PASSWORD", "fixture-admin-password")
             .withExposedPorts(9000)
-            .waitingFor(Wait.forHttp("/minio/health/ready").forPort(9000));
+            // MinIO reports ready before its identity store is initialized, and the administration client then fails
+            // with "Server not initialized yet". Setting the alias calls the administration API, so the container is
+            // ready once that succeeds.
+            .waitingFor(new WaitAllStrategy()
+                    .withStrategy(Wait.forHttp("/minio/health/ready").forPort(9000))
+                    .withStrategy(Wait.forSuccessfulCommand(
+                            "mc alias set test http://127.0.0.1:9000 fixture-admin fixture-admin-password"))
+                    // The default of a single wait strategy; a combined one would otherwise give up after 30 seconds.
+                    .withStartupTimeout(Duration.ofSeconds(60)));
 
     JournalMinio() throws Exception {
         minio.start();
-        mc("alias", "set", "test", "http://127.0.0.1:9000", "fixture-admin", "fixture-admin-password");
         mc("mb", "test/" + BUCKET);
         minio.copyFileToContainer(Transferable.of("""
                         {
