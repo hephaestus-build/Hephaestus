@@ -148,3 +148,20 @@ await test("captureSelection: reads nothing below a node it does not capture", (
 		limitations: [{ code: "NOT_CAPTURED", count: 1 }],
 	});
 });
+
+await test("captureSelection: reads nothing inside a section whose contents are hidden", () => {
+	// FigJam's "Hide section" sets this flag on the section. The children keep their own `visible`.
+	const section = {
+		id: "4:1",
+		type: "SECTION",
+		name: "Facilitator notes",
+		sectionContentsHidden: true,
+		children: [{ id: "4:2", type: "STICKY", visible: true, text: { characters: "hidden answer" } }],
+	};
+	const document = captureSelection([section]);
+	assert.deepStrictEqual(
+		document.elements.map((element) => element.id),
+		["4:1"],
+	);
+	assert.deepStrictEqual(document.limitations, [{ code: "HIDDEN", count: 1 }]);
+});
