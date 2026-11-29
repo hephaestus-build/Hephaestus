@@ -205,6 +205,26 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     Optional<ReviewVersionFacts> findVersionFacts(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    /**
+     * The version that the newest earlier closed review read for the practice, of the same item and review setup as
+     * {@code reviewId}, a trial aside. Review rows stay when the results of an ended version are deleted, so this names
+     * the baseline also then.
+     */
+    @Query(value = """
+        SELECT r.item_version FROM review current
+        JOIN review r ON r.workspace_id = current.workspace_id AND r.item_id = current.item_id
+          AND r.setup_id IS NOT DISTINCT FROM current.setup_id
+          AND (r.ordered_at, r.created_at, r.id) < (current.ordered_at, current.created_at, current.id)
+        JOIN review_practice p ON p.review_id = r.id AND p.workspace_id = r.workspace_id
+        WHERE current.workspace_id = :workspaceId AND current.id = :reviewId AND p.practice_id = :practiceId
+          AND r.kind = 'ITEM' AND r.origin <> 'TRIAL' AND r.completed_at IS NOT NULL
+        ORDER BY r.ordered_at DESC, r.created_at DESC, r.id DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<String> findBaselineVersion(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("practiceId") long practiceId);
+
     Optional<Review> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
     List<Review> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);

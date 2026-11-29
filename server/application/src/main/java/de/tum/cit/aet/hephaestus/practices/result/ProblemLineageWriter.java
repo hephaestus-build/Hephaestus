@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.SubmittedBaseline;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanEvidencePolicy;
@@ -47,6 +48,7 @@ class ProblemLineageWriter {
     private final ProblemLineageRepository lineage;
     private final ProblemRepository problems;
     private final ApplicationEventPublisher events;
+    private final SubmittedBaseline baseline;
 
     void record(
             long ws,
@@ -62,6 +64,7 @@ class ProblemLineageWriter {
             return;
         var prior = results.findPreviousComparable(ws, result.getId()).orElse(null);
         if (prior == null || prior.isMigratedHistory() || !prior.isAdmissibleProof()) return;
+        if (!baseline.admits(review, result.getPracticeId(), prior.getItemVersion())) return;
         var rows = List.of(result, prior);
         AdmittedResultSnapshot before;
         try {
