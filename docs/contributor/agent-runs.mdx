@@ -98,7 +98,7 @@ A run of a workspace that is not active is not offered.
 A queued run sends a PostgreSQL notification on the channel `agent_run`, which wakes an idle claimer.
 
 A claim that cannot start its run now defers it (`AgentRuns.defer`), as while the run's review is locked or its model pool takes no further review now.
-A deferral spends no attempt and keeps the run's `available_at`, so the run gauges count its wait and its start window keeps counting.
+A deferral spends no attempt and keeps the run's `available_at`. Its start window keeps counting. The due gauges count its wait once any hold expires.
 No claim takes it before `deferred_until`, 5 seconds later.
 
 The wait does not grow, so the runs that wait for one pool try it at the same rate.
