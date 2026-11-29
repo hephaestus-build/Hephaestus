@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795944058121-1" author="hephaestus">
+        <comment>One instance-wide lock that orders every redaction of team text: team mentor messages and team guidance revisions. It touches no table. Nothing takes it yet; the redactors take it from later releases on.</comment>
+        <createProcedure>
+CREATE FUNCTION public.lock_team_redaction() RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    started timestamptz := clock_timestamp();
+    waited interval;
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtextextended('team-redaction', 0));
+    waited := clock_timestamp() - started;
+    IF waited &gt; interval '1 second' THEN
+        RAISE LOG 'team redaction lock waited % ms', round(extract(epoch FROM waited) * 1000);
+    END IF;
+END $$
+        </createProcedure>
+        <sql>
+COMMENT ON FUNCTION public.lock_team_redaction() IS 'The team redaction lock, held until the transaction ends. Nothing takes it yet; each taker adopts it in its owner''s change. Rule: a transaction takes every version and result lock it needs before its first redaction, and every team redactor takes this lock before its first team message or team guidance revision lock, and only when a message or a revision with text rests on what is going. When the transaction''s own statement locks a team message or revision (an update, a delete or a cascade), it takes the lock before that statement, not in a trigger it fires. Takers: every caller of redact_team_mentor_messages (the version-end, version-delete, result-delete, problem-delete, review-delete, message-delete and message-tombstone triggers); the team guidance redactions on a version end, a version delete and a source delete; the person-data store of team guidance; and the workspace purge. A user-facing request that can reach a taker, such as leaving a workspace, removing a member or deleting a workspace, sets a short lock_timeout; the wait then ends in SQLSTATE 55P03, the whole transaction rolls back, and the caller retries. The workspace purge is one transaction and takes the lock right before its first team message or revision lock; during a workspace purge, other redacting requests may get 55P03 and retry. A wait above one second is logged where the lock is taken; a wait that ends in 55P03 logs the lock timeout error instead.';
+        </sql>
+        <rollback>
+            <sql>DROP FUNCTION public.lock_team_redaction();</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
