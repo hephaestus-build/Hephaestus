@@ -51,11 +51,15 @@ An admin who configures reviews must not read a team's content because of that r
 3. **The audience decides the readers, at every read** (ADR 0127).
    - `OPERATIONAL`: the workspace admins and owners, as for a scan or a trial today.
    - `TEAM`: a person reads the content of a `TEAM` review only if both checks pass.
-     - The first is fixed when the observation seals (its result is recorded): the person's current membership of the team project began at or before that seal. This is the content audience ceiling. It belongs to each observation, with its evidence, not to the review as a whole.
+     - The first is fixed at a seal: the person's current membership of the team project began at or before it. This is the content audience ceiling.
+       - Each observation, with its evidence, has the ceiling of its own seal (`result.recorded_at`).
+       - The review's own content, such as its title, its uncited snapshots and its guidance, has the ceiling of the review's own seal: the earliest `result.recorded_at` of the results that the review wrote. Only a review's own seal writes its observations.
+       - A review with no seal of its own, because all its observations are reused or it has none, uses its close (`review.completed_at`).
      - The second runs at every read: the person is a current member now, and each cited source still allows the read.
      - A member who joins after an observation sealed does not read it, its evidence or the discussion of it. Rejoining counts as joining.
-     - A reused observation (decision 5) keeps the seal of the review that sealed it, because no later review seals it again. A member who joined after that seal does not read it, also inside a later review whose own observations they read.
+     - A reused observation (decision 5) comes only from a review of the same team. It keeps the seal of the review that sealed it, because no later review seals it again. A member who joined after that seal does not read it, also inside a later review whose own observations they read.
      - A removed member reads nothing.
+     - **A review that the person cannot read:** the person's current membership began after the review's ceiling, or a check at read time fails. The comparison rule and the decision rule below use this term.
      - The rule holds for every reader: a direct link, a list or search, evidence and citations, a comparison, the composer and an export. A comparison whose baseline the person cannot read shows no problem from that baseline. It reads not comparable.
      - A person's own export is the one exception to both membership checks. It holds what a `TEAM` review addressed to the person, and what the person wrote, from every membership, also after they leave or rejoin, because a right of access does not end with a membership. It holds no other content of a team review, and no team-wide content about other members. The source check still applies.
      - Current team decisions and guidance keep their own reader rule (ADR 0165, update of 2026-11-27, decision 12; #5403): every current member reads them, whatever their join date. They never replay the text, evidence or discussion of a review that the person cannot read. A decision shows its own record and its citations, and a citation into such a review reads unavailable.
