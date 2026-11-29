@@ -67,6 +67,8 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
    A missing argument gives `an earlier path` or an empty command.
    `<time>` is the result's timestamp, formatted as `Ddd YYYY-MM-DD HH:MM UTC` with an English weekday.
    Only the server's notes reach a model. The path renders each stored context-tool result as its note, also a row that an earlier server stored with its output.
+   A server of the earlier release still replays such a row while a rolling upgrade runs.
+   The path also renders a zero usage for each answer after a context-tool result in its turn, because that usage counted the outputs.
    The agent's `staleContextResults` and `withContextNotes` go in the release after.
 4. A summary that the attempt appends after its question is an overflow summary, and can quote an output.
    The server does not store it.
@@ -100,8 +102,8 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
 
 - Good: a source erasure has no stored tool output to erase. The context change revokes the sandboxes, which hold the only live output.
 - Good: no stored row holds the output of a context tool after the migration.
-  So #5158 removes the redaction of copying tool results from two paths: the Slack copy retention and the Slack disconnect.
-  Both select rows by tool name (`COPIES_PERSON_DATA`) and redact only those rows and their summaries. If they stay, they redact each note.
+  The Slack copy retention and the Slack disconnect still select rows by tool name (`COPIES_PERSON_DATA`).
+  They stay: the redaction time of those rows bounds the answers that a disconnect or channel erasure erases, and redacting a note costs nothing (#5158).
   The person erasure keeps its step (decision 6).
   The notes lead it to the answers that can repeat the person's data.
 - Good: an answer that needs a file reads its current version.

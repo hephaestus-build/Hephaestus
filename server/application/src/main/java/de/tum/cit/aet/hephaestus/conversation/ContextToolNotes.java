@@ -60,29 +60,58 @@ final class ContextToolNotes {
      * The path that a turn replays, with each context-tool result as its note, as {@link #stored} writes it. A row
      * stored before the server wrote notes holds the tool's output, and no model reads that output again. A
      * replacement of a result in the path holds that result's note. Each note derives from stored rows only, so the
-     * bytes of a path stay the same between turns. A redacted row stays as the redaction left it.
+     * bytes of a path stay the same between turns. A redacted row stays as the redaction left it, and so does a
+     * replacement of it.
      *
      * @param redacted the Pi ids of the redacted rows in the path
      */
     static List<ObjectNode> rendered(List<ObjectNode> path, Set<String> redacted) {
         Map<String, JsonNode> calls = Map.of();
-        Map<String, String> notes = new HashMap<>();
+        Map<String, String> shown = new HashMap<>();
+        boolean readInTurn = false;
         List<ObjectNode> rendered = new ArrayList<>(path.size());
         for (ObjectNode entry : path) {
+            String role = entry.path("message").path("role").asString("");
+            if ("user".equals(role)) readInTurn = false;
             if (isAssistant(entry)) calls = callsOf(entry);
-            if (isContextResult(entry) && !redacted.contains(entry.path("id").asString())) {
-                ObjectNode noted = withNote(entry, calls);
-                notes.put(entry.path("id").asString(), noteText(noted));
-                rendered.add(noted);
+            if (isContextResult(entry)) {
+                readInTurn = true;
+                ObjectNode result = redacted.contains(entry.path("id").asString()) ? entry : withNote(entry, calls);
+                shown.put(entry.path("id").asString(), noteText(result));
+                rendered.add(result);
             } else if (isReplacingEdit(entry)
-                    && notes.containsKey(entry.path("targetId").asString())) {
+                    && shown.containsKey(entry.path("targetId").asString())) {
                 rendered.add(
-                        withReplacement(entry, notes.get(entry.path("targetId").asString())));
+                        withReplacement(entry, shown.get(entry.path("targetId").asString())));
+            } else if (readInTurn && isAssistant(entry) && entry.path("message").has("usage")) {
+                rendered.add(withoutUsage(entry));
             } else {
                 rendered.add(entry);
             }
         }
         return rendered;
+    }
+
+    /**
+     * The message with each count of its usage set to zero. Its usage counted the outputs that the path now shows as
+     * notes, and Pi would trust that count: it would compact a short path, find nothing to compact, and fail the
+     * turn. Pi skips a zero usage and estimates the path instead. A model provider never reads the usage.
+     */
+    private static ObjectNode withoutUsage(ObjectNode entry) {
+        ObjectNode rebuilt = entry.deepCopy();
+        zeroed(rebuilt.path("message").path("usage"));
+        return rebuilt;
+    }
+
+    private static void zeroed(JsonNode node) {
+        if (!(node instanceof ObjectNode object)) return;
+        List<String> names = new ArrayList<>();
+        object.propertyNames().forEach(names::add);
+        for (String name : names) {
+            JsonNode value = object.get(name);
+            if (value.isNumber()) object.put(name, 0);
+            else zeroed(value);
+        }
     }
 
     /** The note that stands for a result: what was read or run, and when, never what it returned. */

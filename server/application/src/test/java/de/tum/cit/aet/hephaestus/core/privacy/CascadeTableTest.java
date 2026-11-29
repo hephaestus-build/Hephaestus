@@ -205,10 +205,11 @@ class CascadeTableTest extends BaseUnitTest {
                             "conversation.ConversationContextPathBuilderIntegrationTest#"
                                     + "shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote"),
                     "A Slack disconnect erases every tool result that could have copied a message. A turn stores a"
-                            + " context tool's result as its note, never its output, so a turn that ends after an"
-                            + " erasure stores no copy, and no model reads an older row's output again (ADR 0154)."
-                            + " Gap, owned by #5158: rows that an earlier release stored keep their output until the"
-                            + " migration of ADR 0154 decision 5 converts them, or the copy retention erases them."),
+                            + " context tool's result as its note, never its output, and this release's path renders an"
+                            + " older row's output as its note (ADR 0154). Gap, owned by #5158: a running turn can still"
+                            + " store an overflow summary that quotes its outputs after a source erasure commits, and"
+                            + " rows that an earlier release stored keep their output until the migration of ADR 0154"
+                            + " decision 5 converts them, or the copy retention erases them."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.CONVERSATION_COPY,

@@ -70,6 +70,9 @@ class ContextToolNotesTest extends BaseUnitTest {
                 .containsExactlyInAnyOrder(
                         "role", "toolCallId", "toolName", "content", "isError", "timestamp", "durationMs");
         assertThat(message.path("isError").asBoolean()).isTrue();
+        assertThat(message.path("content").path(0).path("text").asString())
+                .as("the note takes the result's own time")
+                .contains("read at Sat 2026-10-03 04:00 UTC.");
         assertThat(message.path("timestamp").asLong()).isEqualTo(1_791_000_000_000L);
         assertThat(message.path("durationMs").asInt()).isEqualTo(42);
         assertThat(message.toString()).doesNotContain("the full output", "inner output", "tokens");
@@ -180,9 +183,70 @@ class ContextToolNotesTest extends BaseUnitTest {
                         .asString())
                 .isEqualTo(note);
         assertThat(rendered.toString()).doesNotContain("Sam's notes", "agent note");
-        assertThat(ContextToolNotes.rendered(List.of(call, stored), Set.of()))
+        assertThat(ContextToolNotes.rendered(List.of(call, stored), Set.of()).toString())
                 .as("a stored note renders as the same bytes")
-                .containsExactly(call, stored);
+                .isEqualTo(List.of(call, stored).toString());
+    }
+
+    @Test
+    void shouldRenderAReplacementOfARedactedResultAsTheRedactionLeftIt() {
+        ObjectNode call = call("call-1", "bash", NODES.objectNode().put("command", "cat secrets.txt"));
+        ObjectNode redacted = result("call-1", "bash", ConversationRedaction.ERASED);
+        ObjectNode edit = NODES.objectNode()
+                .put("type", "context_edit")
+                .put("id", "edit")
+                .put("targetId", redacted.path("id").asString());
+        edit.putObject("replacement")
+                .putArray("content")
+                .addObject()
+                .put("type", "text")
+                .put("text", "[bash `cat secrets.txt`, an agent's own note]");
+
+        List<ObjectNode> rendered = ContextToolNotes.rendered(
+                List.of(call, redacted, edit), Set.of(redacted.path("id").asString()));
+
+        assertThat(rendered.get(1)).isEqualTo(redacted);
+        assertThat(rendered.get(2)
+                        .path("replacement")
+                        .path("content")
+                        .path(0)
+                        .path("text")
+                        .asString())
+                .isEqualTo(ConversationRedaction.ERASED);
+    }
+
+    /** A usage that counted outputs, which the path now shows as notes, would make Pi compact a short path and fail. */
+    @Test
+    void shouldZeroTheUsageOfEachAnswerThatFollowsAContextResultInItsTurn() {
+        ObjectNode question = ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "Question");
+        ObjectNode calling = withUsage(call("call-1", "read", NODES.objectNode().put("path", "big.log")), 1_000);
+        ObjectNode answer =
+                withUsage(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "It failed."), 90_000);
+        ObjectNode next = ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "And now?");
+        ObjectNode later =
+                withUsage(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fixed."), 2_000);
+
+        List<ObjectNode> rendered = ContextToolNotes.rendered(
+                List.of(question, calling, result("call-1", "read", "x".repeat(300_000)), answer, next, later),
+                Set.of());
+
+        assertThat(rendered.get(1).path("message").path("usage").path("input").asInt())
+                .as("the call came before the read")
+                .isEqualTo(1_000);
+        JsonNode zeroed = rendered.get(3).path("message").path("usage");
+        assertThat(zeroed.path("input").asInt()).isZero();
+        assertThat(zeroed.path("totalTokens").asInt()).isZero();
+        assertThat(zeroed.path("cost").path("total").asDouble()).isZero();
+        assertThat(rendered.get(5).path("message").path("usage").path("input").asInt())
+                .as("a later turn's usage counted the notes")
+                .isEqualTo(2_000);
+    }
+
+    private static ObjectNode withUsage(ObjectNode assistant, int input) {
+        ObjectNode usage = ((ObjectNode) assistant.path("message")).putObject("usage");
+        usage.put("input", input).put("output", 10).put("totalTokens", input + 10);
+        usage.putObject("cost").put("total", 0.5);
+        return assistant;
     }
 
     @Test
