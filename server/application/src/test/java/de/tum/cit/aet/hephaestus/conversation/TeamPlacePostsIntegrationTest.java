@@ -369,18 +369,21 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var foreign = teamProblem(place, otherTeam, otherAuthor);
         UUID review = teamReview(place, team);
         var wrongTeam = resting(review, "Look at the label", foreign);
-        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> jdbc.queryForList(
-                "SELECT id FROM team_item_version WHERE id = ? FOR UPDATE", foreign.version()));
+        var holding = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList("SELECT id FROM team_item_version WHERE id = ? FOR UPDATE", foreign.version()));
 
-        var tried = CompletableFuture.completedFuture(catchThrowable(() ->
-                transactions.executeWithoutResult(status -> {
-                    jdbc.queryForList("SELECT set_config('lock_timeout', '200ms', true)");
-                    posts.post(wrongTeam);
-                })));
+        var tried = CompletableFuture.completedFuture(catchThrowable(() -> transactions.executeWithoutResult(status -> {
+            jdbc.queryForList("SELECT set_config('lock_timeout', '200ms', true)");
+            posts.post(wrongTeam);
+        })));
         holding.commitAfter(tried);
 
-        assertThat(NestedExceptionUtils.getMostSpecificCause(Objects.requireNonNull(tried.join()))).isInstanceOfSatisfying(
-                SQLException.class, failure -> assertThat(failure.getSQLState()).isEqualTo("23514"));
+        assertThat(NestedExceptionUtils.getMostSpecificCause(Objects.requireNonNull(tried.join())))
+                .isInstanceOfSatisfying(
+                        SQLException.class,
+                        failure -> assertThat(failure.getSQLState()).isEqualTo("23514"));
         assertThat(threadsOf(review)).isZero();
     }
 
