@@ -638,7 +638,9 @@ class CascadeTableTest extends BaseUnitTest {
      * {@link #NO_DEPENDENT}.
      */
     static final Map<String, Set<CascadeDependent>> DEPENDENT_STORES = Map.ofEntries(
-            Map.entry("conversation_entry", EnumSet.of(CascadeDependent.CONVERSATION_COPY, CascadeDependent.DERIVED_ANSWER)),
+            Map.entry(
+                    "conversation_entry",
+                    EnumSet.of(CascadeDependent.CONVERSATION_COPY, CascadeDependent.DERIVED_ANSWER)),
             Map.entry("conversation_entry_tool_result_copy", EnumSet.of(CascadeDependent.CONVERSATION_COPY)),
             Map.entry("conversation_entry_feedback_copy", EnumSet.of(CascadeDependent.DERIVED_ANSWER)),
             Map.entry("conversation_turn", EnumSet.of(CascadeDependent.ANSWERING_TURN)),

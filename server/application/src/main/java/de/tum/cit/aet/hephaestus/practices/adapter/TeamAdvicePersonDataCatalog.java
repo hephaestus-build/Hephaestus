@@ -36,6 +36,9 @@ import tools.jackson.databind.ObjectMapper;
 @PersonDataStores("team_advice_revision")
 public class TeamAdvicePersonDataCatalog implements PersonDataCatalog {
 
+    private static final String PREDICATE = "t.text IS NOT NULL AND EXISTS (SELECT 1 FROM team_advice_source s"
+            + " WHERE s.revision_id=t.id AND s.workspace_id=t.workspace_id AND s.version_id=ANY(:versions))";
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final SubmittedVersions submitted;
@@ -52,8 +55,7 @@ public class TeamAdvicePersonDataCatalog implements PersonDataCatalog {
                     mapper,
                     "team_advice_revision",
                     "team_advice_revision",
-                    "t.text IS NOT NULL AND EXISTS (SELECT 1 FROM team_advice_source s WHERE s.revision_id=t.id"
-                            + " AND s.workspace_id=t.workspace_id AND s.version_id=ANY(:versions))",
+                    PREDICATE,
                     "id,workspace_id,team_id,advice_id,number,review_id,written_at,stale_at",
                     "id,workspace_id",
                     "text=NULL,stale_at=COALESCE(stale_at,clock_timestamp())",
@@ -70,9 +72,18 @@ public class TeamAdvicePersonDataCatalog implements PersonDataCatalog {
             return exportMatchingScope(selection, bindings(frozenScope));
         }
 
+        /**
+         * The update locks the revisions itself, so the team redaction lock comes first (lock_team_redaction): only when
+         * a revision with text matches, and after no version or result lock, since this step takes none.
+         */
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-            return eraseIncludingCurrentMatches(selection, bindings(frozenScope));
+            var bindings = bindings(frozenScope);
+            if (Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS (SELECT 1 FROM team_advice_revision t WHERE " + PREDICATE + ")",
+                    bindings,
+                    Boolean.class))) jdbc.queryForList("SELECT public.lock_team_redaction()", Map.of());
+            return eraseIncludingCurrentMatches(selection, bindings);
         }
 
         /** The scope's parameters and the person's version ids; a request without an account has no versions. */

@@ -18,10 +18,13 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,6 +70,9 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Autowired
+    private DataSource dataSource;
 
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
@@ -275,11 +281,44 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
         assertRedacted(unknown);
     }
 
+    @Test
+    void shouldTakeTheTeamRedactionLockOnlyWhenTheErasureRemovesText() throws Exception {
+        UUID guidance = sourced(teams.version(course, board, person));
+        try (var other = dataSource.getConnection()) {
+            other.setAutoCommit(false);
+            transactions.executeWithoutResult(status -> {
+                store().erase(store().select(scope(classmate)), scope(classmate));
+                assertThat(lockFree(other))
+                        .as("an erasure that removes no text takes no lock")
+                        .isTrue();
+                store().erase(store().select(scope(person)), scope(person));
+                assertThat(lockFree(other))
+                        .as("an erasure that removes text holds the lock")
+                        .isFalse();
+            });
+        }
+        assertRedacted(guidance);
+    }
+
+    /** Whether another session could take the team redaction lock now; its probe ends with its rollback. */
+    private static boolean lockFree(Connection other) {
+        try (var statement = other.createStatement();
+                var result = statement.executeQuery(
+                        "SELECT pg_try_advisory_xact_lock(hashtextextended('team-redaction', 0))")) {
+            result.next();
+            boolean free = result.getBoolean(1);
+            other.rollback();
+            return free;
+        } catch (SQLException failed) {
+            throw new IllegalStateException(failed);
+        }
+    }
+
     /** A confirmed erasure of the account; {@code withoutStore} removes this store's key, as a replica before it. */
     private UUID admitted(long adminId, long account, boolean withoutStore) {
         var preview = personData.preview(adminId, account, List.of());
         UUID id = preview.request().getId();
-        personData.requestErasure(id, adminId, true);
+        personData.requestErasure(id, adminId, true, false);
         if (withoutStore) {
             var selections =
                     mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
