@@ -91,8 +91,9 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
         assertThat(membership.isCurrentMember(workspace, team, student)).isTrue();
 
         assertThat(locked(UUID.randomUUID())).isEmpty();
-        assertThat(transactions.execute(status -> teams.lockCurrentMembers(workspace + 1, team)))
-                .isEmpty();
+        List<ProjectTeams.Member> elsewhere = Objects.requireNonNull(
+                transactions.execute(status -> teams.lockCurrentMembers(workspace + 1, team)));
+        assertThat(elsewhere).isEmpty();
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", team, workspace);
         assertThat(locked(team)).isEmpty();
         assertThat(membership.isCurrentMember(workspace, team, student)).isFalse();
@@ -102,8 +103,7 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldMakeALeaveWaitForTheTransactionThatHoldsTheList() throws Exception {
-        var holding = HeldTransaction.holdIn(
-                transactions, jdbc, () -> teams.lockCurrentMembers(workspace, team));
+        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> teams.lockCurrentMembers(workspace, team));
         var leaving = CompletableFuture.runAsync(() -> memberships.leave(workspace, student));
 
         holding.commitAfter(leaving, () -> assertThat(leaving).isNotDone());
