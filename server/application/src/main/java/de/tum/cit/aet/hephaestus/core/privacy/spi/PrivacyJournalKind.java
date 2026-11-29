@@ -35,7 +35,9 @@ public enum PrivacyJournalKind {
     RESEARCH_MAPPING_ERASED("datasetId", "closure", "closedAt"),
     EXPERIMENT_WITHDRAWN("experimentId", "enrolmentId"),
     EXPERIMENT_KEY_DESTROYED("experimentId"),
-    TEAM_VERSION_WITHDRAWN("workspaceId", "versionId");
+    TEAM_VERSION_WITHDRAWN("workspaceId", "versionId"),
+    TEAM_REMOVED("workspaceId", "teamId"),
+    TEAM_MEMBER_REMOVED("workspaceId", "teamId", "accountId");
 
     private final String requiredReferences;
 

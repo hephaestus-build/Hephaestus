@@ -35,6 +35,7 @@ final class PrivacyJournalReferences {
             "scopeId",
             "sessionId",
             "shareId",
+            "teamId",
             "tokenId",
             "transferId",
             "versionId",
@@ -138,7 +139,7 @@ final class PrivacyJournalReferences {
                 value instanceof String id && NATIVE_ID.matcher(id).matches();
             case "workspaceId", "accountId", "connectionId", "messageId", "repositoryId", "monitorId", "consentId" ->
                 positiveLong(value);
-            case "entryId", "keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId", "versionId" ->
+            case "entryId", "keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId", "versionId", "teamId" ->
                 value instanceof UUID;
             case "externalCopiesRemoved" -> value instanceof Boolean;
             // At least one listed copy is not confirmed gone; never written as a removal.

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredRecordDeletions;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -21,16 +22,25 @@ final class RestoredOwnerContent {
     private final RestoredMessageDeletions messages;
     private final RestoredRecordDeletions records;
     private final RestoredTeamWork teamWork;
+    private final RestoredTeamProjects teams;
 
     RestoredOwnerContent(
             JdbcTemplate jdbc,
             RestoredMessageDeletions messages,
             RestoredRecordDeletions records,
-            RestoredTeamWork teamWork) {
+            RestoredTeamWork teamWork,
+            RestoredTeamProjects teams) {
         this.jdbc = jdbc;
         this.messages = messages;
         this.records = records;
         this.teamWork = teamWork;
+        this.teams = teams;
+    }
+
+    void removeTeamsAgain(
+            List<PersonDataRecovery.TeamRemoval> removed, List<PersonDataRecovery.TeamMemberRemoval> members) {
+        for (var team : removed) teams.removeAgain(team.workspaceId(), team.teamId());
+        for (var member : members) teams.removeMemberAgain(member.workspaceId(), member.teamId(), member.accountId());
     }
 
     void withdrawAgain(
