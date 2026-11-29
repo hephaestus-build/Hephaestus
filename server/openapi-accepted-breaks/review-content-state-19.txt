@@ -1,0 +1,4 @@
+# #5643 (ADR 0167 decision 3): a review's outcome counts are null where the read does not show its content, a team
+# review on an admin route or a review whose submitted version ended, so a zero never reads as a clean result.
+# No such review exists before the team writer ships. .changeset/review-content-state.md tells API clients.
+in API POST /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel removed the required property `results/met` from the response with the `200` status
