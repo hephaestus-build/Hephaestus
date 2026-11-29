@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -130,7 +131,7 @@ class TeamThreadAtSealIntegrationTest extends AbstractTeamDiscussionStorageInteg
     }
 
     /** The team of each discussion of the review. */
-    private List<UUID> threadsOf(UUID review) {
+    private List<@Nullable UUID> threadsOf(UUID review) {
         return jdbc.queryForList("SELECT team_id FROM team_thread WHERE review_id = ?", UUID.class, review);
     }
 }
