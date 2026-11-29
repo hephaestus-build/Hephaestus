@@ -31,6 +31,9 @@ const PLACEHOLDER = /\{\{(?<name>[A-Za-z][A-Za-z0-9_]*)\}\}/gu;
 function captures(value: unknown, id: string): Map<string, RegExp> {
 	const patterns = new Map<string, RegExp>();
 	for (const [name, source] of Object.entries(asRecord(value ?? {}, `turn ${id}.capture`))) {
+		if (!/^[A-Za-z][A-Za-z0-9_]*$/u.test(name)) {
+			throw new Error(`turn ${id}.capture.${name}: a name is a letter, then letters, digits or _`);
+		}
 		const pattern = new RegExp(asString(source, `turn ${id}.capture.${name}`), "u");
 		// A group count of one: the source with an empty alternative matches the empty string with every group unset.
 		if (new RegExp(`${pattern.source}|`, "u").exec("")?.length !== 2) {
@@ -87,6 +90,10 @@ function requireCaptures(
 			if (!capture.has(placeholder.slice(2, -2))) {
 				throw new Error(`turn ${id} uses ${placeholder} with no capture of that name`);
 			}
+		}
+		// A `{{` that is no placeholder, such as `{{ id }}`, would be sent as it stands.
+		if (text.replaceAll(PLACEHOLDER, "").includes("{{")) {
+			throw new Error(`turn ${id} has a {{ that is no {{name}} placeholder`);
 		}
 	}
 }
