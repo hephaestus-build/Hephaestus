@@ -34,7 +34,9 @@ public class SealedReviewReadsService implements SealedReviewReads {
         if (linked.isEmpty()) return List.of();
         // An active erasure deletes a frozen result in a later step than the rows that name its people (#5223).
         // Until then no team packet reads it, so one frozen result voids the review, as an ended version does.
-        if (!suppression.suppressedResults(linked.stream().map(Result::getId).toList()).isEmpty()) return List.of();
+        if (!suppression
+                .suppressedResults(linked.stream().map(Result::getId).toList())
+                .isEmpty()) return List.of();
         var itemRows = items.findAll(
                 workspaceId, linked.stream().map(Result::getItemId).distinct().toList());
         List<SubmittedVersions.Ref> refs = new ArrayList<>();

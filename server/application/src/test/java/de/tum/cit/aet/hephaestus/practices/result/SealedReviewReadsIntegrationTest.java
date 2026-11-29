@@ -152,8 +152,8 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                         + " counts_json, completed_json) VALUES (?, ?, now(), now() + interval '1 day', 0, ?, '{}', '{}')",
                 request,
                 state,
-                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\""
-                        + id(course) + "\"}}]}}");
+                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
+                        + "\"}}]}}");
 
         assertThat(reads.forTeam(id(course), team, review)).isEmpty();
 
