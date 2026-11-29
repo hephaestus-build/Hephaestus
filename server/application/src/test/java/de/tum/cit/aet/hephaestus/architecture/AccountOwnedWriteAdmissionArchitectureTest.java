@@ -144,7 +144,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .isTrue();
             }
         }
-        var readsAndErasure = Set.of("owner", "lockSource", "lockRequest", "eraseWorkspace");
+        var readsAndErasure = Set.of("owner", "lockSource", "lockRequest", "eraseWorkspace", "eraseSlack");
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MentorSourceRepository.class))

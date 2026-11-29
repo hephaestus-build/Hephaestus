@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -64,7 +63,11 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         refused(table, () -> insert(table, "TEAM", null, workspace), "ck_" + table + "_team");
         refused(table, () -> insert(table, "PERSONAL", team, workspace), "ck_" + table + "_team");
         refused(table, () -> insert(table, "OTHER", null, workspace), "ck_" + table + "_owner_kind");
-        refused(table, () -> insert(table, "TEAM", team, other), "sfk_" + table + "_team");
+        // A child row in another workspace also misses its parent's team key, and either refusal can report first.
+        assertThatThrownBy(() -> insert(table, "TEAM", team, other))
+                .as("%s refuses a team of another workspace", table)
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageMatching("(?s).*\"sfk_" + table + "_(?:source_|request_)?team\".*");
         if (!table.equals("mentor_source")) {
             // A source always names its binding's or its thread's workspace.
             refused(table, () -> insert(table, "TEAM", team, null), "ck_" + table + "_team_workspace");
@@ -87,7 +90,7 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
 
         refused(
                 "slack",
-                () -> source(new SourceRow(member, workspace, "SLACK", null, "TEAM", team, thread, message)),
+                () -> source(new SourceRow(member, workspace, "SLACK", null, "PERSONAL", null, thread, message)),
                 "ck_mentor_source_shape");
         refused(
                 "app",
@@ -95,8 +98,13 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
                 "ck_mentor_source_shape");
         refused(
                 "email",
-                () -> source(new SourceRow(member, workspace, "EMAIL", null, "TEAM", team, thread, message)),
+                () -> source(new SourceRow(member, workspace, "EMAIL", null, "PERSONAL", null, thread, message)),
                 "ck_mentor_source_transport");
+        // mentor_source_owner looks a Slack message up for a person, so it can never return a team's asker.
+        refused(
+                "a team's Slack message",
+                () -> source(new SourceRow(member, workspace, "SLACK", 7L, "TEAM", team, thread, message)),
+                "ck_mentor_source_team_transport");
 
         UUID asked = source(new SourceRow(member, workspace, "APP", null, "TEAM", team, thread, message));
         assertThat(owner.queryForMap("SELECT transport, binding_id FROM mentor_source WHERE id = ?", asked))
@@ -113,22 +121,28 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
+    /**
+     * A foreign key ignores row-level security, so each reference names its parent's owner. No row points to a parent
+     * of another person or team, and no delete or cascade crosses owners.
+     */
     @Test
-    void shouldRefuseARequestWhoseSourceBelongsToAnotherOwner() {
+    void shouldRefuseARowWhoseParentBelongsToAnotherOwner() {
         long workspace = workspace();
         UUID team = team(workspace);
-        UUID another = team(workspace);
-        UUID personal = personalSource(workspace);
-        UUID otherTeam = source(new SourceRow(
-                member, workspace, "APP", null, "TEAM", another, "T1", UUID.randomUUID().toString()));
+        Rows own = rows(workspace, "TEAM", team);
+        Rows personal = rows(workspace, "PERSONAL", null);
+        Rows otherTeam = rows(workspace, "TEAM", team(workspace));
 
-        for (UUID source : List.of(personal, otherTeam)) {
-            assertThatThrownBy(() -> as(
-                            () -> owners.ofTeamJob(workspace, team),
-                            () -> request(jdbc, source, "TEAM", team, workspace)))
-                    .as("the request cannot reference a source under a different owner")
-                    .isInstanceOf(DataIntegrityViolationException.class);
+        for (Rows foreign : List.of(personal, otherTeam)) {
+            crossesOwners("a team request", () -> request(owner, foreign.source(), "TEAM", team, workspace));
+            crossesOwners("a team attempt", () -> attempt(foreign.request(), "TEAM", team, workspace));
         }
+        crossesOwners("a person's request", () -> request(owner, own.source(), "PERSONAL", null, null));
+        crossesOwners("a person's attempt", () -> attempt(own.request(), "PERSONAL", null, null));
+        crossesOwners("a person's event of a team source", () -> messageEvent(own.source(), null, "PERSONAL", null));
+        crossesOwners(
+                "a person's event of a team request",
+                () -> messageEvent(personalSource(workspace), own.request(), "PERSONAL", null));
     }
 
     @Test
@@ -138,31 +152,12 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         Rows question = rows(workspace, "TEAM", team);
         Rows slack = rows(workspace, "PERSONAL", null);
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> cleanup.eraseWorkspace(workspace));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> cleanup.eraseSlackRows(workspace));
 
-        assertThat(count("mentor_source", slack.source())).isZero();
-        assertThat(count("mentor_source", question.source())).isOne();
-        assertThat(count("mentor_request", question.request())).isOne();
-        assertThat(count("mentor_attempt", question.attempt())).isOne();
-    }
-
-    @Test
-    void shouldKeepTeamAskersOutOfThePersonalSlackOwnerLookup() {
-        long workspace = workspace();
-        UUID team = team(workspace);
-        String container = "D1";
-        String message = UUID.randomUUID().toString();
-        try {
-            source(new SourceRow(member, workspace, "SLACK", 7L, "TEAM", team, container, message));
-        } catch (DataIntegrityViolationException refused) {
-            assertThat(refused.getMostSpecificCause())
-                    .isInstanceOfSatisfying(SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
-            return;
+        for (String table : List.of("mentor_source", "mentor_request", "mentor_attempt")) {
+            assertThat(count(table, slack.get(table))).as("Slack " + table).isZero();
+            assertThat(count(table, question.get(table))).as("team " + table).isOne();
         }
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(public.mentor_source_owner(?, ?, ?))", Integer.class, 7L, container, message))
-                .isZero();
     }
 
     @Test
@@ -226,7 +221,11 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         UUID team = team(workspace);
         UUID other = team(workspace);
         UUID row = rows(workspace, "TEAM", team).get(table);
+        UUID personal = rows(workspace, "PERSONAL", null).get(table);
 
+        assertThat(visible(() -> owners.ofTeamJob(workspace, team), table, personal))
+                .as("a person's row")
+                .isZero();
         assertThat(visible(() -> owners.ofJob(member), table, row))
                 .as("the member")
                 .isZero();
@@ -381,53 +380,67 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** A person's rows when the team is null, and otherwise the team's: its member's app question. */
     private Rows rows(long workspace, String ownerKind, @Nullable UUID team) {
         Long teamWorkspace = team == null ? null : workspace;
-        UUID source = team == null
-                ? source(new SourceRow(
-                        member,
-                        workspace,
-                        "SLACK",
-                        7L,
-                        ownerKind,
-                        null,
-                        "D1",
-                        UUID.randomUUID().toString()))
-                : source(new SourceRow(
-                        member,
-                        workspace,
-                        "APP",
-                        null,
-                        ownerKind,
-                        team,
-                        "T1",
-                        UUID.randomUUID().toString()));
+        UUID source = team == null ? personalSource(workspace) : teamSource(workspace, team);
         UUID request = request(owner, source, ownerKind, team, teamWorkspace);
         return new Rows(
                 source, request, attempt(request, ownerKind, team, teamWorkspace), event(workspace, ownerKind, team));
     }
 
-    /** One row of the table, with the given owner columns; every other column is valid. */
+    /**
+     * One row of the table, with the given owner columns; every other column is valid. A team row's parent is the
+     * team's, in the team's workspace, and every other row's parent is a person's, so only the row's own owner columns
+     * can refuse it.
+     */
     private UUID insert(String table, String ownerKind, @Nullable UUID team, @Nullable Long workspace) {
         long home = workspace == null ? workspace() : workspace;
+        @Nullable UUID asTeam = ownerKind.equals("TEAM") ? team : null;
         return switch (table) {
             case "mentor_source" ->
                 source(new SourceRow(
                         member,
                         home,
-                        "SLACK",
-                        7L,
+                        ownerKind.equals("TEAM") ? "APP" : "SLACK",
+                        ownerKind.equals("TEAM") ? null : 7L,
                         ownerKind,
                         team,
                         "D1",
                         UUID.randomUUID().toString()));
-            case "mentor_request" -> request(owner, personalSource(home), ownerKind, team, workspace);
+            case "mentor_request" ->
+                request(
+                        owner,
+                        asTeam != null ? teamSource(teamWorkspace(asTeam), asTeam) : personalSource(home),
+                        ownerKind,
+                        team,
+                        workspace);
             case "mentor_attempt" ->
-                attempt(request(owner, personalSource(home), "PERSONAL", null, null), ownerKind, team, workspace);
+                attempt(asTeam != null ? teamRequest(asTeam) : personalRequest(home), ownerKind, team, workspace);
             case "mentor_event" ->
-                workspace == null ? messageEvent(home, ownerKind, team) : event(home, ownerKind, team);
+                workspace == null
+                        ? messageEvent(personalSource(home), null, ownerKind, team)
+                        : event(home, ownerKind, team);
             default -> throw new IllegalArgumentException(table);
         };
+    }
+
+    private UUID teamSource(long workspace, UUID team) {
+        return source(new SourceRow(member, workspace, "APP", null, "TEAM", team, "T1", UUID.randomUUID().toString()));
+    }
+
+    private UUID teamRequest(UUID team) {
+        long workspace = teamWorkspace(team);
+        return request(owner, teamSource(workspace, team), "TEAM", team, workspace);
+    }
+
+    private UUID personalRequest(long workspace) {
+        return request(owner, personalSource(workspace), "PERSONAL", null, null);
+    }
+
+    private long teamWorkspace(UUID team) {
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT workspace_id FROM project_team WHERE id = ?", Long.class, team));
     }
 
     private UUID personalSource(long workspace) {
@@ -510,14 +523,22 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         return event;
     }
 
-    private UUID messageEvent(long workspace, String ownerKind, @Nullable UUID team) {
+    /** A provider event of the source, linked to the request when one is given. */
+    private UUID messageEvent(UUID source, @Nullable UUID request, String ownerKind, @Nullable UUID team) {
         UUID event = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_event(id, account_id, binding_id, native_event_id, kind, source_id, disposition,
-                    source_ref, occurred_at, received_at, owner_kind, team_id)
-                VALUES (?, ?, 7, ?, 'MESSAGE', ?, 'RECORDED', 'provider-event:1', now(), now(), ?, ?)
-                """, event, member, event.toString(), personalSource(workspace), ownerKind, team);
+                INSERT INTO mentor_event(id, account_id, binding_id, native_event_id, kind, source_id, request_id,
+                    disposition, source_ref, occurred_at, received_at, owner_kind, team_id)
+                VALUES (?, ?, 7, ?, 'MESSAGE', ?, ?, 'RECORDED', 'provider-event:1', now(), now(), ?, ?)
+                """, event, member, event.toString(), source, request, ownerKind, team);
         return event;
+    }
+
+    private void crossesOwners(String row, Supplier<UUID> write) {
+        assertThatThrownBy(write::get)
+                .as("%s refers to a parent of another owner", row)
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("\"sfk_mentor_");
     }
 
     private UUID review(long workspace) {

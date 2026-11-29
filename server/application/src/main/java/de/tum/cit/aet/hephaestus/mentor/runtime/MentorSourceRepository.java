@@ -17,9 +17,13 @@ import org.springframework.data.repository.query.Param;
  */
 @WorkspaceAgnostic("The mentor's rows are account-owned; row-level security scopes them to the bound account")
 public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
-    /** Every account's rows of the workspace, locking the sources first as intake does. Returns the sources erased. */
+    /** Every owner's rows of the workspace, locking the sources first as intake does. Returns the sources erased. */
     @Query(value = "SELECT public.mentor_erase_workspace(:workspaceId)", nativeQuery = true)
     int eraseWorkspace(@Param("workspaceId") long workspaceId);
+
+    /** Every account's Slack questions of the workspace, as {@link #eraseWorkspace} erases them. A team's stay. */
+    @Query(value = "SELECT public.mentor_erase_slack(:workspaceId)", nativeQuery = true)
+    int eraseSlack(@Param("workspaceId") long workspaceId);
 
     /** The owner of one canonical message, before any owner is bound. */
     @Query(value = "SELECT public.mentor_source_owner(:binding, :container, :message)", nativeQuery = true)
@@ -54,8 +58,8 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
     @Query(value = """
             SELECT s.id AS id, s.producer AS producer, s.state AS state, s.revision AS revision
             FROM mentor_source s
-            WHERE s.account_id = :account AND s.binding_id = :binding AND s.container_id = :container
-                AND s.native_message_id = :message
+            WHERE s.account_id = :account AND s.owner_kind = 'PERSONAL' AND s.binding_id = :binding
+                AND s.container_id = :container AND s.native_message_id = :message
             FOR UPDATE OF s NOWAIT
             """, nativeQuery = true)
     Optional<LockedSource> lockSource(
@@ -159,13 +163,15 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
 
     @Modifying
     @Query(
-            value = "UPDATE mentor_source SET state = 'DELETED' WHERE id = :id AND account_id = :account",
+            value = "UPDATE mentor_source SET state = 'DELETED' WHERE id = :id AND account_id = :account"
+                    + " AND owner_kind = 'PERSONAL'",
             nativeQuery = true)
     int markDeleted(@Param("id") UUID id, @Param("account") long account);
 
     @Modifying
     @Query(
-            value = "UPDATE mentor_source SET revision = :revision WHERE id = :id AND account_id = :account",
+            value = "UPDATE mentor_source SET revision = :revision WHERE id = :id AND account_id = :account"
+                    + " AND owner_kind = 'PERSONAL'",
             nativeQuery = true)
     int raiseRevision(@Param("id") UUID id, @Param("account") long account, @Param("revision") String revision);
 

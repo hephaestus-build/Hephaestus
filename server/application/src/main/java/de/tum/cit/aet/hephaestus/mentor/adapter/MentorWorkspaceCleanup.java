@@ -10,9 +10,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The mentor rows of a workspace belong to many accounts, so no owner scope reaches them all: the owner function
- * {@code mentor_erase_workspace} erases them. A Slack disconnect or restore calls it through the Slack content eraser,
- * and a workspace purge calls it here; a second call erases nothing.
+ * The mentor rows of a workspace belong to many accounts and teams, so no owner scope reaches them all: owner functions
+ * erase them. A Slack disconnect or restore erases the Slack questions through the Slack content eraser, and a
+ * workspace purge erases every row here. A second call erases nothing.
  */
 @Component
 @ConditionalOnServerRole
@@ -22,8 +22,8 @@ public class MentorWorkspaceCleanup implements MentorWorkspaceErasure, Workspace
     private final MentorSourceRepository sources;
 
     @Override
-    public void eraseWorkspace(long workspaceId) {
-        sources.eraseWorkspace(workspaceId);
+    public void eraseSlackRows(long workspaceId) {
+        sources.eraseSlack(workspaceId);
     }
 
     @Override
