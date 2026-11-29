@@ -141,22 +141,20 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         UUID teamRequest = teamRequest(team);
         UUID teamEventRequest = teamRequest(team);
 
-        crossesOwners("a team request of a person's source", () -> request(
-                owner, personalSource, "TEAM", team, workspace));
-        crossesOwners("a team request of another team's source", () -> request(
-                owner, otherTeamSource, "TEAM", team, workspace));
-        crossesOwners("a team attempt of a person's request", () -> attempt(
-                personalRequest, "TEAM", team, workspace));
-        crossesOwners("a team attempt of another team's request", () -> attempt(
-                otherTeamRequest, "TEAM", team, workspace));
-        crossesOwners("a person's request of a team source", () -> request(
-                owner, teamSource, "PERSONAL", null, null));
-        crossesOwners("a person's attempt of a team request", () -> attempt(
-                teamRequest, "PERSONAL", null, null));
-        crossesOwners("a person's event of a team source", () -> messageEvent(
-                teamEventSource, null, "PERSONAL", null));
-        crossesOwners("a person's event of a team request", () -> messageEvent(
-                eventSource, teamEventRequest, "PERSONAL", null));
+        crossesOwners(
+                "a team request of a person's source", () -> request(owner, personalSource, "TEAM", team, workspace));
+        crossesOwners(
+                "a team request of another team's source",
+                () -> request(owner, otherTeamSource, "TEAM", team, workspace));
+        crossesOwners("a team attempt of a person's request", () -> attempt(personalRequest, "TEAM", team, workspace));
+        crossesOwners(
+                "a team attempt of another team's request", () -> attempt(otherTeamRequest, "TEAM", team, workspace));
+        crossesOwners("a person's request of a team source", () -> request(owner, teamSource, "PERSONAL", null, null));
+        crossesOwners("a person's attempt of a team request", () -> attempt(teamRequest, "PERSONAL", null, null));
+        crossesOwners("a person's event of a team source", () -> messageEvent(teamEventSource, null, "PERSONAL", null));
+        crossesOwners(
+                "a person's event of a team request",
+                () -> messageEvent(eventSource, teamEventRequest, "PERSONAL", null));
     }
 
     @Test
