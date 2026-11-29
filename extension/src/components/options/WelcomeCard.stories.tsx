@@ -29,6 +29,8 @@ export const Default: Story = {
 			canvas.getByRole("heading", { name: "Practice reviews, in context" }),
 		).toBeVisible();
 		await expect(canvas.getByText("hephaestus.build")).toBeVisible();
+		// A first-contact surface says that Hephaestus is software and can be wrong.
+		await expect(canvas.getByText(/AI writes the review and can make mistakes/u)).toBeVisible();
 		await expect(canvas.getByLabelText("Hephaestus address")).not.toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: /How the extension handles data/u }),
