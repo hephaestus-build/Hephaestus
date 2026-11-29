@@ -362,14 +362,9 @@ void test("a served session lets the next practice start while another is still 
 		const exit = await runRunner(
 			cwd,
 			{},
-			{
-				PI_HOST_DELAYS: JSON.stringify({
-					slow: 900,
-					"quick-one": 150,
-					"quick-two": 150,
-					"quick-three": 150,
-				}),
-			},
+			// `slow` runs until `quick-three` has started. If the runner starts it only after `slow`, the hold
+			// times out first and the order below fails.
+			{ PI_HOST_HOLD_UNTIL_STARTED: JSON.stringify({ slow: "quick-three" }) },
 		);
 		assert.equal(exit.status, 0, exit.stderr);
 		const starts = capturedLines(cwd, "model-start");
