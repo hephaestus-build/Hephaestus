@@ -47,20 +47,26 @@ An admin who configures reviews must not read a team's content because of that r
    - `version_kind` is `REPOSITORY_COMMIT`, `SUBMITTED_VERSION` or `ITEM_REVISION`.
    - `audience` is `OPERATIONAL`, `TEAM` or `PERSONAL`. `audience_team_id` is set only when the audience is `TEAM`.
    - The server writes `version_kind` and `audience` for every new review, and `setup_id` when a setup starts it. Nothing changes them later.
+   - Planned: the row also gains `sealed_at`, the time of the review's first seal. The seal writes it once, and nothing changes it later, like the audience columns. Decision 3 reads it. One unit adds it, before the first writer of a `TEAM` review:
+     1. An expand-only nullable column.
+     2. The seal writes it.
+     3. A backfill from the earliest `result.recorded_at` of each existing review. It runs before retention can delete those rows (400 days by default). A review whose results are already gone gets its `completed_at`. Nothing reads a ceiling yet, so nothing widens.
+     4. The audience guard of decision 3 reads the column.
    - A review created before this decision has no audience. It reads as `OPERATIONAL` if it is a scan or a trial, and as `PERSONAL` if not. No rule gives it a team.
 3. **The audience decides the readers, at every read** (ADR 0127).
    - `OPERATIONAL`: the workspace admins and owners, as for a scan or a trial today.
    - `TEAM`: a person reads the content of a `TEAM` review only if both checks pass.
      - The first is fixed at a seal: the person's current membership of the team project began at or before it. This is the content audience ceiling.
        - Each observation, with its evidence, has the ceiling of its own seal (`result.recorded_at`).
-       - The review's own content, such as its title, its uncited snapshots and its guidance, has the ceiling of the review's own seal: the earliest `result.recorded_at` of the results that the review wrote. Only a review's own seal writes its observations.
-       - A review with no seal of its own, because all its observations are reused or it has none, uses its close (`review.completed_at`).
+       - The review's own content, such as its title, its uncited snapshots, its guidance and the discussion of the review, has the ceiling of the review's own seal (`review.sealed_at`, decision 2). The time is kept on the review, so the erasure or expiry of a result never changes it.
+       - A review that closed with no seal of its own, because all its observations are reused or it has none, uses its close (`review.completed_at`).
+       - Until a review has a seal or a close, the read time stands in. That never widens a ceiling, because the seal comes after any earlier read.
      - The second runs at every read: the person is a current member now, and each cited source still allows the read.
      - A member who joins after an observation sealed does not read it, its evidence or the discussion of it. Rejoining counts as joining.
      - A reused observation (decision 5) comes only from a review of the same team. It keeps the seal of the review that sealed it, because no later review seals it again. A member who joined after that seal does not read it, also inside a later review whose own observations they read.
      - A removed member reads nothing.
      - **A review that the person cannot read:** the person's current membership began after the review's ceiling, or a check at read time fails. The comparison rule and the decision rule below use this term.
-     - The rule holds for every reader: a direct link, a list or search, evidence and citations, a comparison, the composer and an export. A comparison whose baseline the person cannot read shows no problem from that baseline. It reads not comparable.
+     - The rule holds for every reader: a direct link, a list or search, evidence and citations, a comparison, the composer and an export. A comparison whose baseline is a review that the person cannot read shows no problem from that baseline. It reads not comparable.
      - A person's own export is the one exception to both membership checks. It holds what a `TEAM` review addressed to the person, and what the person wrote, from every membership, also after they leave or rejoin, because a right of access does not end with a membership. It holds no other content of a team review, and no team-wide content about other members. The source check still applies.
      - Current team decisions and guidance keep their own reader rule (ADR 0165, update of 2026-11-27, decision 12; #5403): every current member reads them, whatever their join date. They never replay the text, evidence or discussion of a review that the person cannot read. A decision shows its own record and its citations, and a citation into such a review reads unavailable.
    - `PERSONAL`: the readers of the person's work, as today.
@@ -129,7 +135,7 @@ Not enforced yet. Each step adds its check:
 - The expand migration: a test that an older review reads as `OPERATIONAL` or `PERSONAL`, never `TEAM`.
 - The parity proof of #5464: two reviews of one setup on one commit with other CI evidence, a partial review, item-level and member-level coverage, and the readers of a `TEAM` review.
 - The request: route tests. The same key returns the same review. The same key with another input is refused. A `requestedBy` in the body never sets the requester.
-- The read model: an authority table as tests. It covers each route for a member, a member who joined after an observation sealed, a removed member, an admin outside the team and a guessed id. One synthetic case: A and B are members, and the review of version 1 seals. C joins, and A and B record a current decision. C reads the decision, but not version 1's observations, evidence or discussion, through any reader. The review of version 2 seals after C joined and reuses one observation of version 1. C reads version 2's new observations, but not the reused one.
+- The read model: an authority table as tests. It covers each route for a member, a member who joined after an observation sealed, a removed member, an admin outside the team and a guessed id. One synthetic case: A and B are members, and the review of version 1 seals. C joins, and A and B record a current decision. C reads the decision, but not version 1's observations, evidence, discussion, title, uncited snapshots or guidance, through any reader. The review of version 2 seals after C joined and reuses one observation of version 1. C reads version 2's new observations, but not the reused one.
 - The seal: a test for each audience and origin that the seal records the producer of decision 7.
 - The cutover: exactly one scheduled review for each due time, and a rollback.
 
