@@ -118,6 +118,26 @@ class AgentRunDeferralIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountAnExpiredPoolHoldFromTheOriginalReadyTime() {
+        AgentRunRef run = enqueue();
+        due(run, "40 seconds");
+        AgentRunLease lease = claim();
+        transactions.executeWithoutResult(status -> runs.deferReviewForPool(lease.fence()));
+        jdbc.update(
+                "UPDATE agent_run SET deferred_until = clock_timestamp() + interval '1 hour' WHERE id = ?", run.id());
+        assertThat(repository.open(timing.read(false))).singleElement().satisfies(row -> {
+            assertThat(row.getHoldReason()).isEqualTo("MODEL_POOL");
+            assertThat(row.getDue()).isZero();
+        });
+
+        jdbc.update("UPDATE agent_run SET deferred_until = clock_timestamp() WHERE id = ?", run.id());
+        assertThat(repository.open(timing.read(false))).singleElement().satisfies(row -> {
+            assertThat(row.getDue()).isOne();
+            assertThat(row.getOldestDueSeconds()).isGreaterThanOrEqualTo(40);
+        });
+    }
+
+    @Test
     void shouldCountNothingForADeferralThatRolledBack() {
         AgentRunRef run = enqueue();
         AgentRunLease lease = claim();
