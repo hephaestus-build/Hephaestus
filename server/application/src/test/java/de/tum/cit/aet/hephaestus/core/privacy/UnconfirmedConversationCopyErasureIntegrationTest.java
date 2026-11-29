@@ -272,6 +272,29 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(unredactedAnswers(asked.turn())).isZero();
     }
 
+    /**
+     * #5447 A1: a Slack answer in a teammate's DM showed feedback about the developer, and Slack confirmed the post. The
+     * erasure names the reply in that DM, by the timestamp Slack confirmed.
+     */
+    @Test
+    void shouldListAPostedSlackReplyInATeammatesDmThatShowedTheDevelopersFeedback() {
+        User teammate = persistUser("unconfirmed-copy-teammate");
+        ensureMembership(workspace, teammate, Membership.WorkspaceRole.MEMBER);
+        Conversation theirs = conversations.findOrCreateMain(workspace.getId(), accountId(teammate));
+        conversations.bindSlackIdentity(workspace.getId(), theirs.getId(), TEAM, "U0TEAMMATE", "D0TEAMMATE");
+        Asked asked = ask(theirs, ConversationTurn.Surface.SLACK);
+        UUID feedback = claimed(asked.turn());
+        sentTo(asked, "D0TEAMMATE");
+        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
+        String replyTs = nextSlackTs();
+        slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
+        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(feedback), Set.of());
+
+        assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactly("slack:" + TEAM + "/D0TEAMMATE/" + replyTs + "?question=" + asked.question());
+    }
+
     /** #5447 A3: the developer's own account deletion stops until an administrator resolves the delivered reply. */
     @Test
     void shouldStopTheAccountDeletionForADeliveredSlackReplyUntilAnAdministratorResolvesIt() {
@@ -401,9 +424,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         return new Asked(asked.turn(), asked.question(), asked.slackTs(), replyTs);
     }
 
-    /** The DM that the post adapter records on the question before the send starts its write. */
+    /** The DM that the post adapter records on the question in the transaction that admits the send. */
     private void sentTo(Asked asked, String channel) {
-        slackMessages.recordDestination(workspace.getId(), asked.question(), TEAM, channel);
+        transactions.executeWithoutResult(
+                tx -> slackMessages.recordDestination(workspace.getId(), asked.question(), TEAM, channel));
     }
 
     private static String postedReply(String channel, Asked asked) {

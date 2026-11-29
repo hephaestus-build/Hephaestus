@@ -170,6 +170,11 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private ActionExecutor executorFor(SlackMessageService transport, OutboundEgressGuard guard) {
+        return executorFor(transport, guard, workspaceSummaries);
+    }
+
+    private ActionExecutor executorFor(
+            SlackMessageService transport, OutboundEgressGuard guard, WorkspaceSummaryQuery summaries) {
         var beans = new StaticListableBeanFactory(Map.of("slack", transport));
         var adapter = new SlackPostAdapter(
                 beans.getBeanProvider(SlackMessageService.class),
@@ -179,7 +184,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 completion,
                 linkHosts,
                 mapper,
-                workspaceSummaries,
+                summaries,
                 guard);
         return ActionTestSupport.withAdapter(context, adapter);
     }
@@ -396,7 +401,38 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
     }
 
-    /** #5447: the post records the DM of its reply on the question before the write starts. */
+    @Test
+    void shouldKeepTheWinningSendDestinationWhenAnExpiredAttemptResumes() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete answer");
+        changed(running);
+
+        when(slack.postAdmitted(anyLong(), any(), any()))
+                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted("D10", "200.1")));
+        var pausedSummaries = mock(WorkspaceSummaryQuery.class);
+        when(pausedSummaries.findById(workspace.getId())).thenAnswer(invocation -> {
+            // The first attempt has read D9 and is preparing the reply before the write fence.
+            conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U2", "D10");
+            expired(asked);
+            assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                    .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Done.class));
+            return Optional.empty();
+        });
+
+        var expiredExecutor = executorFor(slack, new OutboundEgressGuard(() -> false), pausedSummaries);
+        ActionTestSupport.due(jdbc, key(asked));
+        assertThat(ActionTestSupport.runLane(expiredExecutor, jdbc, key(asked)))
+                .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT slack_post_channel_id FROM conversation_entry WHERE id=?",
+                        String.class,
+                        asked.question().getId()))
+                .isEqualTo("D10");
+    }
+
+    /** #5447: the post records the DM of its reply on the question when the write is admitted. */
     @Test
     void shouldRecordTheDmOfTheReplyOnItsQuestionBeforeTheSend() {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
@@ -422,7 +458,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         end(running, "Complete");
-        messages.recordDestination(workspace.getId(), asked.question().getId(), "T1", "D9");
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(tx -> messages.recordDestination(
+                        workspace.getId(), asked.question().getId(), "T1", "D9"));
         ActionTestSupport.due(jdbc, key(asked));
         assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context)
                         .orElseThrow()

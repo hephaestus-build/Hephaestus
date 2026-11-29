@@ -55,8 +55,8 @@ public class ConversationSlackMessages {
         }
 
         /**
-         * Where the reply went once its write started: the DM recorded before the send, or, for a reply sent before
-         * that was recorded, the conversation's current DM.
+         * Where the reply went once its write started: the DM recorded when its send was admitted, or, for a reply
+         * sent before that was recorded, the conversation's current DM.
          */
         public String postedChannelId() {
             return Objects.requireNonNullElse(question.getSlackPostChannelId(), channelId);
@@ -120,10 +120,10 @@ public class ConversationSlackMessages {
     }
 
     /**
-     * Records the Slack DM that the question's reply goes to, committed before the send starts its write. A send whose
-     * write has not started may record it again, as no reply can exist yet.
+     * Records the Slack DM that the question's reply goes to, in the transaction that admits the send's write. Only the
+     * attempt that holds the action's lease gets there, so an expired attempt cannot record a DM that it never sent to.
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.MANDATORY)
     public void recordDestination(long workspaceId, UUID questionId, String teamId, String channelId) {
         entries.setSlackPostDestination(workspaceId, questionId, teamId, channelId);
     }

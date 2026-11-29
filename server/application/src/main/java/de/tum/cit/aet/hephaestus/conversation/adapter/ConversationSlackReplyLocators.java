@@ -19,9 +19,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Names the Slack reply that may hold a claimed copy's words. The rule reads only rows that a redaction keeps: the turn,
- * the DM recorded on its question before the send (else its conversation's Slack DM), the {@code slack_ts} of the reply
- * and the question, and the question's entry id, which the reply carries as metadata. The post's outbox row is gone once the question is redacted, while the reply stays in Slack.
+ * Names the Slack reply that may hold a claimed copy's words. The rule reads only rows that a redaction keeps: the
+ * turn, the DM recorded on its question when the send was admitted (else its conversation's Slack DM), the
+ * {@code slack_ts} of the reply and the question, and the question's entry id, which the reply carries as metadata.
+ * The post's outbox row is gone once the question is redacted, while the reply stays in Slack.
  */
 @Component
 @ConditionalOnServerRole
@@ -79,9 +80,8 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
                 .filter(Objects::nonNull)
                 .findFirst();
         if (reply.isPresent()) return Optional.of(dm + "/" + reply.get() + "?question=" + question.getId());
-        // Slack did not confirm the post. If Slack has the reply, it follows the question, in the question's thread or
-        // at
-        // the DM's top level.
+        // No reply timestamp was saved: Slack did not confirm the post, or an erasure redacted the answer first. If
+        // Slack has the reply, it follows the question, in the question's thread or at the DM's top level.
         UUID parent = conversation.getParentEntryId();
         String thread = parent == null
                 ? null

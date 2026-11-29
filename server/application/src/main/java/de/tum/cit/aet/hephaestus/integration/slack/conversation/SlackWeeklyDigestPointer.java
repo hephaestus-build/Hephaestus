@@ -169,7 +169,8 @@ public class SlackWeeklyDigestPointer implements WeeklyDigestTransport {
                                 SlackTs.ofInstant(note.writtenAt()),
                                 new SlackPostAdapter.Recipient(teamId.get(), slackUserId.get())),
                         blocks(note, workspace.get()),
-                        text));
+                        text),
+                () -> true);
     }
 
     /** Binds the confirmed DM reference in the action's end transaction, never during provider transport. */

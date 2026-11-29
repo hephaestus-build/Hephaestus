@@ -554,15 +554,16 @@ its delivery record. The JSON export includes `feedback_copy.external_url`.
 
 A conversation copy that a receipt delivered or settled unconfirmed is the one exception. Its words are
 in Hephaestus, which the same erasure redacts, or in a Slack reply. The preview lists that reply as an
-external copy with a `slack:` locator. The administrator then resolves it: removed, or looked for and not
-found. A self-service account deletion stops until an administrator does. A claim that no receipt settled
-still fails closed.
+external copy with a `slack:` locator. A claim that no receipt settled still fails closed.
+
+The administrator confirms the removal of each listed copy. An erasure recovery manifest can also record
+that a copy was not found. A self-service account deletion stops until an administrator confirms.
 
 `ConversationSlackReplyLocators` names the reply from the turn and the Slack DM that the reply went to. It
 also reads the stored `slack_ts` and the question's entry ID, which the reply carries as Slack metadata. It
 never reads the outbox row.
 
-Before Hephaestus sends a reply, it records the Slack team and DM on the question entry. The columns are
+When Hephaestus admits the send of a reply, it records the Slack team and DM on the question entry. The columns are
 `conversation_entry.slack_post_team_id` and `slack_post_channel_id`. They outlive the question's redaction,
 a relink to another Slack account and a disconnect. A reply from before these columns falls back to the
 conversation's DM of now.

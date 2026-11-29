@@ -101,7 +101,9 @@ Finish the provider deletion before a workspace purge, a disconnect or a person 
    Never delete the question itself.
 10. The preview gives each Slack copy as a locator:
     - `slack:<team>/<channel>/<ts>?question=<entry id>` names the reply.
-    - `slack:<team>/<channel>?after=<question ts>&thread=<thread ts>&question=<entry id>` means that Slack did not confirm the post.
+    - `slack:<team>/<channel>?after=<question ts>&thread=<thread ts>&question=<entry id>` means that Hephaestus has no saved reply timestamp.
+      Slack did not confirm the post, or an erasure redacted the answer before Hephaestus saved the timestamp.
+      Search the DM after the question for the reply's metadata.
     - `slack:conversation/<id>` names a reply from before the recorded DM, in a conversation that a Slack disconnect cleared. Record `not found`, as step 11 does.
 11. The channel of a locator is the DM that the reply went to.
     For a reply older than the recorded DM, it is the DM that the conversation uses now.

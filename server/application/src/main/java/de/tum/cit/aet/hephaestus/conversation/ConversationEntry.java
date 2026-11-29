@@ -158,7 +158,7 @@ public class ConversationEntry implements Persistable<UUID> {
     private String slackTs;
 
     /**
-     * The Slack team and DM channel that Hephaestus's reply to this question went to, recorded before the send starts.
+     * The Slack team and DM channel that Hephaestus's reply to this question went to, recorded when its send is admitted.
      * A person's erasure names the reply by them: they outlive the question's redaction, a relink and a disconnect, which
      * all move or clear the conversation's DM. Null on a question asked elsewhere, or answered before they existed.
      */
