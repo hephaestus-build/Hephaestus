@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -10,7 +11,6 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.trace.ItemTraceRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -93,6 +93,10 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
                 .hasStackTraceContaining("a review item names only a result of a review with its team");
         assertThatThrownBy(() -> point(reader(teamA), ofNoTeam))
                 .hasStackTraceContaining("a review item names only a result of a review with its team");
+        assertThatCode(() -> point(reader(teamA), ofTeam)).as("the same team").doesNotThrowAnyException();
+        assertThatCode(() -> point(reader(null), ofNoTeam))
+                .as("reviews without a team")
+                .doesNotThrowAnyException();
     }
 
     @Test
@@ -140,18 +144,25 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotTakeATeamReviewWithoutASetupAsTheBaselineOfAScan() {
-        Result ofNoTeam = ended(data.result(scm, ResultOutcome.MET, hourAgo().minusSeconds(60)));
-        Result ofTeam = data.result(scm, ResultOutcome.NOT_MET, hourAgo());
-        scan(ofNoTeam.getReviewId());
-        scan(ofTeam.getReviewId());
-        readBy(ofTeam.getReviewId(), teamA, "REPOSITORY_COMMIT");
+    void shouldTakeTheBaselineOfAScanOnlyFromScansOfItsSetupAndTeam() {
+        UUID setup = setup();
+        UUID noTeam = scanRow(null, null, 300);
+        UUID teamWithoutSetup = scanRow(teamA, null, 240);
+        UUID setupForA = scanRow(teamA, setup, 180);
+        UUID setupForB = scanRow(teamB, setup, 120);
+        long ws = scm.workspace().getId();
+        long item = scm.item().getId();
 
-        assertThat(reviews.findByWorkspaceIdAndItemIdAndKindAndSetupIdIsNullAndAudienceTeamIdIsNullOrderByOrderedAtDesc(
-                        scm.workspace().getId(), scm.item().getId(), ReviewKind.SCAN))
-                .as("a team review whose setup was deleted has no setup, and stays out of the no-setup baseline")
-                .extracting(Review::getId)
-                .containsExactly(ofNoTeam.getReviewId());
+        assertThat(candidates(ws, item, null, null))
+                .as("scans of no setup and no team")
+                .containsExactly(noTeam);
+        assertThat(candidates(ws, item, null, teamA))
+                .as("a team scan whose setup was deleted")
+                .containsExactly(teamWithoutSetup);
+        assertThat(candidates(ws, item, setup, teamA))
+                .as("one setup serves two teams")
+                .containsExactly(setupForA);
+        assertThat(candidates(ws, item, setup, teamB)).containsExactly(setupForB);
     }
 
     private UUID team() {
@@ -179,14 +190,10 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
         return review;
     }
 
+    /** A review gets its audience and its kind of version once. */
     private void readBy(UUID review, UUID team) {
-        readBy(review, team, "ITEM_REVISION");
-    }
-
-    /** A review gets its audience and its kind of version once, so a scan is a scan before it gets them. */
-    private void readBy(UUID review, UUID team, String versionKind) {
-        jdbc.sql("UPDATE review SET version_kind = :kind, audience = 'TEAM', audience_team_id = :team WHERE id = :id")
-                .param("kind", versionKind)
+        jdbc.sql("UPDATE review SET version_kind = 'ITEM_REVISION', audience = 'TEAM', audience_team_id = :team"
+                        + " WHERE id = :id")
                 .param("team", team)
                 .param("id", review)
                 .update();
@@ -239,10 +246,44 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
                 .toList();
     }
 
-    private void scan(UUID review) {
-        jdbc.sql("UPDATE review SET kind = 'SCAN', budget_usd = 1 WHERE id = :id")
-                .param("id", review)
+    /**
+     * A closed scan of the scenario's item, {@code secondsAgo} old, of {@code team} and {@code setup}. A review gets its
+     * setup and audience when it is created, so the row is written whole.
+     */
+    private UUID scanRow(@Nullable UUID team, @Nullable UUID setup, int secondsAgo) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql(
+                        "INSERT INTO review(id, workspace_id, item_id, kind, origin, status, budget_usd, ordered_at, created_at,"
+                                + " completed_at, setup_id, version_kind, audience, audience_team_id) VALUES (:id, :ws, :item,"
+                                + " 'SCAN', 'SCHEDULE', 'COMPLETE', 1, now() - make_interval(secs => :age),"
+                                + " now() - make_interval(secs => :age), now() - make_interval(secs => :age), :setup,"
+                                + " 'REPOSITORY_COMMIT', CAST(:audience AS varchar), :team)")
+                .param("id", id)
+                .param("ws", scm.workspace().getId())
+                .param("item", scm.item().getId())
+                .param("age", secondsAgo)
+                .param("setup", setup)
+                .param("audience", team == null ? "OPERATIONAL" : "TEAM")
+                .param("team", team)
                 .update();
+        return id;
+    }
+
+    private List<UUID> candidates(long ws, long item, @Nullable UUID setup, @Nullable UUID team) {
+        return reviews.findScansOfSetupAndTeam(ws, item, setup, team).stream()
+                .map(Review::getId)
+                .toList();
+    }
+
+    private UUID setup() {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO review_setup(id, workspace_id, name, item_kind, audience, evidence_slots, budget_usd,"
+                        + " enabled, created_at) VALUES (:id, :ws, 'Repository check', 'scm.repository', 'TEAM',"
+                        + " '[]'::jsonb, 1, true, now())")
+                .param("id", id)
+                .param("ws", scm.workspace().getId())
+                .update();
+        return id;
     }
 
     private static Instant hourAgo() {

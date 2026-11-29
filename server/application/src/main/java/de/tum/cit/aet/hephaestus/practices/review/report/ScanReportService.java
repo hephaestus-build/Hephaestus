@@ -355,16 +355,13 @@ public class ScanReportService {
     }
 
     /**
-     * The newest earlier closed scan of the same item and branch that the same review setup started (ADR 0167 decision
-     * 6). A scan that no setup started compares only with scans that no setup started, as before setups existed.
+     * The newest earlier closed scan of the same item and branch, with the same review setup and the same team (ADR 0167
+     * decisions 3 and 6). A scan that no setup started compares only with scans that no setup started, as before setups
+     * existed.
      */
     private @Nullable Review baseline(Review current) {
-        var setup = current.getSetupId();
-        var candidates = setup == null
-                ? reviews.findByWorkspaceIdAndItemIdAndKindAndSetupIdIsNullAndAudienceTeamIdIsNullOrderByOrderedAtDesc(
-                        current.getWorkspaceId(), current.getItemId(), ReviewKind.SCAN)
-                : reviews.findByWorkspaceIdAndItemIdAndKindAndSetupIdOrderByOrderedAtDesc(
-                        current.getWorkspaceId(), current.getItemId(), ReviewKind.SCAN, setup);
+        var candidates = reviews.findScansOfSetupAndTeam(
+                current.getWorkspaceId(), current.getItemId(), current.getSetupId(), current.getAudienceTeamId());
         return candidates.stream()
                 .filter(r -> r.getStatus().isTerminal()
                         && !r.getId().equals(current.getId())

@@ -246,16 +246,23 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     List<Review> findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(long workspaceId, long itemId);
 
-    /** The scans of an item that one review setup started, newest first. */
-    List<Review> findByWorkspaceIdAndItemIdAndKindAndSetupIdOrderByOrderedAtDesc(
-            long workspaceId, long itemId, ReviewKind kind, UUID setupId);
-
     /**
-     * The scans of an item that no review setup started and no team reads, newest first. A team review whose setup was
-     * deleted has no setup, and it must not become the baseline of a scan outside its team.
+     * The scans of an item with the same setup and the same team as a review, newest first: the candidates for its
+     * baseline (ADR 0167 decision 6). Both compare null-safe. A setup can serve several teams, and a team review whose
+     * setup was deleted has no setup, so the team is matched on its own.
      */
-    List<Review> findByWorkspaceIdAndItemIdAndKindAndSetupIdIsNullAndAudienceTeamIdIsNullOrderByOrderedAtDesc(
-            long workspaceId, long itemId, ReviewKind kind);
+    @Query(value = """
+        SELECT q.* FROM review q
+        WHERE q.workspace_id = :workspaceId AND q.item_id = :itemId AND q.kind = 'SCAN'
+          AND q.setup_id IS NOT DISTINCT FROM CAST(:setupId AS uuid)
+          AND q.audience_team_id IS NOT DISTINCT FROM CAST(:teamId AS uuid)
+        ORDER BY q.ordered_at DESC
+        """, nativeQuery = true)
+    List<Review> findScansOfSetupAndTeam(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("setupId") @Nullable UUID setupId,
+            @Param("teamId") @Nullable UUID teamId);
 
     /** The name of each review setup of {@code setupIds} that still exists. */
     @Query("""
