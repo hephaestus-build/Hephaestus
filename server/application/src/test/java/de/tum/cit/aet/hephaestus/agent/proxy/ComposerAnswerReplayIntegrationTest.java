@@ -10,14 +10,22 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.composer.ComposerConversations;
 import de.tum.cit.aet.hephaestus.agent.composer.ComposerTranscript;
+import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -35,6 +43,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -66,6 +75,9 @@ class ComposerAnswerReplayIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ReviewJobRepository jobs;
+
     private final LlmCallPermits permits = mock(LlmCallPermits.class);
     private LlmProxyController gateway;
     private long workspace;
@@ -86,8 +98,25 @@ class ComposerAnswerReplayIntegrationTest extends BaseIntegrationTest {
         lease = Objects.requireNonNull(transactions.execute(
                         status -> runs.claimSubject(workspace, subject, Set.of(AgentRunKind.REVIEW_COMPOSE))))
                 .orElseThrow();
+        // The composition's review job, driven by the run that the lease holds: the gateway resolves each request of
+        // the composer, a replay included, to it.
+        var job = Objects.requireNonNull(transactions.execute(status -> {
+            var created = new ReviewJob();
+            RuntimeJobTestData.initialize(created, workspace);
+            ReviewJobFixtures.withStatus(created, ReviewJobStatus.RUNNING);
+            created.setConfigSnapshot(configuration());
+            created.prePersist();
+            var saved = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, created));
+            jdbc.update("UPDATE review_job SET run_id=? WHERE id=?", lease.runId(), saved.getId());
+            return saved;
+        }));
         var attempt = new ProxyAttempt(
-                ProxyAttempt.Caller.REVIEW, UUID.randomUUID(), workspace, lease.epoch(), lease.runId(), null);
+                ProxyAttempt.Caller.REVIEW,
+                job.getId(),
+                workspace,
+                lease.epoch(),
+                lease.runId(),
+                Instant.now().plusSeconds(600));
         SecurityContextHolder.getContext()
                 .setAuthentication(new JobTokenAuthentication(ProxyIdentity.of(attempt), Set.of("llm_proxy")));
     }
@@ -129,6 +158,27 @@ class ComposerAnswerReplayIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ProxyRefusal.NOT_COMPOSER_REQUEST.name());
         assertThat(usageRows()).isZero();
         verify(permits, never()).acquire(anyLong(), any(), any(), any(), any());
+    }
+
+    private JsonNode configuration() {
+        return new ConfigSnapshot(
+                        ConfigSnapshot.SCHEMA_VERSION,
+                        new FrozenModel(
+                                COMPLETIONS,
+                                "https://model.invalid/v1",
+                                "model",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                false),
+                        null,
+                        null,
+                        600)
+                .toJson(context.getBean(ObjectMapper.class));
     }
 
     private ResponseEntity<?> send(byte[] body) {
