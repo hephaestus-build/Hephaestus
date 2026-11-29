@@ -52,6 +52,9 @@ final class PrivacyJournalReferences {
                         .anyMatch(field -> (!required.contains(field.getKey()) && !optional.contains(field.getKey()))
                                 || !valid(field.getKey(), field.getValue()))
                 || (kind == PrivacyJournalKind.PERSON_ERASED
+                        && Boolean.TRUE.equals(refs.get("externalCopiesRemoved"))
+                        && refs.containsKey("externalCopiesUnconfirmed"))
+                || (kind == PrivacyJournalKind.PERSON_ERASED
                         && !refs.containsKey("accountId")
                         && refs.get("identities") instanceof List<?> identities
                         && identities.isEmpty())) {
@@ -72,7 +75,7 @@ final class PrivacyJournalReferences {
 
     private static Set<String> optional(PrivacyJournalKind kind) {
         return switch (kind) {
-            case PERSON_ERASED -> Set.of("accountId");
+            case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough");
             case SESSION_REVOKED -> Set.of("keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId");
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId");
@@ -138,6 +141,8 @@ final class PrivacyJournalReferences {
             case "entryId", "keepTokenId", "keepSessionId", "sessionId", "tokenId", "grantId", "versionId" ->
                 value instanceof UUID;
             case "externalCopiesRemoved" -> value instanceof Boolean;
+            // At least one listed copy is not confirmed gone; never written as a removal.
+            case "externalCopiesUnconfirmed" -> Boolean.TRUE.equals(value);
             case "identities" ->
                 value instanceof List<?> entries
                         && entries.stream().allMatch(PersonDataRecovery.NativeIdentity.class::isInstance);

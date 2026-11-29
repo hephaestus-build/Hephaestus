@@ -348,8 +348,8 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 accounts.saveAndFlush(new Account("Erasure subject")).getId());
         var id = personData.preview(operatorId, accountId, List.of()).request().getId();
 
-        personData.requestErasure(id, operatorId, false);
-        personData.requestErasure(id, operatorId, false);
+        personData.requestErasure(id, operatorId, false, false);
+        personData.requestErasure(id, operatorId, false, false);
 
         assertThat(jdbc.queryForList(
                         "SELECT kind FROM privacy_journal WHERE entry_id = ? AND refs->>'accountId' = ?",

@@ -650,7 +650,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                         administratorId,
                         null,
                         List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)));
-                personData.requestErasure(preview.request().getId(), administratorId, true);
+                personData.requestErasure(preview.request().getId(), administratorId, true, false);
                 personData.run(preview.request().getId());
                 assertThat(personData.get(preview.request().getId()).request().getState())
                         .isEqualTo(PersonDataRequest.State.COMPLETE);

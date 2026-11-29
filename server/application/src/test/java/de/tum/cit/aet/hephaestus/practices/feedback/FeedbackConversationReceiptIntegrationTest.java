@@ -577,7 +577,7 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         long administrator =
                 Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
         var preview = personData.preview(administrator, developerId, List.of());
-        personData.requestErasure(preview.request().getId(), administrator, false);
+        personData.requestErasure(preview.request().getId(), administrator, false, false);
 
         assertThat(claim(1)).isEmpty();
         assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.PLANNED);

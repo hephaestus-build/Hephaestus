@@ -951,4 +951,13 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     @Query(
             "UPDATE ConversationEntry e SET e.slackTs = :ts WHERE e.id = :id AND e.workspaceId = :workspaceId AND e.redactedAt IS NULL")
     int setSlackTs(@Param("workspaceId") Long workspaceId, @Param("id") UUID id, @Param("ts") String ts);
+
+    @Modifying
+    @Query("UPDATE ConversationEntry e SET e.slackPostTeamId = :team, e.slackPostChannelId = :channel"
+            + " WHERE e.id = :id AND e.workspaceId = :workspaceId")
+    int setSlackPostDestination(
+            @Param("workspaceId") Long workspaceId,
+            @Param("id") UUID id,
+            @Param("team") String team,
+            @Param("channel") String channel);
 }

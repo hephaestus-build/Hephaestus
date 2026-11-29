@@ -157,6 +157,19 @@ public class ConversationEntry implements Persistable<UUID> {
     @Column(name = "slack_ts", length = 32)
     private String slackTs;
 
+    /**
+     * The Slack team and DM channel that Hephaestus's reply to this question went to, recorded when its send is admitted.
+     * A person's erasure names the reply by them: they outlive the question's redaction, a relink and a disconnect, which
+     * all move or clear the conversation's DM. Null on a question asked elsewhere, or answered before they existed.
+     */
+    @Nullable
+    @Column(name = "slack_post_team_id", length = 32)
+    private String slackPostTeamId;
+
+    @Nullable
+    @Column(name = "slack_post_channel_id", length = 32)
+    private String slackPostChannelId;
+
     @Nullable
     @Enumerated(EnumType.STRING)
     @Column(name = "vote", length = 16)

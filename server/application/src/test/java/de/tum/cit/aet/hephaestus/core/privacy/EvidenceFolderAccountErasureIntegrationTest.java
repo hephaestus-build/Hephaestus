@@ -967,7 +967,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var executor = Executors.newSingleThreadExecutor();
         try {
             var erasure = executor.submit(
-                    () -> assertThatThrownBy(() -> personData.requestErasure(requestId, administratorId, true))
+                    () -> assertThatThrownBy(() -> personData.requestErasure(requestId, administratorId, true, false))
                             .isInstanceOf(ResponseStatusException.class)
                             .hasMessageContaining("preview scope changed"));
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
@@ -1672,7 +1672,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 job.getId());
         assertThat(store.select(original)).isEqualTo(selected);
         assertThat(evidence.catalog().jobsContaining(original)).containsExactly(job.getId());
-        assertThatThrownBy(() -> personData.requestErasure(requestId, administratorId, true))
+        assertThatThrownBy(() -> personData.requestErasure(requestId, administratorId, true, false))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("preview scope changed");
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);

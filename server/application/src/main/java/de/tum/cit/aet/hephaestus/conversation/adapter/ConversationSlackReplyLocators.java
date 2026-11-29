@@ -19,9 +19,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Names the Slack reply that may hold a claimed copy's words. The rule reads only rows that a redaction keeps: the turn,
- * its conversation's Slack DM, the {@code slack_ts} of the reply and the question, and the question's entry id, which the
- * reply carries as metadata. The post's outbox row is gone once the question is redacted, while the reply stays in Slack.
+ * Names the Slack reply that may hold a claimed copy's words. The rule reads only rows that a redaction keeps: the
+ * turn, the DM recorded on its question when the send was admitted (else its conversation's Slack DM), the
+ * {@code slack_ts} of the reply and the question, and the question's entry id, which the reply carries as metadata.
+ * The post's outbox row is gone once the question is redacted, while the reply stays in Slack.
  */
 @Component
 @ConditionalOnServerRole
@@ -53,17 +54,24 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
         Conversation conversation = conversations
                 .findByIdAndWorkspaceId(turn.getConversationId(), workspaceId)
                 .orElseThrow();
-        Conversation main = conversation.isThread()
-                ? conversations
-                        .findByIdAndWorkspaceId(conversation.rootId(), workspaceId)
-                        .orElseThrow()
-                : conversation;
-        String channel = main.getSlackChannelId();
-        if (channel == null) return Optional.of("slack:conversation/" + main.getId());
-        String dm = "slack:" + main.getSlackTeamId() + "/" + channel;
-        // The reply carries the question's entry id as Slack metadata. It is the one match that holds after the person
-        // links another Slack account, which rebinds the conversation to a new DM: the channel names the DM of now.
         ConversationEntry question = entries.findStimulus(workspaceId, turn.getId());
+        // The DM recorded before the send names where the reply went, whatever moved or cleared the conversation's DM
+        // since. A reply sent before it was recorded falls back to the conversation's DM of now.
+        String team = question.getSlackPostTeamId();
+        String channel = question.getSlackPostChannelId();
+        if (team == null || channel == null) {
+            Conversation main = conversation.isThread()
+                    ? conversations
+                            .findByIdAndWorkspaceId(conversation.rootId(), workspaceId)
+                            .orElseThrow()
+                    : conversation;
+            team = main.getSlackTeamId();
+            channel = main.getSlackChannelId();
+            if (channel == null) return Optional.of("slack:conversation/" + main.getId());
+        }
+        String dm = "slack:" + team + "/" + channel;
+        // The reply carries the question's entry id as Slack metadata, the one match that holds whichever DM a fallback
+        // names.
         var reply = entries
                 .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
                         workspaceId, turn.getId(), ConversationEntry.Kind.ANSWER)
@@ -72,9 +80,8 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
                 .filter(Objects::nonNull)
                 .findFirst();
         if (reply.isPresent()) return Optional.of(dm + "/" + reply.get() + "?question=" + question.getId());
-        // Slack did not confirm the post. If Slack has the reply, it follows the question, in the question's thread or
-        // at
-        // the DM's top level.
+        // No reply timestamp was saved: Slack did not confirm the post, or an erasure redacted the answer first. If
+        // Slack has the reply, it follows the question, in the question's thread or at the DM's top level.
         UUID parent = conversation.getParentEntryId();
         String thread = parent == null
                 ? null

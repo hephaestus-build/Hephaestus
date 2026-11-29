@@ -58,6 +58,8 @@ erDiagram
         BIGINT account_id FK "NOT NULL"
         UUID basis_id
         INTEGER revision "NOT NULL"
+        VARCHAR(32) slack_post_channel_id
+        VARCHAR(32) slack_post_team_id
     }
 
     ConversationTurn {

@@ -117,8 +117,19 @@ public class PersonDataService {
         return bundle;
     }
 
+    /**
+     * Starts the erasure of a previewed person. The administrator resolves the external copies that the preview lists:
+     * all removed, or at least one not confirmed gone. The journal records which, so that recovery replays what really
+     * happened. A resolution is one of the two, never both.
+     */
     @Transactional
-    public void requestErasure(UUID id, long administratorId, boolean externalCopiesRemoved) {
+    public void requestErasure(
+            UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
+        if (externalCopiesRemoved && externalCopiesUnconfirmed)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Confirm that the external copies are removed, or that one is not, not both.");
+        boolean resolved = externalCopiesRemoved || externalCopiesUnconfirmed;
         // Acquire global admission, native keys and accounts before the request row.
         // The unlocked snapshot contains only the immutable admission scope; revalidate after
         // locking.
@@ -149,10 +160,17 @@ public class PersonDataService {
         if (!scope(r).equals(person))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
-            requireExternalRemoval(selections(r), externalCopiesRemoved);
-            if (externalCopiesRemoved && "EXTERNAL_COPIES_REQUIRE_REMOVAL".equals(r.getFailureCode())) {
-                ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
-                        .run(() -> journal.record(PrivacyJournalKind.PERSON_ERASED, erasureReferences(person, true)));
+            requireExternalRemoval(selections(r), resolved);
+            // A resumed request records the administrator's resolution, also when an earlier attempt ended for a store.
+            if (resolved) {
+                ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id).run(() -> {
+                    Map<String, Object> refs = new HashMap<>();
+                    if (person.accountId() != null) refs.put("accountId", person.accountId());
+                    refs.put("identities", person.identities());
+                    refs.put("externalCopiesRemoved", externalCopiesRemoved);
+                    if (externalCopiesUnconfirmed) refs.put("externalCopiesUnconfirmed", true);
+                    journal.record(PrivacyJournalKind.PERSON_ERASED, refs);
+                });
             }
             r.startErasure(administratorId);
             shipping.pendingErasureReply(id);
@@ -160,7 +178,7 @@ public class PersonDataService {
         }
         var selected = selections(r);
         requireUnchanged(r, selected);
-        requireExternalRemoval(selected, externalCopiesRemoved);
+        requireExternalRemoval(selected, resolved);
         if (person.accountId() != null) {
             Boolean busy = jdbc.queryForObject(
                     "SELECT EXISTS(SELECT 1 FROM person_data_request WHERE id<>? AND state"
@@ -173,7 +191,7 @@ public class PersonDataService {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "An erasure request already owns this account. Resume that request.");
         }
-        hold.suppress(person, id, externalCopiesRemoved);
+        hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed);
         if (person.accountId() != null) {
             jdbc.update(
                     "UPDATE account SET status='DELETING',deleted_at=CURRENT_TIMESTAMP,version=version+1"
@@ -183,14 +201,6 @@ public class PersonDataService {
                     person.accountId(), Instant.now(), IssuedJwt.RevokedReason.ACCOUNT_DELETED);
         }
         r.startErasure(administratorId);
-    }
-
-    private Map<String, Object> erasureReferences(PersonScope person, boolean externalCopiesRemoved) {
-        Map<String, Object> refs = new HashMap<>();
-        if (person.accountId() != null) refs.put("accountId", person.accountId());
-        refs.put("identities", person.identities());
-        refs.put("externalCopiesRemoved", externalCopiesRemoved);
-        return refs;
     }
 
     private record FrozenErasure(
@@ -242,7 +252,7 @@ public class PersonDataService {
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         request.startErasure(null);
         requests.saveAndFlush(request);
-        hold.suppress(person, request.getId(), false);
+        hold.suppress(person, request.getId(), false, false);
         if (!deliveries(selected).isEmpty()) {
             request.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
             requests.saveAndFlush(request);
@@ -447,8 +457,8 @@ public class PersonDataService {
                 + " AND expires_at<CURRENT_TIMESTAMP");
     }
 
-    private void requireExternalRemoval(Map<String, PersonDataSelection> selected, boolean externalCopiesRemoved) {
-        if (!externalCopiesRemoved && !deliveries(selected).isEmpty())
+    private void requireExternalRemoval(Map<String, PersonDataSelection> selected, boolean resolved) {
+        if (!resolved && !deliveries(selected).isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Use the un-deliver runbook to remove the provider feedback. Then confirm the" + " removal.");

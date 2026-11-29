@@ -148,7 +148,7 @@ public class PersonDataAdminController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<PersonDataRequestDTO> erase(
             @PathVariable UUID id, @Valid @RequestBody ErasureRequestDTO body) {
-        service.requestErasure(id, CurrentAccount.requireId(), body.externalCopiesRemoved());
+        service.requestErasure(id, CurrentAccount.requireId(), body.externalCopiesRemoved(), false);
         record(AuthEvent.EventType.PERSON_DATA_ERASURE_REQUESTED);
         return response(service.get(id));
     }

@@ -97,9 +97,10 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
     }
 
     /**
-     * The conversation copies that a receipt settled without posting or proving absent, by copy id, with their claim. A
-     * receipt that does not post a copy always records why; a claim leaves {@code last_error} empty. The revision of a
-     * selection reads {@link #inspectionRows} only, so a replica without this rule computes the same one.
+     * The conversation copies whose words may be in a Slack reply, by copy id, with their claim: a copy that a receipt
+     * delivered, and one that it settled without posting or proving absent (#5447, #5440). A receipt that does not post a
+     * copy always records why; a claim leaves {@code last_error} empty. The revision of a selection reads
+     * {@link #inspectionRows} only, so a replica without this rule computes the same one.
      */
     private Map<String, Settled> settledConversationCopies(PersonDataSelection selection) {
         var settled = new LinkedHashMap<String, Settled>();
@@ -110,9 +111,8 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
                 "feedback_copy t",
                 selection)) {
             if (FeedbackCopyKind.CHAT_TURN.name().equals(row.path("kind").asString())
-                    && !row.path("posted").booleanValue()
                     && !row.path("absent").booleanValue()
-                    && row.path("settled").booleanValue()
+                    && (row.path("posted").booleanValue() || row.path("settled").booleanValue())
                     && row.path("turn").isString()
                     && row.path("claimedAt").isString())
                 settled.put(
@@ -152,8 +152,8 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
 
     /**
      * Every copy that may hold the person's words outside Hephaestus, by its locator. A conversation copy that a receipt
-     * settled unconfirmed is outside only in a Slack reply; otherwise the erasure redacts the answers of its turn. Any
-     * other write that started and never posted refuses, because nothing can say where its words are.
+     * delivered or settled unconfirmed is outside only in a Slack reply; otherwise the erasure redacts the answers of its
+     * turn. Any other write that started and never posted refuses, because nothing can say where its words are.
      */
     @Override
     public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
@@ -173,7 +173,7 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
                     ? url.asString()
                     : ref.isString() && !ref.asString().isBlank() ? ref.asString() : null;
             String copy = row.path("id").asString();
-            String reply = uncertain ? slack.get(copy) : null;
+            String reply = slack.get(copy);
             if (locator != null)
                 deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), locator));
             else if (reply != null)

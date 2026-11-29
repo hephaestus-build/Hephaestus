@@ -40,10 +40,10 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * A person's erasure admits a conversation copy that a receipt settled unconfirmed (#5440). Its words stay in
- * Hephaestus, which the erasure redacts, unless a Slack turn that ended done posted a reply that may hold them. Then
- * the preview lists that reply, and the erasure waits for an administrator to confirm its removal. A claim that no
- * receipt settled still refuses.
+ * A person's erasure admits a conversation copy that a receipt settled unconfirmed (#5440) or delivered (#5447). Its
+ * words stay in Hephaestus, which the erasure redacts, unless a Slack turn that ended done posted a reply that may hold
+ * them. Then the preview lists that reply in the DM it went to, and the erasure waits for an administrator to resolve
+ * it: all removed, or at least one not confirmed gone. A claim that no receipt settled still refuses.
  */
 class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final ConversationLlmConfig ADMITTED = LlmCatalogTestFixtures.admittedConversationConfig();
@@ -111,7 +111,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
         var preview = personData.preview(administrator, developer, List.of());
         assertThat(preview.externalDeliveries()).isEmpty();
-        personData.requestErasure(preview.request().getId(), administrator, false);
+        personData.requestErasure(preview.request().getId(), administrator, false, false);
         personData.run(preview.request().getId());
 
         assertComplete(preview.request().getId());
@@ -166,9 +166,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         "slack:" + TEAM + "/" + CHANNEL + "?after=" + asked.slackTs() + "&question="
                                 + asked.question()));
         UUID request = preview.request().getId();
-        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false))
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
                 .isInstanceOf(ResponseStatusException.class);
-        personData.requestErasure(request, administrator, true);
+        personData.requestErasure(request, administrator, true, false);
         personData.run(request);
 
         assertComplete(request);
@@ -227,7 +227,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(stopped.externalDeliveries())
                 .extracting(ExternalDelivery::locator)
                 .containsExactly("slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question());
-        personData.requestErasure(request, administrator, true);
+        personData.requestErasure(request, administrator, true, false);
         personData.run(request);
 
         assertComplete(request);
@@ -251,6 +251,140 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
                 .extracting(ExternalDelivery::locator)
                 .containsExactly("slack:" + TEAM + "/D0RELINKED/" + replyTs + "?question=" + asked.question());
+    }
+
+    /** #5447 A1 and A2: a delivered Slack reply showed the feedback, so the erasure lists it and waits for its removal. */
+    @Test
+    void shouldListADeliveredSlackReplyAndEraseOnlyAfterItsRemoval() {
+        Asked asked = delivered(main);
+
+        var preview = personData.preview(administrator, developer, List.of());
+        assertThat(preview.externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(postedReply(CHANNEL, asked));
+        UUID request = preview.request().getId();
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
+                .isInstanceOf(ResponseStatusException.class);
+        personData.requestErasure(request, administrator, true, false);
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(unredactedAnswers(asked.turn())).isZero();
+    }
+
+    /**
+     * #5447 A1: a Slack answer in a teammate's DM showed feedback about the developer, and Slack confirmed the post. The
+     * erasure names the reply in that DM, by the timestamp Slack confirmed.
+     */
+    @Test
+    void shouldListAPostedSlackReplyInATeammatesDmThatShowedTheDevelopersFeedback() {
+        User teammate = persistUser("unconfirmed-copy-teammate");
+        ensureMembership(workspace, teammate, Membership.WorkspaceRole.MEMBER);
+        Conversation theirs = conversations.findOrCreateMain(workspace.getId(), accountId(teammate));
+        conversations.bindSlackIdentity(workspace.getId(), theirs.getId(), TEAM, "U0TEAMMATE", "D0TEAMMATE");
+        Asked asked = ask(theirs, ConversationTurn.Surface.SLACK);
+        UUID feedback = claimed(asked.turn());
+        sentTo(asked, "D0TEAMMATE");
+        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
+        String replyTs = nextSlackTs();
+        slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
+        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(feedback), Set.of());
+
+        assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactly("slack:" + TEAM + "/D0TEAMMATE/" + replyTs + "?question=" + asked.question());
+    }
+
+    /** #5447 A3: the developer's own account deletion stops until an administrator resolves the delivered reply. */
+    @Test
+    void shouldStopTheAccountDeletionForADeliveredSlackReplyUntilAnAdministratorResolvesIt() {
+        Asked asked = delivered(main);
+
+        UUID request = admitAccountDeletionThatWaitsForAnAdministrator();
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(stopped.externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(postedReply(CHANNEL, asked));
+    }
+
+    /**
+     * #5447 A4 and A12: the reply went to the DM recorded before its send. A relink since moves the conversation to a
+     * new DM, and the locator still names the DM that holds the reply, for a delivered and an unconfirmed reply.
+     */
+    @Test
+    void shouldNameTheDmThatTheReplyWentToAfterTheDeveloperLinksAnotherSlackAccount() {
+        Asked posted = delivered(main);
+        Asked unconfirmed = ask(main, ConversationTurn.Surface.SLACK);
+        UUID feedback = claimed(unconfirmed.turn());
+        sentTo(unconfirmed, CHANNEL);
+        end(unconfirmed.turn(), ConversationTurn.Status.DONE, showing(feedback));
+        completion.recordUncertain(workspace.getId(), unconfirmed.turn().getId());
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0RELINKED", "D0RELINKED");
+
+        assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactlyInAnyOrder(
+                        postedReply(CHANNEL, posted),
+                        "slack:" + TEAM + "/" + CHANNEL + "?after=" + unconfirmed.slackTs() + "&question="
+                                + unconfirmed.question());
+    }
+
+    /** #5447 A13: a disconnect clears the conversation's DM, and the recorded DM still names the reply. */
+    @Test
+    void shouldNameTheRecordedDmOfADeliveredReplyAfterTheConversationsDmIsCleared() {
+        Asked asked = delivered(main);
+        conversations.clearSlackIdentities(workspace.getId());
+
+        assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(postedReply(CHANNEL, asked));
+    }
+
+    /** #5447 A7: an answer delivered in the app showed the feedback inside Hephaestus only, which the erasure redacts. */
+    @Test
+    void shouldKeepADeliveredAppAnswerInsideHephaestus() {
+        Asked asked = ask(main, ConversationTurn.Surface.APP);
+        UUID feedback = claimed(asked.turn());
+        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
+        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(feedback), Set.of());
+
+        var preview = personData.preview(administrator, developer, List.of());
+        assertThat(preview.externalDeliveries()).isEmpty();
+        personData.requestErasure(preview.request().getId(), administrator, false, false);
+        personData.run(preview.request().getId());
+
+        assertComplete(preview.request().getId());
+    }
+
+    /**
+     * #5447 A14: an administrator who could not confirm that the reply is gone finishes the erasure. The journal records
+     * that a copy is not confirmed gone, never that it was removed, so recovery replays what happened.
+     */
+    @Test
+    void shouldFinishAnErasureWhoseListedReplyIsNotConfirmedGoneAndRecordItSo() {
+        delivered(main);
+        UUID request = personData
+                .preview(administrator, developer, List.of())
+                .request()
+                .getId();
+        // A resolution is one of the two: a request that claims both erases nothing.
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, true, true))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(400));
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+        var fact = jdbc.queryForObject(
+                "SELECT refs::text FROM privacy_journal WHERE kind='PERSON_ERASED' AND entry_id=?",
+                String.class,
+                request);
+        assertThat(fact).contains("\"externalCopiesUnconfirmed\": true").contains("\"externalCopiesRemoved\"");
+        assertThat(fact).doesNotContain("\"externalCopiesRemoved\": true");
     }
 
     /** A lost attempt posted nothing; the retry's reply holds only the retry's own claims. */
@@ -283,8 +417,38 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .isInstanceOf(ResponseStatusException.class);
     }
 
+    /** A Slack answer that showed the developer's feedback and that Slack confirmed, sent to the recorded DM. */
+    private Asked delivered(Conversation conversation) {
+        Asked asked = ask(conversation, ConversationTurn.Surface.SLACK);
+        UUID feedback = claimed(asked.turn());
+        sentTo(asked, CHANNEL);
+        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
+        String replyTs = nextSlackTs();
+        slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
+        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(feedback), Set.of());
+        assertThat(settled(feedback)).startsWith("DELIVERED/");
+        return new Asked(asked.turn(), asked.question(), asked.slackTs(), replyTs);
+    }
+
+    /** The DM that the post adapter records on the question in the transaction that admits the send. */
+    private void sentTo(Asked asked, String channel) {
+        transactions.executeWithoutResult(
+                tx -> slackMessages.recordDestination(workspace.getId(), asked.question(), TEAM, channel));
+    }
+
+    private static String postedReply(String channel, Asked asked) {
+        return "slack:" + TEAM + "/" + channel + "/" + asked.replyTs() + "?question=" + asked.question();
+    }
+
     private record Asked(
-            ConversationTurn turn, UUID question, @Nullable String slackTs) {}
+            ConversationTurn turn,
+            UUID question,
+            @Nullable String slackTs,
+            @Nullable String replyTs) {
+        Asked(ConversationTurn turn, UUID question, @Nullable String slackTs) {
+            this(turn, question, slackTs, null);
+        }
+    }
 
     /** A claimed and admitted attempt of a new question in the conversation. */
     private Asked ask(Conversation conversation, ConversationTurn.Surface surface) {

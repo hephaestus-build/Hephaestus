@@ -225,7 +225,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("user").size()).isEqualTo(1);
         assertThat(export.path("stores").path("user").get(0).path("id").asLong())
                 .isEqualTo(user.getId());
-        personData.requestErasure(snapshot.request().getId(), administratorId, true);
+        personData.requestErasure(snapshot.request().getId(), administratorId, true, false);
         personData.run(snapshot.request().getId());
         var receipt = personData.get(snapshot.request().getId()).request();
         assertThat(receipt.getState()).isEqualTo(State.COMPLETE);
@@ -234,7 +234,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(receipt.getScopeJson()).isNull();
         assertThat(receipt.getSelectionsJson()).isNull();
         assertThat(users.findById(user.getId()).orElseThrow().getLogin()).startsWith("erased-");
-        personData.requestErasure(snapshot.request().getId(), administratorId, true);
+        personData.requestErasure(snapshot.request().getId(), administratorId, true, false);
         personData.run(snapshot.request().getId());
         assertThat(personData.get(snapshot.request().getId()).request().getCompletedJson())
                 .isEqualTo(receipt.getCompletedJson());
@@ -449,7 +449,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var request = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
-        personData.requestErasure(request.request().getId(), administratorId, true);
+        personData.requestErasure(request.request().getId(), administratorId, true, false);
         for (long sourceId : scope.scmArtifactIds()) {
             assertThat(suppression.isSourceSuppressed(workspaceId, "scm.pull_request", sourceId))
                     .isTrue();

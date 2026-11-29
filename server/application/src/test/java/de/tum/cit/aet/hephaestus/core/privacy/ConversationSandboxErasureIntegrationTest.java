@@ -99,7 +99,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         var request = Objects.requireNonNull(
                         transactions.execute(status -> offline.preview(administratorId, personId, List.of())))
                 .request();
-        transactions.executeWithoutResult(status -> offline.requestErasure(request.getId(), administratorId, true));
+        transactions.executeWithoutResult(
+                status -> offline.requestErasure(request.getId(), administratorId, true, false));
 
         offline.run(request.getId());
 
@@ -111,7 +112,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(reviewCopy).exists();
         var online = service(SandboxOwnerFixtures.revocations(beans, owner));
         claims.failDelete = true;
-        transactions.executeWithoutResult(status -> online.requestErasure(request.getId(), administratorId, true));
+        transactions.executeWithoutResult(
+                status -> online.requestErasure(request.getId(), administratorId, true, false));
 
         online.run(request.getId());
 
@@ -122,7 +124,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(otherCopy).exists();
         assertThat(reviewCopy).exists();
         claims.failDelete = false;
-        transactions.executeWithoutResult(status -> online.requestErasure(request.getId(), administratorId, true));
+        transactions.executeWithoutResult(
+                status -> online.requestErasure(request.getId(), administratorId, true, false));
 
         online.run(request.getId());
 
@@ -174,7 +177,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                         .path(ConversationEntryRepository.COPIES_PERSON_DATA_STORE)
                         .asLong())
                 .isEqualTo(1);
-        transactions.executeWithoutResult(status -> online.requestErasure(request.getId(), administratorId, true));
+        transactions.executeWithoutResult(
+                status -> online.requestErasure(request.getId(), administratorId, true, false));
         jdbc.update("DELETE FROM agent_sandbox WHERE id=? AND workspace_id=?", original.id(), original.workspaceId());
         assertThat(copiedPerson).exists();
         assertThat(claims.names()).contains(original.claimName());
@@ -198,7 +202,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         Path newerCopy = claims.copy(newer.claimName());
         assertThat(newer.id()).isNotEqualTo(original.id());
         assertThat(newerCopy).exists();
-        transactions.executeWithoutResult(status -> online.requestErasure(request.getId(), administratorId, true));
+        transactions.executeWithoutResult(
+                status -> online.requestErasure(request.getId(), administratorId, true, false));
 
         online.run(request.getId());
 
@@ -255,7 +260,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                         transactions.execute(status -> service.preview(administratorId, personId, List.of())))
                 .request();
         claims.failDelete = true;
-        transactions.executeWithoutResult(status -> service.requestErasure(request.getId(), administratorId, true));
+        transactions.executeWithoutResult(
+                status -> service.requestErasure(request.getId(), administratorId, true, false));
 
         service.run(request.getId());
 
@@ -269,7 +275,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, personId))
                 .isEqualTo("DELETING");
         claims.failDelete = false;
-        transactions.executeWithoutResult(status -> service.requestErasure(request.getId(), administratorId, true));
+        transactions.executeWithoutResult(
+                status -> service.requestErasure(request.getId(), administratorId, true, false));
 
         service.run(request.getId());
 
@@ -317,7 +324,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         var request = Objects.requireNonNull(
                         transactions.execute(status -> service.preview(administratorId, personId, List.of())))
                 .request();
-        transactions.executeWithoutResult(status -> service.requestErasure(request.getId(), administratorId, true));
+        transactions.executeWithoutResult(
+                status -> service.requestErasure(request.getId(), administratorId, true, false));
         jdbc.update(
                 """
                 UPDATE person_data_request SET selections_json = jsonb_set(selections_json::jsonb, ?::text[],
@@ -342,7 +350,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 .isEqualTo("SUSPENDED");
         assertThat(copiedPerson).exists();
         claims.failDelete = false;
-        transactions.executeWithoutResult(status -> service.requestErasure(request.getId(), administratorId, true));
+        transactions.executeWithoutResult(
+                status -> service.requestErasure(request.getId(), administratorId, true, false));
 
         service.run(request.getId());
 
@@ -384,7 +393,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         var request = Objects.requireNonNull(
                         transactions.execute(status -> online.preview(administratorId, personId, List.of())))
                 .request();
-        transactions.executeWithoutResult(status -> online.requestErasure(request.getId(), administratorId, true));
+        transactions.executeWithoutResult(
+                status -> online.requestErasure(request.getId(), administratorId, true, false));
         jdbc.update(
                 "UPDATE person_data_request SET selections_json=(%s)::text WHERE id=?"
                         .formatted(withoutSandboxes.formatted(ConversationEntryRepository.COPIES_PERSON_DATA_STORE)),

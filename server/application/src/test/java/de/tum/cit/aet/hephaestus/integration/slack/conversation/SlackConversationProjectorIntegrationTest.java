@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSlackReplies;
@@ -115,6 +116,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private ConversationSlackMessages messages;
 
     @Autowired
+    private ConversationRedaction redaction;
+
+    @Autowired
     private ConversationSlackReplies replies;
 
     @Autowired
@@ -166,6 +170,11 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private ActionExecutor executorFor(SlackMessageService transport, OutboundEgressGuard guard) {
+        return executorFor(transport, guard, workspaceSummaries);
+    }
+
+    private ActionExecutor executorFor(
+            SlackMessageService transport, OutboundEgressGuard guard, WorkspaceSummaryQuery summaries) {
         var beans = new StaticListableBeanFactory(Map.of("slack", transport));
         var adapter = new SlackPostAdapter(
                 beans.getBeanProvider(SlackMessageService.class),
@@ -175,7 +184,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 completion,
                 linkHosts,
                 mapper,
-                workspaceSummaries,
+                summaries,
                 guard);
         return ActionTestSupport.withAdapter(context, adapter);
     }
@@ -390,6 +399,125 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
         assertThat(replies.delivery(workspace.getId(), key(asked)))
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+    }
+
+    @Test
+    void shouldKeepTheWinningSendDestinationWhenAnExpiredAttemptResumes() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete answer");
+        changed(running);
+
+        when(slack.postAdmitted(anyLong(), any(), any()))
+                .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted("D10", "200.1")));
+        var pausedSummaries = mock(WorkspaceSummaryQuery.class);
+        when(pausedSummaries.findById(workspace.getId())).thenAnswer(invocation -> {
+            // The first attempt has read D9 and is preparing the reply before the write fence.
+            conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U2", "D10");
+            expired(asked);
+            assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                    .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Done.class));
+            return Optional.empty();
+        });
+
+        var expiredExecutor = executorFor(slack, new OutboundEgressGuard(() -> false), pausedSummaries);
+        ActionTestSupport.due(jdbc, key(asked));
+        assertThat(ActionTestSupport.runLane(expiredExecutor, jdbc, key(asked)))
+                .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT slack_post_channel_id FROM conversation_entry WHERE id=?",
+                        String.class,
+                        asked.question().getId()))
+                .isEqualTo("D10");
+    }
+
+    /** #5447: the post records the DM of its reply on the question when the write is admitted. */
+    @Test
+    void shouldRecordTheDmOfTheReplyOnItsQuestionBeforeTheSend() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        posts();
+        changed(running);
+        attempt(asked);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT slack_post_team_id AS team, slack_post_channel_id AS channel FROM conversation_entry"
+                                + " WHERE id=?",
+                        asked.question().getId()))
+                .isEqualTo(Map.of("team", "T1", "channel", "D9"));
+    }
+
+    /**
+     * #5447 A12: a reply whose write started went to the DM recorded before it. After a relink, the readback still looks
+     * there, so it finds the reply instead of sending a second one to the new DM.
+     */
+    @Test
+    void shouldReadBackAStartedReplyInTheDmItWentToAfterARelink() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(tx -> messages.recordDestination(
+                        workspace.getId(), asked.question().getId(), "T1", "D9"));
+        ActionTestSupport.due(jdbc, key(asked));
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context)
+                        .orElseThrow()
+                        .fence()
+                        .beginWrite())
+                .isTrue();
+        expired(asked);
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U2", "D10");
+        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), any(), anyString(), any()))
+                .thenReturn(new SlackMessageService.Matches(List.of("200.1"), false));
+
+        attempt(asked);
+
+        verify(slack).readWorkspaceMessages(anyLong(), eq("D9"), any(), anyString(), any());
+        verify(slack, never()).readWorkspaceMessages(anyLong(), eq("D10"), any(), anyString(), any());
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+    }
+
+    /**
+     * #5447 A11: an erasure redacted the answer while its post was unknown, and the readback then found the reply. The
+     * reply is in Slack, and its words can no longer be read, so the feedback stays unconfirmed, never absent: a
+     * person's erasure lists the reply.
+     */
+    @Test
+    void shouldKeepTheFeedbackOfAReplyUnconfirmedWhenItsAnswerWasRedactedBeforeTheReadbackFoundIt() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback = endWithFeedback(running);
+        ActionTestSupport.due(jdbc, key(asked));
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context)
+                        .orElseThrow()
+                        .fence()
+                        .beginWrite())
+                .isTrue();
+        expired(asked);
+        redaction.redact(jdbc
+                .queryForList(
+                        "SELECT id FROM conversation_entry WHERE turn_id=? AND kind='ANSWER'",
+                        UUID.class,
+                        running.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList());
+        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any()))
+                .thenReturn(new SlackMessageService.Matches(List.of("200.1"), true));
+
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked))).isPresent();
+
+        ConversationReceipts.awaitSettled(jdbc);
+        var settled = jdbc.queryForMap(
+                "SELECT f.state AS feedback, COALESCE(c.readback, '-') AS readback FROM feedback f"
+                        + " JOIN feedback_copy c ON c.feedback_id = f.id WHERE f.id=?",
+                feedback);
+        assertThat(settled.get("feedback")).isEqualTo("UNCONFIRMED");
+        assertThat(settled.get("readback")).isNotEqualTo("ABSENT");
     }
 
     private enum History {

@@ -200,8 +200,8 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     /** Confirms the erasure (again, after a failure) and runs it. */
     private void run(Erasure erasure) {
         transaction()
-                .executeWithoutResult(
-                        status -> erasure.service().requestErasure(erasure.requestId(), erasure.adminId(), true));
+                .executeWithoutResult(status ->
+                        erasure.service().requestErasure(erasure.requestId(), erasure.adminId(), true, false));
         erasure.service().run(erasure.requestId());
     }
 
@@ -318,7 +318,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                         transaction().execute(status -> personData.preview(adminId, null, identities)))
                 .request()
                 .getId();
-        transaction().executeWithoutResult(status -> personData.requestErasure(requestId, adminId, true));
+        transaction().executeWithoutResult(status -> personData.requestErasure(requestId, adminId, true, false));
 
         turns.end(
                 running.getWorkspaceId(),
@@ -458,7 +458,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 .getId();
 
         // The developer's requests passed admission before this point; their writes arrive now.
-        transaction().executeWithoutResult(status -> personData.requestErasure(requestId, adminId, true));
+        transaction().executeWithoutResult(status -> personData.requestErasure(requestId, adminId, true, false));
         assertErased(() -> turns.submit(
                 workspace.getId(),
                 main.getId(),
@@ -538,7 +538,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 .request()
                 .getId();
 
-        transaction().executeWithoutResult(status -> personData.requestErasure(requestId, adminId, true));
+        transaction().executeWithoutResult(status -> personData.requestErasure(requestId, adminId, true, false));
         personData.run(requestId);
 
         assertThat(requests.findById(requestId).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);

@@ -234,7 +234,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         .path("outline_document")
                         .size())
                 .isEqualTo(1);
-        persons.requestErasure(preview.request().getId(), adminId, true);
+        persons.requestErasure(preview.request().getId(), adminId, true, false);
         persons.run(preview.request().getId());
         assertThat(persons.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -274,7 +274,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
         var preview = persons.preview(adminId, null, scope.identities());
-        persons.requestErasure(preview.request().getId(), adminId, true);
+        persons.requestErasure(preview.request().getId(), adminId, true, false);
         persons.run(preview.request().getId());
         assertThat(persons.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);

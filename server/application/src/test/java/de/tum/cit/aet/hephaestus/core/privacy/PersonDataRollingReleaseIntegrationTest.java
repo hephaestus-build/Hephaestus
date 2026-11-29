@@ -193,7 +193,7 @@ class PersonDataRollingReleaseIntegrationTest extends BaseIntegrationTest {
         UUID id = Objects.requireNonNull(tx.execute(status -> previewer.preview(adminId, null, identities)))
                 .request()
                 .getId();
-        tx.executeWithoutResult(status -> confirmer.requestErasure(id, adminId, true));
+        tx.executeWithoutResult(status -> confirmer.requestErasure(id, adminId, true, false));
         return id;
     }
 

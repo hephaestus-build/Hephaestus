@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -104,8 +105,9 @@ class SlackPostAdapter implements ActionAdapter {
         if (found.isEmpty()) return unavailable(attempt, ActionStopReason.WITHDRAWN);
         var turn = found.get();
         String questionTs = turn.questionSlackTs();
+        // A write that started went to the DM recorded before it: a relink since moves only later replies.
         var destination = new Destination(
-                turn.channelId(),
+                attempt.writeStarted() ? turn.postedChannelId() : turn.channelId(),
                 turn.threadTs(),
                 questionTs == null ? SlackTs.ofInstant(turn.question().getCreatedAt()) : questionTs,
                 null);
@@ -137,7 +139,14 @@ class SlackPostAdapter implements ActionAdapter {
                 + (answered && turn.firstAnswer()
                         ? " " + SlackConversationPosts.escape(SlackConversationPosts.aiLabel(workspaceName))
                         : "");
-        return post(attempt, payload.entryId(), new Post(destination, blocks, fallback));
+        // In the transaction that admits the send, so that only the attempt that sends records where its reply went: a
+        // person's erasure names the reply by it wherever the conversation moves.
+        String team = turn.teamId();
+        BooleanSupplier recorded = () -> {
+            if (team != null) messages.recordDestination(workspace, payload.entryId(), team, destination.channelId());
+            return true;
+        };
+        return post(attempt, payload.entryId(), new Post(destination, blocks, fallback), recorded);
     }
 
     private ActionResult readReply(ActionAttempt attempt, long workspace, UUID questionId, Destination destination) {
@@ -154,14 +163,15 @@ class SlackPostAdapter implements ActionAdapter {
                 : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
     }
 
-    ActionResult post(ActionAttempt attempt, UUID marker, Post post) {
+    ActionResult post(ActionAttempt attempt, UUID marker, Post post, BooleanSupplier admittedProof) {
         return post(
                 attempt,
                 post,
                 SlackConversationPosts.metadata(marker),
                 message -> SlackConversationPosts.isPostOf(message, marker),
                 false,
-                1);
+                1,
+                admittedProof);
     }
 
     ActionResult postNotice(ActionAttempt attempt, Post post) {
@@ -175,7 +185,8 @@ class SlackPostAdapter implements ActionAdapter {
                 SlackConversationPosts.noticeMetadata(marker),
                 message -> SlackConversationPosts.isNoticeOf(message, marker),
                 readBeforeWrite,
-                readbackPages);
+                readbackPages,
+                () -> true);
     }
 
     private ActionResult post(
@@ -184,7 +195,8 @@ class SlackPostAdapter implements ActionAdapter {
             Message.Metadata metadata,
             Predicate<Message> matches,
             boolean readBeforeWrite,
-            int readbackPages) {
+            int readbackPages,
+            BooleanSupplier admittedProof) {
         var client = slack.getIfAvailable();
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         var destination = post.destination();
@@ -204,7 +216,7 @@ class SlackPostAdapter implements ActionAdapter {
                     workspace,
                     new SlackMessageService.Outgoing(
                             destination.channelId(), destination.threadTs(), post.blocks(), post.text(), metadata),
-                    attempt.fence()::beginWrite);
+                    () -> attempt.fence().beginWrite(admittedProof));
             return done(new Receipt(posted.channelId(), posted.ts(), destination.recipient()));
         } catch (SlackSendException failed) {
             if ("not_admitted".equals(failed.slackError())) return new ActionResult.Abandoned();
@@ -291,7 +303,8 @@ class SlackPostAdapter implements ActionAdapter {
             if (turn.getStatus() != ConversationTurn.Status.DONE) return;
             if (receipt != null) {
                 var delivered = messages.slackTurn(workspace, turn.getId());
-                if (delivered.isEmpty()) {
+                // An answer redacted since the post is still in Slack, and the reply can no longer tell what it showed.
+                if (delivered.isEmpty() || delivered.get().answerRedacted()) {
                     completion.recordUncertain(workspace, turn.getId());
                     return;
                 }
