@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.context;
 
+import de.tum.cit.aet.hephaestus.mentor.spi.SourceRef;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -33,14 +34,6 @@ public final class ContextPacket {
         PERSON,
         MENTOR,
         SOURCE
-    }
-
-    /** A kind, ID, revision and source scope from the owning reader. */
-    public record SourceRef(String kind, String id, String revision, String scope) {
-        @Override
-        public String toString() {
-            return "ContextPacket.SourceRef";
-        }
     }
 
     public record Item(Section section, Role role, SourceRef ref, boolean pinned, String text) {
@@ -109,7 +102,7 @@ public final class ContextPacket {
                 .put("kind", ref.kind())
                 .put("id", ref.id())
                 .put("revision", ref.revision())
-                .put("scope", ref.scope());
+                .put("scope", ref.scope().wire());
         entry.put("text", item.text());
     }
 }
