@@ -147,8 +147,8 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A GitHub App installation event holds the workspace row and then takes the copy fence, which the erasure pass
-     * holds. PostgreSQL sees no cycle, so only a pass that gives up on the row lets both finish.
+     * A provider connection holds the workspace row and then takes the copy fence, which the erasure pass holds.
+     * PostgreSQL sees no cycle, so only a pass that gives up on the row lets both finish.
      */
     @Test
     void shouldEndThePassWithoutAFailureWhenTheRowsHolderWaitsForTheCopyFence() throws Exception {
