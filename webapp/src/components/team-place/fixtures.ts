@@ -82,6 +82,16 @@ export const ANSWER: TeamMentorMessageData = {
 	createdAt: minutesBefore(110),
 };
 
+/** A redacted answer, as the server sends it: no words, citations, choice, revisits or list of what it used. */
+export const STALE_ANSWER: TeamMentorMessageData = {
+	...ANSWER,
+	status: "STALE",
+	body: undefined,
+	citations: [],
+	revisits: [],
+	answerUse: { observations: 0, decisions: 0, messages: 0 },
+};
+
 export const CHOICE_POINT: TeamChoicePoint = {
 	problemId: "p1000000-0000-4000-8000-000000000001",
 	options: [
@@ -91,13 +101,6 @@ export const CHOICE_POINT: TeamChoicePoint = {
 	draftNote:
 		"We will check the step-free route to the return point, because the map currently assumes it exists. Next review: look for a route observation or an explicit unknown.",
 	citations: CITATIONS.slice(0, 1),
-};
-
-/** The same choice after its problem or practice was deleted: the store keeps the message, without a problem. */
-export const CHOICE_POINT_WITHOUT_PROBLEM: TeamChoicePoint = {
-	options: CHOICE_POINT.options,
-	draftNote: CHOICE_POINT.draftNote,
-	citations: CHOICE_POINT.citations,
 };
 
 export const REVISIT: TeamRevisit = {

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
 
-import { CHOICE_POINT, CHOICE_POINT_WITHOUT_PROBLEM } from "./fixtures";
+import { CHOICE_POINT } from "./fixtures";
 import { TeamChoicePoint } from "./TeamChoicePoint";
 
 const meta = {
@@ -34,25 +34,6 @@ export const Default: Story = {
 export const ReadOnly: Story = {
 	args: { onRecordDecision: undefined },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button")).toBeNull();
-	},
-};
-
-/**
- * The problem or its practice was deleted after the review. The options, the draft note and the citations still show,
- * with no way to record a decision, because a decision belongs to a problem.
- */
-export const ProblemGone: Story = {
-	args: { choicePoint: CHOICE_POINT_WITHOUT_PROBLEM },
-	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("listitem")).toHaveLength(3);
-		await expect(canvas.getByText("Hephaestus’s draft note")).toBeVisible();
-		await expect(canvas.getByText(CHOICE_POINT.draftNote ?? "")).toBeVisible();
-		await expect(
-			canvas.getByText(
-				"The problem this choice is about no longer exists, so no decision can be recorded on it.",
-			),
-		).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 };

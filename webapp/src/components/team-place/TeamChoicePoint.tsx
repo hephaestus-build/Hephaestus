@@ -10,7 +10,7 @@ export interface TeamChoicePointProps {
 	anchorLink?: (anchor: TeamAnchor) => ReactElement;
 	/**
 	 * Opens the member's form to record the team's decision on this problem, with the prompt and any draft note. Without
-	 * it, or when the problem no longer exists, the options show alone.
+	 * it, the options show alone.
 	 */
 	onRecordDecision?: (choicePoint: TeamChoicePointData) => void;
 }
@@ -24,7 +24,6 @@ export function TeamChoicePoint({
 	anchorLink,
 	onRecordDecision,
 }: TeamChoicePointProps) {
-	const problemGone = choicePoint.problemId === undefined;
 	return (
 		<section
 			aria-label="A choice for the team"
@@ -39,27 +38,10 @@ export function TeamChoicePoint({
 				))}
 			</ul>
 			<TeamCitations citations={choicePoint.citations} anchorLink={anchorLink} />
-			{problemGone ? (
-				<>
-					{/* The record form shows the draft note, and it cannot open without a problem, so the note shows here. */}
-					{choicePoint.draftNote !== undefined && (
-						<div className="flex flex-col gap-1">
-							<p className="text-muted-foreground">Hephaestus’s draft note</p>
-							<p dir="auto" className="whitespace-pre-line">
-								{choicePoint.draftNote}
-							</p>
-						</div>
-					)}
-					<p className="text-muted-foreground">
-						The problem this choice is about no longer exists, so no decision can be recorded on it.
-					</p>
-				</>
-			) : (
-				<p className="text-muted-foreground">
-					Hephaestus proposes these options. A member records the team’s decision.
-				</p>
-			)}
-			{onRecordDecision !== undefined && !problemGone && (
+			<p className="text-muted-foreground">
+				Hephaestus proposes these options. A member records the team’s decision.
+			</p>
+			{onRecordDecision !== undefined && (
 				<Button
 					variant="outline"
 					size="sm"

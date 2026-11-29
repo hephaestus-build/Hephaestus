@@ -12,7 +12,8 @@ const NOT_COMPOSED: Readonly<Record<TeamMentorMessageData["kind"], string>> = {
 	ANSWER: "Hephaestus cannot answer here.",
 };
 
-const STALE = "This message is hidden because a source it cited is no longer available.";
+/** Also for a message whose choice is about a problem that was deleted: the server redacts it the same way. */
+const STALE = "This message is hidden because something it rests on is no longer available.";
 
 export interface TeamMentorMessageProps {
 	message: TeamMentorMessageData;
