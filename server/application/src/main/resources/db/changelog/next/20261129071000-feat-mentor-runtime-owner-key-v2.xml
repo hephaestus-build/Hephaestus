@@ -48,7 +48,6 @@ ALTER TABLE public.mentor_event
     ADD CONSTRAINT ck_mentor_event_team_workspace CHECK (owner_kind <> 'TEAM' OR workspace_id IS NOT NULL),
     ADD CONSTRAINT sfk_mentor_event_team FOREIGN KEY (team_id, workspace_id)
         REFERENCES public.project_team (id, workspace_id) ON DELETE CASCADE;
-CREATE INDEX idx_mentor_event_team ON public.mentor_event (team_id, workspace_id);
 
 ALTER TABLE public.mentor_attempt
     ADD COLUMN owner_kind VARCHAR(16) NOT NULL DEFAULT 'PERSONAL',
@@ -59,7 +58,6 @@ ALTER TABLE public.mentor_attempt
     ADD CONSTRAINT ck_mentor_attempt_team_workspace CHECK (owner_kind <> 'TEAM' OR workspace_id IS NOT NULL),
     ADD CONSTRAINT sfk_mentor_attempt_team FOREIGN KEY (team_id, workspace_id)
         REFERENCES public.project_team (id, workspace_id) ON DELETE CASCADE;
-CREATE INDEX idx_mentor_attempt_team ON public.mentor_attempt (team_id, workspace_id);
 
 -- A foreign key ignores row-level security, so each reference names its parent's owner: the account and owner kind,
 -- and a team row's team and workspace. No row points across owners, so no delete or cascade crosses them. A key with
@@ -87,6 +85,18 @@ ALTER TABLE public.mentor_attempt
         REFERENCES public.mentor_request (account_id, owner_kind, id) ON DELETE CASCADE,
     ADD CONSTRAINT sfk_mentor_attempt_request_team FOREIGN KEY (team_id, workspace_id, request_id)
         REFERENCES public.mentor_request (team_id, workspace_id, id) ON DELETE CASCADE;
+-- Each of these keys leads an index, so a parent's delete or a team's cascade does not scan the child table. The
+-- person's keys keep their old columns first, so a read by account and parent still uses them.
+DROP INDEX public.idx_mentor_event_source;
+DROP INDEX public.idx_mentor_event_request;
+CREATE INDEX idx_mentor_event_source ON public.mentor_event (account_id, source_id, owner_kind);
+CREATE INDEX idx_mentor_event_request ON public.mentor_event (account_id, request_id, owner_kind);
+CREATE INDEX idx_mentor_event_team_source ON public.mentor_event (team_id, workspace_id, source_id);
+CREATE INDEX idx_mentor_event_team_request ON public.mentor_event (team_id, workspace_id, request_id);
+CREATE INDEX idx_mentor_request_source ON public.mentor_request (account_id, source_id, owner_kind);
+CREATE INDEX idx_mentor_request_team_source ON public.mentor_request (team_id, workspace_id, source_id);
+CREATE INDEX idx_mentor_attempt_request ON public.mentor_attempt (account_id, request_id, owner_kind);
+CREATE INDEX idx_mentor_attempt_team_request ON public.mentor_attempt (team_id, workspace_id, request_id);
 
 -- A Slack disconnect erases every account's Slack questions of the workspace, with their events, requests and
 -- attempts. A team's app questions stay: only a workspace purge (mentor_erase_workspace) erases them. The sources are
@@ -220,6 +230,16 @@ DELETE FROM public.mentor_event WHERE owner_kind = 'TEAM';
 DELETE FROM public.mentor_request WHERE owner_kind = 'TEAM';
 DELETE FROM public.mentor_source WHERE owner_kind = 'TEAM' OR transport = 'APP';
 DROP FUNCTION public.mentor_erase_slack(bigint);
+DROP INDEX public.idx_mentor_attempt_team_request;
+DROP INDEX public.idx_mentor_attempt_request;
+DROP INDEX public.idx_mentor_request_team_source;
+DROP INDEX public.idx_mentor_request_source;
+DROP INDEX public.idx_mentor_event_team_request;
+DROP INDEX public.idx_mentor_event_team_source;
+DROP INDEX public.idx_mentor_event_request;
+DROP INDEX public.idx_mentor_event_source;
+CREATE INDEX idx_mentor_event_source ON public.mentor_event (account_id, source_id);
+CREATE INDEX idx_mentor_event_request ON public.mentor_event (account_id, request_id);
 ALTER TABLE public.mentor_attempt DROP CONSTRAINT sfk_mentor_attempt_request_team,
     DROP CONSTRAINT sfk_mentor_attempt_request,
     ADD CONSTRAINT sfk_mentor_attempt_request FOREIGN KEY (account_id, request_id)

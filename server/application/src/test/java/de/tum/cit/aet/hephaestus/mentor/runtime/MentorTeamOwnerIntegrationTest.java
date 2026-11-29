@@ -129,20 +129,34 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseARowWhoseParentBelongsToAnotherOwner() {
         long workspace = workspace();
         UUID team = team(workspace);
-        Rows own = rows(workspace, "TEAM", team);
-        Rows personal = rows(workspace, "PERSONAL", null);
-        Rows otherTeam = rows(workspace, "TEAM", team(workspace));
+        UUID otherTeam = team(workspace);
+        // Every parent is new, so a row's own unique keys cannot refuse it before its owner keys do.
+        UUID personalSource = personalSource(workspace);
+        UUID otherTeamSource = teamSource(workspace, otherTeam);
+        UUID teamSource = teamSource(workspace, team);
+        UUID teamEventSource = teamSource(workspace, team);
+        UUID eventSource = personalSource(workspace);
+        UUID personalRequest = personalRequest(workspace);
+        UUID otherTeamRequest = teamRequest(otherTeam);
+        UUID teamRequest = teamRequest(team);
+        UUID teamEventRequest = teamRequest(team);
 
-        for (Rows foreign : List.of(personal, otherTeam)) {
-            crossesOwners("a team request", () -> request(owner, foreign.source(), "TEAM", team, workspace));
-            crossesOwners("a team attempt", () -> attempt(foreign.request(), "TEAM", team, workspace));
-        }
-        crossesOwners("a person's request", () -> request(owner, own.source(), "PERSONAL", null, null));
-        crossesOwners("a person's attempt", () -> attempt(own.request(), "PERSONAL", null, null));
-        crossesOwners("a person's event of a team source", () -> messageEvent(own.source(), null, "PERSONAL", null));
-        crossesOwners(
-                "a person's event of a team request",
-                () -> messageEvent(personalSource(workspace), own.request(), "PERSONAL", null));
+        crossesOwners("a team request of a person's source", () -> request(
+                owner, personalSource, "TEAM", team, workspace));
+        crossesOwners("a team request of another team's source", () -> request(
+                owner, otherTeamSource, "TEAM", team, workspace));
+        crossesOwners("a team attempt of a person's request", () -> attempt(
+                personalRequest, "TEAM", team, workspace));
+        crossesOwners("a team attempt of another team's request", () -> attempt(
+                otherTeamRequest, "TEAM", team, workspace));
+        crossesOwners("a person's request of a team source", () -> request(
+                owner, teamSource, "PERSONAL", null, null));
+        crossesOwners("a person's attempt of a team request", () -> attempt(
+                teamRequest, "PERSONAL", null, null));
+        crossesOwners("a person's event of a team source", () -> messageEvent(
+                teamEventSource, null, "PERSONAL", null));
+        crossesOwners("a person's event of a team request", () -> messageEvent(
+                eventSource, teamEventRequest, "PERSONAL", null));
     }
 
     @Test

@@ -36,9 +36,10 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"review_id", "workspace_id"})
         },
         indexes = {
-            @Index(name = "idx_mentor_event_source", columnList = "account_id, source_id"),
-            @Index(name = "idx_mentor_event_request", columnList = "account_id, request_id"),
-            @Index(name = "idx_mentor_event_team", columnList = "team_id, workspace_id")
+            @Index(name = "idx_mentor_event_source", columnList = "account_id, source_id, owner_kind"),
+            @Index(name = "idx_mentor_event_request", columnList = "account_id, request_id, owner_kind"),
+            @Index(name = "idx_mentor_event_team_source", columnList = "team_id, workspace_id, source_id"),
+            @Index(name = "idx_mentor_event_team_request", columnList = "team_id, workspace_id, request_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
