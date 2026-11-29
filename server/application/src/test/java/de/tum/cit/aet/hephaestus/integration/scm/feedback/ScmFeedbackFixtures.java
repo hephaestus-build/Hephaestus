@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.integration.scm.feedback;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.config.ApplicationProperties;
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
@@ -70,16 +69,14 @@ public final class ScmFeedbackFixtures {
     public static ScmFeedbackFormatter formatter(String slug) {
         return new ScmFeedbackFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
-                workspaces(slug),
-                new WorkspaceSubdomainProperties(false, ""));
+                workspaces(slug));
     }
 
     /** Writes the footer that v1.0.0-rc.1 posted: the same lines, without the disclosure marker above them. */
     public static ScmFeedbackFormatter formatterBeforeDisclosureMarker(String slug) {
         return new ScmFeedbackFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
-                workspaces(slug),
-                new WorkspaceSubdomainProperties(false, "")) {
+                workspaces(slug)) {
             @Override
             public Footer footer(ItemRef item) {
                 var footer = super.footer(item);

@@ -338,7 +338,7 @@ void test("an admin page may not offer a variable that no chart workload sets", 
 void test("a group's file name keeps every letter of a camelCase group", () => {
 	assert.equal(slug("config.credentialKey"), "config-credential-key");
 	assert.equal(slug("networkPolicy"), "network-policy");
-	assert.equal(slug("workspaceSubdomains"), "workspace-subdomains");
+	assert.equal(slug("publicWorkspaceHosts"), "public-workspace-hosts");
 	assert.equal(slug("hephaestus.llm"), "hephaestus-llm");
 	assert.equal(slug("top-level"), "top-level");
 });

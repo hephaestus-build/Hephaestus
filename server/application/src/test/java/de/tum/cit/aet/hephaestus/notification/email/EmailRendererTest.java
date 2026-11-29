@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.notification.email;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
 import de.tum.cit.aet.hephaestus.productfeedback.notification.ProductFeedbackSubmittedEvent.Kind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.HashMap;
@@ -17,8 +16,7 @@ class EmailRendererTest extends BaseUnitTest {
 
     @Test
     void shouldUseWorkspaceAddressInBothEmailAlternatives() {
-        var tenantRenderer = EmailTestSupport.renderer(new WorkspaceSubdomainProperties(true, "hephaestus.example"));
-        var email = tenantRenderer.render(
+        var email = renderer.render(
                 EmailKind.WORKSPACE_ALERT,
                 Map.of(
                         "workspaceSlug",
@@ -31,15 +29,14 @@ class EmailRendererTest extends BaseUnitTest {
                         "Reconnect GitHub",
                         "unsubscribeUrl",
                         "https://hephaestus.example/unsubscribe"));
-        assertThat(email.text()).contains("https://delivery-team.hephaestus.example/admin/settings");
-        assertThat(email.html()).contains("https://delivery-team.hephaestus.example/admin/settings");
-        assertThat(email.text()).doesNotContain("/w/delivery-team");
+        String link = EmailTestSupport.WEBAPP_URL + "/w/delivery-team/admin/settings";
+        assertThat(email.text()).contains(link);
+        assertThat(email.html()).contains(link);
     }
 
     @Test
     void shouldLinkTheWeeklyDigestOnTheWorkspaceAddress() {
-        var tenantRenderer = EmailTestSupport.renderer(new WorkspaceSubdomainProperties(true, "hephaestus.example"));
-        var email = tenantRenderer.render(
+        var email = renderer.render(
                 EmailKind.WEEKLY_DIGEST,
                 Map.of(
                         "workspaceSlug",
@@ -52,9 +49,9 @@ class EmailRendererTest extends BaseUnitTest {
                         "0f8a6c1e-3b0d-4a43-9f43-3bd1d5a0e2c4",
                         "unsubscribeUrl",
                         "https://hephaestus.example/unsubscribe"));
-        String link =
-                "https://delivery-team.hephaestus.example/conversation?entry=0f8a6c1e-3b0d-4a43-9f43-3bd1d5a0e2c4";
-        assertThat(email.text()).contains(link).doesNotContain("/w/delivery-team");
+        String link = EmailTestSupport.WEBAPP_URL
+                + "/w/delivery-team/conversation?entry=0f8a6c1e-3b0d-4a43-9f43-3bd1d5a0e2c4";
+        assertThat(email.text()).contains(link);
         assertThat(email.html()).contains("href=\"" + link + "\"");
     }
 

@@ -555,9 +555,9 @@ hephaestus:
     # spring-configuration-processor).
     workspace:
         creation-policy: ${HEPHAESTUS_WORKSPACE_CREATIONPOLICY:ADMIN_ONLY}
-        subdomains:
-            enabled: ${HEPHAESTUS_WORKSPACE_SUBDOMAINS_ENABLED:false}
-            base-domain: ${HEPHAESTUS_WORKSPACE_SUBDOMAINS_BASE_DOMAIN:}
+        public-hosts:
+            enabled: ${HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_ENABLED:false}
+            base-domain: ${HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_BASE_DOMAIN:}
         init-default: true
         default:
             login: ${GITHUB_PAT_LOGIN:hephaestus-build}

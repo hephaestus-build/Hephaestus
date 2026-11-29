@@ -17,8 +17,8 @@ import org.springframework.test.context.TestPropertySource;
 @ActiveProfiles("test")
 @TestPropertySource(
         properties = {
-            "hephaestus.workspace.subdomains.enabled=true",
-                    "hephaestus.workspace.subdomains.base-domain=hephaestus.build",
+            "hephaestus.workspace.public-hosts.enabled=true",
+                    "hephaestus.workspace.public-hosts.base-domain=hephaestus.build",
             "hephaestus.webapp.url=https://hephaestus.build", "hephaestus.auth.issuer=https://hephaestus.build"
         })
 // A hang guard, not a latency budget: the 5s default failed whole suites whenever one request

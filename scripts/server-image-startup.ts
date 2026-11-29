@@ -51,7 +51,11 @@ const READY_TIMEOUT_MS = 240_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const SYSTEM_KEY = "startupTestEncryptionKey01234567";
 const CREDENTIAL_KEY = "startupTestCredentialKey01234567";
-const PUBLIC_PATHS = ["/api/identity-providers", "/api/auth/csrf", "/api/.well-known/jwks.json"];
+const PUBLIC_PATHS = [
+	"/api/identity-providers",
+	"/api/auth/client/configuration",
+	"/api/.well-known/jwks.json",
+];
 
 const [serverImage = "", postgresImage = "", baseImage = ""] = process.argv.slice(2);
 const runId = `startup-${randomUUID().slice(0, 8)}`;

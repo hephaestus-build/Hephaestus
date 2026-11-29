@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.core.webapp.WebAppRequests;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceOriginPolicy;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -78,7 +77,6 @@ public class SecurityConfig {
 
     private final CorsProperties corsProperties;
     private final ObjectProvider<InstalledClientRegistry> installedClients;
-    private final ObjectProvider<WorkspaceOriginPolicy> workspaceOrigins;
     private final boolean devLoginEnabled;
     private final boolean cookieSecure;
     private final String authCookieName;
@@ -87,7 +85,6 @@ public class SecurityConfig {
     public SecurityConfig(
             CorsProperties corsProperties,
             ObjectProvider<InstalledClientRegistry> installedClients,
-            ObjectProvider<WorkspaceOriginPolicy> workspaceOrigins,
             Environment environment,
             @Value("${hephaestus.auth.dev-login-enabled:false}") boolean devLoginEnabled,
             @Value("${hephaestus.auth.cookie-secure:true}") boolean cookieSecure,
@@ -99,7 +96,6 @@ public class SecurityConfig {
         }
         this.corsProperties = corsProperties;
         this.installedClients = installedClients;
-        this.workspaceOrigins = workspaceOrigins;
         this.devLoginEnabled = devLoginEnabled;
         this.cookieSecure = cookieSecure;
         this.authCookieName = authCookieName;
@@ -553,16 +549,6 @@ public class SecurityConfig {
         configuration.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
-        return request -> {
-            CorsConfiguration selected = source.getCorsConfiguration(request);
-            String origin = request.getHeader(HttpHeaders.ORIGIN);
-            WorkspaceOriginPolicy policy = workspaceOrigins.getIfAvailable();
-            if (selected != null && origin != null && policy != null && policy.isTenantOrigin(origin)) {
-                CorsConfiguration tenant = new CorsConfiguration(selected);
-                tenant.setAllowedOrigins(policy.allows(origin) ? List.of(origin) : List.of());
-                return tenant;
-            }
-            return selected;
-        };
+        return source;
     }
 }

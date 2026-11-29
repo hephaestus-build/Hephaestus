@@ -10,7 +10,7 @@ class SecurityHeadersTest extends BaseUnitTest {
 
     @Test
     void shouldReplaceOnlyTheSelfScriptSourceWithTheNonceOnThePage() {
-        String policy = SecurityHeaders.contentSecurityPolicy(true, null);
+        String policy = SecurityHeaders.contentSecurityPolicy(true);
 
         String page = SecurityHeaders.pagePolicy(policy, "bm9uY2U=");
 

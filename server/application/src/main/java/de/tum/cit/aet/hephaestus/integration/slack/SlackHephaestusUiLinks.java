@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.slack;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAddresses;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -11,12 +11,10 @@ import org.springframework.stereotype.Service;
 public class SlackHephaestusUiLinks {
 
     private final String webappUrl;
-    private final WorkspaceSubdomainProperties subdomains;
 
     public SlackHephaestusUiLinks(
-            @Value("${hephaestus.webapp.url:}") String webappUrl, WorkspaceSubdomainProperties subdomains) {
+            @Value("${hephaestus.webapp.url:}") String webappUrl) {
         this.webappUrl = normalize(webappUrl);
-        this.subdomains = subdomains;
     }
 
     public String userSettingsUrl() {
@@ -31,7 +29,7 @@ public class SlackHephaestusUiLinks {
         if (webappUrl.isBlank()) {
             return "";
         }
-        return subdomains.address(workspaceSlug, webappUrl) + "/conversation?entry=" + entryId;
+        return WorkspaceAddresses.of(webappUrl, workspaceSlug) + "/conversation?entry=" + entryId;
     }
 
     private static String normalize(String url) {

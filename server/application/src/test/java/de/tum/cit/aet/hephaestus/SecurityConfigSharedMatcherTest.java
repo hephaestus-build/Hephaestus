@@ -4,13 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.config.CorsProperties;
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceOriginPolicy;
 import java.net.URI;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -112,13 +110,11 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
         assertThatThrownBy(() -> new SecurityConfig(
                         new CorsProperties(List.of("https://example.com")),
                         noClients(),
-                        new StaticListableBeanFactory().getBeanProvider(WorkspaceOriginPolicy.class),
                         environment,
                         false,
                         false,
                         "HEPHAESTUS_AT",
-                        new SecurityHeaders(
-                                URI.create("https://hephaestus.build"), new WorkspaceSubdomainProperties(false, ""))))
+                        new SecurityHeaders(URI.create("https://hephaestus.build"))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("cookie-secure");
     }
@@ -130,13 +126,11 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
         assertThatThrownBy(() -> new SecurityConfig(
                         new CorsProperties(List.of("https://example.com")),
                         noClients(),
-                        new StaticListableBeanFactory().getBeanProvider(WorkspaceOriginPolicy.class),
                         environment,
                         false,
                         false,
                         "HEPHAESTUS_AT",
-                        new SecurityHeaders(
-                                URI.create("https://hephaestus.build"), new WorkspaceSubdomainProperties(false, ""))))
+                        new SecurityHeaders(URI.create("https://hephaestus.build"))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("cookie-secure");
     }
@@ -148,13 +142,11 @@ class SecurityConfigSharedMatcherTest extends BaseUnitTest {
         assertThat(new SecurityConfig(
                         new CorsProperties(List.of("https://example.com")),
                         noClients(),
-                        new StaticListableBeanFactory().getBeanProvider(WorkspaceOriginPolicy.class),
                         dev,
                         false,
                         false,
                         "HEPHAESTUS_AT",
-                        new SecurityHeaders(
-                                URI.create("https://hephaestus.build"), new WorkspaceSubdomainProperties(false, ""))))
+                        new SecurityHeaders(URI.create("https://hephaestus.build"))))
                 .isNotNull();
     }
 

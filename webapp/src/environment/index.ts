@@ -8,7 +8,6 @@ const configRecord = z.object({
 	version: z.string(),
 	clientUrl: z.string(),
 	serverUrl: z.string(),
-	workspaceSubdomains: z.object({ enabled: z.boolean(), baseDomain: z.string() }),
 	xsrfCookieName: z.string(),
 	deploymentEnvironment: z.string(),
 	commit: z.string(),
@@ -46,13 +45,6 @@ const environment = {
 			DEPLOYMENT_NAMES[deploymentEnvironment] ??
 			deploymentEnvironment.charAt(0).toUpperCase() + deploymentEnvironment.slice(1),
 		isProduction: deploymentEnvironment === "production",
-	},
-	workspaceSubdomains: {
-		enabled: record?.workspaceSubdomains.enabled ?? false,
-		baseDomain: record?.workspaceSubdomains.baseDomain ?? "",
-		get apexOrigin(): string {
-			return this.enabled ? new URL(environment.clientUrl).origin : "";
-		},
 	},
 	clientUrl: record?.clientUrl ?? window.location.origin,
 	// The development server proxies `/api` to this worktree's server.

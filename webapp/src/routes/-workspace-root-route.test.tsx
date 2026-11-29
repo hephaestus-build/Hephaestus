@@ -20,7 +20,6 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { consentOutstanding, unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 import { routeTree } from "@/routeTree.gen";
-import { workspaceRewrite } from "@/runtime/workspace-address";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
 import { precedes } from "@/test/dom";
@@ -992,31 +991,20 @@ describe("a member", () => {
 	});
 });
 
-describe("tenant workspace root", () => {
-	it("loads the same public activity page and query as the apex workspace path", async () => {
+describe("one app origin", () => {
+	it("moves between workspaces and to instance pages in the same document", async () => {
 		server.use(unauthenticatedUser);
-		const reads: URL[] = [];
-		const page = publicActivity();
-		publish(page, reads);
+		publish(publicActivity(), []);
 		const router = createRouter({
 			...ROUTER_SEARCH,
 			routeTree,
-			origin: "https://acme.hephaestus.build",
-			rewrite: workspaceRewrite(
-				{ enabled: true, baseDomain: "hephaestus.build", apexOrigin: "https://hephaestus.build" },
-				"https://acme.hephaestus.build",
-			),
-			history: createMemoryHistory({ initialEntries: ["/?range=30d"] }),
+			history: createMemoryHistory({ initialEntries: ["/w/acme"] }),
 			context: { queryClient: testQueryClient(), auth: undefined },
 		});
 		await router.load();
-		expect(router.state.location.pathname).toBe("/w/acme");
-		expect(router.history.location.href).toBe("/?range=30d");
-		expect(reads).toHaveLength(1);
-		expect(reads.map(apiPathOf)[0]).toBe("/public/workspaces/acme/activity");
-		expect(router.state.matches.at(-1)?.loaderData).toMatchObject({
-			status: "ready",
-			page: { workspaceName: "Acme" },
-		});
+		for (const href of ["/w/other", "/usage"]) {
+			await router.navigate({ href });
+			expect(router.state.location.pathname).toBe(href);
+		}
 	});
 });

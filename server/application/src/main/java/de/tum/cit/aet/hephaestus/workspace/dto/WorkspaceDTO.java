@@ -17,7 +17,7 @@ public record WorkspaceDTO(
         @NonNull @Schema(description = "URL-friendly identifier for the workspace", example = "my-workspace")
         String workspaceSlug,
 
-        @NonNull @Schema(description = "Canonical workspace address. Uses the apex path when subdomains are off.")
+        @NonNull @Schema(description = "Address of the workspace in the web app, a path on the instance host")
         String workspaceAddress,
 
         @NonNull @Schema(description = "Human-readable name of the workspace")

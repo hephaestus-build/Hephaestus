@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.core.webapp;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.release.ReleaseProperties;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -59,7 +58,6 @@ public class WebAppIndex {
             ObjectMapper objectMapper,
             PublicUsagePolicy publicUsage,
             AuthProperties auth,
-            WorkspaceSubdomainProperties workspaceSubdomains,
             ReleaseProperties release,
             @Value("${spring.application.version}") String version,
             @Value("${hephaestus.webapp.url}") String clientUrl,
@@ -84,7 +82,6 @@ public class WebAppIndex {
                 version,
                 clientUrl,
                 auth.apiBaseUrl(),
-                new WebAppConfig.WorkspaceSubdomains(workspaceSubdomains.enabled(), workspaceSubdomains.baseDomain()),
                 auth.csrfCookieName(),
                 release.environment(),
                 release.commit(),

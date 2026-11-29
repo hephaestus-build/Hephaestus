@@ -297,9 +297,8 @@ If no admin exists, use this recovery procedure:
 1. Add the key `HEPHAESTUS_AUTH_BOOTSTRAP_TOKEN` to the release Secret that `secret.name` names.
    Generate its value as [Generation and rotation](./secret-custody#generation-and-rotation) gives it.
 2. Restart the server, as [Restart a role](./secret-custody#restart-a-role) gives it.
-3. Sign in with an account. In that session, get a CSRF token with `GET /api/auth/csrf`.
-   The response body gives `token` and `headerName`, and the response sets the cookie `__Host-XSRF-TOKEN`.
-4. In the same session, send `POST /api/auth/bootstrap-admin` with that cookie and the token in the header that `headerName` names.
+3. Sign in with an account. In that session, read the value of the cookie `__Host-XSRF-TOKEN`.
+4. In the same session, send `POST /api/auth/bootstrap-admin` with that cookie and its value in the header `X-XSRF-TOKEN`.
    The JSON body must have a `token` field with the bootstrap token.
    Without a signed-in session, the endpoint returns `403`.
 5. Remove the key from the Secret.

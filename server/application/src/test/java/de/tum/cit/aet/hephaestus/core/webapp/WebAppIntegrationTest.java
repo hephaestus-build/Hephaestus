@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -40,8 +41,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * The server serves the built web app (ADR 0100): the page with its config record for every client route, the files
- * with their cache rules, the legal pages, the two discovery documents, and the host rules of workspace subdomains.
- * The base class turns workspace subdomains on under {@code hephaestus.build}, and the test profile serves the fixture in
+ * with their cache rules, the legal pages, the two discovery documents, and the rules of public workspace hosts.
+ * The base class turns those hosts on under {@code hephaestus.build}, and the test profile serves the fixture in
  * {@code src/test/resources/web-app-fixture}, also when a built web app is on the classpath.
  */
 class WebAppIntegrationTest extends RealAuthIntegrationTest {
@@ -100,8 +101,6 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
                                     containsString("<script type=\"application/json\" id=\"hephaestus-config\">"),
                                     containsString("\"serverUrl\":\"https://hephaestus.build/api\""),
                                     containsString("\"version\":\"0.0.0-development\""),
-                                    containsString(
-                                            "\"workspaceSubdomains\":{\"enabled\":true,\"baseDomain\":\"hephaestus.build\"}"),
                                     containsString("\"xsrfCookieName\":\"__Host-XSRF-TOKEN\""))));
         }
         mvc().perform(head("/w/acme"))
@@ -227,7 +226,9 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
         // Spring MVC decodes `/%61pi/user` to the API's `/api/user`; the web app's permit must not reach it.
         mvc().perform(get(URI.create("/%61pi/user"))).andExpect(status().isUnauthorized());
         mvc().perform(onHost(get(URI.create("/%61pi/identity-providers")), "acme.hephaestus.build"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isPermanentRedirect())
+                .andExpect(header().string(
+                                "Location", "https://hephaestus.build/w/acme/%61pi/identity-providers"));
     }
 
     @Test
@@ -255,36 +256,53 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.apexOrigin").value("https://hephaestus.build"))
-                .andExpect(jsonPath("$.baseDomain").value("hephaestus.build"))
-                .andExpect(jsonPath("$.workspaceSubdomainsEnabled").value(true))
                 // A build from source is no release, so the document names none.
                 .andExpect(jsonPath("$.version").value(""));
     }
 
     @Test
-    void shouldPublishTheSecurityContactWithoutACanonicalLineWhenWorkspacesHaveHosts() throws Exception {
+    void shouldPublishTheSecurityContactWithItsCanonicalAddress() throws Exception {
         mvc().perform(get("/.well-known/security.txt"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", startsWith("text/plain")))
                 .andExpect(content()
                         .string(allOf(
                                 startsWith("Contact: mailto:security@hephaestus.build\n"),
-                                containsString("\nExpires: "),
-                                not(containsString("Canonical:")))));
+                                containsString("\nCanonical: https://hephaestus.build/.well-known/security.txt\n"),
+                                containsString("\nExpires: "))));
     }
 
     @Test
-    void shouldServeOnlyTheWebAppWhenTheHostIsAWorkspaceHost() throws Exception {
-        mvc().perform(onHost(get("/practices"), "acme.hephaestus.build")).andExpect(status().isOk());
-        for (String path : new String[] {
-            "/api/identity-providers",
-            "/login",
-            "/webhooks/github",
-            "/actuator/health",
-            "/.well-known/oauth-authorization-server"
+    void shouldMoveEveryPathOfAWorkspaceHostToTheInstanceHost() throws Exception {
+        for (String[] move : new String[][] {
+            {"/", "https://hephaestus.build/w/acme"},
+            {"/practice-profile?tab=all", "https://hephaestus.build/w/acme/practice-profile?tab=all"},
+            {"/api/identity-providers", "https://hephaestus.build/w/acme/api/identity-providers"},
+            {"/login", "https://hephaestus.build/w/acme/login"},
+            {"/.well-known/hephaestus.json", "https://hephaestus.build/w/acme/.well-known/hephaestus.json"},
+            {"//evil.example", "https://hephaestus.build/w/acme//evil.example"}
         }) {
-            mvc().perform(onHost(get(path), "acme.hephaestus.build")).andExpect(status().isNotFound());
+            mvc().perform(onHost(get(URI.create("https://acme.hephaestus.build" + move[0])), "acme.hephaestus.build"))
+                    .andExpect(status().isPermanentRedirect())
+                    .andExpect(header().string("Location", move[1]))
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(header().doesNotExist("Set-Cookie"));
         }
+    }
+
+    @Test
+    void shouldGrantAWorkspaceHostNoCrossOriginAccess() throws Exception {
+        mvc().perform(options("/user")
+                        .header(HttpHeaders.ORIGIN, "https://acme.hephaestus.build")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS));
+    }
+
+    @Test
+    void shouldServeAWorkspacePathOnTheInstanceHost() throws Exception {
+        mvc().perform(onHost(get("/w/acme/practices"), "hephaestus.build")).andExpect(status().isOk());
     }
 
     @Test
@@ -295,63 +313,47 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldMoveAWorkspacePathToItsOwnHostWhenItIsReadOnTheApex() throws Exception {
-        mvc().perform(onHost(get("/w/acme/practices?tab=all"), "hephaestus.build"))
-                .andExpect(status().isPermanentRedirect())
-                .andExpect(header().string("Location", "https://acme.hephaestus.build/practices?tab=all"))
-                .andExpect(header().string("Cache-Control", "no-store"));
-        mvc().perform(onHost(get("/w/acme"), "hephaestus.build"))
-                .andExpect(header().string("Location", "https://acme.hephaestus.build/"));
-    }
-
-    @Test
-    void shouldSendTheHeaderSetWhenTheHostRulesAnswerThemselves() throws Exception {
-        // A real server, so the 404 also passes the container's error dispatch. The referrer policy follows the
-        // request: `/` is the web app's, and the API's path is not.
-        for (String[] request : new String[][] {
-            {"acme.hephaestus.build", "/api/identity-providers", "strict-origin-when-cross-origin"},
-            {"www.hephaestus.build", "/", "no-referrer"}
-        }) {
-            assertHeaderSet(rootRequest(HttpMethod.GET, request[0], request[1])
-                            .exchange()
-                            .expectStatus()
-                            .isNotFound())
-                    .expectHeader()
-                    .valueEquals("Referrer-Policy", request[2])
-                    .expectBody(Void.class);
-        }
-        assertHeaderSet(rootRequest(HttpMethod.GET, "hephaestus.build", "/w/acme/practices")
+    void shouldSendTheHeaderSetWhenTheHostRulesAnswerThemselves() {
+        // A real server, so the 404 also passes the container's error dispatch.
+        assertHeaderSet(rootRequest(HttpMethod.GET, "www.hephaestus.build", "/")
+                        .exchange()
+                        .expectStatus()
+                        .isNotFound())
+                .expectBody(Void.class);
+        assertHeaderSet(rootRequest(HttpMethod.GET, "acme.hephaestus.build", "/api/identity-providers")
                         .exchange()
                         .expectStatus()
                         .isPermanentRedirect())
-                .expectHeader()
-                .valueEquals("Referrer-Policy", "no-referrer")
-                .expectHeader()
-                .valueEquals("Location", "https://acme.hephaestus.build/practices")
                 .expectBody(Void.class);
-        // HSTS goes only on a secure request, as on every other response.
-        mvc().perform(onHost(get("/api/identity-providers").secure(true), "acme.hephaestus.build"))
-                .andExpect(status().isNotFound())
-                .andExpect(header().string("Strict-Transport-Security", containsString("max-age=2592000")));
     }
 
     @Test
-    void shouldMoveAWorkspacePathOnHeadAndNeverMoveAWrite() {
-        rootRequest(HttpMethod.HEAD, "hephaestus.build", "/w/acme/practices")
+    void shouldMoveAReadOnHeadAndNeverMoveAWrite() {
+        rootRequest(HttpMethod.HEAD, "acme.hephaestus.build", "/practices")
                 .exchange()
                 .expectStatus()
                 .isPermanentRedirect()
                 .expectHeader()
-                .valueEquals("Location", "https://acme.hephaestus.build/practices")
+                .valueEquals("Location", "https://hephaestus.build/w/acme/practices")
                 .expectBody(Void.class);
         // A 308 keeps the method and body, so a moved POST would replay a write on another origin.
-        rootRequest(HttpMethod.POST, "hephaestus.build", "/w/acme/practices")
-                .exchange()
-                .expectStatus()
-                .is4xxClientError()
-                .expectHeader()
-                .doesNotExist("Location")
-                .expectBody(Void.class);
+        for (HttpMethod method : new HttpMethod[] {HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.OPTIONS}) {
+            rootRequest(method, "acme.hephaestus.build", "/api/user")
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectHeader()
+                    .doesNotExist("Location")
+                    .expectBody(Void.class);
+        }
+    }
+
+    /** HSTS goes only on a secure request, as on every other response. */
+    @Test
+    void shouldSendHstsOnASecureRequestToAWorkspaceHost() throws Exception {
+        mvc().perform(onHost(get("/practices").secure(true), "acme.hephaestus.build"))
+                .andExpect(status().isPermanentRedirect())
+                .andExpect(header().string("Strict-Transport-Security", containsString("max-age=2592000")));
     }
 
     private WebTestClient.RequestHeadersSpec<?> rootRequest(HttpMethod method, String host, String path) {

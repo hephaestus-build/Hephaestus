@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.config.ApplicationProperties;
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAddresses;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.scm.context.WorkspaceScmProjection;
@@ -34,15 +34,12 @@ public class ScmFeedbackFormatter {
     private final String webappUrl;
     private final String preferencesUrl;
     private final WorkspaceSummaryQuery workspaces;
-    private final WorkspaceSubdomainProperties subdomains;
 
     public ScmFeedbackFormatter(
             ApplicationProperties applicationProperties,
-            WorkspaceSummaryQuery workspaces,
-            WorkspaceSubdomainProperties subdomains) {
+            WorkspaceSummaryQuery workspaces) {
         this.webappUrl = applicationProperties.webapp().url();
         this.workspaces = workspaces;
-        this.subdomains = subdomains;
         this.preferencesUrl = UriComponentsBuilder.fromUriString(webappUrl)
                 .pathSegment("settings")
                 .fragment("practice-feedback")
@@ -107,7 +104,7 @@ public class ScmFeedbackFormatter {
                 .findById(workspaceId)
                 .orElseThrow(() -> new IllegalStateException("A review job's workspace exists"))
                 .slug();
-        return UriComponentsBuilder.fromUriString(subdomains.address(slug, webappUrl))
+        return UriComponentsBuilder.fromUriString(WorkspaceAddresses.of(webappUrl, slug))
                 .pathSegment("feedback", Long.toString(itemId))
                 .build()
                 .encode()

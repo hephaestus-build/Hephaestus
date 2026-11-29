@@ -7,7 +7,7 @@ import { SITE_URL } from "@/lib/site";
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 /*
- * The theme is one cookie across the Hephaestus hosts (ADR 0053, amendment of 2026-10-26). Before paint, this script
+ * The theme is one cookie across the Hephaestus hosts (ADR 0155). Before paint, this script
  * copies the cookie into the `theme` key that `next-themes` reads. The first valid cookie wins, as in the web app's
  * `readThemeCookie`.
  */

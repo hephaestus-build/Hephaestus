@@ -353,13 +353,13 @@ Legal basis: your consent (Art. 6(1)(a) GDPR). You can withdraw it at any time i
 Withdrawing doesn't affect issues that are already public. You can make each of them private.
 ```
 
-### Workspace addresses
+### Public workspace hosts
 
-With workspace addresses on, each workspace has its own host, such as `team.example.org`.
+With public workspace hosts on, each workspace also has a host name, such as `team.example.org`, which redirects to the instance host.
 Sign-in and its cookies stay on the instance host.
 The web app asks for no cookie choice, because it sets no optional cookie.
-The theme is one cookie, `hephaestus-theme`, on the workspace base domain (`Domain=`, `SameSite=Lax`, and `Secure` on HTTPS).
-Thus, all workspace hosts share the light or dark mode.
+The theme is one cookie, `hephaestus-theme`, on the instance host and the hosts under it (`Domain=`, `SameSite=Lax`, and `Secure` on HTTPS).
+Thus, the web app and the documentation site under the instance host share the light or dark mode.
 It is a strictly necessary preference cookie that the reader sets, and it expires after one year.
 
 A wildcard certificate through the DNS-01 challenge needs no proxy, and the DNS provider receives no request data.
@@ -367,8 +367,8 @@ If a proxy or CDN serves the hosts, it is a recipient.
 Name it in the notice.
 
 ```md
-A workspace can have its own address, such as [team.example.org]. Sign-in and its cookies stay on
-[example.org]. All these addresses share one strictly necessary cookie, hephaestus-theme, that
-remembers your light or dark mode for one year. [If a proxy or CDN serves these addresses: its
-provider, role and transfer basis.]
+A workspace can have its own address, such as [team.example.org], which redirects to [example.org].
+Sign-in and its cookies stay on [example.org]. [example.org] and the addresses under it share one
+strictly necessary cookie, hephaestus-theme, that remembers your light or dark mode for one year.
+[If a proxy or CDN serves these addresses: its provider, role and transfer basis.]
 ```

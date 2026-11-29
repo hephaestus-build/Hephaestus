@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.core.security;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
 import de.tum.cit.aet.hephaestus.core.webapp.WebAppRequests;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -64,11 +63,8 @@ public final class SecurityHeaders {
 
     private final List<HeaderWriter> writers;
 
-    public SecurityHeaders(
-            @Value("${hephaestus.auth.issuer}") URI issuer, WorkspaceSubdomainProperties workspaceSubdomains) {
-        String contentSecurityPolicy = contentSecurityPolicy(
-                "https".equals(issuer.getScheme()),
-                workspaceSubdomains.enabled() ? "https://" + workspaceSubdomains.baseDomain() : null);
+    public SecurityHeaders(@Value("${hephaestus.auth.issuer}") URI issuer) {
+        String contentSecurityPolicy = contentSecurityPolicy("https".equals(issuer.getScheme()));
         // A policy file without `script-src 'self'` fails here, at startup, not on the first page.
         pagePolicy(contentSecurityPolicy, "startup-check");
         this.writers = writers(contentSecurityPolicy);
@@ -91,19 +87,11 @@ public final class SecurityHeaders {
      *       styles.</li>
      *   <li>{@code img-src https:} shows avatars from any provider host without listing them, and still blocks
      *       plain HTTP.</li>
-     *   <li>{@code connect-src} adds the apex when workspaces have their own hosts: a page on a workspace host calls
-     *       the API on the apex.</li>
      *   <li>{@code upgrade-insecure-requests} only on an HTTPS deployment, so a local HTTP run keeps its requests.</li>
      * </ul>
      */
-    static String contentSecurityPolicy(boolean https, @Nullable String apexOrigin) {
-        var directives = new ArrayList<String>();
-        for (String directive : policyDirectives()) {
-            directives.add(
-                    apexOrigin != null && directive.startsWith("connect-src ")
-                            ? directive + " " + apexOrigin
-                            : directive);
-        }
+    static String contentSecurityPolicy(boolean https) {
+        var directives = new ArrayList<>(policyDirectives());
         if (https) {
             directives.add("upgrade-insecure-requests");
         }

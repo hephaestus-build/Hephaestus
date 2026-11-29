@@ -4,7 +4,6 @@ const record = {
 	version: "v1.2.3",
 	clientUrl: "https://app.example.test",
 	serverUrl: "https://app.example.test/api",
-	workspaceSubdomains: { enabled: false, baseDomain: "app.example.test" },
 	xsrfCookieName: "__Host-XSRF-TOKEN",
 	deploymentEnvironment: "staging",
 	commit: "a".repeat(40),

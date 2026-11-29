@@ -4,7 +4,7 @@ import { client } from "@/api/client.gen";
 import { isProblemType } from "@/lib/problem-detail";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 
-/** The focused page that asks for a passkey; an apex path in `workspace-address`. */
+/** The focused page that asks for a passkey. */
 export const PASSKEY_CHALLENGE_PATH = "/verify-passkey";
 
 /** Where a confirmed challenge goes: a safe local path, never the challenge itself. */
