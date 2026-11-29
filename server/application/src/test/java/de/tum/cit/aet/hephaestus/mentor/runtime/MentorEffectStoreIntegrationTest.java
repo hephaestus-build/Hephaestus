@@ -52,7 +52,8 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
     private final long colleague = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
 
     /** The owner columns of a row: a person's account, or a team with the member who asked or with no one. */
-    private record Owner(@Nullable Long account, String kind, @Nullable UUID team) {}
+    private record Owner(
+            @Nullable Long account, String kind, @Nullable UUID team) {}
 
     @Test
     void shouldRefuseASecondEffectWithTheSameOwnerAndKey() {
@@ -67,7 +68,9 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         String notice = "notice:" + member + ":7";
         effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", notice);
 
-        refused(() -> effect(workspace, person(member), request, "TERMINAL_FAILURE", "SLACK", key), "uk_mentor_effect_key");
+        refused(
+                () -> effect(workspace, person(member), request, "TERMINAL_FAILURE", "SLACK", key),
+                "uk_mentor_effect_key");
         refused(
                 () -> effect(workspace, teamOf(team, null), teamRequest, "ANSWER", "APP", teamKey),
                 "uk_mentor_effect_team_key");
@@ -83,12 +86,14 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseASecondEffectOfTheSameOutboxAction() {
         long workspace = workspace();
         UUID request = slackRequest(workspace, member);
-        UUID receipt = effect(workspace, person(member), request, "RECEIPT", "SLACK", "request:" + request + ":receipt");
+        UUID receipt =
+                effect(workspace, person(member), request, "RECEIPT", "SLACK", "request:" + request + ":receipt");
         UUID answer = effect(workspace, person(member), request, "ANSWER", "SLACK", "request:" + request + ":terminal");
         UUID action = UUID.randomUUID();
         owner.update("UPDATE mentor_effect SET action_id = ? WHERE id = ?", action, receipt);
 
-        refused(() -> owner.update("UPDATE mentor_effect SET action_id = ? WHERE id = ?", action, answer),
+        refused(
+                () -> owner.update("UPDATE mentor_effect SET action_id = ? WHERE id = ?", action, answer),
                 "uk_mentor_effect_action");
     }
 
@@ -98,12 +103,15 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         UUID team = team(workspace);
         UUID request = slackRequest(workspace, member);
 
-        refused(() -> effect(workspace, person(member), request, "RETENTION_NOTICE", "SLACK", "n1"),
+        refused(
+                () -> effect(workspace, person(member), request, "RETENTION_NOTICE", "SLACK", "n1"),
                 "ck_mentor_effect_request");
         refused(() -> effect(workspace, person(member), null, "RECEIPT", "SLACK", "r1"), "ck_mentor_effect_request");
-        refused(() -> effect(workspace, new Owner(null, "PERSONAL", null), null, "RETENTION_NOTICE", "SLACK", "n2"),
+        refused(
+                () -> effect(workspace, new Owner(null, "PERSONAL", null), null, "RETENTION_NOTICE", "SLACK", "n2"),
                 "ck_mentor_effect_owner");
-        refused(() -> effect(workspace, new Owner(member, "PERSONAL", team), null, "RETENTION_NOTICE", "SLACK", "n3"),
+        refused(
+                () -> effect(workspace, new Owner(member, "PERSONAL", team), null, "RETENTION_NOTICE", "SLACK", "n3"),
                 "ck_mentor_effect_team");
         refused(() -> effect(workspace, person(member), request, "TEXT", "SLACK", "t1"), "ck_mentor_effect_kind");
         UUID answer = effect(workspace, person(member), request, "ANSWER", "SLACK", "request:" + request + ":terminal");
@@ -126,15 +134,20 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         UUID personsRequest = slackRequest(workspace, member);
         UUID teamsRequest = teamRequest(workspace, team, member);
 
-        crossesOwners("a person's effect of another person's request",
+        crossesOwners(
+                "a person's effect of another person's request",
                 () -> effect(workspace, person(colleague), personsRequest, "ANSWER", "SLACK", "x1"));
-        crossesOwners("a person's effect of a team request",
+        crossesOwners(
+                "a person's effect of a team request",
                 () -> effect(workspace, person(member), teamsRequest, "ANSWER", "APP", "x2"));
-        crossesOwners("a team's effect of another team's request",
+        crossesOwners(
+                "a team's effect of another team's request",
                 () -> effect(workspace, teamOf(otherTeam, member), teamsRequest, "ANSWER", "APP", "x3"));
-        crossesOwners("a team's effect of a person's request",
+        crossesOwners(
+                "a team's effect of a person's request",
                 () -> effect(workspace, teamOf(team, member), personsRequest, "ANSWER", "SLACK", "x4"));
-        crossesOwners("a team's effect named in another workspace",
+        crossesOwners(
+                "a team's effect named in another workspace",
                 () -> effect(elsewhere, teamOf(team, null), teamsRequest, "ANSWER", "APP", "x5"));
     }
 
@@ -148,21 +161,36 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         UUID personal = effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member);
         UUID teams = teamEffect(workspace, team, member);
 
-        assertThat(visible(() -> owners.ofJob(member), personal)).as("the person").isOne();
-        assertThat(visible(() -> owners.ofJob(colleague), personal)).as("another person").isZero();
-        assertThat(visible(() -> owners.ofTeamJob(workspace, team), personal)).as("a team").isZero();
-        assertThat(visible(() -> owners.ofTeamJob(workspace, team), teams)).as("the team").isOne();
-        assertThat(visible(() -> owners.ofJob(member), teams)).as("the member who asked").isZero();
-        assertThat(visible(() -> owners.ofTeamJob(workspace, other), teams)).as("another team").isZero();
-        assertThat(visible(() -> owners.ofTeamJob(elsewhere, team), teams)).as("another workspace").isZero();
-        assertThatThrownBy(() -> as(() -> owners.ofJob(colleague),
+        assertThat(visible(() -> owners.ofJob(member), personal))
+                .as("the person")
+                .isOne();
+        assertThat(visible(() -> owners.ofJob(colleague), personal))
+                .as("another person")
+                .isZero();
+        assertThat(visible(() -> owners.ofTeamJob(workspace, team), personal))
+                .as("a team")
+                .isZero();
+        assertThat(visible(() -> owners.ofTeamJob(workspace, team), teams))
+                .as("the team")
+                .isOne();
+        assertThat(visible(() -> owners.ofJob(member), teams))
+                .as("the member who asked")
+                .isZero();
+        assertThat(visible(() -> owners.ofTeamJob(workspace, other), teams))
+                .as("another team")
+                .isZero();
+        assertThat(visible(() -> owners.ofTeamJob(elsewhere, team), teams))
+                .as("another workspace")
+                .isZero();
+        assertThatThrownBy(() -> as(
+                        () -> owners.ofJob(colleague),
                         () -> effect(jdbc, workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "w1")))
                 .as("a person writing another person's effect")
                 .isInstanceOf(DataAccessException.class)
                 .rootCause()
                 .hasMessageContaining("row-level security");
-        assertThatThrownBy(() -> as(() -> owners.ofTeamJob(workspace, other),
-                        () -> teamEffect(jdbc, workspace, team, member)))
+        assertThatThrownBy(() ->
+                        as(() -> owners.ofTeamJob(workspace, other), () -> teamEffect(jdbc, workspace, team, member)))
                 .as("a team writing another team's effect")
                 .isInstanceOf(DataAccessException.class)
                 .rootCause()
@@ -176,7 +204,8 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         UUID deleted = slackRequest(workspace, member);
         UUID kept = slackRequest(workspace, member);
         UUID teamsRequest = teamRequest(workspace, team, member);
-        UUID receipt = effect(workspace, person(member), deleted, "RECEIPT", "SLACK", "request:" + deleted + ":receipt");
+        UUID receipt =
+                effect(workspace, person(member), deleted, "RECEIPT", "SLACK", "request:" + deleted + ":receipt");
         UUID answer = effect(workspace, person(member), deleted, "ANSWER", "SLACK", "request:" + deleted + ":terminal");
         UUID keptAnswer = effect(workspace, person(member), kept, "ANSWER", "SLACK", "request:" + kept + ":terminal");
         UUID notice = effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
@@ -184,9 +213,12 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
 
         owner.update("DELETE FROM mentor_request WHERE id IN (?, ?)", deleted, teamsRequest);
 
-        assertThat(List.of(count(receipt), count(answer), count(teamsAnswer))).as("the deleted requests' effects")
+        assertThat(List.of(count(receipt), count(answer), count(teamsAnswer)))
+                .as("the deleted requests' effects")
                 .containsOnly(0);
-        assertThat(List.of(count(keptAnswer), count(notice))).as("every other effect").containsOnly(1);
+        assertThat(List.of(count(keptAnswer), count(notice)))
+                .as("every other effect")
+                .containsOnly(1);
     }
 
     @Test
@@ -198,8 +230,12 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> cleanup.deleteWorkspaceData(purged));
 
-        assertThat(purgedEffects.stream().map(this::count)).as("the purged workspace").containsOnly(0);
-        assertThat(keptEffects.stream().map(this::count)).as("another workspace").containsOnly(1);
+        assertThat(purgedEffects.stream().map(this::count))
+                .as("the purged workspace")
+                .containsOnly(0);
+        assertThat(keptEffects.stream().map(this::count))
+                .as("another workspace")
+                .containsOnly(1);
     }
 
     /** A Slack disconnect erases the workspace's Slack effects, a notice too. A team's app effects stay. */
@@ -209,16 +245,21 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         long kept = workspace();
         UUID team = team(workspace);
         UUID request = slackRequest(workspace, member);
-        UUID receipt = effect(workspace, person(member), request, "RECEIPT", "SLACK", "request:" + request + ":receipt");
-        UUID pointer = effect(workspace, person(member), request, "CONTINUATION", "APP", "request:" + request + ":terminal");
+        UUID receipt =
+                effect(workspace, person(member), request, "RECEIPT", "SLACK", "request:" + request + ":receipt");
+        UUID pointer =
+                effect(workspace, person(member), request, "CONTINUATION", "APP", "request:" + request + ":terminal");
         UUID notice = effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
         UUID teamsAnswer = teamEffect(workspace, team, member);
         UUID keptNotice = effect(kept, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":8");
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> cleanup.eraseSlackRows(workspace));
 
-        assertThat(List.of(count(receipt), count(pointer), count(notice))).as("the Slack effects").containsOnly(0);
-        assertThat(List.of(count(teamsAnswer), count(keptNotice))).as("the team's and another workspace's")
+        assertThat(List.of(count(receipt), count(pointer), count(notice)))
+                .as("the Slack effects")
+                .containsOnly(0);
+        assertThat(List.of(count(teamsAnswer), count(keptNotice)))
+                .as("the team's and another workspace's")
                 .containsOnly(1);
     }
 
@@ -234,7 +275,9 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         owner.update("DELETE FROM project_team WHERE id = ?", deleted);
 
         assertThat(count(deletedEffect)).as("the deleted team's effect").isZero();
-        assertThat(List.of(count(keptEffect), count(personal))).as("every other effect").containsOnly(1);
+        assertThat(List.of(count(keptEffect), count(personal)))
+                .as("every other effect")
+                .containsOnly(1);
     }
 
     /**
@@ -254,7 +297,9 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         as(() -> owners.ofJob(member), () -> jdbc.update("DELETE FROM mentor_effect"));
 
         assertThat(List.of(count(own), count(asked))).as("the member's effects").containsOnly(0);
-        assertThat(List.of(count(colleagues), count(nobodys))).as("every other effect").containsOnly(1);
+        assertThat(List.of(count(colleagues), count(nobodys)))
+                .as("every other effect")
+                .containsOnly(1);
     }
 
     /** A purge's every kind of effect: a person's Slack and app effects, a notice and a team's effects. */
@@ -322,15 +367,10 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private int settle(UUID effect, String outcome, @Nullable String providerRef, @Nullable String reason) {
-        return owner.update(
-                """
+        return owner.update("""
                 UPDATE mentor_effect SET outcome = ?, outcome_provider_ref = ?, outcome_reason = ?, settled_at = now()
                 WHERE id = ?
-                """,
-                outcome,
-                providerRef,
-                reason,
-                effect);
+                """, outcome, providerRef, reason, effect);
     }
 
     /** A person's question on the workspace's Slack binding, and its request. */
@@ -346,22 +386,19 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID source(
-            long account, long workspace, String transport, @Nullable Long binding, String ownerKind, @Nullable UUID team) {
+            long account,
+            long workspace,
+            String transport,
+            @Nullable Long binding,
+            String ownerKind,
+            @Nullable UUID team) {
         UUID source = UUID.randomUUID();
         owner.update(
                 """
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
                     producer, revision, state, transport, owner_kind, team_id)
                 VALUES (?, ?, ?, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?)
-                """,
-                source,
-                account,
-                binding,
-                workspace,
-                UUID.randomUUID().toString(),
-                transport,
-                ownerKind,
-                team);
+                """, source, account, binding, workspace, UUID.randomUUID().toString(), transport, ownerKind, team);
         return source;
     }
 
