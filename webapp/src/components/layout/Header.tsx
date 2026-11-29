@@ -1,6 +1,6 @@
 import { TagIcon } from "@primer/octicons-react";
 import { Link } from "@tanstack/react-router";
-import { History, ListChecks, LogOut, UserRoundCog } from "lucide-react";
+import { History, ListChecks, LogOut, Target, UserRoundCog } from "lucide-react";
 
 import { cn } from "cn";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
@@ -185,6 +185,18 @@ export default function Header({
 												<span>Get started</span>
 											</DropdownMenuItem>
 										)}
+										<DropdownMenuItem
+											render={
+												<Link
+													to="/our-work"
+													search={{ chromeWorkspace: workspaceSlug }}
+													className="[&]:no-underline"
+												/>
+											}
+										>
+											<Target aria-hidden />
+											<span>Our work</span>
+										</DropdownMenuItem>
 										<DropdownMenuItem
 											render={
 												<Link
