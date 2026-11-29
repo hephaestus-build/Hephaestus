@@ -118,14 +118,23 @@ class ContentAudienceCeilingIntegrationTest extends BaseIntegrationTest {
         seal(closedEarly, null, SEALED);
         UUID closedLate = reviewOf(observation(SEALED, null));
         seal(closedLate, null, CLOSED);
-        UUID open = reviewOf(observation(SEALED, null));
-        jdbc.update(
-                "UPDATE review SET status = 'RUNNING', completed_at = NULL, stop_reason = NULL WHERE id = ?", open);
+        // A review that is still queued, with no result: a terminal review keeps its status.
+        UUID open = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+                  'id', CAST(? AS text), 'status', 'QUEUED', 'completed_at', NULL, 'stop_reason', NULL,
+                  'sealed_at', NULL))).*
+                FROM review v WHERE v.id = ?
+                """, open.toString(), closedLate);
 
         assertThat(ceiling.mayReadReview(id(), closedEarly, c)).isFalse();
         assertThat(ceiling.mayReadReview(id(), closedLate, c)).isTrue();
-        assertThat(ceiling.mayReadReview(id(), open, c)).as("an open review with no seal").isTrue();
-        assertThat(ceiling.mayReadReview(id(), open, account())).as("a workspace member outside the team").isFalse();
+        assertThat(ceiling.mayReadReview(id(), open, c))
+                .as("an open review with no seal")
+                .isTrue();
+        assertThat(ceiling.mayReadReview(id(), open, account()))
+                .as("a workspace member outside the team")
+                .isFalse();
     }
 
     @Test
@@ -154,10 +163,18 @@ class ContentAudienceCeilingIntegrationTest extends BaseIntegrationTest {
         var otherScenario = data.scenario();
         long otherWorkspace = Objects.requireNonNull(otherScenario.workspace().getId());
 
-        assertThat(ceiling.mayReadReview(id(), review, admin)).as("a workspace admin outside the team").isFalse();
-        assertThat(ceiling.mayReadReview(id(), UUID.randomUUID(), a)).as("an unknown review").isFalse();
-        assertThat(ceiling.mayReadReview(otherWorkspace, review, a)).as("asked in another workspace").isFalse();
-        assertThat(ceiling.mayReadReview(id(), reviewOf(personal), a)).as("a personal review").isFalse();
+        assertThat(ceiling.mayReadReview(id(), review, admin))
+                .as("a workspace admin outside the team")
+                .isFalse();
+        assertThat(ceiling.mayReadReview(id(), UUID.randomUUID(), a))
+                .as("an unknown review")
+                .isFalse();
+        assertThat(ceiling.mayReadReview(otherWorkspace, review, a))
+                .as("asked in another workspace")
+                .isFalse();
+        assertThat(ceiling.mayReadReview(id(), reviewOf(personal), a))
+                .as("a personal review")
+                .isFalse();
         assertThat(ceiling.readableObservations(id(), Set.of(personal, UUID.randomUUID()), a))
                 .isEmpty();
         assertThat(ceiling.readableObservations(otherWorkspace, Set.of(observation), a))

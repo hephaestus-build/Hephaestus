@@ -158,7 +158,9 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         add(course, team, student, rejoined);
         assertThat(start(course, team, student)).contains(rejoined);
 
-        assertThat(start(course, elsewhere, student)).as("a team of another workspace").isEmpty();
+        assertThat(start(course, elsewhere, student))
+                .as("a team of another workspace")
+                .isEmpty();
         assertThat(start(otherCourse, elsewhere, student)).isPresent();
 
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", team, id(course));

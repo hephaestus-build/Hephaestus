@@ -36,18 +36,14 @@ class ReviewFirstSealMigrationTest {
                 VALUES ('%s', 978001, 978006, 'ITEM', 'native-v2', 'REQUEST', 'COMPLETE', now(), '2026-10-05T08:00:00Z'),
                        ('%s', 978001, 978006, 'ITEM', 'native-v3', 'REQUEST', 'QUEUED', now(), NULL);
                 """.formatted(
-                        NativePracticeFixture.insertResult("MET", "'{}'", "'2026-10-01T08:00:00Z'"),
-                        SEALED,
-                        CLOSED,
-                        OPEN));
+                NativePracticeFixture.insertResult("MET", "'{}'", "'2026-10-01T08:00:00Z'"), SEALED, CLOSED, OPEN));
 
         liquibase(database, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG));
         assertSeals(database);
 
         // As after a run that stopped before Liquibase recorded the backfill: it runs again and changes nothing.
         PracticeMigrationFixture.execute(
-                database,
-                "DELETE FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG + "' AND id LIKE '%-3'");
+                database, "DELETE FROM databasechangelog WHERE filename LIKE '%" + CHANGELOG + "' AND id LIKE '%-3'");
         liquibase(database, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG));
         assertSeals(database);
 
@@ -67,7 +63,8 @@ class ReviewFirstSealMigrationTest {
 
     private static List<@Nullable String> seal(TestDatabase database, String review) {
         return PracticeMigrationFixture.column(
-                database, "SELECT (sealed_at AT TIME ZONE 'UTC')::text || '+00' FROM review WHERE id = '" + review + "'");
+                database,
+                "SELECT (sealed_at AT TIME ZONE 'UTC')::text || '+00' FROM review WHERE id = '" + review + "'");
     }
 
     private interface Migration {

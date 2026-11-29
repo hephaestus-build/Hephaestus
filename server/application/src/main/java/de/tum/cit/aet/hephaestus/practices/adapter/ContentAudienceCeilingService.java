@@ -1,9 +1,9 @@
-package de.tum.cit.aet.hephaestus.practices.review;
+package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceCeiling;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
-import de.tum.cit.aet.hephaestus.practices.review.ContentAudienceCeilingRepository.TeamObservation;
+import de.tum.cit.aet.hephaestus.practices.adapter.ContentAudienceCeilingRepository.TeamObservation;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import java.time.Clock;
 import java.time.Instant;
