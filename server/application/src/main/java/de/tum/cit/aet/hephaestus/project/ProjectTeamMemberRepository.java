@@ -51,6 +51,11 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
             nativeQuery = true)
     List<UUID> holdStandingTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
+    /** As {@link #holdTeamKey}, but empty rather than waiting while a delete holds the team. */
+    @NativeQuery("SELECT id FROM project_team WHERE id = :teamId AND workspace_id = :workspaceId"
+            + " FOR KEY SHARE SKIP LOCKED")
+    List<UUID> tryHoldTeamKey(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
     String TEAM_REMOVED =
             "SELECT removed_at IS NOT NULL FROM project_team WHERE id = :teamId AND workspace_id = :workspaceId";
 

@@ -13,9 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Opens the discussion of a team review in the seal's own transaction, so that a member can ask about the review before
- * Hephaestus posts into it. It holds only the team's key, which the thread's row takes anyway: it waits for no removal
- * of the team and no change of its members. A removed team gets the thread too. A team that is gone gets none, and the
- * seal goes on.
+ * Hephaestus posts into it. It holds only the team's key, which the thread's row takes anyway, and never waits for it:
+ * a removal does not conflict, and a team that another transaction deletes gets no thread. The seal holds rows that a
+ * delete of a team takes after the team, so waiting there could cost the seal.
+ *
+ * <p>A seal publishes {@link ReviewSealed} only while the submitted version stands. A review that seals after its
+ * version ended, as after its team was removed, gets its discussion with the first post.
  */
 @Component
 @ConditionalOnServerRole
@@ -30,7 +33,7 @@ class TeamThreadAtSeal {
     @Transactional(propagation = Propagation.MANDATORY)
     public void on(ReviewSealed sealed) {
         reviews.audienceTeamId(sealed.workspaceId(), sealed.reviewId())
-                .filter(team -> teams.holdKey(sealed.workspaceId(), team))
+                .filter(team -> teams.tryHoldKey(sealed.workspaceId(), team))
                 .ifPresent(team -> posts.open(sealed.workspaceId(), team, sealed.reviewId()));
     }
 }

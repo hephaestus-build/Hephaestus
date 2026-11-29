@@ -88,8 +88,8 @@ class TeamThreadAtSealIntegrationTest extends AbstractTeamDiscussionStorageInteg
         var deleting = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.update("DELETE FROM project_team WHERE id = ?", team));
         var seal = CompletableFuture.runAsync(() -> seal(late));
-        deleting.commitAfter(seal, () -> assertThat(seal).isNotDone());
-        seal.join();
+        // The seal holds rows that a team delete takes next, so it passes the delete instead of waiting for it.
+        deleting.commitAfter(seal, () -> assertThat(seal).isCompleted());
         assertThat(threadsOf(late)).isEmpty();
 
         UUID other = team(place, author);
