@@ -5,6 +5,7 @@ import static java.util.stream.Collectors.toMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.PracticeReviewOutputController;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditActorRefDTO;
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
@@ -193,8 +194,25 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "path",
                         "openOnly",
                         "sort");
+        assertThat(handlerParameters("list"))
+                .containsExactly(
+                        "WorkspaceContext ws",
+                        "ReviewResultFilterParams filter",
+                        "ResultSort sort",
+                        "int page",
+                        "int size");
+        assertThat(handlerParameters("problems"))
+                .containsExactly("WorkspaceContext ws", "ReviewProblemFilterParams filter", "int page", "int size");
         assertThat(ResultSort.values()).extracting(Enum::name).containsExactly("NEWEST", "OLDEST", "ACTIONABILITY");
         assertThat(ReviewListSort.values()).extracting(Enum::name).containsExactly("NEWEST", "OLDEST");
+    }
+
+    private static List<String> handlerParameters(String handler) {
+        return Arrays.stream(PracticeReviewOutputController.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals(handler))
+                .flatMap(method -> Arrays.stream(method.getParameters()))
+                .map(parameter -> parameter.getType().getSimpleName() + " " + parameter.getName())
+                .toList();
     }
 
     private static List<String> parameters(Class<?> filter) {

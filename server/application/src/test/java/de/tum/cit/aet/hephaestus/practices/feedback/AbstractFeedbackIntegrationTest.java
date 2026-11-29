@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -133,6 +134,10 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     }
 
     protected FeedbackCopy summary(Feedback parent, FeedbackCopyState state) {
+        return summary(parent, state, null);
+    }
+
+    protected FeedbackCopy summary(Feedback parent, FeedbackCopyState state, @Nullable FeedbackStopReason reason) {
         UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0);
         boolean fenced = state == FeedbackCopyState.WRITE_STARTED
                 || state == FeedbackCopyState.POSTED
@@ -145,6 +150,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .kind(FeedbackCopyKind.SUMMARY)
                 .position(0)
                 .state(state)
+                .stopReason(reason)
                 .writeKey(id.toString())
                 .writeMarker(FeedbackIds.writeMarker(id))
                 .writeStartedAt(fenced ? AT : null)

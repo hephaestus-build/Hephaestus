@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -22,6 +26,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -131,9 +136,17 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         var capped = withheld(FeedbackStopReason.VOLUME_CAPPED);
 
         for (var parent : List.of(disagreed, notApplicable, composer)) {
-            detail(parent).jsonPath("$.stopReason").isEqualTo("NOT_SENT_AGAIN");
+            detail(parent)
+                    .jsonPath("$.stopReason")
+                    .isEqualTo("NOT_SENT_AGAIN")
+                    .jsonPath("$.checks[0].reason")
+                    .isEqualTo("NOT_SENT_AGAIN");
         }
-        detail(capped).jsonPath("$.stopReason").isEqualTo("VOLUME_CAPPED");
+        detail(capped)
+                .jsonPath("$.stopReason")
+                .isEqualTo("VOLUME_CAPPED")
+                .jsonPath("$.checks[0].reason")
+                .isEqualTo("VOLUME_CAPPED");
         selects("?stopReason=NOT_SENT_AGAIN", 3);
         selects("?stopReason=REACTED_DISAGREE", 0);
         selects("?stopReason=REACTED_NOT_APPLICABLE", 0);
@@ -160,13 +173,15 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     @WithAdminUser
     void shouldShowAndCountACopyThatWasNotSentWhileTheRestWas() {
         var live = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        summary(live, FeedbackCopyState.WITHHELD);
+        summary(live, FeedbackCopyState.WITHHELD, FeedbackStopReason.REACTED_DISAGREE);
 
         detail(live)
                 .jsonPath("$.copies.length()")
                 .isEqualTo(1)
                 .jsonPath("$.copies[0].state")
                 .isEqualTo("WITHHELD")
+                .jsonPath("$.copies[0].stopReason")
+                .isEqualTo("NOT_SENT_AGAIN")
                 .jsonPath("$.copyCounts.withheld")
                 .isEqualTo(1);
     }
@@ -181,9 +196,16 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .destination(FeedbackDestination.ON_WORK)
                 .state(FeedbackState.WITHHELD)
                 .stopReason(reason)
+                .checks(Map.of(FeedbackCheckStage.AUTOMATIC, refusal(reason)))
                 .body("Add a focused regression test.")
                 .createdAt(Instant.parse("2026-10-14T12:00:00Z"))
                 .build());
+    }
+
+    private static FeedbackChecks refusal(FeedbackStopReason reason) {
+        var facts = new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false);
+        return new FeedbackChecks(
+                List.of(new FeedbackCheck(FeedbackCheckStage.AUTOMATIC, false, reason, AT, facts)), AT);
     }
 
     private void selects(String query, int total) {
