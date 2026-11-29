@@ -362,8 +362,8 @@ void test("a served session lets the next practice start while another is still 
 		const exit = await runRunner(
 			cwd,
 			{},
-			// `slow` runs until `quick-three` has started. If the runner starts it only after `slow`, the hold
-			// times out first and the order below fails.
+			// `slow` runs until `quick-three` has started, so `quick-three` cannot start later than `slow` ends. If
+			// the runner starts it only after `slow`, the hold times out first and the order below fails.
 			{ PI_HOST_HOLD_UNTIL_STARTED: JSON.stringify({ slow: "quick-three" }) },
 		);
 		assert.equal(exit.status, 0, exit.stderr);
@@ -375,7 +375,7 @@ void test("a served session lets the next practice start while another is still 
 					starts.find((row) => field(row, "slug") === "quick-three"),
 					"at",
 				),
-			) <
+			) <=
 				Number(
 					field(
 						finishes.find((row) => field(row, "slug") === "slow"),

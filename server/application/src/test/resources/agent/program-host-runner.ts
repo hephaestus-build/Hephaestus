@@ -759,7 +759,8 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 		appendFileSync(nodePath.join(cwd, "captured", `${name}.jsonl`), `${JSON.stringify(value)}\n`);
 	};
 	// PI_HOST_HOLD_UNTIL_STARTED={"slow":"quick-three"}: a practice's model call lasts until the named practice's
-	// call has started, or 10 s at most. A test can then order two sessions without racing a wall clock.
+	// call has started, or 5 s at most. A test can then order two sessions without racing a wall clock. The bound
+	// stays below the runner's 10 s start credit, so that credit cannot start the named practice in time.
 	const holds = parseJson(process.env.PI_HOST_HOLD_UNTIL_STARTED ?? "{}");
 	const starts = new Map<string, PromiseWithResolvers<undefined>>();
 	const startOf = (slug: string) => {
@@ -770,7 +771,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	const holdUntilStarted = async (slug: string) => {
 		const until = field(holds, slug);
 		if (typeof until === "string") {
-			await Promise.race([startOf(until).promise, sleep(10_000)]);
+			await Promise.race([startOf(until).promise, sleep(5000)]);
 		}
 	};
 
