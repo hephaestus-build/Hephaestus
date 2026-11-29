@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,22 @@ public class ProjectTeamAuthority implements ProjectTeams {
                 .filter(row -> isInWorkspace(workspaceId, row.getAccountId()))
                 .map(row -> new Member(row.getAccountId(), row.getJoinedAt()))
                 .toList();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Hold> hold(long workspaceId, UUID teamId) {
+        return members.holdTeam(workspaceId, teamId).map(ProjectTeamAuthority::held);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Hold> tryHold(long workspaceId, UUID teamId) {
+        return members.tryHoldTeam(workspaceId, teamId).map(ProjectTeamAuthority::held);
+    }
+
+    private static Hold held(boolean removed) {
+        return removed ? Hold.REMOVED : Hold.STANDING;
     }
 
     @Override

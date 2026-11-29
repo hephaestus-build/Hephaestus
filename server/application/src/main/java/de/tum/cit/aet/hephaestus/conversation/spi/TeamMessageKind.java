@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.conversation;
+package de.tum.cit.aet.hephaestus.conversation.spi;
 
 public enum TeamMessageKind {
     /** A member's own words. */

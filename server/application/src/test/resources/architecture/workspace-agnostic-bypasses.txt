@@ -139,6 +139,9 @@ de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.findRunningAtt
 de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.isHeld(java.util.UUID)
 de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.lockById(java.util.UUID)
 de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.notifyLedger(java.lang.String, java.lang.String)
+de.tum.cit.aet.hephaestus.conversation.TeamPlaceRepository.boundLocks(java.lang.String)
+de.tum.cit.aet.hephaestus.conversation.TeamPlaceRepository.findIsolation()
+de.tum.cit.aet.hephaestus.conversation.TeamPlaceRepository.findLockBound()
 de.tum.cit.aet.hephaestus.conversation.support.SupportShareRepository
 de.tum.cit.aet.hephaestus.conversation.support.SupportShareService
 de.tum.cit.aet.hephaestus.core.action.ActionBacklogSampler

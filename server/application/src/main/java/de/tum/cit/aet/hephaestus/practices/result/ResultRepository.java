@@ -138,6 +138,21 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             nativeQuery = true)
     List<UUID> shareKeysInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
+    /** Share-locks the team's results, and those of the problems, in id order, until the transaction ends. */
+    @Query(
+            value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND (r.id=ANY(CAST(:ids AS uuid[]))"
+                    + " OR r.id IN (SELECT p.result_id FROM problem p WHERE p.workspace_id=:workspaceId"
+                    + " AND p.id=ANY(CAST(:problemIds AS uuid[]))))"
+                    + " AND EXISTS (SELECT 1 FROM team_result l WHERE l.result_id=r.id"
+                    + " AND l.workspace_id=:workspaceId AND l.team_id=:teamId)"
+                    + " ORDER BY r.id FOR SHARE",
+            nativeQuery = true)
+    List<UUID> shareOfTeamInIdOrder(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("ids") UUID[] ids,
+            @Param("problemIds") UUID[] problemIds);
+
     /** The results among {@code ids} that no feedback cites, read after the caller locked them. */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"

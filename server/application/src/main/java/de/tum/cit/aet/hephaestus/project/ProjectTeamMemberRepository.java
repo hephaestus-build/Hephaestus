@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.project;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +50,16 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
                     + " AND removed_at IS NULL FOR SHARE",
             nativeQuery = true)
     List<UUID> holdStandingTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
+    String TEAM_REMOVED =
+            "SELECT removed_at IS NOT NULL FROM project_team WHERE id = :teamId AND workspace_id = :workspaceId";
+
+    /** Holds the team unchanged until the transaction ends; whether it is removed. */
+    @NativeQuery(TEAM_REMOVED + " FOR SHARE")
+    Optional<Boolean> holdTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
+    @NativeQuery(TEAM_REMOVED + " FOR SHARE SKIP LOCKED")
+    Optional<Boolean> tryHoldTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
     interface LockedMember {
         long getAccountId();

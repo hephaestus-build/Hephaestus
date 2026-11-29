@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.conversation;
+package de.tum.cit.aet.hephaestus.conversation.spi;
 
 /**
  * What a source of a team message is. The database refuses {@code SUMMARY} and {@code ADVICE} until the change that adds
