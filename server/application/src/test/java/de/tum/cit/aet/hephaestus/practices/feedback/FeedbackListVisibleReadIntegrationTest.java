@@ -44,8 +44,8 @@ import tools.jackson.databind.ObjectMapper;
 
 class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
-    private static final FeedbackQueryFilter ALL = new FeedbackQueryFilter(
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    private static final FeedbackQueryFilter ALL =
+            new FeedbackQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     @Autowired
     private ReviewIntegrationData data;

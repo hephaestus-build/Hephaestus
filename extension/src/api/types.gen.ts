@@ -2071,7 +2071,9 @@ export type FeedbackAccountRef = {
 };
 
 /**
- * A developer's answer to feedback: the resolution, and the explanation only for a disagreement that the developer gave in the last 30 days
+ * Not sent: a staff feedback read says nothing of the developer's answer
+ *
+ * @deprecated
  */
 export type FeedbackAnswer = {
 	/**
@@ -2375,7 +2377,8 @@ export type FeedbackStopReason =
 	| "PUBLIC_HISTORY_CHANGED"
 	| "PUBLIC_DELIVERY_UNRESOLVED"
 	| "STEP_LIMIT"
-	| "NOT_COMPOSED";
+	| "NOT_COMPOSED"
+	| "NOT_SENT_AGAIN";
 
 export type FeedbackTriage = {
 	resolved: boolean;
@@ -6246,6 +6249,11 @@ export type ReviewFeedback = {
 	createdAt: string;
 	deliveredAt: string | null;
 	destination: FeedbackDestination;
+	/**
+	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
+	 *
+	 * @deprecated
+	 */
 	disagreedAt: string | null;
 	id: string;
 	item: ItemRef | null;
@@ -6277,7 +6285,7 @@ export type ReviewFeedbackCounts = {
 
 export type ReviewFeedbackDetail = {
 	/**
-	 * The developer's current answer; absent when there is none, or only a rating
+	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
 	 */
 	answer: FeedbackAnswer | null;
 	basis: Array<FeedbackBasis>;
@@ -6292,6 +6300,11 @@ export type ReviewFeedbackDetail = {
 	decisions: Array<FeedbackDecision>;
 	deliveredAt: string | null;
 	destination: FeedbackDestination;
+	/**
+	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
+	 *
+	 * @deprecated
+	 */
 	disagreedAt: string | null;
 	id: string;
 	item: ItemRef | null;
@@ -21113,7 +21126,6 @@ export type ListReviewFeedbackData = {
 		location?: FeedbackLocation;
 		stopReason?: Array<FeedbackStopReason>;
 		withdrawn?: boolean;
-		disagreed?: boolean;
 		partlyDelivered?: boolean;
 		sort?: ReviewFeedbackSort;
 		from?: string;
@@ -21166,7 +21178,6 @@ export type CountReviewFeedbackByLocationData = {
 		location?: FeedbackLocation;
 		stopReason?: Array<FeedbackStopReason>;
 		withdrawn?: boolean;
-		disagreed?: boolean;
 		partlyDelivered?: boolean;
 		sort?: ReviewFeedbackSort;
 		from?: string;
@@ -21218,7 +21229,6 @@ export type CountReviewFeedbackByReasonData = {
 		location?: FeedbackLocation;
 		stopReason?: Array<FeedbackStopReason>;
 		withdrawn?: boolean;
-		disagreed?: boolean;
 		partlyDelivered?: boolean;
 		sort?: ReviewFeedbackSort;
 		from?: string;

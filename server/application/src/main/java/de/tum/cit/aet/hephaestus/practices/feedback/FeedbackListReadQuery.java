@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackLocation;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -151,12 +151,7 @@ public class FeedbackListReadQuery {
     private static FeedbackCopyCountsDTO staffCounts(Feedback row, FeedbackCopyCountsDTO counts) {
         if (!hiddenFromStaff(row, FeedbackCopyState.WITHHELD)) return counts;
         return new FeedbackCopyCountsDTO(
-                counts.planned(),
-                counts.writeStarted(),
-                counts.posted(),
-                counts.failed(),
-                0,
-                counts.retracted());
+                counts.planned(), counts.writeStarted(), counts.posted(), counts.failed(), 0, counts.retracted());
     }
 
     private record CopyFacts(FeedbackCopyCountsDTO counts, boolean bodyPresent) {}
