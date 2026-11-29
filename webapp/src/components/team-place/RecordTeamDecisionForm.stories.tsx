@@ -6,8 +6,7 @@ import { Button } from "@/components/ui/button";
 
 import { RecordTeamDecisionForm, type RecordTeamDecisionFormProps } from "./RecordTeamDecisionForm";
 
-const DRAFT =
-	"We will check the step-free route to the return point, because the map currently assumes it exists. Next review: look for a route observation or an explicit unknown.";
+const TEMPLATE = "Try:\nWhy:\nLook for in the next version:";
 
 const meta = {
 	component: RecordTeamDecisionForm,
@@ -31,11 +30,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** No prompt and no draft: a state, an empty note, and who will see the record. */
+/** No prompt and no template: a state, an empty note, and who will see the record. */
 export const Default: Story = {
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("radio", { name: /^Open/u })).toBeChecked();
 		await expect(canvas.getByRole("textbox", { name: "Note" })).not.toHaveAttribute("placeholder");
+		await expect(canvas.queryByRole("button", { name: "Use the template" })).toBeNull();
 		await expect(canvas.getByText(/sees this record and your name on it/u)).toHaveTextContent(
 			"Every current member of Team Wayfinding sees this record and your name on it.",
 		);
@@ -43,32 +43,37 @@ export const Default: Story = {
 	},
 };
 
-/** The answer left a real choice: the empty note shows the optional prompt as its placeholder, and nothing more. */
+/**
+ * The answer left a real choice: the note starts empty, with the prompt as its placeholder and the template one press
+ * away. Hephaestus wrote no note text.
+ */
 export const EmptyNoteWithPrompt: Story = {
 	args: { prompt: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveAttribute(
+		const note = canvas.getByRole("textbox", { name: "Note" });
+		await expect(note).toHaveAttribute(
 			"placeholder",
 			"What will you try, why, and what would you look for in the next version?",
 		);
-		await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveValue("");
+		await expect(note).toHaveValue("");
+		await expect(canvas.getByRole("button", { name: "Use the template" })).toBeVisible();
 	},
 };
 
-/** "Use this draft" fills the note, the member edits it, and only Record writes. */
-export const DraftUsedThenEdited: Story = {
-	args: { prompt: true, draftNote: DRAFT },
+/** "Use the template" fills the empty note, the member writes in it, and only Record writes. */
+export const TemplateUsedThenFilled: Story = {
+	args: { prompt: true },
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Use this draft" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Use the template" }));
 		const note = canvas.getByRole("textbox", { name: "Note" });
-		await expect(note).toHaveValue(DRAFT);
+		await expect(note).toHaveValue(TEMPLATE);
 		await expect(args.onRecord).not.toHaveBeenCalled();
-		await userEvent.type(note, " Ask Alan to walk it.");
+		await userEvent.type(note, " the documented route.");
 		await userEvent.click(canvas.getByRole("radio", { name: /^Acted on/u }));
 		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
 		await expect(args.onRecord).toHaveBeenCalledWith({
 			state: "ACTED_ON",
-			note: `${DRAFT} Ask Alan to walk it.`,
+			note: `${TEMPLATE} the documented route.`,
 		});
 	},
 };
@@ -76,41 +81,19 @@ export const DraftUsedThenEdited: Story = {
 const OWN = "We disagree: the route is documented in our appendix.";
 
 /**
- * The order table for "Use this draft" (review of #5471): whatever the order of typing, drafting and editing, the
- * member's own words stay. Only their typing removes a character.
+ * The order rule for the template (review of #5471): whatever the order of typing and pressing, the member's own words
+ * stay. Only their typing removes a character.
  */
-export const OwnWordsThenDraft: Story = {
-	args: { prompt: true, draftNote: DRAFT },
+export const OwnWordsThenTemplate: Story = {
+	args: { prompt: true },
 	play: async ({ args, canvas }) => {
 		const note = canvas.getByRole("textbox", { name: "Note" });
 		await userEvent.type(note, OWN);
-		await userEvent.click(canvas.getByRole("button", { name: "Use this draft" }));
-		await expect(note).toHaveValue(`${OWN}\n\n${DRAFT}`);
+		await userEvent.click(canvas.getByRole("button", { name: "Use the template" }));
+		await expect(note).toHaveValue(`${OWN}\n\n${TEMPLATE}`);
+		await userEvent.click(canvas.getByRole("button", { name: "Use the template" }));
+		await expect(note).toHaveValue(`${OWN}\n\n${TEMPLATE}\n\n${TEMPLATE}`);
 		await expect(args.onRecord).not.toHaveBeenCalled();
-	},
-};
-
-/** The draft, edited, then the draft again: the edited text stays, and the draft is added below it. */
-export const DraftEditedThenDraftAgain: Story = {
-	args: { prompt: true, draftNote: DRAFT },
-	play: async ({ canvas }) => {
-		const note = canvas.getByRole("textbox", { name: "Note" });
-		await userEvent.click(canvas.getByRole("button", { name: "Use this draft" }));
-		await userEvent.type(note, " Ask Alan to walk it.");
-		await userEvent.click(canvas.getByRole("button", { name: "Use this draft" }));
-		await expect(note).toHaveValue(`${DRAFT} Ask Alan to walk it.\n\n${DRAFT}`);
-	},
-};
-
-/** Own words, the draft twice: the member's words still lead the note. */
-export const OwnWordsThenDraftTwice: Story = {
-	args: { prompt: true, draftNote: DRAFT },
-	play: async ({ canvas }) => {
-		const note = canvas.getByRole("textbox", { name: "Note" });
-		await userEvent.type(note, OWN);
-		await userEvent.click(canvas.getByRole("button", { name: "Use this draft" }));
-		await userEvent.click(canvas.getByRole("button", { name: "Use this draft" }));
-		await expect(note).toHaveValue(`${OWN}\n\n${DRAFT}\n\n${DRAFT}`);
 	},
 };
 
@@ -137,10 +120,11 @@ export const SupersedesTheRecordSeenAtOpening: Story = {
 	render: (args) => <NewerRecordArrives {...args} />,
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "A newer record arrives" }));
+		await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), "Still open.");
 		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
 		await expect(args.onRecord).toHaveBeenCalledWith({
 			state: "OPEN",
-			note: "",
+			note: "Still open.",
 			supersedesId: "d1000000-0000-4000-8000-000000000001",
 		});
 	},
@@ -151,10 +135,11 @@ export const RecordsAgainstTheSeenRecord: Story = {
 	args: { currentState: "OPEN", currentRecordId: "d1000000-0000-4000-8000-000000000001" },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: /^Acted on/u }));
+		await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), "We walked the route.");
 		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
 		await expect(args.onRecord).toHaveBeenCalledWith({
 			state: "ACTED_ON",
-			note: "",
+			note: "We walked the route.",
 			supersedesId: "d1000000-0000-4000-8000-000000000001",
 		});
 	},
@@ -176,6 +161,20 @@ export const Declined: Story = {
 	},
 };
 
+/** Every state needs a note, Dismissed too: an empty or blank note records nothing and says what is missing. */
+export const NoteRequired: Story = {
+	play: async ({ args, canvas }) => {
+		const note = canvas.getByRole("textbox", { name: "Note" });
+		await userEvent.click(canvas.getByRole("radio", { name: /^Dismissed/u }));
+		await userEvent.type(note, "   ");
+		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
+		await expect(args.onRecord).not.toHaveBeenCalled();
+		await expect(note).toHaveAttribute("aria-invalid", "true");
+		await expect(note).toHaveAccessibleDescription("Write a note: what the team decided and why.");
+		await expect(note).toHaveAttribute("maxlength", "2000");
+	},
+};
+
 /** Recording: the button says so at once. */
 export const Recording: Story = {
 	args: { pending: true },
@@ -189,6 +188,18 @@ export const SupersededError: Story = {
 	args: { recordError: "SUPERSEDED" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Another member recorded a newer decision/u)).toBeVisible();
+	},
+};
+
+/** The problem went before the member recorded, with its version or its practice: nothing can be recorded on it. */
+export const UnavailableError: Story = {
+	args: { recordError: "UNAVAILABLE" },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				"This problem is no longer available, so a decision cannot be recorded on it.",
+			),
+		).toBeVisible();
 	},
 };
 

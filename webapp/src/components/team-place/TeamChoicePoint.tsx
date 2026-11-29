@@ -9,8 +9,8 @@ export interface TeamChoicePointProps {
 	choicePoint: TeamChoicePointData;
 	anchorLink?: (anchor: TeamAnchor) => ReactElement;
 	/**
-	 * Opens the member's form to record the team's decision on this problem, with the prompt and any draft note. Without
-	 * it, the options show alone.
+	 * Opens the member's form to record the team's decision on this problem, with the prompt and the note template.
+	 * Without it, the options show alone.
 	 */
 	onRecordDecision?: (choicePoint: TeamChoicePointData) => void;
 }

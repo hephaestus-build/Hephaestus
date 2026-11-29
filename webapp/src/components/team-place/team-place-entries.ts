@@ -1,4 +1,4 @@
-import type { RevisitFinding } from "@/components/practice-vocabulary/revisit-finding-defs";
+import type { RevisitConclusion } from "@/components/practice-vocabulary/revisit-conclusion-defs";
 
 /**
  * The shapes the team place renders. They mirror the team place DTOs agreed with the server owners, so the route maps
@@ -49,13 +49,12 @@ export interface TeamAnswerUseData {
 
 /**
  * A real strategy choice that a review leaves the team on one problem, at most one in a message. Hephaestus proposes
- * the options and may draft a note; only a member records the team's decision.
+ * the options and writes no note: every current member reads a decision note, so the member writes it.
  */
 export interface TeamChoicePoint {
 	problemId: string;
 	/** Two or three. */
 	options: readonly { id: string; text: string }[];
-	draftNote?: string;
 	citations: readonly TeamCitation[];
 }
 
@@ -66,7 +65,7 @@ export interface TeamChoicePoint {
 export interface TeamRevisit {
 	decisionId: string;
 	decisionRecordId: string;
-	finding: RevisitFinding;
+	conclusion: RevisitConclusion;
 	/** Hephaestus's words. */
 	statement: string;
 	citations: readonly TeamCitation[];

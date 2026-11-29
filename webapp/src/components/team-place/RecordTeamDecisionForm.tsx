@@ -11,6 +11,7 @@ import {
 	Field,
 	FieldContent,
 	FieldDescription,
+	FieldError,
 	FieldLabel,
 	FieldLegend,
 	FieldSet,
@@ -24,12 +25,22 @@ const STATES: readonly TeamDecisionState[] = ["OPEN", "ACTED_ON", "DISMISSED"];
 /** The optional prompt, shown only as the note's placeholder and only where the answer leaves a real choice. */
 const PROMPT = "What will you try, why, and what would you look for in the next version?";
 
-/** Why the last Record did not save. `SUPERSEDED`: another member recorded a newer decision first. */
-export type RecordDecisionError = "SUPERSEDED" | "FAILED";
+/** The note template: the prompt's three questions as empty headings. Hephaestus writes no note text. */
+const TEMPLATE = "Try:\nWhy:\nLook for in the next version:";
+
+/** The server's limit on a decision note. */
+const NOTE_MAX_LENGTH = 2000;
+
+/**
+ * Why the last Record did not save. `SUPERSEDED`: another member recorded a newer decision first. `UNAVAILABLE`: the
+ * problem, its version or its practice is gone, or the member may no longer read it, and the form does not say which.
+ */
+export type RecordDecisionError = "SUPERSEDED" | "UNAVAILABLE" | "FAILED";
 
 const ERROR_TEXT: Readonly<Record<RecordDecisionError, string>> = {
 	SUPERSEDED:
 		"Another member recorded a newer decision on this problem. Read it, then record yours if it still applies.",
+	UNAVAILABLE: "This problem is no longer available, so a decision cannot be recorded on it.",
 	FAILED: "Your decision was not recorded. Try again.",
 };
 
@@ -49,13 +60,12 @@ export interface RecordTeamDecisionFormProps {
 	currentState?: TeamDecisionState;
 	/** The current record of the problem when the form opened, if one exists. Later values are ignored. */
 	currentRecordId?: string;
-	/** The answer leaves the team a real choice, so the note shows the prompt as its placeholder. */
-	prompt?: boolean;
 	/**
-	 * A note Hephaestus drafted. "Use this draft" fills an empty note with it, or adds it below the member's words, for
-	 * editing. It records nothing and removes nothing.
+	 * The answer leaves the team a real choice, so the note shows the prompt as its placeholder, and "Use the template"
+	 * fills an empty note with the template or adds it below the member's words. The template records nothing and
+	 * removes nothing.
 	 */
-	draftNote?: string;
+	prompt?: boolean;
 	/** The member's explicit Record, the only write. */
 	onRecord: (decision: RecordedDecision) => void;
 	/** The Record request is in flight. */
@@ -64,9 +74,8 @@ export interface RecordTeamDecisionFormProps {
 }
 
 /**
- * A member records a team decision on one problem: a state and one note in their own words. Nothing is written until
- * they press Record. A draft from Hephaestus only fills the note. Key the form on the problem, so another problem
- * starts empty.
+ * A member records a team decision on one problem: a state and one note in their own words, which every state needs.
+ * Nothing is written until they press Record. The template only fills the note. Key the form on the problem, so another problem starts empty.
  */
 export function RecordTeamDecisionForm({
 	problemSummary,
@@ -74,25 +83,30 @@ export function RecordTeamDecisionForm({
 	currentState = "OPEN",
 	currentRecordId,
 	prompt = false,
-	draftNote,
 	onRecord,
 	pending = false,
 	recordError,
 }: RecordTeamDecisionFormProps) {
 	const [state, setState] = useState<TeamDecisionState>(currentState);
 	const [note, setNote] = useState("");
+	const [attempted, setAttempted] = useState(false);
+	const noteMissing = attempted && note.trim() === "";
 	// Fixed when the form opens: a record that appears later must make the server refuse this one, never be superseded
 	// by a member who did not see it.
 	const [supersedesId] = useState(currentRecordId);
 	const id = useId();
 
-	/** The one rule: only the member's own typing removes a character of their note. A draft fills or adds, never replaces. */
-	function addDraft(draft: string) {
-		setNote(note === "" ? draft : `${note}\n\n${draft}`);
+	/** The one rule: only the member's own typing removes a character of their note. The template fills or adds, never replaces. */
+	function addTemplate() {
+		setNote(note === "" ? TEMPLATE : `${note}\n\n${TEMPLATE}`);
 	}
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
+		setAttempted(true);
+		if (note.trim() === "") {
+			return;
+		}
 		onRecord({ state, note: note.trim(), supersedesId });
 	}
 
@@ -121,7 +135,7 @@ export function RecordTeamDecisionForm({
 					})}
 				</RadioGroup>
 			</FieldSet>
-			<Field>
+			<Field data-invalid={noteMissing || undefined}>
 				<FieldLabel htmlFor={`${id}-note`}>Note</FieldLabel>
 				<Textarea
 					id={`${id}-note`}
@@ -129,24 +143,20 @@ export function RecordTeamDecisionForm({
 					onChange={(event) => setNote(event.target.value)}
 					placeholder={prompt ? PROMPT : undefined}
 					rows={4}
+					maxLength={NOTE_MAX_LENGTH}
+					aria-invalid={noteMissing || undefined}
+					aria-describedby={noteMissing ? `${id}-note-error` : undefined}
 				/>
+				{noteMissing && (
+					<FieldError id={`${id}-note-error`}>
+						Write a note: what the team decided and why.
+					</FieldError>
+				)}
 			</Field>
-			{draftNote !== undefined && (
-				<div className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
-					<p className="font-medium text-foreground">Draft note from Hephaestus</p>
-					<p className="whitespace-pre-line text-muted-foreground" dir="auto">
-						{draftNote}
-					</p>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						className="w-fit"
-						onClick={() => addDraft(draftNote)}
-					>
-						Use this draft
-					</Button>
-				</div>
+			{prompt && (
+				<Button type="button" variant="outline" size="sm" className="w-fit" onClick={addTemplate}>
+					Use the template
+				</Button>
 			)}
 			{recordError !== undefined && (
 				<Alert variant="destructive">

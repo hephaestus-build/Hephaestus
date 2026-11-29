@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
-import { REVISIT_FINDING_DEFS } from "@/components/practice-vocabulary/revisit-finding-defs";
+import { REVISIT_CONCLUSION_DEFS } from "@/components/practice-vocabulary/revisit-conclusion-defs";
 
 import type { TeamAnchor, TeamRevisit as TeamRevisitData } from "./team-place-entries";
 import { TeamCitations } from "./TeamCitations";
@@ -16,7 +16,7 @@ export interface TeamRevisitProps {
 }
 
 /**
- * What a later review shows about a decision the team recorded: a finding, Hephaestus's statement and the places in the
+ * What a later review shows about a decision the team recorded: a conclusion, Hephaestus's statement and the places in the
  * new version it rests on. It leaves the next decision to the team.
  */
 export function TeamRevisit({ revisit, anchorLink, decisionLink }: TeamRevisitProps) {
@@ -27,7 +27,7 @@ export function TeamRevisit({ revisit, anchorLink, decisionLink }: TeamRevisitPr
 		>
 			<div className="flex flex-wrap items-center gap-2">
 				<p className="font-medium text-foreground">A recorded decision, revisited</p>
-				<StatusBadge def={definitionFor(REVISIT_FINDING_DEFS, revisit.finding)} />
+				<StatusBadge def={definitionFor(REVISIT_CONCLUSION_DEFS, revisit.conclusion)} />
 			</div>
 			<p className="text-foreground" dir="auto">
 				{revisit.statement}

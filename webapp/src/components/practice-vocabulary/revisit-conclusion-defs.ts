@@ -3,9 +3,13 @@ import { BadgeCheckIcon, CircleHelpIcon, FilePenLineIcon, ScaleIcon } from "luci
 import type { StatusDefs } from "@/components/common/status-def";
 
 /** What a later review shows about a recorded team decision. Only evidence for every part of the note is "Fully evidenced". */
-export type RevisitFinding = "CHANGE_SHOWN" | "STILL_UNCERTAIN" | "TRADE_OFF" | "FULLY_EVIDENCED";
+export type RevisitConclusion =
+	| "CHANGE_SHOWN"
+	| "STILL_UNCERTAIN"
+	| "TRADE_OFF"
+	| "FULLY_EVIDENCED";
 
-export const REVISIT_FINDING_DEFS = {
+export const REVISIT_CONCLUSION_DEFS = {
 	CHANGE_SHOWN: {
 		label: "Change shown",
 		icon: FilePenLineIcon,
@@ -30,4 +34,4 @@ export const REVISIT_FINDING_DEFS = {
 		badgeVariant: "success",
 		description: "The new version has evidence for every part of the decision’s note.",
 	},
-} satisfies StatusDefs<RevisitFinding>;
+} satisfies StatusDefs<RevisitConclusion>;

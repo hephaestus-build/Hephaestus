@@ -29,21 +29,21 @@ export const Default: Story = {
 };
 
 export const StillUncertain: Story = {
-	args: { revisit: { ...REVISIT, finding: "STILL_UNCERTAIN" } },
+	args: { revisit: { ...REVISIT, conclusion: "STILL_UNCERTAIN" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Still uncertain")).toBeVisible();
 	},
 };
 
 export const TradeOff: Story = {
-	args: { revisit: { ...REVISIT, finding: "TRADE_OFF" } },
+	args: { revisit: { ...REVISIT, conclusion: "TRADE_OFF" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Trade-off")).toBeVisible();
 	},
 };
 
 export const FullyEvidenced: Story = {
-	args: { revisit: { ...REVISIT, finding: "FULLY_EVIDENCED" } },
+	args: { revisit: { ...REVISIT, conclusion: "FULLY_EVIDENCED" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Fully evidenced")).toBeVisible();
 	},

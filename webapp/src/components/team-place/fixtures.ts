@@ -98,29 +98,37 @@ export const CHOICE_POINT: TeamChoicePoint = {
 		{ id: "o1", text: "Verify the current step-free route to the return point." },
 		{ id: "o2", text: "Compare another return point that has a documented route." },
 	],
-	draftNote:
-		"We will check the step-free route to the return point, because the map currently assumes it exists. Next review: look for a route observation or an explicit unknown.",
 	citations: CITATIONS.slice(0, 1),
 };
 
 export const REVISIT: TeamRevisit = {
 	decisionId: "p1000000-0000-4000-8000-000000000001",
 	decisionRecordId: "d1000000-0000-4000-8000-000000000002",
-	finding: "CHANGE_SHOWN",
+	conclusion: "CHANGE_SHOWN",
 	statement: "The route is now documented. The step-free entrance is still unverified.",
 	citations: CITATIONS.slice(1),
 };
 
 export const REVIEW_THREAD: TeamThreadData = {
-	id: "t1000000-0000-4000-8000-000000000001",
-	title: "Journey map, version 1",
-	review: { itemTitle: "Journey map", versionSequence: 1, versionState: "AVAILABLE" },
-	lastActivityAt: minutesBefore(110),
+	reviewId: "r1000000-0000-4000-8000-000000000001",
+	versionNumber: 1,
+	versionState: "AVAILABLE",
+	itemTitle: "Journey map",
+	sealedAt: minutesBefore(110),
 };
 
 export const LATER_REVIEW_THREAD: TeamThreadData = {
-	id: "t1000000-0000-4000-8000-000000000002",
-	title: "Journey map, version 2",
-	review: { itemTitle: "Journey map", versionSequence: 2, versionState: "AVAILABLE" },
-	lastActivityAt: minutesBefore(20),
+	reviewId: "r1000000-0000-4000-8000-000000000002",
+	versionNumber: 2,
+	versionState: "AVAILABLE",
+	itemTitle: "Journey map",
+	sealedAt: minutesBefore(20),
+};
+
+/** An unavailable version: its title is version content, so only its number is left. */
+export const UNAVAILABLE_REVIEW_THREAD: TeamThreadData = {
+	reviewId: REVIEW_THREAD.reviewId,
+	versionNumber: 1,
+	versionState: "UNAVAILABLE",
+	sealedAt: minutesBefore(110),
 };
