@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -8,12 +7,8 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.core.PrivateContent;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.practices.result.dto.ResultListDTO;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceOwner;
 import java.lang.reflect.AnnotatedElement;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -27,9 +22,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ResolvableType;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.http.HttpEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.util.ReflectionUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -76,9 +68,6 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
             "one result on one item, with no person; a scan report lists the results of its items (ADR 0125 decision 3,"
                     + " #4988)");
 
-    private static final String INSTANCE_ADMIN_GATE = "hasAuthority('app_admin')";
-    private static final Pattern WORKSPACE_STAFF_GATE = Pattern.compile("@workspaceSecure\\.(isAdmin|isOwner)\\b");
-
     @Test
     void shouldReturnNoPrivateContentFromAStaffRoute() {
         Set<Class<?>> privateTypes = privateTypes();
@@ -88,7 +77,7 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
         Map<String, String> found = new TreeMap<>();
         Set<String> sanctionedAndFound = new TreeSet<>();
-        staffHandlers().forEach(handler -> {
+        StaffResponses.staffHandlers(classes).forEach(handler -> {
             String route = handler.getDeclaringClass().getSimpleName() + "." + handler.getName();
             reached(ResolvableType.forMethodReturnType(handler), privateTypes).ifPresent(type -> {
                 if (SANCTIONED.containsKey(route)) sanctionedAndFound.add(route);
@@ -131,7 +120,7 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
     @Test
     void shouldFindAConversationInsideAStaffResponse() throws NoSuchMethodException {
         Method handler = LeakingFixture.class.getDeclaredMethod("supportCase");
-        assertThat(isStaff(handler)).isTrue();
+        assertThat(StaffResponses.isStaff(handler)).isTrue();
         assertThat(reached(ResolvableType.forMethodReturnType(handler), privateTypes()))
                 .contains(ConversationEntryDTO.class);
     }
@@ -142,9 +131,9 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
                 .filter(type -> type.isAnnotatedWith(PrivateContent.class))
                 .map(JavaClass::reflect)
                 .forEach(types::add);
-        handlers()
+        StaffResponses.handlers(classes)
                 .filter(StaffRoutesReturnNoPrivateContentTest::isPrivateRoute)
-                .filter(handler -> !isStaff(handler))
+                .filter(handler -> !StaffResponses.isStaff(handler))
                 .forEach(handler -> contentTypes(ResolvableType.forMethodReturnType(handler), types));
         assertThat(types)
                 .as("shared shapes that no person's route returns any more: remove them from SHARED_SHAPES")
@@ -161,51 +150,18 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
             contentTypes(type.getComponentType(), into);
             return;
         }
-        if (isContainer(raw) || (isProjectType(raw) && type.hasGenerics())) {
+        if (StaffResponses.isContainer(raw) || (StaffResponses.isProjectType(raw) && type.hasGenerics())) {
             Arrays.stream(type.getGenerics()).forEach(generic -> contentTypes(generic, into));
-            if (isContainer(raw)) return;
+            if (StaffResponses.isContainer(raw)) return;
         }
-        if (isProjectType(raw) && !raw.isEnum() && raw.getTypeParameters().length == 0) into.add(raw);
+        if (StaffResponses.isProjectType(raw) && !raw.isEnum() && raw.getTypeParameters().length == 0) into.add(raw);
     }
 
     /** The first private type that a response reaches through its fields, containers and subtypes. */
     private static Optional<Class<?>> reached(ResolvableType type, Set<Class<?>> privateTypes) {
-        return reached(type, privateTypes, new HashSet<>());
-    }
-
-    private static Optional<Class<?>> reached(ResolvableType type, Set<Class<?>> privateTypes, Set<String> seen) {
-        Class<?> raw = type.resolve();
-        if (raw == null || !seen.add(type.toString())) return Optional.empty();
-        if (privateTypes.contains(raw)) return Optional.of(raw);
-        if (raw.isArray()) return reached(type.getComponentType(), privateTypes, seen);
-        Stream<ResolvableType> next = Arrays.stream(type.getGenerics());
-        if (isProjectType(raw) && !raw.isEnum()) {
-            Stream<ResolvableType> fields = Stream.<Class<?>>iterate(
-                            raw, declaring -> declaring != null && isProjectType(declaring), Class::getSuperclass)
-                    .flatMap(declaring -> Arrays.stream(declaring.getDeclaredFields()))
-                    .filter(field -> !Modifier.isStatic(field.getModifiers()) && !field.isSynthetic())
-                    .map((Field field) -> ResolvableType.forField(field, type));
-            Class<?>[] permitted = raw.getPermittedSubclasses();
-            Stream<ResolvableType> subtypes = permitted == null
-                    ? Stream.empty()
-                    : Arrays.stream(permitted).map(ResolvableType::forClass);
-            next = Stream.concat(next, Stream.concat(fields, subtypes));
-        }
-        return next.map(child -> reached(child, privateTypes, seen))
-                .flatMap(Optional::stream)
+        return StaffResponses.reach(type).types().stream()
+                .filter(privateTypes::contains)
                 .findFirst();
-    }
-
-    private static Stream<Method> handlers() {
-        return classes.stream()
-                .map(JavaClass::reflect)
-                .filter(type -> AnnotatedElementUtils.hasAnnotation(type, RestController.class))
-                .flatMap(controller -> Arrays.stream(ReflectionUtils.getUniqueDeclaredMethods(controller)))
-                .filter(method -> AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class));
-    }
-
-    private static Stream<Method> staffHandlers() {
-        return handlers().filter(StaffRoutesReturnNoPrivateContentTest::isStaff);
     }
 
     private static boolean isPrivateRoute(Method handler) {
@@ -213,36 +169,8 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
                 .anyMatch(path -> PRIVATE_PATHS.stream().anyMatch(path::startsWith));
     }
 
-    private static boolean isStaff(Method handler) {
-        return isStaff((AnnotatedElement) handler) || isStaff(handler.getDeclaringClass());
-    }
-
-    private static boolean isStaff(AnnotatedElement element) {
-        if (AnnotatedElementUtils.hasAnnotation(element, RequireInstanceAdmin.class)
-                || AnnotatedElementUtils.hasAnnotation(element, RequireAtLeastWorkspaceAdmin.class)
-                || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceOwner.class)) {
-            return true;
-        }
-        PreAuthorize gate = AnnotatedElementUtils.findMergedAnnotation(element, PreAuthorize.class);
-        return gate != null
-                && (gate.value().contains(INSTANCE_ADMIN_GATE)
-                        || WORKSPACE_STAFF_GATE.matcher(gate.value()).find());
-    }
-
     private static Stream<String> paths(AnnotatedElement element) {
         RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(element, RequestMapping.class);
         return mapping == null ? Stream.empty() : Arrays.stream(mapping.path());
-    }
-
-    private static boolean isProjectType(Class<?> type) {
-        return type.getName().startsWith(BASE_PACKAGE);
-    }
-
-    private static boolean isContainer(Class<?> type) {
-        return Iterable.class.isAssignableFrom(type)
-                || Map.class.isAssignableFrom(type)
-                || Stream.class.isAssignableFrom(type)
-                || Optional.class.isAssignableFrom(type)
-                || HttpEntity.class.isAssignableFrom(type);
     }
 }
