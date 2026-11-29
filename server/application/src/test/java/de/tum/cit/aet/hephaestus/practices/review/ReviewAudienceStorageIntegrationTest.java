@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -24,8 +26,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * What the database keeps of a review's audience and kind of version (ADR 0167 decisions 2 and 3), and what the read
- * model makes of it. The rows are written with SQL, because nothing writes these columns yet.
+ * What the database keeps of a review's audience, kind of version and first seal (ADR 0167 decisions 2 and 3), and
+ * what the read model makes of it. The rows are written with SQL, because nothing writes these columns yet.
  */
 class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
@@ -229,6 +231,25 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> jdbc.update("UPDATE review SET setup_id = ? WHERE id = ?", replacement, started))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("a review keeps the audience");
+    }
+
+    @Test
+    void shouldKeepTheFirstSealOnceSetAlsoThroughASaveOfAReviewLoadedBeforeIt() {
+        UUID sealed = review(course, item(course, "scm.pull_request"), "ITEM", null, null, null);
+        var loaded = load(sealed);
+        Instant seal = Instant.parse("2026-11-01T10:00:00Z");
+        jdbc.update("UPDATE review SET sealed_at = ? WHERE id = ?", Timestamp.from(seal), sealed);
+
+        for (String change : List.of("sealed_at = NULL", "sealed_at = sealed_at + interval '1 hour'")) {
+            assertThatThrownBy(() -> jdbc.update("UPDATE review SET " + change + " WHERE id = ?", sealed))
+                    .as(change)
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("its first seal");
+        }
+        assertThat(loaded.requestCancel()).isTrue();
+        reviews.saveAndFlush(loaded);
+
+        assertThat(load(sealed).getSealedAt()).isEqualTo(seal);
     }
 
     @Test

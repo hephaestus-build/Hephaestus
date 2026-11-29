@@ -87,6 +87,8 @@ public class ResultClaimWriter {
             }
         }
         results.saveAndFlush(result);
+        // The review's first result is its seal (ADR 0167 decision 2). The update writes it only once.
+        if (review.getSealedAt() == null) reviews.recordFirstSeal(ws, reviewId, at);
         var outcome = result.getOutcome();
         TransactionCallbacks.afterCommit(() -> trust.recorded(outcome));
         var ids = c.problems().stream().map(child -> UUID.randomUUID()).toList();

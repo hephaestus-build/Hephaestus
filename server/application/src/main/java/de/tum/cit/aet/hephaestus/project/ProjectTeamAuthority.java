@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.project;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,9 +57,10 @@ public class ProjectTeamAuthority implements ProjectTeams {
     }
 
     @Override
-    public boolean isCurrentMember(long workspaceId, UUID teamId, long accountId) {
+    public Optional<Instant> currentMembershipStart(long workspaceId, UUID teamId, long accountId) {
         // Both memberships are read now: the authority does not rest on the rows having been cleaned up.
-        return isInWorkspace(workspaceId, accountId) && members.isInStandingTeam(workspaceId, teamId, accountId);
+        if (!isInWorkspace(workspaceId, accountId)) return Optional.empty();
+        return members.findStandingTeamJoin(workspaceId, teamId, accountId);
     }
 
     private boolean isInWorkspace(long workspaceId, long accountId) {

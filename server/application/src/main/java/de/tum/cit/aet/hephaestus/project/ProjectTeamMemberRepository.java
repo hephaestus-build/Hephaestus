@@ -15,12 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMember, UUID> {
 
     @Query("""
-        SELECT COUNT(m) > 0 FROM ProjectTeamMember m
+        SELECT m.joinedAt FROM ProjectTeamMember m
         JOIN ProjectTeam t ON t.id = m.teamId AND t.workspaceId = m.workspaceId
         WHERE m.workspaceId = :workspaceId AND t.workspaceId = :workspaceId
           AND m.teamId = :teamId AND m.accountId = :accountId AND t.removedAt IS NULL
         """)
-    boolean isInStandingTeam(
+    Optional<Instant> findStandingTeamJoin(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
 
     @Query("""

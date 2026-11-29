@@ -44,6 +44,11 @@ final class NativePracticeFixture {
         return database;
     }
 
+    /** Seeds the result parent rows into a database that a migration test upgraded only part of the way. */
+    static void seedResultParent(TestDatabase database) {
+        seed(database, "result-parent.sql");
+    }
+
     /** Seeds the feedback parent rows into a database that a migration test upgraded only part of the way. */
     static void seedFeedbackParent(TestDatabase database) {
         seed(database, "result-parent.sql");
@@ -56,11 +61,16 @@ final class NativePracticeFixture {
     }
 
     static String insertResult(String outcome, String coverage) {
+        return insertResult(outcome, coverage, "now()");
+    }
+
+    /** The same result, recorded at the SQL expression {@code recordedAt}. */
+    static String insertResult(String outcome, String coverage, String recordedAt) {
         return "INSERT INTO"
                 + " result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,coverage,recorded_at)"
                 + " SELECT"
                 + " '00000000-0000-0000-0000-000000978021',workspace_id,id,978004,978005,item_id,item_version,978003,'"
                 + outcome + "','Review summary'," + coverage
-                + ",now() FROM review WHERE id='00000000-0000-0000-0000-000000978011'";
+                + "," + recordedAt + " FROM review WHERE id='00000000-0000-0000-0000-000000978011'";
     }
 }
