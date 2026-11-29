@@ -174,7 +174,8 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
         assertThatThrownBy(() -> record(port -> port.delivered(elsewhere, admitted)))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
-        for (UUID review : List.of(personal, observations, admitted)) assertThat(recorded(review)).isEmpty();
+        for (UUID review : List.of(personal, observations, admitted))
+            assertThat(recorded(review)).isEmpty();
     }
 
     @Test
@@ -188,9 +189,8 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
                 "'WITHHELD', NULL",
                 "'DELIVERED', 'NOT_ADMITTED'",
                 "'PENDING', 'NOT_ADMITTED'")) {
-            assertThatThrownBy(() -> jdbc.sql(
-                                    "INSERT INTO team_feedback(review_id, workspace_id, state, stop_reason)"
-                                            + " VALUES (:review, :ws, " + values + ")")
+            assertThatThrownBy(() -> jdbc.sql("INSERT INTO team_feedback(review_id, workspace_id, state, stop_reason)"
+                                    + " VALUES (:review, :ws, " + values + ")")
                             .param("review", review)
                             .param("ws", workspace)
                             .update())
@@ -240,8 +240,12 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
             port.delivered(workspace, purged);
         });
 
-        jdbc.sql("DELETE FROM review_item WHERE review_id = :id").param("id", deleted).update();
-        jdbc.sql("DELETE FROM review_job WHERE review_id = :id").param("id", deleted).update();
+        jdbc.sql("DELETE FROM review_item WHERE review_id = :id")
+                .param("id", deleted)
+                .update();
+        jdbc.sql("DELETE FROM review_job WHERE review_id = :id")
+                .param("id", deleted)
+                .update();
         jdbc.sql("DELETE FROM review WHERE id = :id").param("id", deleted).update();
 
         assertThat(recorded(deleted)).isEmpty();
@@ -274,7 +278,7 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
     private List<String> recorded(UUID review) {
         return jdbc.sql("SELECT state || ':' || coalesce(stop_reason, 'null') FROM team_feedback WHERE review_id = :id")
                 .param("id", review)
-                .query(String.class)
+                .query((row, number) -> Objects.requireNonNull(row.getString(1)))
                 .list();
     }
 

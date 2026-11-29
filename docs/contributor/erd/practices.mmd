@@ -512,6 +512,12 @@ erDiagram
         UUID version_id "NOT NULL"
         BOOLEAN cited "NOT NULL"
         INTEGER ordinal "NOT NULL"
+    TeamFeedback {
+        UUID review_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) stop_reason
+        TIMESTAMPTZ recorded_at "NOT NULL"
     }
 
     TeamResult {
@@ -552,6 +558,7 @@ erDiagram
     %% One-to-One relationships
     PracticeVersion ||--|| Practice : references
     Problem ||--|| ProblemLineage : has
+    Review ||--|| TeamFeedback : has
     Result ||--|| TeamResult : has
     Workspace ||--|| WorkspacePracticeRepository : has
 

@@ -20,7 +20,9 @@ import org.jspecify.annotations.Nullable;
  * The record holds no content and no person, and the database lets nothing change it.
  */
 @Entity
-@Table(name = "team_feedback", indexes = @Index(name = "idx_team_feedback_review", columnList = "review_id, workspace_id"))
+@Table(
+        name = "team_feedback",
+        indexes = @Index(name = "idx_team_feedback_review", columnList = "review_id, workspace_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TeamFeedback {
