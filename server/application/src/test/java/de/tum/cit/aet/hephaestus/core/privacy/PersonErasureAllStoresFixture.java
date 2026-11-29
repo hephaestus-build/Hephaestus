@@ -589,6 +589,7 @@ final class PersonErasureAllStoresFixture {
                 now);
         seedTeamMessage(person);
         seedTeamGuidance(person, practice, now);
+        seedProjectTeam(person, now, later);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
@@ -870,6 +871,83 @@ final class PersonErasureAllStoresFixture {
                 true,
                 "ordinal",
                 0);
+    }
+
+    /**
+     * A project team that the person is in, and a decision that the person recorded about a version that they
+     * submitted. The decision stays after an erasure, so its note holds no canary.
+     */
+    private void seedProjectTeam(Subject person, Timestamp now, Timestamp later) {
+        long workspace = person.workspace();
+        UUID team = UUID.randomUUID();
+        row("project_team", "id", team, "workspace_id", workspace, "name", "Cups", "created_at", now);
+        row(
+                "project_team_member",
+                "workspace_id",
+                workspace,
+                "team_id",
+                team,
+                "account_id",
+                person.account(),
+                "joined_at",
+                now);
+        long item = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
+                        + " RETURNING id",
+                Long.class,
+                workspace,
+                team));
+        UUID version = UUID.randomUUID();
+        row(
+                "team_item_version",
+                "id",
+                version,
+                "workspace_id",
+                workspace,
+                "item_id",
+                item,
+                "sequence_number",
+                1,
+                "submitted_by",
+                person.account(),
+                "submitted_at",
+                now,
+                "request_key",
+                UUID.randomUUID(),
+                "state",
+                "AVAILABLE",
+                "expires_at",
+                later);
+        long practice = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT practice_id FROM result WHERE id = ? AND workspace_id = ?",
+                Long.class,
+                person.result(),
+                workspace));
+        UUID decision = UUID.randomUUID();
+        row(
+                "team_decision",
+                "id",
+                decision,
+                "workspace_id",
+                workspace,
+                "team_id",
+                team,
+                "root_id",
+                decision,
+                "version_id",
+                version,
+                "practice_id",
+                practice,
+                "problem_identity",
+                "p",
+                "state",
+                "OPEN",
+                "note",
+                "We keep it",
+                "decided_by",
+                person.account(),
+                "decided_at",
+                now);
     }
 
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */
