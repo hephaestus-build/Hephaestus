@@ -587,6 +587,7 @@ final class PersonErasureAllStoresFixture {
                 1L,
                 "written_at",
                 now);
+        seedTeamMessage(person);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
                 .query(
@@ -690,6 +691,55 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "note",
                 CANARY);
+    }
+
+    /** The person's own words in their team's discussion of a review. */
+    private void seedTeamMessage(Subject person) {
+        UUID team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                team,
+                person.workspace());
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                person.workspace(),
+                team,
+                person.account());
+        UUID review = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+                  'id', ?::text, 'origin', 'REQUEST', 'event_id', NULL, 'batch_id', NULL, 'requested_by_id', NULL,
+                  'request_key', NULL, 'request_digest', NULL, 'audience', 'TEAM', 'audience_team_id', ?::text,
+                  'version_kind', 'ITEM_REVISION'))).*
+                FROM review v WHERE v.id = ?
+                """, review.toString(), team.toString(), person.review());
+        UUID thread = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_thread(id, workspace_id, team_id, kind, review_id, last_seq, created_at)"
+                        + " VALUES (?, ?, ?, 'REVIEW', ?, 1, now())",
+                thread,
+                person.workspace(),
+                team,
+                review);
+        row(
+                "team_message",
+                "workspace_id",
+                person.workspace(),
+                "team_id",
+                team,
+                "thread_id",
+                thread,
+                "seq",
+                1L,
+                "kind",
+                "MEMBER",
+                "author_account_id",
+                person.account(),
+                "body",
+                CANARY + " team words",
+                "created_at",
+                Timestamp.from(Instant.now()));
     }
 
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */

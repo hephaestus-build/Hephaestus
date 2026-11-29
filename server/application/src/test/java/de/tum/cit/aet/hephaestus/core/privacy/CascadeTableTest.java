@@ -102,6 +102,7 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String BASIS = "conversation.ConversationBasisIntegrationTest#";
     private static final String ADVICE = "conversation.ConversationAdviceErasureIntegrationTest#";
     private static final String CLAIMED = "core.privacy.ClaimedFeedbackAnswerErasureIntegrationTest#";
+    private static final String TEAM = "conversation.TeamMessageRedactionIntegrationTest#";
 
     private static final String DELETE_PROOF =
             ENTRIES + "shouldEraseEverySummaryAndSearchResultOfAMessageWhenTheDeveloperDeletesIt";
@@ -480,7 +481,39 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(),
                     "A narrowing keeps the source, so the results about its work stay: a stopped repository keeps"
                             + " its indexed work, and a paused channel consent or an AI-choice change removes no"
-                            + " result."));
+                            + " result."),
+            // TEAM_MENTOR_MESSAGE
+            new Cell(
+                    CascadeCause.REMOVAL,
+                    CascadeDependent.TEAM_MENTOR_MESSAGE,
+                    Action.KEEP,
+                    List.of(),
+                    "No team message rests on an entry of a conversation: its sources are a team's own records."),
+            new Cell(
+                    CascadeCause.SOURCE_ERASURE,
+                    CascadeDependent.TEAM_MENTOR_MESSAGE,
+                    Action.KEEP,
+                    List.of(),
+                    "A source erasure deletes results of provider, chat and document items only, and a team result"
+                            + " link names a submitted team version. Gap, owned by #5441: a message that rests only on a"
+                            + " team review of other work keeps its content."),
+            new Cell(
+                    CascadeCause.ERASURE,
+                    CascadeDependent.TEAM_MENTOR_MESSAGE,
+                    Action.ERASE,
+                    List.of(
+                            TEAM + "shouldEmptyWhatRestsOnAMembersMessageWhenTheMemberIsErased",
+                            TEAM + "shouldRedactResultAndReviewCitersWhenTheSubmitterIsErasedWhileTheResultsStand"),
+                    "The erased member's messages and submitted versions redact every mentor message that rests on"
+                            + " them, as does a team result that the erasure deletes. Another member's own message stays,"
+                            + " as does a message that rests only on a decision that the person recorded. The ids of a"
+                            + " choice's problem stay."),
+            new Cell(
+                    CascadeCause.NARROWING,
+                    CascadeDependent.TEAM_MENTOR_MESSAGE,
+                    Action.KEEP,
+                    List.of(),
+                    "The source stays. A leave or a team removal withdraws versions, which redacts what rests on them."));
 
     /**
      * The rows of the person-data map's main table that hold copies of their own, such as a copy outside PostgreSQL,
@@ -500,7 +533,6 @@ class CascadeTableTest extends BaseUnitTest {
             // Outside the inventory until the next release registers its store; nothing writes it before then.
             Map.entry("PostgreSQL team decisions", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its store; nothing writes it before then.
-            Map.entry("PostgreSQL team discussion", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL team guidance", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until a later release registers its store; nothing writes it before then.
             Map.entry("PostgreSQL Slack DM producer pins", EnumSet.noneOf(CascadeDependent.class)),
@@ -564,6 +596,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL recovery facts",
             "PostgreSQL runtime",
             "PostgreSQL sign-in rate limits",
+            "PostgreSQL team discussion",
             "PostgreSQL transient composition",
             "PostgreSQL work-place handoff");
 
@@ -589,7 +622,9 @@ class CascadeTableTest extends BaseUnitTest {
             "feedback",
             EnumSet.of(CascadeDependent.PRACTICE_RESULT),
             "review_item",
-            EnumSet.of(CascadeDependent.PRACTICE_RESULT));
+            EnumSet.of(CascadeDependent.PRACTICE_RESULT),
+            "team_message",
+            EnumSet.of(CascadeDependent.TEAM_MENTOR_MESSAGE));
 
     /**
      * The stores of the person-data map that hold no words of a conversation entry. A provider's own record of a Slack

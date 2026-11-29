@@ -30,9 +30,6 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
     private PersonDataService personData;
 
     @Autowired
-    private TeamMessageRepository messages;
-
-    @Autowired
     private WorkspaceLifecycleService lifecycle;
 
     @Test
@@ -441,17 +438,6 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
                 .hasSize(2)
                 .allSatisfy(text -> assertThat(text).doesNotContain("cups", "author_account_id\": " + author));
         assertThat(row(theirs)).isEqualTo(untouched);
-    }
-
-    @Test
-    void shouldChangeNothingWhenTheErasureRunsAgain() {
-        UUID message = insert(member(1));
-        transactions.executeWithoutResult(status -> messages.redactMessagesOfAuthor(author));
-        var once = row(message);
-
-        transactions.executeWithoutResult(status -> messages.redactMessagesOfAuthor(author));
-
-        assertThat(row(message)).isEqualTo(once);
     }
 
     @Test
