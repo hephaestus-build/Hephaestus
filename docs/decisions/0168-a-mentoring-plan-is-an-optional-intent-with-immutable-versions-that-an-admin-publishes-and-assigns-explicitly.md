@@ -171,10 +171,15 @@ No time is derived from another. Each view says which time it shows.
   - An approval that the provider reports with no time reads "Approved on GitLab, time not reported", with the learned-at time. It never reads on time.
   - An approval that the provider withdraws reads "Approval withdrawn on GitLab {time}", or "time not reported".
 - An event that fits two scopes matches neither, and both show it as ambiguous.
-- A match is computed at read time and never stored. It reads only events whose occurred-at time falls inside the span that it serves.
+- A match is computed at read time and never stored. It reads only events whose occurred-at time falls inside the span that it serves. The two approval cases below are the only exceptions.
   - A span is one assignment lineage on one plan version. A change of exceptions keeps the span, so a match that held stays, and the handoff match still reads approvals of that item.
-  - A reassignment to another version starts a new span. An event under version 1 never matches version 2 again. An approval after the move, of an item that version 1 matched, shows on version 1's history, and for an equal checkpoint Next up under version 2 shows it as "Under version 1".
+  - A reassignment to another version starts a new span. An event under version 1 never matches version 2 again.
+  - An approval given after the move, of an item that version 1 matched or that a member linked under version 1, belongs to version 1's span. It shows on version 1's history. Its **Late** label comes from version 1's handoff window, as the last version 1 assignment set it. For an equal checkpoint, Next up under version 2 shows it as "Under version 1". It never confirms a version 2 handoff.
+  - An approval with no provider time belongs to the span of the earliest match or link of the item that it approves. Recipient eligibility is judged at its learned-at time. It reads "time not reported" and never reads on time.
+  - *Changed on 2026-11-29: the two approval cases, links and late exceptions are stated (review follow-ups of #5599).*
 - Without a match, a member of the audience links a work version. A link is stored with the plan version, the checkpoint key and the work version. **Unlink** reverses it.
+  - A link counts for its checkpoint whatever the window, and it belongs to the span in which it was made. Next up shows the work's own time beside it, for example "after the window".
+  - An exception recorded after an event never makes that event a match. To count work from before an extension, a member links it.
 - The model may propose a link. It never records one. It never reads an acceptance, an approval or readiness from message text.
 
 11\. **Nothing stores "met".** Facts are read at view time: a matched event, an approval at its provider time, a closed review.
@@ -196,7 +201,7 @@ No time is derived from another. Each view says which time it shows.
 - `SOLO_PROJECT`: one repository bound to its one verified learner. The module `project` keeps the binding in `project_solo_repository`, beside `project_team_repository` (ADR 0167). The binding names one repository item of a verified provider connection and one workspace member with a verified linked identity (ADR 0088) who holds a current grant on that repository. A repository has at most one active binding, and never both a solo binding and a team mapping. A person can have several solo projects. The binding changes no review's audience (ADR 0167 decision 3). It creates no team, no team reader and no team place.
 - `TEAM_PROJECT`: a team project (ADR 0165). Its audience is its current members.
 - A binding is an editor act with its reverse, **Unbind**. A later provider change does not change it. Editors see "Provider access changed" on it.
-- The bound learner sees "This project is part of {plan}" and can select **Not my project**. That ends the binding and its assignment, and editors see it. The learner can **Undo** it for 24 hours, only while no newer binding or team mapping exists for the repository and the learner still holds a grant on it. **Undo** writes a new binding and assignment as a record, and editors see it. A later bulk match puts that repository in **Excluded** with the reason `DECLINED_BY_LEARNER`. Only an `EXPLICIT` entry adds it back.
+- The bound learner sees "This project is part of {plan}" and can select **Not my project**. That ends the binding and its assignment, and editors see it. The learner can **Undo** it for 24 hours, only while no newer binding or team mapping exists for the repository and the learner still holds a grant on it. **Undo** restores the binding and continues the same assignment lineage: the restored assignment names the ended one in `succeeds_assignment_id`, so the span, its matches, its links and its approvals stay. Events and approvals between **Not my project** and **Undo** count in that span, because the span continues. Mentor entries that the end made stale stay stale (decision 27). The undo is recorded, and editors see it. *Changed on 2026-11-29: Undo keeps the span.* A later bulk match puts that repository in **Excluded** with the reason `DECLINED_BY_LEARNER`. Only an `EXPLICIT` entry adds it back.
 
 14\. **One-off expectations are plan content.** They are shown with their checkpoint. A later decision can give them to a review as context. They never become an observation, a standing or a count.
 
@@ -204,7 +209,7 @@ No time is derived from another. Each view says which time it shows.
 
 - One plan can assign any number of scopes. A scope holds at most one active assignment of each plan.
 - Other plans on the same scope are context. The preview shows "Also in {plan}", and Next up groups lines by plan. They never block an assignment.
-- An assignment never changes. A change ends it and starts a new one with the reason and `succeeds_assignment_id`. A reassignment and a change of exceptions start a successor. Unassign, a binding end, a member leaving and a removed team project end the lineage without a successor.
+- An assignment never changes. A change ends it and starts a new one with the reason and `succeeds_assignment_id`. A reassignment and a change of exceptions start a successor. Unassign, a binding end, a member leaving and a removed team project end the lineage without a successor. The one exception is the **Undo** of **Not my project** (decision 13): it adds a successor to the ended assignment.
 - Exceptions shift relative windows of one scope, with a closed reason code (`JOINED_LATE`, `EXTENSION`, `OTHER`) and no free text. An absolute window never shifts, so a shared date stays shared.
 - The assignment names the recipient of each handoff: a current workspace member who is not staff (decision 1). The recipient confirms only after accepting the role.
 - When a member leaves, a binding ends or a team project is removed, its assignment ends with that reason.
@@ -233,7 +238,13 @@ No time is derived from another. Each view says which time it shows.
 - Candidates are the synced repositories of the verified connection whose own path is under the group. A candidate's key is the verified provider instance plus the provider's project id. No match uses a name or a path. Two projects with one name are two candidates.
 - A repository that the workspace syncs through another group, or that is shared into the group from another namespace, is **Excluded**. The resolution compares the project's own path with the group's, never a listing.
 - The selector states its subgroup policy, `INCLUDE` or `EXCLUDE`. It has no default. A missing policy is a validation problem.
-- Plan audiences never come from provider roles. Discovery may propose a solo binding only when exactly one current workspace member with a verified linked identity holds a direct grant on the project itself. `repository_collaborator` gains a `relation` column (`DIRECT`, `INHERITED`, `SHARED_GROUP`), filled by each adapter. Today it stores direct and inherited grants alike, so no proposal runs until the column is filled. Inherited, effective and shared-group grants never count, and a workspace admin is never proposed. The editor confirms each proposal. An inherited grant never makes anyone a learner, a matched author or a recipient. An editor may still name that person as a recipient under decision 15.
+- Plan audiences never come from provider roles. Discovery may propose a solo binding only when exactly one current workspace member with a verified linked identity holds a direct grant on the project itself.
+  - The direct fact sits beside the effective `repository_collaborator` row, which keeps one person at their highest access level. It is stored as overlapping grant rows, or as separately verified direct provenance, with the time of the listing that verified it.
+  - One exclusive relation value on the effective row never replaces it. GitLab collapses a direct grant under a higher inherited role into one effective membership, so such a value would erase a direct fact that still holds.
+  - After a failed or partial listing, or one that hit a permission limit, the direct fact is unknown for matching. It is never removed as absent, it never ends a binding, and it never drives a proposal, a new binding or an assignment. An existing binding stands on the editor's confirmation, not on the direct fact.
+  - Today `repository_collaborator` stores direct and inherited grants alike, so no proposal runs until the direct fact exists (#5605).
+  - *Changed on 2026-11-29: this replaces an exclusive `relation` column (`DIRECT`, `INHERITED`, `SHARED_GROUP`) on the effective row (#5605).*
+- Inherited, effective and shared-group grants never count, and a workspace admin is never proposed. The editor confirms each proposal. An inherited grant never makes anyone a learner, a matched author or a recipient. An editor may still name that person as a recipient under decision 15.
 - The excluded list shows a candidate's name or path only to an editor whose own linked identity holds a grant on that repository. Otherwise it shows the count and the reason code. The web app and MCP return the same shape.
 - Discovery reads the synced rows of the verified connection. It makes no provider call or write and reads no learner record.
 
@@ -325,7 +336,7 @@ A checkpoint with no window, no evidence and no handoff is never active.
 
 | Surface | Decision |
 | --- | --- |
-| Integrations | GitHub and GitLab: pull or merge requests opened, marked ready (`PullRequestReady`) and merged, and approvals, from synced rows and events. Where an adapter gives no ready event, readiness reads Unknown; project grants from `repository_collaborator` with its new `relation` column. Outline: a document version as evidence or as a brief. Figma and Apollon: a submitted team item version (ADR 0165). Slack: not supported as evidence or as a brief. No adapter writes back |
+| Integrations | GitHub and GitLab: pull or merge requests opened, marked ready (`PullRequestReady`) and merged, and approvals, from synced rows and events. Where an adapter gives no ready event, readiness reads Unknown; project grants from `repository_collaborator`, with the direct fact kept beside the effective row. Outline: a document version as evidence or as a brief. Figma and Apollon: a submitted team item version (ADR 0165). Slack: not supported as evidence or as a brief. No adapter writes back |
 | Runtime roles | Server role only |
 | Wire contract | Plan, draft, version, preview, confirmation, receipt, binding, Next up and decision DTOs in `server/openapi.yaml` and both generated clients |
 | Schema | Tables of module `plan`, and `project_solo_repository` in module `project`. ERD and changelog from `db:draft-changelog`. Data map rows for each person-data column |
@@ -355,7 +366,7 @@ A checkpoint with no window, no evidence and no handoff is never active.
 - Good: the web app, files and MCP share one validator and one set of handlers.
 - Good: the mentor knows the active checkpoint only while the person may know it, and the person sees that it did.
 - Bad: a new module, about ten tables and several person-data stores, each under the release rule.
-- Bad: editors maintain solo bindings and handoff recipients. The proposal rule covers only the common case, and it waits for the `relation` column.
+- Bad: editors maintain solo bindings and handoff recipients. The proposal rule covers only the common case, and it waits for the direct fact (#5605).
 - Bad: editors see no counts. A staff overview needs a later decision.
 - Bad: Next up is computed at every read. A cache needs its own decision.
 - Bad: the paste helpers propose rows from structure only. A brief without headings or dates needs typing.
@@ -428,7 +439,9 @@ The assignment names `tutor-b`, a workspace member who is not staff and who acce
 
 **F1 — A late tutor.** Under INTRO-9, `student-07`'s D2 merge request is ready for review on D2. `tutor-b` approves that same merge request on D4 at 14:00, and Hephaestus learns it on D5 at 08:00. Next up shows "Approved by tutor-b on GitLab D4 14:00 (GitLab time)" with the label **Late**, because the handoff window was D3. The learned-at time is in the detail. On D6, `admin-a` adds an exception for `student-07` that would put the D2 handoff window on D4. The approval still shows, because the exception keeps the span, and it still reads **Late**: it is judged against the window in force on D4 at 14:00. Meanwhile `d3` and `d4` were open on their own days. Code writes no decision row.
 
-**F2 — No approval.** `student-12`'s merge request is merged without an approval, and `tutor-b` comments "LGTM, accepted". Next up shows "Merge request merged {time}" and "No approval on GitLab". The merge confirms no handoff. No fact and no decision exist, and no model reads the comment.
+Variant: `student-07` is reassigned to plan version 2 on D3, and `tutor-b` approves the D2 merge request on D4. The approval shows on version 1's history and reads **Late** by version 1's D3 window. Version 2 keeps `d2` equal (same key, criteria references and evidence), so under version 2 `d2` shows it as "Under version 1", and no version 2 handoff is confirmed. Variant: GitLab reports the approval with no time. It reads "Approved on GitLab, time not reported" with the learned-at time, and never reads on time.
+
+**F2 — No approval.** `student-12`'s merge request is merged without an approval, and `tutor-c`, the named recipient, comments "LGTM, accepted". Next up shows "Merge request merged {time}" and "No approval on GitLab". The merge confirms no handoff. No fact and no decision exist, and no model reads the comment.
 
 **F2b — Readiness.**
 
@@ -493,7 +506,10 @@ The assignment names `tutor-b`, a workspace member who is not staff and who acce
 
 In every case:
 
-- The fixture runs on synced `repository_collaborator` rows in which `tutor-a` holds an `INHERITED` grant on all 50 projects. No project becomes ambiguous because of `tutor-a`, and `tutor-a` is never proposed.
+- The fixture runs on synced `repository_collaborator` rows in which `tutor-a` holds an inherited grant on all 50 projects. No project becomes ambiguous because of `tutor-a`, and `tutor-a` is never proposed.
+- Variant: `student-29` holds a direct Developer grant on `solo-29` and an inherited Maintainer grant through a Maintainer role on the course group. The effective row reads Maintainer, the direct fact stays, and `solo-29` is still proposed for `student-29`.
+- Variant: the direct listing of `solo-30` fails, returns a partial page, or hits a permission limit, and `solo-30` has no binding yet. Its direct fact is unknown for matching, so `solo-30` reads Unmatched with "Direct grant not verified", and nothing is proposed or bound from the stale fact.
+- Variant: the same failure, but `solo-30` was bound earlier. The binding stays, and `solo-30` lands in its normal bucket, because the binding rests on the editor's confirmation and not on the direct fact.
 - `solo-23` reads "No verified Hephaestus account yet". After `student-23` signs in, a second bulk match shows `solo-23` as Matched and nothing else changes.
 - Keys are (`gitlab.fixture.invalid`, project id). Renaming `solo-07` changes nothing, and project 2007 never matches `student-07`.
 - `tutor-a` is never a learner or a matched author, and no resolution names `tutor-a` as a recipient by itself.
@@ -502,7 +518,7 @@ In every case:
 - No invitation, account, membership or team project row exists. Solo bindings exist only after the confirmation.
 - `admin-a`'s linked identity holds no grant on project 2007, so the excluded list shows "1 project excluded: shared into the group" with no name, path or id. An editor who can read it sees `other-dept/solo-07`. The web app and MCP return the same shape.
 - If `student-12` is also in another plan, the preview shows "Also in {plan}" and assigns `solo-12` anyway.
-- `student-14` selects **Not my project**: the binding and its assignment end, and editors see it. The next bulk match lists `solo-14` as Excluded (`DECLINED_BY_LEARNER`). An `EXPLICIT` entry adds it back.
+- `student-14` selects **Not my project**: the binding and its assignment end, and editors see it. The next bulk match lists `solo-14` as Excluded (`DECLINED_BY_LEARNER`). An `EXPLICIT` entry adds it back. Variant: `student-14` selects **Undo** within 24 hours. The binding returns in the same lineage, and the earlier matches and approvals still show.
 
 **F10 — Idempotency and rollback.** A confirmation sent from two tabs gives one receipt. Unassign of 3 scopes and assign of the same 3 give two receipts, and history keeps both.
 
