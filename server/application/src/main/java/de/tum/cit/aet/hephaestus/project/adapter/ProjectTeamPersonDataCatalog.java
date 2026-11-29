@@ -16,8 +16,9 @@ import tools.jackson.databind.ObjectMapper;
  * and the database then withdraws what the person submitted to those teams and removes their host grants and pairing
  * requests. A decision is the team's record: it keeps its note and loses its author.
  *
- * <p>Both stores are live: a row written between the preview and the request goes too. The memberships go before the
- * workspace memberships, whose delete would take them first.
+ * <p>Both stores are live: a row written between the preview and the request goes too. The memberships go after the
+ * person's submitted versions, which the membership delete would otherwise end team by team, and before the workspace
+ * memberships, whose delete would take them first.
  */
 @Component
 @ConditionalOnServerRole
@@ -40,7 +41,7 @@ public class ProjectTeamPersonDataCatalog implements PersonDataCatalog {
                         "id,workspace_id,team_id,joined_at",
                         "id,workspace_id",
                         "",
-                        -135),
+                        -134),
                 new LiveJdbcPersonDataStore(
                         jdbc,
                         mapper,

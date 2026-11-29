@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamSubmissionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.project.adapter.ProjectTeamPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -24,6 +25,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,9 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TeamSubmissionPersonDataCatalog catalog;
+
+    @Autowired
+    private ProjectTeamPersonDataCatalog teams;
 
     @Autowired
     private PersonDataService personData;
@@ -177,13 +182,13 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(content(mine)).isZero();
     }
 
+    /** Every version is ended before a membership, a decision or the content goes. */
     @Test
-    void shouldRunTheVersionStoreBeforeTheContentStores() {
-        assertThat(catalog.contributors().stream()
+    void shouldRunTheVersionStoreBeforeEveryOtherTeamStore() {
+        assertThat(Stream.concat(catalog.contributors().stream(), teams.contributors().stream())
                         .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
                         .map(PersonDataContributor::store))
-                .first()
-                .isEqualTo("team_item_version");
+                .startsWith("team_item_version", "project_team_member");
     }
 
     private Board board(String slug) {

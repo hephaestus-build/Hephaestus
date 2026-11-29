@@ -23,8 +23,9 @@ import tools.jackson.databind.ObjectMapper;
  * ids, kinds and digests: the work is the team's and can hold other members' words. No route returns them
  * (ADR 0164); a request's preview counts the rows.
  *
- * <p>The stores are live: a version submitted between the preview and the request goes too. The version store runs
- * before the content stores, which then have nothing left to delete.
+ * <p>The stores are live: a version submitted between the preview and the request goes too. The version store ends all
+ * of the person's versions in one statement, before any store deletes a membership, a message or a decision: whatever
+ * rests on a version is redacted only after every version is locked. The content stores then have nothing to delete.
  */
 @Component
 @ConditionalOnServerRole
@@ -50,7 +51,7 @@ public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
                         "id,workspace_id,item_id,sequence_number,submitted_at,state,expires_at,title",
                         "id,workspace_id",
                         "state='ERASED',submitted_by=NULL,title=NULL",
-                        -134),
+                        -135),
                 new Content(
                         "team_context", OF_A_SUBMITTED_VERSION, "id,workspace_id,version_id,text,shared_with_review"),
                 new Content(
