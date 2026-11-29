@@ -113,23 +113,25 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
             assertThat(record.path("id").asString()).isEqualTo(mine.toString());
             assertThat(record.path("title").asString()).isEqualTo("Cup return");
         });
-        assertThat(export("team_context", student)).singleElement().satisfies(record -> assertThat(
-                        record.path("text").asString())
-                .isEqualTo("My note"));
-        assertThat(export("team_snapshot", student)).singleElement().satisfies(record -> assertThat(
-                        record.propertyNames())
-                .containsExactlyInAnyOrder(
-                        "id",
-                        "workspace_id",
-                        "version_id",
-                        "snapshot_key",
-                        "role",
-                        "entry_route",
-                        "media_type",
-                        "content_sha256"));
-        assertThat(export("team_element", student)).singleElement().satisfies(record -> assertThat(
-                        record.propertyNames())
-                .containsExactlyInAnyOrder("id", "workspace_id", "snapshot_id", "element_id", "kind"));
+        assertThat(export("team_context", student))
+                .singleElement()
+                .satisfies(record -> assertThat(record.path("text").asString()).isEqualTo("My note"));
+        assertThat(export("team_snapshot", student))
+                .singleElement()
+                .satisfies(record -> assertThat(record.propertyNames())
+                        .containsExactlyInAnyOrder(
+                                "id",
+                                "workspace_id",
+                                "version_id",
+                                "snapshot_key",
+                                "role",
+                                "entry_route",
+                                "media_type",
+                                "content_sha256"));
+        assertThat(export("team_element", student))
+                .singleElement()
+                .satisfies(record -> assertThat(record.propertyNames())
+                        .containsExactlyInAnyOrder("id", "workspace_id", "snapshot_id", "element_id", "kind"));
     }
 
     @Test
@@ -185,9 +187,8 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     private Board board(String slug) {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug)
-                .organizationId(null)
-                .build());
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                slug + "-" + UUID.randomUUID().toString().substring(0, 8)));
         long id = Objects.requireNonNull(workspace.getId());
         UUID team = UUID.randomUUID();
         jdbc.update(
@@ -211,8 +212,8 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     private long account(Account.Status status) {
-        return Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", status))
-                .getId());
+        return Objects.requireNonNull(
+                accounts.save(AccountFixtures.withStatus("Student", status)).getId());
     }
 
     /** A version with its title, one snapshot, one element and a note. */
@@ -292,8 +293,8 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
     private long erase(Map<String, PersonDataSelection> frozen, long account) {
         return catalog.contributors().stream()
                 .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
-                .mapToLong(store -> Objects.requireNonNull(transactions.<Long>execute(status ->
-                        store.erase(Objects.requireNonNull(frozen.get(store.store())), scope(account)))))
+                .mapToLong(store -> Objects.requireNonNull(transactions.<Long>execute(
+                        status -> store.erase(Objects.requireNonNull(frozen.get(store.store())), scope(account)))))
                 .sum();
     }
 

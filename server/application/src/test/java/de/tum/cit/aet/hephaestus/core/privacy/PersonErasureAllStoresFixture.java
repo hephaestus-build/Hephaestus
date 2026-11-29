@@ -986,7 +986,16 @@ final class PersonErasureAllStoresFixture {
                 1,
                 "last_line",
                 1);
-        row("team_context", "workspace_id", workspace, "version_id", version, "text", CANARY, "shared_with_review", false);
+        row(
+                "team_context",
+                "workspace_id",
+                workspace,
+                "version_id",
+                version,
+                "text",
+                CANARY,
+                "shared_with_review",
+                false);
     }
 
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */

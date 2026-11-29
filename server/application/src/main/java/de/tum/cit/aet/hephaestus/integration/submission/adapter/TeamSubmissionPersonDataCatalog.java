@@ -51,7 +51,8 @@ public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
                         "id,workspace_id",
                         "state='ERASED',submitted_by=NULL,title=NULL",
                         -134),
-                new Content("team_context", OF_A_SUBMITTED_VERSION, "id,workspace_id,version_id,text,shared_with_review"),
+                new Content(
+                        "team_context", OF_A_SUBMITTED_VERSION, "id,workspace_id,version_id,text,shared_with_review"),
                 new Content(
                         "team_snapshot",
                         OF_A_SUBMITTED_VERSION,
