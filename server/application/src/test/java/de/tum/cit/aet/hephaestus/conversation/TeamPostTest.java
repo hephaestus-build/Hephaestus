@@ -36,21 +36,10 @@ class TeamPostTest extends BaseUnitTest {
         refused(TeamMessageKind.REVIEW_FEEDBACK, text("Look"), source(0, TeamMessageSourceKind.RESULT, false));
         refused(TeamMessageKind.REVIEW_FEEDBACK, text("Look"), CITED, source(0, TeamMessageSourceKind.VERSION, false));
         refused(TeamMessageKind.ANSWER, text("It does"), CITED);
-        refused(
-                TeamMessageKind.ANSWER,
-                new TeamPost.Composed("It does", choice(2, 0), List.of()),
-                CITED,
-                QUESTION);
-        refused(
-                TeamMessageKind.ANSWER,
-                new TeamPost.Composed("It does", null, List.of(revisit(0))),
-                CITED,
-                QUESTION);
+        refused(TeamMessageKind.ANSWER, new TeamPost.Composed("It does", choice(2, 0), List.of()), CITED, QUESTION);
+        refused(TeamMessageKind.ANSWER, new TeamPost.Composed("It does", null, List.of(revisit(0))), CITED, QUESTION);
         refused(TeamMessageKind.REVIEW_FEEDBACK, new TeamPost.Composed("Look", choice(2, 7), List.of()), CITED);
-        refused(
-                TeamMessageKind.REVIEW_FEEDBACK,
-                new TeamPost.Composed("Look", null, List.of(revisit(7))),
-                CITED);
+        refused(TeamMessageKind.REVIEW_FEEDBACK, new TeamPost.Composed("Look", null, List.of(revisit(7))), CITED);
     }
 
     @Test

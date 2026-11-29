@@ -33,27 +33,19 @@ interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
             ON CONFLICT (review_id) DO NOTHING
             """, nativeQuery = true)
     void insertThreadIfAbsent(
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") UUID teamId,
-            @Param("reviewId") UUID reviewId);
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
 
     @NativeQuery(THREAD)
     Optional<UUID> findThread(
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") UUID teamId,
-            @Param("reviewId") UUID reviewId);
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
 
     @NativeQuery(THREAD + " FOR NO KEY UPDATE")
     Optional<UUID> lockThread(
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") UUID teamId,
-            @Param("reviewId") UUID reviewId);
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
 
     @NativeQuery(THREAD + " FOR NO KEY UPDATE SKIP LOCKED")
     Optional<UUID> tryLockThread(
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") UUID teamId,
-            @Param("reviewId") UUID reviewId);
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
 
     @NativeQuery("UPDATE team_thread SET last_seq = last_seq + 1"
             + " WHERE workspace_id = :workspaceId AND id = :threadId RETURNING last_seq")

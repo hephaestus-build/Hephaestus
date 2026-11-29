@@ -145,9 +145,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
                     + " AND p.id=ANY(CAST(:problemIds AS uuid[])))) ORDER BY r.id FOR SHARE",
             nativeQuery = true)
     List<UUID> shareInIdOrder(
-            @Param("workspaceId") long workspaceId,
-            @Param("ids") UUID[] ids,
-            @Param("problemIds") UUID[] problemIds);
+            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("problemIds") UUID[] problemIds);
 
     /** The results among {@code ids} that no feedback cites, read after the caller locked them. */
     @Query(

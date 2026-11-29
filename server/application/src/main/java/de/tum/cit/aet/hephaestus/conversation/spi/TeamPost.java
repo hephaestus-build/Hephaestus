@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.conversation.spi;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -31,9 +30,10 @@ public record TeamPost(
         require(ordinals.size() == sources.size(), "two sources share an ordinal");
         require(kind != TeamMessageKind.MEMBER, "a member's message is not a post of Hephaestus");
         switch (content) {
-            case NotComposed() -> require(
-                    kind == TeamMessageKind.REVIEW_FEEDBACK && sources.isEmpty(),
-                    "only review feedback is posted without content, and it rests on nothing");
+            case NotComposed() ->
+                require(
+                        kind == TeamMessageKind.REVIEW_FEEDBACK && sources.isEmpty(),
+                        "only review feedback is posted without content, and it rests on nothing");
             case Composed composed -> {
                 // Redaction finds a message through its sources, so content without one would outlive what it quotes.
                 require(sources.stream().anyMatch(Source::cited), "a composed message cites a source");
@@ -102,11 +102,7 @@ public record TeamPost(
     public record Option(String id, String text) {}
 
     public record Revisit(
-            UUID decisionId,
-            UUID decisionRecordId,
-            Finding finding,
-            String statement,
-            List<Integer> citationOrdinals) {
+            UUID decisionId, UUID decisionRecordId, Finding finding, String statement, List<Integer> citationOrdinals) {
         public Revisit {
             citationOrdinals = List.copyOf(citationOrdinals);
         }

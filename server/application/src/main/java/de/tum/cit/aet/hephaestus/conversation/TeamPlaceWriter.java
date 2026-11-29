@@ -72,16 +72,13 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         var asked = answerToRequest(post);
         if (asked.isPresent()) return asked.get();
         var team = teams.hold(post.workspaceId(), post.teamId());
-        if (post.content() instanceof TeamPost.Composed
-                && !team.equals(Optional.of(ProjectTeams.Hold.STANDING))) {
+        if (post.content() instanceof TeamPost.Composed && !team.equals(Optional.of(ProjectTeams.Hold.STANDING))) {
             throw new IllegalStateException("A composed team message needs a standing project team");
         }
         // Before the thread: a redaction takes these rows first and the messages after them.
         versions.holdAll(post.workspaceId(), ids(post, TeamMessageSourceKind.VERSION));
         results.holdInIdOrder(
-                post.workspaceId(),
-                ids(post, TeamMessageSourceKind.RESULT),
-                ids(post, TeamMessageSourceKind.PROBLEM));
+                post.workspaceId(), ids(post, TeamMessageSourceKind.RESULT), ids(post, TeamMessageSourceKind.PROBLEM));
         store.insertThreadIfAbsent(post.workspaceId(), post.teamId(), post.reviewId());
         var thread = store.lockThread(post.workspaceId(), post.teamId(), post.reviewId())
                 .orElseThrow();
@@ -97,8 +94,8 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         requireReadCommitted();
         var asked = answerToRequest(post);
         if (asked.isPresent()) return asked.get();
-        String patience = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT current_setting('lock_timeout')", String.class));
+        String patience =
+                Objects.requireNonNull(jdbc.queryForObject("SELECT current_setting('lock_timeout')", String.class));
         setLockTimeout(TRY_LOCK_TIMEOUT);
         TeamPostResult result;
         try {
@@ -154,14 +151,13 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
                 choice == null ? null : choice.problemIdentity(),
                 choice == null
                         ? null
-                        : mapper.writeValueAsString(Map.of(
-                                "options", choice.options(), "citationOrdinals", choice.citationOrdinals())),
+                        : mapper.writeValueAsString(
+                                Map.of("options", choice.options(), "citationOrdinals", choice.citationOrdinals())),
                 composed == null || composed.revisits().isEmpty()
                         ? null
                         : mapper.writeValueAsString(composed.revisits())));
         if (!post.sources().isEmpty()) {
-            store.insertSources(
-                    post.workspaceId(), post.teamId(), id, mapper.writeValueAsString(rows(post.sources())));
+            store.insertSources(post.workspaceId(), post.teamId(), id, mapper.writeValueAsString(rows(post.sources())));
         }
         return new TeamPostResult.Written(id, thread, seq);
     }

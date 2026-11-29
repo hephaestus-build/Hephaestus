@@ -136,9 +136,9 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         assertThat(count("thread_id", written.threadId())).isOne();
         assertThat(threadsOf(other)).isZero();
 
+        // Removing the team withdraws its versions, which redacts the message: no body is left to compare.
         remove(team);
-        assertThat(post(post)).isEqualTo(same);
-        redact(written.messageId());
+        assertThat(row(written.messageId())).containsEntry("body", null).containsEntry("body_digest", null);
         assertThat(post(post)).isEqualTo(same);
         assertThat(post(silent(review, post.requestId()))).isEqualTo(new TeamPostResult.Conflict());
         assertThat(lastSeq(written.threadId())).isOne();
@@ -291,19 +291,17 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     void shouldHandTwoCallersTheSameThreadAndConsecutivePositions() throws Exception {
         UUID review = teamReview(place, team);
         var opened = new AtomicReference<@Nullable UUID>();
-        var opening = HeldTransaction.holdIn(
-                transactions, jdbc, () -> opened.set(posts.open(place.id(), team, review)));
+        var opening =
+                HeldTransaction.holdIn(transactions, jdbc, () -> opened.set(posts.open(place.id(), team, review)));
         var again = CompletableFuture.supplyAsync(() -> open(review));
         opening.commitAfter(again, () -> assertThat(again).isNotDone());
         assertThat(again.join()).isEqualTo(opened.get()).isEqualTo(open(review));
         UUID discussion = again.join();
 
         var taken = new ArrayList<Long>();
-        var taking = HeldTransaction.holdIn(
-                transactions, jdbc, () -> taken.add(sequence.next(place.id(), discussion)));
+        var taking = HeldTransaction.holdIn(transactions, jdbc, () -> taken.add(sequence.next(place.id(), discussion)));
         var following = CompletableFuture.supplyAsync(
-                () -> Objects.requireNonNull(
-                        transactions.execute(status -> sequence.next(place.id(), discussion))));
+                () -> Objects.requireNonNull(transactions.execute(status -> sequence.next(place.id(), discussion))));
         taking.commitAfter(following, () -> assertThat(following).isNotDone());
 
         assertThat(taken).containsExactly(1L);
@@ -485,13 +483,7 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     /** The same request for this review with this content. */
     private static TeamPost changed(TeamPost post, UUID review, TeamPost.Content content) {
         return new TeamPost(
-                post.workspaceId(),
-                post.teamId(),
-                review,
-                post.requestId(),
-                post.kind(),
-                content,
-                post.sources());
+                post.workspaceId(), post.teamId(), review, post.requestId(), post.kind(), content, post.sources());
     }
 
     private static TeamPost.Source source(
