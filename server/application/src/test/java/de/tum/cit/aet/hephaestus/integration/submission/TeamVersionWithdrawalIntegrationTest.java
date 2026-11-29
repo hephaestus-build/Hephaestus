@@ -1,0 +1,353 @@
+package de.tum.cit.aet.hephaestus.integration.submission;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.CaptureRoute;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Note;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** Who may withdraw a submitted version, and what a withdrawal leaves behind. */
+class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
+
+    private static final ItemKind BOARD = new ItemKind("team.board");
+
+    @Autowired
+    private WebTestClient client;
+
+    @Autowired
+    private TeamSubmissions submissions;
+
+    @Autowired
+    private TeamVersionWithdrawals withdrawals;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
+
+    private Workspace course;
+    private Workspace otherCourse;
+    private long student;
+    private long classmate;
+    private UUID team;
+    private Submitted version;
+    private Submitted kept;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        course = workspace("course");
+        otherCourse = workspace("other-course");
+        student = member(course, WorkspaceRole.MEMBER);
+        classmate = member(course, WorkspaceRole.MEMBER);
+        team = team(course, student, classmate);
+        version = submit(null, "figma-v1.json");
+        kept = submit(version.itemId(), "figma-v2.json");
+    }
+
+    @Test
+    void shouldDeleteTheContentAndRecordTheWithdrawalWhenTheSubmitterWithdrawsAVersion() {
+        withdraw(student, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(state(version.versionId())).isEqualTo("WITHDRAWN");
+        assertThat(count("SELECT count(*) FROM team_item_version WHERE id = ? AND title IS NULL", version.versionId()))
+                .isOne();
+        for (String content : new String[] {"team_snapshot", "team_context"}) {
+            assertThat(count("SELECT count(*) FROM " + content + " WHERE version_id = ?", version.versionId()))
+                    .as(content)
+                    .isZero();
+        }
+        assertThat(state(kept.versionId())).isEqualTo("AVAILABLE");
+        assertThat(count("SELECT count(*) FROM team_snapshot WHERE version_id = ?", kept.versionId()))
+                .isOne();
+        assertThat(recorded(version.versionId())).isOne();
+        assertThat(recorded(kept.versionId())).isZero();
+    }
+
+    @Test
+    void shouldAnswerARepeatedWithdrawalWithoutRecordingItAgain() {
+        withdraw(student, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
+
+        withdraw(student, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(recorded(version.versionId())).isOne();
+    }
+
+    @Test
+    void shouldRefuseAnotherMemberOfTheTeamAndChangeNothing() {
+        withdraw(classmate, team, version.versionId()).expectStatus().isForbidden().expectBody(Void.class);
+
+        assertUnchanged();
+    }
+
+    /** Each of these reads the same, so a guessed id tells nothing. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "member outside the team",
+                "workspace admin outside the team",
+                "member of another team",
+                "blocked account",
+                "team mentor off",
+                "removed team",
+                "unknown version",
+                "version of another team",
+                "team of another workspace",
+                "another workspace",
+            })
+    void shouldAnswerAsForAnUnknownVersionAndChangeNothingWhenTheCallerMayNotWithdrawIt(String refusal) {
+        var unknown = notFound(withdraw(student, team, UUID.randomUUID()));
+        long caller = student;
+        UUID path = team;
+        UUID target = version.versionId();
+        Workspace workspace = course;
+        switch (refusal) {
+            case "member outside the team" -> caller = member(course, WorkspaceRole.MEMBER);
+            case "workspace admin outside the team" -> caller = member(course, WorkspaceRole.ADMIN);
+            case "member of another team" -> {
+                caller = member(course, WorkspaceRole.MEMBER);
+                path = team(course, caller);
+            }
+            case "blocked account" -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
+            case "team mentor off" ->
+                jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", id(course));
+            case "removed team" ->
+                jdbc.update(
+                        "UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?",
+                        id(course),
+                        team);
+            case "unknown version" -> target = UUID.randomUUID();
+            case "version of another team" -> path = team(course, student);
+            case "team of another workspace" -> {
+                memberships.createMembership(otherCourse, student, WorkspaceRole.MEMBER);
+                path = team(otherCourse, student);
+            }
+            case "another workspace" -> {
+                memberships.createMembership(otherCourse, student, WorkspaceRole.MEMBER);
+                workspace = otherCourse;
+            }
+            default -> throw new IllegalArgumentException(refusal);
+        }
+
+        assertThat(notFound(withdraw(workspace, caller, path, target))).isEqualTo(unknown);
+
+        // A removed team withdraws its versions itself; every other refusal leaves the version as it was.
+        if (!refusal.equals("removed team")) assertUnchanged();
+        assertThat(recorded(version.versionId())).isZero();
+    }
+
+    @Test
+    void shouldAnswerASubmitterWhoLeftTheTeamAsForAnUnknownVersion() {
+        jdbc.update(
+                "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
+                id(course),
+                team,
+                student);
+
+        notFound(withdraw(student, team, version.versionId()));
+    }
+
+    @Test
+    void shouldRefuseACallerWithoutAnAccount() {
+        client.delete()
+                .uri(
+                        "/workspaces/{slug}/team-projects/{team}/versions/{version}",
+                        course.getWorkspaceSlug(),
+                        team,
+                        version.versionId())
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+
+        assertUnchanged();
+    }
+
+    @Test
+    void shouldAnswerItsSubmitterAndKeepHowAVersionEndedWhenItHadAlreadyEnded() {
+        jdbc.update(
+                "UPDATE team_item_version SET state = 'EXPIRED', title = NULL WHERE workspace_id = ? AND id = ?",
+                id(course),
+                version.versionId());
+
+        withdraw(student, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(state(version.versionId())).isEqualTo("EXPIRED");
+        assertThat(recorded(version.versionId())).isZero();
+    }
+
+    @Test
+    void shouldAnswerBusyAndChangeNothingWhenAnotherWriterHoldsTheVersionTooLong() throws Exception {
+        var holding = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.query(
+                        "SELECT id FROM team_item_version WHERE workspace_id = ? AND id = ? FOR UPDATE",
+                        rs -> {},
+                        id(course),
+                        version.versionId()));
+
+        var withdrawing = CompletableFuture.runAsync(() -> withdraw(student, team, version.versionId())
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody(Void.class));
+
+        try {
+            withdrawing.get(18, TimeUnit.SECONDS);
+        } finally {
+            holding.commitAfter(withdrawing);
+        }
+        assertUnchanged();
+    }
+
+    /** A submission of the same document as a version that is being withdrawn must not return that version. */
+    @Test
+    void shouldStoreANewVersionWhenTheSameDocumentIsSubmittedWhileItsVersionIsWithdrawn() throws Exception {
+        var holding = HeldTransaction.holdIn(
+                transactions, jdbc, () -> withdrawals.withdraw(id(course), team, kept.versionId(), student));
+
+        var submitting = CompletableFuture.supplyAsync(() -> submit(version.itemId(), "figma-v2.json"));
+        holding.commitAfter(submitting);
+
+        var submitted = submitting.get(20, TimeUnit.SECONDS);
+        assertThat(submitted.created()).isTrue();
+        assertThat(submitted.sequence()).isEqualTo(3);
+        assertThat(state(kept.versionId())).isEqualTo("WITHDRAWN");
+    }
+
+    private WebTestClient.ResponseSpec withdraw(long account, UUID teamId, UUID versionId) {
+        return withdraw(course, account, teamId, versionId);
+    }
+
+    private WebTestClient.ResponseSpec withdraw(Workspace workspace, long account, UUID teamId, UUID versionId) {
+        return client.delete()
+                .uri(
+                        "/workspaces/{slug}/team-projects/{team}/versions/{version}",
+                        workspace.getWorkspaceSlug(),
+                        teamId,
+                        versionId)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange();
+    }
+
+    /** The 404 body, which must not differ between an unknown id and one that the caller may not withdraw. */
+    private static String notFound(WebTestClient.ResponseSpec response) {
+        return Objects.requireNonNull(response.expectStatus()
+                        .isNotFound()
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getResponseBody())
+                .replaceAll("\"(instance|requestId)\":\"[^\"]*\"", "");
+    }
+
+    private void assertUnchanged() {
+        assertThat(state(version.versionId())).isEqualTo("AVAILABLE");
+        assertThat(count("SELECT count(*) FROM team_snapshot WHERE version_id = ?", version.versionId()))
+                .isOne();
+        assertThat(recorded(version.versionId())).isZero();
+    }
+
+    private Submitted submit(@Nullable Long item, String fixture) {
+        try {
+            var document = new ClassPathResource("team-review/" + fixture).getContentAsByteArray();
+            return submissions.submit(
+                    new Sender(id(course), team, student),
+                    CaptureRoute.PLUGIN_CAPTURE,
+                    new Draft(item, BOARD, "figma-selection/1", document, "Cup return", new Note("Why", true), null),
+                    UUID.randomUUID());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private Workspace workspace(String name) {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                name + "-" + UUID.randomUUID().toString().substring(0, 8)));
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace.getId());
+        return workspace;
+    }
+
+    private long member(Workspace workspace, WorkspaceRole role) {
+        long account = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
+                .getId());
+        memberships.createMembership(workspace, account, role);
+        return account;
+    }
+
+    private UUID team(Workspace workspace, long... accountIds) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                id,
+                id(workspace));
+        for (long account : accountIds) {
+            jdbc.update(
+                    "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                            + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                    id(workspace),
+                    id,
+                    account);
+        }
+        return id;
+    }
+
+    private static long id(Workspace workspace) {
+        return Objects.requireNonNull(workspace.getId());
+    }
+
+    private String state(UUID versionId) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT state FROM team_item_version WHERE id = ?", String.class, versionId));
+    }
+
+    private long recorded(UUID versionId) {
+        return count(
+                "SELECT count(*) FROM privacy_journal WHERE kind = 'TEAM_VERSION_WITHDRAWN' AND refs ->> 'versionId' = ?",
+                versionId.toString());
+    }
+
+    private long count(String sql, Object... arguments) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, arguments));
+    }
+}
