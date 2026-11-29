@@ -91,8 +91,8 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
         assertThat(membership.isCurrentMember(workspace, team, student)).isTrue();
 
         assertThat(locked(UUID.randomUUID())).isEmpty();
-        List<ProjectTeams.Member> elsewhere = Objects.requireNonNull(
-                transactions.execute(status -> teams.lockCurrentMembers(workspace + 1, team)));
+        List<ProjectTeams.Member> elsewhere =
+                Objects.requireNonNull(transactions.execute(status -> teams.lockCurrentMembers(workspace + 1, team)));
         assertThat(elsewhere).isEmpty();
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", team, workspace);
         assertThat(locked(team)).isEmpty();
