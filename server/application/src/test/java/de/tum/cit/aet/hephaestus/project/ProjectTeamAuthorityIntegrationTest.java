@@ -302,6 +302,23 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStartAMovedTeamMembershipAtTheClaim() {
+        long unclaimed = account(Account.Status.UNCLAIMED);
+        var identity = identity(unclaimed);
+        join(course, unclaimed, WorkspaceRole.MEMBER);
+        UUID shared = team(course, student, unclaimed);
+        UUID moved = team(course, unclaimed);
+        Instant ownJoin = joinedAt(shared, student);
+        Instant beforeClaim = Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
+                .toInstant();
+
+        people.absorbUnclaimed(verifiedClaim(student, unclaimed, identity));
+
+        assertThat(joinedAt(moved, student)).isAfter(beforeClaim);
+        assertThat(joinedAt(shared, student)).isEqualTo(ownJoin);
+    }
+
+    @Test
     void shouldRefuseARowWithoutACurrentMembershipOrAcrossWorkspaces() {
         long outsider = account(Account.Status.ACTIVE);
         join(otherCourse, outsider, WorkspaceRole.MEMBER);
@@ -390,6 +407,15 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
 
     private static long id(Workspace workspace) {
         return Objects.requireNonNull(workspace.getId());
+    }
+
+    private Instant joinedAt(UUID team, long account) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT joined_at FROM project_team_member WHERE team_id = ? AND account_id = ?",
+                        Timestamp.class,
+                        team,
+                        account))
+                .toInstant();
     }
 
     private UUID team(Workspace workspace, long... accountIds) {

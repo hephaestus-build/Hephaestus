@@ -77,12 +77,15 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
     void deleteMember(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
 
-    /** Adds the claimed account to every team of the absorbed one that it is not in yet. */
+    /**
+     * Adds the claimed account to every team of the absorbed one that it is not in yet. A moved membership begins at
+     * the claim, so it opens no review that sealed before it (ADR 0167 decision 3).
+     */
     @Modifying
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)
-        SELECT gen_random_uuid(), workspace_id, team_id, :target, joined_at
+        SELECT gen_random_uuid(), workspace_id, team_id, :target, clock_timestamp()
         FROM project_team_member WHERE account_id = :source
         ON CONFLICT (team_id, account_id) DO NOTHING
         """, nativeQuery = true)

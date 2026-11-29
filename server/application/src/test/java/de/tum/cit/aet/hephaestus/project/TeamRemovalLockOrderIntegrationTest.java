@@ -81,8 +81,7 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
         version(SECOND, board, 1);
         version(FIRST, board, 2);
 
-        assertWaitsAtTheFirstVersion(
-                () -> jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", board));
+        assertWaitsAtTheFirstVersion(() -> jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", board));
     }
 
     /** The removal reaches the items in their order, and the later item holds the version that a writer takes first. */
@@ -129,8 +128,8 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
         version(SECOND, board, 1);
         version(FIRST, board, 2);
 
-        assertWaitsAtTheFirstVersion(() -> jdbc.update(
-                "DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, student));
+        assertWaitsAtTheFirstVersion(() ->
+                jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, student));
     }
 
     /**
