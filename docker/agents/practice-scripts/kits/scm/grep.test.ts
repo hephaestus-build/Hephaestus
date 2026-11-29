@@ -23,13 +23,16 @@ afterEach(async () => {
 });
 
 function refuseSignals(test: TestContext, command: string): Set<ChildProcess> {
+	// Forward calls outside the fixture with their original child receiver.
+	// oxlint-disable-next-line typescript/unbound-method
+	const realKill = ChildProcess.prototype.kill;
 	const children = new Set<ChildProcess>();
 	const kill = test.mock.method(
 		ChildProcess.prototype,
 		"kill",
 		function (this: ChildProcess, signal?: NodeJS.Signals | number): boolean {
 			if (this.spawnfile !== command) {
-				return kill.mock.original.call(this, signal);
+				return realKill.call(this, signal);
 			}
 			children.add(this);
 			this.emit(
