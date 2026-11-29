@@ -192,3 +192,26 @@ await test("previewOf: shows every line of a connector label on one line", () =>
 		"Connector “returns cup to refund on arrival” from nothing in the selection to nothing in the selection",
 	);
 });
+
+await test("previewOf: cuts a long connector end by characters, keeping an emoji whole, and groups a large count", () => {
+	const document: SelectionDocument = {
+		normalizer: "figma-selection/1",
+		elements: [
+			{ id: "7:1", kind: "shape", parent: null, text: `${"x".repeat(38)}\u{1F680}tail` },
+			{ id: "7:2", kind: "connector", parent: null, text: "", from: "7:1", to: null },
+			{
+				id: "7:3",
+				kind: "table",
+				parent: null,
+				rows: 1000,
+				columns: 3,
+				headerRow: false,
+				headerColumn: false,
+			},
+		],
+		limitations: [],
+	};
+	const rows = previewOf(document).rows.map(({ text }) => text);
+	assert.equal(rows[1], `Connector from “${"x".repeat(38)}\u{1F680}…” to nothing in the selection`);
+	assert.equal(rows[2], "Table, 1,000 rows × 3 columns");
+});

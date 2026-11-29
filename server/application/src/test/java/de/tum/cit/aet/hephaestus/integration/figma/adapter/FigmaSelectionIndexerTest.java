@@ -189,7 +189,8 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
     /** Review probe: the plugin writes a connector label's line break as {@code \n} and previews the whole label. */
     @Test
     void shouldKeepEveryLineOfAConnectorLabelCitableWhenTheLabelHoldsALineBreak() throws IOException {
-        var document = changed(fixture(), "\"text\": \"returns cup to\"", "\"text\": \"returns cup to\\nfor a refund\"");
+        var document =
+                changed(fixture(), "\"text\": \"returns cup to\"", "\"text\": \"returns cup to\\nfor a refund\"");
 
         var index = indexer.index(document.getBytes(StandardCharsets.UTF_8));
 
@@ -197,6 +198,44 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                 .filteredOn(e -> e.id().equals("10:5"))
                 .flatExtracting(SnapshotIndex.Element::text)
                 .anySatisfy(line -> assertThat(line).contains("for a refund"));
+    }
+
+    @Test
+    void shouldCutALongEndNameByCharactersAndGroupALargeCount() throws IOException {
+        String emoji = "\uD83D\uDE80";
+        var document = changed(
+                changed(fixture(), "Deposit machine", "x".repeat(38) + emoji + "tail"),
+                "\"rows\": 3",
+                "\"rows\": 1000");
+        var cells = new StringBuilder();
+        for (int row = 3; row < 1000; row++) {
+            for (int column = 0; column < 3; column++) {
+                cells.append(",{\"id\":\"10:2/")
+                        .append(row)
+                        .append('/')
+                        .append(column)
+                        .append("\",\"kind\":\"cell\",\"parent\":\"10:2\",\"row\":")
+                        .append(row)
+                        .append(",\"column\":")
+                        .append(column)
+                        .append(",\"text\":\"\"}");
+            }
+        }
+        var large = changed(
+                document,
+                "\"text\": \"Less waste at events\"\n    }",
+                "\"text\": \"Less waste at events\"\n    }" + cells);
+
+        var index = indexer.index(large.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(index.elements())
+                .filteredOn(e -> e.id().equals("10:2") || e.id().equals("10:6"))
+                .extracting(SnapshotIndex.Element::label)
+                .containsExactly("Table, 1,000 rows × 3 columns", "Connector");
+        assertThat(index.elements())
+                .filteredOn(e -> e.id().equals("10:6"))
+                .flatExtracting(SnapshotIndex.Element::text)
+                .containsExactly("Connector from “" + "x".repeat(38) + emoji + "…” to nothing in the selection");
     }
 
     static Stream<Arguments> refusedDocuments() throws IOException {
@@ -261,7 +300,28 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                         "more than 2 MiB",
                         changed(valid, "Deposit machine", "x".repeat(FigmaSelectionIndexer.MAX_BYTES)),
                         SnapshotRefusal.TOO_LARGE),
-                Arguments.of("more than 5,000 elements", tooManyElements(), SnapshotRefusal.TOO_LARGE));
+                Arguments.of("more than 5,000 elements", tooManyElements(), SnapshotRefusal.TOO_LARGE),
+                Arguments.of(
+                        "an element that is its own parent",
+                        changed(
+                                valid,
+                                "\"id\": \"10:1\",\n      \"kind\": \"section\",\n      \"parent\": null",
+                                "\"id\": \"10:1\",\n      \"kind\": \"section\",\n      \"parent\": \"10:1\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note below a connector",
+                        changed(
+                                valid,
+                                "\"parent\": \"10:1\",\n      \"text\": \"Deposit machine\"",
+                                "\"parent\": \"10:5\",\n      \"text\": \"Deposit machine\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "a note below a table",
+                        changed(
+                                valid,
+                                "\"parent\": \"10:1\",\n      \"text\": \"Deposit machine\"",
+                                "\"parent\": \"10:2\",\n      \"text\": \"Deposit machine\""),
+                        SnapshotRefusal.MALFORMED));
     }
 
     private static String tooManyElements() {

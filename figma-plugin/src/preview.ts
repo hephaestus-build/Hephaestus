@@ -33,6 +33,18 @@ function shown(text: string): string {
 	return text === "" ? "(empty)" : text;
 }
 
+/**
+ * The code points of a text, as the server's indexer counts them (`offsetByCodePoints`), so a long name is cut where
+ * the server cuts it and a character such as an emoji stays whole. `for…of` walks code points.
+ */
+function codePoints(text: string): string[] {
+	const points: string[] = [];
+	for (const point of text) {
+		points.push(point);
+	}
+	return points;
+}
+
 /** A connector end, named by its element's first line. */
 function endName(element: CapturedElement | undefined): string {
 	if (element === undefined) {
@@ -46,9 +58,10 @@ function endName(element: CapturedElement | undefined): string {
 		words = element.text;
 	}
 	const first = words.split("\n", 1)[0] ?? "";
+	const characters = codePoints(first);
 	return first === ""
 		? `a ${element.kind}`
-		: `“${first.length > 40 ? `${first.slice(0, 39)}…` : first}”`;
+		: `“${characters.length > 40 ? `${characters.slice(0, 39).join("")}…` : first}”`;
 }
 
 type Cell = Extract<CapturedElement, { kind: "cell" }>;

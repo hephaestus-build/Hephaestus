@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -98,7 +99,12 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                     || byId.putIfAbsent(id, element) != null) throw refused(SnapshotRefusal.MALFORMED);
         }
         var indexed = new ArrayList<SnapshotIndex.Element>();
-        for (JsonNode element : elements) indexed.add(element(element, byId));
+        var seen = new HashSet<String>();
+        for (JsonNode element : elements) {
+            requireParentBefore(element, seen, byId);
+            indexed.add(element(element, byId));
+            seen.add(string(element, "id"));
+        }
         // Every parent and connector end was checked against the document, and every line was split above.
         return new SnapshotIndex(indexed, limitations(root.path("limitations")));
     }
@@ -110,6 +116,22 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         } catch (JacksonException e) {
             throw refused(SnapshotRefusal.MALFORMED);
         }
+    }
+
+    /**
+     * A parent comes before its children and is a section, or the table of a cell, as the plugin writes them. So no
+     * element is its own ancestor, and nothing hangs below a note or a connector.
+     */
+    private static void requireParentBefore(JsonNode element, Set<String> seen, Map<String, JsonNode> byId) {
+        boolean cell = "cell".equals(string(element, "kind"));
+        if (element.path("parent").isNull()) {
+            if (cell) throw refused(SnapshotRefusal.MALFORMED);
+            return;
+        }
+        String parentId = string(element, "parent");
+        @Nullable JsonNode parent = byId.get(parentId);
+        if (parent == null || !seen.contains(parentId) || !(cell ? "table" : "section").equals(string(parent, "kind")))
+            throw refused(SnapshotRefusal.MALFORMED);
     }
 
     private static SnapshotIndex.Element element(JsonNode element, Map<String, JsonNode> byId) {
@@ -225,7 +247,10 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         };
         String first = firstLine(words);
         if (first.isEmpty()) return "a " + kind;
-        return "“" + (first.length() > END_NAME_LENGTH ? first.substring(0, END_NAME_LENGTH - 1) + "…" : first) + "”";
+        // Cut by code points, as the preview does, so a character outside the Basic Multilingual Plane stays whole.
+        boolean longer = first.codePointCount(0, first.length()) > END_NAME_LENGTH;
+        return "“" + (longer ? first.substring(0, first.offsetByCodePoints(0, END_NAME_LENGTH - 1)) + "…" : first)
+                + "”";
     }
 
     private static List<SnapshotIndex.Limitation> limitations(JsonNode limitations) {
@@ -298,7 +323,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
     }
 
     private static String plural(int count, String noun) {
-        return count + " " + noun + (count == 1 ? "" : "s");
+        // Grouped, as the preview writes it: "1,000 rows".
+        return String.format(Locale.ROOT, "%,d", count) + " " + noun + (count == 1 ? "" : "s");
     }
 
     private static SnapshotRefusedException refused(SnapshotRefusal refusal) {
