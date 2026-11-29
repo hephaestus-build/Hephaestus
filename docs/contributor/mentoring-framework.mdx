@@ -1,23 +1,11 @@
 ---
 title: Mentoring framework
-description: What mentoring in Hephaestus does today, and the design from the person’s first week to the rules that protect their data.
+description: The loop that mentoring in Hephaestus is built on, what works today, and the design with the rules that protect a person’s data.
 page_type: explanation
 ---
 
-> **Code decides when Hephaestus speaks and who may read it. A model only chooses the words.**
-
-That is the thesis of the design.
-Hephaestus gives each developer practice feedback on their real work.
-They can discuss that work in a private conversation.
-
-Code decides when Hephaestus speaks. It decides whether a result, a check-in or a withheld copy becomes a message, and when a notification may interrupt.
-Code also decides who may read it. A turn reads only what every reader of its output may read, so private context never reaches the work or a channel.
-The design has one exception, which a person chooses for Slack. [Where a person meets Hephaestus](#where-a-person-meets-hephaestus) states it.
-
-The model writes the words inside those decisions. It never states a result that the rows do not hold.
-A model also judges work in a review, and it can propose a noted record from the person's own words. Code admits each judgement and each record before anyone reads it, and a model never decides dispatch, routing or readers.
-
-This page explains how the design helps a person develop practices.
+Mentoring in Hephaestus is designed as one loop on real work: work, a criterion with its evidence, a human decision, and a revisit.
+This page explains how the design helps a person develop practices through that loop.
 Read it first if you review the design or build a part of it.
 [Conversation core](./conversation-core.mdx) gives the mechanics that enforce these rules.
 [Mentoring behavior](./mentoring-behaviour.mdx) and [mentoring evaluation](./mentoring-evaluation.mdx) give the detail of contact, tone and quality.
@@ -34,6 +22,47 @@ Each table that mixes current and designed parts has a Status column:
 - **Direction** is designed or proposed, and not available.
 
 :::
+
+## The loop
+
+The loop answers one question: how does one piece of work lead to the next?
+Look at the revisit, which has two cases.
+
+```mermaid
+flowchart LR
+  accTitle: The loop of mentoring
+  accDescr: Work leads to a criterion with its evidence, then to a human decision, then to a revisit. A revisit is either a repair of the same work or independent later work.
+  W[Work] -->|one version| C[Criterion and evidence]
+  C -->|feedback| D[Human decision]
+  D -->|later review| R{Revisit}
+  R -->|new version| S[Same-work repair]
+  R -->|different item| I[Independent later work]
+```
+
+1. **Work.** A review reads one version of a piece of work.
+2. **Criterion and evidence.** The review names the practice version that it checked and cites its evidence.
+3. **Human decision.** The person or the team decides what to do. A suggestion of a model becomes a decision only when a person makes it.
+4. **Revisit.** A later review looks again.
+
+| Revisit | What it is | What Hephaestus can say |
+| --- | --- | --- |
+| Same-work repair | A new version of the same item | What changed: the version, the evidence or the criteria |
+| Independent later work | A later, different item | What that item shows. It never says that the earlier feedback caused it. |
+
+## Who may do what
+
+**Models assess and suggest. The server controls access, timing and effects. People decide.**
+
+The server decides who may read, when Hephaestus speaks and what it posts.
+It decides whether a result, a check-in or a withheld copy becomes a message, and when a notification may interrupt.
+A turn reads only what every reader of its output may read, so private context never reaches the work or a channel.
+The design has one exception, which a person chooses for Slack.
+[Where a person meets Hephaestus](#where-a-person-meets-hephaestus) states it.
+
+A model assesses the work against the practices, writes the feedback and suggests a next step.
+It can also propose a noted record from the person's own words.
+The server admits each observation and each record before anyone reads it.
+A model never decides access, timing, dispatch or readers, and it never states a result that the rows do not hold.
 
 ## What works today
 
@@ -54,7 +83,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | A personal goal (ADR 0157) | Built, off. The API saves one goal for each account. No page shows it, and no review or answer reads it. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
-| Team reviews with one shared discussion (ADR 0165, ADR 0167, both proposed) | Direction. The server has storage for a team's submitted versions, and nothing writes it. It has no storage for the discussion. |
+| Team reviews with one shared discussion (ADR 0165, ADR 0167, both proposed) | Direction. The server has storage for a team's submitted versions, review discussions and decisions. Nothing writes them, and no page shows them. |
 
 ## The design in ten minutes
 
@@ -84,9 +113,9 @@ The **copy on the work** is the copy that Hephaestus posts on the pull request o
 | What if the model is down? | Two hours after the seal, a copy that is not posting or waiting for approval is withheld. Nothing is posted in its place. |
 | Can my manager see this? | No. Hephaestus has no view of one person for admins or managers. The operator of the servers can read what they hold, and Hephaestus says so. A Slack owner can export direct messages. So Slack answers use your goals and notes only if you choose the **Full** detail level. That level is not built. |
 
-### The core loop
+### From the seal to the person
 
-The loop answers one question: what happens between the work and the person?
+This flow answers one question: what happens between the work and the person?
 Look at the choice at the seal: it happens once, and it decides who writes.
 
 Today one composition run writes the copy on the work, the Practice profile and the conversation feedback.
@@ -94,7 +123,7 @@ ADR 0160 splits that work. That path is built in part and turned off.
 
 ```mermaid
 flowchart TD
-  accTitle: The core loop of Hephaestus
+  accTitle: From the seal to the person
   accDescr: A review returns observations. The server seals them and chooses one producer. With the mentor runtime, the runtime can start the composer for the copy on the work, write advice, contact the person or stay silent. With the work place, only the composer writes the copy on the work. Today every review of connected work takes the legacy composition, which writes all three destinations.
   W[Work] -->|review| S[Seal: one producer]
   S -->|mentor| M[Mentor runtime]
@@ -109,7 +138,7 @@ flowchart TD
 1. **A review only produces observations.** The server admits each candidate when its evidence holds. The seal then stores the results in one transaction, and nothing changes them later.
 2. **The result is available at once.** The planned item card shows it at the seal, before any model runs. In On request mode, it shows when the person asks, within what the destinations allow (ADR 0137).
 3. **The seal chooses one producer, once** (ADR 0160). The choices are the mentor runtime, only the work place, or the legacy composition during the transition.
-4. **The mentor runtime decides three outcomes**: a fix on the work, advice on the Practice profile, and contact. It may stay silent.
+4. **The mentor runtime decides three outcomes**: a fix on the work, advice on the Practice profile, and contact. It may stay silent. The server controls the audience, the approval and each contact.
 5. **The composer writes the copy on the work.** It runs on the work place, the shared thread of one pull request. It reads only the data of that work.
 6. **Private context reaches the work only by the person's act.** A typed command needs a confirmed preview.
 
@@ -132,6 +161,7 @@ Each concept links to the one entry that defines it.
 | [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Built, off |
 | [Mentor runtime](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) | Built in part, off |
 | [Composer](./practice-review-glossary.mdx#mentoring-terms-planned) | The composition run exists. The composer of one work place is built in part, off. |
+| [Mentoring Plan](#mentoring-plan) | Direction. Not 1.0 scope. |
 
 ### The trust commitments
 
@@ -561,15 +591,75 @@ These items go to the operator's counsel. This page is not legal advice.
 ## Team reviews
 
 Team reviews are direction. ADR 0165 and ADR 0167 propose them, and nothing in the current release writes them.
-This figure answers how a team learns from one review to the next. Look at who states the next step.
+This figure answers how a team learns from one review to the next. Look at who records the decision.
 
-![Direction: a synthetic team gets one sealed review with one discussion, states its next step and revisits it on the next review.](../public/img/mentoring/mentoring-team-example.svg)
+![Direction: a synthetic team gets one sealed review with one discussion, a member records its decision, and the next review revisits it.](../public/img/mentoring/mentoring-team-example.svg)
 
-*In the direction for teams, one sealed review carries one discussion. Hephaestus asks a question, the team states its next step, and the team revisits it on the next sealed review. Synthetic data.*
+*In the direction for teams, one sealed review carries one discussion. Hephaestus asks a question, and a team member records the team’s decision. The next sealed review revisits it. Synthetic data.*
+
+In the proposed design, a current member of the team records the decision by an explicit act (ADR 0165, proposed).
+The record names that member.
+Hephaestus can propose a decision, but it never records one.
+A review of the next version is a same-work repair. A later, separate item is independent later work.
 
 The figure shows a FigJam selection. FigJam: pilot in preparation. Not available yet.
-A team need not state a goal or a next step to use reviews.
+A team need not state a goal or record a decision to use reviews.
 Hephaestus infers no goal, assigns no owner and declares no agreement.
+
+## Mentoring Plan
+
+A Mentoring Plan is **Direction**. It is not 1.0 scope. No ADR proposes it, and nothing in the code holds it.
+
+A plan is optional. Without one, Hephaestus works from the sources alone: a brief, evidence and criteria.
+That mode is valid.
+
+- A person writes a plan in Hephaestus, or imports it by reference.
+- The source of an import is authoritative, such as a course brief or a project brief.
+- A published revision never changes. A change makes a new revision.
+- A revision is assigned to a person, a team or a project. The assignment has versions too.
+
+Each checkpoint of a revision has these parts:
+
+- A purpose and an intended result.
+- References to exact practice versions, never copies.
+- The acceptable evidence.
+- Optionally, a date, a window, a work event or a handoff to a person.
+
+The first pull request of an iteration is an example of a work event.
+A checkpoint never contacts anyone.
+
+| Case | Expected result |
+| --- | --- |
+| The author publishes a new revision | Earlier evidence does not change, and no approval loses what it approved |
+| Work must follow the new revision | Only an explicit forward reassignment moves it |
+| A person reads old history | Only under the authorization and withdrawal rules that hold at that time |
+| The criteria of a checkpoint changed | The comparison reads not comparable, never a trend |
+
+### Views of a plan
+
+These views show facts. None of them is the plan.
+
+| View | Shows |
+| --- | --- |
+| **Next up** | What the plan and the evidence say is next, for one person or one team |
+| A schedule named for its context, such as **Course schedule** | The checkpoints by date |
+| **Timeline** on [Activity](/user/activity) | Past work. It needs no plan. |
+
+### Who owns which facts
+
+| Fact | Owner |
+| --- | --- |
+| Work, with the dates and approvals of its provider | The provider |
+| The dates and expectations of a plan or a brief | Its author |
+| A decision | The person or the team |
+| A review and its coaching | Hephaestus |
+
+Three times stay distinct: when the source event happened, when Hephaestus learned of it, and the window that the author intended.
+
+One mentor and review runtime serves plans too.
+A plan adds no learning management system, delivery planner, workflow engine or checklist engine.
+A plan writes nothing back to a provider, sends no automated message and gives no grade.
+It adds no second set of permissions.
 
 ## Research use
 
