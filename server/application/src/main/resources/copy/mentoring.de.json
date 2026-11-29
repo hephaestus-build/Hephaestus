@@ -3,6 +3,7 @@
   "conversation.refused.choice-required": "Wähle aus, welche KI deine Arbeit verarbeiten darf. Du findest die Einstellung unter „Deine KI-Auswahl“ in Hephaestus.",
   "conversation.refused.no-ai": "Du hast „Keine KI“ gewählt. Um Hephaestus zu nutzen, ändere „Deine KI-Auswahl“ in Hephaestus.",
   "conversation.refused.unavailable": "In diesem Workspace ist Hephaestus noch nicht für deine KI-Auswahl eingerichtet. Frage einen Workspace-Eigentümer oder ändere „Deine KI-Auswahl“.",
+  "conversation.rejected.anchor-unavailable": "Etwas, das du angehängt hast, ist für dich gerade nicht verfügbar. Entferne es und sende deine Nachricht noch einmal.",
   "conversation.rejected.follow-ups-full": "Hephaestus antwortet noch. Warte auf die Antwort, bevor du weitere Nachrichten sendest.",
   "conversation.rejected.not-a-thread-parent": "Du kannst nur auf eine Nachricht aus deinem Gespräch mit Hephaestus in einem Thread antworten.",
   "conversation.rejected.not-deletable": "Du kannst nur deine eigenen Nachrichten löschen.",

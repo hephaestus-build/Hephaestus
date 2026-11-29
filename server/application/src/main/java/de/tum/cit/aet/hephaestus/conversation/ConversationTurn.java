@@ -219,6 +219,15 @@ public class ConversationTurn implements Persistable<UUID> {
     @Column(name = "page_context", length = 500)
     private String pageContext;
 
+    /**
+     * The team evidence the developer attached to the question, by reference only ({@link ConversationAnchors}): an
+     * ordered array of kind, id, revision and team, empty for a question with none.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @ColumnDefault("jsonb_build_array()")
+    @Column(name = "anchors", nullable = false, columnDefinition = "jsonb", updatable = false)
+    private JsonNode anchors;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -262,6 +271,7 @@ public class ConversationTurn implements Persistable<UUID> {
             String requestId,
             Surface surface,
             @Nullable String pageContext,
+            JsonNode anchors,
             UUID runId,
             Instant now) {
         this.id = TimeOrderedIds.next();
@@ -272,6 +282,7 @@ public class ConversationTurn implements Persistable<UUID> {
         this.requestId = requestId;
         this.surface = surface;
         this.pageContext = pageContext;
+        this.anchors = anchors;
         this.status = Status.QUEUED;
         this.createdAt = now;
         this.queuedAt = now;

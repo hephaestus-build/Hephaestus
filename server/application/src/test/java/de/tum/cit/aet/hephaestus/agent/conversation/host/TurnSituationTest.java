@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
+import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
@@ -49,12 +50,15 @@ class TurnSituationTest extends BaseUnitTest {
     @Mock
     IntegrationManifestRegistry manifests;
 
+    @Mock
+    ConversationAnchors attachments;
+
     @Test
     void shouldNameTheDevelopersAccountsAndTheCalendarDaysInTheirZoneInsideTheSituation() {
         // Wednesday 23:30 UTC is already Thursday in Berlin.
         Clock clock = Clock.fixed(Instant.parse("2026-10-07T23:30:00Z"), ZoneOffset.UTC);
         TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, manifests, clock);
+                new TurnSituation(situations, accounts, identities, profiles, providers, manifests, clock, attachments);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\nWorkspace facts.\n</situation>");
         IdentityProviderLookup.Provider gitLab = provider(10L, IdentityProviderType.GITLAB);
@@ -88,7 +92,7 @@ class TurnSituationTest extends BaseUnitTest {
     void shouldStillGiveTheCalendarWhenTheDeveloperIsUnknown() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
         TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, manifests, clock);
+                new TurnSituation(situations, accounts, identities, profiles, providers, manifests, clock, attachments);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
@@ -96,6 +100,21 @@ class TurnSituationTest extends BaseUnitTest {
         String rendered = situation.render(turn, BERLIN);
 
         assertThat(rendered).doesNotContain("You are talking to").contains("today is Mon 2026-10-12");
+    }
+
+    @Test
+    void shouldPutTheAttachmentsCheckedAtThisBuildInsideTheSituation() {
+        Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
+        TurnSituation situation =
+                new TurnSituation(situations, accounts, identities, profiles, providers, manifests, clock, attachments);
+        TurnAttempt turn = turn();
+        when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
+        when(accounts.find(5L)).thenReturn(Optional.empty());
+        when(attachments.situation(1L, turn.turnId(), 5L)).thenReturn(Optional.of("<attached>[]</attached>\n"));
+
+        String rendered = situation.render(turn, BERLIN);
+
+        assertThat(rendered).contains("<attached>[]</attached>\n</situation>");
     }
 
     private static TurnAttempt turn() {

@@ -1118,6 +1118,26 @@ export type Conversation = {
 };
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConversationAnchorKind = string;
+
+/**
+ * Team evidence attached to a question, as the person may read it now
+ */
+export type ConversationAnchorUse = {
+	/**
+	 * False when the person cannot read it now: the version ended, the work or the team was removed, or the person is no longer in the team. The app then shows no part of it.
+	 */
+	available: boolean;
+	kind: ConversationAnchorKind;
+	/**
+	 * The version's title or the observation's practice; absent when it is not available, or for a version without a title
+	 */
+	label?: string;
+};
+
+/**
  * One source that Hephaestus read for an answer, and whether the person can still see it
  */
 export type ConversationAnswerRef = {
@@ -1137,6 +1157,10 @@ export type ConversationAnswerRefKind = string;
  * What Hephaestus opened for one answer, and what it could not open
  */
 export type ConversationAnswerUse = {
+	/**
+	 * The team evidence the person attached to the question, in their order, each as the person may read it now. The answer read each one that was available when it ran. Empty when the person attached nothing.
+	 */
+	anchors: Array<ConversationAnchorUse>;
 	/**
 	 * Whether the person asked from a page of the app, which the answer also read
 	 */
@@ -1406,6 +1430,25 @@ export type ConversationTurn = {
 };
 
 /**
+ * Team evidence that the developer attaches to a question, by reference
+ */
+export type ConversationTurnAnchor = {
+	/**
+	 * WORK_ITEM: the team item's id. OBSERVATION: the observation's id.
+	 */
+	id: string;
+	kind: ConversationAnchorKind;
+	/**
+	 * WORK_ITEM: the submitted version's id. OBSERVATION: the observation's id again.
+	 */
+	revision: string;
+	/**
+	 * The team of the work, in this workspace
+	 */
+	teamId?: string;
+};
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type ConversationTurnFailureReason = string;
@@ -1444,6 +1487,10 @@ export type ConversationTurnPhase = string;
  * A question to Hephaestus from the app
  */
 export type ConversationTurnRequest = {
+	/**
+	 * Team evidence to answer from, in order: the team's work at one version first, then at most three observations of that version. Any one that the developer cannot read now refuses the whole question (conversation-rejected), and nothing is stored.
+	 */
+	anchors?: Array<ConversationTurnAnchor>;
 	/**
 	 * The page the developer asks from, for example "Pull request #421 in acme/web"
 	 */
@@ -17907,7 +17954,7 @@ export type SubmitConversationTurnData = {
 
 export type SubmitConversationTurnErrors = {
 	/**
-	 * Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was used for another message, or the parent cannot have a thread (conversation-rejected)
+	 * Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was used for another message, the parent cannot have a thread, or something attached is not available to the developer now (conversation-rejected)
 	 */
 	409: ProblemDetail;
 	/**

@@ -44,6 +44,7 @@ public class PracticeAssessments implements AssessmentPort {
     private final ReviewAssignmentQuery assignments;
     private final RegisteredItemLabels labels;
     private final DeveloperPracticeStandings standings;
+    private final TeamObservationReads teamObservations;
 
     @Override
     public ObservationHistory observations(long workspaceId, long accountId, Instant since, int limit) {
@@ -86,6 +87,17 @@ public class PracticeAssessments implements AssessmentPort {
                 workspaceId,
                 accountId,
                 history.findOfProblem(workspaceId, problemId, accountId, SourceUsePurpose.CONVERSATIONAL_MENTORING));
+    }
+
+    @Override
+    public Map<UUID, TeamObservation> teamObservations(
+            long workspaceId,
+            long accountId,
+            UUID teamId,
+            long teamItemId,
+            UUID versionId,
+            Collection<UUID> resultIds) {
+        return teamObservations.read(workspaceId, accountId, teamId, teamItemId, versionId, resultIds);
     }
 
     @Override

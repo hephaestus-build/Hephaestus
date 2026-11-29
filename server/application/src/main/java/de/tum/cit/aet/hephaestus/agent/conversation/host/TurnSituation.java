@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
+import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
@@ -48,12 +49,19 @@ public class TurnSituation {
     private final IdentityProviderLookup providers;
     private final IntegrationManifestRegistry manifests;
     private final Clock clock;
+    private final ConversationAnchors attachments;
 
     @Transactional
     public String render(TurnAttempt turn, ZoneId zone) {
         String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
         int close = situation.lastIndexOf(CLOSE);
-        return situation.substring(0, close) + identity(turn.accountId()) + calendar(zone) + situation.substring(close);
+        return situation.substring(0, close)
+                + identity(turn.accountId())
+                + calendar(zone)
+                + attachments
+                        .situation(turn.workspaceId(), turn.turnId(), turn.accountId())
+                        .orElse("")
+                + situation.substring(close);
     }
 
     private String identity(long accountId) {

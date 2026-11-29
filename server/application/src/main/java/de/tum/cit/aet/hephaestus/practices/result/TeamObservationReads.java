@@ -1,0 +1,107 @@
+package de.tum.cit.aet.hephaestus.practices.result;
+
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.model.Problem;
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort.TeamObservation;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The observations of a team review that a member reads by reference in their own conversation (Ask privately). The
+ * version must be available, which also needs its item and its team to stand, and the content audience guard must
+ * admit the reader for each observation.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class TeamObservationReads {
+    private final ResultRepository results;
+    private final ItemIndexService items;
+    private final ProblemRepository problems;
+    private final PracticeVersionRepository practiceVersions;
+    private final SubmittedVersions versions;
+    private final ContentAudienceGuard audience;
+
+    @Transactional(readOnly = true)
+    public Map<UUID, TeamObservation> read(
+            long workspaceId,
+            long accountId,
+            UUID teamId,
+            long teamItemId,
+            UUID versionId,
+            Collection<UUID> resultIds) {
+        if (resultIds.isEmpty()) return Map.of();
+        var version = new SubmittedVersions.Ref(teamItemId, versionId);
+        if (versions.states(workspaceId, List.of(version)).get(version) != SubmittedVersions.State.AVAILABLE)
+            return Map.of();
+        var readable = audience.readableObservations(workspaceId, resultIds, accountId);
+        if (readable.isEmpty()) return Map.of();
+        var candidates = results.findOfTeamVersion(workspaceId, teamId, versionId.toString(), readable).stream()
+                .filter(Result::isAdmissibleProof)
+                .toList();
+        if (candidates.isEmpty()) return Map.of();
+        // The item index owns which team item a reviewed item stands for.
+        var reviewed = items.findAll(
+                workspaceId,
+                candidates.stream().map(Result::getItemId).distinct().toList());
+        var rows = candidates.stream()
+                .filter(row -> {
+                    var item = reviewed.get(row.getItemId());
+                    return item != null
+                            && item.kind().isTeamWork()
+                            && Long.valueOf(teamItemId).equals(item.sourceId());
+                })
+                .toList();
+        if (rows.isEmpty()) return Map.of();
+        Map<Long, PracticeVersion> definitions = practiceVersions
+                .findByWorkspaceIdAndIdIn(
+                        workspaceId,
+                        rows.stream()
+                                .map(Result::getPracticeVersionId)
+                                .filter(Objects::nonNull)
+                                .toList())
+                .stream()
+                .collect(Collectors.toMap(practice -> Objects.requireNonNull(practice.getId()), Function.identity()));
+        Map<UUID, List<Problem>> found = problems
+                .findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
+                        workspaceId, rows.stream().map(Result::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(Problem::getResultId));
+        Map<UUID, TeamObservation> observations = new LinkedHashMap<>();
+        for (Result row : rows) {
+            // An admissible proof names its practice version.
+            PracticeVersion definition = Objects.requireNonNull(definitions.get(row.getPracticeVersionId()));
+            observations.put(
+                    row.getId(),
+                    new TeamObservation(
+                            row.getId(),
+                            definition.getPractice().getSlug(),
+                            definition.getName(),
+                            row.getOutcome(),
+                            row.getSummary(),
+                            row.getExplanation(),
+                            row.getRecordedAt(),
+                            found.getOrDefault(row.getId(), List.of()).stream()
+                                    .map(problem -> new AssessmentPort.Problem(
+                                            problem.getId(), problem.getSeverity(), problem.getSummary(), null, null))
+                                    .toList()));
+        }
+        return observations;
+    }
+}

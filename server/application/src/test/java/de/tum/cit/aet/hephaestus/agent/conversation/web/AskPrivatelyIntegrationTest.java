@@ -1,0 +1,534 @@
+package de.tum.cit.aet.hephaestus.agent.conversation.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
+import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * Ask privately (MENTOR-C RV3-DESIGN § 10, TEAM-PROOF rows 7b and 7c): a member attaches the team's work at one version
+ * and observations of its team review to a question in their own conversation. A team review is written with SQL as a
+ * copy of a personal one, as in {@code SealedReviewReadsIntegrationTest}.
+ */
+class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
+
+    private static final String SUMMARY = "CANARY-TEAM-V1 the route has no fallback";
+    private static final String TITLE = "CANARY-TITLE Cup return";
+
+    @Autowired
+    private AppConversationQuestions questions;
+
+    @Autowired
+    private ConversationAnchors attachments;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private LlmConnectionRepository connections;
+
+    @Autowired
+    private LlmModelRepository models;
+
+    @Autowired
+    private WorkspaceModelAssignmentRepository bindings;
+
+    private ReviewIntegrationData.Scenario scenario;
+    private Workspace course;
+    private long member;
+    private long teammate;
+    private UUID team;
+    private long teamItem;
+    private UUID version;
+    private long item;
+    private UUID observation;
+    private long provider;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        scenario = data.scenario();
+        course = scenario.workspace();
+        var connection = connections.save(LlmCatalogTestFixtures.connection("ask-privately"));
+        var model = models.save(LlmCatalogTestFixtures.model(connection, "ask-privately", "ask-model"));
+        bindings.save(LlmCatalogTestFixtures.conversationBinding(course, model));
+        provider = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', ?) RETURNING id",
+                Long.class,
+                "https://ask-privately-" + UUID.randomUUID() + ".example.test"));
+        member = account();
+        teammate = account();
+        team = team(member, teammate);
+        teamItem = teamItem(team);
+        version = version(teamItem, teammate);
+        item = item(teamItem);
+        observation = teamObservation(version);
+    }
+
+    /** Row 7b: the reference is stored as ids only, and each context build loads it under the team's scope. */
+    @Test
+    void shouldStoreOnlyTheReferencesAndLoadTheTeamsEvidenceUnderTheTeamScope() {
+        var submitted = ask(member, evidence());
+
+        var stored = submitted.turn().getAnchors();
+        assertThat(stored).isNotNull();
+        assertThat(stored.toString()).doesNotContain(SUMMARY, TITLE).contains(observation.toString());
+        var situation = situation(member, submitted).orElseThrow();
+        assertThat(situation)
+                .contains(SUMMARY, TITLE, "\"teamId\":\"" + team + "\"")
+                .doesNotContain("\"available\":false");
+        assertThat(attachments.check(id(course), member, ConversationAnchors.of(submitted.turn())))
+                .allSatisfy(checked -> assertThat(checked.available()).isTrue())
+                .extracting(ConversationAnchors.Checked::label)
+                .containsExactly(TITLE, practiceName());
+    }
+
+    enum Refused {
+        NOT_A_MEMBER,
+        WORKSPACE_ADMIN_OUTSIDE_THE_TEAM,
+        ANOTHER_TEAM,
+        UNKNOWN_ITEM,
+        OBSERVATION_OF_ANOTHER_VERSION,
+        ENDED_VERSION,
+        OBSERVATION_FIRST,
+        TOO_MANY,
+        NO_TEAM,
+        DUPLICATE,
+        NON_CANONICAL_VERSION_ID,
+        REVISION_DIFFERS
+    }
+
+    /** Intake: any failed anchor gives the one fixed answer, before anything of the question is stored. */
+    @ParameterizedTest
+    @EnumSource(Refused.class)
+    void shouldRefuseWithTheOneFixedAnswerAndStoreNothing(Refused refused) {
+        long asker = member;
+        List<ConversationAnchors.Anchor> anchors = evidence();
+        switch (refused) {
+            case NOT_A_MEMBER -> asker = account();
+            // Staff read team content on their own routes; this path attaches a team's evidence for its members only.
+            case WORKSPACE_ADMIN_OUTSIDE_THE_TEAM -> asker = account(WorkspaceRole.ADMIN);
+            case ANOTHER_TEAM -> anchors = withTeam(anchors, team(member));
+            case UNKNOWN_ITEM -> anchors = List.of(work(String.valueOf(teamItem + 1000), version.toString()));
+            case OBSERVATION_OF_ANOTHER_VERSION -> {
+                UUID other = version(teamItem, teammate);
+                anchors = List.of(work(String.valueOf(teamItem), other.toString()), observed(observation));
+            }
+            case ENDED_VERSION -> end("WITHDRAWN");
+            case OBSERVATION_FIRST -> anchors = List.of(observed(observation), anchors.getFirst());
+            case TOO_MANY ->
+                anchors = List.of(
+                        anchors.getFirst(),
+                        observed(observation),
+                        observed(teamObservation(version)),
+                        observed(teamObservation(version)),
+                        observed(teamObservation(version)));
+            case NO_TEAM -> anchors = withTeam(anchors, null);
+            case DUPLICATE -> anchors = List.of(anchors.getFirst(), observed(observation), observed(observation));
+            case NON_CANONICAL_VERSION_ID ->
+                // UUID.fromString reads this spelling too, as the same version.
+                anchors = List.of(
+                        work(String.valueOf(teamItem), version.toString().toUpperCase(Locale.ROOT)));
+            case REVISION_DIFFERS ->
+                anchors = List.of(
+                        anchors.getFirst(),
+                        new ConversationAnchors.Anchor(
+                                ConversationAnchors.Kind.OBSERVATION,
+                                observation.toString(),
+                                UUID.randomUUID().toString(),
+                                team));
+        }
+        long reader = asker;
+        var finalAnchors = anchors;
+
+        assertThatThrownBy(() -> ask(reader, finalAnchors))
+                .isInstanceOfSatisfying(
+                        ConversationRejectedException.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ConversationRejectedException.Reason.ANCHOR_UNAVAILABLE))
+                .hasMessage(ConversationRejectedException.Reason.ANCHOR_UNAVAILABLE.userMessage());
+        assertThat(count("SELECT count(*) FROM conversation WHERE workspace_id = ? AND account_id = ?", reader))
+                .isZero();
+        assertThat(count(
+                        "SELECT count(*) FROM conversation_turn t JOIN conversation c ON c.id = t.conversation_id"
+                                + " WHERE c.workspace_id = ? AND c.account_id = ?",
+                        reader))
+                .isZero();
+    }
+
+    enum Ended {
+        WITHDRAWN,
+        ERASED,
+        EXPIRED,
+        ITEM_REMOVED,
+        TEAM_REMOVED
+    }
+
+    /** Each build and each read check again: an ended version, a removed item or team read as unavailable. */
+    @ParameterizedTest
+    @EnumSource(Ended.class)
+    void shouldReadTheReferenceAsUnavailableWithNoTeamTextOnceItEnds(Ended ended) {
+        var submitted = ask(member, evidence());
+
+        switch (ended) {
+            case WITHDRAWN, ERASED, EXPIRED -> end(ended.name());
+            case ITEM_REMOVED ->
+                jdbc.update(
+                        "UPDATE team_item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                        teamItem,
+                        id(course));
+            case TEAM_REMOVED ->
+                jdbc.update(
+                        "UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                        team,
+                        id(course));
+        }
+
+        assertUnavailable(member, submitted);
+    }
+
+    /** Row 7c: after the member leaves, their next build and read hold none of the team's text. */
+    @Test
+    void shouldHoldNoTeamTextWhenTheMemberLeftBeforeTheTurnLoads() {
+        var submitted = ask(member, evidence());
+
+        jdbc.update(
+                "DELETE FROM project_team_member WHERE team_id = ? AND account_id = ? AND workspace_id = ?",
+                team,
+                member,
+                id(course));
+
+        assertUnavailable(member, submitted);
+        assertThat(situation(teammate, submitted).orElseThrow())
+                .as("a current member still reads the same reference")
+                .contains(SUMMARY);
+    }
+
+    /**
+     * A current member reads the team's whole history (ADR 0167 decision 3), also an observation sealed before they
+     * joined.
+     */
+    @Test
+    void shouldLoadAnObservationSealedBeforeTheMemberJoined() {
+        long joiner = account();
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now() + interval '1 hour')",
+                id(course),
+                team,
+                joiner);
+
+        var submitted = ask(joiner, evidence());
+
+        assertThat(situation(joiner, submitted).orElseThrow())
+                .contains(SUMMARY, TITLE)
+                .doesNotContain("\"available\":false");
+    }
+
+    /** Nothing from the personal turn reaches the team: the team's thread gets no row and no text of it. */
+    @Test
+    void shouldWriteNothingOfThePersonalTurnIntoTheTeamsPlace() {
+        UUID thread = teamThread();
+        long messages = count("SELECT count(*) FROM team_message WHERE workspace_id = ? AND team_id = ?", team);
+
+        var submitted = ask(member, evidence(), "CANARY-PERSONAL what should I change?");
+        assertThat(situation(member, submitted))
+                .as("the personal turn read the team's evidence")
+                .isPresent();
+
+        assertThat(count("SELECT count(*) FROM team_message WHERE workspace_id = ? AND team_id = ?", team))
+                .isEqualTo(messages);
+        assertThat(count(
+                        "SELECT count(*) FROM team_message WHERE workspace_id = ? AND body LIKE ?",
+                        "%CANARY-PERSONAL%"))
+                .isZero();
+        assertThat(count("SELECT last_seq FROM team_thread WHERE workspace_id = ? AND id = ?", thread))
+                .isEqualTo(1);
+    }
+
+    /** Nothing from a team turn reaches a personal one: the reference reads the review, never the team's thread. */
+    @Test
+    void shouldLoadNoTeamDiscussionIntoAPersonalTurn() {
+        teamThread();
+
+        var anchored = ask(member, evidence());
+        var plain = ask(member, List.of());
+
+        assertThat(situation(member, anchored).orElseThrow()).contains(SUMMARY).doesNotContain("CANARY-TEAM-THREAD");
+        assertThat(situation(member, plain)).isEmpty();
+    }
+
+    private void assertUnavailable(long reader, ConversationTurnService.Submission submitted) {
+        var situation = situation(reader, submitted).orElseThrow();
+        assertThat(situation)
+                .contains("\"available\":false")
+                .doesNotContain(SUMMARY, TITLE, team.toString(), observation.toString(), version.toString());
+        assertThat(attachments.check(id(course), reader, ConversationAnchors.of(submitted.turn())))
+                .allSatisfy(checked -> {
+                    assertThat(checked.available()).isFalse();
+                    assertThat(checked.label()).isNull();
+                    assertThat(checked.observation()).isNull();
+                });
+    }
+
+    private ConversationTurnService.Submission ask(long account, List<ConversationAnchors.Anchor> anchors) {
+        return ask(account, anchors, "Which part of our v1 should I look at?");
+    }
+
+    private ConversationTurnService.Submission ask(
+            long account, List<ConversationAnchors.Anchor> anchors, String text) {
+        return questions.ask(
+                id(course),
+                account,
+                new ConversationTurnRequestDTO(
+                        UUID.randomUUID(),
+                        text,
+                        null,
+                        null,
+                        anchors.stream()
+                                .map(anchor -> new ConversationTurnAnchorDTO(
+                                        anchor.kind(), anchor.id(), anchor.revision(), anchor.teamId()))
+                                .toList()));
+    }
+
+    private Optional<String> situation(long reader, ConversationTurnService.Submission submitted) {
+        return attachments.situation(id(course), submitted.turn().getId(), reader);
+    }
+
+    private List<ConversationAnchors.Anchor> evidence() {
+        return List.of(work(String.valueOf(teamItem), version.toString()), observed(observation));
+    }
+
+    private ConversationAnchors.Anchor work(String id, String revision) {
+        return new ConversationAnchors.Anchor(ConversationAnchors.Kind.WORK_ITEM, id, revision, team);
+    }
+
+    private ConversationAnchors.Anchor observed(UUID result) {
+        return new ConversationAnchors.Anchor(
+                ConversationAnchors.Kind.OBSERVATION, result.toString(), result.toString(), team);
+    }
+
+    private static List<ConversationAnchors.Anchor> withTeam(
+            List<ConversationAnchors.Anchor> anchors, @Nullable UUID teamId) {
+        return anchors.stream()
+                .map(anchor -> new ConversationAnchors.Anchor(anchor.kind(), anchor.id(), anchor.revision(), teamId))
+                .toList();
+    }
+
+    private void end(String state) {
+        if (state.equals("EXPIRED")) {
+            jdbc.update(
+                    "UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ?"
+                            + " AND workspace_id = ?",
+                    version,
+                    id(course));
+            return;
+        }
+        jdbc.update(
+                "UPDATE team_item_version SET state = ?, title = NULL,"
+                        + " submitted_by = CASE WHEN ? = 'ERASED' THEN NULL ELSE submitted_by END"
+                        + " WHERE id = ? AND workspace_id = ?",
+                state,
+                state,
+                version,
+                id(course));
+    }
+
+    private String practiceName() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT coalesce(v.name, p.slug) FROM result r JOIN practice_version v ON v.id = r.practice_version_id"
+                        + " JOIN practice p ON p.id = r.practice_id WHERE r.id = ? AND r.workspace_id = ?",
+                String.class,
+                observation,
+                id(course)));
+    }
+
+    private long count(String sql, Object key) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, id(course), key));
+    }
+
+    /** The team's review thread, with one member message that a personal turn must never read. */
+    private UUID teamThread() {
+        UUID review = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT review_id FROM result WHERE id = ? AND workspace_id = ?", UUID.class, observation, id(course)));
+        UUID thread = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_thread(id, workspace_id, team_id, kind, review_id, last_seq, created_at)"
+                        + " VALUES (?, ?, ?, 'REVIEW', ?, 1, now())",
+                thread,
+                id(course),
+                team,
+                review);
+        jdbc.update(
+                "INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, author_account_id, body,"
+                        + " created_at) VALUES (gen_random_uuid(), ?, ?, ?, 1, 'MEMBER', ?, 'CANARY-TEAM-THREAD', now())",
+                id(course),
+                team,
+                thread,
+                teammate);
+        return thread;
+    }
+
+    /** A team review of {@code reviewed}, copied from a personal one, with one observation linked to the team. */
+    private UUID teamObservation(UUID reviewed) {
+        Result base =
+                data.result(scenario, ResultOutcome.DOES_NOT_APPLY, Instant.now(), Instant.now(), reviewed.toString());
+        UUID review = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+                  'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
+                  'audience', 'TEAM', 'audience_team_id', ?::text, 'version_kind', 'SUBMITTED_VERSION',
+                  'feedback_producer', 'OBSERVATIONS'))).*
+                FROM review v WHERE v.id = ? AND v.workspace_id = ?
+                """, review.toString(), item, team.toString(), base.getReviewId(), id(course));
+        jdbc.update("""
+                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
+                  || jsonb_build_object('review_id', ?::text))).*
+                FROM review_practice p WHERE p.review_id = ? AND p.workspace_id = ?
+                """, review.toString(), base.getReviewId(), id(course));
+        jdbc.update("""
+                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
+                  || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'state', 'LISTED',
+                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL))).*
+                FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ?
+                """, review.toString(), item, base.getReviewId(), id(course));
+        jdbc.update(
+                "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ? AND workspace_id = ?",
+                base.getId(),
+                id(course));
+        UUID result = UUID.randomUUID();
+        jdbc.update(
+                "WITH copied AS (INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)"
+                        + " || jsonb_build_object('id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint,"
+                        + " 'person_account_id', NULL, 'outcome', 'NOT_MET', 'summary', ?::text,"
+                        + " 'ended_at', r.recorded_at, 'end_reason', 'REPLACED',"
+                        + " 'evidence', r.evidence - 'inapplicability'))).*"
+                        + " FROM result r WHERE r.id = ? AND r.workspace_id = ? RETURNING id, workspace_id)"
+                        + " INSERT INTO problem(id, workspace_id, result_id, position, severity, summary,"
+                        + " explanation, citations, basis) SELECT gen_random_uuid(), workspace_id, id, 0, 'MINOR',"
+                        + " 'The route has no fallback', 'The route has no fallback',"
+                        + " '[{\"path\":\"context/board.json\",\"startLine\":1,\"endLine\":1}]'::jsonb,"
+                        + " '{\"type\":\"duty\",\"criterionQuote\":\"Plan a fallback\",\"event\":0,"
+                        + "\"explanation\":\"The route has no fallback\"}'::jsonb FROM copied",
+                result.toString(),
+                review.toString(),
+                item,
+                SUMMARY,
+                base.getId(),
+                id(course));
+        jdbc.update(
+                "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)", result, team, id(course));
+        return result;
+    }
+
+    private static long id(Workspace workspace) {
+        return Objects.requireNonNull(workspace.getId());
+    }
+
+    private long account() {
+        return account(WorkspaceRole.MEMBER);
+    }
+
+    private long account(WorkspaceRole role) {
+        long id = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
+                .getId());
+        memberships.createMembership(course, id, role);
+        // The conversation's write fence admits only an account with an active identity.
+        jdbc.update(
+                "INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via) VALUES (?, ?, ?, 'MANUAL')",
+                id,
+                provider,
+                "ask-" + id);
+        return id;
+    }
+
+    private UUID team(long... accountIds) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                id,
+                id(course));
+        for (long account : accountIds) {
+            jdbc.update(
+                    "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                            + " VALUES (gen_random_uuid(), ?, ?, ?, now() - interval '1 minute')",
+                    id(course),
+                    id,
+                    account);
+        }
+        return id;
+    }
+
+    private long teamItem(UUID teamId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
+                        + " RETURNING id",
+                Long.class,
+                id(course),
+                teamId));
+    }
+
+    /** The Practice Review item of a team item: its kind and the team item's id as its source. */
+    private long item(long sourceId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
+                Long.class,
+                id(course),
+                sourceId));
+    }
+
+    private UUID version(long teamItemId, long account) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, (SELECT count(*) + 1 FROM"
+                        + " team_item_version WHERE item_id = ? AND workspace_id = ?), ?, now(), gen_random_uuid(),"
+                        + " 'AVAILABLE', now() + interval '30 days', ?)",
+                id,
+                id(course),
+                teamItemId,
+                teamItemId,
+                id(course),
+                account,
+                TITLE);
+        return id;
+    }
+}

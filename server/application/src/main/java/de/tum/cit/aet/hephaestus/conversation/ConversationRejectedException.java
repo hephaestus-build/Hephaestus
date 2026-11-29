@@ -23,7 +23,12 @@ public final class ConversationRejectedException extends RuntimeException {
         NOT_EDITABLE,
         NOT_DELETABLE,
         /** The person's data was erased, so Hephaestus stores nothing new about them. */
-        PERSON_ERASED;
+        PERSON_ERASED,
+        /**
+         * Something attached to the question is not available to the developer now. It never says which one or why
+         * ({@link ConversationAnchors}).
+         */
+        ANCHOR_UNAVAILABLE;
 
         public LabelDTO label() {
             return MentoringCopy.label(

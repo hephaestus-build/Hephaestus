@@ -29,6 +29,16 @@ public interface AssessmentPort {
 
     Optional<Observation> observationOfProblem(long workspaceId, long accountId, UUID problemId);
 
+    /**
+     * The observations among {@code resultIds} that a review of {@code teamId} recorded on version {@code versionId} of
+     * the team's item {@code teamItemId}, linked to the team, and that the account may read now, by result id (ADR 0165,
+     * ADR 0167 decision 3). The account must be a current member who joined by each observation's seal, the version
+     * must be available, and the item and the team must stand. It reads every check again at each call. It never names
+     * why an observation is missing.
+     */
+    Map<UUID, TeamObservation> teamObservations(
+            long workspaceId, long accountId, UUID teamId, long teamItemId, UUID versionId, Collection<UUID> resultIds);
+
     /** The existing practice profile projection from observations permitted for conversational use. */
     List<Standing> standings(long workspaceId, long accountId);
 
@@ -124,6 +134,21 @@ public interface AssessmentPort {
         @Override
         public @Nullable JsonNode criteria() {
             return criteria == null ? null : criteria.deepCopy();
+        }
+    }
+
+    /** An observation of a team review, about the team's work. It names no person. */
+    record TeamObservation(
+            UUID resultId,
+            String practiceSlug,
+            @Nullable String practiceName,
+            ResultOutcome outcome,
+            @Nullable String summary,
+            @Nullable String explanation,
+            Instant recordedAt,
+            List<Problem> problems) {
+        public TeamObservation {
+            problems = List.copyOf(problems);
         }
     }
 

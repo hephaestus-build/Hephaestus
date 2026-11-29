@@ -585,6 +585,20 @@ export const zContributor = z.object({
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
+export const zConversationAnchorKind = z.string();
+
+/**
+ * Team evidence attached to a question, as the person may read it now
+ */
+export const zConversationAnchorUse = z.object({
+	available: z.boolean(),
+	kind: zConversationAnchorKind,
+	label: z.string().optional(),
+});
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
 export const zConversationAnswerRefKind = z.string();
 
 /**
@@ -662,6 +676,16 @@ export const zConversationThreadSummary = z.object({
 });
 
 /**
+ * Team evidence that the developer attaches to a question, by reference
+ */
+export const zConversationTurnAnchor = z.object({
+	id: z.string().min(0).max(64),
+	kind: zConversationAnchorKind,
+	revision: z.string().min(0).max(64),
+	teamId: z.uuid().optional(),
+});
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zConversationTurnFailureReason = z.string();
@@ -680,6 +704,7 @@ export const zConversationTurnPhase = z.string();
  * A question to Hephaestus from the app
  */
 export const zConversationTurnRequest = z.object({
+	anchors: z.array(zConversationTurnAnchor).max(4).optional(),
 	pageContext: z.string().min(0).max(500).optional(),
 	parentEntryId: z.uuid().optional(),
 	requestId: z.uuid(),
@@ -729,6 +754,7 @@ export const zConversationUsedSource = z.object({
  * What Hephaestus opened for one answer, and what it could not open
  */
 export const zConversationAnswerUse = z.object({
+	anchors: z.array(zConversationAnchorUse),
 	askedFromPage: z.boolean(),
 	cited: z.boolean(),
 	couldNotCheck: z.array(zConversationUsedSource),

@@ -125,13 +125,29 @@ public class ConversationTurnService {
      * @param requestId the submission's idempotency key
      * @param slackTs the Slack message's {@code ts}, for a question asked in Slack
      * @param pageContext the app page the question was asked from, as the app described it
+     * @param anchors the team evidence attached to the question, already admitted ({@link ConversationAnchors#admit})
      */
     public record Question(
             ConversationTurn.Surface surface,
             String text,
             String requestId,
             @Nullable String slackTs,
-            @Nullable String pageContext) {}
+            @Nullable String pageContext,
+            List<ConversationAnchors.Anchor> anchors) {
+        public Question {
+            anchors = List.copyOf(anchors);
+        }
+
+        /** A question with nothing attached, as every question from Slack is. */
+        public Question(
+                ConversationTurn.Surface surface,
+                String text,
+                String requestId,
+                @Nullable String slackTs,
+                @Nullable String pageContext) {
+            this(surface, text, requestId, slackTs, pageContext, List.of());
+        }
+    }
 
     @Transactional
     public Submission submit(long workspaceId, UUID conversationId, Question asked) {
@@ -157,7 +173,13 @@ public class ConversationTurnService {
         }
         UUID runId = runs.enqueue(workspaceId, conversationId, owner);
         ConversationTurn turn = turns.saveAndFlush(new ConversationTurn(
-                conversation, requestId, asked.surface(), asked.pageContext(), runId, clock.instant()));
+                conversation,
+                requestId,
+                asked.surface(),
+                asked.pageContext(),
+                ConversationAnchors.stored(asked.anchors()),
+                runId,
+                clock.instant()));
         ConversationEntry question = entryService.insert(
                 conversation,
                 ConversationEntryDraft.question(
@@ -184,7 +206,13 @@ public class ConversationTurnService {
                 || entries.existsByWorkspaceIdAndRequestId(workspaceId, request.requestId())) return false;
         UUID runId = runs.enqueueDigest(workspaceId, conversationId, request.startBy());
         ConversationTurn turn = turns.saveAndFlush(new ConversationTurn(
-                conversation, request.requestId(), ConversationTurn.Surface.SYSTEM, null, runId, clock.instant()));
+                conversation,
+                request.requestId(),
+                ConversationTurn.Surface.SYSTEM,
+                null,
+                ConversationAnchors.stored(List.of()),
+                runId,
+                clock.instant()));
         ConversationEntry stimulus = entryService.insert(
                 conversation,
                 ConversationEntryDraft.digest(

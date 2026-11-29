@@ -22,7 +22,13 @@ class ConversationIdsTest {
         for (int round = 0; round < 50; round++) {
             Conversation main = Conversation.main(7, 11, NOW);
             ConversationTurn turn = new ConversationTurn(
-                    main, "request-" + round, ConversationTurn.Surface.APP, null, UUID.randomUUID(), NOW);
+                    main,
+                    "request-" + round,
+                    ConversationTurn.Surface.APP,
+                    null,
+                    JsonNodeFactory.instance.arrayNode(),
+                    UUID.randomUUID(),
+                    NOW);
             ConversationEntry entry = new ConversationEntry(
                     main,
                     round,

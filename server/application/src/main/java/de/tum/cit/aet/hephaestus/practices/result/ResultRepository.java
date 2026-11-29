@@ -155,6 +155,25 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     List<Result> findOfTeamReview(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
 
+    /**
+     * The results among {@code ids} that a team review of {@code teamId} recorded on version {@code versionId} and
+     * linked to the team, with no person. A scan and a trial never qualify. The caller checks the reviewed item.
+     */
+    @Query(value = """
+        SELECT r.* FROM team_result t
+          JOIN result r ON r.id = t.result_id AND r.workspace_id = t.workspace_id
+          JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
+        WHERE t.workspace_id = :workspaceId AND t.team_id = :teamId AND r.id IN (:ids)
+          AND r.item_version = :versionId AND r.person_account_id IS NULL
+          AND v.audience = 'TEAM' AND v.audience_team_id = :teamId AND v.kind = 'ITEM' AND v.origin <> 'TRIAL'
+        ORDER BY r.recorded_at, r.id
+        """, nativeQuery = true)
+    List<Result> findOfTeamVersion(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("versionId") String versionId,
+            @Param("ids") Collection<UUID> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Result r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Result> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
