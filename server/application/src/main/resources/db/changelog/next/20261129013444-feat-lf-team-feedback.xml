@@ -35,6 +35,9 @@ ALTER TABLE public.team_feedback
         <comment>The record goes with its review.</comment>
         <sql>SET LOCAL lock_timeout = '5s';</sql>
         <addForeignKeyConstraint baseTableName="team_feedback" baseColumnNames="review_id,workspace_id" constraintName="sfk_team_feedback_review" onDelete="CASCADE" referencedTableName="review" referencedColumnNames="id,workspace_id"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="team_feedback" constraintName="sfk_team_feedback_review"/>
+        </rollback>
     </changeSet>
     <changeSet id="1795916084000-3" author="hephaestus">
         <comment>The rules of the record, for every writer. It is written only for a team review that the team or observations producer took, never changes, and goes only with its review. A review's audience and producer are set once.</comment>
