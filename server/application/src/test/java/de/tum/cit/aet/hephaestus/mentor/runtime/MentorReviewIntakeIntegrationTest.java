@@ -134,7 +134,8 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         Sealed review = sealed("MENTOR");
         UUID event = event(review, "now()");
         // The owner row exists from the first pass of any of the account's reviews.
-        owner.update("INSERT INTO mentor_owner(account_id, created_at) VALUES (?, now()) ON CONFLICT DO NOTHING", account);
+        owner.update(
+                "INSERT INTO mentor_owner(account_id, created_at) VALUES (?, now()) ON CONFLICT DO NOTHING", account);
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var other = CompletableFuture.runAsync(() -> ownerTransaction().executeWithoutResult(status -> {
@@ -332,7 +333,8 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         locked.await();
 
         try {
-            assertThat(attempts.control(account, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
+            assertThat(attempts.control(account, MentorRequest.Kind.REVIEW, LIMIT))
+                    .isZero();
             assertThat(row("mentor_request", request)).containsEntry("state", "OPEN");
         } finally {
             release.countDown();
