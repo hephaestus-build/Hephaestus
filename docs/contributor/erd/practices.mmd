@@ -512,6 +512,8 @@ erDiagram
         UUID version_id "NOT NULL"
         BOOLEAN cited "NOT NULL"
         INTEGER ordinal "NOT NULL"
+    }
+
     TeamFeedback {
         UUID review_id PK,FK
         BIGINT workspace_id FK "NOT NULL"
