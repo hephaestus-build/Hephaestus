@@ -32,12 +32,13 @@ final class JournalMinio implements AutoCloseable {
             .withEnv("MINIO_ROOT_PASSWORD", "fixture-admin-password")
             .withExposedPorts(9000)
             // MinIO reports ready before its identity store is initialized, and the administration client then fails
-            // with "Server not initialized yet". Setting the alias calls the administration API, so the container is
-            // ready once that succeeds.
+            // with "Server not initialized yet". Listing users reads that store, so the container is ready once it
+            // succeeds. Setting the alias alone is not enough: it sends only an S3 request.
             .waitingFor(new WaitAllStrategy()
                     .withStrategy(Wait.forHttp("/minio/health/ready").forPort(9000))
                     .withStrategy(Wait.forSuccessfulCommand(
-                            "mc alias set test http://127.0.0.1:9000 fixture-admin fixture-admin-password"))
+                            "mc alias set test http://127.0.0.1:9000 fixture-admin fixture-admin-password"
+                                    + " && mc admin user list test"))
                     // The default of a single wait strategy; a combined one would otherwise give up after 30 seconds.
                     .withStartupTimeout(Duration.ofSeconds(60)));
 
