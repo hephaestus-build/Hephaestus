@@ -30,6 +30,12 @@ class SubmittedVersionsAdapter implements SubmittedVersions {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdAll(long workspaceId, Collection<UUID> versionIds) {
+        if (!versionIds.isEmpty()) versions.lockAllForShare(workspaceId, versionIds);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Map<Ref, State> states(long workspaceId, Collection<Ref> refs) {
         return read(workspaceId, refs);

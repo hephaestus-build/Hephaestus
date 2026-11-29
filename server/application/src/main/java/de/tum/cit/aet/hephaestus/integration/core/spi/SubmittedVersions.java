@@ -25,6 +25,12 @@ public interface SubmittedVersions {
     /** The id of every version that {@code accountId} submitted, in any state and any workspace. */
     List<UUID> submittedBy(long accountId);
 
+    /**
+     * Share-locks the versions of the workspace among {@code versionIds}, in id order, until the caller's transaction
+     * ends. It says nothing about their state. Requires a transaction.
+     */
+    void holdAll(long workspaceId, Collection<UUID> versionIds);
+
     /** A version of one team item. */
     record Ref(long teamItemId, UUID versionId) {
         /** The version that a review's rows name, or null where they name none that a writer may record. */

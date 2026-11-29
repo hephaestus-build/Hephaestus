@@ -3,12 +3,28 @@ package de.tum.cit.aet.hephaestus.project.spi;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /** The receiving-team authority of ADR 0165: a team's work reaches only that team's current members. */
 public interface ProjectTeams extends ProjectTeamMembership {
     /** A current member of a team, and when this membership began. */
     record Member(long accountId, Instant joinedAt) {}
+
+    enum Hold {
+        STANDING,
+        REMOVED
+    }
+
+    /**
+     * Locks the team {@code FOR SHARE} until the caller's transaction ends, so that a removal or a delete beside it
+     * waits for that end, or came first. Empty for an unknown team and for a team of another workspace. Requires a
+     * transaction.
+     */
+    Optional<Hold> hold(long workspaceId, UUID teamId);
+
+    /** As {@link #hold}, but it does not wait: empty also while another transaction holds the team against it. */
+    Optional<Hold> tryHold(long workspaceId, UUID teamId);
 
     /**
      * The team's current members, locked until the caller's transaction ends, in this order: the team {@code FOR KEY

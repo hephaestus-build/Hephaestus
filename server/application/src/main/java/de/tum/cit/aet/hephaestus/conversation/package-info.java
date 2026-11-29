@@ -21,7 +21,8 @@
  * {@link de.tum.cit.aet.hephaestus.conversation.TeamThread} and
  * {@link de.tum.cit.aet.hephaestus.conversation.TeamMessage}. Their tables name a project team, which is the reason for
  * the {@code project::spi} edge. What a mentor message rests on is a
- * {@link de.tum.cit.aet.hephaestus.conversation.TeamMessageSource}.
+ * {@link de.tum.cit.aet.hephaestus.conversation.TeamMessageSource}. Another module writes Hephaestus's messages
+ * through {@link de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts}.
  */
 @ApplicationModule(
         displayName = "Conversation",
@@ -35,6 +36,7 @@
             "core::runtime",
             "core::web",
             "evidence",
+            "integration.core::spi",
             "practices::spi",
             "practices::weekly-digest",
             "project::spi",

@@ -32,6 +32,13 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             nativeQuery = true)
     List<UUID> lockForShare(@Param("workspaceId") long workspaceId, @Param("versionId") UUID versionId);
 
+    @Query(
+            value = "SELECT id FROM team_item_version WHERE workspace_id = :workspaceId AND id IN (:versionIds)"
+                    + " ORDER BY id FOR SHARE",
+            nativeQuery = true)
+    List<UUID> lockAllForShare(
+            @Param("workspaceId") long workspaceId, @Param("versionIds") Collection<UUID> versionIds);
+
     /** The versions of the workspace among {@code versionIds}, each ended or not, by the database clock. */
     @Query(
             value = "SELECT id AS \"versionId\", item_id AS \"itemId\","
