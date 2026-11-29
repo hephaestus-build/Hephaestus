@@ -164,6 +164,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
           AND EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
             JOIN practice p ON p.id = r.practice_id AND p.workspace_id = r.workspace_id
             WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id AND p.slug = :practiceSlug)
+          AND\s""" + TeamAudience.FEEDBACK + """
         ORDER BY f.created_at DESC, f.id DESC LIMIT 1
         """, nativeQuery = true)
     List<Feedback> findLatestPracticePage(

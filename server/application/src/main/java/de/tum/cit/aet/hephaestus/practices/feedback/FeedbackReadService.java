@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -136,7 +137,14 @@ public class FeedbackReadService {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .filter(TeamAudience::shown)
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
-        return feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, review.getId()).stream()
+        var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, review.getId());
+        // A piece of this review that rests on a team result is not shown here either.
+        var shown = rows.isEmpty()
+                ? Set.<UUID>of()
+                : Set.copyOf(feedback.findShownIds(
+                        workspaceId, rows.stream().map(Feedback::getId).toList()));
+        return rows.stream()
+                .filter(row -> shown.contains(row.getId()))
                 .flatMap(row -> checks(row).stream())
                 .toList();
     }
