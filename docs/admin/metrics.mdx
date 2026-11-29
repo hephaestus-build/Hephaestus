@@ -140,7 +140,7 @@ A server that stops between the commit and the count loses that count.
 The `reason` of a review is its stop reason in lowercase, or `none` for a complete review.
 
 `team_ai_not_permitted` ends a team review when no team AI rule lets a model read it.
-The review ends `cancelled`, or `partial` if it admitted results first.
+The review ends `cancelled`, or `partial` if it keeps a result.
 Until a team AI rule exists ([ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)), this is the expected end of every team review outside a listed proof workspace.
 It is not a fault.
 

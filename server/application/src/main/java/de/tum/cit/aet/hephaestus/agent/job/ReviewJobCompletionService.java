@@ -155,9 +155,13 @@ public class ReviewJobCompletionService {
                 ? ReviewStopReason.READINESS_REFUSED
                 : RefusalOutcome.WORKSPACE_REFUSED.name().equals(outcome) ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
         boolean authorityChanged = reason == ReviewStopReason.AUTHORITY_CHANGED;
-        // A review stopped for its access or the team AI rule before it admitted anything says so, never that it
-        // failed. What it admitted before the rule refused stays, so it ends partial.
-        var status = job.getStatus() == ReviewJobStatus.CANCELLED || ((authorityChanged || teamRefused) && !admitted)
+        // A review stopped for its access before it admitted anything says so, never that it failed. A review that the
+        // team AI rule stopped ends partial only when it keeps a result: one its seal wrote, or one that capture
+        // reused. A seal that withheld every candidate still marks the job admitted.
+        boolean teamKept = teamRefused && keptResults(job);
+        var status = job.getStatus() == ReviewJobStatus.CANCELLED
+                        || (authorityChanged && !admitted)
+                        || (teamRefused && !teamKept)
                 ? ReviewStatus.CANCELLED
                 : refusal != null || teamRefused
                         ? ReviewStatus.PARTIAL
@@ -184,6 +188,14 @@ public class ReviewJobCompletionService {
                 job.getWorkspaceId(),
                 review.id(),
                 new ReviewCompletion(status, stop, clock.instant(), job.getAvailableAt()));
+    }
+
+    /** Whether the job keeps a result for its review: one that its seal wrote, or one that capture reused. */
+    private boolean keptResults(ReviewJob job) {
+        var capture = job.getCapture();
+        return (capture != null && !capture.path("admission").path("resultIds").isEmpty())
+                || !members.reusedPractices(job.getWorkspaceId(), job.getReviewId(), job.getId())
+                        .isEmpty();
     }
 
     /** Whether the composition claim withheld the job's destinations for the team AI rule. */

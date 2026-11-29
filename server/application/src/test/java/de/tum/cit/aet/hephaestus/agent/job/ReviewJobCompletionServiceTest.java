@@ -28,6 +28,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -38,6 +40,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class ReviewJobCompletionServiceTest extends BaseUnitTest {
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
@@ -380,6 +383,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionDigest("proof");
         var capture = new JsonMapper().createObjectNode();
         capture.putObject("compositionClaim").putObject("snapshot").put("withholdOnly", "TEAM_AI_NOT_PERMITTED");
+        keptResult(capture);
         job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
@@ -407,6 +411,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 .putObject("snapshot")
                 .put("withholdOnly", "TEAM_AI_NOT_PERMITTED")
                 .put("withheld", true);
+        keptResult(capture);
         job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
@@ -465,6 +470,9 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
         job.setOutput(new JsonMapper().createObjectNode().put("outcome", "COMPOSITION_UNCONFIRMED"));
+        var capture = new JsonMapper().createObjectNode();
+        keptResult(capture);
+        job.setCapture(capture);
         teamAi = (workspaceId, reviewId) -> false;
 
         service(job, ReviewKind.ITEM).tick();
@@ -476,6 +484,56 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
                                 && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
+
+    @Test
+    void shouldCancelARefusedReviewWhenItsSealAdmittedNothing() {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("empty-seal");
+        var capture = new JsonMapper().createObjectNode();
+        var receipt = capture.putObject("admission");
+        receipt.putArray("resultIds");
+        receipt.putArray("withheldItems");
+        job.setCapture(capture);
+        teamAi = (workspaceId, reviewId) -> false;
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == ReviewStatus.CANCELLED
+                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
+
+    /** #5527 row 7: results that capture reused stay, so a refused review that keeps only those ends partial. */
+    @Test
+    void shouldEndARefusedReviewThatKeepsOnlyReusedResultsAsPartial() {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("reused-only");
+        when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
+        teamAi = (workspaceId, reviewId) -> false;
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
+                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
+
+    /** The seal's receipt of one written result, as {@code ResultAdmissionService} keeps it in the capture. */
+    private static void keptResult(ObjectNode capture) {
+        capture.putObject("admission")
+                .putArray("resultIds")
+                .add(UUID.randomUUID().toString());
     }
 
     /** A person's cancel keeps its own reason, also for team work, and the rule is not read for it. */
