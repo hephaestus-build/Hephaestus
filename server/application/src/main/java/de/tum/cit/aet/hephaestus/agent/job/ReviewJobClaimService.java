@@ -47,7 +47,6 @@ public class ReviewJobClaimService {
     private static final Duration BUDGET_HOLD_INTERVAL = Duration.ofHours(1);
 
     /** How long a review that its pool refused waits before a dispatch may start a sandbox for it again. */
-
     private static final Duration BUDGET_HOLD_MAX_JOB_AGE = Duration.ofDays(7);
 
     /** How long a job whose team AI rule could not be read waits before a claim asks again; each wait spends a retry. */

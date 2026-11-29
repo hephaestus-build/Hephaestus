@@ -211,7 +211,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
      * runs here: their claims can be waiting for this pool's lock.
      */
     @WorkspaceAgnostic("A retry's pool is shared across workspaces; only the existence of earlier work leaves the read")
-    @Query(value = TURN_STIMULI + """
+    @Query(
+            value = TURN_STIMULI + """
             , claimant AS MATERIALIZED (
                 SELECT r.workspace_id, r.id, (""" + EFFECTIVE_BAND + """
                   ) AS band, (""" + ORDER_AGE + """
@@ -221,7 +222,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
                  WHERE r.id = :runId AND r.workspace_id = :workspaceId AND r.state = 'LEASED'
             )
             SELECT EXISTS (SELECT 1
-            """ + CLAIMABLE + NOT_DEFERRED + BARRIER_LIFTED + """
+            """ + CLAIMABLE + NOT_DEFERRED
+                    + BARRIER_LIFTED + """
                 AND r.kind = 'REVIEW'
                 AND (""" + EFFECTIVE_BAND + """
                     , COALESCE(busy.leased, 0)
@@ -254,7 +256,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
                                AND frozen.model->'workspaceId' = to_jsonb(j.workspace_id))
                       END
                 ))
-            """, nativeQuery = true)
+            """,
+            nativeQuery = true)
     boolean hasEarlierFirstReview(
             @Param("runId") UUID runId,
             @Param("workspaceId") long workspaceId,

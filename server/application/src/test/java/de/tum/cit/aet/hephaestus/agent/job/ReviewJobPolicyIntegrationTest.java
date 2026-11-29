@@ -1480,7 +1480,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         // At the learned limit of eight, three running sessions and the review's three fit the six calls of
         // measurements, so a dispatch admitted the review and started its sandbox.
         int attempt = runAttempt(job);
-        var ready = jdbc.queryForObject("SELECT available_at FROM agent_run WHERE id=?", Timestamp.class, job.getRunId());
+        var ready =
+                jdbc.queryForObject("SELECT available_at FROM agent_run WHERE id=?", Timestamp.class, job.getRunId());
 
         // The provider lowers the pool's limit before the review's sandbox claims its run: five calls, less their
         // reserve of two, hold three, and the three running sessions fill them.
@@ -1498,7 +1499,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("waits", true);
         assertThat(runAttempt(job)).as("a hold spends no attempt").isEqualTo(attempt);
         expirePoolDeferral(job);
-        assertThat(agentRuns.due(reviews, 0, 100)).anyMatch(due -> due.run().id().equals(job.getRunId()));
+        assertThat(agentRuns.due(reviews, 0, 100))
+                .anyMatch(due -> due.run().id().equals(job.getRunId()));
     }
 
     @Test
@@ -1526,7 +1528,10 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var owner = SandboxOwnerFixtures.owner(
                 context, new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())));
         var retrySandbox = owner.ensure(retry.getWorkspaceId(), subject(retry), AgentSandboxKind.REVIEW);
-        assertThat(owner.lease(retrySandbox, kinds, lease -> pool.claims().claimLeased(lease.fence()).isPresent()))
+        assertThat(owner.lease(
+                        retrySandbox,
+                        kinds,
+                        lease -> pool.claims().claimLeased(lease.fence()).isPresent()))
                 .as("the warm retry leaves the only slot for a first measurement")
                 .isEmpty();
         assertThat(owner.isLive(retrySandbox)).isFalse();
@@ -1544,9 +1549,14 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
             for (var job : first) {
                 dispatcher.dispatch();
                 assertThat(owner.hasLive(job.getWorkspaceId(), subject(job))).isTrue();
-                assertThat(owner.hasLive(retry.getWorkspaceId(), subject(retry))).isFalse();
+                assertThat(owner.hasLive(retry.getWorkspaceId(), subject(retry)))
+                        .isFalse();
                 var sandbox = owner.ensure(job.getWorkspaceId(), subject(job), AgentSandboxKind.REVIEW);
-                assertThat(owner.lease(sandbox, kinds, lease -> pool.claims().claimLeased(lease.fence()).isPresent()))
+                assertThat(owner.lease(
+                                sandbox,
+                                kinds,
+                                lease ->
+                                        pool.claims().claimLeased(lease.fence()).isPresent()))
                         .isPresent();
                 // End this fixture's measurement so the next pass has the same free slot.
                 finishPoolMeasurement(job);
@@ -1564,12 +1574,17 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var retry = queueRetry(pool);
         withPractices(retry, 8);
         var first = queued(pool.selected());
-        jdbc.update("UPDATE agent_run SET available_at=clock_timestamp()-interval '1 hour' WHERE id=?", first.getRunId());
+        jdbc.update(
+                "UPDATE agent_run SET available_at=clock_timestamp()-interval '1 hour' WHERE id=?", first.getRunId());
 
-        assertThat(claimLeased(retry, pool.claims())).hasValueSatisfying(claimed ->
-                assertThat(claimed.job().getConfigSnapshot().path(ReviewPoolAdmission.SESSION_LIMIT).asInt())
+        assertThat(claimLeased(retry, pool.claims()))
+                .hasValueSatisfying(claimed -> assertThat(claimed.job()
+                                .getConfigSnapshot()
+                                .path(ReviewPoolAdmission.SESSION_LIMIT)
+                                .asInt())
                         .isEqualTo(2));
-        jdbc.update("UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", retry.getId());
+        jdbc.update(
+                "UPDATE review_job SET started_at=clock_timestamp()-interval '2 minutes' WHERE id=?", retry.getId());
         assertThat(claimLeased(first, pool.claims())).isPresent();
     }
 
@@ -1583,9 +1598,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.initialize(first, running.getWorkspaceId());
         first.setConfigSnapshot(retry.getConfigSnapshot());
         jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, first));
-        jdbc.update("UPDATE agent_run SET available_at=clock_timestamp()-interval '1 hour' WHERE id=?", first.getRunId());
+        jdbc.update(
+                "UPDATE agent_run SET available_at=clock_timestamp()-interval '1 hour' WHERE id=?", first.getRunId());
 
-        assertThat(agentRuns.due(EnumSet.of(AgentRunKind.REVIEW), 0, 2).stream().map(run -> run.run().id()))
+        assertThat(agentRuns.due(EnumSet.of(AgentRunKind.REVIEW), 0, 2).stream()
+                        .map(run -> run.run().id()))
                 .containsExactly(retry.getRunId(), first.getRunId());
         assertThat(claimLeased(retry, pool.claims()))
                 .as("the tentative retry lease must not increase its own workspace's count")
@@ -1595,9 +1612,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     private ReviewJob queueRetry(PoolScenario pool) {
         var job = queued(pool.selected());
         var first = claimLeased(job, pool.claims()).orElseThrow();
-        transactions.executeWithoutResult(status ->
-                assertThat(reviewRuns.requeue(job.getId(), first.fence(), AgentRuns.Charge.FREE, Duration.ZERO, null))
-                        .isTrue());
+        transactions.executeWithoutResult(status -> assertThat(
+                        reviewRuns.requeue(job.getId(), first.fence(), AgentRuns.Charge.FREE, Duration.ZERO, null))
+                .isTrue());
         return job;
     }
 
@@ -1717,8 +1734,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var second = queued(pool.selected());
         var third = queued(pool.selected());
         var meters = new SimpleMeterRegistry();
-        var admission =
-                new ReviewPoolAdmission(jobs, pool.pools(), context.getBean(ReviewAssignmentProgress.class), agentRuns, meters);
+        var admission = new ReviewPoolAdmission(
+                jobs, pool.pools(), context.getBean(ReviewAssignmentProgress.class), agentRuns, meters);
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
 
         var pass = admission.pass(reviews);
