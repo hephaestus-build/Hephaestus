@@ -19,22 +19,31 @@ Use item only in contributor documentation, code and API contracts.
 
 This section owns the product's message.
 It is the canonical source of public messaging, and the [public surfaces](./documentation-guide.mdx#public-surfaces) table lists where the message appears.
-The message starts with the definition, the tagline, the category line, the first use case and the hero line.
+The message starts with the tagline, the category line, the description and the hero line.
 The lead, the three steps, the guarantees and the audience lines complete it.
 Every public surface uses them, shortened to fit its space.
 
 | Name | Text |
 | --- | --- |
-| **Definition** | Hephaestus is an AI mentor that helps software developers grow in the engineering practices their team values. |
 | **Tagline** | Get better at the work you already do. |
 | **Category line** | An open-source AI mentor for learning through real project work |
-| **First use case** | Software engineering is the first supported use case. |
+| **Description** | An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues. |
 | **Hero line** | Start with software engineering: get feedback on pull requests and issues, see what it is based on, and decide what to try next. |
 
-A surface that shows the category line also shows the first use case, where a reader sees both at once.
-A browser title is the one exception.
-The README, the docs home and the app's landing page show the hero line as their first use case, before audiences and features.
-Public copy claims no other use case.
+**Naming rule**
+
+Describe the product in one order: the category line, then one benefit that software engineers get today.
+Software engineering is the first supported use case, and public copy claims no other.
+
+- In the site description, share previews, an about text and other short places, use the **Description**.
+- In a page paragraph, write: Hephaestus is an open-source AI mentor for learning through real project work.
+  Then write: It gives evidence-backed feedback on pull requests and issues.
+- On the README, the docs home and the app's landing page, the hero line gives the benefit.
+  Put it before audiences and features.
+- A browser title can be shorter. So can a place that cannot hold the description.
+- A page description describes its page.
+- Wording about developers is audience copy. Never use it to define the product.
+- The [intended purpose](/admin/intended-purpose) is a narrower statement of permitted use, not a product description.
 
 **Lead**
 
@@ -77,7 +86,6 @@ Do not write that an instance admin cannot download your data.
 An instance admin can export the security log and, for people who allowed research use, a research dataset.
 The [user guide](/user/privacy) describes the access controls in the current release.
 
-A surface with a length limit starts with the definition or the category line.
 Display text keeps the full stop of the tagline.
 A browser title drops it.
 
