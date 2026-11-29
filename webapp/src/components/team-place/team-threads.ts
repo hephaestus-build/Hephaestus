@@ -1,28 +1,28 @@
-/** A version's state as its review discussion shows it. Anything but `AVAILABLE` means its content is gone. */
-export type TeamVersionState = "AVAILABLE" | "WITHDRAWN" | "EXPIRED" | "ERASED";
+/**
+ * Whether a review's version can still open. `UNAVAILABLE` does not say why: telling other members that a version was
+ * erased would tell them that a person erased their data.
+ */
+export type TeamVersionState = "AVAILABLE" | "UNAVAILABLE";
 
 /**
- * The review discussion of one review: one thread for each review, created when the review seals. January has no
- * other thread.
+ * A sealed review of the team's work, with its review discussion: one discussion for each review, from its seal.
+ * January has no other thread.
  */
 export interface TeamThreadData {
-	id: string;
-	title: string;
-	review: {
-		itemTitle: string;
-		versionSequence: number;
-		versionState: TeamVersionState;
-	};
-	lastActivityAt: Date;
+	reviewId: string;
+	versionNumber: number;
+	versionState: TeamVersionState;
+	/** The reviewed version's title. It is version content, so an unavailable version has none. */
+	itemTitle?: string;
+	sealedAt: Date;
 }
 
-const GONE: Readonly<Record<Exclude<TeamVersionState, "AVAILABLE">, string>> = {
-	WITHDRAWN: "was withdrawn",
-	EXPIRED: "expired",
-	ERASED: "was removed with its sender’s account",
-};
-
-/** Why a review's version can no longer open, such as "Version 1 was withdrawn", or nothing while it is available. */
-export function versionGoneText(sequence: number, state: TeamVersionState): string | undefined {
-	return state === "AVAILABLE" ? undefined : `Version ${sequence} ${GONE[state]}`;
+/** The review's name, such as "Journey map, version 2", or only its version once the title is gone. */
+export function threadTitle(thread: TeamThreadData): string {
+	return thread.itemTitle === undefined
+		? `Version ${thread.versionNumber}`
+		: `${thread.itemTitle}, version ${thread.versionNumber}`;
 }
+
+/** The line that replaces the reviewed version's content once it is gone. */
+export const EVIDENCE_GONE = "Evidence no longer available";

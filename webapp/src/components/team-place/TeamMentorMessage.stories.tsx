@@ -103,7 +103,7 @@ export const Stale: Story = {
 
 /**
  * A message whose choice was about a problem that was then deleted. The server redacts it like any message whose
- * source is gone, so no options, draft note or way to record a decision show, even when a caller passes the choice.
+ * source is gone, so no options or way to record a decision show, even when a caller passes the choice.
  */
 export const ChoiceProblemDeleted: Story = {
 	// Only review feedback can carry a choice.

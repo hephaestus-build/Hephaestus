@@ -7,7 +7,7 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { type TeamThreadData, versionGoneText } from "./team-threads";
+import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
 
 export type TeamThreadListState =
 	| { status: "loading"; rows: number }
@@ -17,18 +17,13 @@ export type TeamThreadListState =
 export interface TeamThreadListProps {
 	state: TeamThreadListState;
 	/** The review open beside the list. */
-	selectedId?: string;
+	selectedReviewId?: string;
 	/** Opens a review and its discussion, such as a router `Link` that sets it in the address. */
 	threadLink: (thread: TeamThreadData) => ReactElement;
 }
 
-function threadSubtitle(thread: TeamThreadData): string {
-	const { versionSequence, versionState } = thread.review;
-	return versionGoneText(versionSequence, versionState) ?? `Review of version ${versionSequence}`;
-}
-
-/** A team project's reviews, each with its review discussion, most recent activity first. */
-export function TeamThreadList({ state, selectedId, threadLink }: TeamThreadListProps) {
+/** A team project's sealed reviews, each with its review discussion, the latest seal first. */
+export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThreadListProps) {
 	switch (state.status) {
 		case "loading": {
 			return (
@@ -62,22 +57,22 @@ export function TeamThreadList({ state, selectedId, threadLink }: TeamThreadList
 				);
 			}
 			const threads = [...state.threads].sort(
-				(a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime(),
+				(a, b) => b.sealedAt.getTime() - a.sealedAt.getTime(),
 			);
 			return (
 				<ul aria-label="Reviews" className="flex flex-col gap-1">
 					{threads.map((thread) => (
 						<li
-							key={thread.id}
-							aria-current={thread.id === selectedId ? "true" : undefined}
+							key={thread.reviewId}
+							aria-current={thread.reviewId === selectedReviewId ? "true" : undefined}
 							className="flex flex-col gap-0.5 rounded-md p-2 text-sm aria-[current=true]:bg-muted"
 						>
 							<InlineLink render={threadLink(thread)}>
-								<bdi>{thread.title}</bdi>
+								<bdi>{threadTitle(thread)}</bdi>
 							</InlineLink>
 							<span className="flex flex-wrap gap-x-2 text-muted-foreground">
-								<span>{threadSubtitle(thread)}</span>
-								<RelativeTime value={thread.lastActivityAt} />
+								{thread.versionState === "UNAVAILABLE" && <span>{EVIDENCE_GONE}</span>}
+								<RelativeTime value={thread.sealedAt} />
 							</span>
 						</li>
 					))}

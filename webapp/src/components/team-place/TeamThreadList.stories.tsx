@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
-import { LATER_REVIEW_THREAD, REVIEW_THREAD } from "./fixtures";
+import { LATER_REVIEW_THREAD, REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
 import { TeamThreadList } from "./TeamThreadList";
 
 const meta = {
@@ -10,8 +10,8 @@ const meta = {
 	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", threads: [REVIEW_THREAD, LATER_REVIEW_THREAD] },
-		selectedId: REVIEW_THREAD.id,
-		threadLink: (thread) => <a href={`#${thread.id}`} />,
+		selectedReviewId: REVIEW_THREAD.reviewId,
+		threadLink: (thread) => <a href={`#${thread.reviewId}`} />,
 	},
 	decorators: [
 		(Story) => (
@@ -25,31 +25,30 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** One entry for each review, most recent activity first, with the open one marked. There are no topic threads. */
+/** One entry for each sealed review, the latest seal first, with the open one marked. There are no topic threads. */
 export const Default: Story = {
 	play: async ({ canvas }) => {
 		const items = canvas.getAllByRole("listitem");
 		await expect(items[0]).toHaveTextContent(/Journey map, version 2/u);
+		await expect(items[1]).toHaveTextContent(/Journey map, version 1/u);
 		await expect(items[1]).toHaveAttribute("aria-current", "true");
-		await expect(canvas.getByText("Review of version 1")).toBeVisible();
+		await expect(canvas.queryByText("Evidence no longer available")).toBeNull();
 	},
 };
 
-/** A review whose version was withdrawn says so in the list. */
-export const VersionWithdrawn: Story = {
+/**
+ * A review whose version is no longer available stays in the list with its number and seal time. It never says why
+ * the version went, and its title is gone with its content.
+ */
+export const VersionUnavailable: Story = {
 	args: {
-		state: {
-			status: "ready",
-			threads: [
-				{
-					...REVIEW_THREAD,
-					review: { itemTitle: "Journey map", versionSequence: 1, versionState: "WITHDRAWN" },
-				},
-			],
-		},
+		state: { status: "ready", threads: [UNAVAILABLE_REVIEW_THREAD, LATER_REVIEW_THREAD] },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Version 1 was withdrawn")).toBeVisible();
+		const items = canvas.getAllByRole("listitem");
+		await expect(canvas.getByRole("link", { name: "Version 1" })).toBeVisible();
+		await expect(items[1]).toHaveTextContent(/Evidence no longer available/u);
+		await expect(items[1]).not.toHaveTextContent(/Journey map|withdrawn|erased|expired/iu);
 	},
 };
 

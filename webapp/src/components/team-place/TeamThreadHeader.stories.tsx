@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
-import { REVIEW_THREAD } from "./fixtures";
+import { REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
 import { TeamThreadHeader } from "./TeamThreadHeader";
 
 const meta = {
@@ -31,18 +31,17 @@ export const Default: Story = {
 	},
 };
 
-/** The reviewed version was withdrawn: no link, and the thread says what that hides. */
-export const VersionWithdrawn: Story = {
-	args: {
-		thread: {
-			...REVIEW_THREAD,
-			review: { itemTitle: "Journey map", versionSequence: 1, versionState: "WITHDRAWN" },
-		},
-	},
+/**
+ * The reviewed version is no longer available: no link and no title, and the thread says what that hides. It never
+ * says why the version went: that a version was erased would tell other members that a person erased their data.
+ */
+export const VersionUnavailable: Story = {
+	args: { thread: UNAVAILABLE_REVIEW_THREAD },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Version 1" })).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"Version 1 was withdrawn. Its content is deleted, and messages that cited it are hidden.",
+				"Evidence no longer available. The reviewed version’s content is deleted, and messages that cited it are hidden.",
 			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("link")).toBeNull();

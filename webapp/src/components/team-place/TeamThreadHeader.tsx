@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { InlineLink } from "@/components/common/InlineLink";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
-import { type TeamThreadData, versionGoneText } from "./team-threads";
+import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
 
 export interface TeamThreadHeaderProps {
 	thread: TeamThreadData;
@@ -16,7 +16,8 @@ export interface TeamThreadHeaderProps {
 
 /**
  * The top of a review's discussion: which version it reviews, who reads it, and what has changed since it began. A
- * review whose version is gone says so, and the messages that cited it stay hidden.
+ * review whose version is gone says only that its evidence is no longer available, never why, and the messages that cited
+ * it stay hidden.
  */
 export function TeamThreadHeader({
 	thread,
@@ -24,31 +25,26 @@ export function TeamThreadHeader({
 	reviewedVersionLink,
 	mentorPaused = false,
 }: TeamThreadHeaderProps) {
-	const gone = versionGoneText(thread.review.versionSequence, thread.review.versionState);
+	const available = thread.versionState === "AVAILABLE";
 	return (
 		<header className="flex flex-col gap-2">
 			<h2 className="text-lg font-semibold" dir="auto">
-				{thread.title}
+				{threadTitle(thread)}
 			</h2>
-			{gone === undefined && (
+			{available && reviewedVersionLink !== undefined && (
 				<p className="text-sm text-muted-foreground">
-					Review of <bdi>{thread.review.itemTitle}</bdi>, version {thread.review.versionSequence}
-					{reviewedVersionLink !== undefined && (
-						<>
-							{" · "}
-							<InlineLink render={reviewedVersionLink}>Open the reviewed version</InlineLink>
-						</>
-					)}
+					<InlineLink render={reviewedVersionLink}>Open the reviewed version</InlineLink>
 				</p>
 			)}
 			<p className="text-sm text-muted-foreground">
 				The current members of Team <bdi>{teamName}</bdi> read this review discussion. You see the
 				messages from the time you joined.
 			</p>
-			{gone !== undefined && (
+			{!available && (
 				<Alert>
 					<AlertDescription>
-						{gone}. Its content is deleted, and messages that cited it are hidden.
+						{EVIDENCE_GONE}. The reviewed version’s content is deleted, and messages that cited it
+						are hidden.
 					</AlertDescription>
 				</Alert>
 			)}
