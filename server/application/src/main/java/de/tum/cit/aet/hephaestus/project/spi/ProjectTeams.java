@@ -16,9 +16,17 @@ public interface ProjectTeams extends ProjectTeamMembership {
      * delete of the team then wait for that end, or came first and are read here. Empty for a removed or unknown team
      * and for a team of another workspace.
      *
-     * <p>The caller locks each member's account before this: the order is account, team, member, team. A join that
-     * commits while this waits can be missing, so the caller compares this set with the accounts it locked. Requires a
-     * transaction.
+     * <p>The caller locks each member's account before this: the order is account, team, member, team. It reads those
+     * accounts with {@link #currentMemberAccounts}. A join can commit between the two reads, so the caller compares
+     * this set with the accounts it locked. A join that commits while this waits can be missing from this set.
+     * Requires a transaction.
      */
     List<Member> lockCurrentMembers(long workspaceId, UUID teamId);
+
+    /**
+     * The accounts of the team's current members, in id order, with no lock: what a caller locks before
+     * {@link #lockCurrentMembers}. A membership can change as soon as this returns. Empty in the same cases as that
+     * list.
+     */
+    List<Long> currentMemberAccounts(long workspaceId, UUID teamId);
 }
