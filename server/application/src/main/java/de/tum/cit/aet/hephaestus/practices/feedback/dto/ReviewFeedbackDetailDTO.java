@@ -55,7 +55,11 @@ public record ReviewFeedbackDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) FeedbackCopyCountsDTO copyCounts,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean withdrawn,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                deprecated = true,
+                description = "Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)")
+        @Nullable
         Instant disagreedAt,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
@@ -68,7 +72,8 @@ public record ReviewFeedbackDetailDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The developer's current answer; absent when there is none, or only a rating")
+                deprecated = true,
+                description = "Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)")
         @Nullable
         FeedbackAnswerDTO answer,
 

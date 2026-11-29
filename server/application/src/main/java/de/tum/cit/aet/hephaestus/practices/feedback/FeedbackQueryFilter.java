@@ -29,7 +29,6 @@ public record FeedbackQueryFilter(
         @Nullable FeedbackLocation location,
         @Nullable List<FeedbackStopReason> stopReason,
         @Nullable Boolean withdrawn,
-        @Nullable Boolean disagreed,
         @Nullable Boolean partlyDelivered,
         @Nullable ReviewFeedbackSort sort,
 

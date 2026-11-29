@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -86,94 +86,121 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isArray();
     }
 
-    /** A rating, and every note but a disagreement's explanation, stay the developer's alone (ADR 0047). */
+    /** ADR 0125 decision 4: a staff feedback read says nothing of the developer's answer, whatever that answer is. */
     @Test
     @WithAdminUser
-    void shouldShowAnAdminTheAnswerAndOnlyADisagreementsExplanation() {
-        var addressed = answered(FeedbackResolution.ADDRESSED, FeedbackUsefulness.HELPFUL, "Fixed it, thanks.");
+    void shouldSayNothingOfADevelopersAnswerOnFeedbackThatNamesThem() {
+        var disagreed = answered(FeedbackResolution.DISAGREE, FeedbackUsefulness.UNHELPFUL, "The rule allows this.");
         var notApplicable = answered(FeedbackResolution.NOT_APPLICABLE, null, "This file is generated.");
-        var disagreed = answered(
-                FeedbackResolution.DISAGREE,
-                FeedbackUsefulness.UNHELPFUL,
-                "The rule allows this.",
-                Instant.now().minus(Duration.ofDays(1)));
-        var ratedOnly = answered(null, FeedbackUsefulness.HELPFUL, "Private note.");
+        var unanswered = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
 
-        answer(addressed)
-                .jsonPath("$.answer.resolution")
-                .isEqualTo("ADDRESSED")
-                .jsonPath("$.answer.createdAt")
-                .exists()
-                .jsonPath("$.answer.comment")
-                .isEmpty()
-                .jsonPath("$.answer.usefulness")
-                .doesNotExist()
-                .jsonPath("$.response")
-                .doesNotExist();
-        answer(notApplicable)
-                .jsonPath("$.answer.resolution")
-                .isEqualTo("NOT_APPLICABLE")
-                .jsonPath("$.answer.comment")
-                .isEmpty()
-                .jsonPath("$.answer.usefulness")
-                .doesNotExist();
-        answer(disagreed)
-                .jsonPath("$.answer.resolution")
-                .isEqualTo("DISAGREE")
-                .jsonPath("$.answer.comment")
-                .isEqualTo("The rule allows this.")
-                .jsonPath("$.answer.usefulness")
-                .doesNotExist();
-        answer(ratedOnly).jsonPath("$.answer").isEmpty();
+        for (var parent : List.of(disagreed, notApplicable, unanswered)) {
+            detail(parent)
+                    .jsonPath("$.person")
+                    .exists()
+                    .jsonPath("$.answer")
+                    .isEmpty()
+                    .jsonPath("$.disagreedAt")
+                    .isEmpty();
+        }
+        // The removed filter changes nothing, so it selects nobody.
+        for (String query : List.of("?disagreed=true", "?disagreed=false", "")) {
+            client.get()
+                    .uri(route() + query)
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(3)
+                    .jsonPath("$.content[*].disagreedAt")
+                    .value(times -> assertThat(times)
+                            .asInstanceOf(InstanceOfAssertFactories.LIST)
+                            .containsOnlyNulls());
+        }
     }
 
-    /** ADR 0125 decision 3: a disagreement's explanation reaches an admin only as a correction, for 30 days. */
+    /** A developer's answer holds later feedback back, so its reason reads as one with reasons that need no answer. */
     @Test
     @WithAdminUser
-    void shouldShowADisagreementsExplanationOnlyFor30Days() {
-        var now = Instant.now();
-        var fresh = answered(FeedbackResolution.DISAGREE, null, "Still a correction.", now.minus(Duration.ofDays(29)));
-        var old =
-                answered(FeedbackResolution.DISAGREE, null, "No longer a correction.", now.minus(Duration.ofDays(31)));
+    void shouldReadAHeldBackReasonTheSameWhetherOrNotTheDeveloperAnswered() {
+        var disagreed = withheld(FeedbackStopReason.REACTED_DISAGREE);
+        var notApplicable = withheld(FeedbackStopReason.REACTED_NOT_APPLICABLE);
+        var composer = withheld(FeedbackStopReason.COMPOSER_WITHHELD);
+        var capped = withheld(FeedbackStopReason.VOLUME_CAPPED);
 
-        answer(fresh).jsonPath("$.answer.comment").isEqualTo("Still a correction.");
-        answer(old)
-                .jsonPath("$.answer.resolution")
-                .isEqualTo("DISAGREE")
-                .jsonPath("$.answer.createdAt")
-                .exists()
-                .jsonPath("$.answer.comment")
-                .isEmpty();
+        for (var parent : List.of(disagreed, notApplicable, composer)) {
+            detail(parent).jsonPath("$.stopReason").isEqualTo("NOT_SENT_AGAIN");
+        }
+        detail(capped).jsonPath("$.stopReason").isEqualTo("VOLUME_CAPPED");
+        selects("?stopReason=NOT_SENT_AGAIN", 3);
+        selects("?stopReason=REACTED_DISAGREE", 0);
+        selects("?stopReason=REACTED_NOT_APPLICABLE", 0);
+        selects("?stopReason=VOLUME_CAPPED", 1);
+        client.get()
+                .uri(route() + "/reasons")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(2)
+                .jsonPath("$[0].reason")
+                .isEqualTo("NOT_SENT_AGAIN")
+                .jsonPath("$[0].count")
+                .isEqualTo(3)
+                .jsonPath("$[1].reason")
+                .isEqualTo("VOLUME_CAPPED");
     }
 
+    /** On feedback that is not itself withheld, only the developer's answer withholds a single copy. */
     @Test
     @WithAdminUser
-    void shouldKeepTheAnswerTimeWhenOnlyThePrivateRatingOrNoteChanges() {
-        var addressed = answered(FeedbackResolution.ADDRESSED, FeedbackUsefulness.HELPFUL, "Fixed it.");
-        respond(addressed, FeedbackResolution.ADDRESSED, FeedbackUsefulness.UNHELPFUL, "Changed my mind.", 1);
-        var disagreed = answered(FeedbackResolution.DISAGREE, FeedbackUsefulness.HELPFUL, "The rule allows this.");
-        respond(disagreed, FeedbackResolution.DISAGREE, FeedbackUsefulness.UNHELPFUL, "The rule allows this.", 1);
-        var explained = answered(FeedbackResolution.DISAGREE, null, "The rule allows this.");
-        respond(explained, FeedbackResolution.DISAGREE, null, "The rule allows this here.", 1);
-        var answeredAgain = answered(FeedbackResolution.ADDRESSED, null, "Fixed it.");
-        respond(answeredAgain, FeedbackResolution.NOT_APPLICABLE, null, null, 1);
-        respond(answeredAgain, FeedbackResolution.ADDRESSED, null, null, 2);
+    void shouldLeaveOutACopyThatOnlyAnAnswerWithholds() {
+        var live = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        summary(live, FeedbackCopyState.WITHHELD);
+        var held = withheld(FeedbackStopReason.VOLUME_CAPPED);
+        summary(held, FeedbackCopyState.WITHHELD);
 
-        answer(addressed).jsonPath("$.answer.createdAt").isEqualTo(AT.toString());
-        answer(disagreed)
-                .jsonPath("$.answer.createdAt")
-                .isEqualTo(AT.toString())
-                .jsonPath("$.disagreedAt")
-                .isEqualTo(AT.toString());
-        // The explanation of a disagreement is part of the answer that an admin reads, so its change is a new answer.
-        answer(explained)
-                .jsonPath("$.answer.createdAt")
-                .isEqualTo(AT.plusSeconds(1).toString())
-                .jsonPath("$.disagreedAt")
-                .isEqualTo(AT.plusSeconds(1).toString());
-        answer(answeredAgain)
-                .jsonPath("$.answer.createdAt")
-                .isEqualTo(AT.plusSeconds(2).toString());
+        detail(live)
+                .jsonPath("$.copies.length()")
+                .isEqualTo(0)
+                .jsonPath("$.copyCounts.withheld")
+                .isEqualTo(0);
+        detail(held)
+                .jsonPath("$.copies.length()")
+                .isEqualTo(1)
+                .jsonPath("$.copyCounts.withheld")
+                .isEqualTo(1);
+    }
+
+    private Feedback withheld(FeedbackStopReason reason) {
+        return feedback.saveAndFlush(Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .reviewId(reviewId)
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.WITHHELD)
+                .stopReason(reason)
+                .body("Add a focused regression test.")
+                .createdAt(Instant.parse("2026-10-14T12:00:00Z"))
+                .build());
+    }
+
+    private void selects(String query, int total) {
+        client.get()
+                .uri(route() + query)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(total);
     }
 
     private Feedback answered(
@@ -186,18 +213,9 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
             @Nullable FeedbackUsefulness usefulness,
             String comment,
             Instant at) {
-        var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         respond(parent, resolution, usefulness, comment, at);
         return parent;
-    }
-
-    private void respond(
-            Feedback parent,
-            @Nullable FeedbackResolution resolution,
-            @Nullable FeedbackUsefulness usefulness,
-            @Nullable String comment,
-            long secondsLater) {
-        respond(parent, resolution, usefulness, comment, AT.plusSeconds(secondsLater));
     }
 
     private void respond(
@@ -217,7 +235,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .build());
     }
 
-    private WebTestClient.BodyContentSpec answer(Feedback parent) {
+    private WebTestClient.BodyContentSpec detail(Feedback parent) {
         return client.get()
                 .uri(route() + "/" + parent.getId())
                 .headers(TestAuthUtils.withCurrentUser())
@@ -253,44 +271,6 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .jsonPath("$[0].reason")
                 .isEqualTo("PRACTICE_PAGES")
                 .jsonPath("$[0].count")
-                .isEqualTo(1);
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldTreatTheLatestCompleteClearAsNoCurrentDisagreement() {
-        var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
-        responses.saveAndFlush(FeedbackResponse.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspace.getId())
-                .feedbackId(parent.getId())
-                .resolution(FeedbackResolution.DISAGREE)
-                .comment("There is more context.")
-                .createdAt(AT)
-                .build());
-        responses.saveAndFlush(FeedbackResponse.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspace.getId())
-                .feedbackId(parent.getId())
-                .createdAt(AT.plusSeconds(1))
-                .build());
-        client.get()
-                .uri(route() + "?disagreed=true")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.totalElements")
-                .isEqualTo(0);
-        client.get()
-                .uri(route() + "?disagreed=false")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.totalElements")
                 .isEqualTo(1);
     }
 

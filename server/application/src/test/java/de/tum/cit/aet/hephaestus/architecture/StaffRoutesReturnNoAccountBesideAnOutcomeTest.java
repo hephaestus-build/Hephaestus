@@ -11,14 +11,18 @@ import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryFilter;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewResultCountsDTO;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewProblemFilterParams;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewResultFilterParams;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.lang.reflect.Method;
+import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -68,15 +72,15 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
     private static final Set<String> REQUESTED_BY = Set.of("ScanSummaryDTO.requestedBy");
 
     /**
-     * Open against decision 4: feedback on the work names its developer, as the work does (decision 12), and the list
-     * shows beside that name when the developer disagreed. The approval view of #5014 holds only the copy and its
-     * problems.
+     * The list names the developer of feedback on the work. Its {@code disagreedAt} is always null until the next release
+     * removes the field, which {@code FeedbackReviewControllerIntegrationTest} holds.
      */
     private static final Set<String> FEEDBACK_LIST = Set.of("ReviewFeedbackDTO.person");
 
     /**
-     * Open against decision 4: the detail of that feedback names its developer beside the results that the feedback
-     * rests on. {@code actor} is the staff member who decided.
+     * Open against decision 4: the detail of feedback on the work names its developer (decision 12) beside the results
+     * that the feedback rests on. The approval view of #5014 holds only the copy and its problems. {@code actor} is
+     * the staff member who decided.
      */
     private static final Set<String> FEEDBACK_DETAIL =
             Set.of("FeedbackDecisionDTO.actor", "ReviewFeedbackDetailDTO.person");
@@ -123,6 +127,38 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
         assertThat(found(outputs))
                 .as("tool outputs that name a person beside an outcome")
                 .isEmpty();
+    }
+
+    /** A filter selects people as surely as a field names them, so the staff filters are pinned. */
+    @Test
+    void shouldGiveStaffNoFilterThatSelectsAPersonOrTheirAnswer() {
+        assertThat(parameters(FeedbackQueryFilter.class))
+                .containsExactly(
+                        "reviewId",
+                        "itemId",
+                        "itemKind",
+                        "practiceSlug",
+                        "groupSlug",
+                        "destination",
+                        "state",
+                        "location",
+                        "stopReason",
+                        "withdrawn",
+                        "partlyDelivered",
+                        "sort",
+                        "from",
+                        "to");
+        // The item-scoped correction keeps `disagreed` on results and problems (ADR 0164 decision 4), never a person.
+        assertThat(Stream.concat(
+                        parameters(ReviewResultFilterParams.class).stream(),
+                        parameters(ReviewProblemFilterParams.class).stream()))
+                .noneMatch(name -> PERSON_FIELD.matcher(name).matches());
+    }
+
+    private static List<String> parameters(Class<?> filter) {
+        return Arrays.stream(filter.getRecordComponents())
+                .map(RecordComponent::getName)
+                .toList();
     }
 
     /** A staff route that tries to hand over each developer's outcome. */

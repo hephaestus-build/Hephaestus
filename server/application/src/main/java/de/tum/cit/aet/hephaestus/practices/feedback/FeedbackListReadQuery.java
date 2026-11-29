@@ -4,14 +4,13 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDTO;
-import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackLocation;
-import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +38,6 @@ public class FeedbackListReadQuery {
     private final FeedbackBasisRead basis;
     private final ProductReferenceQuery references;
     private final FeedbackCopyRepository copies;
-    private final FeedbackResponseRepository responses;
     private final FeedbackVisibilityService visibility;
     private final ObjectMapper mapper;
 
@@ -67,11 +65,6 @@ public class FeedbackListReadQuery {
                 .collect(Collectors.groupingBy(
                         FeedbackCopyRepository.CopyCount::feedbackId,
                         Collectors.collectingAndThen(Collectors.toList(), FeedbackListReadQuery::copyFacts)));
-        var disagreed = responses.responseTimes(workspaceId, ids).stream()
-                .filter(row -> row.disagreedAt() != null)
-                .collect(Collectors.toMap(
-                        FeedbackResponseRepository.ResponseTime::feedbackId,
-                        row -> Objects.requireNonNull(row.disagreedAt())));
         return new Facts(
                 references.items(
                         workspaceId,
@@ -89,8 +82,7 @@ public class FeedbackListReadQuery {
                                 .toList()),
                 basis.readAll(workspaceId, ids),
                 copyFacts,
-                visibility.withdrawnAt(workspaceId, ids).keySet(),
-                disagreed);
+                visibility.withdrawnAt(workspaceId, ids).keySet());
     }
 
     /**
@@ -129,7 +121,7 @@ public class FeedbackListReadQuery {
                 named(row) ? facts.developers().get(row.getDeveloperId()) : null,
                 row.getDestination(),
                 row.getState(),
-                row.getStopReason(),
+                StaffStopReasons.shown(row.getStopReason()),
                 location,
                 row.getReplacesId(),
                 row.getCreatedAt(),
@@ -142,9 +134,29 @@ public class FeedbackListReadQuery {
                         .map(FeedbackBasisRepository.ReadRow::resultId)
                         .distinct()
                         .count(),
-                copies.counts(),
+                staffCounts(row, copies.counts()),
                 facts.withdrawn().contains(id),
-                facts.disagreed().get(id));
+                // The developer's answer is theirs; the field stays for one release, for pages loaded before it.
+                null);
+    }
+
+    /**
+     * On a piece that is not itself withheld, only a developer's answer withholds a single copy, so a count of such
+     * copies would tell staff of the answer.
+     */
+    static boolean hiddenFromStaff(Feedback row, FeedbackCopyState copyState) {
+        return copyState == FeedbackCopyState.WITHHELD && row.getState() != FeedbackState.WITHHELD;
+    }
+
+    private static FeedbackCopyCountsDTO staffCounts(Feedback row, FeedbackCopyCountsDTO counts) {
+        if (!hiddenFromStaff(row, FeedbackCopyState.WITHHELD)) return counts;
+        return new FeedbackCopyCountsDTO(
+                counts.planned(),
+                counts.writeStarted(),
+                counts.posted(),
+                counts.failed(),
+                0,
+                counts.retracted());
     }
 
     private record CopyFacts(FeedbackCopyCountsDTO counts, boolean bodyPresent) {}
@@ -154,6 +166,5 @@ public class FeedbackListReadQuery {
             Map<Long, ReviewPersonDTO> developers,
             Map<UUID, FeedbackBasisRead.Snapshot> basis,
             Map<UUID, CopyFacts> copies,
-            Set<UUID> withdrawn,
-            Map<UUID, Instant> disagreed) {}
+            Set<UUID> withdrawn) {}
 }

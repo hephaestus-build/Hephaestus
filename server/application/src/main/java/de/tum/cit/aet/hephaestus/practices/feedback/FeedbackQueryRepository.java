@@ -49,9 +49,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             END AS location,
             (SELECT d.action='WITHDRAW' FROM (""" + FeedbackVisibilitySql.LATEST + """
             ) d) AS withdrawn,
-            (SELECT r.resolution='DISAGREE' FROM feedback_response r
-              WHERE r.workspace_id=f.workspace_id AND r.feedback_id=f.id
-              ORDER BY r.created_at DESC,r.id::text DESC LIMIT 1) AS disagreed,
+            CASE WHEN f.stop_reason IN (""" + StaffStopReasons.NOT_SENT_AGAIN_SQL + """
+            ) THEN 'NOT_SENT_AGAIN' ELSE f.stop_reason END AS shown_stop_reason,
             i.kind AS item_kind
           FROM feedback f
           LEFT JOIN item i ON i.id=f.item_id AND i.workspace_id=f.workspace_id
@@ -73,10 +72,9 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             AND (q->>'itemKind' IS NULL OR f.item_kind=q->>'itemKind')
             AND (q->>'destination' IS NULL OR q->'destination' @> to_jsonb(f.destination))
             AND (q->>'state' IS NULL OR q->'state' @> to_jsonb(f.state))
-            AND (q->>'stopReason' IS NULL OR q->'stopReason' @> to_jsonb(f.stop_reason))
+            AND (q->>'stopReason' IS NULL OR q->'stopReason' @> to_jsonb(f.shown_stop_reason))
             AND (q->>'location' IS NULL OR f.location=q->>'location')
             AND (q->>'withdrawn' IS NULL OR COALESCE(f.withdrawn,false)=CAST(q->>'withdrawn' AS boolean))
-            AND (q->>'disagreed' IS NULL OR COALESCE(f.disagreed,false)=CAST(q->>'disagreed' AS boolean))
             AND (q->>'partlyDelivered' IS NULL OR (f.destination='ON_WORK' AND f.state IN ('FAILED','UNCONFIRMED')
               AND f.delivered_at IS NOT NULL)=CAST(q->>'partlyDelivered' AS boolean))
             AND (q->>'from' IS NULL OR f.created_at>=CAST(q->>'from' AS timestamptz))
@@ -145,8 +143,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     Page<Feedback> page(@Param("workspaceId") long workspaceId, @Param("filter") String filter, Pageable pageable);
 
     @Query(value = FILTERED + """
-        SELECT CASE WHEN :byLocation THEN location ELSE stop_reason END AS reason,count(*) AS count
-        FROM filtered WHERE :byLocation OR stop_reason IS NOT NULL
+        SELECT CASE WHEN :byLocation THEN location ELSE shown_stop_reason END AS reason,count(*) AS count
+        FROM filtered WHERE :byLocation OR shown_stop_reason IS NOT NULL
         GROUP BY reason
         ORDER BY reason
         """, nativeQuery = true)
