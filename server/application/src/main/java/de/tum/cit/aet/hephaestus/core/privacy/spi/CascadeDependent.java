@@ -20,7 +20,7 @@ public enum CascadeDependent {
     /** The partial answer of a running attempt, which each server keeps in memory and serves while the turn runs. */
     PARTIAL_ANSWER(Home.MEMORY),
 
-    /** A Hephaestus answer or digest that can repeat the words of a source that its turn read. */
+    /** An answer or digest of a personal conversation that can repeat the words of a source that its turn read. */
     DERIVED_ANSWER(Home.STORE),
 
     /** A Slack reply or digest of an entry that Hephaestus has not posted yet. */
@@ -44,7 +44,12 @@ public enum CascadeDependent {
     /**
      * A practice result about a source's work, with the feedback based on it and the scan-report members that name it.
      */
-    PRACTICE_RESULT(Home.STORE);
+    PRACTICE_RESULT(Home.STORE),
+
+    /**
+     * A Hephaestus message in a project team's review discussion, which can repeat the words of what it rests on.
+     */
+    TEAM_MENTOR_MESSAGE(Home.STORE);
 
     /** Where the dependent lives. */
     public enum Home {

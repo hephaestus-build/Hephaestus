@@ -223,9 +223,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "team_decision",
                     "Team decisions (ADR 0165). Decision writes come only in a release after the registration"),
             Map.entry(
-                    "team_message",
-                    "Team messages (ADR 0165). Message writes come only in a release after the registration"),
-            Map.entry(
                     "team_advice_revision",
                     "Team guidance (ADR 0160). Guidance writes come only in a release after the registration"),
             Map.entry(
