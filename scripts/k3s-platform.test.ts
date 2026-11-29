@@ -14,7 +14,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { parse, parseAllDocuments } from "yaml";
@@ -24,6 +24,18 @@ import { gvisorPin } from "./lib/gvisor-pin.ts";
 import { isRecord } from "./lib/json.ts";
 
 const PLATFORM = fileURLToPath(new URL("../deploy/platform/", import.meta.url));
+/**
+ * Skips a test that runs k3s-install.sh on Windows. The script runs only on the Linux host that k3s
+ * needs, and the Linux legs run the test. In Git Bash on the Windows runner each process that the
+ * script starts is so much slower that a run can pass its time limit.
+ */
+function skipsOnWindows(t: TestContext): boolean {
+	if (process.platform !== "win32") {
+		return false;
+	}
+	t.skip("k3s-install.sh runs only on Linux");
+	return true;
+}
 const read = (file: string) => readFileSync(path.join(PLATFORM, file), "utf8");
 const documents = (source: string) =>
 	parseAllDocuments(source)
@@ -328,7 +340,10 @@ function runInstaller(platform: string, ...args: string[]) {
 	return { status: result.status, stderr: result.stderr, resources: documents(result.stdout) };
 }
 
-await test("the installer accepts RC versions and refuses malformed candidate numbers", () => {
+await test("the installer accepts RC versions and refuses malformed candidate numbers", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	for (const version of ["1.0.0-rc.1", "1.0.0-rc.10"]) {
 		assert.equal(
 			rendered("--host", "heph.example.org", "--email", "ops@example.org", "--version", version)
@@ -376,7 +391,10 @@ await test("Traefik watches only Gateway API resources", () => {
 	});
 });
 
-await test("each extra host gets an HTTPS listener and an HTTP-01 certificate, and the redirect covers it", () => {
+await test("each extra host gets an HTTPS listener and an HTTP-01 certificate, and the redirect covers it", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const args = ["--host", "heph.example.org", "--email", "ops@example.org"];
 	assert.equal(renderedTraefik(...args).text, read("k3s-platform.yaml"));
 	const extra = ["--extra-host", "old.example.org", "--extra-host", "alias.example.org"];
@@ -457,7 +475,10 @@ await test("each extra host gets an HTTPS listener and an HTTP-01 certificate, a
 	}
 });
 
-await test("the node options take only an address and a DNS name", () => {
+await test("the node options take only an address and a DNS name", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const args = ["--host", "heph.example.org", "--email", "ops@example.org"];
 	for (const node of [
 		["--node-ip", "192.0.2.10"],
@@ -476,7 +497,10 @@ await test("the node options take only an address and a DNS name", () => {
 	}
 });
 
-await test("workspace certificates use DNS-01, and backup Jobs get their own client identity", () => {
+await test("workspace certificates use DNS-01, and backup Jobs get their own client identity", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const result = rendered(
 		"--host",
 		"heph.example.org",
@@ -615,7 +639,10 @@ esac
 	}
 }
 
-await test("the operator can repeat the effective-policy check without a cluster mutation", () => {
+await test("the operator can repeat the effective-policy check without a cluster mutation", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const [wanted] = documents(read("k3s-kubelet.yaml"));
 	assert.ok(wanted);
 	for (let run = 0; run < 2; run += 1) {
@@ -633,7 +660,10 @@ await test("the operator can repeat the effective-policy check without a cluster
 	}
 });
 
-await test("an overridden or absent kubelet budget stops the upgrade check", () => {
+await test("an overridden or absent kubelet budget stops the upgrade check", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const [wanted] = documents(read("k3s-kubelet.yaml"));
 	assert.ok(wanted);
 	for (const [key, value] of [
@@ -653,7 +683,10 @@ await test("an overridden or absent kubelet budget stops the upgrade check", () 
 	}
 });
 
-await test("allocatable matches measured capacity less reserves and the hard floor", () => {
+await test("allocatable matches measured capacity less reserves and the hard floor", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const [wanted] = documents(read("k3s-kubelet.yaml"));
 	assert.ok(wanted);
 	const capacity = { memory: "16Gi", cpu: "4000m" };
@@ -671,7 +704,10 @@ await test("allocatable matches measured capacity less reserves and the hard flo
 	}
 });
 
-await test("soft eviction cannot be re-enabled through a startup override", () => {
+await test("soft eviction cannot be re-enabled through a startup override", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const [wanted] = documents(read("k3s-kubelet.yaml"));
 	assert.ok(wanted);
 	for (const key of ["evictionSoft", "evictionSoftGracePeriod"]) {
@@ -685,7 +721,10 @@ await test("soft eviction cannot be re-enabled through a startup override", () =
 	}
 });
 
-await test("an unknown host requires explicit qualification override without skipping resource checks", () => {
+await test("an unknown host requires explicit qualification override without skipping resource checks", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const [wanted] = documents(read("k3s-kubelet.yaml"));
 	assert.ok(wanted);
 	for (const nodeInfo of [
@@ -709,7 +748,10 @@ await test("an unknown host requires explicit qualification override without ski
 	}
 });
 
-await test("verification waits for configz and refreshed allocatable after restart", () => {
+await test("verification waits for configz and refreshed allocatable after restart", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const [wanted] = documents(read("k3s-kubelet.yaml"));
 	assert.ok(wanted);
 	const result = checkKubelet(wanted, nodeStatus, [], true);
@@ -1407,7 +1449,10 @@ await test(
 	},
 );
 
-await test("repeat installs require an explicit certificate choice before changing the host", () => {
+await test("repeat installs require an explicit certificate choice before changing the host", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-repeat-install-"));
 	try {
 		cpSync(PLATFORM, directory, { recursive: true });
@@ -1586,7 +1631,10 @@ const FIRST_INSTALL_ANSWERS: [string, string][] = [
 	["Your GitHub login", "octo"],
 ];
 
-await test("--render-site omits config when a rerun supplies no optional settings", () => {
+await test("--render-site omits config when a rerun supplies no optional settings", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const platform = platformWith({});
 	try {
 		writeFileSync(path.join(platform.directory, "site.yaml"), "host: heph.example.org\n");
@@ -1608,7 +1656,10 @@ await test("--render-site omits config when a rerun supplies no optional setting
 	}
 });
 
-await test("--render-site prints the site values of a scripted install, and asks nothing", () => {
+await test("--render-site prints the site values of a scripted install, and asks nothing", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const result = installerAt(
 		PLATFORM,
 		"--host",
@@ -1683,7 +1734,10 @@ await test(
 	},
 );
 
-await test("no install writes or keeps a site.yaml without a login provider", () => {
+await test("no install writes or keeps a site.yaml without a login provider", (t) => {
+	if (skipsOnWindows(t)) {
+		return;
+	}
 	const firstInstall = installerAt(
 		PLATFORM,
 		"--host",
