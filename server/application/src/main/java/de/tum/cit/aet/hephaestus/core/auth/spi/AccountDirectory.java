@@ -44,6 +44,11 @@ public interface AccountDirectory {
             @Nullable Instant aiChoiceAt,
             boolean feedbackDeliveryEnabled) {
 
+        /** Whether the account may act now: it is not suspended, blocked, unclaimed or being erased. */
+        public boolean active() {
+            return status == Account.Status.ACTIVE;
+        }
+
         /** Whether the account is in its erasure cooldown or already erased, so nothing may name it any more. */
         public boolean erased() {
             return status == Account.Status.DELETING || status == Account.Status.DELETED;

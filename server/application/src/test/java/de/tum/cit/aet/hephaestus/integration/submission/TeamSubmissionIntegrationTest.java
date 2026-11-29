@@ -1,0 +1,825 @@
+package de.tum.cit.aet.hephaestus.integration.submission;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.CaptureRoute;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Note;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Who may submit a project team's work, what a submission stores, how a retry and a repeat resolve, and what a removal,
+ * a leave or an erasure beside a submission leaves behind.
+ */
+class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
+
+    private static final ItemKind BOARD = new ItemKind("team.board");
+
+    @Autowired
+    private TeamSubmissions submissions;
+
+    @Autowired
+    private SubmittedVersions versions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private PersonDataService personData;
+
+    private Workspace course;
+    private Workspace otherCourse;
+    private long student;
+    private long classmate;
+    private UUID team;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        course = workspace("course");
+        otherCourse = workspace("other-course");
+        student = member(course);
+        classmate = member(course);
+        team = team(course, student, classmate);
+    }
+
+    @Test
+    void shouldStoreOneImmutableVersionWithItsSnapshotElementsAndNoteWhenAMemberSubmits() {
+        var link = URI.create("https://www.figma.com/board/abc/Cups?node-id=10-1");
+        var note = new Note("We added the refund step.", true);
+
+        var submitted = submissions.submit(
+                sender(student),
+                CaptureRoute.PLUGIN_CAPTURE,
+                new Draft(null, BOARD, "figma-selection/1", document("figma-v1.json"), "Cup return", note, link),
+                UUID.randomUUID());
+
+        assertThat(submitted.created()).isTrue();
+        assertThat(submitted.sequence()).isOne();
+        assertThat(Duration.between(submitted.submittedAt(), submitted.expiresAt()))
+                .isEqualTo(Duration.ofDays(90));
+        var version = row("SELECT * FROM team_item_version WHERE id = ?", submitted.versionId());
+        assertThat(version)
+                .containsEntry("workspace_id", id(course))
+                .containsEntry("item_id", submitted.itemId())
+                .containsEntry("sequence_number", 1)
+                .containsEntry("submitted_by", student)
+                .containsEntry("state", "AVAILABLE")
+                .containsEntry("title", "Cup return");
+        var item = row("SELECT * FROM team_item WHERE id = ?", submitted.itemId());
+        assertThat(item)
+                .containsEntry("workspace_id", id(course))
+                .containsEntry("team_id", team)
+                .containsEntry("kind", "team.board");
+        var itemRecord = row(
+                "SELECT * FROM item WHERE workspace_id = " + id(course) + " AND source_id = ?", submitted.itemId());
+        assertThat(itemRecord).containsEntry("kind", "team.board");
+        assertThat(itemRecord.get("removed_at")).isNull();
+        var snapshot = row("SELECT * FROM team_snapshot WHERE version_id = ?", submitted.versionId());
+        assertThat(snapshot)
+                .containsEntry("snapshot_key", "main")
+                .containsEntry("role", "MAIN")
+                .containsEntry("entry_route", "PLUGIN_CAPTURE")
+                .containsEntry("media_type", "application/json")
+                .containsEntry("normalizer_id", "figma-selection")
+                .containsEntry("normalizer_version", 1)
+                .containsEntry("normalized_by", "CLIENT")
+                .containsEntry("source_how", "MEMBER_SUPPLIED")
+                .containsEntry("live_link", link.toString());
+        assertThat(snapshot.get("normalized")).isNull();
+        assertThat(snapshot.get("preview")).isNull();
+        assertThat(snapshot.get("source_revision")).isNull();
+        assertThat((byte[]) snapshot.get("content")).isEqualTo(document("figma-v1.json"));
+        assertThat(jdbc.queryForList(
+                        "SELECT limitations::text FROM team_snapshot WHERE workspace_id = ? AND version_id = ?",
+                        String.class,
+                        id(course),
+                        submitted.versionId()))
+                .singleElement()
+                .asString()
+                .contains("HIDDEN", "NOT_CAPTURED");
+        assertThat(row("SELECT * FROM team_context WHERE version_id = ?", submitted.versionId()))
+                .containsEntry("text", note.text())
+                .containsEntry("shared_with_review", true);
+        // The lines of the elements follow one another in the order of the index, from line 1.
+        var lines = jdbc.queryForList(
+                "SELECT e.element_id, e.text, e.first_line, e.last_line FROM team_element e"
+                        + " WHERE e.workspace_id = ? AND e.snapshot_id = ? ORDER BY e.first_line",
+                id(course),
+                snapshot.get("id"));
+        assertThat(lines).hasSize(16);
+        int next = 1;
+        for (var element : lines) {
+            assertThat(element.get("first_line")).isEqualTo(next);
+            next += ((String) element.get("text")).split("\n", -1).length;
+            assertThat(element.get("last_line")).isEqualTo(next - 1);
+        }
+        assertThat(lines)
+                .extracting(e -> e.get("element_id"), e -> e.get("text"))
+                .contains(
+                        tuple("10:2/1/1", "Gains × Use: Refunds arrive the same day"),
+                        tuple("10:3", "Sticky note: Kiosk staff refill cups\nSticky note: without a queue"));
+    }
+
+    @Test
+    void shouldShowInThePreviewAllThatASubmissionStoresAndStoreNothing() {
+        var draft = new Draft(
+                null,
+                BOARD,
+                "figma-selection/1",
+                document("figma-v1.json"),
+                " Cup return ",
+                new Note("  ", true),
+                URI.create("https://www.figma.com/board/abc"));
+
+        var preview = submissions.preview(sender(student), draft);
+
+        assertThat(count("SELECT count(*) FROM team_item")).isZero();
+        assertThat(count("SELECT count(*) FROM item")).isZero();
+        var submitted = submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID());
+        assertThat(preview.title()).isEqualTo("Cup return").isEqualTo(title(submitted.versionId()));
+        assertThat(preview.note()).isNull();
+        assertThat(count("SELECT count(*) FROM team_context")).isZero();
+        assertThat(preview.liveLink()).hasToString("https://www.figma.com/board/abc");
+        assertThat(jdbc.queryForList(
+                        "SELECT e.element_id || '|' || e.label || '|' || e.text FROM team_element e"
+                                + " WHERE e.workspace_id = ? ORDER BY e.first_line",
+                        String.class,
+                        id(course)))
+                .containsExactlyElementsOf(preview.elements().stream()
+                        .map(e -> e.id() + "|" + e.label() + "|" + String.join("\n", e.text()))
+                        .toList());
+        assertThat(preview.limitations()).hasSize(2);
+    }
+
+    /** Off, suspended, not a member and a foreign team read the same, so a guessed id tells nothing. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "team mentor off",
+                "suspended workspace",
+                "member outside the team",
+                "owner outside the team",
+                "member of another team",
+                "left the workspace",
+                "removed from the team",
+                "removed team",
+                "unknown team",
+                "team of another workspace",
+                "blocked account",
+                "erased identity",
+            })
+    void shouldRefuseEveryCallAndStoreNothingWhenTheSenderMayNotSubmitToTheTeam(String refusal) {
+        var first = submit(student, null, "figma-v1.json");
+        long sending = student;
+        UUID receiving = team;
+        switch (refusal) {
+            case "team mentor off" ->
+                jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", id(course));
+            case "suspended workspace" ->
+                jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", id(course));
+            case "member outside the team" -> sending = member(course);
+            case "owner outside the team" -> sending = member(course, WorkspaceRole.OWNER);
+            case "member of another team" -> {
+                sending = member(course);
+                team(course, sending);
+            }
+            case "left the workspace" -> memberships.leave(id(course), student);
+            case "removed from the team" ->
+                jdbc.update(
+                        "DELETE FROM project_team_member WHERE workspace_id = ? AND account_id = ?",
+                        id(course),
+                        student);
+            case "removed team" ->
+                jdbc.update(
+                        "UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?",
+                        id(course),
+                        team);
+            case "unknown team" -> receiving = UUID.randomUUID();
+            case "team of another workspace" -> {
+                memberships.createMembership(otherCourse, student, WorkspaceRole.MEMBER);
+                receiving = team(otherCourse, student);
+            }
+            case "blocked account" -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
+            case "erased identity" -> eraseIdentity(student);
+            default -> throw new IllegalArgumentException(refusal);
+        }
+        var sender = new Sender(id(course), receiving, sending);
+        var draft = draft(null, "figma-v2.json");
+        long stored = count("SELECT count(*) FROM team_item_version");
+
+        // An erased identity may still read what its team holds; it may add nothing.
+        if (!refusal.equals("erased identity")) {
+            assertRefused(() -> submissions.items(sender), Reason.UNAVAILABLE);
+            assertRefused(() -> submissions.preview(sender, draft), Reason.UNAVAILABLE);
+        }
+        assertRefused(
+                () -> submissions.submit(sender, CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID()),
+                Reason.UNAVAILABLE);
+        // A retry of the stored submission is refused too: it is a new use of the team's work.
+        assertRefused(
+                () -> submissions.submit(
+                        sender,
+                        CaptureRoute.PLUGIN_CAPTURE,
+                        draft(first.itemId(), "figma-v2.json"),
+                        UUID.randomUUID()),
+                Reason.UNAVAILABLE);
+        assertThat(count("SELECT count(*) FROM team_item_version")).isEqualTo(stored);
+    }
+
+    @Test
+    void shouldRefuseAnItemThatIsNotAStandingItemOfTheSendersTeam() {
+        UUID ownOtherTeam = team(course, student);
+        long ofOtherTeam = submit(new Sender(id(course), ownOtherTeam, student), null, "figma-v1.json")
+                .itemId();
+        memberships.createMembership(otherCourse, student, WorkspaceRole.MEMBER);
+        UUID abroadTeam = team(otherCourse, student);
+        long abroad = submit(new Sender(id(otherCourse), abroadTeam, student), null, "figma-v1.json")
+                .itemId();
+        long removed = submit(student, null, "figma-v1.json").itemId();
+        jdbc.update("UPDATE team_item SET removed_at = now() WHERE workspace_id = ? AND id = ?", id(course), removed);
+        long stored = count("SELECT count(*) FROM team_item_version");
+
+        for (long item : new long[] {ofOtherTeam, abroad, removed, Long.MAX_VALUE}) {
+            var draft = draft(item, "figma-v2.json");
+            assertRefused(() -> submissions.preview(sender(student), draft), Reason.ITEM_UNAVAILABLE);
+            assertRefused(
+                    () -> submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID()),
+                    Reason.ITEM_UNAVAILABLE);
+        }
+        assertThat(count("SELECT count(*) FROM team_item_version")).isEqualTo(stored);
+    }
+
+    @Test
+    void shouldRefuseAnItemOfAnotherKind() {
+        long model = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
+                        + " VALUES (?, ?, 'team.model', now()) RETURNING id",
+                Long.class,
+                id(course),
+                team));
+        var draft = draft(model, "figma-v1.json");
+
+        assertRefused(() -> submissions.preview(sender(student), draft), Reason.UNSUPPORTED_KIND);
+        assertRefused(
+                () -> submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID()),
+                Reason.UNSUPPORTED_KIND);
+        assertThat(count("SELECT count(*) FROM team_item_version")).isZero();
+    }
+
+    @Test
+    void shouldStoreNothingAndNameOnlyTheCodeWhenTheIndexerRefusesTheDocument() {
+        var named = new String(document("figma-v1.json"), StandardCharsets.UTF_8)
+                .replace("\"text\": \"Deposit machine\"", "\"text\": \"Deposit machine\", \"authorName\": \"Ada\"");
+        var draft = new Draft(
+                null, BOARD, "figma-selection/1", named.getBytes(StandardCharsets.UTF_8), null, null, null);
+
+        assertThatThrownBy(() -> submissions.submit(
+                        sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID()))
+                .isInstanceOfSatisfying(TeamSubmissionRefusedException.class, refused -> {
+                    assertThat(refused.reason()).isEqualTo(Reason.DOCUMENT_REFUSED);
+                    assertThat(refused.refusal()).isEqualTo(SnapshotRefusal.UNKNOWN_FIELD);
+                    assertThat(refused.getBody().toString())
+                            .contains("UNKNOWN_FIELD")
+                            .doesNotContain("Ada", "authorName", "Deposit");
+                });
+        assertThat(count("SELECT count(*) FROM team_item")).isZero();
+        assertThat(count("SELECT count(*) FROM item")).isZero();
+    }
+
+    @Test
+    void shouldReturnTheVersionThatTheRequestKeyMadeWhenTheSameDraftComesAgain() {
+        var key = UUID.randomUUID();
+        var draft = new Draft(
+                null,
+                BOARD,
+                "figma-selection/1",
+                document("figma-v1.json"),
+                "Cup return",
+                new Note("Why", false),
+                URI.create("https://www.figma.com/board/abc"));
+        var first = submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, key);
+
+        var retried = submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, key);
+        // A caller that learned the item from the first answer names it.
+        var named = submissions.submit(
+                sender(student),
+                CaptureRoute.PLUGIN_CAPTURE,
+                new Draft(
+                        first.itemId(),
+                        BOARD,
+                        draft.normalizer(),
+                        draft.document(),
+                        draft.title(),
+                        draft.note(),
+                        draft.liveLink()),
+                key);
+
+        for (var again : List.of(retried, named)) {
+            assertThat(again.created()).isFalse();
+            assertThat(again.versionId()).isEqualTo(first.versionId());
+            assertThat(again.itemId()).isEqualTo(first.itemId());
+            assertThat(again.expiresAt()).isEqualTo(first.expiresAt());
+        }
+        assertThat(count("SELECT count(*) FROM team_item")).isOne();
+        assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"document", "title", "note", "shared", "link", "item", "member", "ended"})
+    void shouldRefuseARequestKeyThatAlreadyStandsForOtherWork(String change) {
+        var key = UUID.randomUUID();
+        var note = new Note("Why", false);
+        var link = URI.create("https://www.figma.com/board/abc");
+        var first = submissions.submit(
+                sender(student),
+                CaptureRoute.PLUGIN_CAPTURE,
+                new Draft(null, BOARD, "figma-selection/1", document("figma-v1.json"), "Cup return", note, link),
+                key);
+        long other = submit(student, null, "figma-v2.json").itemId();
+        if (change.equals("ended")) {
+            jdbc.update(
+                    "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE workspace_id = ? AND id = ?",
+                    id(course),
+                    first.versionId());
+        }
+        var draft = new Draft(
+                change.equals("item") ? other : null,
+                BOARD,
+                "figma-selection/1",
+                document(change.equals("document") ? "figma-v2.json" : "figma-v1.json"),
+                change.equals("title") ? "Cups" : "Cup return",
+                change.equals("note") ? null : change.equals("shared") ? new Note("Why", true) : note,
+                change.equals("link") ? null : link);
+        var sender = sender(change.equals("member") ? classmate : student);
+        long stored = count("SELECT count(*) FROM team_item_version");
+
+        assertRefused(
+                () -> submissions.submit(sender, CaptureRoute.PLUGIN_CAPTURE, draft, key), Reason.REQUEST_KEY_REUSED);
+        assertThat(count("SELECT count(*) FROM team_item_version")).isEqualTo(stored);
+    }
+
+    @Test
+    void shouldKeepOneVersionWhenTheSameRequestArrivesTwiceAtOnce() throws Exception {
+        var key = UUID.randomUUID();
+        var draft = draft(null, "figma-v1.json");
+        var holding = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.query(
+                        "SELECT pg_advisory_xact_lock(hashtextextended('team_submission:' || ?, 0))",
+                        rs -> {},
+                        team.toString()));
+
+        var one = CompletableFuture.supplyAsync(
+                () -> submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, key));
+        var two = CompletableFuture.supplyAsync(
+                () -> submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, key));
+        holding.commitAfter(one, () -> awaitWaiting(2));
+
+        assertThat(List.of(one.get(20, TimeUnit.SECONDS), two.get(20, TimeUnit.SECONDS)))
+                .extracting(Submitted::created)
+                .containsExactlyInAnyOrder(true, false);
+        assertThat(one.get().versionId()).isEqualTo(two.get().versionId());
+        assertThat(count("SELECT count(*) FROM team_item")).isOne();
+        assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
+    }
+
+    @Test
+    void shouldGiveTwoSubmissionsToOneItemAtOnceTheirOwnSequenceNumbers() throws Exception {
+        long item = submit(student, null, "figma-v1.json").itemId();
+        var holding = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.query(
+                        "SELECT id FROM team_item WHERE workspace_id = ? AND id = ? FOR NO KEY UPDATE",
+                        rs -> {},
+                        id(course),
+                        item));
+
+        var renamed = new String(document("figma-v1.json"), StandardCharsets.UTF_8)
+                .replace("Deposit machine", "Deposit kiosk")
+                .getBytes(StandardCharsets.UTF_8);
+
+        var one = CompletableFuture.supplyAsync(() -> submit(student, item, "figma-v2.json"));
+        var two = CompletableFuture.supplyAsync(() -> submissions.submit(
+                sender(classmate),
+                CaptureRoute.PLUGIN_CAPTURE,
+                new Draft(item, BOARD, "figma-selection/1", renamed, null, null, null),
+                UUID.randomUUID()));
+        holding.commitAfter(one, () -> awaitWaiting(2));
+
+        assertThat(List.of(
+                        one.get(20, TimeUnit.SECONDS).sequence(),
+                        two.get(20, TimeUnit.SECONDS).sequence()))
+                .containsExactlyInAnyOrder(2, 3);
+    }
+
+    @Test
+    void shouldReturnTheNewestVersionWhenItAlreadyHoldsTheDocument() {
+        var first = submit(student, null, "figma-v1.json");
+
+        var again = submissions.submit(
+                sender(classmate),
+                CaptureRoute.PLUGIN_CAPTURE,
+                new Draft(
+                        first.itemId(),
+                        BOARD,
+                        "figma-selection/1",
+                        document("figma-v1.json"),
+                        "Another title",
+                        new Note("Another note", true),
+                        null),
+                UUID.randomUUID());
+
+        assertThat(again.created()).isFalse();
+        assertThat(again.versionId()).isEqualTo(first.versionId());
+        assertThat(title(first.versionId())).isEqualTo("Cup return");
+        assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
+        assertThat(count("SELECT count(*) FROM team_context")).isZero();
+    }
+
+    @Test
+    void shouldStoreANewVersionWhenAnOlderDocumentComesBackOrTheNewestVersionHasEnded() {
+        var first = submit(student, null, "figma-v1.json");
+        var second = submit(student, first.itemId(), "figma-v2.json");
+
+        var reverted = submit(student, first.itemId(), "figma-v1.json");
+        jdbc.update(
+                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE workspace_id = ? AND id = ?",
+                id(course),
+                reverted.versionId());
+        var resubmitted = submit(student, first.itemId(), "figma-v1.json");
+
+        assertThat(List.of(second, reverted, resubmitted))
+                .extracting(Submitted::sequence, Submitted::created)
+                .containsExactly(tuple(2, true), tuple(3, true), tuple(4, true));
+        // An earlier version stays as it was submitted.
+        assertThat(count(
+                        "SELECT count(*) FROM team_snapshot WHERE version_id IN (?, ?)",
+                        first.versionId(),
+                        second.versionId()))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void shouldStoreANewVersionWhenTheNewestVersionIsPastItsExpiryDate() {
+        var first = submit(student, null, "figma-v1.json");
+        jdbc.update(
+                "UPDATE team_item_version SET expires_at = ? WHERE workspace_id = ? AND id = ?",
+                OffsetDateTime.now().minusMinutes(1),
+                id(course),
+                first.versionId());
+
+        assertThat(submit(student, first.itemId(), "figma-v1.json").sequence()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldListEachStandingItemWithItsNewestReadableVersion() {
+        var older = submit(student, null, "figma-v1.json");
+        var newer = submit(student, null, "figma-v1.json");
+        var olderSecond = submit(classmate, older.itemId(), "figma-v2.json");
+        var ended = submit(student, null, "figma-v1.json");
+        var removed = submit(student, null, "figma-v1.json");
+        var fallsBack = submit(student, null, "figma-v1.json");
+        var fallsBackSecond = submit(student, fallsBack.itemId(), "figma-v2.json");
+        for (UUID version : List.of(ended.versionId(), fallsBackSecond.versionId())) {
+            jdbc.update(
+                    "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE workspace_id = ? AND id = ?",
+                    id(course),
+                    version);
+        }
+        jdbc.update(
+                "UPDATE team_item SET removed_at = now() WHERE workspace_id = ? AND id = ?",
+                id(course),
+                removed.itemId());
+        submit(new Sender(id(course), team(course, student), student), null, "figma-v1.json");
+
+        var items = submissions.items(sender(classmate));
+
+        assertThat(items)
+                .extracting(
+                        TeamSubmissions.Item::itemId,
+                        TeamSubmissions.Item::newestVersionId,
+                        TeamSubmissions.Item::newestSequence)
+                .containsExactly(
+                        tuple(fallsBack.itemId(), fallsBack.versionId(), 1),
+                        tuple(older.itemId(), olderSecond.versionId(), 2),
+                        tuple(newer.itemId(), newer.versionId(), 1));
+        assertThat(items).allSatisfy(item -> {
+            assertThat(item.kind()).isEqualTo(BOARD);
+            assertThat(item.title()).isEqualTo("Cup return");
+        });
+    }
+
+    @Test
+    void shouldRemoveTheRecordThatReviewsNameWhenItsItemOrTeamIsRemoved() {
+        var removedItem = submit(student, null, "figma-v1.json");
+        UUID otherTeam = team(course, student);
+        var removedWithTeam = submit(new Sender(id(course), otherTeam, student), null, "figma-v1.json");
+        var kept = submit(student, null, "figma-v1.json");
+
+        jdbc.update(
+                "UPDATE team_item SET removed_at = now() WHERE workspace_id = ? AND id = ?",
+                id(course),
+                removedItem.itemId());
+        jdbc.update(
+                "UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?", id(course), otherTeam);
+
+        for (long removed : new long[] {removedItem.itemId(), removedWithTeam.itemId()}) {
+            assertThat(recordRemoved(removed)).isTrue();
+        }
+        assertThat(recordRemoved(kept.itemId())).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"leave", "team removal"})
+    void shouldRefuseASubmissionWhoseMembershipOrTeamEndsWhileItRuns(String end) throws Exception {
+        var ending = HeldTransaction.holdIn(transactions, jdbc, () -> end(end));
+
+        var submitting = CompletableFuture.supplyAsync(() -> submit(student, null, "figma-v1.json"));
+        ending.commitAfter(submitting);
+
+        assertThatThrownBy(submitting::join)
+                .isInstanceOf(CompletionException.class)
+                .cause()
+                .isInstanceOfSatisfying(
+                        TeamSubmissionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(Reason.UNAVAILABLE));
+        assertThat(count("SELECT count(*) FROM team_item")).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"leave", "team removal"})
+    void shouldEndWhatASubmissionStoredWhenTheMembershipOrTeamEndsAfterIt(String end) throws Exception {
+        var stored = new UUID[1];
+        var submitting = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> stored[0] = submit(student, null, "figma-v1.json").versionId());
+
+        var ending = CompletableFuture.runAsync(() -> end(end));
+        submitting.commitAfter(ending);
+        ending.get(20, TimeUnit.SECONDS);
+
+        assertThat(state(stored[0])).isEqualTo("WITHDRAWN");
+        assertThat(count("SELECT count(*) FROM team_snapshot")).isZero();
+    }
+
+    @Test
+    void shouldEraseWhatASubmissionStoredWhenItsAccountIsErasedBesideIt() throws Exception {
+        var stored = new UUID[1];
+        var submitting = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> stored[0] = submit(student, null, "figma-v1.json").versionId());
+
+        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(student));
+        submitting.commitAfter(erasure);
+        erasure.get(60, TimeUnit.SECONDS);
+
+        assertThat(state(stored[0])).isEqualTo("ERASED");
+        assertThat(count("SELECT count(*) FROM team_snapshot")).isZero();
+        assertRefused(() -> submit(student, null, "figma-v2.json"), Reason.UNAVAILABLE);
+    }
+
+    /** The item is held past the pool's lock bound, as by a change that does not finish. */
+    @Test
+    void shouldAnswerBusyAndStoreNothingWhenAnotherWriterHoldsTheItemTooLong() throws Exception {
+        long item = submit(student, null, "figma-v1.json").itemId();
+        var holding = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.query(
+                        "SELECT id FROM team_item WHERE workspace_id = ? AND id = ? FOR UPDATE",
+                        rs -> {},
+                        id(course),
+                        item));
+
+        var submitting = CompletableFuture.supplyAsync(() -> submit(student, item, "figma-v2.json"));
+
+        try {
+            assertThatThrownBy(() -> submitting.get(18, TimeUnit.SECONDS))
+                    .cause()
+                    .isInstanceOfSatisfying(
+                            TeamSubmissionRefusedException.class,
+                            refused -> assertThat(refused.reason()).isEqualTo(Reason.BUSY));
+        } finally {
+            holding.commitAfter(submitting);
+        }
+        assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
+    }
+
+    /** The port the review side reads an ended version through, so a stored version is one it knows. */
+    @Test
+    void shouldStoreAVersionThatTheReviewSideReadsAsAvailable() {
+        var submitted = submit(student, null, "figma-v1.json");
+        var ref = new SubmittedVersions.Ref(submitted.itemId(), submitted.versionId());
+
+        assertThat(versions.states(id(course), List.of(ref))).containsEntry(ref, SubmittedVersions.State.AVAILABLE);
+    }
+
+    private void end(String end) {
+        if (end.equals("leave")) {
+            jdbc.update(
+                    "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
+                    id(course),
+                    team,
+                    student);
+        } else {
+            jdbc.update("UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?", id(course), team);
+        }
+    }
+
+    private void awaitWaiting(int sessions) {
+        Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            return Objects.requireNonNull(jdbc.queryForObject(
+                            "SELECT count(*) FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0",
+                            Integer.class))
+                    >= sessions;
+        });
+    }
+
+    private Sender sender(long account) {
+        return new Sender(id(course), team, account);
+    }
+
+    private static Draft draft(@Nullable Long item, String fixture) {
+        return new Draft(item, BOARD, "figma-selection/1", document(fixture), "Cup return", null, null);
+    }
+
+    private Submitted submit(long account, @Nullable Long item, String fixture) {
+        return submit(sender(account), item, fixture);
+    }
+
+    private Submitted submit(Sender sender, @Nullable Long item, String fixture) {
+        return submissions.submit(sender, CaptureRoute.PLUGIN_CAPTURE, draft(item, fixture), UUID.randomUUID());
+    }
+
+    private static byte[] document(String fixture) {
+        try {
+            return new ClassPathResource("team-review/" + fixture).getContentAsByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void assertRefused(Runnable call, Reason reason) {
+        assertThatThrownBy(call::run)
+                .isInstanceOfSatisfying(
+                        TeamSubmissionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(reason));
+    }
+
+    private Workspace workspace(String name) {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                name + "-" + UUID.randomUUID().toString().substring(0, 8)));
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace.getId());
+        return workspace;
+    }
+
+    private long member(Workspace workspace) {
+        return member(workspace, WorkspaceRole.MEMBER);
+    }
+
+    private long member(Workspace workspace, WorkspaceRole role) {
+        long account = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
+                .getId());
+        memberships.createMembership(workspace, account, role);
+        return account;
+    }
+
+    /** A permanent control on the account's linked identity, as an erasure of that person leaves it. */
+    private void eraseIdentity(long account) {
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(
+                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var identity = new Identity();
+        identity.setAccount(accounts.findById(account).orElseThrow());
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
+        identity.setTeamKey("");
+        identities.save(identity);
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                        + " VALUES (?,?,?,'','ERASED')",
+                UUID.randomUUID(),
+                provider.getId(),
+                identity.getProviderUserKey());
+    }
+
+    private UUID team(Workspace workspace, long... accountIds) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                id,
+                id(workspace));
+        for (long account : accountIds) {
+            jdbc.update(
+                    "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                            + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                    id(workspace),
+                    id,
+                    account);
+        }
+        return id;
+    }
+
+    private static long id(Workspace workspace) {
+        return Objects.requireNonNull(workspace.getId());
+    }
+
+    private Map<String, Object> row(String sql, Object argument) {
+        return jdbc.queryForMap(sql, argument);
+    }
+
+    private long count(String sql, Object... arguments) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, arguments));
+    }
+
+    private @Nullable String title(UUID version) {
+        return jdbc.queryForObject("SELECT title FROM team_item_version WHERE id = ?", String.class, version);
+    }
+
+    private String state(UUID version) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT state FROM team_item_version WHERE id = ?", String.class, version));
+    }
+
+    private boolean recordRemoved(long teamItem) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id = ? AND source_id = ?"
+                        + " AND kind = 'team.board'",
+                Boolean.class,
+                id(course),
+                teamItem));
+    }
+}

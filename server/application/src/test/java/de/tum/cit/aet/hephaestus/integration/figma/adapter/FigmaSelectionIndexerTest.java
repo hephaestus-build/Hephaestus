@@ -269,14 +269,14 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
     /** Review probe: a long text is read once, not once for every connector that ends at it. */
     @Test
     void shouldReadAManyLineNoteInLinearTimeWhenManyConnectorsEndAtIt() {
-        var elements = new StringBuilder("{\"id\":\"s\",\"kind\":\"sticky\",\"parent\":null,\"text\":\"a")
+        var elements = new StringBuilder("{\"id\":\"1:1\",\"kind\":\"sticky\",\"parent\":null,\"text\":\"a")
                 .append("\\n".repeat(500_000))
                 .append("\"}");
         for (int i = 1; i < FigmaSelectionIndexer.MAX_ELEMENTS; i++)
-            elements.append(",{\"id\":\"c")
+            elements.append(",{\"id\":\"2:")
                     .append(i)
                     .append("\",\"kind\":\"connector\",\"parent\":null,")
-                    .append("\"text\":\"\",\"from\":\"s\",\"to\":\"s\"}");
+                    .append("\"text\":\"\",\"from\":\"1:1\",\"to\":\"1:1\"}");
         var document = boardOf(elements);
 
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> indexer.index(document));
@@ -286,13 +286,13 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
     @Test
     void shouldReadAManyLineHeaderInLinearTimeWhenItNamesManyCells() {
         int rows = FigmaSelectionIndexer.MAX_ELEMENTS - 1;
-        var elements = new StringBuilder("{\"id\":\"t\",\"kind\":\"table\",\"parent\":null,\"rows\":")
+        var elements = new StringBuilder("{\"id\":\"3:1\",\"kind\":\"table\",\"parent\":null,\"rows\":")
                 .append(rows)
                 .append(",\"columns\":1,\"headerRow\":true,\"headerColumn\":false}");
         for (int row = 0; row < rows; row++)
-            elements.append(",{\"id\":\"t/")
+            elements.append(",{\"id\":\"3:1/")
                     .append(row)
-                    .append("/0\",\"kind\":\"cell\",\"parent\":\"t\",\"row\":")
+                    .append("/0\",\"kind\":\"cell\",\"parent\":\"3:1\",\"row\":")
                     .append(row)
                     .append(",\"column\":0,\"text\":\"")
                     .append(row == 0 ? "a" + "\\n".repeat(500_000) : "")
@@ -300,6 +300,25 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
         var document = boardOf(elements);
 
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> indexer.index(document));
+    }
+
+    /** A header repeats in every line of every cell below it, so a small document could ask for gigabytes of text. */
+    @Test
+    void shouldRefuseADocumentWhoseHeaderTextWouldMultiplyPastItsLimit() {
+        var elements = new StringBuilder("{\"id\":\"3:1\",\"kind\":\"table\",\"parent\":null,\"rows\":2,")
+                .append("\"columns\":1,\"headerRow\":true,\"headerColumn\":false},")
+                .append("{\"id\":\"3:1/0/0\",\"kind\":\"cell\",\"parent\":\"3:1\",\"row\":0,\"column\":0,\"text\":\"")
+                .append("h".repeat(500_000))
+                .append("\"},")
+                .append("{\"id\":\"3:1/1/0\",\"kind\":\"cell\",\"parent\":\"3:1\",\"row\":1,\"column\":0,\"text\":\"a")
+                .append("\\n".repeat(500_000))
+                .append("\"}");
+        var document = boardOf(elements);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertThatThrownBy(() -> indexer.index(document))
+                .isInstanceOfSatisfying(
+                        SnapshotRefusedException.class,
+                        refused -> assertThat(refused.refusal()).isEqualTo(SnapshotRefusal.TOO_LARGE)));
     }
 
     /**
@@ -317,14 +336,14 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
     }
 
     private static byte[] connectorsTo(int references, int length) {
-        var elements = new StringBuilder("{\"id\":\"s\",\"kind\":\"sticky\",\"parent\":null,\"text\":\"")
+        var elements = new StringBuilder("{\"id\":\"1:1\",\"kind\":\"sticky\",\"parent\":null,\"text\":\"")
                 .append("x".repeat(length))
                 .append("\"}");
         for (int i = 0; i < references; i++)
-            elements.append(",{\"id\":\"c")
+            elements.append(",{\"id\":\"2:")
                     .append(i)
                     .append("\",\"kind\":\"connector\",\"parent\":null,")
-                    .append("\"text\":\"\",\"from\":\"s\",\"to\":\"s\"}");
+                    .append("\"text\":\"\",\"from\":\"1:1\",\"to\":\"1:1\"}");
         return boardOf(elements);
     }
 
@@ -487,6 +506,14 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                         changed(valid, "\"id\": \"10:6\"", "\"id\": \"10:5\""),
                         SnapshotRefusal.MALFORMED),
                 Arguments.of(
+                        "an id that holds a name",
+                        changed(valid, "\"id\": \"10:6\"", "\"id\": \"ada-lovelace\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
+                        "an id that holds a file path",
+                        changed(valid, "\"id\": \"10:6\"", "\"id\": \"/home/ada/board\""),
+                        SnapshotRefusal.MALFORMED),
+                Arguments.of(
                         "more than 2 MiB",
                         changed(valid, "Deposit machine", "x".repeat(FigmaSelectionIndexer.MAX_BYTES)),
                         SnapshotRefusal.TOO_LARGE),
@@ -518,7 +545,7 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
         var elements = new StringBuilder();
         for (int i = 0; i <= FigmaSelectionIndexer.MAX_ELEMENTS; i++) {
             if (i > 0) elements.append(',');
-            elements.append("{\"id\":\"t").append(i).append("\",\"kind\":\"text\",\"parent\":null,\"text\":\"x\"}");
+            elements.append("{\"id\":\"4:").append(i).append("\",\"kind\":\"text\",\"parent\":null,\"text\":\"x\"}");
         }
         return "{\"normalizer\":\"figma-selection/1\",\"elements\":[" + elements + "],\"limitations\":[]}";
     }

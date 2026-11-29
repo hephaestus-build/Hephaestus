@@ -47,6 +47,15 @@ public interface ProjectTeams extends ProjectTeamMembership {
     List<Member> lockCurrentMembers(long workspaceId, UUID teamId);
 
     /**
+     * Whether the account is now a member of the standing team and of its workspace, as {@link #isCurrentMember}. It
+     * locks what the answer rests on until the caller's transaction ends, in the order of
+     * {@link #lockCurrentMembers}: the team {@code FOR KEY SHARE}, the account's member row {@code FOR SHARE}, then the
+     * team {@code FOR SHARE}. A leave, a removal and a delete of the team then wait for that end, or came first. The
+     * caller locks the account before this. Requires a transaction.
+     */
+    boolean lockCurrentMember(long workspaceId, UUID teamId, long accountId);
+
+    /**
      * The accounts of the team's current members, in id order, with no lock: what a caller locks before
      * {@link #lockCurrentMembers}. A membership can change as soon as this returns. Empty in the same cases as that
      * list.

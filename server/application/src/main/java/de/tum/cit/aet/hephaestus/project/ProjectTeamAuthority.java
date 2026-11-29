@@ -42,6 +42,15 @@ public class ProjectTeamAuthority implements ProjectTeams {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockCurrentMember(long workspaceId, UUID teamId, long accountId) {
+        // Three statements, in this order: a delete of the team waits at the first, or came before it.
+        members.holdTeamKey(workspaceId, teamId);
+        if (members.lockMember(workspaceId, teamId, accountId).isEmpty()) return false;
+        return !members.holdStandingTeam(workspaceId, teamId).isEmpty() && isInWorkspace(workspaceId, accountId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Hold> hold(long workspaceId, UUID teamId) {
         return members.holdTeam(workspaceId, teamId).map(ProjectTeamAuthority::held);
     }

@@ -1,6 +1,6 @@
 /**
  * Work that a project team submits for review: the item, its immutable versions and how they end (ADR 0165). It judges
- * nothing, and Practice Review does not depend on it. Nothing writes these records yet.
+ * nothing, and Practice Review does not depend on it.
  */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Integration · Submission",
@@ -9,6 +9,7 @@
             "core::auth-spi",
             "core::person-data",
             "core::runtime",
+            "integration.core::items",
             "integration.core::spi",
             "project::spi",
             "workspace::spi",

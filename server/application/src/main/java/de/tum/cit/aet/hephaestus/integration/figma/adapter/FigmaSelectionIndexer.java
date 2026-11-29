@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -36,6 +37,12 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
     static final int MAX_BYTES = 2 * 1024 * 1024;
 
     static final int MAX_ELEMENTS = 5000;
+
+    /** The characters that table headers may add to the cells below them, each time a cell repeats them. */
+    static final long MAX_HEADER_CHARACTERS = 8 * 1024 * 1024;
+
+    /** A node id, or a table's id with a cell's row and column. Nothing else, so an id never holds a name or a path. */
+    private static final Pattern ELEMENT_ID = Pattern.compile("[0-9I:;/-]+");
 
     private static final ItemKind BOARD = new ItemKind("team.board");
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -84,16 +91,17 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             if (keys == null) throw refused(SnapshotRefusal.UNSUPPORTED_CONTENT);
             requireKeys(element, keys);
             String id = string(element, "id");
-            if (id.isEmpty()
+            if (!ELEMENT_ID.matcher(id).matches()
                     || id.length() > SnapshotIndex.Element.MAX_ID_LENGTH
                     || byId.putIfAbsent(id, element) != null) throw refused(SnapshotRefusal.MALFORMED);
         }
         var names = Names.of(elements);
+        var budget = new HeaderBudget();
         var indexed = new ArrayList<SnapshotIndex.Element>();
         var seen = new HashSet<String>();
         for (JsonNode element : elements) {
             requireParentBefore(element, seen, byId);
-            indexed.add(element(element, byId, names));
+            indexed.add(element(element, byId, names, budget));
             seen.add(string(element, "id"));
         }
         // Every parent and connector end was checked against the document, and every line was split above.
@@ -159,7 +167,21 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         }
     }
 
-    private static SnapshotIndex.Element element(JsonNode element, Map<String, JsonNode> byId, Names names) {
+    /**
+     * A cell repeats its headers in its label and on each of its lines, so a long header over many lines would grow far
+     * beyond the document. Each repeat is counted before it is built.
+     */
+    private static final class HeaderBudget {
+        private long left = MAX_HEADER_CHARACTERS;
+
+        void spend(long characters) {
+            left -= characters;
+            if (left < 0) throw refused(SnapshotRefusal.TOO_LARGE);
+        }
+    }
+
+    private static SnapshotIndex.Element element(
+            JsonNode element, Map<String, JsonNode> byId, Names names, HeaderBudget budget) {
         String id = string(element, "id");
         String kind = string(element, "kind");
         @Nullable String parent = nullableId(element, "parent", byId);
@@ -181,7 +203,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 String size = plural(rows, "row") + " × " + plural(columns, "column");
                 yield new SnapshotIndex.Element(id, "figma.table", "Table, " + size, parent, List.of("Table, " + size));
             }
-            case "cell" -> cell(element, id, parent, byId, names);
+            case "cell" -> cell(element, id, parent, byId, names, budget);
             case "connector" -> connector(element, id, parent, byId, names);
             default -> {
                 String name = textName(kind);
@@ -202,7 +224,12 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
 
     /** A cell's id is its table's id, its row and its column, and its parent is that table. */
     private static SnapshotIndex.Element cell(
-            JsonNode element, String id, @Nullable String parent, Map<String, JsonNode> byId, Names names) {
+            JsonNode element,
+            String id,
+            @Nullable String parent,
+            Map<String, JsonNode> byId,
+            Names names,
+            HeaderBudget budget) {
         int row = count(element, "row");
         int column = count(element, "column");
         if (parent == null) throw refused(SnapshotRefusal.MALFORMED);
@@ -212,8 +239,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 || row >= count(table, "rows")
                 || column >= count(table, "columns")
                 || !id.equals(parent + "/" + row + "/" + column)) throw refused(SnapshotRefusal.MALFORMED);
-        String label = cellLabel(table, parent, row, column, names);
         String text = string(element, "text");
+        String label = cellLabel(table, parent, row, column, names, FigmaText.lines(text).size(), budget);
         // An empty position whose capture is complete is the single line FigmaText.EMPTY, so a gap can be cited.
         List<String> lines = text.isEmpty() ? List.of(FigmaText.EMPTY) : prefixed(label, text);
         return new SnapshotIndex.Element(id, "figma.cell", label, parent, lines);
@@ -223,7 +250,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
      * "row header × column header" where the member confirmed headers, the position otherwise. A header is read only
      * from this document, so a label never shows a cell that the member left out.
      */
-    private static String cellLabel(JsonNode table, String tableId, int row, int column, Names names) {
+    private static String cellLabel(
+            JsonNode table, String tableId, int row, int column, Names names, int lines, HeaderBudget budget) {
         String position = "Row " + (row + 1) + ", column " + (column + 1);
         // A header cell is named by its position: the corner is not its header.
         if ((bool(table, "headerRow") && row == 0) || (bool(table, "headerColumn") && column == 0)) return position;
@@ -234,6 +262,9 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         String columnHeader =
                 bool(table, "headerRow") && row > 0 ? names.headers().get(tableId + "/0/" + column) : null;
         if (rowHeader == null && columnHeader == null) return position;
+        long repeated = (rowHeader == null ? 0L : rowHeader.length())
+                + (columnHeader == null ? 0L : columnHeader.length());
+        budget.spend(repeated * (lines + 1L));
         return (rowHeader == null ? "Row " + (row + 1) : rowHeader)
                 + " × "
                 + (columnHeader == null ? "column " + (column + 1) : columnHeader);
