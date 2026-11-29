@@ -150,6 +150,39 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                                 List.of("Connector “returns” from “Kiosk staff refill cups” to “Deposit machine”")));
     }
 
+    @Test
+    void shouldSplitUnicodeLineBreaksInNamesAndEvidence() throws IOException {
+        var document = changed(fixture(), "Refill journey", "Refill\\u2028journey\\u2029map\\u0085draft");
+
+        assertThat(indexer.index(document.getBytes(StandardCharsets.UTF_8)).elements().getFirst())
+                .isEqualTo(new SnapshotIndex.Element(
+                        "10:1",
+                        "figma.section",
+                        "Section Refill",
+                        null,
+                        List.of("Section: Refill", "Section: journey", "Section: map", "Section: draft")));
+    }
+
+    @Test
+    void shouldKeepEveryPreviewedLineOfAConnectorLabel() throws IOException {
+        var document = changed(fixture(), "returns cup to", "returns cup to\\nrefund on arrival");
+
+        assertThat(indexer.index(document.getBytes(StandardCharsets.UTF_8)).elements())
+                .filteredOn(e -> e.id().equals("10:5"))
+                .flatExtracting(SnapshotIndex.Element::text)
+                .anySatisfy(line -> assertThat(line).contains("refund on arrival"));
+    }
+
+    @Test
+    void shouldUseThePreviewPositionForAHeaderWithOnlyNonBreakingSpace() throws IOException {
+        var document = changed(fixture(), "\"text\": \"Gains\"", "\"text\": \"\\u00a0\"");
+
+        assertThat(indexer.index(document.getBytes(StandardCharsets.UTF_8)).elements())
+                .filteredOn(e -> e.id().equals("10:2/1/1"))
+                .extracting(SnapshotIndex.Element::label)
+                .containsExactly("Row 2 × Use");
+    }
+
     static Stream<Arguments> refusedDocuments() throws IOException {
         String valid = fixture();
         return Stream.of(
