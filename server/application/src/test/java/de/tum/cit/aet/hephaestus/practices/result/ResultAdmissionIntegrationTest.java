@@ -68,6 +68,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
@@ -177,6 +178,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ResultStore store;
+
+    @Autowired
+    PracticeStagingStore staging;
 
     @Autowired
     ProblemLineageRepository lineage;
@@ -296,6 +300,98 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                         .build(),
                                 Instant.now()))
                         .isNull());
+    }
+
+    /**
+     * #5527 row 7: a seal of team work that no team AI rule permits withholds every candidate with the team reason and
+     * writes no result. By default no workspace is listed, so the server's own check refuses a team audience review.
+     */
+    @Test
+    void shouldWithholdEveryCandidateOfTeamWorkThatNoTeamAiRulePermitsAndWriteNoResult() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        teamAudience(pending);
+
+        var receipt = admit(pending, ResultOutcome.NOT_MET);
+
+        assertThat(receipt.resultIds()).isEmpty();
+        assertThat(receipt.withheldItems())
+                .singleElement()
+                .satisfies(withheld ->
+                        assertThat(withheld.reason()).isEqualTo(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()));
+        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
+        assertThat(resultsOf(pending)).isZero();
+    }
+
+    /** #5527 row 7: a practice of team work that no team AI rule permits is staged without its candidate. */
+    @Test
+    void shouldStageAPracticeOfTeamWorkThatNoTeamAiRulePermitsWithoutItsCandidate() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        teamAudience(pending);
+        running(pending, 1);
+        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
+
+        staging.stage(
+                pending.review().getWorkspaceId(),
+                pending.jobId(),
+                new PracticeStagingStore.StagedPractice(
+                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
+                        1,
+                        "a".repeat(64),
+                        candidate,
+                        json.createObjectNode(),
+                        null));
+
+        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
+        assertThat(staging.receipt(
+                                pending.review().getWorkspaceId(),
+                                pending.review().getId(),
+                                pending.jobId(),
+                                new ReviewAssignmentId(
+                                        pending.review().getId(), candidate.practiceId(), candidate.itemId()))
+                        .orElseThrow()
+                        .candidate())
+                .isNull();
+        assertThat(resultsOf(pending)).isZero();
+    }
+
+    /** #5527 row 10: the same seal of a personal review admits its result: the team AI rule answers for team work only. */
+    @Test
+    void shouldAdmitAPersonalReviewsCandidateWhateverTheTeamAiRuleSays() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+
+        assertThat(admit(pending, ResultOutcome.NOT_MET).resultIds()).hasSize(1);
+        assertThat(resultsOf(pending)).isOne();
+    }
+
+    /** Makes the pending review a team audience review: team work that the default team AI rule refuses. */
+    private void teamAudience(ReviewAdmissionData.Pending pending) {
+        var team = UUID.randomUUID();
+        jdbc.sql("INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (:id, :ws, 'Cups', now())")
+                .param("id", team)
+                .param("ws", pending.review().getWorkspaceId())
+                .update();
+        jdbc.sql("UPDATE review SET audience='TEAM', audience_team_id=:team,"
+                        + " version_kind=COALESCE(version_kind, 'ITEM_REVISION') WHERE id=:review")
+                .param("team", team)
+                .param("review", pending.review().getId())
+                .update();
+    }
+
+    private String memberStateAndReason(ReviewAdmissionData.Pending pending) {
+        return jdbc.sql("SELECT state || ' ' || COALESCE(reason, '') FROM review_item"
+                        + " WHERE workspace_id=:ws AND review_id=:review")
+                .param("ws", pending.review().getWorkspaceId())
+                .param("review", pending.review().getId())
+                .query(String.class)
+                .single();
+    }
+
+    private int resultsOf(ReviewAdmissionData.Pending pending) {
+        return jdbc.sql("SELECT COUNT(*) FROM result WHERE workspace_id=:ws AND review_id=:review")
+                .param("ws", pending.review().getWorkspaceId())
+                .param("review", pending.review().getId())
+                .query(Integer.class)
+                .single();
     }
 
     @Test

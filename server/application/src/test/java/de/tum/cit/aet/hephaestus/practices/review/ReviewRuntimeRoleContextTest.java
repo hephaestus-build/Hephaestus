@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCommands;
@@ -67,6 +68,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             MonitoredRepositoryQuery.class,
             MembershipReviewSelection.class,
             HistoryCustodyQuery.class,
+            TeamAiReviewCheck.class,
             PracticeRepository.class,
             ResultRepository.class,
             ResultMarkRepository.class,
