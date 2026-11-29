@@ -14,15 +14,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The one implementation of the content audience ceiling: practices owns the review, its results and its seal. */
-@Service
+@Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class ContentAudienceCeilingService implements ContentAudienceCeiling {
+class ContentAudienceCeilingAdapter implements ContentAudienceCeiling {
     private final ContentAudienceCeilingRepository ceilings;
     private final ProjectTeamMembership teams;
     private final Clock clock;
