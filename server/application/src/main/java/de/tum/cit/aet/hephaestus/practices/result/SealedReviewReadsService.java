@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
@@ -22,6 +23,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
     private final ResultProofMapper proof;
     private final ItemIndexService items;
     private final SubmittedVersions versions;
+    private final PersonProcessingSuppression suppression;
 
     @Override
     @Transactional(readOnly = true)
@@ -30,6 +32,9 @@ public class SealedReviewReadsService implements SealedReviewReads {
                 .filter(Result::isAdmissibleProof)
                 .toList();
         if (linked.isEmpty()) return List.of();
+        // An active erasure deletes a frozen result in a later step than the rows that name its people (#5223).
+        // Until then no team packet reads it, so one frozen result voids the review, as an ended version does.
+        if (!suppression.suppressedResults(linked.stream().map(Result::getId).toList()).isEmpty()) return List.of();
         var itemRows = items.findAll(
                 workspaceId, linked.stream().map(Result::getItemId).distinct().toList());
         List<SubmittedVersions.Ref> refs = new ArrayList<>();
