@@ -81,11 +81,11 @@ No scope implies a scope of the other family. `plans:draft` does not imply `plan
 
 3\. **Five rules separate the families.**
 
-1. **A fresh client connects with plan scopes only.** A standard client that asks for every scope in `scopes_supported` gets a grant with only `plans:preview` when the editor keeps the first selection (decision 2a). A request with `scope=plans:preview` gets the same. The default of `practices:read` applies only to a request that names no scope.
-2. **A practice grant cannot use plan tools.** It gets 403 `insufficient_scope` naming the tool's plan scope. No existing grant gains a scope.
-3. **A plan-only grant cannot use the ADR 0110 tools,** including `list_reviews`, `get_review`, `list_members`, `get_review_settings` and `list_repositories`, and every other tool of that ADR. It gets 403 naming the practice scope.
-4. **Preview cannot draft or spend.** A `plans:preview` grant gets 403 with `plans:draft` on a draft tool and with `plans:rehearse` on a rehearsal tool. A refusal writes no row, counts no use and calls no model.
-5. **Step-up is explicit and independent.** A 403 names one scope. A step-up is a new authorization, and it creates a new grant with the scopes that the editor approves on the page. The earlier grant stays until it is revoked or lapses, and its open handoffs stay with it. Consent to one plan scope adds no other scope. The proof runs in one supported real client (Claude Code). If the client does not step up from the challenge, the documented path is a new authorization that names the wider scope, and the proof records which path worked.
+- **R1.** **A fresh client connects with plan scopes only.** A standard client that asks for every scope in `scopes_supported` gets a grant with only `plans:preview` when the editor keeps the first selection (decision 2a). A request with `scope=plans:preview` gets the same. The default of `practices:read` applies only to a request that names no scope.
+- **R2.** **A practice grant cannot use plan tools.** It gets 403 `insufficient_scope` naming the tool's plan scope. No existing grant gains a scope.
+- **R3.** **A plan-only grant cannot use the ADR 0110 tools,** including `list_reviews`, `get_review`, `list_members`, `get_review_settings` and `list_repositories`, and every other tool of that ADR. It gets 403 naming the practice scope.
+- **R4.** **Preview cannot draft or spend.** A `plans:preview` grant gets 403 with `plans:draft` on a draft tool and with `plans:rehearse` on a rehearsal tool. A refusal writes no row, counts no use and calls no model.
+- **R5.** **Step-up is explicit and independent.** A 403 names one scope. A step-up is a new authorization, and it creates a new grant with the scopes that the editor approves on the page. The earlier grant stays until it is revoked or lapses, and its open handoffs stay with it. Consent to one plan scope adds no other scope. The proof runs in one supported real client (Claude Code). If the client does not step up from the challenge, the documented path is a new authorization that names the wider scope, and the proof records which path worked.
 
 4\. **Authority and tenancy stay as decided.** Every plan tool requires the workspace admin role of a real membership (ADR 0110 decisions 8, 10, 11 and 15), which is the editor authority of ADR 0168. A grant reaches one workspace. A demoted admin's next call is refused. A team grant of ADR 0166 reaches no plan route.
 
@@ -111,6 +111,7 @@ No scope implies a scope of the other family. `plans:draft` does not imply `plan
 
 - `preview_plan_assignment` returns configuration identifiers of people, so it needs `plans:draft`. The consent text of `plans:draft` says that it lists members (account id, provider login, role) and their repositories, as ADR 0110 decision 7 does for `practices:read`.
 - `save_plan_draft` and `import_plan_file` follow the basis rules of ADR 0168 decision 8.
+- A save that omits a withheld field (decision 9) keeps that field. A client removes it only by naming its field key for removal. The reverse of a save restores only the fields that the client saw.
 - The three confirmations of a draft (ADR 0168 decision 7) are the editor's own acts in the web app. A client can fill the fields only.
 
 7\. **Never a tool:** publish, assign, reassign, unassign, withdraw, reinstate, restore, bind, unbind, exceptions, recipients, links, decisions, a real scope's Next up, receipts with their editor, and the config history. Adding one needs a new ADR.
@@ -119,7 +120,7 @@ No scope implies a scope of the other family. `plans:draft` does not imply `plan
 
 8\. **A prepared publication is a short-lived, server-owned handoff that only the editor's browser can apply.**
 
-- `prepare_plan_publication` stores one `plan_publication_handoff` row: the workspace, the plan, the act, the selector as the client sent it, the grant, and the grant's account. The act is one of `PUBLISH`, `ASSIGN`, `PUBLISH_AND_ASSIGN`, `REASSIGN` and `UNASSIGN`. A handoff carries no exception, recipient or binding; the editor sets those on the page. It lives 15 minutes, applies once, and is deleted when it ends.
+- `prepare_plan_publication` stores one `plan_publication_handoff` row: the workspace, the plan, the act, the selector as the client sent it, the grant, and the grant's account. The act is one of `PUBLISH`, `ASSIGN`, `PUBLISH_AND_ASSIGN`, `REASSIGN` and `UNASSIGN`. A handoff carries no exception, recipient or binding; the editor sets those on the page. It lives 15 minutes, applies once, and is deleted when it ends. A second apply with the same `requestKey` returns the first receipt; any other apply of an ended handoff reads as missing.
 - The tool returns an opaque handoff id, the preview digest computed for the grant's account, and the config-only path of the plan's publication page, `/w/{slug}/admin/plans/{planId}/publish`. That path holds no selector, no person or scope id, and no handoff id.
 - The publication page lists the open handoffs of the signed-in account through an authenticated API call. Another account, a cookie of another workspace or a guessed id gets the same 404 as a missing handoff.
 - The browser never trusts the client's digest. It asks the server to recompute the preview from the stored input for the signed-in editor, shows it, and confirms under ADR 0168 decision 19: recent sign-in, the admin passkey policy in a workspace that has it, `If-Match` with the digest that the editor saw, and a `requestKey`.
@@ -151,7 +152,7 @@ No scope implies a scope of the other family. `plans:draft` does not imply `plan
 11\. **A rehearsal runs the one mentor runtime on a synthetic timeline, with every effect held.**
 
 - A fixture timeline is a canonical file of synthetic people, roles, work versions, events and sealed observations. Its validator refuses an account id, provider login, email address, item id or URL that resolves to a real member or item of the workspace.
-- The rehearsal reads only the fixture and the plan. It writes no observation, result, guidance, advice, message, contact or provider effect, and seals nothing. The fixture supplies sealed observations, so no Practice Review model runs.
+- The rehearsal reads only the fixture and the plan. It writes no observation, result, guidance, advice, message, contact or provider effect, and seals nothing. Its only other write is the counted model use (ADR 0083). The fixture supplies sealed observations, so no Practice Review model runs.
 - It uses the model assignment of the `CONVERSATION` purpose. It spends from the same purse under the same caps, in the batch band, and is reported apart, as a trial is (ADR 0118 decision 9).
 - Each rehearsal has a cap on model calls and tokens. One rehearsal of a workspace runs at a time. A cap stops it with a reason.
 - Output is kept 30 days, read by editors and by grants with `plans:rehearse`, and marked synthetic.
@@ -195,7 +196,7 @@ Not enforced yet. The pull request that ships each part adds:
 - `McpToolHandlerParityArchTest`: every tool declares one scope and its handler's role; no tool maps to a recent-sign-in handler; no plan tool declares a practice scope.
 - `McpPlanToolsIntegrationTest`: closed output schemas; no field outside decision 9.
 - `PlanPublicationHandoffIntegrationTest`: fixture F13.
-- `PlanRehearsalIsolationArchTest` and `PlanRehearsalIntegrationTest`: no person-data import; no write outside the rehearsal table; a cap stops the run; one run at a time; a fixture with a real login is refused.
+- `PlanRehearsalIsolationArchTest` and `PlanRehearsalIntegrationTest`: no person-data import; no write outside the rehearsal table and the model usage ledger (ADR 0083); a cap stops the run; one run at a time; a fixture with a real login is refused.
 - A manual step-up proof in Claude Code, recorded with the client version and the path that worked.
 - The generated staff-route sweep covers every plan tool.
 
@@ -231,7 +232,7 @@ Synthetic data only, as in the appendix of ADR 0168. Grants in workspace A, all 
 | `get_plan`, `preview_next_up` | ok | ok | ok | 403 `plans:preview` | 403 `plans:preview` |
 | `preview_plan_assignment`, `save_plan_draft`, `prepare_plan_publication` | 403 `plans:draft` | ok | 403 `plans:draft` | 403 `plans:draft` | 403 `plans:draft` |
 | `start_plan_rehearsal` | 403 `plans:rehearse` | 403 `plans:rehearse` | ok | 403 `plans:rehearse` | 403 `plans:rehearse` |
-| `list_reviews`, `get_review`, `list_members`, `get_review_settings`, `list_repositories`, `check_practice_setup` | 403 `practices:read` | 403 `practices:read` | 403 `practices:read` | ok | ok |
+| `list_reviews`, `get_review`, `list_members`, `get_review_settings`, `list_repositories` | 403 `practices:read` | 403 `practices:read` | 403 `practices:read` | ok | ok |
 | `update_practice`, `set_review_scope`, `try_practice` | 403 `practices:write` | 403 `practices:write` | 403 `practices:write` | 403 `practices:write` | ok |
 
 - G-prev's consent page listed all five scopes and selected only `plans:preview`. Its grant, its token's `scope` and the token response hold only `plans:preview`, and the token works with no practice scope.
@@ -249,4 +250,4 @@ Synthetic data only, as in the appendix of ADR 0168. Grants in workspace A, all 
 - `admin-c` opens the same path: no handoff. A guessed handoff id gets the same 404 as a missing one.
 - One membership changes after preparation: the page shows "This changed since your client prepared it" and the new preview.
 - After 15 minutes, or after the grant is revoked, the handoff is gone.
-- A second apply of the same handoff answers as a used handoff, and the receipt exists once.
+- A second apply with the same `requestKey` returns the first receipt. Another apply of the ended handoff gets the same 404 as a missing one. The receipt exists once.

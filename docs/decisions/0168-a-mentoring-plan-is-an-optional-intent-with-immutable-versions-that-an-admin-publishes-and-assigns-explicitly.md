@@ -70,7 +70,7 @@ It is a durable domain object, not a trial shape.
 | Confirmer | The handoff recipient that an assignment names | Record a handoff decision for that scope (decision 12) |
 
 - No authority implies another. Editor authority gives no read of a person's links, decisions or Next up. Being in an audience gives no editor right.
-- A recipient becomes a confirmer only after they accept the role in the app. Until the maintainer decides otherwise, a workspace admin cannot be a recipient, because an admin is staff (ADR 0125 decision 1).
+- A recipient becomes a confirmer only after they accept the role in the app. Until the maintainer decides otherwise, a recipient is never staff in the sense of ADR 0125 decision 1: an instance admin, a workspace admin or a workspace owner. Each read and each new decision checks this again. A recipient who becomes staff reads nothing and records nothing while that role lasts.
 - A confirmer reads only the handoffs named to them, the work version that each cites if they can read it, and the decision.
 - A plan never changes who reads a review. A review keeps its own audience (ADR 0167 decision 3).
 - An MCP client holds editor authority only, under its own scopes (ADR 0169). It never acts as an audience or a confirmer.
@@ -118,7 +118,8 @@ It is a durable domain object, not a trial shape.
 - It offers **Start from template**, **Import a plan file**, and **Paste a brief**.
 - **Paste a brief** shows the pasted text beside a form of checkpoint rows. Deterministic helpers propose rows from headings, day labels and dates. Each proposed row reads "From the brief" until the author edits or confirms it.
 - A later model extraction is one more proposer behind the same draft review. It needs its own decision. It never publishes.
-- The author confirms three things before publication, each bound to the current draft version: the intended results, the date anchor, and the scope. Everything else can stay as the template or the brief gave it.
+- The author confirms three things before publication, each bound to the current draft version: the intended results, the date anchor, and the scope. Fields from a template can stay as the template gave them.
+- Publication is refused while any field that came from a source or a paste helper is unconfirmed. The preview lists each one, and the author confirms or removes it. Thus, a published version holds no unconfirmed source text.
 - Bulk match, preview and publication (decisions 15–20) are web app screens.
 
 8\. **Text derived from a source does not outlive the source.**
@@ -155,21 +156,24 @@ No time is derived from another. Each view says which time it shows.
 
 - **The learner-work match** finds the work that the checkpoint's evidence asks for. All four predicates hold:
   - *Evidence:* a closed kind: `PULL_REQUEST_OPENED`, `PULL_REQUEST_READY_FOR_REVIEW`, `PULL_REQUEST_MERGED`, `ISSUE_OPENED`, `DOCUMENT_VERSION`, `TEAM_ITEM_VERSION_SUBMITTED`, `REVIEW_CLOSED` (of a named review setup), with a closed cardinality, `FIRST` or `ANY`.
-  - *Identity:* the event's author is in the scope's audience through a verified linked identity.
+  - *Identity:* the author of the work is in the scope's audience through a verified linked identity. For `PULL_REQUEST_MERGED` and `REVIEW_CLOSED`, this is the author of the merged or reviewed work, not the person who merged it or started the review.
   - *Item:* the work is work of the scope (decision 13).
-  - *Time:* the event's occurred-at time is inside the scope's window for that checkpoint, after exceptions. An event after the window is shown as a fact, "{event} {date}, after the window", and is no candidate.
+  - *Time:* the event's occurred-at time is inside the scope's window for that checkpoint, as the exceptions in force at that time set it. A later exception never moves an earlier event in or out of the window. An event after the window is shown as a fact, "{event} {date}, after the window", and is no candidate.
 - **Four merge request facts stay distinct:** opened, ready for review, approved and merged. Each has its own provider time, and none implies another.
-  - Ready for review occurs only at a provider event that marks the merge request ready (the `PullRequestReady` event, at the provider's time), or at an opened event whose payload says that it is not a draft.
-  - A draft merge request is not ready. An open merge request, or a current non-draft flag without such an event, is not ready either: readiness then reads **Unknown**.
+  - Ready for review occurs only at a webhook-delivered provider event: one that marks the merge request ready (`PullRequestReady`), or an opened event whose payload says that it is not a draft, each at the provider's time.
+  - A draft merge request is not ready. An open merge request, a current non-draft flag, or a state that a sync finds, such as a merge request first seen by a sync, is not ready either: readiness then reads **Unknown**.
   - While readiness is Unknown, the learner can select **Mark as ready for review** on the merge request. That stores a link with the time of the act, never an earlier time. The recipient's handoff decision can also confirm it.
 - **The handoff match** finds the confirmation of a handoff. Its predicates are separate from the learner-work match:
-  - *Identity:* the named recipient's verified linked identity. The recipient is eligible (decisions 1 and 15) and need not be in the audience.
-  - *Item:* the same item that the learner-work match found for this checkpoint, for example the same merge request. An approval of another item never matches.
+  - *Identity:* the named recipient's verified linked identity. The recipient was eligible (decisions 1 and 15) at the approval's occurred-at time, and need not be in the audience.
+  - *Item:* the same item that the learner-work match found, or that a member linked, for this checkpoint, for example the same merge request. An approval of another item never matches.
   - *Evidence:* a `PROVIDER_APPROVAL` of that item, or a `checkpoint_decision` (decision 12).
-  - *Time:* the approval's own occurred-at time, compared with the handoff window of the assignment that was active at that time. An approval after that window reads **Late**. A later exception, reassignment or window change never makes it read on time.
-  - An approval that the provider withdraws reads "Approval withdrawn on GitLab {time}".
+  - *Time:* the approval's own occurred-at time, compared with the handoff window in force at that time. An approval after that window reads **Late**. A later exception, reassignment or window change never makes it read on time.
+  - An approval that the provider reports with no time reads "Approved on GitLab, time not reported", with the learned-at time. It never reads on time.
+  - An approval that the provider withdraws reads "Approval withdrawn on GitLab {time}", or "time not reported".
 - An event that fits two scopes matches neither, and both show it as ambiguous.
-- A match is computed at read time and never stored. It reads only events whose occurred-at time falls inside the span of the assignment that it serves. Thus, an event under version 1 never matches version 2 again.
+- A match is computed at read time and never stored. It reads only events whose occurred-at time falls inside the span that it serves.
+  - A span is one assignment lineage on one plan version. A change of exceptions keeps the span, so a match that held stays, and the handoff match still reads approvals of that item.
+  - A reassignment to another version starts a new span. An event under version 1 never matches version 2 again. An approval after the move, of an item that version 1 matched, shows on version 1's history, and for an equal checkpoint Next up under version 2 shows it as "Under version 1".
 - Without a match, a member of the audience links a work version. A link is stored with the plan version, the checkpoint key and the work version. **Unlink** reverses it.
 - The model may propose a link. It never records one. It never reads an acceptance, an approval or readiness from message text.
 
@@ -192,7 +196,7 @@ No time is derived from another. Each view says which time it shows.
 - `SOLO_PROJECT`: one repository bound to its one verified learner. The module `project` keeps the binding in `project_solo_repository`, beside `project_team_repository` (ADR 0167). The binding names one repository item of a verified provider connection and one workspace member with a verified linked identity (ADR 0088) who holds a current grant on that repository. A repository has at most one active binding, and never both a solo binding and a team mapping. A person can have several solo projects. The binding changes no review's audience (ADR 0167 decision 3). It creates no team, no team reader and no team place.
 - `TEAM_PROJECT`: a team project (ADR 0165). Its audience is its current members.
 - A binding is an editor act with its reverse, **Unbind**. A later provider change does not change it. Editors see "Provider access changed" on it.
-- The bound learner sees "This project is part of {plan}" and can select **Not my project**. That ends the binding and its assignment, and editors see it. The learner can **Undo** it for 24 hours. A later bulk match puts that repository in **Excluded** with the reason `DECLINED_BY_LEARNER`. Only an `EXPLICIT` entry adds it back.
+- The bound learner sees "This project is part of {plan}" and can select **Not my project**. That ends the binding and its assignment, and editors see it. The learner can **Undo** it for 24 hours, only while no newer binding or team mapping exists for the repository and the learner still holds a grant on it. **Undo** writes a new binding and assignment as a record, and editors see it. A later bulk match puts that repository in **Excluded** with the reason `DECLINED_BY_LEARNER`. Only an `EXPLICIT` entry adds it back.
 
 14\. **One-off expectations are plan content.** They are shown with their checkpoint. A later decision can give them to a review as context. They never become an observation, a standing or a count.
 
@@ -202,7 +206,7 @@ No time is derived from another. Each view says which time it shows.
 - Other plans on the same scope are context. The preview shows "Also in {plan}", and Next up groups lines by plan. They never block an assignment.
 - An assignment never changes. A change ends it and starts a new one with the reason and `succeeds_assignment_id`. A reassignment and a change of exceptions start a successor. Unassign, a binding end, a member leaving and a removed team project end the lineage without a successor.
 - Exceptions shift relative windows of one scope, with a closed reason code (`JOINED_LATE`, `EXTENSION`, `OTHER`) and no free text. An absolute window never shifts, so a shared date stays shared.
-- The assignment names the recipient of each handoff: a current workspace member who is not a workspace admin (decision 1). The recipient confirms only after accepting the role.
+- The assignment names the recipient of each handoff: a current workspace member who is not staff (decision 1). The recipient confirms only after accepting the role.
 - When a member leaves, a binding ends or a team project is removed, its assignment ends with that reason.
 
 16\. **Batch resolution runs under the editor's authority and sorts every candidate into one bucket.**
@@ -216,7 +220,8 @@ No time is derived from another. Each view says which time it shows.
   | Unmatched | No assignable scope. A repository whose learner has not signed in reads "No verified Hephaestus account yet" | Not assigned |
   | Ambiguous | One candidate that fits more than one scope, for example a repository with two direct members | Not assigned until the editor picks one |
   | Conflicting | For assign: a scope on another version of this plan. For every act: a scope that is ending | Not changed; only a reassignment moves it |
-  | Excluded | A discovered candidate that automatic selection never takes: shared into the group, or outside the subgroup policy | Not assigned. Only an `EXPLICIT` entry adds it |
+  | Unchanged | For assign and reassign: a scope already on the target version | Not changed |
+  | Excluded | A discovered candidate that automatic selection never takes: shared into the group, outside the subgroup policy, or declined by its learner (`DECLINED_BY_LEARNER`) | Not assigned. Only an `EXPLICIT` entry adds it |
 
 - It never invites anyone. It creates no account, membership or team project. It creates a solo binding only when the editor confirms it.
 - A learner who signs in later is matched by the next bulk match. An editor runs it again; nothing assigns by itself.
@@ -228,7 +233,7 @@ No time is derived from another. Each view says which time it shows.
 - Candidates are the synced repositories of the verified connection whose own path is under the group. A candidate's key is the verified provider instance plus the provider's project id. No match uses a name or a path. Two projects with one name are two candidates.
 - A repository that the workspace syncs through another group, or that is shared into the group from another namespace, is **Excluded**. The resolution compares the project's own path with the group's, never a listing.
 - The selector states its subgroup policy, `INCLUDE` or `EXCLUDE`. It has no default. A missing policy is a validation problem.
-- Plan audiences never come from provider roles. Discovery may propose a solo binding only when exactly one current workspace member with a verified linked identity holds a direct grant on the project itself. `repository_collaborator` gains a `relation` column (`DIRECT`, `INHERITED`, `SHARED_GROUP`), filled by each adapter. Today it stores direct and inherited grants alike, so no proposal runs until the column is filled. Inherited, effective and shared-group grants never count, and a workspace admin is never proposed. The editor confirms each proposal. An inherited tutor is never a learner, a matched author or a recipient.
+- Plan audiences never come from provider roles. Discovery may propose a solo binding only when exactly one current workspace member with a verified linked identity holds a direct grant on the project itself. `repository_collaborator` gains a `relation` column (`DIRECT`, `INHERITED`, `SHARED_GROUP`), filled by each adapter. Today it stores direct and inherited grants alike, so no proposal runs until the column is filled. Inherited, effective and shared-group grants never count, and a workspace admin is never proposed. The editor confirms each proposal. An inherited grant never makes anyone a learner, a matched author or a recipient. An editor may still name that person as a recipient under decision 15.
 - The excluded list shows a candidate's name or path only to an editor whose own linked identity holds a grant on that repository. Otherwise it shows the count and the reason code. The web app and MCP return the same shape.
 - Discovery reads the synced rows of the verified connection. It makes no provider call or write and reads no learner record.
 
@@ -391,7 +396,7 @@ Not enforced yet. The pull request that ships each part adds its check:
 
 ## Appendix: fixtures
 
-All data is synthetic: learners `student-01` … `student-50`, tutors `tutor-a` and `tutor-b`, editors `admin-a` and `admin-b`, the provider instance `gitlab.fixture.invalid`. The clock zone is Europe/Berlin. Each fixture states the three times separately and checks that Next up never says missed, failed, overdue or done, and says **Late** only on a handoff confirmation after its window. A fixture is a canonical file in the test tree, not a connector. The topology of F9 and INTRO-9 is an assumption; confirm it against the approved aggregate course configuration when it is available, with counts and structure only and no learner records.
+All data is synthetic: learners `student-01` … `student-50`, tutors `tutor-a`, `tutor-b` and `tutor-c`, editors `admin-a` and `admin-b`, the provider instance `gitlab.fixture.invalid`. The clock zone is Europe/Berlin. Each fixture states the three times separately and checks that Next up never says missed, failed, overdue or done, and says **Late** only on a handoff confirmation after its window. A fixture is a canonical file in the test tree, not a connector. The topology of F9 and INTRO-9 is an assumption; confirm it against the approved aggregate course configuration when it is available, with counts and structure only and no learner records.
 
 **P-GENERIC** (the generic fixture). Anchor Monday 2027-03-01. Checkpoints: `first-mr` (window weeks 1–2, evidence `PULL_REQUEST_OPENED`, first only), `design-note` (window weeks 2–3, evidence `DOCUMENT_VERSION`), `tutor-handoff` (window week 4, handoff to a person). Version 2 changes the criteria of `design-note` and adds `retro` (week 6).
 
@@ -407,7 +412,7 @@ All data is synthetic: learners `student-01` … `student-50`, tutors `tutor-a` 
 | `d9-demo` | Demo | absolute 2027-03-11 | none | tutor, absolute 2027-03-11 | none |
 | `d9-delivery` | Delivery | absolute 2027-03-11 | `PULL_REQUEST_MERGED`, `FIRST` | tutor, absolute 2027-03-11 | none |
 
-The assignment names `tutor-b`, a workspace member who is not an admin and who accepted the role, as the recipient of every handoff for `student-03` and `student-50`.
+The assignment names `tutor-b`, a workspace member who is not staff and who accepted the role, as the recipient of every handoff of every learner, except `student-08` (`tutor-a`, the F9 variant) and `student-12` (`tutor-c`).
 
 | Case | Expect |
 | --- | --- |
@@ -421,7 +426,7 @@ The assignment names `tutor-b`, a workspace member who is not an admin and who a
 | `student-50` starts on D3: exception `JOINED_LATE`, 2 workdays | `d1`–`d4` and `d5-8` shift by 2 workdays for `student-50` only. `d9-demo` and `d9-delivery` stay on 2027-03-11 for everyone. `student-50`'s `d5-8` ends on 2027-03-12, after the presentation; this is expected and shown as a fact |
 | One plan for all 50 solo projects | One version and 50 assignments, one receipt |
 
-**F1 — A late tutor.** Under INTRO-9, `student-07`'s D2 merge request is ready for review on D2. `tutor-b` approves that same merge request on D4 at 14:00, and Hephaestus learns it on D5 at 08:00. Next up shows "Approved by tutor-b on GitLab D4 14:00 (GitLab time)" with the label **Late**, because the handoff window was D3. The learned-at time is in the detail. On D6, `admin-a` adds an exception for `student-07` that would put the D2 handoff window on D4. The approval still reads **Late**: it is judged against the assignment that was active on D4 at 14:00. Meanwhile `d3` and `d4` were open on their own days. Code writes no decision row.
+**F1 — A late tutor.** Under INTRO-9, `student-07`'s D2 merge request is ready for review on D2. `tutor-b` approves that same merge request on D4 at 14:00, and Hephaestus learns it on D5 at 08:00. Next up shows "Approved by tutor-b on GitLab D4 14:00 (GitLab time)" with the label **Late**, because the handoff window was D3. The learned-at time is in the detail. On D6, `admin-a` adds an exception for `student-07` that would put the D2 handoff window on D4. The approval still shows, because the exception keeps the span, and it still reads **Late**: it is judged against the window in force on D4 at 14:00. Meanwhile `d3` and `d4` were open on their own days. Code writes no decision row.
 
 **F2 — No approval.** `student-12`'s merge request is merged without an approval, and `tutor-b` comments "LGTM, accepted". Next up shows "Merge request merged {time}" and "No approval on GitLab". The merge confirms no handoff. No fact and no decision exist, and no model reads the comment.
 
@@ -461,7 +466,9 @@ The assignment names `tutor-b`, a workspace member who is not an admin and who a
 | `admin-a` (editor) | read `student-07`'s links, decisions, Next up, or any count of them | refused |
 | `admin-a` | name `admin-a` or another workspace admin as a recipient | refused until the maintainer decides |
 | `tutor-a`, named but not yet accepted | record a decision | refused until `tutor-a` accepts the role |
-| `tutor-b` (not the recipient) | record a decision for `student-07` | refused |
+| `tutor-b` (not the recipient) | record a decision for `student-12` | refused |
+| an instance admin with a plain membership | be named as a recipient | refused (staff) |
+| `tutor-b`, promoted to workspace admin | read or record a handoff | refused while the role lasts |
 | an elevated instance admin | read a person's Next up or decision | refused |
 | `admin-a` | confirm with a stale digest or with another editor's digest | 409, nothing changes |
 | a team grant of ADR 0166 | any plan route | refused |
