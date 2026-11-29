@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import java.time.Clock;
@@ -29,6 +31,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -41,6 +44,8 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewService reviews = mock(ReviewService.class);
+    /** The team AI rule's answer for the job's review; a personal review by default. */
+    private TeamAiReviewCheck teamAi = (workspaceId, reviewId) -> true;
 
     private ReviewJobCompletionService service(ReviewJob job, ReviewKind kind) {
         var manager = mock(PlatformTransactionManager.class);
@@ -59,6 +64,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 assignments,
                 members,
                 reviews,
+                teamAi,
                 mock(ReviewJobLifecycleService.class),
                 new TransactionTemplate(manager),
                 Clock.systemUTC());
@@ -412,5 +418,99 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
                                 && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
+
+    /**
+     * #5527 rows 6 and 7: however a job of a review that the team AI rule refuses ended before it admitted anything, a
+     * run the proxy refused, a seal of nothing, an interrupted or failed attempt, its practices are withheld with the
+     * team reason and the review ends cancelled with it, never with a runtime or provider reason.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewJobStatus.class,
+            names = {"COMPLETED", "FAILED", "TIMED_OUT"})
+    void shouldEndAJobOfRefusedTeamWorkThatAdmittedNothingWithTheTeamReason(ReviewJobStatus ended) {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ended);
+        job.setStartedAt(Instant.now());
+        job.setExecutionStartedAt(Instant.now());
+        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "PROVIDER_UNAVAILABLE"));
+        teamAi = (workspaceId, reviewId) -> false;
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verify(members)
+                .fail(
+                        1,
+                        RuntimeReviewTestData.assignment(null, null).id(),
+                        job.getId(),
+                        ReviewStopReason.TEAM_AI_NOT_PERMITTED,
+                        "The execution ended without an admitted result (TEAM_AI_NOT_PERMITTED).");
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == ReviewStatus.CANCELLED
+                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
+
+    /**
+     * #5527 row 7: a job that admitted results before the rule refused, by a seal or by reuse, keeps them; the review ends
+     * partial with the team reason, never complete and never with a composition or runtime reason.
+     */
+    @Test
+    void shouldEndAnAdmittedJobOfRefusedTeamWorkAsPartialWithTheTeamReason() {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("proof");
+        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "COMPOSITION_UNCONFIRMED"));
+        teamAi = (workspaceId, reviewId) -> false;
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verifyNoInteractions(members);
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
+                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
+
+    /** A person's cancel keeps its own reason, also for team work, and the rule is not read for it. */
+    @Test
+    void shouldKeepTheReasonOfACancelThatThePersonAskedForWhenTheTeamAiRuleRefuses() {
+        var job = RuntimeReviewTestData.job();
+        job.cancel(ReviewJobCancellationReason.CANCELLED_BY_REQUESTER, "Cancelled.", Instant.now());
+        teamAi = (workspaceId, reviewId) -> {
+            throw new AssertionError("A cancel does not read the team AI rule");
+        };
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == ReviewStatus.CANCELLED
+                                && completion.reason() == ReviewStopReason.CANCELLED));
+    }
+
+    /** #5527 row 12: a rule that cannot be read settles nothing and records no reason; a later tick settles the job. */
+    @Test
+    void shouldLeaveAJobUnsettledWhenTheTeamAiRuleCannotBeRead() {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
+        job.setProcessingStatus(ProcessingStatus.PENDING);
+        teamAi = (workspaceId, reviewId) -> {
+            throw new IllegalStateException("The rule cannot be read");
+        };
+
+        service(job, ReviewKind.ITEM).tick();
+
+        assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.PENDING);
+        verify(jobs, never()).saveAndFlush(job);
+        verifyNoInteractions(members, reviews);
     }
 }

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -40,6 +41,7 @@ public class ReviewJobCompletionService {
     private final ReviewJobAssignments assignments;
     private final ReviewAssignmentStore members;
     private final ReviewService reviews;
+    private final TeamAiReviewCheck teamAi;
     private final ReviewJobLifecycleService lifecycle;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -85,12 +87,16 @@ public class ReviewJobCompletionService {
                 || (admitted
                         && output != null
                         && output.path(ReviewJobTerminal.MEASURED).isObject());
-        var reason = job.getStatus() == ReviewJobStatus.CANCELLED
+        // A review that no model may read ends with the team AI rule's reason, however its job ended: a run the proxy
+        // refused, a seal that admitted nothing, an interrupted or failed attempt. A cancel keeps its own reason. A
+        // rule that cannot be read throws, so this job settles on a later tick (#5527).
+        boolean teamRefused = job.getStatus() == ReviewJobStatus.CANCELLED
+                ? job.getCancellationReason() == ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED
+                : (admitted && teamWithheldComposition(job)) || !teamAi.permits(job.getWorkspaceId(), review.id());
+        var ended = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.NO_SANDBOX_ROOM
                         ? ReviewStopReason.NO_SANDBOX_ROOM
-                        : job.getCancellationReason() == ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED
-                                ? ReviewStopReason.TEAM_AI_NOT_PERMITTED
-                                : ReviewStopReason.CANCELLED
+                        : ReviewStopReason.CANCELLED
                 : job.getStatus() == ReviewJobStatus.TIMED_OUT
                         ? ReviewStopReason.TIMED_OUT
                         : RefusalOutcome.PROVIDER_UNAVAILABLE.name().equals(outcome)
@@ -103,6 +109,7 @@ public class ReviewJobCompletionService {
                                                                 SandboxLayout.EXIT_WORKSPACE_UNPREPARED)
                                                 ? ReviewStopReason.PREPARATION_FAILED
                                                 : ReviewStopReason.EXECUTION_FAILED;
+        var reason = teamRefused ? ReviewStopReason.TEAM_AI_NOT_PERMITTED : ended;
         // A cancel for room or for the team AI rule ends the practices whether or not a server claimed the job, so a
         // scan stops binding them and each practice says why it has no result.
         if (!admitted
@@ -148,13 +155,11 @@ public class ReviewJobCompletionService {
                 ? ReviewStopReason.READINESS_REFUSED
                 : RefusalOutcome.WORKSPACE_REFUSED.name().equals(outcome) ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
         boolean authorityChanged = reason == ReviewStopReason.AUTHORITY_CHANGED;
-        // A composition that the team AI rule kept from its model withheld every destination; the results stay. A
-        // measurement that timed out can still be composed, and the composition then keeps its measured status.
-        boolean teamWithheld = admitted && job.getStatus() != ReviewJobStatus.CANCELLED && teamWithheldComposition(job);
-        // A review stopped for its access before it measured anything says so, never that the review failed.
-        var status = job.getStatus() == ReviewJobStatus.CANCELLED || (authorityChanged && !admitted)
+        // A review stopped for its access or the team AI rule before it admitted anything says so, never that it
+        // failed. What it admitted before the rule refused stays, so it ends partial.
+        var status = job.getStatus() == ReviewJobStatus.CANCELLED || ((authorityChanged || teamRefused) && !admitted)
                 ? ReviewStatus.CANCELLED
-                : refusal != null || teamWithheld
+                : refusal != null || teamRefused
                         ? ReviewStatus.PARTIAL
                         : completed
                                 ? runtimeIncomplete ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE
@@ -162,10 +167,10 @@ public class ReviewJobCompletionService {
                                         ? ReviewStatus.PARTIAL
                                         : ReviewStatus.FAILED;
         boolean unconfirmed = RefusalOutcome.COMPOSITION_UNCONFIRMED.name().equals(outcome);
-        var stop = refusal != null
-                ? refusal
-                : teamWithheld
-                        ? ReviewStopReason.TEAM_AI_NOT_PERMITTED
+        var stop = teamRefused
+                ? ReviewStopReason.TEAM_AI_NOT_PERMITTED
+                : refusal != null
+                        ? refusal
                         : authorityChanged
                                 ? ReviewStopReason.AUTHORITY_CHANGED
                                 : unconfirmed
