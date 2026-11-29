@@ -35,6 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrationTest {
 
     static final String DIGEST = "a".repeat(64);
+    static final UUID SNAPSHOT = UUID.randomUUID();
     static final String IDENTITY = "key:problem-1";
     static final String TWO_OPTIONS = """
             {"options": [{"id": "a", "text": "Keep it"}, {"id": "b", "text": "Change it"}]}""";
@@ -392,5 +393,65 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
         assertThatThrownBy(write::join)
                 .isInstanceOf(CompletionException.class)
                 .hasCauseInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** A copy of the review with these columns changed. */
+    UUID changedReview(UUID base, String changes) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review,
+                  to_jsonb(v) || ?::jsonb || jsonb_build_object('id', ?::text))).*
+                FROM review v WHERE v.id = ?
+                """, changes, id.toString(), base);
+        return id;
+    }
+
+    /** A review of a commit of a repository, for the team of the problem's review. */
+    UUID commitReview(Chosen seen) {
+        long repository = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'scm.repository', ?) RETURNING id",
+                Long.class,
+                place.id(),
+                System.nanoTime()));
+        return changedReview(
+                seen.review(),
+                "{\"version_kind\": \"REPOSITORY_COMMIT\", \"kind\": \"SCAN\", \"budget_usd\": 1, \"item_id\": "
+                        + repository + "}");
+    }
+
+    /** Inserts the sources of one message in one transaction, as a writer does. */
+    @SafeVarargs
+    final void rest(Map<String, @Nullable Object>... rows) {
+        transactions.executeWithoutResult(status -> {
+            for (var row : rows) {
+                insertSource(row);
+            }
+        });
+    }
+
+    void rest(UUID message, Map<String, UUID> targets) {
+        transactions.executeWithoutResult(status -> {
+            int ordinal = 0;
+            for (var target : targets.entrySet()) {
+                insertSource(source(message, ordinal++, target.getKey(), target.getValue()));
+            }
+        });
+    }
+
+    static Map<String, @Nullable Object> anchored(Map<String, @Nullable Object> row) {
+        return with(with(row, "anchor_snapshot_id", SNAPSHOT), "anchor_element_id", "cell-1");
+    }
+
+    void redact(UUID mentorMessage) {
+        marked(() -> set(mentorMessage, "body = NULL, body_digest = NULL, redacted_at = now()"));
+    }
+
+    void end(UUID version, String change) {
+        jdbc.update("UPDATE team_item_version SET " + change + " WHERE id = ?", version);
+    }
+
+    long sources(UUID message) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM team_message_source WHERE message_id = ?", Long.class, message));
     }
 }

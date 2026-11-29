@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795912617000-1" author="hephaestus">
+        <comment>The one redaction of team mentor messages (ADR 0165, ADR 0128). It takes the messages that something hit directly and every later message that rests on them, also through messages that are already redacted. It locks the set in id order and collects again in a new statement until the set stops growing, so a message that a writer added beside it is found once that writer commits. A higher isolation than read committed would keep the old snapshot and miss it, so the function refuses to run there. A source names only team work, so the triggers leave a delete of a person's own work alone, at any isolation as before. The mentor messages of the set lose their content and their anchors. The transaction carries a mark only while the function writes.</comment>
+        <createProcedure>
+CREATE FUNCTION public.redact_team_mentor_messages(in_workspace bigint, hits uuid[]) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    reached uuid[] := hits;
+    collected uuid[];
+BEGIN
+    IF current_setting('transaction_isolation') &lt;&gt; 'read committed' THEN
+        RAISE EXCEPTION 'team messages are redacted only in a read committed transaction' USING ERRCODE = '25001';
+    END IF;
+    IF cardinality(reached) = 0 THEN
+        RETURN;
+    END IF;
+    LOOP
+        PERFORM 1 FROM public.team_message m WHERE m.id = ANY (reached) ORDER BY m.id FOR NO KEY UPDATE;
+        WITH RECURSIVE citers(id) AS (
+            SELECT unnest(reached)
+            UNION
+            SELECT s.message_id FROM citers c
+                JOIN public.team_message_source s
+                    ON s.workspace_id = in_workspace AND s.kind = 'MESSAGE' AND s.ref_id = c.id::text
+        )
+        SELECT array_agg(c.id) INTO collected FROM citers c;
+        EXIT WHEN cardinality(collected) = cardinality(reached);
+        reached := collected;
+    END LOOP;
+    PERFORM set_config('hephaestus.team_redaction', 'on', true);
+    UPDATE public.team_message m
+        SET body = NULL, body_digest = NULL, choice = NULL, draft_note = NULL, revisits = NULL,
+            redacted_at = clock_timestamp()
+        WHERE m.id = ANY (reached) AND m.kind &lt;&gt; 'MEMBER' AND m.redacted_at IS NULL;
+    PERFORM set_config('hephaestus.team_redaction', '', true);
+    UPDATE public.team_message_source s SET anchor_snapshot_id = NULL, anchor_element_id = NULL
+        WHERE s.message_id = ANY (reached) AND s.anchor_snapshot_id IS NOT NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.redact_citers_of_team_message() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM public.redact_team_mentor_messages(OLD.workspace_id, ARRAY[OLD.id]);
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.redact_team_messages_resting_on_source() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- The trigger names the source kind of its table.
+    PERFORM public.redact_team_mentor_messages(OLD.workspace_id, ARRAY(
+        SELECT DISTINCT s.message_id FROM public.team_message_source s
+        WHERE s.workspace_id = OLD.workspace_id AND s.kind = TG_ARGV[0] AND s.ref_id = OLD.id::text));
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.redact_team_messages_resting_on_problem() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    hits uuid[];
+BEGIN
+    hits := ARRAY(SELECT DISTINCT s.message_id FROM public.team_message_source s
+        WHERE s.workspace_id = OLD.workspace_id AND s.kind = 'PROBLEM' AND s.ref_id = OLD.id::text);
+    -- Only a problem of a result without a person can be a source. A deleted result's own trigger covers its problems.
+    IF cardinality(hits) > 0 OR EXISTS (SELECT 1 FROM public.result r
+            WHERE r.id = OLD.result_id AND r.workspace_id = OLD.workspace_id AND r.person_account_id IS NULL) THEN
+        PERFORM public.redact_team_mentor_messages(OLD.workspace_id, hits);
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <sql>
+DROP FUNCTION public.redact_team_messages_resting_on_problem();
+DROP FUNCTION public.redact_team_messages_resting_on_source();
+DROP FUNCTION public.redact_citers_of_team_message();
+DROP FUNCTION public.redact_team_mentor_messages(bigint, uuid[]);
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795912617000-2" author="hephaestus">
+        <comment>A member's erasure empties their message, and a deleted message takes its words with it: each redacts what rests on the message. A redaction of a mentor message fires nothing, so no redaction fires another.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <sql>
+CREATE TRIGGER team_message_tombstone_redacts AFTER UPDATE ON public.team_message
+    FOR EACH ROW WHEN (OLD.kind = 'MEMBER' AND OLD.redacted_at IS NULL AND NEW.redacted_at IS NOT NULL)
+    EXECUTE FUNCTION public.redact_citers_of_team_message();
+CREATE TRIGGER team_message_delete_redacts AFTER DELETE ON public.team_message
+    FOR EACH ROW EXECUTE FUNCTION public.redact_citers_of_team_message();
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER team_message_delete_redacts ON public.team_message ;
+DROP TRIGGER team_message_tombstone_redacts ON public.team_message ;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795912617000-3" author="hephaestus">
+        <comment>A submitted version that is withdrawn, expires, is erased or is deleted redacts what rests on it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <sql>
+CREATE TRIGGER team_item_version_end_redacts AFTER UPDATE OF state ON public.team_item_version
+    FOR EACH ROW WHEN (OLD.state = 'AVAILABLE' AND NEW.state &lt;&gt; 'AVAILABLE')
+    EXECUTE FUNCTION public.redact_team_messages_resting_on_source('VERSION');
+CREATE TRIGGER team_item_version_delete_redacts AFTER DELETE ON public.team_item_version
+    FOR EACH ROW EXECUTE FUNCTION public.redact_team_messages_resting_on_source('VERSION');
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER team_item_version_delete_redacts ON public.team_item_version ;
+DROP TRIGGER team_item_version_end_redacts ON public.team_item_version ;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795912617000-4" author="hephaestus">
+        <comment>A deleted result redacts what rests on it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <sql>
+CREATE TRIGGER result_delete_redacts_team_messages AFTER DELETE ON public.result
+    FOR EACH ROW WHEN (OLD.person_account_id IS NULL)
+    EXECUTE FUNCTION public.redact_team_messages_resting_on_source('RESULT');
+        </sql>
+        <rollback>
+            <sql>DROP TRIGGER result_delete_redacts_team_messages ON public.result ;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795912617000-5" author="hephaestus">
+        <comment>A deleted problem redacts what rests on it, also a choice about it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <sql>
+CREATE TRIGGER problem_delete_redacts_team_messages AFTER DELETE ON public.problem
+    FOR EACH ROW EXECUTE FUNCTION public.redact_team_messages_resting_on_problem();
+        </sql>
+        <rollback>
+            <sql>DROP TRIGGER problem_delete_redacts_team_messages ON public.problem ;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795912617000-6" author="hephaestus">
+        <comment>A deleted review redacts what rests on it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <sql>
+CREATE TRIGGER review_delete_redacts_team_messages AFTER DELETE ON public.review
+    FOR EACH ROW WHEN (OLD.audience = 'TEAM')
+    EXECUTE FUNCTION public.redact_team_messages_resting_on_source('REVIEW');
+        </sql>
+        <rollback>
+            <sql>DROP TRIGGER review_delete_redacts_team_messages ON public.review ;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

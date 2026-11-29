@@ -20,8 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 /** Which sources of a team message the database admits, how a source changes, and how it goes (ADR 0165). */
 class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
 
-    private static final UUID SNAPSHOT = UUID.randomUUID();
-
     @Autowired
     private WorkspaceLifecycleService lifecycle;
 
@@ -423,53 +421,6 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
         return id;
     }
 
-    /** A copy of the review with these columns changed. */
-    private UUID changedReview(UUID base, String changes) {
-        UUID id = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO review SELECT (jsonb_populate_record(NULL::review,
-                  to_jsonb(v) || ?::jsonb || jsonb_build_object('id', ?::text))).*
-                FROM review v WHERE v.id = ?
-                """, changes, id.toString(), base);
-        return id;
-    }
-
-    /** A review of a commit of a repository, for the team of the problem's review. */
-    private UUID commitReview(Chosen seen) {
-        long repository = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'scm.repository', ?) RETURNING id",
-                Long.class,
-                place.id(),
-                System.nanoTime()));
-        return changedReview(
-                seen.review(),
-                "{\"version_kind\": \"REPOSITORY_COMMIT\", \"kind\": \"SCAN\", \"budget_usd\": 1, \"item_id\": "
-                        + repository + "}");
-    }
-
-    /** Inserts the sources of one message in one transaction, as a writer does. */
-    @SafeVarargs
-    private void rest(Map<String, @Nullable Object>... rows) {
-        transactions.executeWithoutResult(status -> {
-            for (var row : rows) {
-                insertSource(row);
-            }
-        });
-    }
-
-    private void rest(UUID message, Map<String, UUID> targets) {
-        transactions.executeWithoutResult(status -> {
-            int ordinal = 0;
-            for (var target : targets.entrySet()) {
-                insertSource(source(message, ordinal++, target.getKey(), target.getValue()));
-            }
-        });
-    }
-
-    private static Map<String, @Nullable Object> anchored(Map<String, @Nullable Object> row) {
-        return with(with(row, "anchor_snapshot_id", SNAPSHOT), "anchor_element_id", "cell-1");
-    }
-
     /** The insert statement itself is refused. The rollback keeps the checks of a commit out of the answer. */
     private void assertSourceRefused(Map<String, @Nullable Object> row) {
         assertRefused(() -> transactions.executeWithoutResult(status -> {
@@ -484,18 +435,5 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
         var citing = CompletableFuture.runAsync(() -> rest(sources));
         changing.commitAfter(citing, () -> assertThat(citing).isNotDone());
         assertRefusedLater(citing);
-    }
-
-    private void redact(UUID mentorMessage) {
-        marked(() -> set(mentorMessage, "body = NULL, body_digest = NULL, redacted_at = now()"));
-    }
-
-    private void end(UUID version, String change) {
-        jdbc.update("UPDATE team_item_version SET " + change + " WHERE id = ?", version);
-    }
-
-    private long sources(UUID message) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM team_message_source WHERE message_id = ?", Long.class, message));
     }
 }
