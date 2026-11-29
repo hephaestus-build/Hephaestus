@@ -31,7 +31,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Reapplies the erasures that a database restore undid, from the operator-held manifest: disconnects, then workspace
- * purges, then erased documentation collections, deleted conversation messages, withdrawn team work, erased Slack
+ * purges, then erased documentation collections, deleted conversation messages, withdrawn team work, removed teams and
+ * team members, erased Slack
  * channels and Slack messages changed in Slack, then people. It runs only in a server with background work off, so no scheduled task,
  * claimer or inbox subscriber writes while it skips the purge's quiescence guards; the {@code erasure-recovery} profile
  * turns background work off, and startup stops if anything turns it on again.
@@ -96,8 +97,8 @@ final class PersonDataRecovery implements SmartLifecycle {
     }
 
     /**
-     * Version 5 adds exact personal goal deletions. An earlier manifest cannot say that there were none. The two team
-     * work lists may be absent while nothing submits team work.
+     * Version 5 adds exact personal goal deletions. An earlier manifest cannot say that there were none. The four team
+     * lists may be absent while nothing writes team projects or team work.
      */
     record Manifest(
             int version,
@@ -113,7 +114,9 @@ final class PersonDataRecovery implements SmartLifecycle {
             List<SlackMessageChange> slackMessageChanges,
             List<SlackChannelErasure> slackChannelErasures,
             @Nullable List<TeamVersionWithdrawal> teamVersionWithdrawals,
-            @Nullable List<WorkspaceDeparture> workspaceDepartures) {}
+            @Nullable List<WorkspaceDeparture> workspaceDepartures,
+            @Nullable List<TeamRemoval> teamRemovals,
+            @Nullable List<TeamMemberRemoval> teamMemberRemovals) {}
 
     record WorkspacePurge(long workspaceId) {}
 
@@ -122,6 +125,12 @@ final class PersonDataRecovery implements SmartLifecycle {
 
     /** A person who left a workspace, which withdraws the team work that they submitted there. */
     record WorkspaceDeparture(long workspaceId, long accountId) {}
+
+    /** A project team that was removed. */
+    record TeamRemoval(long workspaceId, UUID teamId) {}
+
+    /** A person who was taken out of a project team. */
+    record TeamMemberRemoval(long workspaceId, UUID teamId, long accountId) {}
 
     record Disconnect(long workspaceId, long connectionId) {}
 
@@ -200,6 +209,9 @@ final class PersonDataRecovery implements SmartLifecycle {
             List<TeamVersionWithdrawal> withdrawals =
                     Objects.requireNonNullElse(manifest.teamVersionWithdrawals(), List.of());
             List<WorkspaceDeparture> departures = Objects.requireNonNullElse(manifest.workspaceDepartures(), List.of());
+            List<TeamRemoval> removedTeams = Objects.requireNonNullElse(manifest.teamRemovals(), List.of());
+            List<TeamMemberRemoval> removedMembers =
+                    Objects.requireNonNullElse(manifest.teamMemberRemovals(), List.of());
             boolean none = manifest.people().isEmpty()
                     && manifest.workspacePurges().isEmpty()
                     && manifest.disconnects().isEmpty()
@@ -209,7 +221,9 @@ final class PersonDataRecovery implements SmartLifecycle {
                     && manifest.slackMessageChanges().isEmpty()
                     && manifest.slackChannelErasures().isEmpty()
                     && withdrawals.isEmpty()
-                    && departures.isEmpty();
+                    && departures.isEmpty()
+                    && removedTeams.isEmpty()
+                    && removedMembers.isEmpty();
             Instant now = Instant.now();
             if (manifest.restorePoint().isAfter(now)
                     || manifest.noLaterErasures() != none
@@ -235,6 +249,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                             .anyMatch(version -> version.workspaceId() <= 0 || version.versionId() == null)
                     || departures.stream()
                             .anyMatch(departure -> departure.workspaceId() <= 0 || departure.accountId() <= 0)
+                    || removedTeams.stream().anyMatch(team -> team.workspaceId() <= 0 || team.teamId() == null)
+                    || removedMembers.stream()
+                            .anyMatch(member -> member.workspaceId() <= 0
+                                    || member.teamId() == null
+                                    || member.accountId() <= 0)
                     || manifest.slackMessageChanges().stream()
                             .anyMatch(message -> message.workspaceId() <= 0
                                     || message.messageId() <= 0
@@ -268,6 +287,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             content.deleteAgain(manifest.messageDeletions(), recordDeletions);
             // Before the people: erasure of an account also ends the versions that this leaves available.
             content.withdrawAgain(withdrawals, departures);
+            content.removeTeamsAgain(removedTeams, removedMembers);
             for (SlackChannelErasure channel : manifest.slackChannelErasures()) {
                 Instant erasedAt = Objects.requireNonNullElse(channel.erasedAt(), manifest.restorePoint());
                 slackChannels.eraseAgain(

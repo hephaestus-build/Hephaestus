@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackMessageChanges;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
@@ -172,7 +173,15 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 "noLaterErasures":false,"workspaceDepartures":[{"workspaceId":3,"accountId":"57.9"}]""", """
                 "noLaterErasures":false,
                 "teamVersionWithdrawals":[{"workspaceId":3.9,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}]""", """
-                "noLaterErasures":true,"workspaceDepartures":[{"workspaceId":3,"accountId":57}]"""})
+                "noLaterErasures":true,"workspaceDepartures":[{"workspaceId":3,"accountId":57}]""", """
+                "noLaterErasures":false,"teamRemovals":[{"workspaceId":3}]""", """
+                "noLaterErasures":false,
+                "teamRemovals":[{"workspaceId":0,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}]""", """
+                "noLaterErasures":false,
+                "teamMemberRemovals":[{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","accountId":0}]""", """
+                "noLaterErasures":false,"teamMemberRemovals":[{"workspaceId":3,"accountId":57}]""", """
+                "noLaterErasures":true,
+                "teamRemovals":[{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}]"""})
     void shouldKeepProcessingStoppedForATeamWorkListItCannotApply(String lists, CapturedOutput output)
             throws Exception {
         assertBlocked(manifest("""
@@ -220,6 +229,61 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(versionState(course, kept)).isEqualTo("AVAILABLE");
         assertThat(versionState(course, expired)).isEqualTo("EXPIRED");
         assertThat(versionState(other, elsewhere)).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void shouldRemoveAgainTheListedTeamsAndTeamMembers() throws Exception {
+        Workspace courseWorkspace = workspace("recovery-teams");
+        Workspace otherWorkspace = workspace("recovery-teams-other");
+        long course = Objects.requireNonNull(courseWorkspace.getId());
+        long other = Objects.requireNonNull(otherWorkspace.getId());
+        long student = account("Student");
+        long classmate = account("Classmate");
+        var memberships = beans.getBean(MembershipService.class);
+        memberships.createMembership(courseWorkspace, student, WorkspaceRole.MEMBER);
+        memberships.createMembership(courseWorkspace, classmate, WorkspaceRole.MEMBER);
+        memberships.createMembership(otherWorkspace, student, WorkspaceRole.MEMBER);
+        UUID ofRemovedTeam = teamVersion(course, student);
+        UUID ofRemovedMember = teamVersion(course, student);
+        UUID kept = teamVersion(course, classmate);
+        UUID elsewhere = teamVersion(other, student);
+        UUID removed = teamOf(ofRemovedTeam);
+        UUID left = teamOf(ofRemovedMember);
+        // A team that the restore lacks and one that another workspace names change nothing.
+        Path manifest = manifest("""
+                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","people":[],"noLaterErasures":false,
+                 "teamRemovals":[{"workspaceId":%1$d,"teamId":"%2$s"},{"workspaceId":%1$d,"teamId":"%2$s"},{"workspaceId":%1$d,"teamId":"%3$s"},{"workspaceId":%1$d,"teamId":"%4$s"}],
+                 "teamMemberRemovals":[{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d},{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d},{"workspaceId":%7$d,"teamId":"%8$s","accountId":%9$d}]}
+                """.formatted(
+                course,
+                removed,
+                UUID.randomUUID(),
+                teamOf(elsewhere),
+                left,
+                student,
+                course,
+                teamOf(kept),
+                student));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(versionState(course, ofRemovedTeam)).isEqualTo("WITHDRAWN");
+        assertThat(versionState(course, ofRemovedMember)).isEqualTo("WITHDRAWN");
+        assertThat(versionState(course, kept)).isEqualTo("AVAILABLE");
+        assertThat(versionState(other, elsewhere)).isEqualTo("AVAILABLE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM project_team_member WHERE account_id = ?", Long.class, classmate))
+                .isEqualTo(1);
+    }
+
+    private UUID teamOf(UUID version) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT i.team_id FROM team_item i JOIN team_item_version v ON v.item_id = i.id WHERE v.id = ?",
+                UUID.class,
+                version));
     }
 
     private Workspace workspace(String slug) {
@@ -341,6 +405,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 List.of(),
                 List.of(),
                 null,
+                null,
+                null,
                 null)));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing, recoveryService)) {
@@ -400,6 +466,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                null,
+                null,
                 null,
                 null)));
         var journal = new RecordingPrivacyJournal();
@@ -514,6 +582,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                null,
+                null,
                 null,
                 null)));
         var processing = new AtomicBoolean();
@@ -679,7 +749,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 jdbc,
                                 beans.getBean(RestoredMessageDeletions.class),
                                 (owner, ids) -> {},
-                                beans.getBean(RestoredTeamWork.class)),
+                                beans.getBean(RestoredTeamWork.class),
+                                beans.getBean(RestoredTeamProjects.class)),
                         beans.getBean(RestoredCollectionErasures.class),
                         beans.getBean(RestoredSlackMessageChanges.class),
                         beans.getBean(RestoredSlackChannelErasures.class),

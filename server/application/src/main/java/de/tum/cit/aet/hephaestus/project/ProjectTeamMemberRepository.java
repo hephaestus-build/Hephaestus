@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMember, UUID> {
 
@@ -53,6 +54,18 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
 
         Instant getJoinedAt();
     }
+
+    /** Takes the account out of the team. The database withdraws what the account submitted there. */
+    @Modifying
+    @Transactional
+    @Query(
+            value = "DELETE FROM project_team_member"
+                    + " WHERE team_id = :teamId AND workspace_id = :workspaceId AND account_id = :accountId",
+            nativeQuery = true)
+    void deleteMember(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("accountId") long accountId);
 
     /** Adds the claimed account to every team of the absorbed one that it is not in yet. */
     @Modifying
