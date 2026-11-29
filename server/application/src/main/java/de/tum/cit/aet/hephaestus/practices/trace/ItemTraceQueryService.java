@@ -52,7 +52,7 @@ public class ItemTraceQueryService {
     public ItemTraceDTO trace(long ws, long itemId) {
         var item = requireItem(ws, itemId);
         var history = reviewsForItem(ws, itemId);
-        var resultRows = results.findByWorkspaceIdAndItemIdOrderByRecordedAtDescIdDesc(ws, itemId);
+        var resultRows = results.findOutsideTeamReviews(ws, itemId);
         var practiceRows = practices.findByWorkspaceIdAndKind(ws, new ItemKind(item.kind()));
         // Each review's assignments, the versions they pinned and each review's reference are read once for the trace.
         Map<UUID, Map<Long, ReviewPractice>> assignedByReview = new HashMap<>();

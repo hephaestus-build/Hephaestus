@@ -361,7 +361,7 @@ public class ScanReportService {
     private @Nullable Review baseline(Review current) {
         var setup = current.getSetupId();
         var candidates = setup == null
-                ? reviews.findByWorkspaceIdAndItemIdAndKindAndSetupIdIsNullOrderByOrderedAtDesc(
+                ? reviews.findByWorkspaceIdAndItemIdAndKindAndSetupIdIsNullAndAudienceTeamIdIsNullOrderByOrderedAtDesc(
                         current.getWorkspaceId(), current.getItemId(), ReviewKind.SCAN)
                 : reviews.findByWorkspaceIdAndItemIdAndKindAndSetupIdOrderByOrderedAtDesc(
                         current.getWorkspaceId(), current.getItemId(), ReviewKind.SCAN, setup);

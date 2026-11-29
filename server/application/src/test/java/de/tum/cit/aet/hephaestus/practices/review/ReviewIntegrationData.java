@@ -241,7 +241,8 @@ public class ReviewIntegrationData {
                 new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
                 ReviewStatus.COMPLETE,
                 null,
-                kinds);
+                kinds,
+                true);
     }
 
     private Result result(
@@ -253,7 +254,23 @@ public class ReviewIntegrationData {
             HostCoverage coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason) {
-        return result(s, outcome, orderedAt, recordedAt, itemVersion, coverage, status, reason, null);
+        return result(s, outcome, orderedAt, recordedAt, itemVersion, coverage, status, reason, null, true);
+    }
+
+    /** A result that names no person, such as a scan's result for a file. */
+    @Transactional
+    public Result resultWithoutPerson(Scenario s, ResultOutcome outcome, Instant at) {
+        return result(
+                s,
+                outcome,
+                at,
+                at,
+                "version-" + UUID.randomUUID(),
+                new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
+                ReviewStatus.COMPLETE,
+                null,
+                null,
+                false);
     }
 
     private Result result(
@@ -265,7 +282,9 @@ public class ReviewIntegrationData {
             HostCoverage coverage,
             ReviewStatus status,
             @Nullable ReviewStopReason reason,
-            @Nullable Set<SourceKind> declaredSources) {
+            @Nullable Set<SourceKind> declaredSources,
+            boolean withPerson) {
+        @Nullable Long person = withPerson ? s.account().getId() : null;
         var review = Review.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(s.workspace().getId())
@@ -319,7 +338,10 @@ public class ReviewIntegrationData {
                 .itemId(s.item().getId())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
-                .detail(json.createObjectNode().put("developerId", s.account().getId()))
+                .detail(
+                        person == null
+                                ? json.createObjectNode()
+                                : json.createObjectNode().put("developerId", person))
                 .build());
         var result = Result.builder()
                 .id(UUID.randomUUID())
@@ -329,7 +351,7 @@ public class ReviewIntegrationData {
                 .practiceVersionId(s.practice().getCurrentVersion().getId())
                 .itemId(s.item().getId())
                 .itemVersion(review.getItemVersion())
-                .developerId(s.account().getId())
+                .developerId(person)
                 .outcome(outcome)
                 .summary("Recorded result")
                 .explanation("The captured change supports this result.")

@@ -250,8 +250,11 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     List<Review> findByWorkspaceIdAndItemIdAndKindAndSetupIdOrderByOrderedAtDesc(
             long workspaceId, long itemId, ReviewKind kind, UUID setupId);
 
-    /** The scans of an item that no review setup started, newest first. */
-    List<Review> findByWorkspaceIdAndItemIdAndKindAndSetupIdIsNullOrderByOrderedAtDesc(
+    /**
+     * The scans of an item that no review setup started and no team reads, newest first. A team review whose setup was
+     * deleted has no setup, and it must not become the baseline of a scan outside its team.
+     */
+    List<Review> findByWorkspaceIdAndItemIdAndKindAndSetupIdIsNullAndAudienceTeamIdIsNullOrderByOrderedAtDesc(
             long workspaceId, long itemId, ReviewKind kind);
 
     /** The name of each review setup of {@code setupIds} that still exists. */

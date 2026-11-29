@@ -24,9 +24,14 @@ public interface ResultHistoryRepository extends Repository<Result, UUID> {
     @Query(value = HISTORY + " AND r.item_id=:itemId AND r.practice_id=:practiceId" + NEWEST_FIRST, nativeQuery = true)
     List<Result> forItem(long workspaceId, long itemId, long practiceId, Pageable page);
 
+    /** The history that {@code reviewId}'s assignment may read: results of reviews with its team, or with none. */
     @Query(
             value = HISTORY + " AND r.item_id=:itemId AND r.practice_id=:practiceId"
-                    + " AND r.person_account_id IS NOT DISTINCT FROM CAST(:accountId AS bigint)" + NEWEST_FIRST,
+                    + " AND r.person_account_id IS NOT DISTINCT FROM CAST(:accountId AS bigint)"
+                    + " AND EXISTS(SELECT 1 FROM review reader WHERE reader.id=:reviewId"
+                    + " AND reader.workspace_id=r.workspace_id"
+                    + " AND reader.audience_team_id IS NOT DISTINCT FROM q.audience_team_id)" + NEWEST_FIRST,
             nativeQuery = true)
-    List<Result> forAssignment(long workspaceId, long itemId, long practiceId, @Nullable Long accountId, Pageable page);
+    List<Result> forAssignment(
+            long workspaceId, UUID reviewId, long itemId, long practiceId, @Nullable Long accountId, Pageable page);
 }

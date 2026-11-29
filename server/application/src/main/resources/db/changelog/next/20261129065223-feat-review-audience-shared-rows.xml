@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795935143509-1" author="hephaestus">
+        <comment>A review item names only a result of a review with the same team, or of a review without a team when it has none (ADR 0167 decision 3; REVIEWS-CONTRACT rule 2).</comment>
+        <createProcedure>
+CREATE FUNCTION public.guard_review_item_team() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.result_id IS NOT NULL AND EXISTS (
+            SELECT 1 FROM public.result r
+            JOIN public.review source ON source.id = r.review_id AND source.workspace_id = r.workspace_id
+            JOIN public.review reader ON reader.id = NEW.review_id AND reader.workspace_id = NEW.workspace_id
+            WHERE r.id = NEW.result_id AND r.workspace_id = NEW.workspace_id
+            AND source.audience_team_id IS DISTINCT FROM reader.audience_team_id) THEN
+        RAISE EXCEPTION 'a review item names only a result of a review with its team' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>CREATE TRIGGER review_item_team AFTER INSERT OR UPDATE OF result_id ON public.review_item FOR EACH ROW EXECUTE FUNCTION public.guard_review_item_team();</sql>
+        <rollback>
+            <sql>DROP TRIGGER IF EXISTS review_item_team ON public.review_item; DROP FUNCTION IF EXISTS public.guard_review_item_team();</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
