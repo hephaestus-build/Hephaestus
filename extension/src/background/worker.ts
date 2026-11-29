@@ -20,7 +20,7 @@ import {
 	WorkspaceDirectory,
 } from "~/background/context";
 import { toRpcError, WorkerError } from "~/background/errors";
-import { discoverInstance, resolveInstanceOrigin } from "~/background/instance";
+import { discoverInstance } from "~/background/instance";
 import { serverTooOld } from "~/background/server-fit";
 import { type Credentials, SessionStore } from "~/background/session";
 import { signIn, type SignInMethod } from "~/background/sign-in";
@@ -408,9 +408,6 @@ type Handler<K extends keyof RpcResponses> = (
 
 const handlers: { [K in keyof RpcResponses]: Handler<K> } = {
 	"get-state": async () => appState(),
-	"resolve-instance-origin": async (request) => ({
-		origin: await resolveInstanceOrigin(request.origin, DEVELOPMENT_BUILD),
-	}),
 
 	async "configure-instance"(request) {
 		configurationRequest += 1;
