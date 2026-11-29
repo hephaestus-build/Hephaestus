@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -84,8 +85,12 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
         UUID abroad = decide(other, student);
         UUID theirs = decide(course, classmate);
 
-        eraseThroughARequest(student, false);
+        UUID request = eraseThroughARequest(student, false);
 
+        // The stores did the work, and not a database cascade: each removed its own rows.
+        var receipts = PersonDataStoreReceipt.counts(
+                mapper, Objects.requireNonNull(personData.get(request).request().getCompletedJson()));
+        assertThat(receipts).containsEntry("project_team_member", 2L).containsEntry("team_decision", 2L);
         assertThat(members(student)).isZero();
         assertThat(members(classmate)).isEqualTo(2);
         for (UUID decision : List.of(mine, abroad))
