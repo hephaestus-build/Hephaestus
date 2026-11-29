@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewAudienceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDetailDTO;
@@ -78,6 +79,13 @@ public class ReviewSummaryQueryService {
     public Review require(long ws, UUID id) {
         return reviews.findByIdAndWorkspaceId(id, ws)
                 .orElseThrow(() -> new EntityNotFoundException("Review", id.toString()));
+    }
+
+    /** The review, if today's routes show its content; a team review reads as unknown, as one of another workspace. */
+    public Review requireShown(long ws, UUID id) {
+        var review = require(ws, id);
+        if (!TeamAudience.shown(review)) throw new EntityNotFoundException("Review", id.toString());
+        return review;
     }
 
     public Page<ReviewSummaryDTO> list(long workspaceId, ReviewFilterParams filter, Pageable page) {
@@ -153,23 +161,27 @@ public class ReviewSummaryQueryService {
             var eventId = review.getEventId();
             var event = eventId == null ? null : reads.refs.events().get(eventId);
             var practices = practices(review, rows, reads);
+            var state = Objects.requireNonNull(reads.refs.states().get(review.getId()));
+            boolean shown = state == ReviewContentState.SHOWN;
+            var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
             summaries.put(
                     review.getId(),
                     new ReviewSummaryDTO(
                             review.getId(),
+                            state,
                             review.getKind(),
-                            Objects.requireNonNull(reads.refs.items().get(review.getItemId())),
-                            review.getItemVersion(),
+                            shown ? item : ReviewContentStates.withheld(item),
+                            shown ? review.getItemVersion() : null,
                             review.getOrigin(),
                             review.getStatus(),
                             review.getCreatedAt(),
                             review.getCompletedAt(),
-                            event,
+                            shown ? event : null,
                             review.getBatchId(),
                             review.getOrderedAt(),
                             review.getStopReason(),
-                            practices,
-                            reads.resultCounts(review.getId(), null),
+                            shown ? practices : List.of(),
+                            shown ? reads.resultCounts(review.getId(), null) : null,
                             ReviewFeedbackCountsDTO.from(reads.feedback.getOrDefault(review.getId(), Map.of())),
                             Math.toIntExact(jobs.values().stream()
                                     .mapToLong(Long::longValue)
@@ -184,7 +196,9 @@ public class ReviewSummaryQueryService {
                             versionKind(review),
                             audience(review),
                             null,
-                            coverage(practices),
+                            // An admin outside the team reads a team review's coverage (ADR 0167 decision 3); once
+                            // the version ended, its rows go, and coverage would read as zero.
+                            state == ReviewContentState.UNAVAILABLE ? List.of() : coverage(practices),
                             null));
         }
         return summaries;
@@ -320,6 +334,8 @@ public class ReviewSummaryQueryService {
         var r = require(ws, id);
         var s = summary(r);
         var snapshot = runtime.runtime(ws, id).orElse(null);
+        // A job's error text can quote the reviewed work.
+        boolean shown = s.contentState() == ReviewContentState.SHOWN;
         var runtimeDTO = snapshot == null
                 ? null
                 : new ReviewRuntimeDTO(snapshot.jobs().stream()
@@ -332,11 +348,12 @@ public class ReviewSummaryQueryService {
                                 j.startedAt(),
                                 j.completedAt(),
                                 j.exitCode(),
-                                j.errorMessage(),
+                                shown ? j.errorMessage() : null,
                                 j.traceId()))
                         .toList());
         return new ReviewDetailDTO(
                 s.id(),
+                s.contentState(),
                 s.kind(),
                 s.item(),
                 s.itemVersion(),

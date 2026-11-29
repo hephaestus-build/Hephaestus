@@ -102,9 +102,10 @@ afterEach(() => {
 	server.events.removeListener("request:start", record);
 });
 
-/** A review of work, not a scan, that recorded a Not met result. */
+/** A review of work, not a scan, that recorded a Not met result, with the counts it shows. */
 function reviewWithNotMet() {
-	return reviews.find((row) => row.results.notMet > 0 && row.kind !== "SCAN");
+	const review = reviews.find((row) => (row.results?.notMet ?? 0) > 0 && row.kind !== "SCAN");
+	return review?.results ? { ...review, results: review.results } : undefined;
 }
 
 function openRow(kind: string, name: string) {

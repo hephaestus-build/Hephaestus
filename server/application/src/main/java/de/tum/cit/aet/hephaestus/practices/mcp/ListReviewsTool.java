@@ -40,9 +40,10 @@ class ListReviewsTool implements McpTool {
 
     static final String REVIEW_SCHEMA =
             """
-            {"type": "object", "required": ["id", "kind", "origin", "status", "createdAt", "completedAt", "stopReason", "item", "practices"],
+            {"type": "object", "required": ["id", "contentState", "kind", "origin", "status", "createdAt", "completedAt", "stopReason", "item", "practices"],
              "additionalProperties": false,
-             "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "origin": {"type": "string"}, "status": {"type": "string"},
+             "properties": {"id": {"type": "string"}, "contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN", "UNAVAILABLE"], "description": "HIDDEN: a team review, whose practices only its team reads. UNAVAILABLE: the submitted version it read is no longer available. Both list no practices."},
+                 "kind": {"type": "string"}, "origin": {"type": "string"}, "status": {"type": "string"},
                  "createdAt": {"type": "string"}, "completedAt": {"type": ["string", "null"]}, "stopReason": {"type": ["string", "null"]},
                  "item": %s, "practices": {"type": "array", "items": %s}}}
             """.formatted(McpProjections.ITEM_REFERENCE_SCHEMA, McpProjections.PRACTICE_STATUS_SCHEMA);
@@ -88,6 +89,7 @@ class ListReviewsTool implements McpTool {
     static Review row(ReviewSummaryDTO review) {
         return new Review(
                 review.id().toString(),
+                review.contentState().name(),
                 review.kind().name(),
                 review.origin().name(),
                 review.status().name(),
@@ -102,6 +104,7 @@ class ListReviewsTool implements McpTool {
 
     record Review(
             String id,
+            String contentState,
             String kind,
             String origin,
             String status,

@@ -25,6 +25,7 @@ import { FeedbackChecks } from "@/components/practice-trace/FeedbackChecks";
 import { PracticeScriptTraceLine } from "@/components/practice-trace/PracticeScriptTraceLine";
 import { FOUND_BY_DESCRIPTIONS, FOUND_BY_LABELS } from "@/components/practice-trace/trace-format";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
@@ -118,7 +119,11 @@ function reviewNow(review: ReviewDetail): string | undefined {
 		return partialReviewScope(review.kind);
 	}
 	// The sentence names results, so a feedback count alone does not earn it.
-	if ((review.status === "FAILED" || review.status === "CANCELLED") && hasResults(review.results)) {
+	if (
+		(review.status === "FAILED" || review.status === "CANCELLED") &&
+		review.results !== null &&
+		hasResults(review.results)
+	) {
 		return "Observations recorded before it stopped remain in this review.";
 	}
 	return undefined;
@@ -172,7 +177,8 @@ export function ReviewLevel({
 			</>
 		);
 	}
-	const cancellable = isActiveReview(review.status);
+	// A review whose content is not shown here is not cancelled here either: the server answers it as unknown.
+	const cancellable = isActiveReview(review.status) && review.contentState === "SHOWN";
 	const scripted = review.practices.filter((practice) => practice.script !== null);
 	return (
 		<>
@@ -459,19 +465,23 @@ function ReviewWhat({
 				</span>
 			</ReviewFact>
 			<ReviewFact label="Observations">
-				<ResultCountLinks
-					workspaceSlug={workspaceSlug}
-					counts={review.results}
-					scope={{ reviewId: review.id }}
-					empty="None available"
-				/>
+				{review.results === null ? (
+					<span className="text-muted-foreground">{withheldContentWords(review.contentState)}</span>
+				) : (
+					<ResultCountLinks
+						workspaceSlug={workspaceSlug}
+						counts={review.results}
+						scope={{ reviewId: review.id }}
+						empty="None available"
+					/>
+				)}
 			</ReviewFact>
 			{review.kind !== "SCAN" && (
 				<ReviewFact label="Feedback">
 					<FeedbackCountLinks workspaceSlug={workspaceSlug} review={review} />
 				</ReviewFact>
 			)}
-			{review.kind === "SCAN" && (
+			{review.kind === "SCAN" && review.contentState === "SHOWN" && (
 				<ReviewFact label="Report">
 					<Link
 						to="/w/$workspaceSlug/admin/practices/scans/$scanId"
@@ -581,6 +591,10 @@ function ReviewPracticeList({
 	workspaceSlug: string;
 	review: ReviewDetail;
 }) {
+	const withheld = withheldContentWords(review.contentState);
+	if (withheld !== undefined) {
+		return <p className="text-sm text-muted-foreground">{withheld}</p>;
+	}
 	if (review.practices.length === 0) {
 		return (
 			<p className="text-sm text-muted-foreground">

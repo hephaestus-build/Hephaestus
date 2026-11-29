@@ -27803,6 +27803,8 @@ components:
           - string
           - "null"
           format: date-time
+        contentState:
+          $ref: "#/components/schemas/ReviewContentState"
         createdAt:
           type: string
           format: date-time
@@ -27840,7 +27842,12 @@ components:
           - $ref: "#/components/schemas/ReviewProgress"
           - type: "null"
         results:
-          $ref: "#/components/schemas/ReviewResultCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewResultCounts"
+            description: The review's outcome counts; null unless contentState is
+              SHOWN
+          - type: "null"
+          description: The review's outcome counts; null unless contentState is SHOWN
         startedBy:
           anyOf:
           - $ref: "#/components/schemas/ItemEvent"
@@ -27855,6 +27862,7 @@ components:
       - activeJobCount
       - batchId
       - completedAt
+      - contentState
       - createdAt
       - feedback
       - id
@@ -28149,6 +28157,17 @@ components:
       - evidence
       - setup
       - version
+    ReviewContentState:
+      type: string
+      description: "What this read shows of the review's content. HIDDEN: a team review,\
+        \ whose content only the team's members read; status, times, cost, setup and\
+        \ coverage are shown. UNAVAILABLE: the submitted version that the review read\
+        \ is no longer available, so no evidence, outcome or count is shown. In both,\
+        \ practices is empty and results is null."
+      enum:
+      - SHOWN
+      - HIDDEN
+      - UNAVAILABLE
     ReviewContext:
       type: object
       properties:
@@ -28210,6 +28229,8 @@ components:
           - string
           - "null"
           format: date-time
+        contentState:
+          $ref: "#/components/schemas/ReviewContentState"
         coverage:
           type: array
           items:
@@ -28259,7 +28280,12 @@ components:
           - $ref: "#/components/schemas/ReviewProgress"
           - type: "null"
         results:
-          $ref: "#/components/schemas/ReviewResultCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewResultCounts"
+            description: The review's outcome counts; null unless contentState is
+              SHOWN
+          - type: "null"
+          description: The review's outcome counts; null unless contentState is SHOWN
         reviewedVersion:
           anyOf:
           - $ref: "#/components/schemas/ReviewedVersion"
@@ -28292,6 +28318,7 @@ components:
       - batchId
       - change
       - completedAt
+      - contentState
       - coverage
       - createdAt
       - evidence
@@ -29912,6 +29939,8 @@ components:
           - string
           - "null"
           format: date-time
+        contentState:
+          $ref: "#/components/schemas/ReviewContentState"
         coverage:
           type: array
           items:
@@ -29953,7 +29982,12 @@ components:
           - $ref: "#/components/schemas/ReviewProgress"
           - type: "null"
         results:
-          $ref: "#/components/schemas/ReviewResultCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewResultCounts"
+            description: The review's outcome counts; null unless contentState is
+              SHOWN
+          - type: "null"
+          description: The review's outcome counts; null unless contentState is SHOWN
         reviewedVersion:
           anyOf:
           - $ref: "#/components/schemas/ReviewedVersion"
@@ -29980,6 +30014,7 @@ components:
       - batchId
       - change
       - completedAt
+      - contentState
       - coverage
       - createdAt
       - feedback

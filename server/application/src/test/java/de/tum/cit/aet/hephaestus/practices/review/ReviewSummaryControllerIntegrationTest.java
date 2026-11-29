@@ -152,7 +152,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                     .filter(s -> s.id().equals(eachScan.getId()))
                     .findFirst()
                     .orElseThrow();
-            assertThat(scanSummary.results().notMet()).isOne();
+            assertThat(Objects.requireNonNull(scanSummary.results()).notMet()).isOne();
             assertThat(scanSummary.jobCount()).isOne();
         }
         for (int review = 0; review < recorded.size(); review++) {
@@ -163,8 +163,9 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                     .orElseThrow();
             boolean met = result.getOutcome() == ResultOutcome.MET;
             assertThat(summary.practices()).hasSize(review < 2 ? 2 : 3);
-            assertThat(summary.results().met()).isEqualTo(met ? 1 : 0);
-            assertThat(summary.results().notMet()).isEqualTo(met ? 0 : 1);
+            var outcomes = Objects.requireNonNull(summary.results());
+            assertThat(outcomes.met()).isEqualTo(met ? 1 : 0);
+            assertThat(outcomes.notMet()).isEqualTo(met ? 0 : 1);
             assertThat(summary.jobCount()).isEqualTo(1);
             assertThat(summary.feedback().delivered()).isOne();
             var event = eventOfReview.get(result.getReviewId());

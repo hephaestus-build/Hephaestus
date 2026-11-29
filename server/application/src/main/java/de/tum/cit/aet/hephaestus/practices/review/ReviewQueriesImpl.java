@@ -56,7 +56,9 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     + " p.workspace_id=r.workspace_id LEFT JOIN practice_group g ON g.id=p.group_id AND"
                     + " g.workspace_id=p.workspace_id WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id AND"
                     + " NOT EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND"
-                    + " m.result_id=r.id AND m.kind='INCORRECT' AND m.removed_at IS NULL)");
+                    + " m.result_id=r.id AND m.kind='INCORRECT' AND m.removed_at IS NULL)"
+                    // A filter by practice would otherwise tell which practices a team review judged.
+                    + " AND " + TeamAudience.RESULT);
             add(basis, params, "p.slug=:practice", "practice", filter.practiceSlug());
             add(basis, params, "g.slug=:group", "group", filter.groupSlug());
             where.append(" AND " + basis + ")");

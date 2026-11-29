@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueueSnapshot;
@@ -32,16 +33,21 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     private final ReviewRuntimeQuery runtime = mock(ReviewRuntimeQuery.class);
     private final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
     private final ReviewProgressService progress = mock(ReviewProgressService.class);
+    private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final ReviewContentStates states = mock(ReviewContentStates.class);
     private final ReviewQueueService service =
-            new ReviewQueueService(runtime, references, Clock.fixed(now, ZoneOffset.UTC), progress);
+            new ReviewQueueService(runtime, references, Clock.fixed(now, ZoneOffset.UTC), progress, reviews, states);
 
     @BeforeEach
     void queueOneReviewOfOnePersonsWork() {
-        var job = new ReviewQueueJob(UUID.randomUUID(), UUID.randomUUID(), 5L, ReviewJobStatus.QUEUED, false, now);
+        var review = UUID.randomUUID();
+        var job = new ReviewQueueJob(UUID.randomUUID(), review, 5L, ReviewJobStatus.QUEUED, false, now);
         when(runtime.queue(WORKSPACE, now, ReviewQueueService.HEAD_SIZE))
                 .thenReturn(new ReviewQueueSnapshot(now, 0, 1, now, 0, List.of(job), 0, 0));
         when(references.items(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(5L, item()));
         when(progress.progress(anyLong(), any())).thenReturn(Map.of());
+        when(states.onTodaysRoutes(eq(WORKSPACE), anyCollection()))
+                .thenReturn(Map.of(review, ReviewContentState.SHOWN));
     }
 
     /** ADR 0125: the queue shows the waiting work, never whose work it is. */

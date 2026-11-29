@@ -1,0 +1,392 @@
+package de.tum.cit.aet.hephaestus.practices.review;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.integration.core.item.Item;
+import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.StreamSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Today's review routes show a team review's metadata only, and no route shows the content of a review whose submitted
+ * version ended (ADR 0167 decision 3; REVIEWS-CONTRACT W1, W5). The reader is a workspace owner who is a member of the
+ * team. Each case keeps its control, a review from before the audience columns, which reads as before.
+ */
+class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private PracticeModelTestFixtures fixtures;
+
+    @Autowired
+    private ReviewOverviewRepository overview;
+
+    @Autowired
+    private ReviewTimingRepository timing;
+
+    @Autowired
+    private ItemRepository items;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Autowired
+    private WebTestClient http;
+
+    private Scenario scm;
+    private TeamReviewRows rows;
+    private UUID team;
+    private long ws;
+    private long developer;
+    private Instant at;
+    private Result shown;
+    private Result ofTeam;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        scm = data.scenario();
+        ws = scm.workspace().getId();
+        developer = Objects.requireNonNull(scm.account().getId());
+        rows = new TeamReviewRows(jdbc);
+        team = rows.team(ws, developer);
+        at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
+        shown = data.result(scm, ResultOutcome.NOT_MET, at);
+        ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
+        rows.readBy(ofTeam.getReviewId(), team);
+    }
+
+    @Test
+    void shouldListATeamReviewAsMetadataAndItsTwinInFull() {
+        var page = body("/practices/reviews?size=100");
+
+        var teamRow = row(page, ofTeam.getReviewId());
+        assertHidden(teamRow);
+        assertThat(teamRow.get("coverage"))
+                .as("an admin outside the team reads coverage")
+                .isNotEmpty();
+        var twin = row(page, shown.getReviewId());
+        assertThat(twin.get("contentState").asString()).isEqualTo("SHOWN");
+        assertThat(twin.get("practices")).isNotEmpty();
+        assertThat(twin.get("results").get("notMet").asInt()).isOne();
+        assertThat(twin.get("item").get("label").asString()).isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
+    }
+
+    @Test
+    void shouldNotFindATeamReviewByThePracticeOfItsResults() {
+        var page = body(
+                "/practices/reviews?size=100&practiceSlug=" + scm.practice().getSlug());
+
+        assertThat(ids(page))
+                .contains(shown.getReviewId().toString())
+                .doesNotContain(ofTeam.getReviewId().toString());
+    }
+
+    @Test
+    void shouldShowATeamReviewsDetailAsMetadataOnly() {
+        var detail = body("/practices/reviews/" + ofTeam.getReviewId());
+
+        assertHidden(detail);
+        assertThat(detail.get("usage")).isNotNull();
+        assertThat(body("/practices/reviews/" + shown.getReviewId())
+                        .get("contentState")
+                        .asString())
+                .isEqualTo("SHOWN");
+        get("/practices/reviews/"
+                        + data.result(data.inAnotherWorkspace(scm), ResultOutcome.MET, at)
+                                .getReviewId())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldAnswerACancelOfATeamReviewAsUnknownAndCancelNothing() {
+        var active = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
+        rows.readBy(active.getId(), team);
+
+        cancel(active.getId()).expectStatus().isNotFound().expectBody(Void.class);
+        cancel(UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
+
+        assertThat(jdbc.sql("SELECT cancel_requested FROM review WHERE id = :id")
+                        .param("id", active.getId())
+                        .query(Boolean.class)
+                        .single())
+                .isFalse();
+        var twin = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
+        cancel(twin.getId()).expectStatus().is2xxSuccessful().expectBody(Void.class);
+    }
+
+    @Test
+    void shouldShowATeamReviewsQueuedJobWithoutItsItem() {
+        var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
+        rows.readBy(queued.getId(), team);
+        var twin = data.queuedReviewOfOnePerson(scm, developer);
+
+        var head = body("/practices/reviews/queue").get("head");
+
+        var teamJob = byReview(head, queued.getId());
+        assertThat(teamJob.get("item").get("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
+        assertThat(teamJob.get("item").path("title").isMissingNode()).isTrue();
+        assertThat(byReview(head, twin.getId()).get("item").get("label").asString())
+                .isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
+    }
+
+    @Test
+    void shouldLeaveTeamResultsAndFeedbackOutOfTheOverview() {
+        fixtures.feedback(shown, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Shown feedback");
+        fixtures.feedback(ofTeam, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Team feedback");
+        data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
+        var from = at.minusSeconds(3600);
+        var to = Instant.now().plusSeconds(60);
+
+        assertThat(overview.outcomes(ws, from, to))
+                .filteredOn(row -> row.getPracticeId() == null)
+                .singleElement()
+                .satisfies(total -> assertThat(total.getCount()).isOne());
+        assertThat(overview.feedback(ws, from, to))
+                .filteredOn(row -> row.getPracticeId() == null)
+                .singleElement()
+                .satisfies(total -> assertThat(total.getCount()).isOne());
+        assertThat(overview.incorrect(ws, from, to))
+                .allSatisfy(row -> assertThat(row.getCount()).isZero());
+        assertThat(overview.buckets(ws, from, to, new Long[] {from.getEpochSecond()}))
+                .singleElement()
+                .satisfies(bucket -> {
+                    assertThat(bucket.getResults()).isOne();
+                    assertThat(bucket.getFeedback()).isOne();
+                });
+    }
+
+    @Test
+    void shouldNotCountTeamFeedbackWithheldAfterMerge() {
+        withheldAfterMerge(shown);
+        withheldAfterMerge(ofTeam);
+
+        assertThat(timing.withheldAfterMerge(
+                        ws, at.minusSeconds(3600), Instant.now().plusSeconds(60)))
+                .isOne();
+    }
+
+    @Test
+    void shouldReadAReviewOfAnEndedVersionAsEvidenceNoLongerAvailable() {
+        var board = teamWork();
+        var available = submitted(board, version(board, 1));
+        var withdrawn = version(board, 2);
+        var ofWithdrawn = submitted(board, withdrawn);
+        var expired = version(board, 3);
+        var ofExpired = submitted(board, expired);
+        end(withdrawn);
+        jdbc.sql("UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = :id")
+                .param("id", expired)
+                .update();
+        var removed = teamWork();
+        var ofRemoved = submitted(removed, version(removed, 1));
+        jdbc.sql("UPDATE team_item SET removed_at = now() WHERE id = :id")
+                .param("id", removed.teamItem())
+                .update();
+
+        var page = body("/practices/reviews?size=100");
+
+        assertHidden(row(page, available.getReviewId()));
+        for (var ended : new Result[] {ofWithdrawn, ofExpired, ofRemoved}) {
+            assertUnavailable(row(page, ended.getReviewId()));
+            assertUnavailable(body("/practices/reviews/" + ended.getReviewId()));
+        }
+        assertThat(row(page, shown.getReviewId()).get("contentState").asString())
+                .isEqualTo("SHOWN");
+    }
+
+    @Test
+    void shouldReadAReviewThatNamesNoAvailableVersionAsUnavailable() {
+        var board = teamWork();
+        version(board, 1);
+        var unknown = submitted(board, UUID.randomUUID().toString());
+        var unparsed = submitted(board, "version-1");
+        // A writer defect: a review that says it read a submitted version of work that no team submits.
+        var notTeamWork = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
+        markSubmitted(notTeamWork.getReviewId(), board.team());
+
+        var page = body("/practices/reviews?size=100");
+
+        for (var review : new Result[] {unknown, unparsed, notTeamWork})
+            assertUnavailable(row(page, review.getReviewId()));
+    }
+
+    private static void assertHidden(JsonNode review) {
+        assertThat(review.get("contentState").asString()).isEqualTo("HIDDEN");
+        assertWithheld(review);
+    }
+
+    private static void assertUnavailable(JsonNode review) {
+        assertThat(review.get("contentState").asString()).isEqualTo("UNAVAILABLE");
+        assertWithheld(review);
+        assertThat(review.get("coverage")).as("never zero coverage").isEmpty();
+    }
+
+    /** What both states leave out: practices, outcome counts, and what names the work or its version. */
+    private static void assertWithheld(JsonNode review) {
+        assertThat(review.get("practices")).isEmpty();
+        assertThat(review.get("results").isNull()).isTrue();
+        assertThat(review.get("itemVersion").isNull()).isTrue();
+        assertThat(review.get("startedBy").isNull()).isTrue();
+        var item = review.get("item");
+        assertThat(item.get("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
+        for (var field : new String[] {"title", "url", "container", "path", "parentId"})
+            assertThat(item.path(field).isMissingNode() || item.get(field).isNull())
+                    .as(field)
+                    .isTrue();
+        assertThat(review.get("status").asString()).isNotBlank();
+        assertThat(review.get("createdAt").asString()).isNotBlank();
+    }
+
+    private record TeamWork(Scenario scenario, UUID team, long teamItem) {}
+
+    /** A team project with one item that the developer's team submits, and the item row its reviews key on. */
+    private TeamWork teamWork() {
+        UUID board = rows.team(ws, developer);
+        long teamItem = jdbc.sql("INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
+                        + " VALUES (:ws, :team, 'team.board', now()) RETURNING id")
+                .param("ws", ws)
+                .param("team", board)
+                .query(Long.class)
+                .single();
+        var item = new Item();
+        item.setWorkspaceId(ws);
+        item.setKind(new ItemKind("team.board"));
+        item.setSourceId(teamItem);
+        item.setCreatedAt(Instant.now().minusSeconds(3600));
+        items.saveAndFlush(item);
+        return new TeamWork(new Scenario(scm.workspace(), scm.account(), scm.practice(), item), board, teamItem);
+    }
+
+    private UUID version(TeamWork work, int number) {
+        UUID version = UUID.randomUUID();
+        jdbc.sql("INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at) VALUES (:id, :ws, :item, :number, :account,"
+                        + " now() - interval '1 day', gen_random_uuid(), 'AVAILABLE', now() + interval '30 days')")
+                .param("id", version)
+                .param("ws", ws)
+                .param("item", work.teamItem())
+                .param("number", number)
+                .param("account", developer)
+                .update();
+        return version;
+    }
+
+    private Result submitted(TeamWork work, UUID version) {
+        return submitted(work, version.toString());
+    }
+
+    /** A closed team review of {@code version}; one open result per practice and item, so each earlier one ended. */
+    private Result submitted(TeamWork work, String version) {
+        var result = data.result(work.scenario(), ResultOutcome.NOT_MET, at, at, version);
+        markSubmitted(result.getReviewId(), work.team());
+        jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :id")
+                .param("id", result.getId())
+                .update();
+        return result;
+    }
+
+    /** A review gets its audience and kind of version once. */
+    private void markSubmitted(UUID review, UUID teamId) {
+        jdbc.sql("UPDATE review SET version_kind = 'SUBMITTED_VERSION', audience = 'TEAM', audience_team_id = :team"
+                        + " WHERE id = :id")
+                .param("team", teamId)
+                .param("id", review)
+                .update();
+    }
+
+    private void end(UUID version) {
+        jdbc.sql("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = :id")
+                .param("id", version)
+                .update();
+    }
+
+    private void withheldAfterMerge(Result result) {
+        jdbc.sql("INSERT INTO"
+                        + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,created_at)"
+                        + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','WITHHELD','ITEM_MERGED',:at)")
+                .param("id", UUID.randomUUID())
+                .param("ws", ws)
+                .param("review", result.getReviewId())
+                .param("item", result.getItemId())
+                .param("developer", developer)
+                .param("at", Timestamp.from(at))
+                .update();
+    }
+
+    private static JsonNode row(JsonNode page, UUID id) {
+        return StreamSupport.stream(page.get("content").spliterator(), false)
+                .filter(review -> review.get("id").asString().equals(id.toString()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no review " + id));
+    }
+
+    private static JsonNode byReview(JsonNode head, UUID reviewId) {
+        return StreamSupport.stream(head.spliterator(), false)
+                .filter(job -> job.get("reviewId").asString().equals(reviewId.toString()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no job of review " + reviewId));
+    }
+
+    private static List<String> ids(JsonNode page) {
+        return StreamSupport.stream(page.get("content").spliterator(), false)
+                .map(review -> review.get("id").asString())
+                .toList();
+    }
+
+    private JsonNode body(String path) {
+        return json.readTree(Objects.requireNonNull(get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody()));
+    }
+
+    private WebTestClient.ResponseSpec cancel(UUID review) {
+        return http.post()
+                .uri(root() + "/practices/reviews/" + review + "/cancel")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scm)))
+                .exchange();
+    }
+
+    private WebTestClient.ResponseSpec get(String path) {
+        return http.get()
+                .uri(root() + path)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scm)))
+                .exchange();
+    }
+
+    private String root() {
+        return "/workspaces/" + scm.workspace().getWorkspaceSlug();
+    }
+}

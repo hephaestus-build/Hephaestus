@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.RepositoryCommitRequestIte
 import de.tum.cit.aet.hephaestus.practices.review.dto.RepositoryCommitVersionDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewChangeDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDifference;
@@ -123,6 +124,13 @@ class ReviewsContractTest {
                 impossible.add(review.getKey() + " item kind " + kind);
             if (summary.get("kind").asString().equals("SCAN")
                     && !summary.get("progress").isNull()) impossible.add(review.getKey() + ": a scan has no progress");
+            if (!summary.get("contentState").asString().equals("SHOWN")) {
+                // A read that does not show the content sends no practice and no count of outcomes, never zeros.
+                if (!summary.get("practices").isEmpty()
+                        || !summary.get("results").isNull())
+                    impossible.add(review.getKey() + ": a review whose content is not shown has outcomes");
+                continue;
+            }
             for (var outcome : List.of("met", "notMet", "doesNotApply", "couldNotDetermine")) {
                 int sum = 0;
                 for (var practice : summary.get("practices"))
@@ -250,6 +258,8 @@ class ReviewsContractTest {
         Map<String, Object> contract = new LinkedHashMap<>();
         contract.put("requests", Map.of("repositoryCommit", repositoryRequest, "submittedVersion", versionRequest));
         reviews.put("itemRevisionOlder", olderItemReview());
+        reviews.put("submittedVersionHidden", notShown(submitted, ReviewContentState.HIDDEN));
+        reviews.put("submittedVersionUnavailable", notShown(submitted, ReviewContentState.UNAVAILABLE));
         contract.put("reviews", reviews);
         contract.put("schedules", List.of(recurringCheck()));
         return contract;
@@ -363,6 +373,45 @@ class ReviewsContractTest {
     /** One review as its history entry and as its detail. */
     private record ReviewCase(ReviewSummaryDTO summary, ReviewDetailDTO detail) {}
 
+    /**
+     * {@code shown} as a read that does not show its content: on an admin route (HIDDEN), or once its submitted version
+     * ended (UNAVAILABLE). Status, times, cost and setup stay; a hidden review keeps its coverage.
+     */
+    private static ReviewCase notShown(ReviewCase shown, ReviewContentState state) {
+        var s = shown.summary();
+        var item = ReviewContentStates.withheld(s.item());
+        var coverage = state == ReviewContentState.HIDDEN ? s.coverage() : List.<ReviewCoverageDTO>of();
+        var summary = new ReviewSummaryDTO(
+                s.id(),
+                state,
+                s.kind(),
+                item,
+                null,
+                s.origin(),
+                s.status(),
+                s.createdAt(),
+                s.completedAt(),
+                null,
+                s.batchId(),
+                s.orderedAt(),
+                s.stopReason(),
+                List.of(),
+                null,
+                s.feedback(),
+                s.jobCount(),
+                s.activeJobCount(),
+                s.model(),
+                s.progress(),
+                s.setup(),
+                s.versionKind(),
+                s.audience(),
+                // The submitted version and the comparison with an earlier one are content too.
+                null,
+                coverage,
+                null);
+        return new ReviewCase(summary, detailOf(summary, shown.detail().usage(), List.of()));
+    }
+
     private static ReviewCase detail(
             String id,
             ReviewKind kind,
@@ -379,6 +428,7 @@ class ReviewsContractTest {
             ReviewAudienceDTO audience) {
         var summary = new ReviewSummaryDTO(
                 UUID.fromString(id),
+                ReviewContentState.SHOWN,
                 kind,
                 item,
                 itemVersion,
@@ -408,36 +458,42 @@ class ReviewsContractTest {
                 change);
         return new ReviewCase(
                 summary,
-                new ReviewDetailDTO(
-                        summary.id(),
-                        summary.kind(),
-                        summary.item(),
-                        summary.itemVersion(),
-                        summary.origin(),
-                        summary.status(),
-                        summary.createdAt(),
-                        summary.completedAt(),
-                        summary.startedBy(),
-                        summary.batchId(),
-                        summary.orderedAt(),
-                        summary.stopReason(),
-                        summary.practices(),
-                        summary.results(),
-                        summary.feedback(),
-                        summary.jobCount(),
-                        summary.activeJobCount(),
-                        summary.model(),
-                        null,
-                        new ReviewUsageDTO("0.42", true, false, 12, 48_000, 3_200, List.of()),
-                        null,
-                        summary.progress(),
-                        summary.setup(),
-                        summary.versionKind(),
-                        summary.audience(),
-                        summary.reviewedVersion(),
-                        summary.coverage(),
-                        summary.change(),
-                        evidence));
+                detailOf(summary, new ReviewUsageDTO("0.42", true, false, 12, 48_000, 3_200, List.of()), evidence));
+    }
+
+    private static ReviewDetailDTO detailOf(
+            ReviewSummaryDTO summary, ReviewUsageDTO usage, List<ReviewEvidenceDTO> evidence) {
+        return new ReviewDetailDTO(
+                summary.id(),
+                summary.contentState(),
+                summary.kind(),
+                summary.item(),
+                summary.itemVersion(),
+                summary.origin(),
+                summary.status(),
+                summary.createdAt(),
+                summary.completedAt(),
+                summary.startedBy(),
+                summary.batchId(),
+                summary.orderedAt(),
+                summary.stopReason(),
+                summary.practices(),
+                summary.results(),
+                summary.feedback(),
+                summary.jobCount(),
+                summary.activeJobCount(),
+                summary.model(),
+                null,
+                usage,
+                null,
+                summary.progress(),
+                summary.setup(),
+                summary.versionKind(),
+                summary.audience(),
+                summary.reviewedVersion(),
+                summary.coverage(),
+                summary.change(),
+                evidence);
     }
 
     /** A practice whose every reviewed pair is Met. */
