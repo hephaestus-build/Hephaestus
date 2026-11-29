@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
 
-import { browserImage } from "./ci-browser.ts";
+import { browserImage, pullImage } from "./ci-browser.ts";
 import { asRecord, asString, parseJson } from "./lib/json.ts";
 
 const pin = {
@@ -48,4 +48,40 @@ async function inspect(directory: string): Promise<void> {
 void test("workflows and local actions cannot install system packages at runtime", async () => {
 	await inspect(".github/workflows");
 	await inspect(".github/actions");
+});
+
+void test("a failed image pull is tried again twice, after 15 s and 45 s, and then fails", async () => {
+	const waits: number[] = [];
+	const wait = async (milliseconds: number) => {
+		waits.push(milliseconds);
+	};
+	let pulls = 0;
+	await pullImage(
+		"image",
+		async () => {
+			pulls += 1;
+			if (pulls < 3) {
+				throw new Error("docker exited with code 1");
+			}
+		},
+		wait,
+	);
+	assert.equal(pulls, 3);
+	assert.deepEqual(waits, [15_000, 45_000]);
+
+	pulls = 0;
+	waits.length = 0;
+	await assert.rejects(
+		pullImage(
+			"image",
+			async () => {
+				pulls += 1;
+				throw new Error("docker exited with code 1");
+			},
+			wait,
+		),
+		/docker exited with code 1/u,
+	);
+	assert.equal(pulls, 3);
+	assert.deepEqual(waits, [15_000, 45_000]);
 });
