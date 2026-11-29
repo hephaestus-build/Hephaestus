@@ -68,12 +68,32 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     List<Result> findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(long workspaceId, UUID reviewId);
 
-    List<Result> findByWorkspaceIdAndItemIdOrderByRecordedAtDescIdDesc(long workspaceId, long itemId);
+    /** An item's results, newest first, without those of a team review: a team's content reads only on its routes. */
+    @Query(value = """
+        SELECT r.* FROM result r
+        JOIN review source ON source.id=r.review_id AND source.workspace_id=r.workspace_id
+        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND source.audience IS DISTINCT FROM 'TEAM'
+        ORDER BY r.recorded_at DESC, r.id DESC
+        """, nativeQuery = true)
+    List<Result> findOutsideTeamReviews(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     List<Result> findByWorkspaceIdAndItemIdAndEndedAtIsNull(long workspaceId, long itemId);
 
-    List<Result> findByWorkspaceIdAndItemIdInAndEndedAtIsNullAndDeveloperIdIsNull(
-            long workspaceId, Collection<Long> itemIds);
+    /**
+     * The current results without a person of {@code itemIds} that {@code reviewId} may show beside its own: those of a
+     * review with the same team, or of a review without a team when it has none.
+     */
+    @Query(value = """
+        SELECT r.* FROM result r
+        JOIN review source ON source.id=r.review_id AND source.workspace_id=r.workspace_id
+        JOIN review reader ON reader.id=:reviewId AND reader.workspace_id=r.workspace_id
+        WHERE r.workspace_id=:workspaceId AND r.item_id IN (:itemIds) AND r.ended_at IS NULL
+          AND r.person_account_id IS NULL AND source.audience_team_id IS NOT DISTINCT FROM reader.audience_team_id
+        """, nativeQuery = true)
+    List<Result> findCurrentWithoutPersonFor(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemIds") Collection<Long> itemIds,
+            @Param("reviewId") UUID reviewId);
 
     List<Result> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 
@@ -179,6 +199,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         JOIN review requested_review ON requested_review.id=:reviewId AND requested_review.workspace_id=r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.practice_id = :practiceId AND r.item_id = :itemId
           AND r.practice_version_id = :practiceVersionId
+          AND prior_review.audience_team_id IS NOT DISTINCT FROM requested_review.audience_team_id
           AND ((prior_review.kind='ITEM' AND requested_review.kind='ITEM'
               AND prior_review.version_kind IS DISTINCT FROM 'SUBMITTED_VERSION'
               AND requested_review.version_kind IS DISTINCT FROM 'SUBMITTED_VERSION')

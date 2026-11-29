@@ -199,6 +199,8 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         Result result = teamResult(board, version.toString());
         var reuser =
                 data.activeReview(board.scenario(), developer(scm), ReviewStatus.QUEUED, Instant.now(), developer(scm));
+        // Only a review of the same team may name the team's result (review_item_team).
+        submitted(reuser.getId(), board.team());
         end(version);
         double incomplete = runs("incomplete");
         var reused = new CountDownLatch(1);

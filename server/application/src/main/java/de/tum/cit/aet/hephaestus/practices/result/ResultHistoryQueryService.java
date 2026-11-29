@@ -147,6 +147,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery {
                 workspaceId,
                 historyRows.forAssignment(
                         workspaceId,
+                        id.reviewId(),
                         id.itemId(),
                         id.practiceId(),
                         assignment.orElseThrow().developerId(),
