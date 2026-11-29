@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -58,6 +59,9 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TeamItemVersionRepository versions;
 
+    @Autowired
+    private TeamItems teamItems;
+
     private Workspace course;
     private Workspace otherCourse;
     private long student;
@@ -74,6 +78,20 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
         classmate = account(Account.Status.ACTIVE);
         team = team(course, student, classmate);
         board = item(course, team);
+    }
+
+    @Test
+    void shouldNameTheTeamOfAStandingItemOfItsWorkspaceOnly() {
+        long workspace = Objects.requireNonNull(course.getId());
+
+        assertThat(teamItems.teamOf(workspace, board)).contains(team);
+        assertThat(teamItems.teamOf(Objects.requireNonNull(otherCourse.getId()), board))
+                .isEmpty();
+        assertThat(teamItems.teamOf(workspace, Long.MAX_VALUE)).isEmpty();
+
+        jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", board);
+
+        assertThat(teamItems.teamOf(workspace, board)).isEmpty();
     }
 
     @Test

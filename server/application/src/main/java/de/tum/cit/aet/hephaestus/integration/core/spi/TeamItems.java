@@ -1,0 +1,16 @@
+package de.tum.cit.aet.hephaestus.integration.core.spi;
+
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Which project team a submitted team item belongs to (ADR 0165). The module that stores submitted work implements it,
+ * so a reader does not depend on that module. A reader that finds no implementation refuses.
+ */
+public interface TeamItems {
+    /**
+     * The team of the item. Empty for a removed item, an unknown id and an item of another workspace. It says nothing
+     * about whether the team still stands or who is in it: {@link ProjectTeamMembership} answers that.
+     */
+    Optional<UUID> teamOf(long workspaceId, long teamItemId);
+}

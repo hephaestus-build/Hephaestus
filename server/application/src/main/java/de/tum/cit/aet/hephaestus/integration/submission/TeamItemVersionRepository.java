@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.submission;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +18,13 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
                     + " WHERE workspace_id = :workspaceId AND id IN (:itemIds) AND removed_at IS NULL",
             nativeQuery = true)
     List<Long> findStandingItemIds(@Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
+
+    /** The team of the workspace's item, or empty if the item is removed or the workspace has none with this id. */
+    @Query(
+            value = "SELECT team_id FROM team_item"
+                    + " WHERE workspace_id = :workspaceId AND id = :itemId AND removed_at IS NULL",
+            nativeQuery = true)
+    Optional<UUID> findStandingItemTeam(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     /** Share-locks the version until the transaction ends; a missing one locks nothing. */
     @Query(
