@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.review;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -10,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Project teams, their items and versions, and team results, written with SQL as the project and submission modules
@@ -37,6 +39,17 @@ public class TeamStorageData {
                     .update();
         }
         return id;
+    }
+
+    /** Adds the account to the team, joined at {@code joinedAt}: the start of its current membership. */
+    public void join(Workspace workspace, UUID team, long account, Instant joinedAt) {
+        jdbc.sql("INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), :ws, :team, :account, :joined)")
+                .param("ws", id(workspace))
+                .param("team", team)
+                .param("account", account)
+                .param("joined", Timestamp.from(joinedAt))
+                .update();
     }
 
     public long teamItem(Workspace workspace, UUID team, String kind) {
@@ -101,7 +114,63 @@ public class TeamStorageData {
             String itemVersion,
             @Nullable Long person,
             Instant recordedAt) {
-        Result base = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, recordedAt, recordedAt, itemVersion);
+        return copy(
+                scenario,
+                ResultOutcome.DOES_NOT_APPLY,
+                audience,
+                audienceTeam,
+                versionKind,
+                itemId,
+                itemVersion,
+                person,
+                recordedAt);
+    }
+
+    /**
+     * The same, but the result is not met and has one problem, a copy of the scenario's problem. One transaction
+     * writes both, because a result that is not met must have a problem when it commits.
+     */
+    @Transactional
+    public UUID resultWithProblem(
+            ReviewIntegrationData.Scenario scenario,
+            @Nullable String audience,
+            @Nullable UUID audienceTeam,
+            @Nullable String versionKind,
+            long itemId,
+            String itemVersion,
+            @Nullable Long person,
+            Instant recordedAt) {
+        return copy(
+                scenario,
+                ResultOutcome.NOT_MET,
+                audience,
+                audienceTeam,
+                versionKind,
+                itemId,
+                itemVersion,
+                person,
+                recordedAt);
+    }
+
+    /** The one problem of a result. */
+    public UUID problemOf(UUID result) {
+        return jdbc.sql("SELECT id FROM problem WHERE result_id = :result")
+                .param("result", result)
+                .query(UUID.class)
+                .single();
+    }
+
+    private UUID copy(
+            ReviewIntegrationData.Scenario scenario,
+            ResultOutcome outcome,
+            @Nullable String audience,
+            @Nullable UUID audienceTeam,
+            @Nullable String versionKind,
+            long itemId,
+            String itemVersion,
+            @Nullable Long person,
+            Instant recordedAt) {
+        Result base = data.result(scenario, outcome, recordedAt, recordedAt, itemVersion);
         long ws = id(scenario.workspace());
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();
@@ -155,6 +224,15 @@ public class TeamStorageData {
                 .param("base", base.getId())
                 .param("ws", ws)
                 .update();
+        jdbc.sql("""
+                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
+                  'id', CAST(gen_random_uuid() AS text), 'result_id', CAST(:result AS text)))).*
+                FROM problem p WHERE p.result_id = :base AND p.workspace_id = :ws
+                """)
+                .param("result", result.toString())
+                .param("base", base.getId())
+                .param("ws", ws)
+                .update();
         // The personal original ends, so the next copy's original is the current result of its practice and item.
         jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :base AND workspace_id"
                         + " = :ws")
@@ -191,16 +269,26 @@ public class TeamStorageData {
 
     /** The next revision of the entry, with the text {@link #GUIDANCE}. */
     public UUID revision(Workspace workspace, UUID team, UUID advice) {
+        return revision(workspace, team, advice, Instant.now());
+    }
+
+    /** The next revision of the entry, written at {@code writtenAt}; it becomes the entry's latest. */
+    public UUID revision(Workspace workspace, UUID team, UUID advice, Instant writtenAt) {
         UUID id = UUID.randomUUID();
         jdbc.sql("INSERT INTO team_advice_revision(id, workspace_id, team_id, advice_id, number, text, review_id,"
                         + " cited_count, source_count, written_at) VALUES (:id, :ws, :team, :advice, (SELECT count(*)"
                         + " + 1 FROM team_advice_revision WHERE advice_id = :advice), :text, gen_random_uuid(), 1, 1,"
-                        + " now())")
+                        + " :written)")
                 .param("id", id)
                 .param("ws", id(workspace))
                 .param("team", team)
                 .param("advice", advice)
                 .param("text", GUIDANCE)
+                .param("written", Timestamp.from(writtenAt))
+                .update();
+        jdbc.sql("UPDATE team_advice SET latest_revision = (SELECT max(number) FROM team_advice_revision"
+                        + " WHERE advice_id = :advice), version = version + 1 WHERE id = :advice")
+                .param("advice", advice)
                 .update();
         return id;
     }
