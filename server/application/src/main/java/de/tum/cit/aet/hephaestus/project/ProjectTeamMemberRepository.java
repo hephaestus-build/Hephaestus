@@ -63,9 +63,7 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
                     + " WHERE team_id = :teamId AND workspace_id = :workspaceId AND account_id = :accountId",
             nativeQuery = true)
     void deleteMember(
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") UUID teamId,
-            @Param("accountId") long accountId);
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
 
     /** Adds the claimed account to every team of the absorbed one that it is not in yet. */
     @Modifying

@@ -40,8 +40,7 @@ final class RestoredOwnerContent {
     void removeTeamsAgain(
             List<PersonDataRecovery.TeamRemoval> removed, List<PersonDataRecovery.TeamMemberRemoval> members) {
         for (var team : removed) teams.removeAgain(team.workspaceId(), team.teamId());
-        for (var member : members)
-            teams.removeMemberAgain(member.workspaceId(), member.teamId(), member.accountId());
+        for (var member : members) teams.removeMemberAgain(member.workspaceId(), member.teamId(), member.accountId());
     }
 
     void withdrawAgain(

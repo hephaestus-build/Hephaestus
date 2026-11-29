@@ -255,15 +255,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  "teamRemovals":[{"workspaceId":%1$d,"teamId":"%2$s"},{"workspaceId":%1$d,"teamId":"%2$s"},{"workspaceId":%1$d,"teamId":"%3$s"},{"workspaceId":%1$d,"teamId":"%4$s"}],
                  "teamMemberRemovals":[{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d},{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d},{"workspaceId":%7$d,"teamId":"%8$s","accountId":%9$d}]}
                 """.formatted(
-                course,
-                removed,
-                UUID.randomUUID(),
-                teamOf(elsewhere),
-                left,
-                student,
-                course,
-                teamOf(kept),
-                student));
+                course, removed, UUID.randomUUID(), teamOf(elsewhere), left, student, course, teamOf(kept), student));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();

@@ -251,9 +251,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                             .anyMatch(departure -> departure.workspaceId() <= 0 || departure.accountId() <= 0)
                     || removedTeams.stream().anyMatch(team -> team.workspaceId() <= 0 || team.teamId() == null)
                     || removedMembers.stream()
-                            .anyMatch(member -> member.workspaceId() <= 0
-                                    || member.teamId() == null
-                                    || member.accountId() <= 0)
+                            .anyMatch(member ->
+                                    member.workspaceId() <= 0 || member.teamId() == null || member.accountId() <= 0)
                     || manifest.slackMessageChanges().stream()
                             .anyMatch(message -> message.workspaceId() <= 0
                                     || message.messageId() <= 0
