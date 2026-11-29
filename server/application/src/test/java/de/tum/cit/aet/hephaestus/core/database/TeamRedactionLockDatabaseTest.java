@@ -36,6 +36,11 @@ class TeamRedactionLockDatabaseTest {
                     .isInstanceOfSatisfying(
                             SQLException.class,
                             refused -> assertThat(refused.getSQLState()).isEqualTo("55P03"));
+            assertThatThrownBy(() -> execute(leave, "SELECT 1"))
+                    .as("the refused leave's whole transaction is aborted")
+                    .isInstanceOfSatisfying(
+                            SQLException.class,
+                            aborted -> assertThat(aborted.getSQLState()).isEqualTo("25P02"));
             leave.rollback();
             assertThat(exists(leave, "SELECT to_regclass('pg_temp.left_member') IS NOT NULL"))
                     .as("nothing of the refused leave applied")
@@ -93,6 +98,8 @@ class TeamRedactionLockDatabaseTest {
                 .contains("before its first team message or team guidance revision lock")
                 .contains("only when a message or a revision with text rests on what is going")
                 .contains("during a workspace purge, other redacting requests may get 55P03 and retry")
+                .contains("message-tombstone")
+                .contains("Nothing takes it yet")
                 .contains("55P03");
     }
 
