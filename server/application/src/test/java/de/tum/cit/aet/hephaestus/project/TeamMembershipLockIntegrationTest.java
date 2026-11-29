@@ -141,8 +141,9 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 team));
         UUID version = UUID.randomUUID();
+        // The decision names a version that exists.
+        insertVersion(version, item, 1);
         List<Runnable> writes = List.of(
-                () -> insertVersion(version, item, 1),
                 () -> insertDecision(version),
                 () -> jdbc.update(
                         "INSERT INTO team_message(id, workspace_id, team_id, thread_id, seq, kind, author_account_id,"
@@ -150,11 +151,9 @@ class TeamMembershipLockIntegrationTest extends BaseIntegrationTest {
                                 + " ?, 'Hello', now())",
                         workspace,
                         team,
-                        student));
-        // The decision names a version that exists.
-        insertVersion(version, item, 2);
-        for (Runnable write : writes.subList(1, writes.size())) assertHoldsNoMemberAtTheTeam(write);
-        assertHoldsNoMemberAtTheTeam(() -> insertVersion(UUID.randomUUID(), item, 3));
+                        student),
+                () -> insertVersion(UUID.randomUUID(), item, 2));
+        for (Runnable write : writes) assertHoldsNoMemberAtTheTeam(write);
     }
 
     /**
