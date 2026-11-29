@@ -433,8 +433,9 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> jdbc.query(
-                        "SELECT pg_advisory_xact_lock(hashtextextended('team_submission:' || ?, 0))",
+                        "SELECT pg_advisory_xact_lock(hashtextextended('team_submission:' || ? || ':' || ?, 0))",
                         rs -> {},
+                        Long.toString(id(course)),
                         team.toString()));
 
         var one = CompletableFuture.supplyAsync(

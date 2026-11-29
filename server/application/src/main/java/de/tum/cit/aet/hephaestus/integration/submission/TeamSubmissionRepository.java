@@ -49,9 +49,9 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
      * Makes the submissions of one team wait for each other until the transaction ends, so that a retry finds what its
      * first attempt stored, also where that attempt started a new item. Only a submission takes this lock.
      */
-    @NativeQuery("SELECT count(*) FROM (SELECT pg_advisory_xact_lock("
-            + "hashtextextended('team_submission:' || CAST(:teamId AS text), 0))) AS held")
-    long lockTeamSubmissions(@Param("teamId") UUID teamId);
+    @NativeQuery("SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtextextended("
+            + "'team_submission:' || CAST(:workspaceId AS text) || ':' || CAST(:teamId AS text), 0))) AS held")
+    long lockTeamSubmissions(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
     /** Share-locks the team's version that a request key made. */
     @NativeQuery("SELECT v.id FROM team_item_version v"

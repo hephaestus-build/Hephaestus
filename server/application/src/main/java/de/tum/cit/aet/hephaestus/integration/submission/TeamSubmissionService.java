@@ -136,7 +136,7 @@ class TeamSubmissionService implements TeamSubmissions {
         long workspaceId = sender.workspaceId();
         var document = draft.document();
         var digest = sha256(document);
-        store.lockTeamSubmissions(sender.teamId());
+        store.lockTeamSubmissions(workspaceId, sender.teamId());
 
         var made = store.lockByRequestKey(workspaceId, sender.teamId(), requestKey);
         if (!made.isEmpty()) {
