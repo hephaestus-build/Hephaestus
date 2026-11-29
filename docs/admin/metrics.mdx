@@ -498,6 +498,15 @@ The bucket edges limit its resolution. Use the `_max` series for the longest tra
 Compare a slow boundary with `hikaricp_connections_pending` and `hikaricp_connections_acquire_seconds_max`.
 
 `database_transaction_http_requests_total` (Counter, label `boundary`) counts the outbound HTTP requests that started while a transaction was open.
+Such a request holds the connection and the row locks of its transaction until the other service answers.
+It counts the requests to GitHub, GitLab, Outline, model providers and other HTTP services.
+It does not count Slack or Kubernetes requests.
+
+The boundaries that make such requests, over 1 day:
+
+```promql
+sort_desc(sum by (boundary) (increase(database_transaction_http_requests_total[1d])))
+```
 
 ### Team redaction lock
 
@@ -509,15 +518,6 @@ One instance-wide lock orders every removal of team message and team guidance te
 | `team_redaction_lock_wait_seconds_max`      | Gauge     | `taker` | The longest such wait in the current step            |
 
 `taker` is `workspace_purge` or `team_guidance_erasure`. The buckets are at 1 s, 10 s and 60 s. A wait in a database trigger is not in this metric: the database logs each wait above one second as `team redaction lock waited`.
-Such a request holds the connection and the row locks of its transaction until the other service answers.
-It counts the requests to GitHub, GitLab, Outline, model providers and other HTTP services.
-It does not count Slack or Kubernetes requests.
-
-The boundaries that make such requests, over 1 day:
-
-```promql
-sort_desc(sum by (boundary) (increase(database_transaction_http_requests_total[1d])))
-```
 
 ## Provider removal repair metrics
 
