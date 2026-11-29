@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -17,6 +19,31 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
         """)
     boolean isInStandingTeam(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
+
+    /** Holds the team's key until the transaction ends, which a delete of the team waits for. */
+    @Query(
+            value = "SELECT id FROM project_team WHERE id = :teamId AND workspace_id = :workspaceId FOR KEY SHARE",
+            nativeQuery = true)
+    List<UUID> holdTeamKey(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
+    @Query(
+            value = "SELECT account_id AS \"accountId\", joined_at AS \"joinedAt\" FROM project_team_member"
+                    + " WHERE team_id = :teamId AND workspace_id = :workspaceId ORDER BY id FOR SHARE",
+            nativeQuery = true)
+    List<LockedMember> lockMembersOfTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
+    /** Holds the team unchanged until the transaction ends; empty for a removed one. */
+    @Query(
+            value = "SELECT id FROM project_team WHERE id = :teamId AND workspace_id = :workspaceId"
+                    + " AND removed_at IS NULL FOR SHARE",
+            nativeQuery = true)
+    List<UUID> holdStandingTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
+    interface LockedMember {
+        long getAccountId();
+
+        Instant getJoinedAt();
+    }
 
     /** Adds the claimed account to every team of the absorbed one that it is not in yet. */
     @Modifying

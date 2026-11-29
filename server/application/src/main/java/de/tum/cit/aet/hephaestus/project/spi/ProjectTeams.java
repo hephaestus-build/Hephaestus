@@ -1,12 +1,24 @@
 package de.tum.cit.aet.hephaestus.project.spi;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** The receiving-team authority of ADR 0165: a team's work reaches only that team's current members. */
-public interface ProjectTeams {
+public interface ProjectTeams extends ProjectTeamMembership {
+    /** A current member of a team, and when this membership began. */
+    record Member(long accountId, Instant joinedAt) {}
+
     /**
-     * Whether the account is now a member of the team and of its workspace. A workspace role grants nothing: an owner or
-     * an admin outside the team gets false. A team of another workspace, a removed team and an unknown id get false.
+     * The team's current members, locked until the caller's transaction ends, in this order: the team {@code FOR KEY
+     * SHARE}, each member row {@code FOR SHARE} by its id, then the team {@code FOR SHARE}. A leave, a removal and a
+     * delete of the team then wait for that end, or came first and are read here. Empty for a removed or unknown team
+     * and for a team of another workspace.
+     *
+     * <p>The caller locks each member's account before this: the order is account, team, member, team. A join that
+     * commits while this waits can be missing, so the caller compares this set with the accounts it locked. Requires a
+     * transaction.
      */
-    boolean isCurrentMember(long workspaceId, UUID teamId, long accountId);
+    List<Member> lockCurrentMembers(long workspaceId, UUID teamId);
 }
