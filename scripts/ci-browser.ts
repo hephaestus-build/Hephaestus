@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { asRecord, asString, parseJson } from "./lib/json.ts";
 import { run } from "./lib/process.ts";
@@ -16,6 +17,34 @@ export function browserImage(pin: unknown, version: string): string {
 		throw new Error("The Playwright image must match webapp/package.json");
 	}
 	return `${repository}:${tag}@${digest}`;
+}
+
+/** The waits before the second and third pull. A registry can reset a layer download mid-transfer. */
+const PULL_RETRY_DELAYS_MS = [15_000, 45_000];
+
+/**
+ * Pulls the browser image, at most three times. A pull fetches the image from the registry, so a
+ * failure is most often the network; a wrong digest fails all three and stops the job.
+ */
+export async function pullImage(
+	image: string,
+	pull: (image: string) => Promise<unknown> = async (reference) =>
+		run("docker", ["pull", reference]),
+	wait: (milliseconds: number) => Promise<unknown> = delay,
+): Promise<void> {
+	for (const [index, milliseconds] of PULL_RETRY_DELAYS_MS.entries()) {
+		try {
+			await pull(image);
+			return;
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			console.warn(
+				`Pulling ${image} failed (attempt ${index + 1} of ${PULL_RETRY_DELAYS_MS.length + 1}: ${reason}); the next attempt is in ${milliseconds / 1000} s`,
+			);
+			await wait(milliseconds);
+		}
+	}
+	await pull(image);
 }
 
 if (import.meta.main) {
@@ -42,7 +71,7 @@ if (import.meta.main) {
 		throw new Error("usage: node scripts/ci-browser.ts pull|<command> [arguments...]");
 	}
 	if (command[0] === "pull") {
-		await run("docker", ["pull", image]);
+		await pullImage(image);
 	} else {
 		// Only the test process enters the image. The packaged JAR and PostgreSQL stay on the host.
 		// Host networking preserves their loopback URLs; --init reaps Chromium's child processes.
