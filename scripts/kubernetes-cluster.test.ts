@@ -50,6 +50,7 @@ import {
 	SLACK_API_BASE,
 	SLACK_API_BASE_ENV,
 	slackFakeChecks,
+	evidenceChecks,
 } from "./kubernetes-cluster.ts";
 import { asArray, asRecord, isRecord } from "./lib/json.ts";
 import {
@@ -1428,4 +1429,20 @@ await test("the team proof's row 9 counts only on servers that call the Slack fa
 	]);
 	assert.match(unset?.failure ?? "", /unset/u);
 	assert.match(real?.failure ?? "", /slack\.com/u);
+});
+
+await test("the team proof starts the journey only when every evidence path answers", () => {
+	const metrics = new Map([["http://proxy/pod-a", "# TYPE practice_review_ended_total counter\n"]]);
+	assert.deepEqual(
+		evidenceChecks('[{"one":1}]\n', metrics, 3).map(({ failure }) => failure),
+		[undefined, undefined, undefined],
+	);
+	const [sql, scrape, logs] = evidenceChecks(
+		"ERROR: cannot execute INSERT in a read-only transaction",
+		new Map([["http://proxy/pod-a", "Forbidden"]]),
+		0,
+	);
+	assert.match(sql?.failure ?? "", /read-only/u);
+	assert.match(scrape?.failure ?? "", /Prometheus/u);
+	assert.match(logs?.failure ?? "", /no Pod log/u);
 });

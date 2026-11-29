@@ -39,6 +39,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { createWriteStream } from "node:fs";
 import {
 	access,
 	chmod,
@@ -50,7 +51,7 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { BlockList, connect, isIP } from "node:net";
+import { BlockList, connect, createServer, isIP } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -2316,6 +2317,8 @@ async function rollRestart(
 /** What both turn drills start from: the sign-in server's API, the synthetic admin's token and the Slack secret. */
 interface TurnDrill {
 	base: string;
+	/** The sign-in server's Pod. */
+	signIn: string;
 	token: string;
 	slackSigningSecret: string;
 }
@@ -2463,6 +2466,7 @@ async function withTurnDrill(
 		);
 		await body({
 			base,
+			signIn,
 			token,
 			slackSigningSecret: slackSecrets.HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET,
 		});
@@ -2472,6 +2476,158 @@ async function withTurnDrill(
 		// Without its provider, a turn that a failed drill left fails at its next model call.
 		await kubectl(["delete", "namespace", ROLL_PROVIDER, "--ignore-not-found", "--wait=false"]);
 	}
+}
+
+/** A free local port, for a forward that keeps its port across restarts. */
+async function freeLocalPort(): Promise<number> {
+	const server = createServer();
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const address = server.address();
+	server.close();
+	if (address === null || typeof address === "string") {
+		throw new Error("no free local port");
+	}
+	return address.port;
+}
+
+/** Waits until something listens on the local port, for up to a minute. */
+async function listening(port: number): Promise<void> {
+	for (let attempt = 0; attempt < 300; attempt += 1) {
+		const socket = connect(port, "127.0.0.1");
+		const opened = await Promise.race([
+			once(socket, "connect").then(
+				() => true,
+				() => false,
+			),
+			once(socket, "error").then(() => false),
+		]);
+		socket.destroy();
+		if (opened) {
+			return;
+		}
+		await sleep(200);
+	}
+	throw new Error(`nothing listens on local port ${port}`);
+}
+
+/**
+ * A kubectl process that the drill starts again whenever it ends, on the same local port, until `stop`. A port
+ * forward ends on a broken stream and never reconnects, and the team proof's journey runs for more than an hour.
+ */
+function lasting(args: readonly string[]): () => void {
+	let stopped = false;
+	let child = spawn("kubectl", args, { stdio: ["ignore", "ignore", "inherit"] });
+	const restart = () => {
+		if (!stopped) {
+			setTimeout(() => {
+				if (!stopped) {
+					child = spawn("kubectl", args, { stdio: ["ignore", "ignore", "inherit"] });
+					child.once("exit", restart);
+				}
+			}, 1000);
+		}
+	};
+	child.once("exit", restart);
+	return () => {
+		stopped = true;
+		child.kill("SIGTERM");
+	};
+}
+
+/** A lasting forward to `port` of `target` (a Pod, or `kind/name`), as a local base URL. */
+async function lastingForward(
+	stops: (() => void)[],
+	target: string,
+	port: number,
+	namespaceName = NAMESPACE,
+): Promise<string> {
+	const local = await freeLocalPort();
+	const resource = target.includes("/") ? target : `pod/${target}`;
+	stops.push(
+		lasting([
+			"-n",
+			namespaceName,
+			"port-forward",
+			"--address",
+			"127.0.0.1",
+			resource,
+			`${local}:${port}`,
+		]),
+	);
+	await listening(local);
+	return `http://127.0.0.1:${local}`;
+}
+
+/**
+ * Follows the log of every Pod of the release and of its sandboxes into `store`, one file per Pod, from the time the
+ * Pod appears; an ended Pod keeps its file. A follow that fails, such as one of a container that has not started,
+ * is tried again at the next look.
+ */
+function collectLogs(store: string): () => void {
+	const followed = new Map<string, ReturnType<typeof spawn>>();
+	let stopped = false;
+	const look = async () => {
+		for (const namespaceName of [NAMESPACE, SANDBOXES]) {
+			const names = await kubectl(["-n", namespaceName, "get", "pods", "-o", "name"]).catch(
+				() => "",
+			);
+			for (const name of names.split("\n").filter((line) => line.startsWith("pod/"))) {
+				const key = `${namespaceName}_${name.slice("pod/".length)}`;
+				if (stopped || followed.has(key)) {
+					continue;
+				}
+				const child = spawn(
+					"kubectl",
+					["-n", namespaceName, "logs", "-f", "--all-containers", "--prefix", name],
+					{
+						stdio: ["ignore", "pipe", "ignore"],
+					},
+				);
+				child.stdout.pipe(createWriteStream(path.join(store, `${key}.log`)));
+				child.once("exit", (code) => {
+					if (code !== 0) {
+						followed.delete(key);
+					}
+				});
+				followed.set(key, child);
+			}
+		}
+	};
+	const timer = setInterval(() => {
+		void look();
+	}, 2000);
+	void look();
+	return () => {
+		stopped = true;
+		clearInterval(timer);
+		for (const child of followed.values()) {
+			child.kill("SIGTERM");
+		}
+	};
+}
+
+/** The checks that each evidence path of the journey answers before the journey starts. */
+export function evidenceChecks(
+	sql: string,
+	metrics: ReadonlyMap<string, string>,
+	logFiles: number,
+): RollCheck[] {
+	return [
+		{
+			claim: "TEAM_PROOF_SQL answers a read-only query",
+			failure: sql.trim() === '[{"one":1}]' ? undefined : `it answered ${sql.trim().slice(0, 80)}`,
+		},
+		...[...metrics].map(([url, body]) => ({
+			claim: `TEAM_PROOF_METRICS serves ${url}`,
+			// The Prometheus text format writes `# HELP` only for a meter with a description, and `# TYPE` for every one.
+			failure: /^# TYPE /mu.test(body) ? undefined : `no Prometheus text: ${body.slice(0, 120)}`,
+		})),
+		{
+			claim: "TEAM_PROOF_LOGS holds a log for each Pod so far",
+			failure: logFiles > 0 ? undefined : "no Pod log was collected",
+		},
+	];
 }
 
 /** The #5411 proof's workspaces (scripts/team-proof/seed-workspaces.sql). Only lf-proof may use team AI (A7). */
@@ -2581,7 +2737,7 @@ export async function teamProof(
 		podCidr,
 		extra,
 		profiles,
-		async ({ base, token }) => {
+		async ({ base, signIn, token }) => {
 			await psql(
 				await readFile(path.join(ROOT, "scripts", "team-proof", "seed-workspaces.sql"), "utf8"),
 			);
@@ -2633,20 +2789,49 @@ export async function teamProof(
 			]);
 			await writeFile(path.join(work, "team-proof-images.tsv"), images, { mode: 0o600 });
 			process.stdout.write(`team proof: images\n${images}`);
-			const [first] = pods;
-			if (first === undefined) {
-				throw new Error("team proof: no server Pod");
-			}
-			const forwards: { port: number; stop: () => void }[] = [];
+			const stops: (() => void)[] = [];
 			try {
-				const local = async (target: string, namespaceName?: string) => {
-					const forward = await portForward(target, 8080, namespaceName);
-					forwards.push(forward);
-					return `http://127.0.0.1:${forward.port}`;
+				const store = path.join(work, "team-proof-logs");
+				await mkdir(store, { recursive: true, mode: 0o700 });
+				stops.push(collectLogs(store));
+				const signInApi = await lastingForward(stops, signIn, 8080);
+				const release = await lastingForward(stops, `deployment/${RELEASE}-server`, 8080);
+				const model = await lastingForward(stops, "deployment/replay", 8080, ROLL_PROVIDER);
+				const slack = await lastingForward(stops, "deployment/slack", 8080, ROLL_PROVIDER);
+				// The management port listens on the Pod IP, where the kubelet's probes reach it and metrics answer only on
+				// that address (SecurityConfig.managementListener). The API server's Pod proxy reaches it there from its own
+				// node, as the probes do, so the proof runs on a one-node cluster; a port forward arrives on the loopback.
+				const proxy = await freeLocalPort();
+				stops.push(lasting(["proxy", "--address", "127.0.0.1", `--port=${proxy}`]));
+				await listening(proxy);
+				const metricsUrls = pods.map(
+					(pod) =>
+						`http://127.0.0.1:${proxy}/api/v1/namespaces/${NAMESPACE}/pods/${pod}:9090/proxy/actuator/prometheus`,
+				);
+				const sqlTool = path.join(ROOT, "scripts", "team-proof-sql.ts");
+				const logsTool = path.join(ROOT, "scripts", "team-proof-logs.ts");
+				const evidence = {
+					TEAM_PROOF_SQL: sqlTool,
+					TEAM_PROOF_LOGS: logsTool,
+					TEAM_PROOF_LOG_STORE: store,
+					TEAM_PROOF_METRICS: metricsUrls.join(","),
 				};
-				const release = await local(first);
-				const model = await local("deployment/replay", ROLL_PROVIDER);
-				const slack = await local("deployment/slack", ROLL_PROVIDER);
+				const metrics = new Map<string, string>();
+				for (const url of metricsUrls) {
+					const scraped = await fetch(url);
+					metrics.set(url, `${scraped.ok ? "" : `HTTP ${scraped.status} `}${await scraped.text()}`);
+				}
+				const probe = path.join(work, "team-proof-logs-probe");
+				await run(logsTool, [probe], { env: evidence });
+				const probed = await readdir(probe);
+				report(
+					evidenceChecks(
+						await output(sqlTool, [], { input: "SELECT 1 AS one" }),
+						metrics,
+						probed.length,
+					),
+					"team proof",
+				);
 				const slackCalls = async (after: number) => {
 					const listed = await fetch(`${slack}/received?after=${after}&timeoutMs=0`);
 					return receivedCalls(await listed.text());
@@ -2656,8 +2841,9 @@ export async function teamProof(
 				const cursor = before.length;
 				await run("sh", ["-c", journey], {
 					env: {
+						...evidence,
 						TEAM_PROOF_API: `${release}/api`,
-						TEAM_PROOF_SIGN_IN_API: base,
+						TEAM_PROOF_SIGN_IN_API: `${signInApi}/api`,
 						TEAM_PROOF_ADMIN_TOKEN: token,
 						TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
 						TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
@@ -2670,8 +2856,8 @@ export async function teamProof(
 				report(scriptChecks(parseJson(await scriptState.text())), "team proof");
 				report(slackWriteChecks(await slackCalls(cursor)), "team proof");
 			} finally {
-				for (const forward of forwards) {
-					forward.stop();
+				for (const stop of stops) {
+					stop();
 				}
 			}
 		},
