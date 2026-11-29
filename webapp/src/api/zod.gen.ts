@@ -1072,8 +1072,6 @@ export const zFeedbackResolution = z.string();
 
 /**
  * Not sent: a staff feedback read says nothing of the developer's answer
- *
- * @deprecated
  */
 export const zFeedbackAnswer = z.object({
 	comment: z.string().nullable(),

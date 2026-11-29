@@ -3963,7 +3963,6 @@ export const FeedbackAccountRefSchema = {
 
 export const FeedbackAnswerSchema = {
 	type: "object",
-	deprecated: true,
 	description: "Not sent: a staff feedback read says nothing of the developer's answer",
 	properties: {
 		comment: {
@@ -13336,7 +13335,6 @@ export const ReviewFeedbackSchema = {
 		disagreedAt: {
 			type: ["string", "null"],
 			format: "date-time",
-			deprecated: true,
 			description:
 				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
 		},
@@ -13484,7 +13482,6 @@ export const ReviewFeedbackDetailSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/FeedbackAnswer",
-					deprecated: true,
 					description:
 						"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
 				},
@@ -13548,7 +13545,6 @@ export const ReviewFeedbackDetailSchema = {
 		disagreedAt: {
 			type: ["string", "null"],
 			format: "date-time",
-			deprecated: true,
 			description:
 				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
 		},

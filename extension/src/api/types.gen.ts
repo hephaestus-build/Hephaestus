@@ -2072,8 +2072,6 @@ export type FeedbackAccountRef = {
 
 /**
  * Not sent: a staff feedback read says nothing of the developer's answer
- *
- * @deprecated
  */
 export type FeedbackAnswer = {
 	/**
@@ -6251,8 +6249,6 @@ export type ReviewFeedback = {
 	destination: FeedbackDestination;
 	/**
 	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
-	 *
-	 * @deprecated
 	 */
 	disagreedAt: string | null;
 	id: string;
@@ -6302,8 +6298,6 @@ export type ReviewFeedbackDetail = {
 	destination: FeedbackDestination;
 	/**
 	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
-	 *
-	 * @deprecated
 	 */
 	disagreedAt: string | null;
 	id: string;

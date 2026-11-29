@@ -20670,7 +20670,6 @@ components:
       - id
     FeedbackAnswer:
       type: object
-      deprecated: true
       description: "Not sent: a staff feedback read says nothing of the developer's\
         \ answer"
       properties:
@@ -28391,7 +28390,6 @@ components:
           - string
           - "null"
           format: date-time
-          deprecated: true
           description: "Always null: a staff feedback read says nothing of the developer's\
             \ answer (ADR 0125)"
         id:
@@ -28498,7 +28496,6 @@ components:
         answer:
           anyOf:
           - $ref: "#/components/schemas/FeedbackAnswer"
-            deprecated: true
             description: "Always null: a staff feedback read says nothing of the developer's\
               \ answer (ADR 0125)"
           - type: "null"
@@ -28551,7 +28548,6 @@ components:
           - string
           - "null"
           format: date-time
-          deprecated: true
           description: "Always null: a staff feedback read says nothing of the developer's\
             \ answer (ADR 0125)"
         id:
