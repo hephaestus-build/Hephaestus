@@ -1,0 +1,334 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795904796415-1" author="hephaestus">
+        <comment>One guidance entry for each workspace, project team and practice (ADR 0160, TEAM audience). It goes with its practice, and so with its workspace. The team is a plain id: Practice Review does not depend on the project module. An entry names an existing team of its workspace and keeps its owner. Nothing writes it yet. A previous release's erasure and purge reach a committed table of this changelog through its cascades, so each change set creates its table with its keys and triggers, and waits for at most one existing table.</comment>
+        <createTable tableName="team_advice">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_advicePK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="practice_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="retire_reason" type="VARCHAR(24)"/>
+            <column name="retired_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            <column name="version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="latest_revision" type="INTEGER"/>
+            <column name="created_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="team_advice" columnNames="workspace_id, team_id, practice_id" constraintName="uk_team_advice_practice"/>
+        <addUniqueConstraint tableName="team_advice" columnNames="id, team_id, workspace_id" constraintName="uk_team_advice_team"/>
+        <createIndex tableName="team_advice" indexName="idx_team_advice_practice">
+            <column name="practice_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="team_advice" baseColumnNames="practice_id,workspace_id" constraintName="sfk_team_advice_practice" onDelete="CASCADE" referencedTableName="practice" referencedColumnNames="id,workspace_id"/>
+        <sql>
+ALTER TABLE public.team_advice ADD CONSTRAINT ck_team_advice_state CHECK (state IN ('CURRENT', 'RETIRED'));
+ALTER TABLE public.team_advice ADD CONSTRAINT ck_team_advice_retire_reason CHECK (retire_reason IN ('RESOLVED', 'NO_LONGER_APPLIES'));
+ALTER TABLE public.team_advice ADD CONSTRAINT ck_team_advice_retired CHECK (
+    (state = 'RETIRED') = (retire_reason IS NOT NULL) AND (state = 'RETIRED') = (retired_at IS NOT NULL));
+ALTER TABLE public.team_advice ADD CONSTRAINT ck_team_advice_version CHECK (version &gt;= 0 AND (latest_revision IS NULL OR latest_revision &gt;= 1));
+        </sql>
+        <createProcedure>
+CREATE FUNCTION public.admit_team_advice() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.project_team t WHERE t.id = NEW.team_id AND t.workspace_id = NEW.workspace_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'team guidance names a project team of its workspace' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.guard_team_advice() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.workspace_id, NEW.team_id, NEW.practice_id, NEW.created_at)
+        IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.team_id, OLD.practice_id, OLD.created_at) THEN
+        RAISE EXCEPTION 'team guidance keeps its team, practice and creation' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_advice_admit BEFORE INSERT ON public.team_advice
+    FOR EACH ROW EXECUTE FUNCTION public.admit_team_advice();
+CREATE TRIGGER team_advice_guard AFTER UPDATE ON public.team_advice
+    FOR EACH ROW EXECUTE FUNCTION public.guard_team_advice();
+        </sql>
+        <rollback>
+            <sql>
+DROP TABLE public.team_advice;
+DROP FUNCTION public.guard_team_advice();
+DROP FUNCTION public.admit_team_advice();
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795904796415-2" author="hephaestus">
+        <comment>An immutable team guidance revision. Its text becomes NULL only when the evidence behind it ends or is deleted, and the revision then reads as stale. Update guards only validate, so they run after the row write.</comment>
+        <createTable tableName="team_advice_revision">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_advice_revisionPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="advice_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="number" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="text" type="TEXT"/>
+            <column name="review_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="cited_count" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source_count" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="written_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="stale_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </createTable>
+        <addUniqueConstraint tableName="team_advice_revision" columnNames="advice_id, number" constraintName="uk_team_advice_revision_number"/>
+        <addUniqueConstraint tableName="team_advice_revision" columnNames="id, team_id, workspace_id" constraintName="uk_team_advice_revision_team"/>
+        <createIndex tableName="team_advice_revision" indexName="idx_team_advice_revision_advice">
+            <column name="advice_id"/>
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="team_advice_revision" baseColumnNames="advice_id,team_id,workspace_id" constraintName="sfk_team_advice_revision_advice" onDelete="CASCADE" referencedTableName="team_advice" referencedColumnNames="id,team_id,workspace_id"/>
+        <sql>
+ALTER TABLE public.team_advice_revision ADD CONSTRAINT ck_team_advice_revision_text CHECK (text IS NOT NULL OR stale_at IS NOT NULL);
+ALTER TABLE public.team_advice_revision ADD CONSTRAINT ck_team_advice_revision_counts CHECK (number &gt;= 1 AND cited_count &gt;= 1 AND source_count &gt;= cited_count);
+        </sql>
+        <createProcedure>
+CREATE FUNCTION public.guard_team_advice_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.workspace_id, NEW.team_id, NEW.advice_id, NEW.number, NEW.review_id, NEW.cited_count,
+            NEW.source_count, NEW.written_at)
+        IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.team_id, OLD.advice_id, OLD.number, OLD.review_id,
+            OLD.cited_count, OLD.source_count, OLD.written_at)
+        OR (NEW.text IS NOT NULL AND NEW.text IS DISTINCT FROM OLD.text)
+        OR (OLD.stale_at IS NOT NULL AND NEW.stale_at IS DISTINCT FROM OLD.stale_at) THEN
+        RAISE EXCEPTION 'a team guidance revision only loses its text' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_advice_revision_guard AFTER UPDATE ON public.team_advice_revision
+    FOR EACH ROW EXECUTE FUNCTION public.guard_team_advice_revision();
+        </sql>
+        <rollback>
+            <sql>
+DROP TABLE public.team_advice_revision;
+DROP FUNCTION public.guard_team_advice_revision();
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795904796415-3" author="hephaestus">
+        <comment>The team observations behind a revision, and the version each observed: references, never copies. A source names a result of its team's link, so it goes with the result and the link: every result delete reaches it. Its key to the link comes before its key to the revision, the order in which a previous release's purge deletes results and then practices. The version is a plain id: Practice Review does not depend on the submission module. The problem is a plain id too, checked at insert: a problem goes only with its result. A source needs an available, unexpired version of its team's item that is the version its result observed, locked FOR SHARE before the result key, in the order version, result, advice rows. A source delete removes its revision's text unless the revision goes too or has lost it already.</comment>
+        <createTable tableName="team_advice_source">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_advice_sourcePK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revision_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="result_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="problem_id" type="UUID"/>
+            <column name="version_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="cited" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ordinal" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="team_advice_source" indexName="idx_team_advice_source_revision">
+            <column name="revision_id"/>
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <createIndex tableName="team_advice_source" indexName="idx_team_advice_source_result">
+            <column name="result_id"/>
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <createIndex tableName="team_advice_source" indexName="idx_team_advice_source_version">
+            <column name="version_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="team_advice_source" baseColumnNames="result_id,team_id,workspace_id" constraintName="sfk_team_advice_source_result" onDelete="CASCADE" referencedTableName="team_result" referencedColumnNames="result_id,team_id,workspace_id"/>
+        <addForeignKeyConstraint baseTableName="team_advice_source" baseColumnNames="revision_id,team_id,workspace_id" constraintName="sfk_team_advice_source_revision" onDelete="CASCADE" referencedTableName="team_advice_revision" referencedColumnNames="id,team_id,workspace_id"/>
+        <sql>
+ALTER TABLE public.team_advice_source ADD CONSTRAINT uk_team_advice_source_ref UNIQUE NULLS NOT DISTINCT (revision_id, result_id, problem_id);
+ALTER TABLE public.team_advice_source ADD CONSTRAINT ck_team_advice_source_ordinal CHECK (ordinal &gt;= 0);
+        </sql>
+        <createProcedure>
+CREATE FUNCTION public.guard_team_advice_reference() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'a team guidance source never changes' USING ERRCODE = '23514';
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.admit_team_advice_source() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.team_item_version v
+        JOIN public.team_item t ON t.id = v.item_id AND t.workspace_id = v.workspace_id
+        WHERE v.id = NEW.version_id AND v.workspace_id = NEW.workspace_id AND t.team_id = NEW.team_id
+            AND v.state = 'AVAILABLE' AND v.expires_at &gt; now()
+        FOR SHARE OF v;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team guidance source needs an available version of its team''s item' USING ERRCODE = '23514';
+    END IF;
+    PERFORM 1 FROM public.result r
+        WHERE r.id = NEW.result_id AND r.workspace_id = NEW.workspace_id AND r.item_version = NEW.version_id::text;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team guidance source names the version its result observed' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.problem_id IS NOT NULL THEN
+        PERFORM 1 FROM public.problem p
+            WHERE p.id = NEW.problem_id AND p.result_id = NEW.result_id AND p.workspace_id = NEW.workspace_id;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'a team guidance source names a problem of its result' USING ERRCODE = '23514';
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE FUNCTION public.redact_team_advice_of_deleted_source() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.team_advice_revision r SET text = NULL, stale_at = COALESCE(r.stale_at, clock_timestamp())
+        WHERE r.id = OLD.revision_id AND r.workspace_id = OLD.workspace_id AND r.text IS NOT NULL;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_advice_source_admit BEFORE INSERT ON public.team_advice_source
+    FOR EACH ROW EXECUTE FUNCTION public.admit_team_advice_source();
+CREATE TRIGGER team_advice_source_guard AFTER UPDATE ON public.team_advice_source
+    FOR EACH ROW EXECUTE FUNCTION public.guard_team_advice_reference();
+CREATE TRIGGER team_advice_source_redacts AFTER DELETE ON public.team_advice_source
+    FOR EACH ROW EXECUTE FUNCTION public.redact_team_advice_of_deleted_source();
+        </sql>
+        <rollback>
+            <sql>
+DROP TABLE public.team_advice_source;
+DROP FUNCTION public.redact_team_advice_of_deleted_source();
+DROP FUNCTION public.admit_team_advice_source();
+DROP FUNCTION public.guard_team_advice_reference();
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795904796415-4" author="hephaestus">
+        <comment>The team decision records that a revision read. The decision is a plain id: Practice Review does not depend on the project module. A decision source names a decision of its team and never changes.</comment>
+        <createTable tableName="team_advice_decision_source">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_advice_decision_sourcePK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revision_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="decision_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="team_advice_decision_source" columnNames="revision_id, decision_id" constraintName="uk_team_advice_decision_source_ref"/>
+        <createIndex tableName="team_advice_decision_source" indexName="idx_team_advice_decision_source_revision">
+            <column name="revision_id"/>
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="team_advice_decision_source" baseColumnNames="revision_id,team_id,workspace_id" constraintName="sfk_team_advice_decision_source_revision" onDelete="CASCADE" referencedTableName="team_advice_revision" referencedColumnNames="id,team_id,workspace_id"/>
+        <createProcedure>
+CREATE FUNCTION public.admit_team_advice_decision_source() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.team_decision d
+        WHERE d.id = NEW.decision_id AND d.team_id = NEW.team_id AND d.workspace_id = NEW.workspace_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team guidance source names a decision of its team' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_advice_decision_source_admit BEFORE INSERT ON public.team_advice_decision_source
+    FOR EACH ROW EXECUTE FUNCTION public.admit_team_advice_decision_source();
+CREATE TRIGGER team_advice_decision_source_guard AFTER UPDATE ON public.team_advice_decision_source
+    FOR EACH ROW EXECUTE FUNCTION public.guard_team_advice_reference();
+        </sql>
+        <rollback>
+            <sql>
+DROP TABLE public.team_advice_decision_source;
+DROP FUNCTION public.admit_team_advice_decision_source();
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795904796415-5" author="hephaestus">
+        <comment>Team guidance lasts no longer than its evidence (W1, W2): when a source version leaves AVAILABLE by any writer (withdrawal, a member leaving, item or team removal, expiry, erasure), or its row goes, every revision with a source on it loses its text in the same transaction. A revision that lost it already is left alone. This change set alone touches team_item_version, which a previous release's erasure and purge write.</comment>
+        <createProcedure>
+CREATE FUNCTION public.redact_team_advice_of_ended_version() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    ended public.team_item_version%ROWTYPE;
+BEGIN
+    IF TG_OP = 'DELETE' THEN ended := OLD; ELSE ended := NEW; END IF;
+    UPDATE public.team_advice_revision r SET text = NULL, stale_at = COALESCE(r.stale_at, clock_timestamp())
+        WHERE r.workspace_id = ended.workspace_id AND r.text IS NOT NULL
+            AND r.id IN (SELECT s.revision_id FROM public.team_advice_source s
+                WHERE s.version_id = ended.id AND s.workspace_id = ended.workspace_id);
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_item_version_redacts_team_advice AFTER UPDATE OF state ON public.team_item_version
+    FOR EACH ROW WHEN (OLD.state = 'AVAILABLE' AND NEW.state &lt;&gt; 'AVAILABLE')
+    EXECUTE FUNCTION public.redact_team_advice_of_ended_version();
+CREATE TRIGGER team_item_version_delete_redacts_team_advice AFTER DELETE ON public.team_item_version
+    FOR EACH ROW EXECUTE FUNCTION public.redact_team_advice_of_ended_version();
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER team_item_version_delete_redacts_team_advice ON public.team_item_version;
+DROP TRIGGER team_item_version_redacts_team_advice ON public.team_item_version;
+DROP FUNCTION public.redact_team_advice_of_ended_version();
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

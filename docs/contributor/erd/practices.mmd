@@ -467,6 +467,53 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
     }
 
+    TeamAdvice {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id UK "NOT NULL"
+        BIGINT practice_id FK,UK "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(24) retire_reason
+        TIMESTAMPTZ retired_at
+        BIGINT version "NOT NULL"
+        INTEGER latest_revision
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    TeamAdviceDecisionSource {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID team_id FK "NOT NULL"
+        UUID revision_id FK,UK "NOT NULL"
+        UUID decision_id UK "NOT NULL"
+    }
+
+    TeamAdviceRevision {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID team_id FK,UK "NOT NULL"
+        UUID advice_id FK,UK "NOT NULL"
+        INTEGER number UK "NOT NULL"
+        TEXT text
+        UUID review_id "NOT NULL"
+        INTEGER cited_count "NOT NULL"
+        INTEGER source_count "NOT NULL"
+        TIMESTAMPTZ written_at "NOT NULL"
+        TIMESTAMPTZ stale_at
+    }
+
+    TeamAdviceSource {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID team_id FK "NOT NULL"
+        UUID revision_id FK,UK "NOT NULL"
+        UUID result_id FK,UK "NOT NULL"
+        UUID problem_id UK
+        UUID version_id "NOT NULL"
+        BOOLEAN cited "NOT NULL"
+        INTEGER ordinal "NOT NULL"
+    }
+
     TeamResult {
         UUID result_id PK,FK,UK
         UUID team_id UK "NOT NULL"
@@ -580,6 +627,11 @@ erDiagram
     Workspace ||--o{ ReviewSchedule : reviewed
     Workspace ||--o{ ReviewSetup : reviewed
     ReviewSetup ||--o{ ReviewSetupTeam : reviewed
+    Practice ||--o{ TeamAdvice : has
+    TeamAdviceRevision ||--o{ TeamAdviceDecisionSource : has
+    TeamAdvice ||--o{ TeamAdviceRevision : has
+    TeamResult ||--o{ TeamAdviceSource : has
+    TeamAdviceRevision ||--o{ TeamAdviceSource : has
 
     %% Many-to-Many relationships
     Feedback }o--o{ FeedbackBasi : feedback_id

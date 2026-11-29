@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.ScriptedGitLabT
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewLookupData;
+import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanReportTestData;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,7 @@ import org.springframework.test.context.TestPropertySource;
     ReviewLookupData.class,
     ReviewAdmissionData.class,
     ScanReportTestData.class,
+    TeamStorageData.class,
     ConversationTurnClaims.class,
 })
 @Tag("integration")
