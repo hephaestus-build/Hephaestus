@@ -48,7 +48,11 @@ class MentorTeamAttemptIntegrationTest extends BaseIntegrationTest {
     private final long member = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
 
     /** The owner columns of a row: a person's account, or a team with its workspace and no account. */
-    private record Owner(@Nullable Long account, String kind, @Nullable UUID team, @Nullable Long workspace) {}
+    private record Owner(
+            @Nullable Long account,
+            String kind,
+            @Nullable UUID team,
+            @Nullable Long workspace) {}
 
     /** One opened review of an owner: its event, request, attempt, and the attempt's basis with one edge. */
     private record Review(UUID event, UUID request, UUID attempt) {
@@ -205,8 +209,7 @@ class MentorTeamAttemptIntegrationTest extends BaseIntegrationTest {
                 who.kind(),
                 who.team());
         UUID request = request(workspace, who, review, event);
-        owner.update(
-                "UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, event);
+        owner.update("UPDATE mentor_event SET disposition = 'OPENED', request_id = ? WHERE id = ?", request, event);
         UUID attempt = attempt(request, who);
         basis(attempt, who);
         edge(attempt, 1, who, "RESULT");
@@ -238,18 +241,11 @@ class MentorTeamAttemptIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID basis(UUID attempt, Owner who) {
-        owner.update(
-                """
+        owner.update("""
                 INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, team_id, workspace_id, boundary_at,
                     oldest_edge_at, recorded_at)
                 VALUES (?, ?, ?, ?, ?, CASE WHEN CAST(? AS varchar) = 'TEAM' THEN now() END, now(), now())
-                """,
-                attempt,
-                who.account(),
-                who.kind(),
-                who.team(),
-                who.workspace(),
-                who.kind());
+                """, attempt, who.account(), who.kind(), who.team(), who.workspace(), who.kind());
         return attempt;
     }
 
@@ -336,7 +332,7 @@ class MentorTeamAttemptIntegrationTest extends BaseIntegrationTest {
 
     private int count(String table, UUID id) {
         String key = table.startsWith("mentor_attempt_basis") ? "attempt_id" : "id";
-        return Objects.requireNonNull(owner.queryForObject(
-                "SELECT count(*) FROM " + table + " WHERE " + key + " = ?", Integer.class, id));
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT count(*) FROM " + table + " WHERE " + key + " = ?", Integer.class, id));
     }
 }

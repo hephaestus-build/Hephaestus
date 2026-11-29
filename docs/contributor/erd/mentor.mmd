@@ -11,7 +11,7 @@ erDiagram
 
     MentorAttempt {
         UUID id PK,UK
-        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT account_id FK,UK
         UUID request_id FK,UK "NOT NULL"
         INTEGER request_version UK "NOT NULL"
         VARCHAR(16) work_class "NOT NULL"
@@ -34,9 +34,34 @@ erDiagram
         TIMESTAMPTZ observed_at
         BIGINT observed_reader_epoch
         ARRAY observed_readers
+        VARCHAR(16) owner_kind FK,UK "NOT NULL"
+        UUID team_id FK,UK
+        BIGINT workspace_id FK,UK
+    }
+
+    MentorAttemptBasi {
+        UUID attempt_id PK,FK,UK
+        BIGINT account_id FK,UK
+        VARCHAR(16) owner_kind FK,UK "NOT NULL"
+        UUID team_id FK,UK
+        BIGINT workspace_id FK,UK
+        TIMESTAMPTZ boundary_at
+        TIMESTAMPTZ oldest_edge_at
+        TIMESTAMPTZ recorded_at "NOT NULL"
+    }
+
+    MentorAttemptBasisEdge {
+        UUID attempt_id PK,FK
+        INTEGER ordinal PK
+        BIGINT account_id FK
         VARCHAR(16) owner_kind FK "NOT NULL"
         UUID team_id FK
         BIGINT workspace_id FK
+        VARCHAR(16) kind "NOT NULL"
+        VARCHAR(64) ref_id "NOT NULL"
+        VARCHAR(64) ref_revision
+        TIMESTAMPTZ ref_at
+        BOOLEAN bounded "NOT NULL"
     }
 
     MentorEvent {
@@ -130,6 +155,8 @@ erDiagram
 
     %% Relationships
     %% One-to-One relationships
+    MentorAttempt ||--|| MentorAttemptBasi : account_id
+    MentorAttempt ||--|| MentorAttemptBasi : team_id
     Review ||--|| MentorEvent : has
     MentorSource ||--|| MentorRequest : references
 
@@ -137,6 +164,8 @@ erDiagram
     MentorRequest ||--o{ MentorAttempt : account_id
     MentorRequest ||--o{ MentorAttempt : team_id
     ProjectTeam ||--o{ MentorAttempt : has
+    MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : account_id
+    MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : team_id
     MentorRequest ||--o{ MentorEvent : account_id
     MentorRequest ||--o{ MentorEvent : team_id
     MentorSource ||--o{ MentorEvent : account_id
