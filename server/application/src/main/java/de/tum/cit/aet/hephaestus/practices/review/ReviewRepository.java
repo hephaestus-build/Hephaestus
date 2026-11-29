@@ -214,11 +214,11 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         SELECT r.item_version FROM review current
         JOIN review r ON r.workspace_id = current.workspace_id AND r.item_id = current.item_id
           AND r.setup_id IS NOT DISTINCT FROM current.setup_id
-          AND r.id <> current.id AND r.ordered_at <= current.ordered_at
+          AND (r.ordered_at, r.created_at, r.id) < (current.ordered_at, current.created_at, current.id)
         JOIN review_practice p ON p.review_id = r.id AND p.workspace_id = r.workspace_id
         WHERE current.workspace_id = :workspaceId AND current.id = :reviewId AND p.practice_id = :practiceId
           AND r.kind = 'ITEM' AND r.origin <> 'TRIAL' AND r.completed_at IS NOT NULL
-        ORDER BY r.ordered_at DESC, r.id DESC LIMIT 1
+        ORDER BY r.ordered_at DESC, r.created_at DESC, r.id DESC LIMIT 1
         """, nativeQuery = true)
     Optional<String> findBaselineVersion(
             @Param("workspaceId") long workspaceId,
