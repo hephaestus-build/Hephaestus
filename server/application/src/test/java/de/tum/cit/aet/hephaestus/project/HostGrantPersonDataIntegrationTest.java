@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -40,6 +42,9 @@ class HostGrantPersonDataIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private List<PersonDataCatalog> catalogs;
 
     @Autowired
     private ObjectMapper mapper;
@@ -154,19 +159,45 @@ class HostGrantPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCompleteAnErasureAdmittedBeforeTheStoresWereAdded() {
+    void shouldCompleteAnErasureAdmittedBeforeTheStoresWereAddedAndEraseTheRowsItself() {
         UUID grant = grant(student);
         UUID pairing = approvedPairing(student);
         UUID classmatesGrant = grant(classmate);
 
         UUID request = eraseThroughARequest(student, true);
 
-        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        var completed = personData.get(request).request();
+        assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        // The receipts count what each store erased itself. A later cascade from the team membership would count 0.
+        assertThat(PersonDataStoreReceipt.counts(mapper, completed.getCompletedJson()))
+                .containsEntry("host_grant", 1L)
+                .containsEntry("host_pairing", 1L);
         assertThat(count("SELECT count(*) FROM host_grant WHERE id = ?", grant)).isZero();
         assertThat(count("SELECT count(*) FROM host_pairing WHERE id = ?", pairing))
                 .isZero();
         assertThat(count("SELECT count(*) FROM host_grant WHERE id = ?", classmatesGrant))
                 .isOne();
+    }
+
+    @Test
+    void shouldRunBeforeEveryTeamStoreWhoseErasureCascadesToTheseRows() {
+        var hostOrders = catalog.contributors().stream()
+                .map(PersonDataContributor::getOrder)
+                .toList();
+        var teamOrders = catalogs.stream()
+                .flatMap(owner -> owner.contributors().stream())
+                .filter(store -> store.store().startsWith("project_team")
+                        || store.store().startsWith("team_"))
+                .map(PersonDataContributor::getOrder)
+                .toList();
+
+        assertThat(teamOrders).as("the project team stores are registered").isNotEmpty();
+        assertThat(hostOrders)
+                .allSatisfy(order -> assertThat(order)
+                        .isLessThan(teamOrders.stream()
+                                .mapToInt(Integer::intValue)
+                                .min()
+                                .orElseThrow()));
     }
 
     /** An administrator's erasure of the person, optionally as an earlier release froze it: without these stores. */
@@ -177,7 +208,7 @@ class HostGrantPersonDataIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var preview = personData.preview(administratorId, subject, List.of());
         UUID id = preview.request().getId();
-        personData.requestErasure(id, administratorId, true);
+        personData.requestErasure(id, administratorId, true, false);
         if (admittedByAnEarlierRelease) {
             var selections =
                     mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
