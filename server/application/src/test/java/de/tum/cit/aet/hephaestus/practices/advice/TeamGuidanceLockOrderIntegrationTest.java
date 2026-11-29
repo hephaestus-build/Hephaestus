@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.advice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.practices.adapter.TeamAdvicePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -16,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -25,7 +29,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Team guidance redactions take the team redaction lock in the one order (TEAM-GUIDANCE § 6 v2): every version and
@@ -56,6 +62,12 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private TeamAdvicePersonDataCatalog catalog;
 
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
@@ -154,6 +166,110 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(number(jdbc, "SELECT count(*) FROM team_advice WHERE id = '" + advice + "'"))
                 .isZero();
+    }
+
+    @Test
+    void shouldTakeTheLockWhenADeletedObservationOrADeletedVersionRedacts() throws Exception {
+        UUID version = teams.version(course, board, student);
+        UUID result = observed(version);
+        UUID revision = teams.revision(course, team, advice);
+        teams.source(course, team, revision, result, null, version);
+
+        try (var deleter = session();
+                var other = session()) {
+            execute(deleter, "DELETE FROM result WHERE id = '" + result + "'");
+            assertThat(free(other))
+                    .as("a result delete that redacts takes the lock")
+                    .isFalse();
+            deleter.rollback();
+
+            execute(deleter, "DELETE FROM team_item_version WHERE id = '" + version + "'");
+            assertThat(free(other))
+                    .as("a version delete that redacts takes the lock")
+                    .isFalse();
+            deleter.rollback();
+        }
+        assertThat(text(revision)).isEqualTo(TeamStorageData.GUIDANCE);
+    }
+
+    @Test
+    void shouldRefuseAPurgeThatMeetsAHeldLockAndApplyNothingOfIt() throws Exception {
+        sourced(teams.version(course, board, student));
+
+        try (var holder = session()) {
+            number(holder, "SELECT 1 FROM (SELECT public.lock_team_redaction()) taken");
+            assertThatThrownBy(() -> lifecycle.purgeWorkspace(course.getWorkspaceSlug()))
+                    .isInstanceOf(ConcurrencyFailureException.class);
+            holder.rollback();
+        }
+        assertThat(number(jdbc, "SELECT count(*) FROM team_advice WHERE id = '" + advice + "'"))
+                .as("nothing of the refused purge applied")
+                .isOne();
+    }
+
+    @Test
+    void shouldHoldTheVersionsWhileThePurgeWaitsForAResult() throws Exception {
+        UUID version = teams.version(course, board, student);
+        UUID result = observed(version);
+        UUID revision = teams.revision(course, team, advice);
+        teams.source(course, team, revision, result, null, version);
+
+        try (var blocker = session();
+                var observer = dataSource.getConnection()) {
+            execute(blocker, "SELECT 1 FROM result WHERE id = '" + result + "' FOR UPDATE");
+            var purge = CompletableFuture.runAsync(() -> lifecycle.purgeWorkspace(course.getWorkspaceSlug()));
+            await().atMost(Duration.ofSeconds(20))
+                    .until(() -> number(
+                                    observer,
+                                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                                            + " AND query LIKE '%FROM result%FOR UPDATE%'")
+                            == 1);
+            observer.setAutoCommit(false);
+            assertThatThrownBy(() -> execute(
+                            observer, "SELECT 1 FROM team_item_version WHERE id = '" + version + "' FOR UPDATE NOWAIT"))
+                    .as("the purge holds the versions before it waits for the results")
+                    .isInstanceOfSatisfying(
+                            SQLException.class,
+                            held -> assertThat(held.getSQLState()).isEqualTo("55P03"));
+            observer.rollback();
+            observer.setAutoCommit(true);
+            blocker.rollback();
+            purge.get(30, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void shouldLetAPersonDataErasureWaitPastThePoolBoundAndThenRemoveTheText() throws Exception {
+        UUID revision = sourced(teams.version(course, board, student));
+        var store = catalog.contributors().getFirst();
+        var scope = new PersonScope(student, List.of(), List.of());
+
+        try (var holder = session();
+                var observer = dataSource.getConnection()) {
+            number(holder, "SELECT 1 FROM (SELECT public.lock_team_redaction()) taken");
+            var erasure = CompletableFuture.supplyAsync(
+                    () -> transactions.execute(status -> store.erase(store.select(scope), scope)));
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() -> number(
+                                    observer,
+                                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                                            + " AND wait_event = 'advisory'")
+                            == 1);
+            // The pool's lock bound is 10 s: the erasure must still wait, not fail, past it.
+            await().pollDelay(Duration.ofSeconds(11))
+                    .atMost(Duration.ofSeconds(15))
+                    .until(() -> true);
+            assertThat(erasure).isNotDone();
+            holder.commit();
+            assertThat(erasure.get(10, TimeUnit.SECONDS)).isOne();
+        }
+        assertThat(text(revision)).isNull();
+    }
+
+    private static void execute(Connection session, String sql) throws SQLException {
+        try (var statement = session.createStatement()) {
+            statement.execute(sql);
+        }
     }
 
     private UUID sourced(UUID version) {
