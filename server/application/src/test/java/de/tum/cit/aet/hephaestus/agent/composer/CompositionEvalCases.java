@@ -20,6 +20,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -512,6 +513,7 @@ final class CompositionEvalCases {
         files.put("inputs/history/problems.json", utf8("{\"results\":[]}"));
 
         // The admitted results, in the admission response's shape.
+        String description = item.path("work").path("description").asString("");
         var admission = (ObjectNode) json(golden("admission.json"));
         var admitted = admission.putArray("admitted");
         for (JsonNode result : item.path("results")) {
@@ -525,7 +527,8 @@ final class CompositionEvalCases {
             entry.put("outcome", "NOT_MET");
             entry.put("summary", result.path("summary").asString());
             entry.put("explanation", result.path("explanation").asString());
-            entry.putObject("evidence").set("citations", citations(id, result.path("citations"), sources, shas));
+            entry.putObject("evidence")
+                    .set("citations", citations(id, result.path("citations"), sources, shas, description));
             entry.putNull("example");
             var coverage = entry.putObject("coverage")
                     .put("source", "host")
@@ -548,7 +551,7 @@ final class CompositionEvalCases {
                 shown.put("position", position++);
                 shown.putNull("key");
                 shown.put("explanation", problem.path("explanation").asString());
-                shown.set("citations", citations(id, problem.path("citations"), sources, shas));
+                shown.set("citations", citations(id, problem.path("citations"), sources, shas, description));
                 shown.putNull("basis");
                 if (problem.path("nextStep").isString())
                     shown.put("nextStep", problem.path("nextStep").asString());
@@ -847,8 +850,12 @@ final class CompositionEvalCases {
                 PrimarySource.captured(files, folderIndex, ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
     }
 
+    /**
+     * The citations of a result or problem, each quoting its whole cited range as the evidence verifier admits it in
+     * production: the lines of the change, or the lines of the description.
+     */
     private static ArrayNode citations(
-            String caseId, JsonNode cited, Map<String, String> sources, Map<String, String> shas) {
+            String caseId, JsonNode cited, Map<String, String> sources, Map<String, String> shas, String description) {
         var list = JSON.arrayNode();
         int index = 0;
         for (JsonNode citation : cited) {
@@ -856,42 +863,39 @@ final class CompositionEvalCases {
             int start = citation.path("startLine").asInt();
             int end = citation.path("endLine").asInt(start);
             var entry = list.addObject();
-            if (path.equals("description")) {
+            boolean fromDescription = path.equals("description");
+            String text = fromDescription
+                    ? description
+                    : Objects.requireNonNull(sources.get(path), caseId + ": cites a file it does not hold: " + path);
+            String[] lines = text.split("\n", -1);
+            assertThat(start).as("%s: %s lines %d-%d", caseId, path, start, end).isBetween(1, end);
+            assertThat(end).as("%s: %s line %d", caseId, path, end).isLessThanOrEqualTo(lines.length);
+            String quote =
+                    String.join("\n", Arrays.copyOfRange(lines, start - 1, end)).strip();
+            if (fromDescription) {
                 entry.put("sourceKind", "scm.pull-request.core");
                 entry.put("sourcePath", "context/description.md");
                 entry.put("path", "context/description.md");
                 entry.putNull("side");
                 entry.putNull("commit");
             } else {
-                String text =
-                        Objects.requireNonNull(sources.get(path), caseId + ": cites a file it does not hold: " + path);
-                String[] lines = text.split("\n", -1);
-                assertThat(start)
-                        .as("%s: %s lines %d-%d", caseId, path, start, end)
-                        .isBetween(1, end);
-                assertThat(end).as("%s: %s line %d", caseId, path, end).isLessThanOrEqualTo(lines.length);
-                String quote = lines[start - 1].strip();
                 entry.put("sourceKind", "scm.pull-request.diff");
                 entry.put("sourcePath", "context/change.json");
                 entry.put("path", path);
                 entry.put("side", "NEW");
                 entry.put("commit", HEAD);
-                entry.put("startLine", start);
-                entry.put("endLine", end);
-                entry.put("quote", quote);
-                entry.putObject("verification")
-                        .put("status", "VERIFIED")
-                        .put("itemSha256", shas.get(path))
-                        .put("quoteSha256", sha256(quote));
-                entry.put("index", index++);
-                entry.put("anchorable", citation.path("anchorable").asBoolean(false));
-                continue;
             }
             entry.put("startLine", start);
             entry.put("endLine", end);
-            entry.put("quote", "");
+            entry.put("quote", quote);
+            entry.putObject("verification")
+                    .put("status", "VERIFIED")
+                    .put("itemSha256", fromDescription ? sha256(description) : shas.get(path))
+                    .put("quoteSha256", sha256(quote));
             entry.put("index", index++);
-            entry.put("anchorable", false);
+            entry.put(
+                    "anchorable",
+                    !fromDescription && citation.path("anchorable").asBoolean(false));
         }
         return list;
     }
