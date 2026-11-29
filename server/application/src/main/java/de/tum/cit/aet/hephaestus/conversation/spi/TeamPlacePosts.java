@@ -17,17 +17,19 @@ public interface TeamPlacePosts {
      * Writes one message into the discussion of a team review. One request writes at most one message, and a discussion
      * holds at most one {@code REVIEW_FEEDBACK}: a repeat is answered with the stored message.
      *
-     * <p>Lock order: before this call the caller locks the team, then its own rows, among them the review behind every
-     * {@code MESSAGE} source. This call locks the team {@code FOR SHARE}, then the versions and the results among the
-     * sources, and the thread last. Lock no other row after it. Requires {@code READ COMMITTED}.
+     * <p>Lock order: before this call the caller takes the locks of its own rules, among them the reviews behind the
+     * sources and every {@code REVIEW} and {@code MESSAGE} source. This call locks the team {@code FOR SHARE}, then
+     * the team's versions and results among the sources, and the thread last. Lock no other row after it. Requires
+     * {@code READ COMMITTED}.
      *
      * @throws IllegalStateException for a composed message of a team that is removed or unknown
      */
     TeamPostResult post(TeamPost post);
 
     /**
-     * As {@link #post} for a message that was not composed, but it does not wait for another transaction. After {@link
-     * TeamPostResult.Busy} the caller rolls its transaction back, which can be unusable, and tries again later.
+     * As {@link #post} for a message that was not composed, but it skips a held row, and it waits at most 200 ms at
+     * each lock that it cannot skip. After {@link TeamPostResult.Busy} the caller rolls its transaction back, which can
+     * be unusable, and tries again later.
      *
      * @throws IllegalArgumentException for a composed message
      */

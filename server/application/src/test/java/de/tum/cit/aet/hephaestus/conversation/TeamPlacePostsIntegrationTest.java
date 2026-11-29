@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamThreadSequence;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,6 +25,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -272,6 +275,24 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     @Test
+    void shouldNotCreateAThreadForAConcurrentRequestThatConflicts() throws Exception {
+        UUID winner = teamReview(place, team);
+        UUID loser = teamReview(place, team);
+        UUID request = UUID.randomUUID();
+        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            jdbc.queryForList("SELECT id FROM review WHERE id = ? FOR UPDATE", loser);
+            written(posts.post(silent(winner, request)));
+        });
+
+        var losingPost = CompletableFuture.supplyAsync(() -> post(silent(loser, request)));
+        holding.commitAfter(losingPost, () -> assertThat(losingPost).isNotDone());
+
+        assertThat(losingPost.join()).isEqualTo(new TeamPostResult.Conflict());
+        assertThat(count("request_id", request)).isOne();
+        assertThat(threadsOf(loser)).isZero();
+    }
+
+    @Test
     void shouldOrderTheMessagesOfTwoRequestsByTheirCommits() throws Exception {
         UUID review = teamReview(place, team);
         var feedback = written(post(feedback(review, "Look at the label")));
@@ -342,6 +363,28 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     @Test
+    void shouldRefuseAnotherTeamsSourceWithoutWaitingForIt() throws Exception {
+        long otherAuthor = account(place, Account.Status.ACTIVE);
+        UUID otherTeam = team(place, otherAuthor);
+        var foreign = teamProblem(place, otherTeam, otherAuthor);
+        UUID review = teamReview(place, team);
+        var wrongTeam = resting(review, "Look at the label", foreign);
+        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> jdbc.queryForList(
+                "SELECT id FROM team_item_version WHERE id = ? FOR UPDATE", foreign.version()));
+
+        var tried = CompletableFuture.completedFuture(catchThrowable(() ->
+                transactions.executeWithoutResult(status -> {
+                    jdbc.queryForList("SELECT set_config('lock_timeout', '200ms', true)");
+                    posts.post(wrongTeam);
+                })));
+        holding.commitAfter(tried);
+
+        assertThat(NestedExceptionUtils.getMostSpecificCause(Objects.requireNonNull(tried.join()))).isInstanceOfSatisfying(
+                SQLException.class, failure -> assertThat(failure.getSQLState()).isEqualTo("23514"));
+        assertThat(threadsOf(review)).isZero();
+    }
+
+    @Test
     void shouldRefuseOrRedactAPostBesideAWithdrawal() throws Exception {
         var withdrawn = teamProblem(place, team, author);
         UUID late = teamReview(place, team);
@@ -387,6 +430,20 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var written = written(tryPost(line));
         assertThat(tryPost(line))
                 .isEqualTo(new TeamPostResult.AlreadyPosted(written.messageId(), written.threadId(), 1));
+    }
+
+    @Test
+    void shouldSkipAnExistingThreadWithAnUncommittedPosition() throws Exception {
+        UUID review = teamReview(place, team);
+        UUID discussion = open(review);
+        var line = silent(review, UUID.randomUUID());
+        var advancing = HeldTransaction.holdIn(transactions, jdbc, () -> sequence.next(place.id(), discussion));
+
+        var tried = CompletableFuture.supplyAsync(() -> tryPost(line));
+        advancing.commitAfter(tried, () -> assertThat(tried).isCompletedWithValue(new TeamPostResult.Busy()));
+
+        assertThat(tried.join()).isEqualTo(new TeamPostResult.Busy());
+        assertThat(count("request_id", line.requestId())).isZero();
     }
 
     @Test

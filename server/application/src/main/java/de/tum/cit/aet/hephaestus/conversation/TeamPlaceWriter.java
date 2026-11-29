@@ -57,7 +57,7 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID open(long workspaceId, UUID teamId, UUID reviewId) {
-        store.insertThreadIfAbsent(workspaceId, teamId, reviewId);
+        createThreadIfMissing(workspaceId, teamId, reviewId);
         return store.findThread(workspaceId, teamId, reviewId).orElseThrow();
     }
 
@@ -72,14 +72,18 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
         if (post.content() instanceof TeamPost.Composed && !team.equals(Optional.of(ProjectTeams.Hold.STANDING))) {
             throw new IllegalStateException("A composed team message needs a standing project team");
         }
-        // Before the thread: a redaction takes these rows first and the messages after them.
-        versions.holdAll(post.workspaceId(), ids(post, TeamMessageSourceKind.VERSION));
+        // Before the thread: a redaction takes these rows first and the messages after them. Only the team's own rows:
+        // the database refuses another team's source, and the post must not wait for it first.
+        versions.holdAll(post.workspaceId(), post.teamId(), ids(post, TeamMessageSourceKind.VERSION));
         results.holdInIdOrder(
-                post.workspaceId(), ids(post, TeamMessageSourceKind.RESULT), ids(post, TeamMessageSourceKind.PROBLEM));
-        store.insertThreadIfAbsent(post.workspaceId(), post.teamId(), post.reviewId());
+                post.workspaceId(),
+                post.teamId(),
+                ids(post, TeamMessageSourceKind.RESULT),
+                ids(post, TeamMessageSourceKind.PROBLEM));
+        boolean created = createThreadIfMissing(post.workspaceId(), post.teamId(), post.reviewId());
         var thread = store.lockThread(post.workspaceId(), post.teamId(), post.reviewId())
                 .orElseThrow();
-        return write(post, thread);
+        return writeInto(post, thread, created);
     }
 
     @Override
@@ -107,10 +111,31 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
 
     private TeamPostResult writeIfFree(TeamPost post) {
         if (teams.tryHold(post.workspaceId(), post.teamId()).isEmpty()) return new TeamPostResult.Busy();
-        store.insertThreadIfAbsent(post.workspaceId(), post.teamId(), post.reviewId());
+        boolean created = createThreadIfMissing(post.workspaceId(), post.teamId(), post.reviewId());
         return store.tryLockThread(post.workspaceId(), post.teamId(), post.reviewId())
-                .map(thread -> write(post, thread))
+                .map(thread -> writeInto(post, thread, created))
                 .orElseGet(TeamPostResult.Busy::new);
+    }
+
+    /**
+     * Creates the thread of the review unless it has one, and says whether this call did. It does not insert beside an
+     * existing thread: such an insert waits for a writer of that row.
+     */
+    private boolean createThreadIfMissing(long workspaceId, UUID teamId, UUID reviewId) {
+        return store.findThread(workspaceId, teamId, reviewId).isEmpty()
+                && store.insertThreadIfAbsent(workspaceId, teamId, reviewId) == 1;
+    }
+
+    /**
+     * Writes into the locked thread. A new thread that gets no message goes again: a request that another review took
+     * while this call waited must leave nothing behind.
+     */
+    private TeamPostResult writeInto(TeamPost post, UUID thread, boolean created) {
+        var result = write(post, thread);
+        if (created && !(result instanceof TeamPostResult.Written)) {
+            store.deleteThread(post.workspaceId(), thread);
+        }
+        return result;
     }
 
     /** Writes under the thread lock, unless a post that committed before the lock already holds the place. */

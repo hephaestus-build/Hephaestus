@@ -64,12 +64,8 @@ public record TeamPost(
     public record Composed(String body, @Nullable Choice choice, List<Revisit> revisits) implements Content {
         public Composed {
             revisits = List.copyOf(revisits);
-            // The driver stores another character for an unpaired surrogate, and the body would not match its digest.
-            require(
-                    !body.isBlank()
-                            && body.indexOf('\0') < 0
-                            && StandardCharsets.UTF_8.newEncoder().canEncode(body),
-                    "a composed message has a body of text");
+            require(!body.isBlank(), "a composed message has a body");
+            requireStorable(body);
         }
     }
 
@@ -96,10 +92,16 @@ public record TeamPost(
             options = List.copyOf(options);
             citationOrdinals = List.copyOf(citationOrdinals);
             require(options.size() == 2 || options.size() == 3, "a choice offers two or three options");
+            requireStorable(problemIdentity);
         }
     }
 
-    public record Option(String id, String text) {}
+    public record Option(String id, String text) {
+        public Option {
+            requireStorable(id);
+            requireStorable(text);
+        }
+    }
 
     public record Revisit(
             UUID decisionId,
@@ -108,6 +110,7 @@ public record TeamPost(
             String statement,
             List<Integer> citationOrdinals) {
         public Revisit {
+            requireStorable(statement);
             citationOrdinals = List.copyOf(citationOrdinals);
         }
     }
@@ -117,6 +120,13 @@ public record TeamPost(
         STILL_UNCERTAIN,
         TRADE_OFF,
         FULLY_EVIDENCED
+    }
+
+    /** The database refuses a NUL, and the driver stores another character for an unpaired surrogate. */
+    private static void requireStorable(String text) {
+        require(
+                text.indexOf('\0') < 0 && StandardCharsets.UTF_8.newEncoder().canEncode(text),
+                "a message holds only text that is stored as it is");
     }
 
     private static void require(boolean holds, String rule) {

@@ -48,6 +48,11 @@ class TeamPostTest extends BaseUnitTest {
             assertThatThrownBy(() -> text(body)).isInstanceOf(IllegalArgumentException.class);
         }
         assertThat(text("whole 😀 pair").body()).isNotEmpty();
+        assertThatThrownBy(() -> new TeamPost.Option("a", "half \ud800 pair"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new TeamPost.Revisit(
+                        UUID.randomUUID(), UUID.randomUUID(), TeamPost.Conclusion.TRADE_OFF, "a\0b", List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
         for (int options : new int[] {1, 4}) {
             assertThatThrownBy(() -> choice(options, 0)).isInstanceOf(IllegalArgumentException.class);
         }

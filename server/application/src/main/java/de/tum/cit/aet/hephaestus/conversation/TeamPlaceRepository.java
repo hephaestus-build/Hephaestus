@@ -46,8 +46,13 @@ interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
             VALUES (gen_random_uuid(), :workspaceId, :teamId, 'REVIEW', :reviewId, 0, clock_timestamp())
             ON CONFLICT (review_id) DO NOTHING
             """, nativeQuery = true)
-    void insertThreadIfAbsent(
+    int insertThreadIfAbsent(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
+
+    /** For a thread that this transaction created and that holds no message. */
+    @Modifying
+    @Query(value = "DELETE FROM team_thread WHERE workspace_id = :workspaceId AND id = :threadId", nativeQuery = true)
+    void deleteThread(@Param("workspaceId") long workspaceId, @Param("threadId") UUID threadId);
 
     @NativeQuery(THREAD)
     Optional<UUID> findThread(

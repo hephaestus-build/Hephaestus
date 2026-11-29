@@ -26,10 +26,10 @@ public interface SubmittedVersions {
     List<UUID> submittedBy(long accountId);
 
     /**
-     * Share-locks the versions of the workspace among {@code versionIds}, in id order, until the caller's transaction
-     * ends. It says nothing about their state. Requires a transaction.
+     * Share-locks the versions of the team's items among {@code versionIds}, in id order, until the caller's transaction
+     * ends. Another team's version stays unlocked. It says nothing about their state. Requires a transaction.
      */
-    void holdAll(long workspaceId, Collection<UUID> versionIds);
+    void holdAll(long workspaceId, UUID teamId, Collection<UUID> versionIds);
 
     /** A version of one team item. */
     record Ref(long teamItemId, UUID versionId) {

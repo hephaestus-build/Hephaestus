@@ -18,8 +18,10 @@ class ResultHoldQuery implements ResultHolds {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void holdInIdOrder(long workspaceId, Collection<UUID> resultIds, Collection<UUID> problemIds) {
+    public void holdInIdOrder(
+            long workspaceId, UUID teamId, Collection<UUID> resultIds, Collection<UUID> problemIds) {
         if (resultIds.isEmpty() && problemIds.isEmpty()) return;
-        results.shareInIdOrder(workspaceId, resultIds.toArray(UUID[]::new), problemIds.toArray(UUID[]::new));
+        results.shareOfTeamInIdOrder(
+                workspaceId, teamId, resultIds.toArray(UUID[]::new), problemIds.toArray(UUID[]::new));
     }
 }
