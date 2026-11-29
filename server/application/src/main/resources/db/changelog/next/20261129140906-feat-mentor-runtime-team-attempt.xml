@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795961346921-1" author="hephaestus">
+        <comment>A project team's review attempt has no requester, as its request has none. An attempt records what it read as ids, revisions and times, never text, and the record goes with its attempt. A team's sealed review and its request now name no person. Nothing writes these rows yet.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- A team's sealed review and its request name no person. Every other event and request names one.
+ALTER TABLE public.mentor_event
+    DROP CONSTRAINT ck_mentor_event_owner,
+    ADD CONSTRAINT ck_mentor_event_owner CHECK ((account_id IS NULL)
+        = (owner_kind = 'TEAM' AND kind = 'REVIEW_SEALED'));
+ALTER TABLE public.mentor_request
+    DROP CONSTRAINT ck_mentor_request_owner,
+    ADD CONSTRAINT ck_mentor_request_owner CHECK ((account_id IS NULL) = (owner_kind = 'TEAM' AND kind = 'REVIEW'));
+
+-- The insert copies the request's account, so only a team's review attempt has none. The person's key then skips
+-- the row, and the team's key holds it.
+ALTER TABLE public.mentor_attempt
+    ALTER COLUMN account_id DROP NOT NULL,
+    ADD CONSTRAINT ck_mentor_attempt_owner CHECK (account_id IS NOT NULL OR owner_kind = 'TEAM'),
+    -- The keys that a reference to the attempt names its owner by.
+    ADD CONSTRAINT uk_mentor_attempt_owner_kind UNIQUE (account_id, owner_kind, id),
+    ADD CONSTRAINT uk_mentor_attempt_team UNIQUE (team_id, workspace_id, id);
+-- uk_mentor_attempt_version does not hold without an account.
+CREATE UNIQUE INDEX uk_mentor_attempt_team_version ON public.mentor_attempt (team_id, request_id, request_version)
+    WHERE owner_kind = 'TEAM';
+CREATE INDEX idx_mentor_attempt_team_due ON public.mentor_attempt (team_id, work_class, state, due_at);
+
+-- What an attempt read: ids, revisions and times, never text. A foreign key ignores row-level security, so each
+-- reference names its parent's owner, as the attempt's own references do.
+CREATE TABLE public.mentor_attempt_basis (
+    attempt_id UUID NOT NULL CONSTRAINT mentor_attempt_basisPK PRIMARY KEY,
+    account_id BIGINT,
+    owner_kind VARCHAR(16) NOT NULL,
+    team_id UUID,
+    workspace_id BIGINT,
+    boundary_at TIMESTAMP(6) WITH TIME ZONE,
+    oldest_edge_at TIMESTAMP(6) WITH TIME ZONE,
+    recorded_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    CONSTRAINT ck_mentor_attempt_basis_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
+    CONSTRAINT ck_mentor_attempt_basis_team CHECK ((owner_kind = 'TEAM') = (team_id IS NOT NULL)),
+    CONSTRAINT ck_mentor_attempt_basis_team_workspace CHECK (owner_kind <> 'TEAM' OR workspace_id IS NOT NULL),
+    CONSTRAINT ck_mentor_attempt_basis_owner CHECK (account_id IS NOT NULL OR owner_kind = 'TEAM'),
+    CONSTRAINT uk_mentor_attempt_basis_owner_kind UNIQUE (account_id, owner_kind, attempt_id),
+    CONSTRAINT uk_mentor_attempt_basis_team UNIQUE (team_id, workspace_id, attempt_id),
+    CONSTRAINT sfk_mentor_attempt_basis_attempt FOREIGN KEY (account_id, owner_kind, attempt_id)
+        REFERENCES public.mentor_attempt (account_id, owner_kind, id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentor_attempt_basis_attempt_team FOREIGN KEY (team_id, workspace_id, attempt_id)
+        REFERENCES public.mentor_attempt (team_id, workspace_id, id) ON DELETE CASCADE
+);
+CREATE TABLE public.mentor_attempt_basis_edge (
+    attempt_id UUID NOT NULL,
+    ordinal INTEGER NOT NULL,
+    account_id BIGINT,
+    owner_kind VARCHAR(16) NOT NULL,
+    team_id UUID,
+    workspace_id BIGINT,
+    kind VARCHAR(16) NOT NULL,
+    -- The canonical text of the row's id, as the message store keeps it.
+    ref_id VARCHAR(64) NOT NULL,
+    ref_revision VARCHAR(64),
+    ref_at TIMESTAMP(6) WITH TIME ZONE,
+    -- Whether the edge is subject to the team packet's boundary: the commit requires every bounded edge at or after it.
+    bounded BOOLEAN NOT NULL,
+    CONSTRAINT mentor_attempt_basis_edgePK PRIMARY KEY (attempt_id, ordinal),
+    CONSTRAINT ck_mentor_attempt_basis_edge_kind CHECK (kind IN ('RESULT', 'PROBLEM', 'REVIEW', 'DECISION', 'MESSAGE',
+        'SUMMARY', 'ADVICE', 'HANDOFF', 'VERSION')),
+    CONSTRAINT ck_mentor_attempt_basis_edge_owner_kind CHECK (owner_kind IN ('PERSONAL', 'TEAM')),
+    CONSTRAINT ck_mentor_attempt_basis_edge_team CHECK ((owner_kind = 'TEAM') = (team_id IS NOT NULL)),
+    CONSTRAINT ck_mentor_attempt_basis_edge_team_workspace CHECK (owner_kind <> 'TEAM' OR workspace_id IS NOT NULL),
+    CONSTRAINT ck_mentor_attempt_basis_edge_owner CHECK (account_id IS NOT NULL OR owner_kind = 'TEAM'),
+    CONSTRAINT sfk_mentor_attempt_basis_edge_basis FOREIGN KEY (account_id, owner_kind, attempt_id)
+        REFERENCES public.mentor_attempt_basis (account_id, owner_kind, attempt_id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentor_attempt_basis_edge_basis_team FOREIGN KEY (team_id, workspace_id, attempt_id)
+        REFERENCES public.mentor_attempt_basis (team_id, workspace_id, attempt_id) ON DELETE CASCADE
+);
+-- Each key leads an index, so the basis's delete does not scan the edges.
+CREATE INDEX idx_mentor_attempt_basis_edge_basis ON public.mentor_attempt_basis_edge (account_id, owner_kind, attempt_id);
+CREATE INDEX idx_mentor_attempt_basis_edge_team ON public.mentor_attempt_basis_edge (team_id, workspace_id, attempt_id);
+
+-- A person's rows answer to the person and a team's rows to the team, as the attempt's do.
+ALTER TABLE public.mentor_attempt_basis ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentor_attempt_basis_owner ON public.mentor_attempt_basis TO hephaestus_app
+    USING (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account())
+    WITH CHECK (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account());
+CREATE POLICY mentor_attempt_basis_team ON public.mentor_attempt_basis TO hephaestus_app
+    USING (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team())
+    WITH CHECK (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team());
+CREATE POLICY mentor_attempt_basis_member_erasure ON public.mentor_attempt_basis FOR DELETE TO hephaestus_app
+    USING (account_id = public.current_owner_account());
+ALTER TABLE public.mentor_attempt_basis_edge ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentor_attempt_basis_edge_owner ON public.mentor_attempt_basis_edge TO hephaestus_app
+    USING (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account())
+    WITH CHECK (owner_kind = 'PERSONAL' AND account_id = public.current_owner_account());
+CREATE POLICY mentor_attempt_basis_edge_team ON public.mentor_attempt_basis_edge TO hephaestus_app
+    USING (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team())
+    WITH CHECK (owner_kind = 'TEAM' AND workspace_id = public.current_owner_workspace()
+        AND team_id = public.current_owner_team());
+CREATE POLICY mentor_attempt_basis_edge_member_erasure ON public.mentor_attempt_basis_edge FOR DELETE
+    TO hephaestus_app USING (account_id = public.current_owner_account());
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TABLE public.mentor_attempt_basis_edge;
+DROP TABLE public.mentor_attempt_basis;
+DELETE FROM public.mentor_attempt WHERE account_id IS NULL;
+DROP INDEX public.idx_mentor_attempt_team_due;
+DROP INDEX public.uk_mentor_attempt_team_version;
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT uk_mentor_attempt_team,
+    DROP CONSTRAINT uk_mentor_attempt_owner_kind, DROP CONSTRAINT ck_mentor_attempt_owner,
+    ALTER COLUMN account_id SET NOT NULL;
+ALTER TABLE public.mentor_request DROP CONSTRAINT ck_mentor_request_owner,
+    ADD CONSTRAINT ck_mentor_request_owner CHECK (account_id IS NOT NULL
+        OR (owner_kind = 'TEAM' AND kind = 'REVIEW'));
+ALTER TABLE public.mentor_event DROP CONSTRAINT ck_mentor_event_owner,
+    ADD CONSTRAINT ck_mentor_event_owner CHECK (account_id IS NOT NULL
+        OR (owner_kind = 'TEAM' AND kind = 'REVIEW_SEALED'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

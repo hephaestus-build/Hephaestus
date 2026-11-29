@@ -35,8 +35,13 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
             new Policy("*", TEAM_POLICY, TEAM_POLICY),
             new Policy("d", OWNER_POLICY, null));
 
-    private static final Set<String> PERSON_OR_TEAM_TABLES =
-            Set.of("mentor_attempt", "mentor_event", "mentor_request", "mentor_source");
+    private static final Set<String> PERSON_OR_TEAM_TABLES = Set.of(
+            "mentor_attempt",
+            "mentor_attempt_basis",
+            "mentor_attempt_basis_edge",
+            "mentor_event",
+            "mentor_request",
+            "mentor_source");
 
     @Autowired
     private EntityManagerFactory entities;

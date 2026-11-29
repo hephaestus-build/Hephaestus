@@ -280,7 +280,8 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A member's erasure deletes the questions that they asked a team, which their binding cannot read. The delete
-     * must therefore not read a column: a filtered delete also applies the read policies and finds no team row.
+     * must therefore not read a column: a filtered delete also applies the read policies and finds no team row. A
+     * team's sealed review names no person, so it stays.
      */
     @Test
     void shouldLetAMembersErasureDeleteTheirTeamQuestionsAndNoOneElses() {
@@ -312,9 +313,12 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
             return asked.source();
         });
 
-        for (String table : TABLES) {
+        for (String table : List.of("mentor_source", "mentor_request", "mentor_attempt")) {
             assertThat(count(table, asked.get(table))).as(table).isZero();
         }
+        assertThat(count("mentor_event", asked.event()))
+                .as("the team's sealed review")
+                .isOne();
         assertThat(count("mentor_source", colleagues))
                 .as("another member's question")
                 .isOne();
@@ -531,7 +535,7 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
         return attempt;
     }
 
-    /** A sealed review's event, the only event that a team owns. */
+    /** A sealed review's event, the only event that a team owns. A team's event names no person. */
     private UUID event(long workspace, String ownerKind, @Nullable UUID team) {
         UUID event = UUID.randomUUID();
         owner.update(
@@ -539,7 +543,15 @@ class MentorTeamOwnerIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO mentor_event(id, account_id, kind, disposition, workspace_id, review_id, job_id,
                     admission_digest, occurred_at, received_at, owner_kind, team_id)
                 VALUES (?, ?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), ?, ?)
-                """, event, member, workspace, review(workspace), UUID.randomUUID(), "a".repeat(64), ownerKind, team);
+                """,
+                event,
+                ownerKind.equals("TEAM") ? null : member,
+                workspace,
+                review(workspace),
+                UUID.randomUUID(),
+                "a".repeat(64),
+                ownerKind,
+                team);
         return event;
     }
 

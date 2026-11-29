@@ -16,7 +16,7 @@ import org.springframework.data.repository.Repository;
  */
 class MentorOwnerKindArchitectureTest extends HephaestusArchitectureTest {
     private static final Pattern OWNED_TABLE = Pattern.compile(
-            "\\b(?:from|join|update)\\s+(?:public\\.)?(mentor_(?:attempt|request|event|source))\\b"
+            "\\b(?:from|join|update)\\s+(?:public\\.)?(mentor_(?:attempt|attempt_basis|attempt_basis_edge|request|event|source))\\b"
                     + "(?:\\s+(?:as\\s+)?([a-z_]\\w*))?",
             Pattern.CASE_INSENSITIVE);
     /** A word after the table that starts the next clause, not an alias. */

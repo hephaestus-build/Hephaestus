@@ -74,6 +74,8 @@ public class WorkspaceScopedTables {
             "personal_goal",
             // The personal mentor's intake rows: account-owned under row-level security.
             "mentor_attempt",
+            "mentor_attempt_basis",
+            "mentor_attempt_basis_edge",
             "mentor_event",
             "mentor_owner",
             "mentor_request",

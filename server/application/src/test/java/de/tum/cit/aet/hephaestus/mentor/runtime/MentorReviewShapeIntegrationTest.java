@@ -58,6 +58,7 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 "ck_mentor_event_reason");
     }
 
+    /** A team's sealed review and its request name no person, and every other event and request names one. */
     @Test
     void shouldLeaveOnlyATeamsSealedReviewWithoutARequester() {
         long workspace = workspace();
@@ -66,6 +67,12 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         refused(
                 () -> event(workspace, review(workspace), null, "PERSONAL", null, "PENDING", null),
                 "ck_mentor_event_owner");
+        refused(
+                () -> event(workspace, review(workspace), member, "TEAM", team, "PENDING", null),
+                "ck_mentor_event_owner");
+        UUID named = review(workspace);
+        UUID namedEvent = event(workspace, named, null, "TEAM", team, "PENDING", null);
+        refused(() -> reviewRequest(workspace, named, namedEvent, member, "TEAM", team), "ck_mentor_request_owner");
         UUID teams = event(workspace, review(workspace), null, "TEAM", team, "PENDING", null);
         assertThat(count("mentor_event", teams)).isOne();
 
@@ -188,8 +195,8 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A review's purge or retention removes its request for either owner, and a person's attempts with it. The event
-     * that opened the request names it, and goes in the same delete.
+     * A review's purge or retention removes the request and its attempts for either owner. The event that opened the
+     * request names it, and goes in the same delete.
      */
     @ParameterizedTest
     @ValueSource(strings = {"PERSONAL", "TEAM"})
@@ -209,15 +216,13 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 account,
                 ownerKind,
                 team);
-        @Nullable UUID attempt = account == null ? null : attempt(request, account, "PERSONAL", null, null, 1);
+        UUID attempt = attempt(request, account, ownerKind, team, team == null ? null : workspace, 1);
 
         owner.update("DELETE FROM review WHERE id = ?", review);
 
         assertThat(count("mentor_request", request)).isZero();
         assertThat(count("mentor_event", opened)).isZero();
-        if (attempt != null) {
-            assertThat(count("mentor_attempt", attempt)).isZero();
-        }
+        assertThat(count("mentor_attempt", attempt)).isZero();
         assertThat(count("mentor_request", keptRequest)).isOne();
     }
 
