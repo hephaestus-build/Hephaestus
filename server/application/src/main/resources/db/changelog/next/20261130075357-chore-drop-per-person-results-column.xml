@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796000983408-1" author="hephaestus">
+        <comment>Per-person results for admins are removed (ADR 0164). No release reads the setting since 1.0.0-rc.24, which kept the column for the rolling upgrade (#5365). The configuration audit rows that recorded the removal stay.</comment>
+        <dropColumn columnName="per_person_results_for_admins" tableName="workspace"/>
+        <rollback>
+            <addColumn tableName="workspace">
+                <column name="per_person_results_for_admins" type="BOOLEAN" defaultValueBoolean="false">
+                    <constraints nullable="false"/>
+                </column>
+            </addColumn>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

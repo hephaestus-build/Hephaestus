@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 /**
  * ADR 0125 decision 2: per-person results for admins are removed. Each workspace that had them on records one system
  * change. The column stays for one release, so a server of the previous release still reads its workspaces during the
- * rolling upgrade (#5365 drops it).
+ * rolling upgrade. {@link PerPersonResultsColumnDropMigrationTest} covers its drop.
  */
 @Tag("database")
 class PerPersonResultsRemovalMigrationTest {
