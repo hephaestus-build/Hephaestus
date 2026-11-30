@@ -1,5 +1,4 @@
 {
-	"checkInTime": "{time} ({zone})",
 	"waitForCapacity": "Hephaestus is answering other questions. Yours starts when one finishes.",
 	"waitingToStart": "Waiting to start…",
 	"answeringInSlack": "Answering in Slack…",
