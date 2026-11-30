@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -155,12 +156,40 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
                         "SELECT account_id FROM membership WHERE workspace_id = ? AND account_id = ? FOR UPDATE",
                         workspace,
                         student));
-        var pass = CompletableFuture.runAsync(() -> personData.run(request));
-
-        holder.commitAfter(pass, () -> assertThat(pass).succeedsWithin(Duration.ofSeconds(30)));
+        var deferred = LoggedEvents.during(PersonDataService.class, "person_data.erasure.deferred", () -> {
+            var pass = CompletableFuture.runAsync(() -> personData.run(request));
+            holder.commitAfter(pass, () -> assertThat(pass).succeedsWithin(Duration.ofSeconds(30)));
+        });
 
         assertWaiting(request);
         assertThat(deferrals()).isGreaterThan(deferrals);
+        assertThat(deferred)
+                .singleElement()
+                .satisfies(event -> assertThat(event).containsEntry("person_data.store", "membership"));
+        personData.run(request);
+        assertThat(requests.findById(request).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    /** A lock timeout outside every store's call names no store: the request itself was busy. */
+    @Test
+    void shouldNameNoStoreWhenTheRequestItselfIsBusy() throws Exception {
+        UUID request = admitErasure();
+        var holder = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList("SELECT id FROM person_data_request WHERE id = ? FOR UPDATE", request));
+
+        var deferred = LoggedEvents.during(PersonDataService.class, "person_data.erasure.deferred", () -> {
+            var pass = CompletableFuture.runAsync(() -> personData.run(request));
+            holder.commitAfter(pass, () -> assertThat(pass).succeedsWithin(Duration.ofSeconds(30)));
+        });
+
+        assertWaiting(request);
+        assertThat(deferred)
+                .singleElement()
+                .satisfies(event -> assertThat(event)
+                        .containsEntry("person_data.request.id", request)
+                        .doesNotContainKey("person_data.store"));
         personData.run(request);
         assertThat(requests.findById(request).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }

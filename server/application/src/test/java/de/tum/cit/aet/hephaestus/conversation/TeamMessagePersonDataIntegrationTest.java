@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.conversation.adapter.TeamMessagePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -10,10 +11,15 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.ObjectMapper;
@@ -94,6 +100,31 @@ class TeamMessagePersonDataIntegrationTest extends AbstractTeamDiscussionStorage
         assertThat(once).containsEntry("body", null).containsEntry("author_account_id", null);
         assertThat(again).isZero();
         assertThat(row(late)).isEqualTo(once);
+    }
+
+    @Test
+    void shouldGiveUpOnAHeldTeamRedactionLockAtTheLockBoundAndEraseOnceItIsFree() throws Exception {
+        UUID mine = insert(member(1));
+        var store = store();
+        var holder = HeldTransaction.holdIn(
+                transactions, jdbc, () -> jdbc.query("SELECT public.lock_team_redaction()", rs -> {}));
+        var erasing = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(transactions.execute(status -> {
+            jdbc.execute("SET LOCAL lock_timeout = '200ms'");
+            return store.erase(store.select(scope(author)), scope(author));
+        })));
+
+        holder.commitAfter(
+                erasing,
+                () -> assertThatThrownBy(() -> erasing.get(20, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .rootCause()
+                        .isInstanceOfSatisfying(
+                                SQLException.class,
+                                cause -> assertThat(cause.getSQLState()).isEqualTo("55P03")));
+
+        assertThat(row(mine)).containsEntry("body", "We keep it");
+        assertThat(erase(store, store.select(scope(author)), scope(author))).isOne();
+        assertThat(row(mine)).containsEntry("body", null);
     }
 
     @Test

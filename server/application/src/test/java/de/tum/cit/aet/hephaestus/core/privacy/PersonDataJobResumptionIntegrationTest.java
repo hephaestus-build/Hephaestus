@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRep
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -79,7 +80,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
     private UserRepository users;
 
     @Test
-    void failedStoreRollsBackAndResumeSkipsCommittedStoresWithoutRecordingContent() {
+    void failedStoreRollsBackAndResumeSkipsCommittedStoresWithoutRecordingContent() throws Exception {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://resume.example.test"));
@@ -159,8 +160,12 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         var preview = Objects.requireNonNull(tx.execute(status -> service.preview(adminId, null, identities)));
         UUID requestId = preview.request().getId();
         tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false));
-        service.run(requestId);
+        var storeFailure = LoggedEvents.during(
+                PersonDataService.class, "person_data.erasure.failed", () -> service.run(requestId));
 
+        assertThat(storeFailure)
+                .singleElement()
+                .satisfies(event -> assertThat(event).containsEntry("person_data.store", "profile_step"));
         var failed = requests.findById(requestId).orElseThrow();
         assertThat(failed.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(failed.getFailureCode()).isEqualTo("STORE_ERASURE_FAILED");
@@ -180,7 +185,12 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
 
         jdbc.update("UPDATE account SET app_role='USER' WHERE id=?", adminId);
         jdbc.update("UPDATE person_data_request SET state='ERASING' WHERE id=?", requestId);
-        service.run(requestId);
+        var admissionFailure = LoggedEvents.during(
+                PersonDataService.class, "person_data.erasure.failed", () -> service.run(requestId));
+        assertThat(admissionFailure)
+                .as("a failure outside every store's call names no store")
+                .singleElement()
+                .satisfies(event -> assertThat(event).doesNotContainKey("person_data.store"));
         assertThat(preparationCalls.get()).isEqualTo(1);
         assertThat(requests.findById(requestId).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThatThrownBy(() ->
