@@ -83,7 +83,6 @@ Option 4.
 - Bad: an admin sees a person's problem only after the person shares it.
 - Bad: an answer can quote work that the recipient cannot read on the provider. The person sees the exact preview and can share the diagnostics only.
 - Bad: a share of a turn that still runs can lose its text when the answer grows.
-- Bad: no person-data store names the support shares yet. The account purge deletes them. #5364 adds them to the erasure inventory over two releases, because a server of the previous release refuses an inventory with a store that it does not know.
 - Bad: until #5390 ships, the operator answers an access request outside Hephaestus.
 - Bad: a person without an account cannot get a delivery. The operator answers that request from the server's storage.
 - Bad: the erasure preview still counts rows per store for one person. The operator needs the counts to confirm the scope of the request. The preview is audited and needs a recent sign-in.

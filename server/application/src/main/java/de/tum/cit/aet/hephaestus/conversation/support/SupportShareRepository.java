@@ -63,4 +63,17 @@ interface SupportShareRepository extends JpaRepository<SupportShare, UUID> {
          WHERE s.id = :id AND s.accountId = :accountId AND s.revokedAt IS NULL
         """)
     int revoke(@Param("id") UUID id, @Param("accountId") long accountId, @Param("now") Instant now);
+
+    /**
+     * Deletes up to {@code batch} shares that ended, by revocation or expiry, before {@code cutoff}. A share that another
+     * transaction holds is skipped, and the next run deletes it.
+     */
+    @Modifying
+    @Query(value = """
+        DELETE FROM support_share WHERE id IN (
+          SELECT id FROM support_share
+           WHERE LEAST(expires_at, COALESCE(revoked_at, expires_at)) < :cutoff
+           ORDER BY id LIMIT :batch FOR UPDATE SKIP LOCKED)
+        """, nativeQuery = true)
+    int deleteEndedBefore(@Param("cutoff") Instant cutoff, @Param("batch") int batch);
 }

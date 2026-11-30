@@ -3816,6 +3816,8 @@ tests:
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="team_result_cleanup",outcome="success"}'
         values: "0x130"
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="support_share_retention",outcome="success"}'
+        values: "0x130"
     alert_rule_test:
       - eval_time: 80m
         alertname: HephaestusPrivacyJobNotRunning
@@ -3844,6 +3846,12 @@ tests:
           - exp_labels:
               severity: warning
               exported_job: team_result_cleanup
+            exp_annotations:
+              summary: An hourly privacy sweep ended no run in four hours
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              exported_job: support_share_retention
             exp_annotations:
               summary: An hourly privacy sweep ended no run in four hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response

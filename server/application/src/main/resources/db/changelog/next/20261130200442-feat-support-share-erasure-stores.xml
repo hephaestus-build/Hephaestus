@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795996827145-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="support_share" columnName="account_id"/>
+            <columnExists tableName="support_share" columnName="recipient_account_id"/>
+            <columnExists tableName="account" columnName="status"/>
+        </preConditions>
+        <comment>Wrong rows: a support share whose sharer or recipient is an erased account. A server of a release before support shares purged such an account while a newer replica wrote the share, so no purge deleted it. An erased account is never purged again, and from this release the person-data erasure deletes the shares of each person it erases. The step deletes the shares that name an erased account.</comment>
+        <sql splitStatements="false"><![CDATA[
+DELETE FROM public.support_share s
+ USING public.account a
+ WHERE a.status = 'DELETED' AND a.id IN (s.account_id, s.recipient_account_id);
+        ]]></sql>
+        <rollback><stop>This step deleted the support shares of erased accounts, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

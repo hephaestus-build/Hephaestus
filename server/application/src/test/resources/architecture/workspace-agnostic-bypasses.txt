@@ -146,6 +146,7 @@ de.tum.cit.aet.hephaestus.conversation.TeamPlaceRepository.boundLocks(java.lang.
 de.tum.cit.aet.hephaestus.conversation.TeamPlaceRepository.findIsolation()
 de.tum.cit.aet.hephaestus.conversation.TeamPlaceRepository.findLockBound()
 de.tum.cit.aet.hephaestus.conversation.support.SupportShareRepository
+de.tum.cit.aet.hephaestus.conversation.support.SupportShareRetentionSweeper
 de.tum.cit.aet.hephaestus.conversation.support.SupportShareService
 de.tum.cit.aet.hephaestus.core.action.ActionBacklogSampler
 de.tum.cit.aet.hephaestus.core.action.ActionExecutor
