@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.SlackConfig;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion.Outcome;
+import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
@@ -195,6 +196,15 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
                         1L, IntegrationKind.SLACK, new IllegalStateException("tampered")));
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.NotDeletable("credential_unreadable"));
+        assertThat(slackApi.getRequestCount()).isZero();
+    }
+
+    @Test
+    void shouldLeaveTheDeleteToALaterCallWhileTheCredentialKeyIsMissing() {
+        when(credentials.resolveActiveTeam(eq(7L), eq("T1"), any()))
+                .thenThrow(new MissingCredentialKeyException("no key for this credential"));
+
+        assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("credential_key_missing", null));
         assertThat(slackApi.getRequestCount()).isZero();
     }
 
