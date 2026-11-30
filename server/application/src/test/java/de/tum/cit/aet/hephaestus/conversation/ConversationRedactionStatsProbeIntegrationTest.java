@@ -7,24 +7,30 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 /**
- * PROBE, never merged: does a 70,002-entry redaction stall when the planner's statistics say that almost every entry
- * is redacted (merge group runs 46406147414 and 46451672912, 444 s each)? Autovacuum is off for the table, so only the
- * probe's own ANALYZE changes the statistics. Each case commits, as the real test does, under a 150 s statement
- * timeout.
+ * PROBE, never merged: the plans of a 70,001-entry redaction when the planner's statistics say that almost every entry
+ * is redacted, and after an ANALYZE (probe #5777: over 150 s against 2.3 s). Autovacuum is off for the table, so only
+ * the probe's own ANALYZE changes the statistics. It explains the statements and runs none.
  */
 class ConversationRedactionStatsProbeIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    private static final Logger log = LoggerFactory.getLogger(ConversationRedactionStatsProbeIntegrationTest.class);
 
     @Autowired
     private ConversationService conversations;
@@ -33,13 +39,7 @@ class ConversationRedactionStatsProbeIntegrationTest extends AbstractWorkspaceIn
     private ConversationEntryRepository entryRepository;
 
     @Autowired
-    private ConversationRedaction redaction;
-
-    @Autowired
     private JdbcTemplate jdbcTemplate;
-
-    @Autowired
-    private PlatformTransactionManager transactionManager;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -49,8 +49,8 @@ class ConversationRedactionStatsProbeIntegrationTest extends AbstractWorkspaceIn
         var report = new StringBuilder();
         owner.execute("ALTER TABLE conversation_entry SET (autovacuum_enabled = false)");
         try {
-            report.append("stale: ").append(run("stale", false));
-            report.append("; fresh: ").append(run("fresh", true));
+            report.append("STALE ").append(run("stale", false));
+            report.append("\nFRESH ").append(run("fresh", true));
         } finally {
             owner.execute("ALTER TABLE conversation_entry RESET (autovacuum_enabled)");
         }
@@ -92,19 +92,36 @@ class ConversationRedactionStatsProbeIntegrationTest extends AbstractWorkspaceIn
                 "SELECT id FROM conversation_entry WHERE conversation_id = ? AND text = 'secret'",
                 (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
                 main.getId());
-        long start = System.nanoTime();
-        String outcome = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-            jdbcTemplate.execute("SET LOCAL statement_timeout = '150s'");
-            try {
-                redaction.redact(named);
-                return "ok";
-            } catch (RuntimeException e) {
-                status.setRollbackOnly();
-                return "FAILED " + e.getClass().getSimpleName();
-            }
-        }));
-        return "ids=" + named.size() + " redacted_at null_frac before insert=" + before + " at redact=" + after + " "
-                + outcome + " after " + (System.nanoTime() - start) / 1_000_000 + " ms";
+        var ids = named.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}"));
+        var params = new MapSqlParameterSource()
+                .addValue("ids", ids)
+                .addValue("erased", "erased")
+                .addValue("withTargets", true)
+                .addValue("withCopiedAnswers", false)
+                .addValue("withDerivedAnswers", false);
+        var plans = new StringBuilder();
+        for (String method : List.of("lockTreesOf", "redactWithCopies")) {
+            String sql = Arrays.stream(ConversationEntryRepository.class.getMethods())
+                    .filter(m -> m.getName().equals(method))
+                    .map(m ->
+                            Objects.requireNonNull(m.getAnnotation(Query.class)).value())
+                    .findFirst()
+                    .orElseThrow();
+            var plan =
+                    new NamedParameterJdbcTemplate(jdbcTemplate).queryForList("EXPLAIN " + sql, params, String.class);
+            log.warn(
+                    "PLAN {} {} (redacted_at null_frac {} then {}):\n{}",
+                    name,
+                    method,
+                    before,
+                    after,
+                    String.join("\n", plan));
+            plans.append("\n")
+                    .append(method)
+                    .append(":\n")
+                    .append(String.join("\n", plan.subList(0, Math.min(40, plan.size()))));
+        }
+        return "ids=" + named.size() + " null_frac before insert=" + before + " at plan=" + after + plans;
     }
 
     private String nullFraction() {
