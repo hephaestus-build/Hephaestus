@@ -36,6 +36,11 @@ export class ConversationFake {
 	/** Every `POST /conversation/turns` body, a repeated `requestId` included. */
 	readonly submissions: ConversationTurnRequest[] = [];
 	readonly stops: string[] = [];
+	/**
+	 * The answer whose commit wins the race with a Stop of a running turn: the Stop then reads the turn
+	 * as `DONE`, and this answer is stored. Unset, the Stop wins.
+	 */
+	committedAnswer: string | undefined;
 	readonly votes: { entryId: string; vote: ConversationVoteRequest["vote"] | null }[] = [];
 	readonly deletes: string[] = [];
 	/** The read marker the server keeps for the developer, on every device. */
@@ -191,7 +196,12 @@ export class ConversationFake {
 					return HttpResponse.json({ status: 404 }, { status: 404 });
 				}
 				this.stops.push(turn.id);
-				turn.status = "STOPPED";
+				if (this.committedAnswer !== undefined && turn.status === "RUNNING") {
+					this.add({ kind: "ANSWER", text: this.committedAnswer, turnId: turn.id });
+					turn.status = "DONE";
+				} else if (turn.status === "RUNNING" || turn.status === "QUEUED") {
+					turn.status = "STOPPED";
+				}
 				delete turn.partial;
 				return HttpResponse.json(turn);
 			}),
