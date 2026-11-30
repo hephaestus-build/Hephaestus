@@ -1157,11 +1157,12 @@ A developer's Disagree or Not applicable answer holds back later feedback about 
 Feedback on the work counts only an answer to feedback on the work.
 An answer on the practice page or in conversation stays private, so it holds back only private feedback.
 
-On the work, an answer holds back a whole piece, never only some of its notes.
-If only some notes rest on an answered problem, the check and publication refuse the piece with `409`.
-This includes an answer that arrives after the check, and a quiet edit.
-If every note rests on an answered problem, preparation holds back the whole piece.
-A single note that is held back next to sent notes would tell workspace admins that the developer answered.
+On the work, an answer holds back a whole piece, never only some of its copies.
+The check refuses a piece with `409` if any of its copies rests on an answered problem.
+Publication and a quiet edit refuse a piece in the same way if only some of its copies rest on an answered problem.
+If every copy rests on an answered problem, publication and a quiet edit hold back the whole piece.
+On a first publication, this occurs only when the answers arrive after the check.
+A single copy that is held back next to sent copies would tell workspace admins that the developer answered.
 
 The review receipt retains every quiet decision and its prior-advice witnesses, including reviews that also raise feedback.
 A practice-page card addresses one practice and retains its title, body and next step until the canonical renderer runs.

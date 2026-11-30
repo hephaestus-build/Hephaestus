@@ -327,6 +327,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
         assertConflict(() -> preparations.prepareRepair(workspace.getId(), reviewId, twoNotes(revisionId, concerns)));
         assertThat(feedback.findById(revisionId)).isEmpty();
+        assertThat(reviews.findById(reviewId)
+                        .orElseThrow()
+                        .getChecks()
+                        .path("feedbackComposition")
+                        .has(revisionId.toString()))
+                .isFalse();
         assertThat(current().getState()).isEqualTo(FeedbackState.READY);
         assertThat(children())
                 .extracting(FeedbackCopy::getBody, FeedbackCopy::getState)
@@ -336,10 +342,10 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private static void assertConflict(ThrowingCallable call) {
-        assertThatThrownBy(call)
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(refused.getReason()).startsWith("Some entries are no longer publishable");
+        });
     }
 
     /** Two problems of the supporting result with their own keys, so an answer to one does not reach the other. */
