@@ -14,6 +14,7 @@ import { sb } from "storybook/test";
 
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { handlers } from "@/mocks/handlers";
 import { ThemeProvider } from "@/runtime/theme/ThemeContext";
@@ -117,6 +118,13 @@ const withToaster: Decorator = (Story) => (
 	</>
 );
 
+/** The app's root `TooltipProvider` (`src/main.tsx`), so adjacent tooltips group as they do there. */
+const withTooltipProvider: Decorator = (Story) => (
+	<TooltipProvider>
+		<Story />
+	</TooltipProvider>
+);
+
 function StorybookThemeProvider({ theme, children }: { theme: string; children: ReactNode }) {
 	return (
 		<ThemeProvider
@@ -203,6 +211,7 @@ const preview: Preview = {
 		withQueryClient,
 		withRouter,
 		withToaster,
+		withTooltipProvider,
 		withThemeByClassName({
 			themes: {
 				light: "light",

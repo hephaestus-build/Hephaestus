@@ -275,15 +275,47 @@ A spinner standing alone for a region opts in with those same plain attributes.
 
 ## Motion
 
-280ms in, 200ms out. Enter is the longer half — it is the reader orienting. Exit is getting out of
+**Every animation has a job**: feedback, spatial context, or a state change.
+If an animation has no job, remove it.
+
+**Frequency decides motion.**
+An action that a person repeats many times a day, or starts from the keyboard, gets no animation.
+A popup that the keyboard opened or that Escape closed shows and hides at once.
+Base UI marks that popup with `data-instant`, and the popup's classes include `data-instant:animate-none`.
+A select, a combobox and a submenu open at once, because a person goes through them many times in one task.
+
+**Durations go by size, and all are less than 300ms:**
+
+| Element | Duration |
+| --- | --- |
+| Button press | 100–160ms |
+| Tooltip | 125–200ms |
+| Dropdown menu or popover | 150–250ms |
+| Drawer or side panel | 280ms in, 200ms out |
+
+A drawer enters in more time than it exits. Enter is the reader orienting. Exit is getting out of
 the way ([Material](https://m2.material.io/design/motion/speed.html): 225/195 and "transitions that
 exceed 400ms may feel too slow"). Split the curve by direction: decelerate in
 (`cubic-bezier(0.05,0.7,0.1,1)`), standard out (`cubic-bezier(0.2,0,0.38,0.9)`). In Tailwind classes they are `ease-enter` and `ease-exit`. A dismissible side
 panel takes standard out, not accelerate — it can come back.
 
+**Never use `ease-in` for UI.** It starts slowly, so the response seems late.
+
+**A popup enters from `scale(0.95)`, never from `scale(0)`.**
+A popover, a menu or a tooltip scales from its trigger: `origin-(--transform-origin)`.
+A button scales to 0.97 while it is pressed (`:active`).
+
+**A hover effect needs a pointer that can hover.**
+`src/styles.css` redefines `hover:` to `@media (hover: hover) and (pointer: fine)`. Write the plain `hover:` variant.
+`no-hover:` is its exact complement, for what a hover would otherwise reveal.
+
+**The first tooltip waits 600ms before it opens. An adjacent tooltip opens at once, with no animation.**
+One `TooltipProvider` at the root of the app groups all tooltips and sets the delay.
+Do not add a second provider, and do not change the delay at a call site.
+
 Under `prefers-reduced-motion`, remove what triggers symptoms and keep what carries meaning.
 Do not scale or travel the width of the viewport. Keep the fade so the arrival is still legible. Scope it
-(`motion-reduce:` / a media block on the component). Never `* { transition: none }`.
+(`motion-reduce:` or `motion-safe:` / a media block on the component). Never `* { transition: none }`.
 
 **Only `transform`, `opacity` and `filter` may appear in a `transition-*` on an overlay.**
 Anything resolving to `width`/`height`/inset must be constant, or scoped to the axis where it is constant.

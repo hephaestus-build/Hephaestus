@@ -7,6 +7,16 @@
 @import "./styles/theme-tokens.css";
 @plugin "@tailwindcss/typography";
 
+/* § Motion in DESIGN.md owns both variants. Tailwind's own `hover:` checks only `(hover: hover)`. */
+@custom-variant hover {
+	@media (hover: hover) and (pointer: fine) {
+		&:hover {
+			@slot;
+		}
+	}
+}
+@custom-variant no-hover (@media not ((hover: hover) and (pointer: fine)));
+
 body {
 	@apply m-0;
 	font-family:

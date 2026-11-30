@@ -488,7 +488,7 @@ export function PracticeFeedbackCard({
 						className={cn(
 							"group/card-link inline-flex items-center gap-1 self-end text-sm font-medium text-muted-foreground",
 							"after:absolute after:inset-0 after:content-['']",
-							"group-hover/card:text-highlight group-hover/card:underline focus-visible:text-highlight [@media(hover:none)]:text-highlight",
+							"group-hover/card:text-highlight group-hover/card:underline focus-visible:text-highlight no-hover:text-highlight",
 						)}
 					>
 						Learn more about this practice

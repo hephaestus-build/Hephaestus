@@ -17,18 +17,20 @@ import { usePendingSpinner } from "@/lib/use-pending-spinner";
  *    rendered as a Button has to look pressed, and upstream styles only the expanded case.
  * 6. `highlight`, the accent a practice surface carries at most one of — `webapp/DESIGN.md`
  *    § Practice surfaces palette owns when a surface may wear it.
- * 7. The transition lists the colour and shadow properties that change on hover and focus, not
- *    `all`. `all` also transitions `visibility` and `opacity`, so a button inside a container that
- *    turns visible stays hidden for one frame, and a button that becomes disabled fades to it.
+ * 7. The transition lists the colour and shadow properties that change on hover and focus, and the
+ *    `scale` of the press, not `all`. `all` also transitions `visibility` and `opacity`, so a button
+ *    inside a container that turns visible stays hidden for one frame, and a button that becomes
+ *    disabled fades to it.
  * 8. `pending`, for a button whose action is in flight. Upstream leaves a caller to disable the
  *    button and render a `<Spinner />` in it, so each call site timed its own spinner or flashed it
  *    for a quick action. `webapp/DESIGN.md` § Loading and errors owns the rule; see `Button`.
  * 9. `outline` compounds `dark:focus-visible:border-ring`. Its `dark:border-input` comes later than
  *    the base `focus-visible:border-ring` at the same specificity, so the focused edge lost the ring
  *    colour in the dark theme (WCAG 2.2 SC 2.4.7).
+ * 10. The press scales the button to 0.97 (`webapp/DESIGN.md` § Motion), except under reduced motion.
  */
 const buttonVariants = cva(
-	"group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,text-decoration-color,box-shadow] outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+	"group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,text-decoration-color,box-shadow,scale] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 motion-safe:active:scale-[0.97] dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 	{
 		variants: {
 			variant: {

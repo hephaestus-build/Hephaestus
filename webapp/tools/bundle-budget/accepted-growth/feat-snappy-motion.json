@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"gzipBytes": 391725,
+			"acceptedBy": "branch feat/snappy-motion",
+			"reason": "One tooltip provider at the root of the app groups every tooltip: the first one waits before it opens, and an adjacent one opens at once with no animation (webapp/DESIGN.md § Motion). The provider and its delay group load with the app shell."
+		}
+	]
+}

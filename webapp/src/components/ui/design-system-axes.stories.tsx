@@ -364,8 +364,11 @@ const BUTTON_VARIANTS = [
 	"highlight",
 ] as const;
 
-/** Only colour and shadow animate: a transition on `all` would also delay `visibility` and `opacity`. */
-export const ButtonTransitionsOnlyColourAndShadow: Story = {
+/**
+ * Only colour, shadow and the press scale animate: a transition on `all` would also delay
+ * `visibility` and `opacity`.
+ */
+export const ButtonTransitionsOnlyColourShadowAndPress: Story = {
 	render: () => (
 		<div className="flex flex-wrap items-center gap-2">
 			{BUTTON_VARIANTS.map((variant) => (
@@ -386,6 +389,7 @@ export const ButtonTransitionsOnlyColourAndShadow: Story = {
 				"border-color",
 				"text-decoration-color",
 				"box-shadow",
+				"scale",
 			]);
 		}
 	},

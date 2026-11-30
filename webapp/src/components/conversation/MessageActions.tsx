@@ -10,7 +10,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import type { ConversationEntry } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export type MessageVote = NonNullable<ConversationEntry["vote"]>;
 
@@ -79,47 +79,45 @@ export function MessageActions({
 	onShareWithSupport,
 }: MessageActionsProps) {
 	return (
-		<TooltipProvider delay={0}>
-			<div className="flex flex-row gap-0.5 opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-				<Action subject={subject} label="Copy message" onClick={() => onCopy(text)}>
-					<CopyIcon />
+		<div className="flex flex-row gap-0.5 opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 no-hover:opacity-100">
+			<Action subject={subject} label="Copy message" onClick={() => onCopy(text)}>
+				<CopyIcon />
+			</Action>
+			{vote && (
+				<>
+					<Action
+						subject={subject}
+						label="Helpful"
+						pressed={vote.value === "HELPFUL"}
+						onClick={() => vote.onChange(vote.value === "HELPFUL" ? null : "HELPFUL")}
+					>
+						<ThumbsUpIcon />
+					</Action>
+					<Action
+						subject={subject}
+						label="Not helpful"
+						pressed={vote.value === "NOT_HELPFUL"}
+						onClick={() => vote.onChange(vote.value === "NOT_HELPFUL" ? null : "NOT_HELPFUL")}
+					>
+						<ThumbsDownIcon />
+					</Action>
+				</>
+			)}
+			{onReply && (
+				<Action subject={subject} label="Reply in thread" onClick={onReply}>
+					<MessageSquareReplyIcon />
 				</Action>
-				{vote && (
-					<>
-						<Action
-							subject={subject}
-							label="Helpful"
-							pressed={vote.value === "HELPFUL"}
-							onClick={() => vote.onChange(vote.value === "HELPFUL" ? null : "HELPFUL")}
-						>
-							<ThumbsUpIcon />
-						</Action>
-						<Action
-							subject={subject}
-							label="Not helpful"
-							pressed={vote.value === "NOT_HELPFUL"}
-							onClick={() => vote.onChange(vote.value === "NOT_HELPFUL" ? null : "NOT_HELPFUL")}
-						>
-							<ThumbsDownIcon />
-						</Action>
-					</>
-				)}
-				{onReply && (
-					<Action subject={subject} label="Reply in thread" onClick={onReply}>
-						<MessageSquareReplyIcon />
-					</Action>
-				)}
-				{onShareWithSupport && (
-					<Action subject={subject} label="Share with support" onClick={onShareWithSupport}>
-						<LifeBuoyIcon />
-					</Action>
-				)}
-				{onDelete && (
-					<Action subject={subject} label="Delete message" onClick={onDelete}>
-						<Trash2Icon />
-					</Action>
-				)}
-			</div>
-		</TooltipProvider>
+			)}
+			{onShareWithSupport && (
+				<Action subject={subject} label="Share with support" onClick={onShareWithSupport}>
+					<LifeBuoyIcon />
+				</Action>
+			)}
+			{onDelete && (
+				<Action subject={subject} label="Delete message" onClick={onDelete}>
+					<Trash2Icon />
+				</Action>
+			)}
+		</div>
 	);
 }
