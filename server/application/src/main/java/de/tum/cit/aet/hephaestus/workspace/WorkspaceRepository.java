@@ -21,6 +21,9 @@ import org.springframework.stereotype.Repository;
 @WorkspaceAgnostic("Workspace is the tenant root - queries manage workspaces themselves")
 public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
+    @Query("SELECT w.supportResources FROM Workspace w WHERE w.id = :id")
+    Optional<String> findSupportResources(@Param("id") long id);
+
     /** A replacement source connection has an initial roster of its own. */
     @Query(value = """
             SELECT w.members_synced_at IS NULL OR EXISTS (

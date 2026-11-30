@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.exception.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.core.exception.PreconditionRequiredException;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
+import de.tum.cit.aet.hephaestus.core.settings.spi.OperatorStatementDTO;
+import de.tum.cit.aet.hephaestus.core.settings.spi.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -27,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Service
 @WorkspaceAgnostic("Singleton instance-wide settings row — no tenant dimension exists")
-public class InstanceSettingsService implements SilentModeQuery {
+public class InstanceSettingsService implements SilentModeQuery, OperatorStatementQuery {
 
     private static final Logger log = LoggerFactory.getLogger(InstanceSettingsService.class);
 
@@ -46,7 +48,22 @@ public class InstanceSettingsService implements SilentModeQuery {
 
     @Transactional(readOnly = true)
     public InstanceSettings get() {
+        return current();
+    }
+
+    private InstanceSettings current() {
         return repository.findById(InstanceSettings.SINGLETON_ID).orElseGet(InstanceSettings::failSafeDefault);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OperatorStatementDTO operatorStatement() {
+        InstanceSettings settings = current();
+        return new OperatorStatementDTO(
+                settings.getOperatorName(),
+                settings.getOperatorStatementUrl(),
+                settings.isOperatorNotEmployer(),
+                settings.getSupportResources());
     }
 
     @Override

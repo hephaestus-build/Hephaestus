@@ -169,6 +169,7 @@ export { getMemberOnboardingLinkOptions } from "./sdk/getMemberOnboardingLinkOpt
 export { getMemberOnboardingSettings } from "./sdk/getMemberOnboardingSettings.gen.js";
 export { getNotificationPreferences } from "./sdk/getNotificationPreferences.gen.js";
 export { getOpenWork } from "./sdk/getOpenWork.gen.js";
+export { getOperatorStatement } from "./sdk/getOperatorStatement.gen.js";
 export { getOutlineTokenStatus } from "./sdk/getOutlineTokenStatus.gen.js";
 export { getOwnActivity } from "./sdk/getOwnActivity.gen.js";
 export { getOwnActivityWork } from "./sdk/getOwnActivityWork.gen.js";
@@ -229,6 +230,7 @@ export { getUsersWithTeams } from "./sdk/getUsersWithTeams.gen.js";
 export { getWorkspace } from "./sdk/getWorkspace.gen.js";
 export { getWorkspacePasskeyPolicy } from "./sdk/getWorkspacePasskeyPolicy.gen.js";
 export { getWorkspacePublicActivitySettings } from "./sdk/getWorkspacePublicActivitySettings.gen.js";
+export { getWorkspaceSupportResources } from "./sdk/getWorkspaceSupportResources.gen.js";
 export { getWorkspaceSyncProgress } from "./sdk/getWorkspaceSyncProgress.gen.js";
 export { gitLabPreflight } from "./sdk/gitLabPreflight.gen.js";
 export { initiate } from "./sdk/initiate.gen.js";

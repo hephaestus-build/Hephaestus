@@ -405,6 +405,10 @@ export {
 } from "./react-query/getNotificationPreferences.gen.js";
 export { getOpenWorkOptions, getOpenWorkQueryKey } from "./react-query/getOpenWork.gen.js";
 export {
+	getOperatorStatementOptions,
+	getOperatorStatementQueryKey,
+} from "./react-query/getOperatorStatement.gen.js";
+export {
 	getOutlineTokenStatusOptions,
 	getOutlineTokenStatusQueryKey,
 } from "./react-query/getOutlineTokenStatus.gen.js";
@@ -606,6 +610,10 @@ export {
 	getWorkspacePublicActivitySettingsOptions,
 	getWorkspacePublicActivitySettingsQueryKey,
 } from "./react-query/getWorkspacePublicActivitySettings.gen.js";
+export {
+	getWorkspaceSupportResourcesOptions,
+	getWorkspaceSupportResourcesQueryKey,
+} from "./react-query/getWorkspaceSupportResources.gen.js";
 export {
 	getWorkspaceSyncProgressOptions,
 	getWorkspaceSyncProgressQueryKey,

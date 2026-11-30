@@ -398,6 +398,10 @@
 		]
 	},
 	{
+		"operation": "GET /operator",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /product-feedback/mine",
 		"access": "internal"
 	},
@@ -994,6 +998,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/slack/scopes",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/support-resources",
 		"access": "internal"
 	},
 	{

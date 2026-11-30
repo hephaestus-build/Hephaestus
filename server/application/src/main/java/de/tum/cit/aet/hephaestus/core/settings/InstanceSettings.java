@@ -68,6 +68,22 @@ public class InstanceSettings {
     @Column(name = "silent_mode_changed_by_account_id")
     private @Nullable Long silentModeChangedByAccountId;
 
+    /** Who runs this server (ADR 0125 decision 10). Null: the operator has not said. */
+    @Column(name = "operator_name", length = 200)
+    private @Nullable String operatorName;
+
+    @Column(name = "operator_statement_url", length = 2000)
+    private @Nullable String operatorStatementUrl;
+
+    /** The operator's declaration that it is not the employer of the people who use this server. */
+    @Column(name = "operator_not_employer", nullable = false)
+    @ColumnDefault("false")
+    private boolean operatorNotEmployer;
+
+    /** Where a person finds human help, in the operator's words (ADR 0157 decision 12). Plain text with links. */
+    @Column(name = "support_resources", length = 4000)
+    private @Nullable String supportResources;
+
     static InstanceSettings failSafeDefault() {
         InstanceSettings settings = new InstanceSettings();
         settings.setId(SINGLETON_ID);

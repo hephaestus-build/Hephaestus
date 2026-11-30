@@ -264,6 +264,7 @@ export const zAuthEventEventType = z.enum([
 	"LOGIN_PROVIDER_UPDATED",
 	"LOGIN_PROVIDER_DELETED",
 	"SILENT_MODE_CHANGED",
+	"OPERATOR_STATEMENT_CHANGED",
 	"PUBLIC_ACTIVITY_CHANGED",
 	"PUBLIC_USAGE_CHANGED",
 	"PUBLIC_USAGE_WITHDRAWN",
@@ -491,6 +492,7 @@ export const zConfigAuditEntityType = z.enum([
 	"WORKSPACE_STATUS",
 	"WORKSPACE_TOKEN",
 	"WORKSPACE_VISIBILITY",
+	"WORKSPACE_SUPPORT_RESOURCES",
 	"PRACTICE_ACTIVE",
 	"PRACTICE_USAGE",
 	"PRACTICE_DEFINITION",
@@ -2277,6 +2279,17 @@ export const zOpenQuestion = z.object({
 	citation: zEvidenceCitation.nullable(),
 	openQuestion: z.string(),
 	wouldSettleIt: z.string(),
+});
+
+/**
+ * What the operator of this server says about itself, for every person who uses it (ADR 0125 decision 10). A null value
+ * is one the operator has not set.
+ */
+export const zOperatorStatement = z.object({
+	name: z.string().optional(),
+	notEmployer: z.boolean(),
+	statementUrl: z.string().optional(),
+	supportResources: z.string().optional(),
 });
 
 export const zOutcomeVector = z.object({
@@ -5353,6 +5366,16 @@ export const zOffsetPageDtoReviewSummary = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zSupportResourcesSource = z.enum(["WORKSPACE", "INSTANCE"]);
+
+/**
+ * The support resources that apply in one workspace: its own text, or else the instance's.
+ */
+export const zSupportResources = z.object({
+	source: zSupportResourcesSource.optional(),
+	text: z.string().optional(),
 });
 
 export const zSupportShareMessageAuthor = z.enum(["QUESTION", "ANSWER"]);

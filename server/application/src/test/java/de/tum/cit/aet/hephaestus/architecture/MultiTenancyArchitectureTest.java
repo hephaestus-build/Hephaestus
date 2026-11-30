@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameter
 import de.tum.cit.aet.hephaestus.conversation.support.OwnSupportShareController;
 import de.tum.cit.aet.hephaestus.core.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.settings.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.feature.FeatureFlagController;
@@ -299,6 +300,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             AccountController.class,
             AccountAiChoiceController.class,
             FeatureFlagController.class,
+            // Who runs the server and its support resources: instance values that every signed-in person reads,
+            // also before they join a workspace (ADR 0125 decision 10).
+            OperatorStatementController.class,
             // The caller's own account or membership: their notification choices across their memberships, their own
             // product feedback reports (to read them, and to count them for the rate limit of a new one), and their own
             // membership row in the public workspace that the path's slug names, which must be opted in and ACTIVE

@@ -63,6 +63,8 @@ tags:
 - description: The model that serves each purpose in a workspace
   name: Model assignments
 - name: Notification preferences
+- description: Who runs this server
+  name: Operator
 - description: Per-workspace Outline collection mirroring control plane
   name: Outline collections
 - name: Passkeys
@@ -193,6 +195,7 @@ tags:
 - name: workspace-onboarding
 - name: workspace-passkey-policy
 - name: workspace-registry
+- name: workspace-support-resources
 paths:
   /.well-known/hephaestus-provenance-keys.json:
     get:
@@ -4445,6 +4448,31 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - o-auth-callback
+  /operator:
+    get:
+      operationId: getOperatorStatement
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorStatement"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get who runs this server and its support resources
+      tags:
+      - Operator
   /product-feedback:
     post:
       operationId: submitInstanceProductFeedback
@@ -17121,6 +17149,41 @@ paths:
       summary: Update workspace lifecycle status
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/support-resources:
+    get:
+      operationId: getWorkspaceSupportResources
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportResources"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the support resources that apply in a workspace
+      tags:
+      - workspace-support-resources
   /workspaces/{workspaceSlug}/support-shares/turns/{turnId}:
     post:
       operationId: createSupportShare
@@ -18292,6 +18355,7 @@ components:
       - LOGIN_PROVIDER_UPDATED
       - LOGIN_PROVIDER_DELETED
       - SILENT_MODE_CHANGED
+      - OPERATOR_STATEMENT_CHANGED
       - PUBLIC_ACTIVITY_CHANGED
       - PUBLIC_USAGE_CHANGED
       - PUBLIC_USAGE_WITHDRAWN
@@ -19113,6 +19177,7 @@ components:
       - WORKSPACE_STATUS
       - WORKSPACE_TOKEN
       - WORKSPACE_VISIBILITY
+      - WORKSPACE_SUPPORT_RESOURCES
       - PRACTICE_ACTIVE
       - PRACTICE_USAGE
       - PRACTICE_DEFINITION
@@ -24234,6 +24299,27 @@ components:
       - pullRequests
       - reviewRequests
       - teamReviewRequests
+    OperatorStatement:
+      type: object
+      description: |-
+        What the operator of this server says about itself, for every person who uses it (ADR 0125 decision 10). A null value
+         is one the operator has not set.
+      properties:
+        name:
+          type: string
+        notEmployer:
+          type: boolean
+          description: |-
+            the operator's declaration that it is not the employer of the people who use this server. A
+                 privacy promise about the employer may appear only when it is true.
+        statementUrl:
+          type: string
+        supportResources:
+          type: string
+          description: "where a person finds human help: plain text, shown verbatim,\
+            \ whose links the client follows"
+      required:
+      - notEmployer
     OutcomeVector:
       type: object
       properties:
@@ -31604,6 +31690,23 @@ components:
       - kind
       - number
       - versionId
+    SupportResources:
+      type: object
+      description: "The support resources that apply in one workspace: its own text,\
+        \ or else the instance's."
+      properties:
+        source:
+          $ref: "#/components/schemas/SupportResourcesSource"
+          description: whose text it is; null when neither is set
+        text:
+          type: string
+          description: "plain text, shown verbatim, whose links the client follows;\
+            \ null when neither is set"
+    SupportResourcesSource:
+      type: string
+      enum:
+      - WORKSPACE
+      - INSTANCE
     SupportShare:
       type: object
       description: "A share as the person who made it sees it: to whom, until when,\

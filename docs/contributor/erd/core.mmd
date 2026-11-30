@@ -177,6 +177,10 @@ erDiagram
         BOOLEAN public_activity_allowed
         BOOLEAN public_usage_allowed
         JSONB public_usage_withdrawn "NOT NULL"
+        VARCHAR(200) operator_name
+        VARCHAR(2000) operator_statement_url
+        BOOLEAN operator_not_employer "NOT NULL"
+        VARCHAR(4000) support_resources
     }
 
     IssuedJwt {
