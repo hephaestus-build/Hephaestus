@@ -3,10 +3,13 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.account.PersonalGoalController;
 import de.tum.cit.aet.hephaestus.account.PersonalGoals;
 import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountPersonalGoalExport;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -18,17 +21,26 @@ import org.junit.jupiter.api.Test;
 /**
  * Only the owner's route and the owner's export read a personal goal (#4924). No mentor, conversation, agent or Slack
  * module may reach the words: not through the service or the export port, not by calling the controller, not through
- * the entity with an {@code EntityManager}, and not with SQL.
+ * the entity with an {@code EntityManager}, not through a second mapping of the table, and not with SQL or JPQL.
  */
 class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
     private static final String ACCOUNT = "de.tum.cit.aet.hephaestus.account.";
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
 
-    /** A query that reads or changes the table, in SQL or in JPQL by the entity's name. */
-    private static final Pattern PERSONAL_GOAL_QUERY = Pattern.compile(
-            "\\b(?:from|join|into|update|delete from|truncate(?: table)?) (?:only )?"
-                    + "(?:\"?public\"?\\s*\\.\\s*)?\"?(?:personal_goal|PersonalGoal)\"?(?![\\w$])",
-            Pattern.CASE_INSENSITIVE);
+    /**
+     * The table or the entity by name, in any form: {@code personal_goal}, {@code PersonalGoal}, quoted, qualified,
+     * or listed after a comma or a subquery. A Java identifier is not a literal, so the classes that use the type do
+     * not count.
+     */
+    private static final Pattern NAMES_THE_GOAL = Pattern.compile("\\bpersonal_?goal\\b", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern TEXT_BLOCK = Pattern.compile("\"\"\"(.*?)\"\"\"", Pattern.DOTALL);
+    // An unrolled loop, as in SourceSql: a repeated alternation recurses once per character and overflows on a long
+    // literal.
+    private static final Pattern STRING = Pattern.compile("\"([^\"\\\\\\n]*+(?:\\\\.[^\"\\\\\\n]*+)*+)\"");
+    private static final Pattern JOINED = Pattern.compile("\"\\s*\\+\\s*\"");
+    /** A character literal such as {@code '"'} would pair its quote with a string on the same line. */
+    private static final Pattern CHARACTER = Pattern.compile("'(?:[^'\\\\\\n]|\\\\.)'");
 
     @Test
     void shouldLetOnlyTheExportWorkerUseTheGoalExportPort() {
@@ -94,27 +106,76 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * Native SQL and JPQL strings name the table outside the class graph. Erasure deletes the row, and recovery
-     * replays a Forget; neither returns the words.
+     * Native SQL, JPQL and a table mapping name the goal in a string, outside the class graph. Only these files may:
+     * the entity maps the table, erasure deletes the row, recovery replays a Forget, and the tenancy list names the
+     * table. None of them returns the words to another module.
      */
     @Test
-    void shouldNameTheGoalTableInSqlOnlyInErasureAndRecovery() throws IOException {
+    void shouldNameTheGoalInAStringOnlyWhereItsRowIsMappedErasedOrRecovered() throws IOException {
         try (Stream<Path> files = Files.walk(PRODUCTION_SOURCES)) {
-            var querying = files.filter(path -> path.toString().endsWith(".java"))
-                    .filter(PersonalGoalReadersArchitectureTest::queriesTheGoal)
+            var naming = files.filter(path -> path.toString().endsWith(".java"))
+                    .filter(path -> namesTheGoal(read(path)))
                     .map(path -> PRODUCTION_SOURCES.relativize(path).toString().replace('\\', '/'))
                     .toList();
-            assertThat(querying)
+            assertThat(naming)
                     .containsExactlyInAnyOrder(
+                            ACCOUNT.replace('.', '/') + "PersonalGoal.java",
                             ACCOUNT.replace('.', '/') + "adapter/PersonalGoalErasureAdapter.java",
-                            ACCOUNT.replace('.', '/') + "adapter/PersonalGoalRecoveryAdapter.java");
+                            ACCOUNT.replace('.', '/') + "adapter/PersonalGoalRecoveryAdapter.java",
+                            "de/tum/cit/aet/hephaestus/core/tenancy/WorkspaceScopedTables.java");
         }
     }
 
-    private static boolean queriesTheGoal(Path file) {
+    /** Each form that a keyword-before-name rule missed (#5745 review). */
+    @Test
+    void shouldFindTheGoalInEveryFormOfQuery() {
+        assertThat(Stream.of(
+                        "\"SELECT g.words FROM (VALUES (1)) v(x), personal_goal g WHERE g.account_id = :id\"",
+                        "\"SELECT g.words FROM Account a, PersonalGoal g WHERE g.accountId = a.id\"",
+                        "\"SELECT g.words FROM de.tum.cit.aet.hephaestus.account.PersonalGoal g\"",
+                        "\"DELETE FROM x USING \\\"personal_goal\\\" g\"",
+                        "\"TABLE public.personal_goal\"",
+                        "\"SELECT words FROM \" + \"personal_\" + \"goal\"",
+                        "@Table(name = \"personal_goal\") class GoalWords {}",
+                        "\"\"\"\n    SELECT words\n    FROM personalgoal\n    \"\"\""))
+                .allMatch(PersonalGoalReadersArchitectureTest::namesTheGoal);
+        assertThat(namesTheGoal(
+                        "@Operation(operationId = \"getPersonalGoal\") PersonalGoalDTO read(PersonalGoal goal)"))
+                .isFalse();
+    }
+
+    /**
+     * An entity without {@code @Table} maps the table named after its class, so a second {@code PersonalGoal} would
+     * map it too.
+     */
+    @Test
+    void shouldMapTheGoalTableWithOneEntity() {
+        assertThat(classes.stream()
+                        .filter(type -> type.isAnnotatedWith(Entity.class))
+                        .filter(type -> type.getSimpleName().equalsIgnoreCase("PersonalGoal")
+                                || (type.isAnnotatedWith(Table.class)
+                                        && NAMES_THE_GOAL
+                                                .matcher(type.getAnnotationOfType(Table.class)
+                                                        .name())
+                                                .matches()))
+                        .map(JavaClass::getName))
+                .containsExactly(ACCOUNT + "PersonalGoal");
+    }
+
+    private static boolean namesTheGoal(String javaSource) {
+        String source =
+                JOINED.matcher(CHARACTER.matcher(javaSource).replaceAll("")).replaceAll("");
+        var blocks = TEXT_BLOCK.matcher(source);
+        var literals = new StringBuilder();
+        while (blocks.find()) literals.append(blocks.group(1)).append('\n');
+        var strings = STRING.matcher(TEXT_BLOCK.matcher(source).replaceAll(""));
+        while (strings.find()) literals.append(strings.group(1)).append('\n');
+        return NAMES_THE_GOAL.matcher(literals).find();
+    }
+
+    private static String read(Path file) {
         try {
-            return SourceSql.statements(Files.readString(file)).stream()
-                    .anyMatch(sql -> PERSONAL_GOAL_QUERY.matcher(sql).find());
+            return Files.readString(file);
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }
