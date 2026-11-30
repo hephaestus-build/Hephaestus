@@ -103,8 +103,11 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
         @Override
         public PersonDataSelection select(PersonScope scope) {
             var rows = new ArrayList<>(super.select(scope).rows());
-            for (JsonNode row : teamQuestions(scope)) rows.add(new PersonDataSelection.RowKey(Map.of(key, row.path(key).asString())));
-            rows.sort(Comparator.comparing(row -> Objects.requireNonNull(row.columns().get(key))));
+            for (JsonNode row : teamQuestions(scope))
+                rows.add(
+                        new PersonDataSelection.RowKey(Map.of(key, row.path(key).asString())));
+            rows.sort(Comparator.comparing(
+                    row -> Objects.requireNonNull(row.columns().get(key))));
             return new PersonDataSelection(rows);
         }
 

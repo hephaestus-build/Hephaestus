@@ -102,7 +102,8 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
             assertThat(erase(store, student)).as(store).isOne();
         }
 
-        for (String store : STORES) assertThat(count(store, own.get(store))).as(store).isZero();
+        for (String store : STORES)
+            assertThat(count(store, own.get(store))).as(store).isZero();
     }
 
     @Test
@@ -116,8 +117,12 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         }
 
         for (String store : List.of("mentor_attempt", "mentor_request", "mentor_source")) {
-            assertThat(count(store, asked.get(store))).as("the person's " + store).isZero();
-            assertThat(count(store, colleagues.get(store))).as("another member's " + store).isOne();
+            assertThat(count(store, asked.get(store)))
+                    .as("the person's " + store)
+                    .isZero();
+            assertThat(count(store, colleagues.get(store)))
+                    .as("another member's " + store)
+                    .isOne();
         }
     }
 
@@ -152,7 +157,9 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
 
         assertThat(count("mentor_source", asked.get("mentor_source"))).isZero();
         for (String store : List.of("mentor_event", "mentor_request", "mentor_attempt"))
-            assertThat(count(store, review.get(store))).as("the team's " + store).isOne();
+            assertThat(count(store, review.get(store)))
+                    .as("the team's " + store)
+                    .isOne();
     }
 
     @Test
@@ -187,16 +194,15 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                     .isZero();
         }
 
-        for (String store : STORES) assertThat(count(store, own.get(store))).as(store).isOne();
+        for (String store : STORES)
+            assertThat(count(store, own.get(store))).as(store).isOne();
         for (String store : List.of("mentor_attempt", "mentor_request", "mentor_source"))
             assertThat(count(store, asked.get(store))).as("team " + store).isOne();
     }
 
     @Test
     void shouldEraseARowAdmittedAfterThePreviewAndChangeNothingWhenRunAgain() {
-        var selections = STORES.stream()
-                .map(store -> select(store, student))
-                .toList();
+        var selections = STORES.stream().map(store -> select(store, student)).toList();
         Question own = personalQuestion(student);
         Question asked = teamQuestion(student);
         orderingRow(student);
@@ -233,12 +239,12 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
 
         var preview = personData.preview(administrator, student, List.of());
         UUID id = Objects.requireNonNull(preview.request().getId());
-        Map<String, Long> counts = mapper.readValue(
-                Objects.requireNonNull(preview.request().getCountsJson()), new TypeReference<>() {});
+        Map<String, Long> counts =
+                mapper.readValue(Objects.requireNonNull(preview.request().getCountsJson()), new TypeReference<>() {});
         personData.requestErasure(id, administrator, true, false);
         if (admittedByAnEarlierRelease) {
-            var selections = mapper.readValue(
-                    Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
+            var selections =
+                    mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
             STORES.forEach(selections::remove);
             owner.update("UPDATE person_data_request SET selections_json=? WHERE id=?", selections.toString(), id);
         }
@@ -256,12 +262,19 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("mentor_source", 2L)
                 .containsEntry("mentor_owner", 1L);
         for (String store : STORES) assertThat(receipts.get(store)).as(store).isEqualTo(counts.get(store));
-        for (String store : STORES) assertThat(count(store, own.get(store))).as(store).isZero();
+        for (String store : STORES)
+            assertThat(count(store, own.get(store))).as(store).isZero();
         for (String store : List.of("mentor_attempt", "mentor_request", "mentor_source"))
-            assertThat(count(store, asked.get(store))).as("the person's team " + store).isZero();
+            assertThat(count(store, asked.get(store)))
+                    .as("the person's team " + store)
+                    .isZero();
         for (String store : List.of("mentor_event", "mentor_request", "mentor_attempt")) {
-            assertThat(count(store, sealed.get(store))).as("the person's sealed " + store).isZero();
-            assertThat(count(store, kept.get(store))).as("the team's sealed " + store).isOne();
+            assertThat(count(store, sealed.get(store)))
+                    .as("the person's sealed " + store)
+                    .isZero();
+            assertThat(count(store, kept.get(store)))
+                    .as("the team's sealed " + store)
+                    .isOne();
         }
         assertThat(count("mentor_source", colleagues.get("mentor_source"))).isOne();
     }
@@ -319,7 +332,12 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
      * A question's rows, by the key of each store: its source, its request with one attempt, an event when it has one,
      * and the asker's ordering row.
      */
-    private record Question(UUID source, UUID request, UUID attempt, @Nullable UUID event, long account) {
+    private record Question(
+            UUID source,
+            UUID request,
+            UUID attempt,
+            @Nullable UUID event,
+            long account) {
         String get(String table) {
             return switch (table) {
                 case "mentor_source" -> source.toString();
@@ -409,20 +427,11 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     private UUID source(
             long account, String transport, @Nullable Long binding, String ownerKind, @Nullable UUID owningTeam) {
         UUID source = UUID.randomUUID();
-        owner.update(
-                """
+        owner.update("""
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
                     producer, revision, state, transport, owner_kind, team_id)
                 VALUES (?, ?, ?, ?, 'T1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?)
-                """,
-                source,
-                account,
-                binding,
-                workspace,
-                source.toString(),
-                transport,
-                ownerKind,
-                owningTeam);
+                """, source, account, binding, workspace, source.toString(), transport, ownerKind, owningTeam);
         return source;
     }
 
@@ -488,7 +497,9 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     private static List<String> keys(PersonDataSelection selection) {
         return selection.rows().stream()
                 .map(row -> Objects.requireNonNull(
-                        row.columns().containsKey("id") ? row.columns().get("id") : row.columns().get("account_id")))
+                        row.columns().containsKey("id")
+                                ? row.columns().get("id")
+                                : row.columns().get("account_id")))
                 .toList();
     }
 
@@ -524,5 +535,4 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         return Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
     }
-
 }

@@ -1109,7 +1109,12 @@ final class PersonErasureAllStoresFixture {
     }
 
     private UUID mentorSource(
-            long account, long workspace, String transport, @Nullable Long binding, String ownerKind, @Nullable UUID team) {
+            long account,
+            long workspace,
+            String transport,
+            @Nullable Long binding,
+            String ownerKind,
+            @Nullable UUID team) {
         UUID source = UUID.randomUUID();
         owner.update(
                 """
