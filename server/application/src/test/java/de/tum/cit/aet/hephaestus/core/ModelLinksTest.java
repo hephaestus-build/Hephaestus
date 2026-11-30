@@ -159,6 +159,12 @@ class ModelLinksTest {
     }
 
     @Test
+    void shouldKeepTheWordsOfALinkWhoseLabelEndsInALineBreak() {
+        assertThat(ModelLinks.neutralize("[a\n](https://evil.example/a)", HOSTS))
+                .isEqualTo("a (`https://evil.example/a`)");
+    }
+
+    @Test
     void shouldFenceAnAddressThatHoldsABacktick() {
         assertThat(ModelLinks.code("a`b")).isEqualTo("``a`b``");
     }

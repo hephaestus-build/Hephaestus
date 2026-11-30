@@ -242,6 +242,8 @@ public final class ModelLinks {
             String text, Node node, String destination, List<Integer> lines, Set<String> allowedHosts) {
         Node first = node.getFirstChild();
         Node last = node.getLastChild();
+        // A line break that ends a label has no source span.
+        while (last != null && last.getSourceSpans().isEmpty()) last = last.getPrevious();
         String label = "";
         if (first != null && last != null) {
             int from = offset(first, lines);
@@ -298,6 +300,7 @@ public final class ModelLinks {
 
     private static int end(Node node, List<Integer> lines) {
         List<SourceSpan> spans = node.getSourceSpans();
+        if (spans.isEmpty()) return -1;
         SourceSpan last = spans.getLast();
         return lines.get(last.getLineIndex()) + last.getColumnIndex() + last.getLength();
     }
