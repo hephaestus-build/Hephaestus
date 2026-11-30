@@ -349,6 +349,19 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAClaimOfAnActionThatWaitsForItsCheck() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        raise(List.of(id));
+
+        // An older release does not know the barrier; the database still refuses its claim.
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET state = 'EXECUTING', lease_epoch = lease_epoch + 1,"
+                                + " attempts = attempts + 1, leased_until = now() + interval '1 minute' WHERE id = ?",
+                        id))
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
     void shouldEndAnActionThatHasNotStartedOnlyThroughARestoreCheck() {
         UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
 

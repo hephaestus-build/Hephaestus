@@ -487,7 +487,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * Up to {@code limit} actions that can no longer run: expired before they started or before a lost lease wrote
      * anything, or lost their lease when no other attempt may follow. {@link #endExpired} and {@link #endLost} end each
      * one in its own transaction. While the restore barrier is up nothing is stale: each live action waits for its check
-     * or for the lift, and then main's rules end it.
+     * or for the lift, and then the usual outbox rules end it.
      */
     @WorkspaceAgnostic("The reaper finds stale actions of every workspace")
     @Query(value = """

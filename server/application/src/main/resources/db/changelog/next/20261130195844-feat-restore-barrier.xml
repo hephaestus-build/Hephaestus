@@ -3,6 +3,7 @@
     <changeSet id="1795999237272-1" author="hephaestus">
         <comment>The restore barrier (#5026): one row that holds every send after a restore until each affected action is checked against its provider, and the check state of each action. Nothing writes the new columns before a restore engages the barrier.</comment>
         <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
 CREATE TABLE restore_barrier (
   id SMALLINT PRIMARY KEY CONSTRAINT ck_restore_barrier_one CHECK (id = 1),
   held_since TIMESTAMP WITH TIME ZONE,
@@ -20,17 +21,16 @@ ALTER TABLE agent_action
   ADD COLUMN check_token UUID,
   ADD COLUMN checks INTEGER NOT NULL DEFAULT 0,
   ADD CONSTRAINT ck_agent_action_restore_outcome CHECK (restore_outcome IS NULL OR restore_outcome IN
-    ('PENDING','FOUND','LOCATED','ABSENT','REPEATS','SUPPRESSED','UNPROVEN','NOT_DECODED')),
-  ADD CONSTRAINT ck_agent_action_restore CHECK ((restore_outcome IS NULL) = (restore_barrier_at IS NULL)),
-  ADD CONSTRAINT ck_agent_action_restore_pending CHECK (restore_outcome IS DISTINCT FROM 'PENDING' OR ended_at IS NULL),
+    ('PENDING','FOUND','LOCATED','ABSENT','REPEATS','SUPPRESSED','UNPROVEN','NOT_DECODED')) NOT VALID,
+  ADD CONSTRAINT ck_agent_action_restore CHECK ((restore_outcome IS NULL) = (restore_barrier_at IS NULL)) NOT VALID,
+  ADD CONSTRAINT ck_agent_action_restore_pending CHECK (restore_outcome IS DISTINCT FROM 'PENDING' OR ended_at IS NULL) NOT VALID,
   ADD CONSTRAINT ck_agent_action_check_lease CHECK ((check_token IS NULL) = (check_leased_until IS NULL)
-    AND (check_leased_until IS NULL OR restore_outcome = 'PENDING')
-    AND (check_after IS NULL OR restore_outcome = 'PENDING') AND checks >= 0),
+    AND (check_leased_until IS NULL OR restore_outcome IS NOT DISTINCT FROM 'PENDING')
+    AND (check_after IS NULL OR restore_outcome IS NOT DISTINCT FROM 'PENDING') AND checks >= 0) NOT VALID,
   DROP CONSTRAINT ck_agent_action_stop_reason,
-  ADD CONSTRAINT ck_agent_action_stop_reason CHECK (stop_reason IS NULL OR stop_reason IN ('COMPLETED','REJECTED','RECIPIENT_UNAVAILABLE','NOT_CONFIGURED','WITHDRAWN','SILENCED','ATTEMPTS_EXHAUSTED','EXPIRED','ABSENT','WRITE_UNCONFIRMED','LEASE_LOST_AFTER_WRITE','RESTORE_UNPROVEN')),
+  ADD CONSTRAINT ck_agent_action_stop_reason CHECK (stop_reason IS NULL OR stop_reason IN ('COMPLETED','REJECTED','RECIPIENT_UNAVAILABLE','NOT_CONFIGURED','WITHDRAWN','SILENCED','ATTEMPTS_EXHAUSTED','EXPIRED','ABSENT','WRITE_UNCONFIRMED','LEASE_LOST_AFTER_WRITE','RESTORE_UNPROVEN')) NOT VALID,
   ADD CONSTRAINT ck_agent_action_restore_unproven CHECK (stop_reason IS DISTINCT FROM 'RESTORE_UNPROVEN'
-    OR (state = 'UNCERTAIN' AND COALESCE(restore_outcome IN ('SUPPRESSED','UNPROVEN'), false)));
-CREATE INDEX idx_agent_action_restore_pending ON agent_action (check_after, id) WHERE restore_outcome = 'PENDING';
+    OR (state = 'UNCERTAIN' AND COALESCE(restore_outcome IN ('SUPPRESSED','UNPROVEN'), false))) NOT VALID;
 CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
 BEGIN
  IF ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.lane_key,NEW.idempotency_key,NEW.subject_account_id,NEW.native_recipient,NEW.max_attempts,NEW.created_at)
@@ -60,6 +60,9 @@ BEGIN
  IF NEW.lease_epoch <> OLD.lease_epoch THEN
   IF NEW.state <> 'EXECUTING' OR NEW.lease_epoch <> OLD.lease_epoch + 1 OR NEW.attempts <> OLD.attempts + 1 THEN
    RAISE EXCEPTION 'a claim takes the next epoch and the next attempt' USING ERRCODE='23514';
+  END IF;
+  IF COALESCE(OLD.restore_outcome = 'PENDING', false) THEN
+   RAISE EXCEPTION 'a claim never takes an action that waits for its restore check' USING ERRCODE='55000';
   END IF;
   IF OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp() THEN
    RAISE EXCEPTION 'a live lease cannot be taken' USING ERRCODE='55000';
@@ -136,7 +139,6 @@ BEGIN
  END IF;
  RETURN NEW;
 END $_$;
-DROP INDEX idx_agent_action_restore_pending;
 ALTER TABLE agent_action
   DROP CONSTRAINT ck_agent_action_restore_unproven,
   DROP CONSTRAINT ck_agent_action_stop_reason,
@@ -145,5 +147,31 @@ ALTER TABLE agent_action
   DROP COLUMN restore_outcome, DROP COLUMN restore_barrier_at;
 DROP TABLE restore_barrier;
 ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1795999237272-2" author="hephaestus">
+        <comment>Validate the restore checks after the first change set released its lock. Every existing row passes: its new columns are NULL.</comment>
+        <sql>ALTER TABLE agent_action VALIDATE CONSTRAINT ck_agent_action_restore_outcome, VALIDATE CONSTRAINT ck_agent_action_restore,
+  VALIDATE CONSTRAINT ck_agent_action_restore_pending, VALIDATE CONSTRAINT ck_agent_action_check_lease,
+  VALIDATE CONSTRAINT ck_agent_action_stop_reason, VALIDATE CONSTRAINT ck_agent_action_restore_unproven;</sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $$
+DECLARE c record;
+BEGIN
+ FOR c IN SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+           WHERE conrelid = 'agent_action'::regclass AND conname IN ('ck_agent_action_restore_outcome',
+             'ck_agent_action_restore', 'ck_agent_action_restore_pending', 'ck_agent_action_check_lease',
+             'ck_agent_action_stop_reason', 'ck_agent_action_restore_unproven') LOOP
+  EXECUTE format('ALTER TABLE agent_action DROP CONSTRAINT %I, ADD CONSTRAINT %I %s NOT VALID', c.conname, c.conname, c.def);
+ END LOOP;
+END $$;
+]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1795999237272-3" author="hephaestus" runInTransaction="false">
+        <comment>The pending-check index, built without blocking writes to the outbox.</comment>
+        <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_agent_action_restore_pending ON agent_action (check_after, id) WHERE restore_outcome = 'PENDING'</sql>
+        <rollback>
+            <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_agent_action_restore_pending</sql>
+        </rollback>
     </changeSet>
 </databaseChangeLog>
