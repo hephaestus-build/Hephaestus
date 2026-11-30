@@ -38,11 +38,14 @@ import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackProperties;
+import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackGatewayTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackRateLimitTracker;
@@ -52,14 +55,18 @@ import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceConte
 import de.tum.cit.aet.hephaestus.practices.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -84,6 +91,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
@@ -91,6 +99,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Only complete admitted answers reach Slack, once, through the real outbox. */
 class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -906,6 +915,142 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         .isOne();
                 assertThat(retry).contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
             }
+        }
+    }
+
+    /**
+     * #4957: a channel erasure leaves none of the channel's words in any column of any table, for any developer of the
+     * workspace, and a reply that was still queued posts none of them. The scan covers the ledger with its copied tool
+     * results, the outbox's payloads and receipts, the provider inbox and the team messages alike.
+     */
+    @Test
+    void shouldKeepNoWordsOfAnErasedSlackChannelForAnyDeveloper() {
+        String words = "zebra" + UUID.randomUUID().toString().replace("-", "");
+        String channel = "C1ERASED";
+        var channelRows = new SlackThreadTestSupport(jdbc);
+        channelRows.seedChannel(workspace.getId(), "T1", channel, "ACTIVE");
+        jdbc.update(
+                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
+                        + " VALUES (?, ?, 'ACTIVE', now())",
+                workspace.getId(),
+                channel);
+        channelRows.seedMessage(workspace.getId(), "T1", channel, "100.000001", null, words);
+        context.getBean(ProviderEventStore.class)
+                .store(List.of(new ProviderEventStore.Arrival(
+                        workspace.getId(),
+                        "slack",
+                        "slack.T1." + channel + ".message",
+                        "slack-" + UUID.randomUUID(),
+                        Map.of(),
+                        words.getBytes(StandardCharsets.UTF_8))));
+        var colleague = persistUser("slack-outbox-colleague");
+        ensureMembership(workspace, colleague, Membership.WorkspaceRole.MEMBER);
+        Conversation theirs = conversations.findOrCreateMain(workspace.getId(), accountId(colleague));
+        conversations.bindSlackIdentity(workspace.getId(), theirs.getId(), "T1", "U2", "D10");
+        posts();
+        var delivered = ask(theirs, ConversationTurn.Surface.SLACK);
+        var first = claims.claim(delivered.turn());
+        endAfterReading(first, words);
+        changed(first);
+        attempt(delivered);
+        var queued = ask(main, ConversationTurn.Surface.SLACK);
+        var second = claims.claim(queued.turn());
+        endAfterReading(second, words);
+        assertThat(replies.delivery(workspace.getId(), key(delivered)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(replies.delivery(workspace.getId(), key(queued))).isEqualTo(ConversationEntry.SlackDelivery.PENDING);
+        assertThat(tablesHolding(words)).contains("conversation_entry", "provider_event", "slack_message");
+
+        context.getBean(SlackChannelErasure.class).erase(workspace.getId(), channel, Instant.now());
+
+        assertThat(tablesHolding(words)).isEmpty();
+        changed(second);
+        attempt(queued);
+        var sent = ArgumentCaptor.forClass(SlackMessageService.Outgoing.class);
+        verify(slack, times(2)).postAdmitted(anyLong(), sent.capture(), any());
+        var late = sent.getAllValues().getLast();
+        assertThat(late.channelId()).isEqualTo("D9");
+        assertThat(late.text() + late.blocks()).doesNotContain(words);
+        assertThat(tablesHolding(words)).isEmpty();
+    }
+
+    /** One turn that reads a file, stores what it read and repeats it in its answer. */
+    private void endAfterReading(ConversationTurn running, String read) {
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.toolCall(
+                                        ConversationLedgerFixtures.piId(),
+                                        "call-read",
+                                        "read",
+                                        JsonNodeFactory.instance.objectNode().put("path", "slack/channel.md")),
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(), "call-read", "read", read, false),
+                                ConversationLedgerFixtures.answer(
+                                        ConversationLedgerFixtures.piId(), "It said " + read + ".")),
+                        null,
+                        null,
+                        null,
+                        null));
+    }
+
+    /**
+     * The tables with a column that holds the words, as text or as bytes. The schema owner reads them, because row
+     * security hides other people's rows from the application role.
+     */
+    private List<String> tablesHolding(String words) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var probes = owner.queryForList("""
+                        SELECT c.table_name AS name, c.column_name AS col, c.data_type AS type
+                        FROM information_schema.columns c
+                        JOIN information_schema.tables t USING (table_schema, table_name)
+                        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+                        """).stream()
+                .map(column -> {
+                    String name = "\"" + column.get("col") + "\"";
+                    String holds = "bytea".equals(column.get("type"))
+                            ? "position(convert_to(w.v, 'UTF8') in " + name + ") > 0"
+                            : "strpos(" + name + "::text, w.v) > 0";
+                    return "SELECT '" + column.get("name") + "' AS name FROM w WHERE EXISTS (SELECT 1 FROM \""
+                            + column.get("name") + "\" WHERE " + holds + ")";
+                })
+                .toList();
+        return owner
+                .queryForList(
+                        "WITH w(v) AS (SELECT ?::text) SELECT DISTINCT name FROM (" + String.join(" UNION ALL ", probes)
+                                + ") holding ORDER BY name",
+                        String.class,
+                        words)
+                .stream()
+                .map(String::valueOf)
+                .toList();
+    }
+
+    @Test
+    void shouldTurnLinkAndMediaPreviewsOffWhenAReplyIsPosted() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "See <https://example.test/item> and https://example.test/figure.png");
+        var credentials = mock(SlackCredentialProvider.class);
+        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = gateway(slackApi, credentials)) {
+                assertThat(ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked))
+                                .orElseThrow())
+                        .isInstanceOf(ActionResult.Done.class);
+            }
+
+            var post = Objects.requireNonNull(slackApi.takeRequest(5, TimeUnit.SECONDS));
+            assertThat(post.getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
+            assertThat(Objects.requireNonNull(post.getBody()).utf8().split("&"))
+                    .contains("unfurl_links=0", "unfurl_media=0");
         }
     }
 
