@@ -171,7 +171,39 @@ export const NoteRequired: Story = {
 		await expect(args.onRecord).not.toHaveBeenCalled();
 		await expect(note).toHaveAttribute("aria-invalid", "true");
 		await expect(note).toHaveAccessibleDescription("Write a note: what the team decided and why.");
-		await expect(note).toHaveAttribute("maxlength", "2000");
+	},
+};
+
+/** The template's headings alone are not a note: a decision note is in the member's own words. */
+export const TemplateOnlyRefused: Story = {
+	args: { prompt: true },
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Use the template" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
+		await expect(args.onRecord).not.toHaveBeenCalled();
+		const note = canvas.getByRole("textbox", { name: "Note" });
+		await expect(note).toHaveAttribute("aria-invalid", "true");
+		await expect(note).toHaveAccessibleDescription("Write a note: what the team decided and why.");
+	},
+};
+
+/**
+ * The server's 2,000-character limit is checked on Record, after the template too. The field never cuts a paste short:
+ * only the member's own typing removes a character.
+ */
+export const NoteTooLong: Story = {
+	args: { prompt: true },
+	play: async ({ args, canvas }) => {
+		const note = canvas.getByRole("textbox", { name: "Note" });
+		await userEvent.click(note);
+		await userEvent.paste("a".repeat(1990));
+		await userEvent.click(canvas.getByRole("button", { name: "Use the template" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
+		await expect(args.onRecord).not.toHaveBeenCalled();
+		await expect(note).toHaveAttribute("aria-invalid", "true");
+		await expect(note).toHaveAccessibleDescription(
+			"Shorten the note to 2,000 characters or fewer.",
+		);
 	},
 };
 

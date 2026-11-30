@@ -112,7 +112,7 @@ export const REVISIT: TeamRevisit = {
 export const REVIEW_THREAD: TeamThreadData = {
 	reviewId: "r1000000-0000-4000-8000-000000000001",
 	versionNumber: 1,
-	versionState: "AVAILABLE",
+	contentState: "SHOWN",
 	itemTitle: "Journey map",
 	sealedAt: minutesBefore(110),
 };
@@ -120,7 +120,7 @@ export const REVIEW_THREAD: TeamThreadData = {
 export const LATER_REVIEW_THREAD: TeamThreadData = {
 	reviewId: "r1000000-0000-4000-8000-000000000002",
 	versionNumber: 2,
-	versionState: "AVAILABLE",
+	contentState: "SHOWN",
 	itemTitle: "Journey map",
 	sealedAt: minutesBefore(20),
 };
@@ -129,6 +129,6 @@ export const LATER_REVIEW_THREAD: TeamThreadData = {
 export const UNAVAILABLE_REVIEW_THREAD: TeamThreadData = {
 	reviewId: REVIEW_THREAD.reviewId,
 	versionNumber: 1,
-	versionState: "UNAVAILABLE",
+	contentState: "UNAVAILABLE",
 	sealedAt: minutesBefore(110),
 };

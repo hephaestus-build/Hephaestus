@@ -25,7 +25,7 @@ export function TeamThreadHeader({
 	reviewedVersionLink,
 	mentorPaused = false,
 }: TeamThreadHeaderProps) {
-	const available = thread.versionState === "AVAILABLE";
+	const available = thread.contentState === "SHOWN";
 	return (
 		<header className="flex flex-col gap-2">
 			<h2 className="text-lg font-semibold" dir="auto">
@@ -43,8 +43,8 @@ export function TeamThreadHeader({
 			{!available && (
 				<Alert>
 					<AlertDescription>
-						{EVIDENCE_GONE}. The reviewed version’s content is deleted, and messages that cited it
-						are hidden.
+						{EVIDENCE_GONE}. The reviewed version can no longer be opened, and messages that cited
+						it are hidden.
 					</AlertDescription>
 				</Alert>
 			)}

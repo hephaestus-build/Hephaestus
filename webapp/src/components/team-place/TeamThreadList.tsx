@@ -71,7 +71,7 @@ export function TeamThreadList({ state, selectedReviewId, threadLink }: TeamThre
 								<bdi>{threadTitle(thread)}</bdi>
 							</InlineLink>
 							<span className="flex flex-wrap gap-x-2 text-muted-foreground">
-								{thread.versionState === "UNAVAILABLE" && <span>{EVIDENCE_GONE}</span>}
+								{thread.contentState === "UNAVAILABLE" && <span>{EVIDENCE_GONE}</span>}
 								<RelativeTime value={thread.sealedAt} />
 							</span>
 						</li>
