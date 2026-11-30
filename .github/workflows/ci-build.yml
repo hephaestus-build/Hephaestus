@@ -80,15 +80,29 @@ jobs:
           vp run generate:api
           status=0
           if ! node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api; then
-            echo "::error::OpenAPI out of sync. Run: vp run generate:api"
+            echo "drift=true" >> "$GITHUB_OUTPUT"
+            echo "::error::OpenAPI out of sync. Commit the regenerated files from this run's openapi-generated artifact (docs/contributor/ci-cd.mdx § Generated API drift), or run: vp run generate:api"
             echo "### OpenAPI Validation" >> $GITHUB_STEP_SUMMARY
             echo "| Check | Status | Fix |" >> $GITHUB_STEP_SUMMARY
             echo "|-------|--------|-----|" >> $GITHUB_STEP_SUMMARY
-            echo "| API specs sync | :x: Out of sync | \`vp run generate:api\` |" >> $GITHUB_STEP_SUMMARY
+            echo "| API specs sync | :x: Out of sync | Commit the \`openapi-generated\` artifact, or run \`vp run generate:api\` |" >> $GITHUB_STEP_SUMMARY
             status=1
           fi
           node scripts/check-api-operation-classification.ts || status=1
           exit "$status"
+      # The regenerated spec and both clients, so a lane commits them without a server build.
+      # docs/contributor/ci-cd.mdx § Generated API drift.
+      - name: Keep the regenerated API files
+        if: steps.openapi.outputs.drift == 'true'
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          name: openapi-generated
+          path: |
+            server/openapi.yaml
+            webapp/src/api/
+            extension/src/api/
+          required: "false"
+          retention-days: "7"
       # Judges the spec generated above against the latest published release, which it fetches from
       # origin. docs/contributor/ci-cd.mdx § API compatibility.
       - uses: ./.github/actions/setup-ci-tool

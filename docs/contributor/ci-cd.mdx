@@ -109,7 +109,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Client generators | The [client generator round trip](#client-generator-round-trip) when the spec, the templates or the script change | `vp run gate:client-generators` |
 | Quality → Clean install                                                 | `vp install --frozen-lockfile` on a runner with Node and the launcher and nothing else, then `gate:toolchain` and the hooks path                                                                          | `vp install`                                                             |
 | Build → Server package                                             | `./gradlew :application:bootJar :application:testClasses`. Uploads the classes and JARs once                                                                                                              | —                                                                        |
-| Build → Generated API                                 | `generate:api` diff against the packaged JAR. [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
+| Build → Generated API                                 | `generate:api` diff against the packaged JAR, which keeps the regenerated files on a diff ([Generated API drift](#generated-api-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
 | Build → Database migrations                                            | Gradle `databaseTest` task against PostgreSQL                                                                                                                                                             | —                                                                        |
 | Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
@@ -231,6 +231,25 @@ To widen a pattern, keep the old pattern in an `anyOf` branch beside the new one
 
 A change that moves one of these files updates the list in `scripts/check-public-contract.ts`.
 Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
+
+### Generated API drift
+
+`Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/` and `extension/src/api/` from the packaged JAR.
+If they differ from the commit, the job fails.
+It then keeps the regenerated files as the `openapi-generated` artifact of the run for seven days, and its error names the artifact.
+Thus, a contributor can fix the commit without a server build:
+
+```sh
+rm -rf server/openapi.yaml webapp/src/api extension/src/api
+gh run download <run-id> --name openapi-generated --dir .
+```
+
+`gh run download` does not replace a file that exists, so remove the spec first.
+`generate:api` empties both client directories before it writes them, and the artifact does not record a deleted file.
+Thus, remove the two directories too.
+A pull request's run builds the merge of the branch with `main`.
+If the branch is behind `main`, the artifact also holds the API changes of `main`, so rebase the branch first.
+Then review the diff, commit it and push.
 
 ### API compatibility
 
