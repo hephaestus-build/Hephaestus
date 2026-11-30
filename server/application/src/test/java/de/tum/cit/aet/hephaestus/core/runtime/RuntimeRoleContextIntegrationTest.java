@@ -65,6 +65,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -88,6 +89,7 @@ import org.springframework.test.context.BootstrapUtils;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.util.ClassUtils;
 
 /** Refreshes the complete application graph without running image pulls or opening worker sessions. */
 @Tag("integration")
@@ -192,32 +194,69 @@ class RuntimeRoleContextIntegrationTest {
         });
     }
 
-    /** Count live connections while the server holds its entire configured pool. */
+    /**
+     * The components that keep one dedicated connection outside Hikari to {@code LISTEN}. Each opens it on first use, so
+     * how many are connected at a given moment depends on timing.
+     */
+    private static final List<String> LISTENERS = List.of(
+            "de.tum.cit.aet.hephaestus.conversation.ConversationLedgerNotifications",
+            "de.tum.cit.aet.hephaestus.agent.adapter.EvidenceErasureNotifications",
+            "de.tum.cit.aet.hephaestus.agent.proxy.LlmPoolNotifications",
+            "de.tum.cit.aet.hephaestus.agent.run.AgentRunNotifications",
+            "de.tum.cit.aet.hephaestus.integration.core.sync.push.SyncPushService");
+
+    /**
+     * While the server holds its entire configured pool, the pool's connections are all live and every other session
+     * of the server is one of its listeners. Only client sessions count: an autovacuum worker on the database is not
+     * the server's.
+     */
     private static void assertDatabaseConnections(
             AssertableWebApplicationContext application, PostgreSQLTestContainer.TestDatabase database, int maximum)
-            throws SQLException {
+            throws SQLException, ClassNotFoundException {
         var borrowed = new ArrayList<java.sql.Connection>();
         try {
             var pool = application.getBean(HikariDataSource.class);
             assertThat(pool.getMaximumPoolSize()).isEqualTo(maximum);
             assertThat(pool.getMinimumIdle()).isEqualTo(2);
+            var pooled = new HashSet<Integer>();
             for (int i = 0; i < maximum; i++) {
-                borrowed.add(pool.getConnection());
+                var connection = pool.getConnection();
+                borrowed.add(connection);
+                pooled.add(backendPid(connection));
             }
+            assertThat(pooled).hasSize(maximum);
+            int listeners = 0;
+            for (String type : LISTENERS) {
+                listeners += application.getBeanNamesForType(
+                                ClassUtils.forName(type, RuntimeRoleContextIntegrationTest.class.getClassLoader()))
+                        .length;
+            }
+            var sessions = new HashSet<Integer>();
             try (var observer =
                             DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                     var statement = observer.createStatement();
-                    var result = statement.executeQuery("SELECT count(*) FROM pg_stat_activity "
-                            + "WHERE datname=current_database() AND pid<>pg_backend_pid()")) {
-                assertThat(result.next()).isTrue();
-                // The lazy ledger listener and the evidence erasure listener are the dedicated connections outside
-                // Hikari.
-                assertThat(result.getInt(1)).isBetween(maximum, maximum + 2);
+                    var result =
+                            statement.executeQuery("SELECT pid FROM pg_stat_activity WHERE datname=current_database()"
+                                    + " AND backend_type='client backend' AND pid<>pg_backend_pid()")) {
+                while (result.next()) {
+                    sessions.add(result.getInt(1));
+                }
             }
+            assertThat(sessions).containsAll(pooled);
+            sessions.removeAll(pooled);
+            assertThat(sessions).as("sessions outside the pool").hasSizeLessThanOrEqualTo(listeners);
         } finally {
             for (var connection : borrowed) {
                 connection.close();
             }
+        }
+    }
+
+    private static int backendPid(java.sql.Connection connection) throws SQLException {
+        try (var statement = connection.createStatement();
+                var result = statement.executeQuery("SELECT pg_backend_pid()")) {
+            assertThat(result.next()).isTrue();
+            return result.getInt(1);
         }
     }
 
