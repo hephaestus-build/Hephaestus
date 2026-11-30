@@ -48,6 +48,8 @@ On another cluster, issue it on the Gateway as you issue the certificate of the 
    ```
 
    The chart uses `host` as the base domain, and gives both settings to the server.
+   Without the chart, set `hephaestus.webapp.url` and `hephaestus.auth.issuer` to exactly `https://<base domain>`, with no port, path or final slash.
+   Otherwise the server does not start.
 
 2. Apply `site.yaml`.
    On a cluster, run the `helm upgrade` command of [Install](./kubernetes#install) again.

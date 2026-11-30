@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-11
 **Authors:** Felix T.J. Dietrich
+**Amended by:** [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) (one app origin, so `connect-src` is `'self'` only)
 
 **Amends:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md) § The runtime that follows: the web app no longer keeps its nginx image.
 
