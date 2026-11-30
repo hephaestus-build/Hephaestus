@@ -96,6 +96,7 @@ BEGIN
   RAISE EXCEPTION 'the restore barrier cannot be rolled back: a restore engaged it';
  END IF;
 END $$;
+SET LOCAL lock_timeout = '5s';
 CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
 BEGIN
  IF ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.lane_key,NEW.idempotency_key,NEW.subject_account_id,NEW.native_recipient,NEW.max_attempts,NEW.created_at)
@@ -142,7 +143,7 @@ END $_$;
 ALTER TABLE agent_action
   DROP CONSTRAINT ck_agent_action_restore_unproven,
   DROP CONSTRAINT ck_agent_action_stop_reason,
-  ADD CONSTRAINT ck_agent_action_stop_reason CHECK (stop_reason IS NULL OR stop_reason IN ('COMPLETED','REJECTED','RECIPIENT_UNAVAILABLE','NOT_CONFIGURED','WITHDRAWN','SILENCED','ATTEMPTS_EXHAUSTED','EXPIRED','ABSENT','WRITE_UNCONFIRMED','LEASE_LOST_AFTER_WRITE')),
+  ADD CONSTRAINT ck_agent_action_stop_reason CHECK (stop_reason IS NULL OR stop_reason IN ('COMPLETED','REJECTED','RECIPIENT_UNAVAILABLE','NOT_CONFIGURED','WITHDRAWN','SILENCED','ATTEMPTS_EXHAUSTED','EXPIRED','ABSENT','WRITE_UNCONFIRMED','LEASE_LOST_AFTER_WRITE')) NOT VALID,
   DROP COLUMN checks, DROP COLUMN check_token, DROP COLUMN check_leased_until, DROP COLUMN check_after,
   DROP COLUMN restore_outcome, DROP COLUMN restore_barrier_at;
 DROP TABLE restore_barrier;
@@ -169,7 +170,7 @@ END $$;
     </changeSet>
     <changeSet id="1795999237272-3" author="hephaestus" runInTransaction="false">
         <comment>The pending-check index, built without blocking writes to the outbox.</comment>
-        <sql>CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_agent_action_restore_pending ON agent_action (check_after, id) WHERE restore_outcome = 'PENDING'</sql>
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_agent_action_restore_pending; CREATE INDEX CONCURRENTLY idx_agent_action_restore_pending ON agent_action (check_after, id) WHERE restore_outcome = 'PENDING'</sql>
         <rollback>
             <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_agent_action_restore_pending</sql>
         </rollback>

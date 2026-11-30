@@ -70,7 +70,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
                 var messages = new SlackMessageService(
                         new SlackCredentialProvider(connectionService, credentialReader),
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                        new OutboundEgressGuard(() -> false),
+                        new OutboundEgressGuard(() -> false, () -> false),
                         new SlackMetrics(new SimpleMeterRegistry()),
                         new SlackProperties(slackApi.url("/").toString()))) {
             var deletion = new SlackReplyDeletionAdapter(messages);

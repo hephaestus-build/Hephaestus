@@ -223,6 +223,7 @@ While the barrier is up:
 
 - No claim, `claimById` or `start` takes an action. `start` throws `SendingHeldException` (503).
 - `OutboundEgressGuard` refuses every delivery write. A maintenance write that repeats no effect, such as a GitLab token rotation, asks `maintenanceAllowed` and passes.
+  A write outside the outbox, such as a direct reply to a review command, is dropped, not held.
 - The reaper ends nothing, and `cancelPending` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
 - An action of a `CHECK` kind that is admitted while the barrier is up waits for its check too. Other kinds wait for the lift.
 

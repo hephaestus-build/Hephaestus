@@ -40,10 +40,12 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     private SlackMessageService messages;
     private SlackRateLimitTracker rateLimits;
     private boolean silent;
+    private boolean barrierUp;
 
     @BeforeEach
     void setUp() throws IOException {
         silent = false;
+        barrierUp = false;
         slackApi = new MockWebServer();
         slackApi.start();
         SlackConfig config = new SlackConfig();
@@ -55,7 +57,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
                 SlackSendFence.client(config),
                 credentials,
                 rateLimits,
-                new OutboundEgressGuard(() -> silent),
+                new OutboundEgressGuard(() -> silent, () -> barrierUp),
                 new SlackMetrics(new SimpleMeterRegistry()),
                 new VirtualSlackTime());
     }
@@ -164,6 +166,15 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     @Test
     void shouldSendNothingInSilentMode() {
         silent = true;
+
+        assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("silent_mode_engaged", null));
+        assertThat(slackApi.getRequestCount()).isZero();
+        verifyNoInteractions(credentials);
+    }
+
+    @Test
+    void shouldLeaveADeletionToALaterCallWhileTheRestoreBarrierIsUp() {
+        barrierUp = true;
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.Transient("silent_mode_engaged", null));
         assertThat(slackApi.getRequestCount()).isZero();
