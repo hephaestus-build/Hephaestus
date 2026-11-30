@@ -33,6 +33,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         }
         rows.deleteWorkspaceTeamAdvice(ws);
         rows.deleteWorkspaceFeedback(ws);
+        rows.deleteWorkspaceGrowthPoints(ws);
         rows.deleteWorkspaceMembers(ws);
         rows.deleteWorkspaceResults(ws);
         rows.deleteWorkspaceReviews(ws);

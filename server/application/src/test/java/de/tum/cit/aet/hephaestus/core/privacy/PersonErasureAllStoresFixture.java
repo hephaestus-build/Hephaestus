@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -590,6 +591,7 @@ final class PersonErasureAllStoresFixture {
         seedTeamMessage(person);
         seedTeamGuidance(person, practice, now);
         seedProjectTeam(person, now, later);
+        seedGrowthPoint(person);
         seedHostGrant(person);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
@@ -1045,6 +1047,34 @@ final class PersonErasureAllStoresFixture {
                 now,
                 "expires_at",
                 now);
+    }
+
+    /** A growth point of the person in their workspace; person erasure deletes it. */
+    private void seedGrowthPoint(Subject person) {
+        row(
+                "growth_point",
+                "portable_id",
+                UUID.randomUUID(),
+                "revision",
+                1L,
+                "workspace_id",
+                person.workspace(),
+                "account_id",
+                person.account(),
+                "made_by",
+                "REVIEW",
+                "identity_key",
+                "software-engineering/say-how-to-verify",
+                "comparability_class",
+                "c1",
+                "canonical_item_key",
+                "0".repeat(64),
+                "outcome",
+                "MET",
+                "occurred_week",
+                LocalDate.of(2026, 11, 23),
+                "state",
+                "ACTIVE");
     }
 
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */

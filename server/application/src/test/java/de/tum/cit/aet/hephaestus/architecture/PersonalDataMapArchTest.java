@@ -312,6 +312,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "The login of a provider organization",
             "git_commit.on_behalf_of_login",
             "The login of the organization on whose behalf a web commit was made",
+            "growth_point.made_by",
+            "What made the growth point: REVIEW, SELF_REPORT or IMPORT, a fixed code",
             "llm_model.operated_by",
             "Who operates the model: the own organisation or the provider",
             "workspace_llm_model.operated_by",

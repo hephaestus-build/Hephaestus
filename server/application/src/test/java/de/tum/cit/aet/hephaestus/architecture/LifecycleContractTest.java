@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSource;
 import de.tum.cit.aet.hephaestus.practices.advice.AdviceState;
 import de.tum.cit.aet.hephaestus.practices.feedback.thread.FeedbackThreadResolutionState;
+import de.tum.cit.aet.hephaestus.practices.growth.GrowthPointState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.review.TeamFeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchStatus;
@@ -115,6 +116,8 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                 new Contract<>(
                         FeedbackThreadResolutionState.class, Set.of(FeedbackThreadResolutionState.PENDING), Set.of()),
                 new Contract<>(AdviceState.class, Set.of(AdviceState.CURRENT), Set.of()),
+                new Contract<>(
+                        GrowthPointState.class, Set.of(GrowthPointState.ACTIVE), Set.of(GrowthPointState.DELETED)),
                 new Contract<>(
                         TeamVersionState.class, Set.of(TeamVersionState.AVAILABLE), Set.of(TeamVersionState.ERASED)),
                 new Contract<>(
