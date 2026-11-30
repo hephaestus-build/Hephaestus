@@ -2021,6 +2021,10 @@ export type EmailTestResponse = {
 
 export type ErasureRequest = {
 	externalCopiesRemoved: boolean;
+	/**
+	 * One listed copy or more may still exist. Never with externalCopiesRemoved
+	 */
+	externalCopiesUnconfirmed?: boolean;
 };
 
 export type EvidenceCitation = {

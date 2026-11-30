@@ -60,7 +60,14 @@ The [EDPB right-of-access guidelines](https://www.edpb.europa.eu/documents/guide
 2. If the preview shows **Feedback is still posted on providers**, remove each listed copy.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
 3. Select **Erase data…**.
-4. In the dialog, confirm the removal of the listed provider copies.
+4. If the preview lists copies, select in the dialog what happened to them:
+   - **I removed all N listed copies**: Hephaestus records that each copy is gone.
+     N is the number of copies. For one copy, the choice is **I removed the listed copy**.
+   - **I could not confirm that every copy is gone**: the erasure completes.
+     Hephaestus records that a copy can still exist.
+     [Remove feedback from a provider](./remove-feedback-from-a-provider) tells when to select it.
+     An example is a Slack reply that you did not find.
+     Keep the result for each copy in your incident record.
 5. Enter `ERASE`.
 6. Select **Erase data**.
 
@@ -144,7 +151,7 @@ The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
 
 1. Open the request, and remove each listed copy.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
-2. Select **Resume erasure…**, and confirm the removal of the listed copies.
+2. Select **Resume erasure…**, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
 
 **Check:** The request shows **Erasure complete**.
 

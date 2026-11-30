@@ -35,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -81,6 +82,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private WebTestClient client;
 
     private Workspace workspace;
     private long developer;
@@ -387,6 +391,113 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(fact).doesNotContain("\"externalCopiesRemoved\": true");
     }
 
+    /** #5447 B2-1: the administrator chooses "removed" in the dialog; the journal records that the copies are gone. */
+    @Test
+    void shouldRecordTheRemovedChoiceOfTheEraseDialog() {
+        delivered(main);
+        UUID request = previewId();
+
+        erase(request, Map.of("externalCopiesRemoved", true)).expectStatus().isOk();
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(erasureFacts(request))
+                .singleElement()
+                .satisfies(fact -> assertThat(fact)
+                        .contains("\"externalCopiesRemoved\": true")
+                        .doesNotContain("externalCopiesUnconfirmed"));
+    }
+
+    /**
+     * #5447 B2-2: the administrator could not find a listed reply and finishes anyway. The journal records that a copy is
+     * not confirmed gone, never that it was removed.
+     */
+    @Test
+    void shouldRecordTheNotConfirmedGoneChoiceOfTheEraseDialog() {
+        delivered(main);
+        UUID request = previewId();
+
+        erase(request, Map.of("externalCopiesRemoved", false, "externalCopiesUnconfirmed", true))
+                .expectStatus()
+                .isOk();
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(erasureFacts(request))
+                .singleElement()
+                .satisfies(fact -> assertThat(fact)
+                        .contains("\"externalCopiesUnconfirmed\": true")
+                        .contains("\"externalCopiesRemoved\": false"));
+    }
+
+    /** #5447 B2-4: a body that says both refuses before it erases anything. */
+    @Test
+    void shouldRefuseABodyWithBothResolutionsAndEraseNothing() {
+        Asked asked = delivered(main);
+        UUID request = previewId();
+
+        bothResolutions(request).expectStatus().isBadRequest().expectBody(Void.class);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
+        assertThat(erasureFacts(request)).isEmpty();
+        assertThat(unredactedAnswers(asked.turn())).isOne();
+        assertThat(accountRepository.findById(developer).orElseThrow().getStatus())
+                .isEqualTo(Account.Status.ACTIVE);
+    }
+
+    /** #5447 B2-4: a stopped account deletion refuses both resolutions and stays stopped. */
+    @Test
+    void shouldRefuseBothResolutionsForAStoppedAccountDeletion() {
+        delivered(main);
+        UUID request = admitAccountDeletionThatWaitsForAnAdministrator();
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        int facts = erasureFacts(request).size();
+
+        bothResolutions(request).expectStatus().isBadRequest().expectBody(Void.class);
+
+        var stopped = personData.get(request).request();
+        assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(erasureFacts(request)).hasSize(facts);
+    }
+
+    /** #5447 B2-4: a running erasure refuses both resolutions instead of answering as for a repeat. */
+    @Test
+    void shouldRefuseBothResolutionsForARunningErasure() {
+        delivered(main);
+        UUID request = previewId();
+        erase(request, Map.of("externalCopiesRemoved", true)).expectStatus().isOk();
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+
+        bothResolutions(request).expectStatus().isBadRequest().expectBody(Void.class);
+
+        assertThat(erasureFacts(request))
+                .singleElement()
+                .satisfies(fact -> assertThat(fact).doesNotContain("externalCopiesUnconfirmed"));
+    }
+
+    /**
+     * #5447 B2-5: the administrator resumes a stopped account deletion with "not confirmed gone". It finishes, and the
+     * journal records that resolution for the request.
+     */
+    @Test
+    void shouldResumeAStoppedAccountDeletionWhoseReplyIsNotConfirmedGone() {
+        delivered(main);
+        UUID request = admitAccountDeletionThatWaitsForAnAdministrator();
+
+        erase(request, Map.of("externalCopiesRemoved", false, "externalCopiesUnconfirmed", true))
+                .expectStatus()
+                .isOk();
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(erasureFacts(request))
+                .anySatisfy(fact -> assertThat(fact)
+                        .contains("\"externalCopiesUnconfirmed\": true")
+                        .contains("\"externalCopiesRemoved\": false"))
+                .noneSatisfy(fact -> assertThat(fact).contains("\"externalCopiesRemoved\": true"));
+    }
+
     /** A lost attempt posted nothing; the retry's reply holds only the retry's own claims. */
     @Test
     void shouldKeepALostAttemptsCopyInsideHephaestusWhenTheRetryPostsAReply() {
@@ -428,6 +539,34 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(feedback), Set.of());
         assertThat(settled(feedback)).startsWith("DELIVERED/");
         return new Asked(asked.turn(), asked.question(), asked.slackTs(), replyTs);
+    }
+
+    private UUID previewId() {
+        return personData.preview(administrator, developer, List.of()).request().getId();
+    }
+
+    /** The administrator's erasure request through the instance console's route. */
+    private WebTestClient.ResponseSpec erase(UUID request, Map<String, Boolean> body) {
+        return client.post()
+                .uri("/admin/person-data/{id}/erase", request)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + administrator))
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private WebTestClient.ResponseSpec bothResolutions(UUID request) {
+        return erase(request, Map.of("externalCopiesRemoved", true, "externalCopiesUnconfirmed", true));
+    }
+
+    private List<String> erasureFacts(UUID request) {
+        return jdbc
+                .queryForList(
+                        "SELECT refs::text FROM privacy_journal WHERE kind='PERSON_ERASED' AND entry_id=?",
+                        String.class,
+                        request)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     /** The DM that the post adapter records on the question in the transaction that admits the send. */

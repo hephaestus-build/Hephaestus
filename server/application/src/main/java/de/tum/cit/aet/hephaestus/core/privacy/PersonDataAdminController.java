@@ -87,7 +87,11 @@ public class PersonDataAdminController {
             @Nullable @Positive Long accountId,
             @NonNull @NotNull @Size(max = 32) List<@Valid IdentityDTO> identities) {}
 
-    public record ErasureRequestDTO(@NonNull @NotNull Boolean externalCopiesRemoved) {}
+    public record ErasureRequestDTO(
+            @NonNull @NotNull Boolean externalCopiesRemoved,
+
+            @Nullable @Schema(description = "One listed copy or more may still exist. Never with externalCopiesRemoved")
+            Boolean externalCopiesUnconfirmed) {}
 
     public record ExternalDeliveryDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long workspaceId,
@@ -148,7 +152,11 @@ public class PersonDataAdminController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<PersonDataRequestDTO> erase(
             @PathVariable UUID id, @Valid @RequestBody ErasureRequestDTO body) {
-        service.requestErasure(id, CurrentAccount.requireId(), body.externalCopiesRemoved(), false);
+        service.requestErasure(
+                id,
+                CurrentAccount.requireId(),
+                body.externalCopiesRemoved(),
+                Boolean.TRUE.equals(body.externalCopiesUnconfirmed()));
         record(AuthEvent.EventType.PERSON_DATA_ERASURE_REQUESTED);
         return response(service.get(id));
     }

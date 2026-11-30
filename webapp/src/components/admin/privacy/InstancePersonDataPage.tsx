@@ -36,7 +36,10 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 
-import { InstancePersonDataEraseDialog } from "./InstancePersonDataEraseDialog";
+import {
+	type ExternalCopiesResolution,
+	InstancePersonDataEraseDialog,
+} from "./InstancePersonDataEraseDialog";
 
 export interface PersonIdentityInput {
 	inputId: string;
@@ -58,7 +61,7 @@ export type InstancePersonDataPageState =
 			pendingAction?: "erase";
 			/** A rejected erasure; the preview stays on screen. */
 			actionError?: unknown;
-			onErase: (externalCopiesRemoved: boolean) => void;
+			onErase: (resolution: ExternalCopiesResolution) => void;
 	  };
 
 export interface InstancePersonDataPageProps {

@@ -85,6 +85,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
    For example, you did not find a copy, the provider keeps it, or nothing says where to look.
    The recovery does not delete provider-hosted copies.
    It stops when the restored data lists a copy and neither value is `true`. An erasure from an earlier release can list such a copy, for example a delivered Slack reply.
+   If both values are `true` for a person, the recovery stops before it changes data. The startup failure gives the reason `MANIFEST_INVALID`.
 
 The manifest has this structure:
 

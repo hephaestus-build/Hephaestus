@@ -569,9 +569,10 @@ A conversation copy that a receipt delivered or settled unconfirmed is the one e
 in Hephaestus, which the same erasure redacts, or in a Slack reply. The preview lists that reply as an
 external copy with a `slack:` locator. A claim that no receipt settled still fails closed.
 
-The administrator confirms the removal of each listed copy. An erasure recovery manifest can also record
-that at least one copy is not confirmed gone (`externalCopiesUnconfirmed`). A self-service account deletion
-stops until an administrator confirms.
+The administrator records what happened to the listed copies: all removed (`externalCopiesRemoved`), or at
+least one not confirmed gone (`externalCopiesUnconfirmed`). The erasure dialog and the erasure recovery manifest
+record one of the two, never both. The privacy journal keeps the value. A self-service account deletion stops
+until an administrator resolves the copies.
 
 `ConversationSlackReplyLocators` names the reply from the turn and the Slack DM that the reply went to. It
 also reads the stored `slack_ts` and the question's entry ID, which the reply carries as Slack metadata. It

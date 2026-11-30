@@ -274,8 +274,11 @@ final class PersonDataRecovery implements SmartLifecycle {
             reason = FailureReason.MANIFEST_INVALID;
             for (int index = 0; index < manifest.people().size(); index++) {
                 Person person = manifest.people().get(index);
+                // A resolution is one of the two. Refuse it here, before the first step changes a store.
                 if ((person.accountId() != null && person.accountId() <= 0)
-                        || (person.accountId() == null && identities.get(index).isEmpty())) {
+                        || (person.accountId() == null && identities.get(index).isEmpty())
+                        || (person.externalCopiesRemoved()
+                                && Boolean.TRUE.equals(person.externalCopiesUnconfirmed()))) {
                     throw new IllegalStateException();
                 }
             }

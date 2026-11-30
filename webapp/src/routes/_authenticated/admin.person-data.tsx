@@ -10,6 +10,8 @@ import {
 	adminPreviewPersonDataMutation,
 	adminErasePersonDataMutation,
 } from "@/api/@tanstack/react-query.gen";
+import type { ErasureRequest } from "@/api/types.gen";
+import type { ExternalCopiesResolution } from "@/components/admin/privacy/InstancePersonDataEraseDialog";
 import {
 	InstancePersonDataPage,
 	type InstancePersonDataPageState,
@@ -21,6 +23,13 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { instanceAdminHead } from "@/lib/page-title";
 import { type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+
+/** The body that records the administrator's resolution of the listed external copies. A resolution is one of two. */
+const ERASURE_REQUESTS = {
+	none: { externalCopiesRemoved: false, externalCopiesUnconfirmed: false },
+	removed: { externalCopiesRemoved: true, externalCopiesUnconfirmed: false },
+	unconfirmed: { externalCopiesRemoved: false, externalCopiesUnconfirmed: true },
+} satisfies Record<ExternalCopiesResolution, ErasureRequest>;
 
 export const Route = createFileRoute("/_authenticated/admin/person-data")({
 	head: instanceAdminHead("Person data"),
@@ -103,8 +112,8 @@ function PersonDataRoute() {
 			request: currentRequest,
 			pendingAction,
 			actionError: erase.error ?? undefined,
-			onErase: (externalCopiesRemoved) =>
-				erase.mutate({ path: { id: currentRequest.id }, body: { externalCopiesRemoved } }),
+			onErase: (resolution) =>
+				erase.mutate({ path: { id: currentRequest.id }, body: ERASURE_REQUESTS[resolution] }),
 		};
 	} else {
 		state = { status: "empty" };

@@ -37,26 +37,53 @@ export const EnterToConfirm: Story = {
 		await userEvent.clear(phrase);
 		await userEvent.type(phrase, " ERASE ");
 		await userEvent.click(submit);
-		await expect(args.onConfirm).toHaveBeenCalledWith(false);
+		await expect(args.onConfirm).toHaveBeenCalledWith("none");
 		await expect(args.onOpenChange).toHaveBeenCalledWith(false);
+		await expect(dialog.queryByRole("radiogroup")).toBeNull();
 	},
 };
 
-export const ProviderCopiesRequireConfirmation: Story = {
+/** Listed copies outside Hephaestus need one of two answers before the erasure starts. */
+export const ListedCopiesNeedAChoice: Story = {
 	args: { externalDeliveryCount: 2 },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
-		const removed = dialog.getByRole("checkbox", { name: /removed the 2 pieces of feedback/iu });
+		const choice = dialog.getByRole("radiogroup");
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
 		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await waitFor(async () =>
-			expect(removed).toHaveAccessibleDescription(/does not remove provider comments/iu),
+			expect(choice).toHaveAccessibleDescription("Choose what happened to the listed copies."),
 		);
+		await expect(args.onOpenChange).not.toHaveBeenCalled();
+	},
+};
 
-		await userEvent.click(removed);
+export const AllListedCopiesRemoved: Story = {
+	args: { externalDeliveryCount: 2 },
+	play: async ({ args }) => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await userEvent.click(dialog.getByRole("radio", { name: "I removed all 2 listed copies" }));
+		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
 		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
-		await expect(args.onConfirm).toHaveBeenCalledWith(true);
+		await expect(args.onConfirm).toHaveBeenCalledWith("removed");
+	},
+};
+
+/** The administrator could not find a copy; the erasure finishes and records that it may still exist. */
+export const ACopyNotConfirmedGone: Story = {
+	args: { externalDeliveryCount: 1 },
+	play: async ({ args }) => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(dialog.getByRole("radio", { name: "I removed the listed copy" })).toBeVisible();
+		const unconfirmed = dialog.getByRole("radio", {
+			name: "I could not confirm that every copy is gone",
+		});
+		await expect(unconfirmed).toHaveAccessibleDescription(/records that a copy may still exist/u);
+		await userEvent.click(unconfirmed);
+		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
+		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
+		await expect(args.onConfirm).toHaveBeenCalledWith("unconfirmed");
 	},
 };
 
@@ -68,5 +95,19 @@ export const Resume: Story = {
 			expect(dialog.getByRole("heading", { name: "Resume erasure?" })).toBeVisible(),
 		);
 		await expect(dialog.getByRole("button", { name: "Resume erasure" })).toBeEnabled();
+	},
+};
+
+/** An account deletion stopped for a listed copy resumes with the same choice. */
+export const ResumeWithListedCopies: Story = {
+	args: { resume: true, externalDeliveryCount: 1 },
+	play: async ({ args }) => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await userEvent.click(
+			dialog.getByRole("radio", { name: "I could not confirm that every copy is gone" }),
+		);
+		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
+		await userEvent.click(dialog.getByRole("button", { name: "Resume erasure" }));
+		await expect(args.onConfirm).toHaveBeenCalledWith("unconfirmed");
 	},
 };
