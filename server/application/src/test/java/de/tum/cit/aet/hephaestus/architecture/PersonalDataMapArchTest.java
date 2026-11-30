@@ -126,6 +126,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "issue_blocking",
             "issue_label",
             "privacy_journal_backup_horizon", // Only dates from the instance backup job.
+            "privacy_journal_prune_floor", // Only the instance journal retention boundary.
             "issue_type",
             "jwt_signing_key",
             // Sealed instance secrets, such as the key of the namespace reservations: key material with no person.
