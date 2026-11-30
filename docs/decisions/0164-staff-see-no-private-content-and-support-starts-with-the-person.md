@@ -117,7 +117,7 @@ It does not remove these exports, which an instance admin can run:
 | --- | --- | --- |
 | The security log, as CSV | For each event: the account and the acting account, with their names and email addresses, the IP address, the browser and the event details. An earlier user view also records the viewed account's ID | The newest 10,000 events that match the filters. The log keeps events for 12 months. |
 | A research dataset | Pseudonymous practice history, with answers to feedback and usefulness ratings. No conversation and no free text | Only people whose current research consent permits it |
-| A scan report, as SARIF, in a workspace that the admin opens | Problems in repository files. Their quotes from the work can contain names | A finished scan whose raw proof is still kept |
+| A scan report, as SARIF, in a workspace that the admin opens | Problems in repository files. Their quotes from the work can contain names | A finished scan that is not a team scan and whose raw proof is still kept |
 
 A research dataset is personal data. The code in place of a name does not make a person anonymous.
 The privacy journal keeps the link between a code and an account after the dataset is closed, until its own retention removes it.
