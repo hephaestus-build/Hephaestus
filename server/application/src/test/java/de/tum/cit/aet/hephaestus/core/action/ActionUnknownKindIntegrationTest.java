@@ -339,15 +339,20 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
         inRolledBackTransaction(outbox -> {
             UUID unknown = outbox.admitted(FUTURE_KIND, ANY, "lane:" + UUID.randomUUID(), "-1 minute", "1 day");
 
-            outbox.barrier().mark(outbox.barrier().raise(), RestoreBarrier.REPEAT, outbox.admission().json());
+            outbox.barrier()
+                    .mark(
+                            outbox.barrier().raise(),
+                            RestoreBarrier.REPEAT,
+                            outbox.admission().json());
 
             assertThat(outbox.sql()
                             .queryForObject(
                                     "SELECT restore_outcome FROM agent_action WHERE id = ?", String.class, unknown))
                     .isEqualTo("NOT_DECODED");
             // The rows that other tests left are set aside; the transaction rolls back.
-            outbox.sql().update("UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL"
-                    + " WHERE restore_outcome = 'PENDING'");
+            outbox.sql()
+                    .update("UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL"
+                            + " WHERE restore_outcome = 'PENDING'");
             assertThat(outbox.barrier().lift()).isEqualTo(1);
         });
     }

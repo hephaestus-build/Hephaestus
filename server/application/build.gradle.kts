@@ -793,7 +793,7 @@ for ((taskName, command) in
                 // verifies it.
                 // The mentor's partial uniques (uk_mentor_*) are native too; their integration
                 // tests insert the duplicate that each one refuses.
-                "--exclude-objects=table:shedlock,table:account_public_activity_hidden_by_default,table:event_publication,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                "--exclude-objects=table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }

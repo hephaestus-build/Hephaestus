@@ -49,10 +49,7 @@ public class RestoreChecks {
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
     public RestoreChecks(
-            RestoreCheckStore store,
-            ObjectMapper mapper,
-            List<ActionAdapter> adapters,
-            MeterRegistry meters) {
+            RestoreCheckStore store, ObjectMapper mapper, List<ActionAdapter> adapters, MeterRegistry meters) {
         this.store = store;
         this.mapper = mapper;
         this.meters = meters;
@@ -66,7 +63,8 @@ public class RestoreChecks {
      */
     @Scheduled(fixedDelayString = "PT1S", initialDelayString = "PT10S")
     public void runDue() {
-        if (store.lift()) log.atInfo().addKeyValue("event.name", "restore.barrier.lifted").log("Restore barrier lifted");
+        if (store.lift())
+            log.atInfo().addKeyValue("event.name", "restore.barrier.lifted").log("Restore barrier lifted");
         for (var id : store.findSuppressible(SLOTS * 4)) {
             try {
                 store.suppress(id, this::ended).ifPresent(this::recordEnd);
