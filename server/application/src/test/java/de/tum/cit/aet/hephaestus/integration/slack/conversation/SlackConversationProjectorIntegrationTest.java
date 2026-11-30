@@ -920,7 +920,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     /**
      * #4957: a channel erasure leaves none of the channel's words in any column of any table, for any developer of the
-     * workspace, and a reply that was still queued posts none of them. The scan covers the ledger with its copied tool
+     * workspace, and a reply that was still queued is withdrawn. The scan covers the ledger with its copied tool
      * results, the outbox's payloads and receipts, the provider inbox and the team messages alike.
      */
     @Test
@@ -966,11 +966,13 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(tablesHolding(words)).isEmpty();
         changed(second);
         attempt(queued);
+        // The erasure redacted the queued answer, so its reply is withdrawn and forgotten: only the earlier reply was
+        // ever posted (#5146).
         var sent = ArgumentCaptor.forClass(SlackMessageService.Outgoing.class);
-        verify(slack, times(2)).postAdmitted(anyLong(), sent.capture(), any());
-        var late = sent.getAllValues().getLast();
-        assertThat(late.channelId()).isEqualTo("D9");
-        assertThat(late.text() + late.blocks()).doesNotContain(words);
+        verify(slack, times(1)).postAdmitted(anyLong(), sent.capture(), any());
+        assertThat(sent.getValue().channelId()).isEqualTo("D10");
+        assertThat(replies.forQuestion(workspace.getId(), queued.question().getId()))
+                .isEmpty();
         assertThat(tablesHolding(words)).isEmpty();
     }
 
