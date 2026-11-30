@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureStoreBusyException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -36,9 +36,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The erasure of a person's part in a project team takes the workspace rows before any row of the workspace, and gives
- * up on a row that another transaction keeps, such as a workspace purge, without failing the request. The rows are
- * written with SQL, because nothing writes them yet.
+ * The erasure of a person's part in a project team takes the workspace rows before any row of the workspace. A step
+ * that meets a lock that another transaction keeps, such as a workspace purge, ends its pass without failing the
+ * request. The rows are written with SQL, because nothing writes them yet.
  */
 class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
 
@@ -124,26 +124,38 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"team_item_version", "project_team_member", "team_decision", "membership"})
     void shouldReportABusyWorkspaceRowAndEraseOnceItIsFree(String name) throws Exception {
-        PersonDataContributor store = catalogs.stream()
-                .flatMap(catalog -> catalog.contributors().stream())
-                .filter(contributor -> contributor.store().equals(name))
-                .findFirst()
-                .orElseThrow();
+        PersonDataContributor store = store(name);
         var person = new PersonScope(student, List.of(), List.of());
         var purge = HeldTransaction.holdIn(transactions, jdbc, this::lockWorkspace);
-        var erasing = CompletableFuture.supplyAsync(() -> transactions.execute(status -> {
-            jdbc.execute("SET LOCAL lock_timeout = '200ms'");
-            return store.erase(store.select(person), person);
-        }));
+        var erasing = CompletableFuture.supplyAsync(() -> erase(store, person));
 
         purge.commitAfter(
                 erasing,
                 () -> assertThatThrownBy(() -> erasing.get(20, TimeUnit.SECONDS))
                         .isInstanceOf(ExecutionException.class)
-                        .hasCauseInstanceOf(ErasureStoreBusyException.class));
+                        .satisfies(TeamErasureLockIntegrationTest::isALockTimeout));
 
-        assertThat(transactions.<Long>execute(status -> store.erase(store.select(person), person)))
-                .isEqualTo(1L);
+        assertThat(erase(store, person)).isEqualTo(1L);
+    }
+
+    /** A purge holds rows that earlier stores write, not only the workspace row. */
+    @Test
+    void shouldLeaveAStoresLockTimeoutToALaterPassWithoutAFailure() throws Exception {
+        UUID request = admitErasure();
+        var holder = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList(
+                        "SELECT account_id FROM membership WHERE workspace_id = ? AND account_id = ? FOR UPDATE",
+                        workspace,
+                        student));
+        var pass = CompletableFuture.runAsync(() -> personData.run(request));
+
+        holder.commitAfter(pass, () -> assertThat(pass).succeedsWithin(Duration.ofSeconds(30)));
+
+        assertWaiting(request);
+        personData.run(request);
+        assertThat(requests.findById(request).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
     /**
@@ -171,11 +183,39 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
         holder.get(30, TimeUnit.SECONDS);
         pass.get(30, TimeUnit.SECONDS);
 
+        assertWaiting(request);
+        personData.run(request);
+        assertThat(requests.findById(request).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    private static void isALockTimeout(Throwable failure) {
+        assertThat(failure)
+                .rootCause()
+                .isInstanceOfSatisfying(
+                        SQLException.class,
+                        cause -> assertThat(cause.getSQLState()).isEqualTo("55P03"));
+    }
+
+    private PersonDataContributor store(String name) {
+        return catalogs.stream()
+                .flatMap(catalog -> catalog.contributors().stream())
+                .filter(contributor -> contributor.store().equals(name))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** One erasure step in its own transaction, with a short lock bound so a held lock fails it soon. */
+    private Long erase(PersonDataContributor store, PersonScope person) {
+        return transactions.execute(status -> {
+            jdbc.execute("SET LOCAL lock_timeout = '200ms'");
+            return store.erase(store.select(person), person);
+        });
+    }
+
+    private void assertWaiting(UUID request) {
         var waiting = requests.findById(request).orElseThrow();
         assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(waiting.getFailureCode()).isNull();
-        personData.run(request);
-        assertThat(requests.findById(request).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
     private void lockWorkspace() {

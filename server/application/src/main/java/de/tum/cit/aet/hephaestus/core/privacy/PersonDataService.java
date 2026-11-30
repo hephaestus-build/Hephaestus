@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.exception.JournalPendingException;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureStoreBusyException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -387,15 +386,19 @@ public class PersonDataService {
             }
         } catch (JournalPendingException pending) {
             throw pending;
-        } catch (ErasureStoreBusyException busy) {
-            meters.counter(CoreMetrics.PERSON_DATA_ERASURE_DEFERRALS).increment();
-            log.atWarn()
-                    .addKeyValue("event.name", "person_data.erasure.deferred")
-                    .addKeyValue("person_data.request.id", id)
-                    .addKeyValue("person_data.store", activeStore)
-                    .log("Person data erasure left for a later pass: another transaction holds a row that the store"
-                            + " needs");
         } catch (RuntimeException exception) {
+            // Another transaction, such as a workspace purge, held a row or a lock past the bound. The pass ends
+            // without a failure, and a later one continues from the store.
+            if (isLockTimeout(exception)) {
+                meters.counter(CoreMetrics.PERSON_DATA_ERASURE_DEFERRALS).increment();
+                log.atWarn()
+                        .addKeyValue("event.name", "person_data.erasure.deferred")
+                        .addKeyValue("person_data.request.id", id)
+                        .addKeyValue("person_data.store", activeStore)
+                        .log("Person data erasure left for a later pass: another transaction holds a lock that the"
+                                + " store needs");
+                return;
+            }
             boolean temporary = isTemporaryFailure(exception);
             PersonDataRequest.@Nullable State failureState = null;
             try {
@@ -436,6 +439,13 @@ public class PersonDataService {
                                                                 + " state");
             }
         }
+    }
+
+    /** Whether a lock wait outlasted {@code lock_timeout} ({@code lock_not_available}). */
+    private static boolean isLockTimeout(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause())
+            if (cause instanceof SQLException sql && "55P03".equals(sql.getSQLState())) return true;
+        return false;
     }
 
     private static boolean isTemporaryFailure(RuntimeException failure) {
