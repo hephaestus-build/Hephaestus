@@ -257,7 +257,7 @@ class TeamSealHandlerTest {
     private ReviewModelCalls.Answer valid() {
         return new ReviewModelCalls.Answer.Called(
                 "{\"body\":\"The route still has no fallback.\",\"citations\":[\""
-                        + route.result().id() + "\"]}",
+                        + route.result().id() + "\"],\"choice\":null,\"revisits\":[]}",
                 "m");
     }
 
@@ -287,6 +287,7 @@ class TeamSealHandlerTest {
                             new SealedReviewRef(41, review, UUID.randomUUID(), "a".repeat(64)),
                             packet.read(ready),
                             ready,
+                            List.of(),
                             List.of("Jo")));
         }
     }

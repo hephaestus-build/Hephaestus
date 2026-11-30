@@ -97,6 +97,12 @@ public class SealedReviewReadsService implements SealedReviewReads {
 
     @Override
     @Transactional(readOnly = true)
+    public List<UUID> teamReviewsOf(long workspaceId, UUID teamId, UUID reviewId) {
+        return results.findTeamReviewsOfItem(workspaceId, teamId, reviewId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Instant> sealedAt(long workspaceId, UUID teamId, UUID reviewId) {
         return results.findTeamReviewSeal(workspaceId, teamId, reviewId);
     }

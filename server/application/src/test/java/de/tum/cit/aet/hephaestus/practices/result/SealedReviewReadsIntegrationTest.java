@@ -257,6 +257,20 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.previousForTeam(id(course), team, current)).isEmpty();
     }
 
+    /** V50b: every team review of the item holds its own discussion, so its choice points count. */
+    @Test
+    void shouldNameEveryTeamReviewOfTheItem() {
+        Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
+        UUID previous = review("TEAM", version, first);
+        UUID other = review("OBSERVATIONS", version(teamItem, student), first.plus(1, ChronoUnit.HOURS));
+        UUID current = review("TEAM", version(teamItem, student), first.plus(2, ChronoUnit.HOURS));
+
+        assertThat(reads.teamReviewsOf(id(course), team, current))
+                .contains(previous, current)
+                .doesNotContain(other);
+        assertThat(reads.teamReviewsOf(id(course), team(account()), current)).isEmpty();
+    }
+
     /** V66: only a review that the team mentor produced counts; one of another producer in between is skipped. */
     @Test
     void shouldSkipAReviewOfAnotherProducerBetween() {

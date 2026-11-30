@@ -195,6 +195,20 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     Optional<SealedReview> findPreviousTeamReview(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
 
+    /**
+     * Every review of the item of {@code reviewId} that the team mentor produced for {@code teamId}, that review
+     * included, sealed or not. A scan and a trial are left out.
+     */
+    @Query(value = """
+        SELECT p.id FROM review c
+          JOIN review p ON p.workspace_id = c.workspace_id AND p.item_id = c.item_id
+        WHERE c.workspace_id = :workspaceId AND c.id = :reviewId
+          AND p.audience = 'TEAM' AND p.audience_team_id = :teamId
+          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM' AND p.origin <> 'TRIAL'
+        """, nativeQuery = true)
+    List<UUID> findTeamReviewsOfItem(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
+
     /** When the team mentor's review of {@code teamId} sealed; empty for another review or one not yet sealed. */
     @Query(value = """
         SELECT r.sealed_at FROM review r

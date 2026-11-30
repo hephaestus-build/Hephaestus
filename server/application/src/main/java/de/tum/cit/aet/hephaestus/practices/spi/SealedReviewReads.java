@@ -27,6 +27,13 @@ public interface SealedReviewReads {
      */
     Optional<PreviousTeamReview> previousForTeam(long workspaceId, UUID teamId, UUID reviewId);
 
+    /**
+     * Every review that the team mentor produced for {@code teamId} on the item of {@code reviewId}, that review
+     * included. Each has its own discussion, so together they hold every choice point that the team was offered on the
+     * item.
+     */
+    List<UUID> teamReviewsOf(long workspaceId, UUID teamId, UUID reviewId);
+
     /** When the team mentor's review {@code reviewId} of {@code teamId} sealed; empty for any other review. */
     Optional<Instant> sealedAt(long workspaceId, UUID teamId, UUID reviewId);
 

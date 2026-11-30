@@ -98,7 +98,8 @@ public class TeamSealHandler implements TeamReviewWork {
                 }
                 case ReviewModelCalls.Answer.NoCall _ -> {}
                 case ReviewModelCalls.Answer.Called(String arguments, String model) -> {
-                    if (TeamSealReply.check(mapper, arguments, packet.packet(), packet.memberNames())
+                    if (TeamSealReply.check(
+                                    mapper, arguments, packet.packet(), packet.candidates(), packet.memberNames())
                             instanceof TeamSealReply.Accepted accepted) {
                         var post = TeamSealPost.of(
                                 lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), accepted);

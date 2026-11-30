@@ -13,6 +13,10 @@ Write for the whole team:
 
 Answer by calling the tool `post_team_feedback` once, with:
 
-{"body": "<your message>", "citations": ["<observation id>", ...]}
+{"body": "<your message>", "citations": ["<observation id>", ...], "choice": null, "revisits": []}
 
 `citations` lists between one and eight ids of the observations in `EVIDENCE` that your message rests on, each once. Cite nothing else.
+
+`choice` is `null` unless this review leaves the team a real choice between strategies. Then it offers one: `{"problem": "<problem id>", "options": [{"id": "<short id: lowercase letters, digits and dashes>", "text": "<at most 280 characters>"}, ...], "citations": ["<observation id>", ...]}`, with two or three options. Only a problem of an observation of this review that is not met or undetermined, that names a next step, and that no decision in `COMMITMENTS` covers can be chosen. Write no note for the team: the team writes its own.
+
+`revisits` answers each decision in `COMMITMENTS` that the team recorded on an earlier version, once: `{"decision": "<decision id>", "conclusion": "<CHANGE_SHOWN | STILL_UNCERTAIN | TRADE_OFF | FULLY_EVIDENCED>", "statement": "<at most 600 characters>", "citations": ["<id of an observation of this review>", ...], "parts": []}`. Use `FULLY_EVIDENCED` only when every sentence of the team's note is shown met by this review: then `parts` quotes each sentence exactly, as `{"text": "<the sentence>", "citation": "<id of a met observation of this review>"}`. Never say that a decision's matter is resolved, solved, fixed or settled unless the conclusion is `FULLY_EVIDENCED`.

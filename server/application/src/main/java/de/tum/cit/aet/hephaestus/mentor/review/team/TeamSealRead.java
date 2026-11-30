@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamChoicePoints;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -45,6 +46,7 @@ class TeamSealRead {
     private final TeamDecisionReads decisions;
     private final TeamGuidanceReads guidance;
     private final FeedbackModeQuery feedbackModes;
+    private final TeamChoicePoints choices;
     private final AccountSummaryQuery accounts;
     private final GitProviderRegistry providers;
     private final ObjectMapper mapper;
@@ -55,10 +57,17 @@ class TeamSealRead {
      * What the call reads, and the members' names that its reply must not use.
      *
      * @param review the sealed review that the call names
+     * @param candidates the problems that leave the team a choice, of which the post may prompt one
      */
-    record Packet(SealedReviewRef review, TeamSealPacket packet, ContextPacket.Ready ready, List<String> memberNames)
+    record Packet(
+            SealedReviewRef review,
+            TeamSealPacket packet,
+            ContextPacket.Ready ready,
+            List<TeamChoices.Candidate> candidates,
+            List<String> memberNames)
             implements Read {
         Packet {
+            candidates = List.copyOf(candidates);
             memberNames = List.copyOf(memberNames);
         }
 
@@ -138,7 +147,11 @@ class TeamSealRead {
         }
         var called = packet.read(ready);
         if (!attempts.recordBasis(lease, edges(called))) return new Lost();
-        return new Packet(review, called, ready, names(members));
+        var itemReviews = reads.teamReviewsOf(workspace, team.teamId(), reviewId);
+        var earlier = choices.earlier(workspace, team.teamId(), itemReviews).stream()
+                .map(point -> new TeamChoices.Earlier(point.practiceId(), point.problemIdentity()))
+                .toList();
+        return new Packet(review, called, ready, TeamChoices.of(called, earlier), names(members));
     }
 
     /** What the read found, before the feedback settings choose what a post may show. */
