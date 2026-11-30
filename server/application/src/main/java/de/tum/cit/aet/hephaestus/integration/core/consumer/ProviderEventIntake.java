@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore.Arrival;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -17,27 +18,46 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class ProviderEventIntake {
     private final ProviderEventRepository events;
+    private final ProviderEventStore queue;
     private final ObjectMapper mapper;
 
-    /** A delivery the caller already handles inside its receive transaction. The legacy queue never claims it. */
-    public record Handled(long id, Instant receivedAt) {}
+    /** The stored row of one delivery. */
+    public record Receipt(long id, Instant receivedAt) {}
 
+    /**
+     * Stores a delivery that the caller handles inside its receive transaction, so the queue never claims it. Empty when
+     * the delivery was stored before.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<Handled> storeHandled(long workspaceId, Arrival arrival) {
-        if (!Long.valueOf(workspaceId).equals(arrival.workspaceId()))
-            throw new IllegalArgumentException("Arrival must match the verified workspace");
-        return events.storeHandled(row(arrival, mapper))
-                .map(receipt -> new Handled(receipt.getId(), receipt.getReceivedAt()));
+    public Optional<Receipt> storeHandled(long workspaceId, Arrival arrival) {
+        requireWorkspace(workspaceId, arrival);
+        return events.storeHandled(row(arrival, mapper)).map(ProviderEventIntake::receipt);
     }
 
+    /**
+     * Queues a delivery, as {@link ProviderEventStore#store}, for a caller that also keeps a reference to its row. Empty
+     * when the delivery was stored before.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean hasDelivery(long workspaceId, String provider, String deliveryKey) {
-        return events.existsByWorkspaceIdAndProviderAndDeliveryKey(workspaceId, provider, deliveryKey);
+    public Optional<Receipt> enqueue(long workspaceId, Arrival arrival) {
+        requireWorkspace(workspaceId, arrival);
+        if (queue.store(List.of(arrival)) == 0) return Optional.empty();
+        return events.findByWorkspaceIdAndProviderAndDeliveryKey(workspaceId, arrival.provider(), arrival.deliveryKey())
+                .map(ProviderEventIntake::receipt);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void boundLocks(Duration timeout) {
         events.boundLocks(timeout.toMillis() + "ms");
+    }
+
+    private static void requireWorkspace(long workspaceId, Arrival arrival) {
+        if (!Long.valueOf(workspaceId).equals(arrival.workspaceId()))
+            throw new IllegalArgumentException("Arrival must match the verified workspace");
+    }
+
+    private static Receipt receipt(ProviderEventRepository.ReceiptRow row) {
+        return new Receipt(row.getId(), row.getReceivedAt());
     }
 
     static ProviderEventRepository.NewEvent row(Arrival arrival, ObjectMapper mapper) {

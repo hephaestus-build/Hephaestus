@@ -116,7 +116,8 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
         Instant getReceivedAt();
     }
 
-    boolean existsByWorkspaceIdAndProviderAndDeliveryKey(long workspaceId, String provider, String deliveryKey);
+    Optional<ReceiptRow> findByWorkspaceIdAndProviderAndDeliveryKey(
+            long workspaceId, String provider, String deliveryKey);
 
     @Query(value = """
             INSERT INTO provider_event
