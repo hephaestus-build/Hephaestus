@@ -1154,7 +1154,7 @@ void test("GitHub Pages deploys the site in a job after the one that uploads it"
 	assert.ok(needsOf(workflow, "deploy").includes("assemble"));
 });
 
-void test("the site root publishes whichever folder the release tag's own docs build wrote", async () => {
+void test("the site root publishes the docs/dist folder that the release tag's own docs build wrote", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/cd-docs.yml", "utf8"));
 	const jobPath = ["jobs", "build-release"];
 	const shell = runScript(workflow, jobPath, "Find the release build");
@@ -1168,7 +1168,7 @@ void test("the site root publishes whichever folder the release tag's own docs b
 			for (const folder of folders) {
 				await mkdir(path.join(root, folder), { recursive: true });
 			}
-			return await runStep(`cd ${JSON.stringify(root)}\n${shell}`, { TAG: "v1.0.0-rc.9" });
+			return await runStep(`cd ${JSON.stringify(root)}\n${shell}`, { TAG: "v1.0.0-rc.25" });
 		} finally {
 			await rm(root, { recursive: true, force: true });
 		}
@@ -1176,7 +1176,8 @@ void test("the site root publishes whichever folder the release tag's own docs b
 	const dist = await publishes(["docs/dist"]);
 	assert.equal(dist.outputs.path, "docs/dist", dist.diagnosis);
 	const build = await publishes(["docs/build"]);
-	assert.equal(build.outputs.path, "docs/build", build.diagnosis);
+	assert.equal(build.failed, true, build.diagnosis);
+	assert.equal(build.outputs.path, undefined);
 	const neither = await publishes(["docs"]);
 	assert.equal(neither.failed, true, neither.diagnosis);
 	assert.equal(neither.outputs.path, undefined);

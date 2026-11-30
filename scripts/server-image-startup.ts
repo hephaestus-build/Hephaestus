@@ -229,8 +229,6 @@ async function start(
 		"--env",
 		"AGENT_ENABLED=true",
 		"--env",
-		"HEPHAESTUS_RUNTIME_WORKER_ENABLED=true",
-		"--env",
 		`HEPHAESTUS_SANDBOX_KUBERNETES_NAMESPACE=${runId}`,
 		"--env",
 		"GIT_CHECKOUT_ENABLED=true",

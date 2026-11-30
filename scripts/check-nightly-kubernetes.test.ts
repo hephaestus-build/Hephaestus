@@ -27,7 +27,6 @@ function run(id: number, conclusion: string, createdAt = "2026-11-10T02:23:00Z")
 
 const passingLegs = [
 	{ name: "Newest main build", conclusion: "success" },
-	{ name: "Kubernetes / Chart", conclusion: "success" },
 	{ name: "Kubernetes (k3d 1.37 amd64) / k3s 1.37 amd64", conclusion: "success" },
 	{ name: "Kubernetes (k3d 1.35 arm64) / k3s 1.35 arm64", conclusion: "success" },
 	{ name: "Kubernetes / kind 1.35 Calico", conclusion: "skipped" },
