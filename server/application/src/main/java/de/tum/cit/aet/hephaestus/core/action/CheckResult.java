@@ -10,11 +10,14 @@ public sealed interface CheckResult {
 
     /**
      * The target moved, and the check stored where it is now in its domain row, with no provider call. The action is not
-     * done and runs after the barrier lifts.
+     * done. After the barrier lifts, it runs as any live action does, so one at its last attempt can end unsent.
      */
     record Located() implements CheckResult {}
 
-    /** A complete read proved that the effect does not exist. The action runs after the barrier lifts. */
+    /**
+     * A complete read proved that the effect does not exist. After the barrier lifts, the action runs as any live action
+     * does, so one at its last attempt can end unsent.
+     */
     record Absent() implements CheckResult {}
 
     /** Nothing proved either way: the check runs again later and spends no attempt. Every exception counts as this. */

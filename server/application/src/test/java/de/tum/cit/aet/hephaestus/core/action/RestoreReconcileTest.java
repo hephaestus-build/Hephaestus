@@ -367,6 +367,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                                 + " ended_at = now() WHERE id = ?",
                         id))
                 .isInstanceOf(DataAccessException.class);
+        // A write that names the outcome itself is still not a check: only a pending action is suppressed.
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
+                                + " ended_at = now(), restore_barrier_at = now(), restore_outcome = 'SUPPRESSED'"
+                                + " WHERE id = ?",
+                        id))
+                .isInstanceOf(DataAccessException.class);
     }
 
     private UUID enqueue(ActionKind kind, String lane, String n) {

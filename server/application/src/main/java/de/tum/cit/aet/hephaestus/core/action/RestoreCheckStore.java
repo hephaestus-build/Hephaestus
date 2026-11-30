@@ -32,6 +32,7 @@ class RestoreCheckStore {
     /** Lifts the barrier when nothing is pending; true when this call lifted it. */
     @Transactional
     public boolean lift() {
+        barrier.lockForLift();
         return barrier.lift() == 1;
     }
 

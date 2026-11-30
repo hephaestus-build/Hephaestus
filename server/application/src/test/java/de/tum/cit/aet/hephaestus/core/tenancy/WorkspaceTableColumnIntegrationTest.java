@@ -29,6 +29,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "account_public_activity_hidden_by_default",
             "auth_rate_limit_bucket",
             "shedlock",
+            // The instance's one restore barrier row: a restore holds the sends of every workspace.
+            "restore_barrier",
             // The Spring Modulith event registry: the library owns its shape, and completed events are deleted.
             "event_publication");
 

@@ -173,6 +173,7 @@ de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.findSuppressible(
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.found(java.util.UUID, java.util.UUID, java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.isUp()
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.lift()
+de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.lockForLift()
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.mark(java.time.Instant, java.util.Collection, java.lang.String)
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.raise()
 de.tum.cit.aet.hephaestus.core.action.RestoreBarrierRepository.unknown(java.util.UUID, java.util.UUID, long)

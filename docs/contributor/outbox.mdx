@@ -245,7 +245,7 @@ A row that this build cannot decode gets `NOT_DECODED` and does not hold the lif
 The barrier lifts when no row is `PENDING`, and it stores the count of each outcome in `lift_counts`.
 A row that its caller enqueued while the lift ran can commit `PENDING` after it.
 Checks therefore run after the lift too, and claims skip a `PENDING` row until its check ends.
-After the lift, main's rules apply to every row: an action at its last attempt ends as the reaper ends it.
+After the lift, the usual outbox rules apply to every row: an action at its last attempt ends as the reaper ends it.
 
 ## Observe it
 

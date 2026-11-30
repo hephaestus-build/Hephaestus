@@ -45,7 +45,8 @@ BEGIN
     (OLD.state = 'ADMITTED' AND NEW.state IN ('EXECUTING','CANCELLED')) OR
     (OLD.state = 'EXECUTING' AND NEW.state IN ('ADMITTED','DONE','UNCERTAIN','FAILED','CANCELLED')) OR
     (OLD.state IN ('PROPOSED','ADMITTED') AND NEW.state = 'DONE') OR
-    (OLD.state IN ('PROPOSED','ADMITTED') AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'RESTORE_UNPROVEN')) THEN
+    (OLD.state IN ('PROPOSED','ADMITTED') AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'RESTORE_UNPROVEN'
+      AND COALESCE(OLD.restore_outcome = 'PENDING', false))) THEN
   RAISE EXCEPTION 'action transition % -> % is not allowed', OLD.state, NEW.state USING ERRCODE='23514';
  END IF;
  IF NEW.state = 'DONE' AND OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp()

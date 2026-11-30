@@ -58,8 +58,16 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             @Param("decodable") String decodable);
 
     /**
+     * Waits for a raise that is still marking actions. Lift's own statement then reads the marks: an UPDATE that waits
+     * for a row lock reads its subqueries from the snapshot it started with.
+     */
+    @WorkspaceAgnostic("Locks the instance's one barrier row")
+    @Query(value = "SELECT count(*) FROM (SELECT 1 FROM restore_barrier WHERE id = 1 FOR UPDATE) b", nativeQuery = true)
+    int lockForLift();
+
+    /**
      * Lifts the barrier when no action waits for its check, and stores the count of each outcome. It holds only the
-     * barrier row.
+     * barrier row, which {@link #lockForLift()} took first in the same transaction.
      */
     @WorkspaceAgnostic("Writes the instance's one barrier row")
     @Modifying
