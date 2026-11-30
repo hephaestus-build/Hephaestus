@@ -1,0 +1,229 @@
+/**
+ * ⚠️ Not a registry install. Hephaestus owns this file, and `shadcn add command` would replace it with
+ * the cmdk version. UI SDK supplies the behavior: filtering, the highlight, keyboard and ARIA. This
+ * file supplies shadcn's command look in our tokens, and the props. DESIGN.md § Behavior layer allows
+ * UI SDK here, because Command is not an overlay; `CommandDialog` puts it in our own Base UI dialog.
+ *
+ * Three parts differ from shadcn:
+ *
+ * 1. `CommandItemText` marks the segments that the search matched, which cmdk cannot.
+ * 2. `CommandShortcut` shows a key cap that the caller formats, such as `SIDEBAR_SHORTCUT_LABEL`. It
+ *    registers nothing: an item's `shortcut` prop would run the command a second time beside the
+ *    app's own listener for the same keys.
+ * 3. `CommandDialog` opens and closes without animation: a palette is a tool the reader calls up many
+ *    times a day, and it must be there at once.
+ */
+import {
+	CommandEmpty as CommandEmptyPrimitive,
+	CommandGroup as CommandGroupPrimitive,
+	CommandGroupLabel as CommandGroupLabelPrimitive,
+	CommandInput as CommandInputPrimitive,
+	CommandItem as CommandItemPrimitive,
+	CommandItemIcon as CommandItemIconPrimitive,
+	CommandItemText as CommandItemTextPrimitive,
+	CommandList as CommandListPrimitive,
+	Command as CommandPrimitive,
+	CommandSeparator as CommandSeparatorPrimitive,
+} from "@ui-sdk/react/command";
+import { SearchIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+
+import { cn } from "cn";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+
+/** Only a string: UI SDK also takes a function of the part's state, which our parts do not. */
+type Styled<P> = Omit<P, "className"> & { className?: string };
+
+function Command({ className, ...props }: Styled<ComponentProps<typeof CommandPrimitive>>) {
+	return (
+		<CommandPrimitive
+			className={cn(
+				"flex size-full flex-col overflow-hidden rounded-xl bg-popover text-popover-foreground",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+/**
+ * The palette in a dialog. The title and the description name the dialog for a screen reader; the
+ * search field is the visible heading.
+ */
+function CommandDialog({
+	title,
+	description,
+	children,
+	className,
+	...props
+}: Omit<ComponentProps<typeof Dialog>, "children"> & {
+	title: string;
+	description: string;
+	children: ReactNode;
+	className?: string;
+}) {
+	return (
+		<Dialog {...props}>
+			<DialogContent
+				showCloseButton={false}
+				className={cn(
+					"top-[15svh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl",
+					"data-open:animate-none data-closed:animate-none",
+					className,
+				)}
+			>
+				<DialogHeader className="sr-only">
+					<DialogTitle>{title}</DialogTitle>
+					<DialogDescription>{description}</DialogDescription>
+				</DialogHeader>
+				{children}
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+function CommandInput({
+	className,
+	...props
+}: Styled<ComponentProps<typeof CommandInputPrimitive>>) {
+	return (
+		<div data-slot="command-input-wrapper" className="flex h-12 items-center gap-2 border-b px-3">
+			<SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+			<CommandInputPrimitive
+				className={cn(
+					"flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+					className,
+				)}
+				{...props}
+			/>
+		</div>
+	);
+}
+
+function CommandList({ className, ...props }: Styled<ComponentProps<typeof CommandListPrimitive>>) {
+	return (
+		<CommandListPrimitive
+			className={cn(
+				"max-h-[min(24rem,60svh)] scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+/** Its own `data-empty` decides whether it shows: UI SDK keeps it mounted while commands match. */
+function CommandEmpty({
+	className,
+	...props
+}: Styled<ComponentProps<typeof CommandEmptyPrimitive>>) {
+	return (
+		<CommandEmptyPrimitive
+			className={cn(
+				"hidden py-6 text-center text-sm text-muted-foreground data-empty:block",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+function CommandGroup({
+	className,
+	...props
+}: Styled<ComponentProps<typeof CommandGroupPrimitive>>) {
+	return (
+		<CommandGroupPrimitive
+			className={cn("overflow-hidden p-1 text-foreground", className)}
+			{...props}
+		/>
+	);
+}
+
+function CommandGroupLabel({
+	className,
+	...props
+}: Styled<ComponentProps<typeof CommandGroupLabelPrimitive>>) {
+	return (
+		<CommandGroupLabelPrimitive
+			className={cn("px-2 py-1.5 text-xs font-medium text-muted-foreground", className)}
+			{...props}
+		/>
+	);
+}
+
+function CommandSeparator({
+	className,
+	...props
+}: Styled<ComponentProps<typeof CommandSeparatorPrimitive>>) {
+	return <CommandSeparatorPrimitive className={cn("-mx-1 h-px bg-border", className)} {...props} />;
+}
+
+function CommandItem({ className, ...props }: Styled<ComponentProps<typeof CommandItemPrimitive>>) {
+	return (
+		<CommandItemPrimitive
+			className={cn(
+				"relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+function CommandItemIcon({
+	className,
+	...props
+}: Styled<ComponentProps<typeof CommandItemIconPrimitive>>) {
+	return (
+		<CommandItemIconPrimitive className={cn("flex shrink-0 items-center", className)} {...props} />
+	);
+}
+
+/** The command's name, with what the search matched in bold. */
+function CommandItemText({
+	className,
+	...props
+}: Styled<ComponentProps<typeof CommandItemTextPrimitive>>) {
+	return (
+		<CommandItemTextPrimitive
+			className={cn(
+				"min-w-0 flex-1 truncate [&_mark]:bg-transparent [&_mark]:font-semibold [&_mark]:text-foreground",
+				className,
+			)}
+			{...props}
+		/>
+	);
+}
+
+/** A key cap that names a shortcut the app already answers. It registers nothing. */
+function CommandShortcut({ className, ...props }: ComponentProps<"kbd">) {
+	return (
+		<kbd
+			data-slot="command-shortcut"
+			className={cn("ml-auto font-sans text-xs tracking-widest text-muted-foreground", className)}
+			{...props}
+		/>
+	);
+}
+
+export {
+	Command,
+	CommandDialog,
+	CommandEmpty,
+	CommandGroup,
+	CommandGroupLabel,
+	CommandInput,
+	CommandItem,
+	CommandItemIcon,
+	CommandItemText,
+	CommandList,
+	CommandSeparator,
+	CommandShortcut,
+};

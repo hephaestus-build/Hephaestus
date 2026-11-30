@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isComposing, isFeedbackShortcut } from "./keyboard-shortcuts";
+import { isCommandPaletteShortcut, isComposing, isFeedbackShortcut } from "./keyboard-shortcuts";
 
 const COMMAND_AND_SHIFT: KeyboardEventInit = { ctrlKey: true, shiftKey: true };
 
@@ -27,6 +27,30 @@ describe("isFeedbackShortcut", () => {
 	it("needs both modifiers", () => {
 		expect(isFeedbackShortcut(press("F", "KeyF", { shiftKey: true }))).toBe(false);
 		expect(isFeedbackShortcut(press("f", "KeyF", { ctrlKey: true }))).toBe(false);
+	});
+});
+
+describe("isCommandPaletteShortcut", () => {
+	it("opens on K with either command key", () => {
+		expect(isCommandPaletteShortcut(press("k", "KeyK", { metaKey: true }))).toBe(true);
+		expect(isCommandPaletteShortcut(press("K", "KeyK", { ctrlKey: true }))).toBe(true);
+	});
+
+	it("follows the letter, with the physical key as the fallback", () => {
+		// Dvorak: the key labelled K sits at the physical V.
+		expect(isCommandPaletteShortcut(press("k", "KeyV", { metaKey: true }))).toBe(true);
+		expect(isCommandPaletteShortcut(press("t", "KeyK", { metaKey: true }))).toBe(false);
+		expect(isCommandPaletteShortcut(press("л", "KeyK", { metaKey: true }))).toBe(true);
+	});
+
+	it("leaves K alone, and K with Shift or Option to other shortcuts", () => {
+		expect(isCommandPaletteShortcut(press("k", "KeyK", {}))).toBe(false);
+		expect(isCommandPaletteShortcut(press("K", "KeyK", { metaKey: true, shiftKey: true }))).toBe(
+			false,
+		);
+		expect(isCommandPaletteShortcut(press("k", "KeyK", { ctrlKey: true, altKey: true }))).toBe(
+			false,
+		);
 	});
 });
 

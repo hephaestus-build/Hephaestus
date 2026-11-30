@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 
+import { CommandPaletteButton } from "@/components/command-palette/CommandPaletteButton";
 import { ConversationPanel } from "@/components/conversation/ConversationPanel";
 import { ProductFeedbackButton } from "@/components/product-feedback/ProductFeedbackButton";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -17,6 +18,7 @@ const meta = {
 	},
 	tags: ["autodocs"],
 	argTypes: {
+		commandPalette: { control: false },
 		feedbackDialog: { control: false },
 		conversation: { control: false },
 		sidebarTrigger: { control: false },
@@ -29,6 +31,7 @@ const meta = {
 		username: "johnDoe",
 		workspaceSlug: "demo-workspace",
 		sidebarTrigger: <SidebarTrigger />,
+		commandPalette: <CommandPaletteButton onOpen={fn()} />,
 		feedbackDialog: <ProductFeedbackButton onSendFeedback={fn()} />,
 		conversation: (
 			<ConversationPanel onOpenInConversation={fn()}>
