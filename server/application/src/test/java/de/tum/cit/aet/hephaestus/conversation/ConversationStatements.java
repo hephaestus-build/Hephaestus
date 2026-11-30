@@ -11,8 +11,8 @@ public final class ConversationStatements {
 
     private ConversationStatements() {}
 
-    public static List<SqlStatementCounter.Prepared> of(SqlStatementCounter.Measurement<?> measured) {
-        return measured.prepared().stream()
+    public static List<SqlStatementCounter.Sent> of(SqlStatementCounter.Measurement<?> measured) {
+        return measured.sent().stream()
                 .filter(statement -> TABLES.matcher(statement.sql()).find())
                 .toList();
     }

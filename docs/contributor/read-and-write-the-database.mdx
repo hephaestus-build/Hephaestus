@@ -63,7 +63,7 @@ Look for a `Seq Scan` on a large table, a high `rows` estimate that is wrong, an
 ## Test the cost
 
 An endpoint that a main screen calls has an integration test that measures one request.
-`SqlRequestTrace` records the statements that the request prepares on the server thread, including the security and workspace filters.
+`SqlRequestTrace` records the statements that the request sends on the server thread, including the security and workspace filters.
 `QueryPlans` plans them with sequential scans off.
 `WorkspaceRequestCostIntegrationTest` is an example:
 

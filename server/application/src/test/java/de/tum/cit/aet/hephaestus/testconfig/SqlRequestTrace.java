@@ -21,7 +21,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Measures the SQL that one HTTP request prepares on its server thread, including the security and workspace filters.
+ * Measures the SQL that one HTTP request sends on its server thread, including the security and workspace filters.
  * Only requests that carry {@link #HEADER} are measured. An async dispatch, such as a stream, is not included.
  */
 public class SqlRequestTrace extends OncePerRequestFilter implements Ordered {
@@ -34,7 +34,7 @@ public class SqlRequestTrace extends OncePerRequestFilter implements Ordered {
         this.statements = statements;
     }
 
-    /** Runs one exchange through a client that tags its request, then returns the SQL that the request prepared. */
+    /** Runs one exchange through a client that tags its request, then returns the SQL that the request sent. */
     public <T> SqlStatementCounter.Measurement<T> measure(WebTestClient http, Function<WebTestClient, T> exchange) {
         return measure(http, exchange, false);
     }
@@ -53,8 +53,8 @@ public class SqlRequestTrace extends OncePerRequestFilter implements Ordered {
         try {
             T value = exchange.apply(http.mutate().defaultHeader(HEADER, id).build());
             // The client can read a complete body before the server thread leaves this filter.
-            List<SqlStatementCounter.Prepared> prepared = request.prepared().get(30, TimeUnit.SECONDS);
-            return new SqlStatementCounter.Measurement<>(value, prepared);
+            List<SqlStatementCounter.Sent> sent = request.sent().get(30, TimeUnit.SECONDS);
+            return new SqlStatementCounter.Measurement<>(value, sent);
         } catch (ExecutionException failure) {
             throw new IllegalStateException("The measured request failed", failure.getCause());
         } catch (TimeoutException failure) {
@@ -85,22 +85,22 @@ public class SqlRequestTrace extends OncePerRequestFilter implements Ordered {
             return "measured";
         };
         try {
-            measured.prepared()
+            measured.sent()
                     .complete((measured.owners() ? statements.measureOwners(exchange) : statements.measure(exchange))
-                            .prepared());
+                            .sent());
         } catch (FailedRequest failure) {
             Throwable cause = Objects.requireNonNull(failure.getCause());
-            measured.prepared().completeExceptionally(cause);
+            measured.sent().completeExceptionally(cause);
             if (cause instanceof IOException io) throw io;
             throw (ServletException) cause;
         } catch (RuntimeException | Error failure) {
-            measured.prepared().completeExceptionally(failure);
+            measured.sent().completeExceptionally(failure);
             throw failure;
         }
     }
 
-    /** A tagged request: whether it reads owners, and the statements it prepared once it leaves this filter. */
-    private record Request(boolean owners, CompletableFuture<List<SqlStatementCounter.Prepared>> prepared) {}
+    /** A tagged request: whether it reads owners, and the statements it sent once it leaves this filter. */
+    private record Request(boolean owners, CompletableFuture<List<SqlStatementCounter.Sent>> sent) {}
 
     @Override
     public int getOrder() {

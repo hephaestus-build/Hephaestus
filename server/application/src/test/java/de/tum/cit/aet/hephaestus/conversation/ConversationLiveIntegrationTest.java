@@ -382,7 +382,7 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reads)
                 .as("the snapshots' reads of the conversation tables")
                 .isNotEmpty()
-                .extracting(SqlStatementCounter.Prepared::owner)
+                .extracting(SqlStatementCounter.Sent::owner)
                 .doesNotContainNull()
                 .contains(accountId(developer));
         assertThat(reads)
@@ -417,7 +417,7 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(reads)
                     .as("the live reads of the conversation tables")
                     .isNotEmpty()
-                    .extracting(SqlStatementCounter.Prepared::owner)
+                    .extracting(SqlStatementCounter.Sent::owner)
                     .doesNotContainNull()
                     .contains(accountId(developer))
                     .doesNotContain(accountId(colleague));

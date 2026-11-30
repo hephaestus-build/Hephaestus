@@ -1189,7 +1189,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         tuple(rows.get(0).getId(), "Shown words 0."),
                         tuple(rows.get(1).getId(), "Shown words 1."),
                         tuple(rows.get(2).getId(), "Shown words 2."));
-        assertThat(measured.prepared())
+        assertThat(measured.sent())
                 .filteredOn(statement -> statement.sql().contains("conversation_receipt_words"))
                 .as("one read of the words for the page, never one per piece")
                 .singleElement()
