@@ -108,7 +108,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
              WHERE e.run_id = r.id AND e.workspace_id = r.workspace_id AND e.kind = 'DIGEST'
             """;
 
-    /** An unresolved window is neither claimable nor overdue. A concurrent old write can be read on the next pass. */
+    /** An unresolved window is neither claimable nor overdue. */
     String START_WINDOW = """
             COALESCE(CASE WHEN r.kind = 'DIGEST' THEN (
             """ + DIGEST_WINDOW + """

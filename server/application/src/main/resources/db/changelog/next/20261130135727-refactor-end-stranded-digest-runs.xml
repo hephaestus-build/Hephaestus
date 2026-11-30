@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796047047000-1" author="hephaestus">
+        <comment>A weekly digest that 1.0.0-rc.18 or earlier queued has no startBy cutoff, and no server reads its week and zone any more. An upgrade straight from such a release ends each one as the reaper ends a digest that could not start: the run ends NOT_STARTED and its turn fails with the start-wait cause. Otherwise it stays queued and every later digest of its conversation waits behind it. A redacted stimulus is left to the erased-digest cancellation.</comment>
+        <sql splitStatements="false">
+WITH stranded AS (
+    SELECT r.id AS run_id, r.workspace_id, t.id AS turn_id
+      FROM agent_run r
+      JOIN conversation_turn t ON t.run_id = r.id AND t.workspace_id = r.workspace_id
+      JOIN conversation_entry e ON e.turn_id = t.id AND e.workspace_id = t.workspace_id AND e.kind = 'DIGEST'
+     WHERE r.kind = 'DIGEST' AND r.state = 'QUEUED' AND t.status = 'QUEUED'
+       AND e.redacted_at IS NULL AND e.payload ->> 'startBy' IS NULL
+), ended AS (
+    UPDATE agent_run r
+       SET state = 'ENDED', hold_reason = NULL, deferred_until = NULL, stop_reason = 'NOT_STARTED',
+           ended_at = clock_timestamp()
+      FROM stranded s
+     WHERE r.id = s.run_id AND r.workspace_id = s.workspace_id
+)
+UPDATE conversation_turn t
+   SET status = 'FAILED', finished_at = clock_timestamp(),
+       error = 'Hephaestus could not start. Try again in a moment.', failure_cause = 'start_wait_expired'
+  FROM stranded s
+ WHERE t.id = s.turn_id AND t.workspace_id = s.workspace_id;
+        </sql>
+        <!-- An ended digest stays ended: its contact cutoff passed before this release. -->
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

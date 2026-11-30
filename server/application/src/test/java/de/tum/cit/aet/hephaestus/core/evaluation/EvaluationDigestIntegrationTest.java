@@ -212,6 +212,33 @@ class EvaluationDigestIntegrationTest {
     }
 
     @Test
+    void shouldNeitherOfferNorEndADigestWhoseStimulusHasNoCutoff() {
+        var digest = queueReplayDigest();
+        var ref = digest.run();
+        long workspaceId = ref.workspaceId();
+        assertThat(jdbc.sql("""
+                UPDATE conversation_entry e SET payload = payload - 'startBy'
+                  FROM conversation_turn t
+                 WHERE t.workspace_id = :workspace AND t.run_id = :run
+                   AND e.workspace_id = t.workspace_id AND e.turn_id = t.id AND e.kind = 'DIGEST'
+                """)
+                        .param("workspace", workspaceId)
+                        .param("run", ref.id())
+                        .update())
+                .isOne();
+
+        var kinds = Set.of(AgentRunKind.DIGEST);
+        assertThat(runs.dueOf(kinds, List.of(workspaceId), List.of(digest.subject())))
+                .isEmpty();
+        transactions.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            assertThat(runs.claimSubject(workspaceId, digest.subject(), kinds)).isEmpty();
+        });
+        setClock(digest.token(), CUTOFF);
+        reaper.reap();
+        assertThat(runs.find(ref).orElseThrow().getState()).isEqualTo(AgentRunState.QUEUED);
+    }
+    @Test
     void shouldKeepAStartedHistoricalDigestLeasedUntilItsScenarioDeadline() throws Exception {
         var digest = queueReplayDigest();
         long workspaceId = digest.run().workspaceId();
