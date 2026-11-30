@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
@@ -337,13 +338,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         return result;
     }
 
-    /** A review gets its audience and kind of version once. */
     private void markSubmitted(UUID review, UUID teamId) {
-        jdbc.sql("UPDATE review SET version_kind = 'SUBMITTED_VERSION', audience = 'TEAM', audience_team_id = :team"
-                        + " WHERE id = :id")
-                .param("team", teamId)
-                .param("id", review)
-                .update();
+        rows.audience(review, "SUBMITTED_VERSION", ReviewAudience.TEAM, teamId);
     }
 
     private void end(UUID version) {

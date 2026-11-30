@@ -10,8 +10,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Team reviews as the first writer will record them. No writer records a {@code TEAM} audience yet, so a test gives an
- * existing review its audience the one time that the audience guard allows: a review without one gains one once.
+ * Team reviews as a team's setup records them. The seeders of these tests create a review for a person, and a review
+ * keeps the audience it was created with, so a test rewrites the seeded row into the one a team's setup creates.
  */
 public final class TeamReviewRows {
     private final JdbcClient jdbc;
@@ -45,8 +45,20 @@ public final class TeamReviewRows {
 
     /** Gives {@code review} an audience, with the kind of version an item review has. */
     public void audience(UUID review, ReviewAudience audience, @Nullable UUID team) {
-        jdbc.sql("UPDATE review SET version_kind = 'ITEM_REVISION', audience = :audience, audience_team_id = :team"
-                        + " WHERE id = :id")
+        audience(review, "ITEM_REVISION", audience, team);
+    }
+
+    /**
+     * Gives {@code review} an audience and a kind of version. The audience guard is a trigger, so the rewrite turns
+     * triggers off for its own statement only; the checks on the row still hold.
+     */
+    public void audience(UUID review, String versionKind, ReviewAudience audience, @Nullable UUID team) {
+        // The driver sends the three statements as one implicit transaction outside a test's transaction; inside one,
+        // the last statement turns the triggers back on.
+        jdbc.sql("SET LOCAL session_replication_role = replica;"
+                        + " UPDATE review SET version_kind = :kind, audience = :audience, audience_team_id = :team"
+                        + " WHERE id = :id; SET LOCAL session_replication_role = origin")
+                .param("kind", versionKind)
                 .param("audience", audience.name())
                 .param("team", team)
                 .param("id", review)

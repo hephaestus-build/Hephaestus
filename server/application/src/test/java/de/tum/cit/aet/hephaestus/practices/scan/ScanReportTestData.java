@@ -36,12 +36,14 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.practices.spi.StateBasis;
 import java.math.BigDecimal;
@@ -121,6 +123,8 @@ public class ScanReportTestData {
                 .itemId(scenario.repository().getId())
                 .kind(ReviewKind.SCAN)
                 .origin(ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.REPOSITORY_COMMIT)
+                .audience(ReviewAudience.OPERATIONAL)
                 .requestedById(scenario.owner().account().getId())
                 .status(status)
                 .itemVersion("a".repeat(40))

@@ -69,8 +69,8 @@ class ReviewJobEventListenerIntegrationTest extends BaseIntegrationTest {
 
         var failure = catchThrowable(() -> transactions.executeWithoutResult(status -> {
             jdbc.update(
-                    "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at)"
-                            + " VALUES(?,978001,978006,'ITEM','native-v1','REQUEST','QUEUED',now())",
+                    "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience)"
+                            + " VALUES(?,978001,978006,'ITEM','native-v1','REQUEST','QUEUED',now(),'ITEM_REVISION','PERSONAL')",
                     reviewId);
             events.publishEvent(new ReviewRequested(reviewId, 978001L));
         }));

@@ -65,9 +65,9 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var backfill = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at)"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
                         + " SELECT"
-                        + " ?,workspace_id,item_id,kind,item_version,'BACKFILL',status,ordered_at,created_at"
+                        + " ?,workspace_id,item_id,kind,item_version,'BACKFILL',status,ordered_at,created_at,version_kind,audience"
                         + " FROM review WHERE workspace_id=? AND id=?",
                 backfill,
                 workspace.getId(),
@@ -156,8 +156,8 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var review = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?)",
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 review,
                 targetWorkspaceId,
                 work,
@@ -203,9 +203,9 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var nextReview = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at)"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
                         + " SELECT"
-                        + " ?,workspace_id,?,'ITEM',item_version,origin,status,ordered_at,created_at"
+                        + " ?,workspace_id,?,'ITEM',item_version,origin,status,ordered_at,created_at,version_kind,audience"
                         + " FROM review WHERE workspace_id=? AND id=?",
                 nextReview,
                 nextItem,

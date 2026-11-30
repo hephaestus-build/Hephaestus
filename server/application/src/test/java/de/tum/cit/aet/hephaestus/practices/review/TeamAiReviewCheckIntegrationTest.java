@@ -95,14 +95,11 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldTreatAReviewOfATeamItemAsTeamWorkWhateverItsAudienceSays() {
-        UUID older = review(item("team.item"), "ITEM", null, null, null);
         UUID personal = review(item("team.item"), "ITEM", "ITEM_REVISION", "PERSONAL", null);
 
-        for (UUID review : List.of(older, personal)) {
-            assertThat(byDefault.permits(workspace, review)).isFalse();
-            assertThat(listing(workspace).permits(workspace, review)).isTrue();
-            assertThat(listing(workspace + 1).permits(workspace, review)).isFalse();
-        }
+        assertThat(byDefault.permits(workspace, personal)).isFalse();
+        assertThat(listing(workspace).permits(workspace, personal)).isTrue();
+        assertThat(listing(workspace + 1).permits(workspace, personal)).isFalse();
     }
 
     /**
@@ -121,13 +118,12 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotAskTheRuleAboutPersonalOperationalOrOlderReviewsOfOtherWork() {
+    void shouldNotAskTheRuleAboutPersonalOrOperationalReviewsOfOtherWork() {
         UUID personal = running(course).getId();
         UUID operational = review(item("scm.repository"), "SCAN", "REPOSITORY_COMMIT", "OPERATIONAL", null);
         UUID trial = review(item("scm.pull_request"), "ITEM", "ITEM_REVISION", "OPERATIONAL", null);
-        UUID older = review(item("scm.issue"), "ITEM", null, null, null);
 
-        for (UUID review : List.of(personal, operational, trial, older)) {
+        for (UUID review : List.of(personal, operational, trial)) {
             assertThat(listing().permits(workspace, review)).isTrue();
         }
         assertThat(asked).isEmpty();
@@ -156,7 +152,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldPassOnAFailureOfTheRuleInsteadOfAnswering() {
-        UUID review = review(item("team.item"), "ITEM", null, null, null);
+        UUID review = review(item("team.item"), "ITEM", "ITEM_REVISION", "PERSONAL", null);
         var check = new TeamAiReviewCheckService(reviews, members, items, id -> {
             throw new IllegalStateException("The rule cannot be read");
         });
@@ -201,8 +197,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
     }
 
-    private UUID review(
-            long item, String kind, @Nullable String versionKind, @Nullable String audience, @Nullable UUID team) {
+    private UUID review(long item, String kind, String versionKind, String audience, @Nullable UUID team) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"

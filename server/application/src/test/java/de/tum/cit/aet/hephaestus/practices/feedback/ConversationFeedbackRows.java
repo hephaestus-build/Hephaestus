@@ -35,8 +35,8 @@ public final class ConversationFeedbackRows {
                 workspaceId);
         UUID review = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',now(),now())",
+                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
+                        + "audience) VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
                 review,
                 workspaceId,
                 item);

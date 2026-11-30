@@ -95,9 +95,9 @@ public class TeamStorageData {
      */
     public UUID result(
             ReviewIntegrationData.Scenario scenario,
-            @Nullable String audience,
+            String audience,
             @Nullable UUID audienceTeam,
-            @Nullable String versionKind,
+            String versionKind,
             long itemId,
             String itemVersion,
             @Nullable Long person) {
@@ -107,9 +107,9 @@ public class TeamStorageData {
     /** The same, recorded at {@code recordedAt}: its seal. */
     public UUID result(
             ReviewIntegrationData.Scenario scenario,
-            @Nullable String audience,
+            String audience,
             @Nullable UUID audienceTeam,
-            @Nullable String versionKind,
+            String versionKind,
             long itemId,
             String itemVersion,
             @Nullable Long person,
@@ -133,9 +133,9 @@ public class TeamStorageData {
     @Transactional
     public UUID resultWithProblem(
             ReviewIntegrationData.Scenario scenario,
-            @Nullable String audience,
+            String audience,
             @Nullable UUID audienceTeam,
-            @Nullable String versionKind,
+            String versionKind,
             long itemId,
             String itemVersion,
             @Nullable Long person,
@@ -163,9 +163,9 @@ public class TeamStorageData {
     private UUID copy(
             ReviewIntegrationData.Scenario scenario,
             ResultOutcome outcome,
-            @Nullable String audience,
+            String audience,
             @Nullable UUID audienceTeam,
-            @Nullable String versionKind,
+            String versionKind,
             long itemId,
             String itemVersion,
             @Nullable Long person,

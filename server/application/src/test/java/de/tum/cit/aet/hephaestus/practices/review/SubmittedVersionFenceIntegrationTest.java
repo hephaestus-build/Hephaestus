@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeSnapshot;
@@ -337,12 +338,7 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     /** A running team review of the board that says it reads {@code version}. */
     private ReviewAdmissionData.Pending review(UUID version, String versionKind, Instant orderedAt) {
         var pending = admissions.pending(board, orderedAt, developer, version.toString());
-        jdbc.sql("UPDATE review SET version_kind = :kind, audience = 'TEAM', audience_team_id = :team"
-                        + " WHERE id = :id")
-                .param("kind", versionKind)
-                .param("team", team)
-                .param("id", pending.review().getId())
-                .update();
+        new TeamReviewRows(jdbc).audience(pending.review().getId(), versionKind, ReviewAudience.TEAM, team);
         return pending;
     }
 

@@ -197,7 +197,8 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         UUID trial = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,"
-                        + "created_at) VALUES (?,?,?,'ITEM','v1','TRIAL',?,'RUNNING',?,?)",
+                        + "created_at,version_kind,audience) VALUES (?,?,?,'ITEM','v1','TRIAL',?,'RUNNING',?,?,'ITEM_REVISION',"
+                        + "'OPERATIONAL')",
                 trial,
                 trialOnly.workspace().getId(),
                 trialOnly.item().getId(),
@@ -501,7 +502,8 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         UUID trial = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,"
-                        + "created_at) VALUES (?,?,?,'ITEM','v1','TRIAL',?,'RUNNING',?,?)",
+                        + "created_at,version_kind,audience) VALUES (?,?,?,'ITEM','v1','TRIAL',?,'RUNNING',?,?,'ITEM_REVISION',"
+                        + "'OPERATIONAL')",
                 trial,
                 trialOnly.workspace().getId(),
                 trialOnly.item().getId(),

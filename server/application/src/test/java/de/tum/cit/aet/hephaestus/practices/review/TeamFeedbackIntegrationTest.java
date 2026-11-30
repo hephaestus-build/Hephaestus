@@ -155,8 +155,7 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
                 .pending(course, Instant.now(), course.account().getId())
                 .review()
                 .getId();
-        jdbc.sql("UPDATE review SET version_kind = 'ITEM_REVISION', audience = 'PERSONAL',"
-                        + " feedback_producer = 'TEAM' WHERE id = :id")
+        jdbc.sql("UPDATE review SET feedback_producer = 'TEAM' WHERE id = :id")
                 .param("id", personal)
                 .update();
         UUID observations = review("OBSERVATIONS");
@@ -266,9 +265,8 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
                 .pending(course, Instant.now(), course.account().getId())
                 .review()
                 .getId();
-        jdbc.sql("UPDATE review SET version_kind = 'ITEM_REVISION', audience = 'TEAM', audience_team_id = :team,"
-                        + " feedback_producer = CAST(:producer AS varchar) WHERE id = :id")
-                .param("team", team)
+        new TeamReviewRows(jdbc).readBy(review, team);
+        jdbc.sql("UPDATE review SET feedback_producer = CAST(:producer AS varchar) WHERE id = :id")
                 .param("producer", producer)
                 .param("id", review)
                 .update();

@@ -28,11 +28,13 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.time.Instant;
 import java.util.List;
@@ -157,6 +159,8 @@ public final class SlackThreadTestSupport {
                 .kind(ReviewKind.ITEM)
                 .itemVersion("test-version")
                 .origin(ReviewOrigin.EVENT)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
                 .status(ReviewStatus.COMPLETE)
                 .orderedAt(at)
                 .createdAt(at)

@@ -20,10 +20,12 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -338,14 +340,21 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void shouldNotGrantARepositoryScanThroughAnOwnItemRequestReceipt() {
         var repository = index.upsert(new ItemRegistration(
                 scenario.workspace().getId(), new ItemKind("scm.repository"), 987_654_321L, null, null));
-        var review = requestedReview(
-                scenario,
-                ReviewStatus.QUEUED,
-                Objects.requireNonNull(scenario.account().getId()));
-        review.setItemId(repository.itemId());
-        review.setKind(ReviewKind.SCAN);
-        review.setBudgetUsd(new BigDecimal("1.0000"));
-        reviews.saveAndFlush(review);
+        var at = Instant.now();
+        var review = reviews.saveAndFlush(Review.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(scenario.workspace().getId())
+                .itemId(repository.itemId())
+                .kind(ReviewKind.SCAN)
+                .origin(ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.REPOSITORY_COMMIT)
+                .audience(ReviewAudience.OPERATIONAL)
+                .requestedById(Objects.requireNonNull(scenario.account().getId()))
+                .status(ReviewStatus.QUEUED)
+                .budgetUsd(new BigDecimal("1.0000"))
+                .orderedAt(at)
+                .createdAt(at)
+                .build());
 
         get("/practice-profile/reviews/" + review.getId())
                 .expectStatus()
@@ -424,6 +433,8 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .itemId(target.item().getId())
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
                 .requestedById(requester)
                 .status(status)
                 .orderedAt(at)

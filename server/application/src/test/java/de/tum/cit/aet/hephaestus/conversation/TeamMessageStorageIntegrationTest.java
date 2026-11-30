@@ -41,7 +41,6 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
         for (UUID refused : new UUID[] {
             review(place, "PERSONAL", null, "ITEM_REVISION"),
             review(place, "OPERATIONAL", null, "ITEM_REVISION"),
-            review(place, null, null, null),
             teamReview(place, otherTeam),
             teamReview(elsewhere, theirTeam)
         }) {

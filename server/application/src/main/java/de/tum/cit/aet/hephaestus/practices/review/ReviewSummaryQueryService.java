@@ -34,12 +34,10 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeScriptRunDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewScriptQuery;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -195,7 +193,7 @@ public class ReviewSummaryQueryService {
                             Optional.ofNullable(review.getSetupId())
                                     .map(reads.setups::get)
                                     .orElse(null),
-                            versionKind(review),
+                            review.getVersionKind(),
                             audience(review),
                             null,
                             // An admin outside the team reads a team review's coverage (ADR 0167 decision 3); once
@@ -207,18 +205,9 @@ public class ReviewSummaryQueryService {
         return summaries;
     }
 
-    /** What the review pinned, or, for a review from before reviews stored it, what its kind says. */
-    static ReviewVersionKind versionKind(Review review) {
-        var stored = review.getVersionKind();
-        return stored == null ? ReviewVersionKind.ofOlder(review.getKind()) : stored;
-    }
-
-    /** Who reads the review, or, for a review from before reviews stored it, never a team (ADR 0167 decision 2). */
+    /** Who reads the review (ADR 0167 decision 3). */
     static ReviewAudienceDTO audience(Review review) {
-        var stored = review.getAudience();
-        return stored == null
-                ? new ReviewAudienceDTO(ReviewAudience.ofOlder(review.getKind(), review.getOrigin()), null)
-                : new ReviewAudienceDTO(stored, review.getAudienceTeamId());
+        return new ReviewAudienceDTO(review.getAudience(), review.getAudienceTeamId());
     }
 
     /** The planned pairs of each practice level, summed only within that level (ADR 0167 decision 5). */

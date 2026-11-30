@@ -190,13 +190,8 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
         return review;
     }
 
-    /** A review gets its audience and its kind of version once. */
     private void readBy(UUID review, UUID team) {
-        jdbc.sql("UPDATE review SET version_kind = 'ITEM_REVISION', audience = 'TEAM', audience_team_id = :team"
-                        + " WHERE id = :id")
-                .param("team", team)
-                .param("id", review)
-                .update();
+        new TeamReviewRows(jdbc).readBy(review, team);
     }
 
     private boolean reusable(Review reader, Result candidate) {

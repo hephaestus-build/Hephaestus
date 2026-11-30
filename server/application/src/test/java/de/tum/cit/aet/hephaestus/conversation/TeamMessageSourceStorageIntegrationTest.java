@@ -164,8 +164,7 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
         for (UUID review : new UUID[] {
             personal.getReviewId(),
             review(place, "PERSONAL", null, "ITEM_REVISION"),
-            review(place, "OPERATIONAL", null, "ITEM_REVISION"),
-            review(place, null, null, null)
+            review(place, "OPERATIONAL", null, "ITEM_REVISION")
         }) {
             assertSourceRefused(source(answer, 0, "REVIEW", review));
         }

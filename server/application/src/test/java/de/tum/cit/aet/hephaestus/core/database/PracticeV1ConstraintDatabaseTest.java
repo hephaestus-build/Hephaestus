@@ -20,8 +20,9 @@ class PracticeV1ConstraintDatabaseTest {
         var database = NativePracticeFixture.resultParentAfterUpgrade(context);
         PracticeMigrationFixture.execute(database, NativePracticeFixture.insertResult("MET", "'{}'"));
         PracticeMigrationFixture.execute(database, """
-            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at)
-            SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,'ITEM','native-v2',origin,status,now()
+            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience)
+            SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,'ITEM','native-v2',origin,status,now(),
+              version_kind,audience
             FROM review WHERE id='00000000-0000-0000-0000-000000978011';
             INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
             VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY');
@@ -130,8 +131,9 @@ class PracticeV1ConstraintDatabaseTest {
                 database,
                 NativePracticeFixture.insertResult("MET", "'{}'").replace("item_version,978003", "item_version,NULL"));
         PracticeMigrationFixture.execute(database, """
-            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at)
-            SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,kind,item_version,origin,status,ordered_at
+            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience)
+            SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,kind,item_version,origin,status,ordered_at,
+              version_kind,audience
             FROM review WHERE id='00000000-0000-0000-0000-000000978011';
             INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
             VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY');

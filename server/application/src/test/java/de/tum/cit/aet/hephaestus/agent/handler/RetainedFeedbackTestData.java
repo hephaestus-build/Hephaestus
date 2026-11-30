@@ -23,8 +23,8 @@ public final class RetainedFeedbackTestData {
         UUID reviewId = UUID.randomUUID();
         Instant at = Instant.now();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,status,completed_at)"
-                        + " VALUES (?,?,?,'ITEM','retained:one','BACKFILL',?,'COMPLETE',?)",
+                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,status,completed_at,version_kind,"
+                        + "audience) VALUES (?,?,?,'ITEM','retained:one','BACKFILL',?,'COMPLETE',?,'ITEM_REVISION','PERSONAL')",
                 reviewId,
                 item.workspaceId(),
                 item.itemId(),

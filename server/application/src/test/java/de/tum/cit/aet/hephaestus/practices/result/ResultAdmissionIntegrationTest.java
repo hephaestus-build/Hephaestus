@@ -371,11 +371,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .param("id", team)
                 .param("ws", pending.review().getWorkspaceId())
                 .update();
-        jdbc.sql("UPDATE review SET audience='TEAM', audience_team_id=:team,"
-                        + " version_kind=COALESCE(version_kind, 'ITEM_REVISION') WHERE id=:review")
-                .param("team", team)
-                .param("review", pending.review().getId())
-                .update();
+        new TeamReviewRows(jdbc).readBy(pending.review().getId(), team);
     }
 
     private String memberStateAndReason(ReviewAdmissionData.Pending pending) {

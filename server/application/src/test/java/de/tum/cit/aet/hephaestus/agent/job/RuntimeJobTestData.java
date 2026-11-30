@@ -8,8 +8,13 @@ import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.SourceReadinessCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -97,6 +102,14 @@ public final class RuntimeJobTestData {
      * the job is saved; the database refuses a job and a run that disagree when the transaction commits.
      */
     public static ReviewJob persistParent(JdbcTemplate jdbc, ReviewJob job) {
+        return persistParent(jdbc, job, ReviewKind.ITEM);
+    }
+
+    /**
+     * As {@link #persistParent(JdbcTemplate, ReviewJob)}, with a review of {@code kind}. A review keeps the kind of
+     * version and the audience it was created with, so a scan is created as one, with the budget that a scan needs.
+     */
+    public static ReviewJob persistParent(JdbcTemplate jdbc, ReviewJob job, ReviewKind kind) {
         Boolean present = jdbc.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM review WHERE id=? AND workspace_id=?)",
                 Boolean.class,
@@ -111,12 +124,17 @@ public final class RuntimeJobTestData {
                     job.getWorkspaceId(),
                     sourceId);
             if (itemId == null) throw new IllegalStateException("Fixture item was not inserted");
+            boolean scan = kind == ReviewKind.SCAN;
             jdbc.update(
-                    "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at) VALUES (?, ?, ?,"
-                            + " 'ITEM', 'test:1', 'REQUEST', now())",
+                    "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience,"
+                            + "budget_usd) VALUES (?, ?, ?, ?, 'test:1', 'REQUEST', now(), ?, ?, ?)",
                     job.getReviewId(),
                     job.getWorkspaceId(),
-                    itemId);
+                    itemId,
+                    kind.name(),
+                    ReviewVersionKind.of(kind).name(),
+                    ReviewAudience.withoutSetup(kind, ReviewOrigin.REQUEST).name(),
+                    scan ? BigDecimal.TEN : null);
             job.setInput(new ReviewJobInput(itemId, List.of(new ReviewAssignmentId(job.getReviewId(), 1, itemId))));
         }
         persistRun(jdbc, job);

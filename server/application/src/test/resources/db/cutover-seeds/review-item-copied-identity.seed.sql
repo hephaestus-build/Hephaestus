@@ -28,10 +28,26 @@ BEGIN
 END
 $$;
 -- An item review lists only its own item, so each member has a review of its own.
-INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, status, ordered_at)
-VALUES ('00000000-0000-0000-0000-000000979411', 979400, 979406, 'ITEM', 'cutover-v1', 'REQUEST', 'QUEUED', now()),
-       ('00000000-0000-0000-0000-000000979412', 979400, 979407, 'ITEM', 'cutover-v1', 'REQUEST', 'QUEUED', now()),
-       ('00000000-0000-0000-0000-000000979413', 979400, 979408, 'ITEM', 'cutover-v1', 'REQUEST', 'QUEUED', now());
+-- A release whose reviews name their audience writes it with every review.
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM information_schema.columns
+               WHERE table_schema = 'public' AND table_name = 'review' AND column_name = 'audience') THEN
+        INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, status, ordered_at, version_kind, audience)
+        VALUES ('00000000-0000-0000-0000-000000979411', 979400, 979406, 'ITEM', 'cutover-v1', 'REQUEST', 'QUEUED', now(),
+                'ITEM_REVISION', 'PERSONAL'),
+               ('00000000-0000-0000-0000-000000979412', 979400, 979407, 'ITEM', 'cutover-v1', 'REQUEST', 'QUEUED', now(),
+                'ITEM_REVISION', 'PERSONAL'),
+               ('00000000-0000-0000-0000-000000979413', 979400, 979408, 'ITEM', 'cutover-v1', 'REQUEST', 'QUEUED', now(),
+                'ITEM_REVISION', 'PERSONAL');
+    ELSE
+        INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, status, ordered_at)
+        VALUES ('00000000-0000-0000-0000-000000979411', 979400, 979406, 'ITEM', 'cutover-v1', 'REQUEST', 'QUEUED', now()),
+               ('00000000-0000-0000-0000-000000979412', 979400, 979407, 'ITEM', 'cutover-v1', 'REQUEST', 'QUEUED', now()),
+               ('00000000-0000-0000-0000-000000979413', 979400, 979408, 'ITEM', 'cutover-v1', 'REQUEST', 'QUEUED', now());
+    END IF;
+END
+$$;
 INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id, status)
 VALUES ('00000000-0000-0000-0000-000000979411', 979400, 979404, 979405, 'READY'),
        ('00000000-0000-0000-0000-000000979412', 979400, 979404, 979405, 'READY'),

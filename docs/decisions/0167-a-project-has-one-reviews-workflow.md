@@ -51,7 +51,7 @@ Course staff support a team, so they read its work and feedback. Students are to
      1. An expand-only nullable column.
      2. The seal writes it.
      3. A backfill from the earliest `result.recorded_at` of each existing review. It runs before retention can delete those rows (400 days by default). A review whose results are already gone gets its `completed_at`.
-   - A review created before this decision has no audience. It reads as `OPERATIONAL` if it is a scan or a trial, and as `PERSONAL` if not. No rule gives it a team.
+   - A review created before this decision got its audience from a backfill: `OPERATIONAL` if it is a scan or a trial, and `PERSONAL` if not. No rule gives it a team. Every review now stores its audience and its kind of version.
 3. **The audience decides the readers, at every read** (ADR 0127).
    - `OPERATIONAL`: the workspace admins and owners, as for a scan or a trial today.
    - `TEAM`: a person reads the content of a `TEAM` review only if both checks pass at the read:
@@ -131,7 +131,7 @@ Course staff support a team, so they read its work and feedback. Students are to
 Not enforced yet. Each step adds its check:
 
 - The contract: a test serializes a `REQUEST` and a `SCHEDULE` review of a repository commit and of a submitted version into the extended DTOs, and compares them with a JSON fixture.
-- The expand migration: a test that an older review reads as `OPERATIONAL` or `PERSONAL`, never `TEAM`.
+- The migration: a test that each review from before the audience columns gets `OPERATIONAL` or `PERSONAL`, never `TEAM`, and that every review then names its audience and kind of version.
 - The parity proof of #5464: two reviews of one setup on one commit with other CI evidence, a partial review, item-level and member-level coverage, and the readers of a `TEAM` review.
 - The request: route tests. The same key returns the same review. The same key with another input is refused. A `requestedBy` in the body never sets the requester.
 - The read model: an authority table as tests. It covers each route for a member, a member who joined after an observation sealed, a removed member, staff, a non-member and a guessed id. One synthetic case: A and B are members, and the review of version 1 seals. C joins. C reads version 1's observations, evidence, discussion, title and guidance, and the current decisions, as A does. C leaves and gets the same answer as for a random id on each of those reads. A workspace admin outside the team reads them as A does. A version that is withdrawn reads as unavailable to every member.

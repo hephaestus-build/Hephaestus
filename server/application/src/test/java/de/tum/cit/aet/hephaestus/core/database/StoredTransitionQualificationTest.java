@@ -50,8 +50,9 @@ class StoredTransitionQualificationTest {
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997103,'w997103','W997103','w997103','ORG','ACTIVE');
                     INSERT INTO item(id,workspace_id,kind,source_id) VALUES(997103,997103,'test.item',997103);
-                    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at)
-                        VALUES('00000000-0000-4000-8000-000000997103',997103,997103,'ITEM','test:1','REQUEST',now())""", """
+                    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience)
+                        VALUES('00000000-0000-4000-8000-000000997103',997103,997103,'ITEM','test:1','REQUEST',now(),
+                        'ITEM_REVISION','PERSONAL')""", """
                     UPDATE review SET status = 'CANCELLED', stop_reason = 'AUTHORITY_CHANGED', completed_at = now()
                     WHERE id = '00000000-0000-4000-8000-000000997103'""", """
                     SELECT status = 'CANCELLED' AND stop_reason = 'AUTHORITY_CHANGED'
