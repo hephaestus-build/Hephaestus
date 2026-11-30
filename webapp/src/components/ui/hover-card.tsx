@@ -1,13 +1,19 @@
-import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
+import {
+	HoverCardContent as HoverCardContentPrimitive,
+	HoverCard as HoverCardPrimitive,
+	HoverCardTrigger as HoverCardTriggerPrimitive,
+} from "@ui-sdk/react/hover-card";
+import type { ComponentProps } from "react";
 
 import { cn } from "cn";
+import { POPUP_CONTAINER } from "@/components/ui/popup-container";
 
-function HoverCard({ ...props }: PreviewCardPrimitive.Root.Props) {
-	return <PreviewCardPrimitive.Root data-slot="hover-card" {...props} />;
+function HoverCard(props: ComponentProps<typeof HoverCardPrimitive>) {
+	return <HoverCardPrimitive container={POPUP_CONTAINER} {...props} />;
 }
 
-function HoverCardTrigger({ ...props }: PreviewCardPrimitive.Trigger.Props) {
-	return <PreviewCardPrimitive.Trigger data-slot="hover-card-trigger" {...props} />;
+function HoverCardTrigger(props: ComponentProps<typeof HoverCardTriggerPrimitive>) {
+	return <HoverCardTriggerPrimitive {...props} />;
 }
 
 function HoverCardContent({
@@ -17,29 +23,19 @@ function HoverCardContent({
 	align = "center",
 	alignOffset = 4,
 	...props
-}: PreviewCardPrimitive.Popup.Props &
-	Pick<PreviewCardPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
+}: Omit<ComponentProps<typeof HoverCardContentPrimitive>, "className"> & { className?: string }) {
 	return (
-		<PreviewCardPrimitive.Portal data-slot="hover-card-portal">
-			{/* Viewport-relative, not `absolute` — see `overlay-reflow.stories.tsx`. */}
-			<PreviewCardPrimitive.Positioner
-				align={align}
-				alignOffset={alignOffset}
-				positionMethod="fixed"
-				side={side}
-				sideOffset={sideOffset}
-				className="isolate z-50"
-			>
-				<PreviewCardPrimitive.Popup
-					data-slot="hover-card-content"
-					className={cn(
-						"z-50 w-64 origin-(--transform-origin) rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-150 data-instant:animate-none motion-safe:zoom-in-95 motion-safe:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-						className,
-					)}
-					{...props}
-				/>
-			</PreviewCardPrimitive.Positioner>
-		</PreviewCardPrimitive.Portal>
+		<HoverCardContentPrimitive
+			align={align}
+			alignOffset={alignOffset}
+			side={side}
+			sideOffset={sideOffset}
+			className={cn(
+				"z-50 w-64 origin-(--transform-origin) rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-150 motion-safe:zoom-in-95 motion-safe:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+				className,
+			)}
+			{...props}
+		/>
 	);
 }
 

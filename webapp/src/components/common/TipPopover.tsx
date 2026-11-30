@@ -105,7 +105,7 @@ export function TipPopover({
 	// (`PracticeTableRow`, marked `data-row-press`): that press closes the panel and goes on to the
 	// row. Outside such a row, as in a level's header, a press opens the panel. A tap opens the panel
 	// and stops at the button, so the row stays shut; a key press is the row's to ignore.
-	const rowPress = (event: Event) =>
+	const rowPress = (event: Event | undefined) =>
 		event instanceof MouseEvent &&
 		event.detail > 0 &&
 		pointer.current === "mouse" &&
@@ -117,11 +117,11 @@ export function TipPopover({
 			onOpenChange={(next, { reason, event }) => {
 				setOpen(reason === "trigger-press" && rowPress(event) ? false : next);
 			}}
+			openOnHover
+			delay={warm ? 0 : OPEN_DELAY_MS}
+			closeDelay={150}
 		>
 			<PopoverTrigger
-				openOnHover
-				delay={warm ? 0 : OPEN_DELAY_MS}
-				closeDelay={150}
 				onPointerDown={(event) => {
 					pointer.current = event.pointerType;
 					pressing.current = true;
@@ -152,8 +152,8 @@ export function TipPopover({
 			</PopoverTrigger>
 			<PopoverContent
 				aria-label={label}
-				initialFocus={false}
-				finalFocus={false}
+				initialFocus="none"
+				finalFocus="none"
 				align={align}
 				// A short fade and no slide or zoom, so the panel is there at once.
 				motion="fade"

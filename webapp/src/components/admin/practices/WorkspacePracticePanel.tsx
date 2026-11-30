@@ -189,7 +189,7 @@ export function WorkspacePracticePanel({
 					...editInHephaestus,
 					confirming: editInHephaestus.confirming && editedInRepository,
 				}}
-				finalFocus={() => document.getElementById(editLinkId) ?? true}
+				finalFocus={() => document.getElementById(editLinkId)}
 			/>
 			{/* Outside the notes for the same reason: the move ends in the render that shows the practice
 			    read-only, so focus lands on Edit in Hephaestus, and a cancel on Move to repository. */}
@@ -201,7 +201,7 @@ export function WorkspacePracticePanel({
 					editedInRepository ? { ...moveToRepository, request: undefined } : moveToRepository
 				}
 				finalFocus={() =>
-					document.getElementById(editInHephaestusId) ?? document.getElementById(moveId) ?? true
+					document.getElementById(editInHephaestusId) ?? document.getElementById(moveId)
 				}
 			/>
 		</>

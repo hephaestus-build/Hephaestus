@@ -19,7 +19,7 @@ const meta = {
 	args: {
 		practiceName: "Explain the change",
 		control,
-		finalFocus: true,
+		finalFocus: "trigger",
 	},
 	argTypes: { control: { control: false }, finalFocus: { control: false } },
 } satisfies Meta<typeof WorkspaceEditInHephaestusDialog>;

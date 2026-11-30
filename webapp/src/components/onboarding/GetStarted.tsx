@@ -137,7 +137,7 @@ export function GetStarted({ state, open, onOpenChange, opening, onHide }: GetSt
 				sideOffset={8}
 				// A first-visit open leaves focus where it is; the reader's own press takes it to the
 				// first step that is still theirs to take, or to the first control.
-				initialFocus={opening === "self" ? false : () => firstOpenStep(popup.current) ?? true}
+				initialFocus={opening === "self" ? "none" : () => firstOpenStep(popup.current)}
 				// A fade, never a zoom or a slide: the card appears where the reader looks.
 				motion="fade"
 				// A tucked-away feedback draft waits above the pill. The card opens above that button, so the

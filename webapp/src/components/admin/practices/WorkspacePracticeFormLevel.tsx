@@ -70,7 +70,7 @@ export function WorkspacePracticeFormLevel({
 						...editInHephaestus.control,
 						confirming: editInHephaestus.control.confirming && editedInRepository,
 					}}
-					finalFocus={() => (editedInRepository ? true : (titleRef.current ?? true))}
+					finalFocus={() => (editedInRepository ? null : titleRef.current)}
 				/>
 			)}
 		</>

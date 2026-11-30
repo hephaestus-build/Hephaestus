@@ -371,7 +371,7 @@ function PracticeActions({
 							<DropdownMenuRadioItem
 								value={UNASSIGNED_CATALOG_BUCKET}
 								disabled={move.currentGroupSlug !== null && !move.canMoveTo(null)}
-								closeOnClick
+								closeOnSelect
 							>
 								Unassigned
 							</DropdownMenuRadioItem>
@@ -382,7 +382,7 @@ function PracticeActions({
 									disabled={
 										move.currentGroupSlug !== destination.slug && !move.canMoveTo(destination.slug)
 									}
-									closeOnClick
+									closeOnSelect
 								>
 									{destination.name}
 									{destination.excluded && " (excluded)"}

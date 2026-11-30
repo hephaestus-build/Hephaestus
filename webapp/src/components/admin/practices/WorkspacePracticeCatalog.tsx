@@ -584,7 +584,7 @@ function PracticeActions({
 							value={UNASSIGNED_CATALOG_BUCKET}
 							disabled={move.currentGroupSlug !== null && !move.canMoveTo(null)}
 							aria-describedby={move.currentGroupSlug === null ? undefined : unavailableReason}
-							closeOnClick
+							closeOnSelect
 						>
 							Unassigned
 						</DropdownMenuRadioItem>
@@ -596,7 +596,7 @@ function PracticeActions({
 								aria-describedby={
 									move.currentGroupSlug === group.slug ? undefined : unavailableReason
 								}
-								closeOnClick
+								closeOnSelect
 							>
 								{group.name}
 							</DropdownMenuRadioItem>

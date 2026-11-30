@@ -1,20 +1,29 @@
 /**
  * ⚠️ Diverges from the shadcn registry. Preserve these when re-vendoring with `vp exec shadcn add popover`:
- * 1. Fixed positioning keeps panels aligned inside drawers (`overlay-reflow.stories.tsx`).
- * 2. TipPopover's fade option uses an opacity fade without zoom.
- * 3. The default scales from the trigger with no slide, and a keyboard open is instant (`webapp/DESIGN.md` § Motion).
+ * 1. TipPopover's fade option uses an opacity fade without zoom.
+ * 2. The default scales from the trigger with no slide (`webapp/DESIGN.md` § Motion).
  */
-import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import {
+	PopoverContent as PopoverContentPrimitive,
+	PopoverDescription as PopoverDescriptionPrimitive,
+	Popover as PopoverPrimitive,
+	PopoverTitle as PopoverTitlePrimitive,
+	PopoverTrigger as PopoverTriggerPrimitive,
+} from "@ui-sdk/react/popover";
 import type * as React from "react";
 
 import { cn } from "cn";
+import { POPUP_CONTAINER } from "@/components/ui/popup-container";
 
-function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-	return <PopoverPrimitive.Root data-slot="popover" {...props} />;
+/** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
+type Styled<P> = Omit<P, "className"> & { className?: string };
+
+function Popover(props: React.ComponentProps<typeof PopoverPrimitive>) {
+	return <PopoverPrimitive container={POPUP_CONTAINER} {...props} />;
 }
 
-function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
-	return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
+function PopoverTrigger(props: React.ComponentProps<typeof PopoverTriggerPrimitive>) {
+	return <PopoverTriggerPrimitive {...props} />;
 }
 
 /**
@@ -23,7 +32,7 @@ function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
  */
 const POPOVER_MOTION = {
 	default:
-		"data-open:animate-in data-open:fade-in-0 motion-safe:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 motion-safe:zoom-out-95 data-instant:animate-none",
+		"data-open:animate-in data-open:fade-in-0 motion-safe:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 motion-safe:zoom-out-95",
 	fade: "transition-opacity ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none",
 } as const;
 
@@ -35,32 +44,22 @@ function PopoverContent({
 	side = "bottom",
 	sideOffset = 4,
 	...props
-}: PopoverPrimitive.Popup.Props &
-	Pick<PopoverPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset"> & {
-		motion?: keyof typeof POPOVER_MOTION;
-	}) {
+}: Styled<React.ComponentProps<typeof PopoverContentPrimitive>> & {
+	motion?: keyof typeof POPOVER_MOTION;
+}) {
 	return (
-		<PopoverPrimitive.Portal>
-			{/* Viewport-relative, not `absolute` — see `overlay-reflow.stories.tsx`. */}
-			<PopoverPrimitive.Positioner
-				align={align}
-				alignOffset={alignOffset}
-				positionMethod="fixed"
-				side={side}
-				sideOffset={sideOffset}
-				className="isolate z-50"
-			>
-				<PopoverPrimitive.Popup
-					data-slot="popover-content"
-					className={cn(
-						"z-50 flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-150",
-						POPOVER_MOTION[motion],
-						className,
-					)}
-					{...props}
-				/>
-			</PopoverPrimitive.Positioner>
-		</PopoverPrimitive.Portal>
+		<PopoverContentPrimitive
+			align={align}
+			alignOffset={alignOffset}
+			side={side}
+			sideOffset={sideOffset}
+			className={cn(
+				"z-50 flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-150",
+				POPOVER_MOTION[motion],
+				className,
+			)}
+			{...props}
+		/>
 	);
 }
 
@@ -74,23 +73,19 @@ function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
-	return (
-		<PopoverPrimitive.Title
-			data-slot="popover-title"
-			className={cn("font-medium", className)}
-			{...props}
-		/>
-	);
+function PopoverTitle({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof PopoverTitlePrimitive>>) {
+	return <PopoverTitlePrimitive className={cn("font-medium", className)} {...props} />;
 }
 
-function PopoverDescription({ className, ...props }: PopoverPrimitive.Description.Props) {
+function PopoverDescription({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof PopoverDescriptionPrimitive>>) {
 	return (
-		<PopoverPrimitive.Description
-			data-slot="popover-description"
-			className={cn("text-muted-foreground", className)}
-			{...props}
-		/>
+		<PopoverDescriptionPrimitive className={cn("text-muted-foreground", className)} {...props} />
 	);
 }
 

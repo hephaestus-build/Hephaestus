@@ -1,5 +1,5 @@
 import { InfoIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -266,13 +266,12 @@ function PublishDialog({
 	providerType: ProviderType;
 	onConfirm: () => void;
 }) {
-	const popupRef = useRef<HTMLDivElement>(null);
 	const pullRequests = itemKindNoun(ITEM_KIND.pullRequest, 2, providerType);
 	const repositories = getProviderTerms(providerType).repositories.toLowerCase();
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
 			{/* Focus starts on the dialog itself, which is announced with its title and text; Cancel is not the default either. */}
-			<AlertDialogContent ref={popupRef} initialFocus={popupRef}>
+			<AlertDialogContent initialFocus="content">
 				<AlertDialogHeader className="place-items-start text-left">
 					<AlertDialogTitle>Make the activity of {workspaceName} public?</AlertDialogTitle>
 					{/* One description, so a screen reader hears all of what becomes public. */}
@@ -321,10 +320,9 @@ function ContributorsDialog({
 	onOpenChange: (open: boolean) => void;
 	onConfirm: () => void;
 }) {
-	const popupRef = useRef<HTMLDivElement>(null);
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
-			<AlertDialogContent ref={popupRef} initialFocus={popupRef}>
+			<AlertDialogContent initialFocus="content">
 				<AlertDialogHeader>
 					<AlertDialogTitle>Show contributors without an account?</AlertDialogTitle>
 					<AlertDialogDescription>

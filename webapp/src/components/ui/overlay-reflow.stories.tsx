@@ -119,13 +119,9 @@ export const PopoverOverlay = reflowStory(
 export const HoverCardOverlay = reflowStory(
 	() => (
 		<Page>
-			<HoverCard>
-				{/* No delay: this is about where the card lands, not how long a hover has to last. */}
-				<HoverCardTrigger
-					closeDelay={0}
-					delay={0}
-					render={<button type="button">Show details</button>}
-				/>
+			{/* No delay: this is about where the card lands, not how long a hover has to last. */}
+			<HoverCard closeDelay={0} delay={0}>
+				<HoverCardTrigger render={<button type="button">Show details</button>} />
 				<HoverCardContent className="w-80">{cardBody}</HoverCardContent>
 			</HoverCard>
 		</Page>

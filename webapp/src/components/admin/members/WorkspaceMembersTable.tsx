@@ -156,7 +156,7 @@ function MemberRoleSelect({ member, items, onRoleChange }: MemberRoleSelectProps
 			items={items}
 			disabled={pending}
 			onValueChange={(next) => {
-				if (next !== null && next !== role && trigger.current !== null) {
+				if (next !== role && trigger.current !== null) {
 					onRoleChange(member, next, trigger.current);
 				}
 			}}
@@ -663,6 +663,7 @@ export function WorkspaceMembersTable({
 									.map((column) => (
 										<DropdownMenuCheckboxItem
 											key={column.id}
+											value={column.id}
 											className="capitalize"
 											checked={column.getIsVisible()}
 											onCheckedChange={(value) => column.toggleVisibility(value)}

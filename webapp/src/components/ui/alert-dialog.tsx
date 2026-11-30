@@ -1,10 +1,20 @@
-"use client";
-
-import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
+import {
+	AlertDialogBackdrop,
+	AlertDialogClose as AlertDialogClosePrimitive,
+	AlertDialogContent as AlertDialogContentPrimitive,
+	AlertDialogDescription as AlertDialogDescriptionPrimitive,
+	AlertDialog as AlertDialogPrimitive,
+	AlertDialogTitle as AlertDialogTitlePrimitive,
+	AlertDialogTrigger as AlertDialogTriggerPrimitive,
+} from "@ui-sdk/react/alert-dialog";
 import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { POPUP_CONTAINER } from "@/components/ui/popup-container";
+
+/** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
+type Styled<P> = Omit<P, "className"> & { className?: string };
 
 /**
  * ⚠️ Diverges from the shadcn registry — re-vendoring drops the following; re-apply them.
@@ -14,43 +24,25 @@ import { Button } from "@/components/ui/button";
  *    reason (WCAG 2.2 SC 1.4.10).
  * 2. `AlertDialogClose` is exported, for callers needing a dismiss outside the Cancel/Action pair.
  */
-function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
-	return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
+function AlertDialog(props: React.ComponentProps<typeof AlertDialogPrimitive>) {
+	return <AlertDialogPrimitive container={POPUP_CONTAINER} {...props} />;
 }
 
-function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {
-	return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />;
-}
-
-function AlertDialogPortal({ ...props }: AlertDialogPrimitive.Portal.Props) {
-	return <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />;
-}
-
-function AlertDialogOverlay({ className, ...props }: AlertDialogPrimitive.Backdrop.Props) {
-	return (
-		<AlertDialogPrimitive.Backdrop
-			data-slot="alert-dialog-overlay"
-			className={cn(
-				"fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-				className,
-			)}
-			{...props}
-		/>
-	);
+function AlertDialogTrigger(props: React.ComponentProps<typeof AlertDialogTriggerPrimitive>) {
+	return <AlertDialogTriggerPrimitive {...props} />;
 }
 
 function AlertDialogContent({
 	className,
 	size = "default",
 	...props
-}: AlertDialogPrimitive.Popup.Props & {
+}: Styled<React.ComponentProps<typeof AlertDialogContentPrimitive>> & {
 	size?: "default" | "sm";
 }) {
 	return (
-		<AlertDialogPortal>
-			<AlertDialogOverlay />
-			<AlertDialogPrimitive.Popup
-				data-slot="alert-dialog-content"
+		<>
+			<AlertDialogBackdrop className="fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+			<AlertDialogContentPrimitive
 				data-size={size}
 				className={cn(
 					"group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 ring-1 ring-foreground/10 duration-100 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs motion-safe:zoom-in-95 motion-safe:zoom-out-95 data-[size=default]:sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
@@ -59,7 +51,7 @@ function AlertDialogContent({
 				)}
 				{...props}
 			/>
-		</AlertDialogPortal>
+		</>
 	);
 }
 
@@ -105,10 +97,9 @@ function AlertDialogMedia({ className, ...props }: React.ComponentProps<"div">) 
 function AlertDialogTitle({
 	className,
 	...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Title>) {
+}: Styled<React.ComponentProps<typeof AlertDialogTitlePrimitive>>) {
 	return (
-		<AlertDialogPrimitive.Title
-			data-slot="alert-dialog-title"
+		<AlertDialogTitlePrimitive
 			className={cn(
 				"text-base font-medium sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2",
 				className,
@@ -121,10 +112,9 @@ function AlertDialogTitle({
 function AlertDialogDescription({
 	className,
 	...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Description>) {
+}: Styled<React.ComponentProps<typeof AlertDialogDescriptionPrimitive>>) {
 	return (
-		<AlertDialogPrimitive.Description
-			data-slot="alert-dialog-description"
+		<AlertDialogDescriptionPrimitive
 			className={cn(
 				"text-sm text-balance text-muted-foreground md:text-pretty *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
 				className,
@@ -135,7 +125,7 @@ function AlertDialogDescription({
 }
 
 function AlertDialogAction({ className, ...props }: React.ComponentProps<typeof Button>) {
-	return <Button data-slot="alert-dialog-action" className={cn(className)} {...props} />;
+	return <Button className={cn(className)} {...props} />;
 }
 
 function AlertDialogCancel({
@@ -143,11 +133,10 @@ function AlertDialogCancel({
 	variant = "outline",
 	size = "default",
 	...props
-}: AlertDialogPrimitive.Close.Props &
+}: Styled<React.ComponentProps<typeof AlertDialogClosePrimitive>> &
 	Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
 	return (
-		<AlertDialogPrimitive.Close
-			data-slot="alert-dialog-cancel"
+		<AlertDialogClosePrimitive
 			className={cn(className)}
 			render={<Button variant={variant} size={size} />}
 			{...props}
@@ -160,11 +149,10 @@ function AlertDialogClose({
 	variant = "default",
 	size = "default",
 	...props
-}: AlertDialogPrimitive.Close.Props &
+}: Styled<React.ComponentProps<typeof AlertDialogClosePrimitive>> &
 	Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
 	return (
-		<AlertDialogPrimitive.Close
-			data-slot="alert-dialog-close"
+		<AlertDialogClosePrimitive
 			className={cn(className)}
 			render={<Button variant={variant} size={size} />}
 			{...props}
@@ -182,8 +170,6 @@ export {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogMedia,
-	AlertDialogOverlay,
-	AlertDialogPortal,
 	AlertDialogTitle,
 	AlertDialogTrigger,
 };

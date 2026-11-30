@@ -168,9 +168,7 @@ export function SupportShareDialog({
 											items={items}
 											value={recipientId ?? null}
 											onValueChange={(value) => {
-												if (value !== null) {
-													onRecipientChange(value);
-												}
+												onRecipientChange(value);
 											}}
 										>
 											<SelectTrigger id={`${id}-recipient`} className="w-full @md/field-group:w-56">

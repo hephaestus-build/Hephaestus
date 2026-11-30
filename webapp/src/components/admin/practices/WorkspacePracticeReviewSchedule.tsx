@@ -410,11 +410,7 @@ function ScheduleForm({
 							</FieldLabel>
 							<FieldDescription>One schedule per kind.</FieldDescription>
 						</FieldContent>
-						<Select
-							items={kinds}
-							value={itemKind}
-							onValueChange={(value) => setItemKind(value ?? itemKind)}
-						>
+						<Select items={kinds} value={itemKind} onValueChange={setItemKind}>
 							<SelectTrigger id={`${id}-kind`} className="w-full @md/field-group:w-56">
 								<SelectValue />
 							</SelectTrigger>
@@ -436,11 +432,7 @@ function ScheduleForm({
 						</FieldLabel>
 						<FieldDescription>Runs on its own. There is nothing to start by hand.</FieldDescription>
 					</FieldContent>
-					<Select
-						items={CADENCES}
-						value={cadence}
-						onValueChange={(value) => changeCadence(value ?? cadence)}
-					>
+					<Select items={CADENCES} value={cadence} onValueChange={changeCadence}>
 						<SelectTrigger id={`${id}-cadence`} className="w-full @md/field-group:w-56">
 							<SelectValue />
 						</SelectTrigger>
@@ -495,11 +487,7 @@ function ScheduleForm({
 								already reviewed is never paid for twice.
 							</FieldDescription>
 						</FieldContent>
-						<Select
-							items={windowItems}
-							value={lookbackDays}
-							onValueChange={(value) => setLookbackDays(value ?? lookbackDays)}
-						>
+						<Select items={windowItems} value={lookbackDays} onValueChange={setLookbackDays}>
 							<SelectTrigger id={`${id}-window`} className="w-full @md/field-group:w-56">
 								<SelectValue />
 							</SelectTrigger>

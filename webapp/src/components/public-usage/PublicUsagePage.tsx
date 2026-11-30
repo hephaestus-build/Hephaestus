@@ -185,7 +185,7 @@ function ReleasedPeriods({
 						items={items}
 						value={period.period}
 						onValueChange={(value) => {
-							if (value !== null && value !== "") {
+							if (value !== "") {
 								onSelectPeriod(value);
 							}
 						}}

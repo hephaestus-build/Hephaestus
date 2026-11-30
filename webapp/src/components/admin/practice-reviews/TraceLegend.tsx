@@ -101,7 +101,7 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 				role="region"
 				aria-label="Legend"
 				// It opens at its top, not on the first term far down, so nothing scrolls out of view.
-				initialFocus={title}
+				initialFocus={() => title.current}
 				className="max-h-[min(40rem,80vh)] w-[min(44rem,calc(100vw-2rem))] gap-0 overflow-y-auto p-0"
 			>
 				<div className="text-xs">
