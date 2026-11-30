@@ -332,8 +332,12 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(as(() -> owners.ofJob(member), () -> store.erase(selection, scope(member))))
                 .isEqualTo(3L);
 
-        assertThat(List.of(count(answer), count(notice), count(asked))).as("the person's effects").containsOnly(0);
-        assertThat(List.of(count(colleagues), count(nobodys))).as("every other effect").containsOnly(1);
+        assertThat(List.of(count(answer), count(notice), count(asked)))
+                .as("the person's effects")
+                .containsOnly(0);
+        assertThat(List.of(count(colleagues), count(nobodys)))
+                .as("every other effect")
+                .containsOnly(1);
     }
 
     /** The export names each effect by its references. It leaves out the marker and the route fingerprint. */

@@ -35,7 +35,8 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"mentor_effect", "mentor_event", "mentor_attempt", "mentor_request", "mentor_source", "mentor_owner"})
+@PersonDataStores({"mentor_effect", "mentor_event", "mentor_attempt", "mentor_request", "mentor_source", "mentor_owner"
+})
 // Each store deletes the rows by their account: the person's own under the binding, a team question by the function.
 // A request's native actor is its own asker, and an effect's route names that asker and their linked account.
 @ErasesColumns({
