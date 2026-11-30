@@ -26,10 +26,32 @@ const STATES: readonly TeamDecisionState[] = ["OPEN", "ACTED_ON", "DISMISSED"];
 const PROMPT = "What will you try, why, and what would you look for in the next version?";
 
 /** The note template: the prompt's three questions as empty headings. Hephaestus writes no note text. */
-const TEMPLATE = "Try:\nWhy:\nLook for in the next version:";
+const TEMPLATE_HEADINGS = ["Try:", "Why:", "Look for in the next version:"] as const;
+const TEMPLATE = TEMPLATE_HEADINGS.join("\n");
 
 /** The server's limit on a decision note. */
 const NOTE_MAX_LENGTH = 2000;
+
+type NoteProblem = "MISSING" | "TOO_LONG";
+
+const NOTE_PROBLEM_TEXT: Readonly<Record<NoteProblem, string>> = {
+	MISSING: "Write a note: what the team decided and why.",
+	TOO_LONG: `Shorten the note to ${NOTE_MAX_LENGTH.toLocaleString("en")} characters or fewer.`,
+};
+
+/** A note counts only with the member's own words: the template's headings alone are not a note. */
+function noteProblem(note: string): NoteProblem | undefined {
+	const trimmed = note.trim();
+	if (trimmed.length > NOTE_MAX_LENGTH) {
+		return "TOO_LONG";
+	}
+	const ownWords = trimmed
+		.split("\n")
+		.filter((line) => !TEMPLATE_HEADINGS.some((heading) => line.trim() === heading))
+		.join("")
+		.trim();
+	return ownWords === "" ? "MISSING" : undefined;
+}
 
 /**
  * Why the last Record did not save. `SUPERSEDED`: another member recorded a newer decision first. `UNAVAILABLE`: the
@@ -90,7 +112,7 @@ export function RecordTeamDecisionForm({
 	const [state, setState] = useState<TeamDecisionState>(currentState);
 	const [note, setNote] = useState("");
 	const [attempted, setAttempted] = useState(false);
-	const noteMissing = attempted && note.trim() === "";
+	const problem = attempted ? noteProblem(note) : undefined;
 	// Fixed when the form opens: a record that appears later must make the server refuse this one, never be superseded
 	// by a member who did not see it.
 	const [supersedesId] = useState(currentRecordId);
@@ -104,7 +126,7 @@ export function RecordTeamDecisionForm({
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
 		setAttempted(true);
-		if (note.trim() === "") {
+		if (noteProblem(note) !== undefined) {
 			return;
 		}
 		onRecord({ state, note: note.trim(), supersedesId });
@@ -135,7 +157,7 @@ export function RecordTeamDecisionForm({
 					})}
 				</RadioGroup>
 			</FieldSet>
-			<Field data-invalid={noteMissing || undefined}>
+			<Field data-invalid={problem !== undefined || undefined}>
 				<FieldLabel htmlFor={`${id}-note`}>Note</FieldLabel>
 				<Textarea
 					id={`${id}-note`}
@@ -143,14 +165,11 @@ export function RecordTeamDecisionForm({
 					onChange={(event) => setNote(event.target.value)}
 					placeholder={prompt ? PROMPT : undefined}
 					rows={4}
-					maxLength={NOTE_MAX_LENGTH}
-					aria-invalid={noteMissing || undefined}
-					aria-describedby={noteMissing ? `${id}-note-error` : undefined}
+					aria-invalid={problem !== undefined || undefined}
+					aria-describedby={problem === undefined ? undefined : `${id}-note-error`}
 				/>
-				{noteMissing && (
-					<FieldError id={`${id}-note-error`}>
-						Write a note: what the team decided and why.
-					</FieldError>
+				{problem !== undefined && (
+					<FieldError id={`${id}-note-error`}>{NOTE_PROBLEM_TEXT[problem]}</FieldError>
 				)}
 			</Field>
 			{prompt && (
