@@ -90,7 +90,7 @@ Option 6.
 6. **Hephaestus reads the page only when the person attaches it.**
    - The composer has **Attach this page**. The browser takes a snapshot only for a question that carries the page. It never takes one in the background.
    - The question shows that it carried the page.
-   - In that turn, Hephaestus calls the same tools as a browser assistant (decision 7): `snapshot`, `query`, `list_my_feedback` and `open_page`. The browser runs each call with the person's session, and the server declares the tools without running them. Hephaestus gets no `act`: it returns a page proposal (decision 5).
+   - In that turn, Hephaestus calls `snapshot` and `query`, the same page tools as a browser assistant (decision 7). The browser runs each call with the person's session, and the server declares the tools without running them. Hephaestus gets no `act`: it returns a page proposal (decision 5). It gets no `open_page`: an answer links to a page, and the person follows the link.
    - Each call shows in the conversation as a tool call, with what it read. A page proposal shows its staged values, **Revert**, and the control that the person presses.
    - The turn uses a model only within the person's AI choice (ADR 0083 decision 10). No AI offers no **Attach this page**. In-house sends the snapshot only to an In-house model.
    - Decision 4 keeps other people's content out, so only the reader's choice applies.
@@ -100,13 +100,14 @@ Option 6.
    - The browser is the host. A grant in one browser reaches no other browser, and turning it off unregisters the tools at once.
    - No AI hides the setting and registers nothing.
    - Why WebMCP at all: a browser assistant reaches the page without it, through the DOM and by pixels, and then no mark and no `allow` applies. Through WebMCP it reads our labels, and our marks and `allow` apply. The tools add structure, not reach.
-   - `registerTools` registers `snapshot`, `query` and `act` (decisions 1 to 5), and three Hephaestus tools:
-     - `list_my_feedback`: the person's open feedback in the workspace of the page, with a link to each.
+   - `registerTools` registers `snapshot`, `query` and `act` (decisions 1 to 5), and two Hephaestus tools:
      - `open_page`: opens a Hephaestus page from the command list of the app, such as a practice, a review or a setting.
      - `ask_hephaestus`: opens the conversation with the question in the composer. The person sends it.
    - One command list in `src/lib/commands/` names every page and action that a person can open: the ⌘K palette, the keyboard shortcuts, the "?" sheet, `aria-keyshortcuts` and `open_page` read it. Why: each command then has one home, and a page that the palette reaches is a page that a browser assistant reaches.
-   - A Hephaestus tool takes no workspace argument. It reads only the workspace of the page, through the generated client, with the person's session.
-   - Every Hephaestus tool sets `untrustedContentHint`. `list_my_feedback` sets `readOnlyHint`.
+   - A Hephaestus tool reads no data that the page does not show. It opens a page, and the assistant then reads that page with `snapshot`.
+     Why: a page that shows feedback delivers it when it loads, and the page records that delivery. A tool that read feedback from the API would deliver it to a destination that the delivery rules do not know. Through the page, the feedback reaches the person on the practice page, a destination that the rules already cover.
+   - A Hephaestus tool takes no workspace argument. `open_page` opens only pages of the workspace of the current page, or the person's own settings.
+   - Every Hephaestus tool sets `untrustedContentHint`.
    - In a browser without `document.modelContext`, nothing registers.
    - The Hephaestus browser extension registers no tools on GitHub, GitLab or Figma pages. Why: a tool registers in the page's own scripts, so that site's scripts could call it and read the person's feedback.
 8. **Every change can be undone.**
@@ -147,6 +148,7 @@ The pull request that adds it adds these checks:
 - `no-restricted-imports` refuses `@ui-sdk/*/agent` outside `src/lib/page-tools/`.
 - A unit test of `allow` fails when it permits `press`, a step with `confirm`, or an action outside the list.
 - A unit test fails when a tool registers without the grant, under No AI, or with a workspace argument.
+- A unit test fails when a Hephaestus tool sends a request.
 - A route test sweep fails when an allowed action on a route causes a request other than `GET`. It runs the production `allow` on every entry of the snapshot. It finds a consequential control without a mark.
 - A route test fails when the snapshot of a screen holds another person's fixture text or a fixture secret.
 - Stories with play functions cover the proposal, the press on the real control, the refusal and the undo.
