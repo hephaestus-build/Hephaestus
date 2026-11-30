@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795997700000-1" author="hephaestus">
+        <comment>A team message rests only on a team's submitted work (ADR 0165): every review, result or problem source needs the submitted version that it read beside it. The redaction on a version's end then reaches every such message. Only a function changes: no table is locked.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.require_team_message_source_version() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    read_kind text;
+    read_version text;
+BEGIN
+    PERFORM 1 FROM public.team_message m WHERE m.id = NEW.message_id AND m.redacted_at IS NULL;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    IF NEW.kind = 'REVIEW' THEN
+        SELECT r.version_kind, r.item_version INTO read_kind, read_version
+        FROM public.review r
+        WHERE r.id = NEW.ref_id::uuid AND r.workspace_id = NEW.workspace_id;
+    ELSE
+        SELECT r.version_kind, o.item_version INTO read_kind, read_version
+        FROM public.result o
+        JOIN public.review r ON r.id = o.review_id AND r.workspace_id = o.workspace_id
+        WHERE o.workspace_id = NEW.workspace_id AND o.id = CASE NEW.kind
+            WHEN 'RESULT' THEN NEW.ref_id::uuid
+            ELSE (SELECT p.result_id FROM public.problem p
+                WHERE p.id = NEW.ref_id::uuid AND p.workspace_id = NEW.workspace_id) END;
+    END IF;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'the target of a source went before the source was committed' USING ERRCODE = '23514';
+    END IF;
+    -- The lock makes a withdrawal beside this commit wait, or this commit wait and then find the version ended.
+    PERFORM 1 FROM public.team_message_source s
+        JOIN public.team_item_version v ON v.id = s.ref_id::uuid AND v.workspace_id = s.workspace_id
+        WHERE s.message_id = NEW.message_id AND s.kind = 'VERSION' AND s.ref_id = read_version
+            AND read_kind = 'SUBMITTED_VERSION' AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()
+        FOR SHARE OF v;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a review, result or problem source needs the submitted version that it read beside it, still available'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.require_team_message_source_version() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    read_kind text;
+    read_version text;
+    item_kind text;
+BEGIN
+    PERFORM 1 FROM public.team_message m WHERE m.id = NEW.message_id AND m.redacted_at IS NULL;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    IF NEW.kind = 'REVIEW' THEN
+        SELECT r.version_kind, r.item_version, i.kind INTO read_kind, read_version, item_kind
+        FROM public.review r
+        JOIN public.item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id
+        WHERE r.id = NEW.ref_id::uuid AND r.workspace_id = NEW.workspace_id;
+    ELSE
+        SELECT r.version_kind, o.item_version, i.kind INTO read_kind, read_version, item_kind
+        FROM public.result o
+        JOIN public.review r ON r.id = o.review_id AND r.workspace_id = o.workspace_id
+        JOIN public.item i ON i.id = o.item_id AND i.workspace_id = o.workspace_id
+        WHERE o.workspace_id = NEW.workspace_id AND o.id = CASE NEW.kind
+            WHEN 'RESULT' THEN NEW.ref_id::uuid
+            ELSE (SELECT p.result_id FROM public.problem p
+                WHERE p.id = NEW.ref_id::uuid AND p.workspace_id = NEW.workspace_id) END;
+    END IF;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'the target of a source went before the source was committed' USING ERRCODE = '23514';
+    END IF;
+    -- Only work that is not a team's and not a submitted version, such as a repository commit, needs no version.
+    IF read_kind IS DISTINCT FROM 'SUBMITTED_VERSION' AND item_kind NOT LIKE 'team.%' THEN
+        RETURN NULL;
+    END IF;
+    -- The lock makes a withdrawal beside this commit wait, or this commit wait and then find the version ended.
+    PERFORM 1 FROM public.team_message_source s
+        JOIN public.team_item_version v ON v.id = s.ref_id::uuid AND v.workspace_id = s.workspace_id
+        WHERE s.message_id = NEW.message_id AND s.kind = 'VERSION' AND s.ref_id = read_version
+            AND read_kind = 'SUBMITTED_VERSION' AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()
+        FOR SHARE OF v;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source of team work needs the submitted version that it read beside it, still available'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
