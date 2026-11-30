@@ -12,7 +12,10 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
@@ -57,6 +60,9 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     @Mock
     private TeamAiReviewCheck teamAi;
 
+    @Mock
+    private ReviewJobLifecycleService lifecycle;
+
     private ProxyRequestPolicy policy;
     private final UUID id = UUID.fromString("5f6696f2-1557-4ea1-b3d2-bfc338ae41bc");
     private final LlmModelResolver.ConnectionRef model =
@@ -65,7 +71,16 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         policy = new ProxyRequestPolicy(
-                drafts, mock(LlmModelResolver.class), egress, digests, jobs, turns, reviews, routing, teamAi);
+                drafts,
+                mock(LlmModelResolver.class),
+                egress,
+                digests,
+                jobs,
+                turns,
+                reviews,
+                routing,
+                teamAi,
+                lifecycle);
     }
 
     private ProxyRouting request(UsageSourceType source) {
@@ -119,6 +134,37 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         assertThatThrownBy(() -> policy.refusal(request(UsageSourceType.REVIEW_JOB)))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(reviews);
+    }
+
+    /**
+     * #5772: a call that the team AI rule refused ends its job with the rule's reason, so settlement never reads the
+     * setting again. An admitted job is left to its next claim, which withholds its destinations; a job that already
+     * ended keeps its ending.
+     */
+    @Test
+    void shouldEndTheUnadmittedJobOfACallThatTheTeamAiRuleRefused() {
+        var job = reviewJob();
+        policy.endTeamRefusedJob(request(UsageSourceType.REVIEW_JOB));
+        verify(lifecycle).cancel(1L, job.id(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+
+        when(lifecycle.cancel(1L, job.id(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED))
+                .thenThrow(new ReviewJobStateConflictException("finished"));
+        policy.endTeamRefusedJob(request(UsageSourceType.REVIEW_JOB));
+    }
+
+    @Test
+    void shouldLeaveAnAdmittedJobToItsClaimWhenTheTeamAiRuleRefusesItsCall() {
+        var entity = new ReviewJob();
+        entity.setId(id);
+        RuntimeJobTestData.initialize(entity, 1L);
+        entity.setAdmissionAttempt(0);
+        entity.setAdmissionDigest("admitted");
+        when(jobs.findCall(id, 1L)).thenReturn(Optional.of(RuntimeJobTestData.call(entity)));
+
+        policy.endTeamRefusedJob(request(UsageSourceType.REVIEW_JOB));
+        policy.endTeamRefusedJob(request(UsageSourceType.CONVERSATION_TURN));
+
+        verifyNoInteractions(lifecycle);
     }
 
     private ReviewJobRepository.ReviewJobCall reviewJob() {

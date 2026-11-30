@@ -135,10 +135,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
     long countByWorkspaceIdAndReviewIdAndPracticeId(long workspaceId, UUID reviewId, long practiceId);
 
-    /** The items of a review's assignments, each once. */
-    @Query("SELECT DISTINCT m.itemId FROM ReviewItem m WHERE m.workspaceId = :workspaceId AND m.reviewId = :reviewId")
-    List<Long> itemIds(long workspaceId, UUID reviewId);
-
     /** The review's listed assignments without a running job, those without a current result of its lineage first. */
     @Query(value = """
         SELECT m.practice_id AS practiceId,m.item_id AS itemId FROM review_item m JOIN item i ON i.id=m.item_id

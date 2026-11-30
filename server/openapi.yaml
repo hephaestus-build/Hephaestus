@@ -33625,7 +33625,8 @@ components:
           description: Enable the practice review feature
         teamMentorEnabled:
           type: boolean
-          description: Enable team mentoring for the workspace's team projects
+          description: "Enable team mentoring for the workspace's team projects. While\
+            \ it is on, an AI model can read the work that a team submits."
     UpdateWorkspaceLlmConnectionRequest:
       type: object
       description: Update your AI provider connection (all fields optional)
@@ -34272,7 +34273,8 @@ components:
           description: Current lifecycle status of the workspace
         teamMentorEnabled:
           type: boolean
-          description: Whether team mentoring is on
+          description: "Whether team mentoring is on. While it is on, an AI model\
+            \ can read the work that a team submits."
         updatedAt:
           type: string
           format: date-time

@@ -1143,6 +1143,7 @@ class LlmProxyService {
             log.warn(
                     "Refused a model call of team work that no team AI rule permits: principal={}",
                     routing.principalDescription());
+            requestPolicy.endTeamRefusedJob(routing);
             return refusal(HttpStatus.CONFLICT, refused, JobTokenAuthenticationFilter.ATTEMPT_ENDED);
         }
         return refusal(HttpStatus.FORBIDDEN, refused, AI_CHOICE_REFUSED);

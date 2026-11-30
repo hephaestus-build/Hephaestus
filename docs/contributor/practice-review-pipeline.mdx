@@ -381,6 +381,7 @@ No caller classifies a review itself.
 - Personal and operational reviews with no team item pass. Member choices, model rules and budgets are separate checks.
 - For team work, the check asks the workspace port `TeamAiPermission`.
 - It refuses a review that the workspace does not hold.
+- It reads the review with its practices, and at most the review's own item, whatever the number of assignments. A scan's practice declares the kind of every item that it lists.
 - A failed read throws. It is not an answer, and no stage records the team reason for it.
 
 The rule is the course rule of [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md).
@@ -395,11 +396,16 @@ These stages ask the check ([#5527](https://github.com/hephaestus-build/Hephaest
 
 - The claim, after erasure and before every other refusal. A refused job is cancelled. An admitted composition is claimed only to withhold its feedback.
 - Both model bindings and the scan driver. A refused scan closes before reuse and budget.
-- The model proxy, before each call and before it replays a recorded composer answer. It sends nothing and answers as for an ended attempt, so the runner stops.
+- The model proxy, before each call and before it replays a recorded composer answer. It sends nothing and answers as for an ended attempt, so the runner stops. It also cancels a job that admitted nothing, with the team reason. An admitted job waits for its next claim, which withholds its feedback.
 - Result admission: staging and every seal. No result is written. A member that is still open is withheld with the team reason. A member that an earlier step withheld keeps its reason.
-- Settlement. A cancelled job keeps the reason of its cancel. A review that keeps a result ends partial, also after a cancelled later attempt.
-  - A completed or admitted job takes the team reason only from a record of its claim, staging or seal. A review that delivered thus keeps its status when the rule changes later.
-  - Any other job reads the rule. The proxy ends a refused attempt and records nothing on the job.
+
+Settlement does not read the rule. It takes the team reason only from a record.
+
+- The record is a cancel by a claim, a scan step or the proxy.
+- Or it is a withhold that a seal or a composition claim recorded. A seal records the withholds of staging too.
+- A review that delivered thus keeps its status when the rule changes later.
+- A cancelled job keeps the reason of its cancel. A review that keeps a result ends partial, also after a cancelled later attempt.
+- A job that staging withheld for the rule and that failed before its seal ends with its own failure reason.
 
 Nothing creates team work yet.
 A stage that calls a model for a review must ask the check before the first release that creates team work.

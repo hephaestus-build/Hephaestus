@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -40,7 +39,6 @@ public class ReviewJobCompletionService {
     private final ReviewJobAssignments assignments;
     private final ReviewAssignmentStore members;
     private final ReviewService reviews;
-    private final TeamAiReviewCheck teamAi;
     private final ReviewJobLifecycleService lifecycle;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -90,15 +88,12 @@ public class ReviewJobCompletionService {
                         && output != null
                         && output.path(ReviewJobTerminal.MEASURED).isObject());
         boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED;
-        // A review that the team AI rule stopped ends with the rule's reason. A cancel keeps its own reason. A job that
-        // completed or admitted takes it only from what its claim, staging or seal recorded, because the rule can
-        // change
-        // after the feedback was delivered. Any other job reads the rule now: the proxy refuses a call by ending the
-        // attempt, and that records nothing on the job. A rule that cannot be read throws, so this job settles on a
-        // later tick (#5527).
+        // A review that the team AI rule stopped ends with the rule's reason, taken only from what a stage recorded:
+        // the cancel of its claim, its scan step or the proxy, or a withhold that a seal or composition claim recorded.
+        // Settlement never reads the rule, which can change after the feedback was delivered (#5527).
         boolean teamRefused = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED
-                : teamRecorded(job) || (!completed && !admitted && !teamAi.permits(job.getWorkspaceId(), review.id()));
+                : teamRecorded(job);
         var ended = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.NO_SANDBOX_ROOM
                         ? ReviewStopReason.NO_SANDBOX_ROOM

@@ -17,5 +17,8 @@ public record UpdateWorkspaceFeaturesRequestDTO(
         @Schema(description = "Enable manual practice reviews triggered through a bot command") @Nullable
         Boolean practiceReviewRequestEnabled,
 
-        @Schema(description = "Enable team mentoring for the workspace's team projects") @Nullable
+        @Schema(
+                description =
+                        "Enable team mentoring for the workspace's team projects. While it is on, an AI model can read the work that a team submits.")
+        @Nullable
         Boolean teamMentorEnabled) {}

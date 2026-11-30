@@ -8511,7 +8511,7 @@ export type UpdateWorkspaceFeaturesRequest = {
 	 */
 	practicesEnabled?: boolean;
 	/**
-	 * Enable team mentoring for the workspace's team projects
+	 * Enable team mentoring for the workspace's team projects. While it is on, an AI model can read the work that a team submits.
 	 */
 	teamMentorEnabled?: boolean;
 };
@@ -9030,7 +9030,7 @@ export type Workspace = {
 	 */
 	status: WorkspaceStatus;
 	/**
-	 * Whether team mentoring is on
+	 * Whether team mentoring is on. While it is on, an AI model can read the work that a team submits.
 	 */
 	teamMentorEnabled: boolean;
 	/**

@@ -2,11 +2,10 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.practices.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -18,12 +17,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Which reviews are team work, and what the team AI rule answers for them. */
 class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
@@ -35,10 +35,13 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     private ReviewRepository reviews;
 
     @Autowired
-    private ReviewItemRepository members;
+    private ScanReportTestData scans;
 
     @Autowired
     private ItemIndexService items;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /** The check as the server wires it: it reads the workspace's team mentor setting, which is off by default. */
     @Autowired
@@ -103,18 +106,45 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The database confines an assignment to the review's item or to a file that a scan lists below it, and no practice
-     * scans team items. The check still reads the assignments, so a later scan of team items cannot pass it.
+     * The database confines each assignment of a scan to an item of the kind that its practice declares. A scan whose
+     * practice lists team items is therefore team work, read from the practice without the assignments. No practice
+     * lists team items yet, and a practice version never changes, so the fixture writes the declared kind, and the kind of
+     * the file that matches it, past the triggers in its own transaction. An item review of the same practice stays
+     * personal.
      */
     @Test
-    void shouldTreatOneTeamItemAmongTheAssignmentsAsTeamWork() {
-        var review = running(course);
-        assertThat(byDefault.permits(workspace, review.getId())).isTrue();
-        var assigned = mock(ReviewItemRepository.class);
-        when(assigned.itemIds(workspace, review.getId())).thenReturn(List.of(review.getItemId(), item("team.item")));
-        var check = new TeamAiReviewCheckService(reviews, assigned, items, id -> false);
+    void shouldTreatAScanWhosePracticeListsTeamItemsAsTeamWork() {
+        var scanned = scans.scenario();
+        long owner = Objects.requireNonNull(scanned.owner().workspace().getId());
+        UUID scan = scans.scan(scanned, ReviewStatus.RUNNING, Instant.now()).getId();
+        UUID itemReview = running(scanned.owner()).getId();
+        assertThat(byDefault.permits(owner, scan)).isTrue();
 
-        assertThat(check.permits(workspace, review.getId())).isFalse();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(
+                    "UPDATE practice_version SET definition = jsonb_set(definition, '{scan,itemKind}', '\"team.file\"')"
+                            + " WHERE id = ?",
+                    scanned.owner().practice().getCurrentVersion().getId());
+            jdbc.update(
+                    "UPDATE item SET kind = 'team.file' WHERE id = ?",
+                    scanned.file().getId());
+        });
+
+        assertThat(byDefault.permits(owner, scan)).isFalse();
+        // An item review's only assignment is its own item, so the practice's scan section does not make it team work.
+        assertThat(byDefault.permits(owner, itemReview)).isTrue();
+        teamMentor(owner, true);
+        assertThat(byDefault.permits(owner, scan)).isTrue();
+    }
+
+    /** P3 C6: only a kind under {@code team.} is team work, so a near name does not ask the rule. */
+    @Test
+    void shouldTreatOnlyAKindUnderTheTeamPrefixAsTeamWork() {
+        UUID near = review(item("teamx.item"), "ITEM", "ITEM_REVISION", "PERSONAL", null);
+
+        assertThat(listing().permits(workspace, near)).isTrue();
+        assertThat(asked).isEmpty();
     }
 
     @Test
@@ -140,20 +170,9 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindATeamItemAmongMoreItemsThanOneStatementBindsAndOnlyInItsOwnWorkspace() {
-        long team = item("team.item");
-        var many = LongStream.concat(LongStream.rangeClosed(-100_000, -1), LongStream.of(team))
-                .boxed()
-                .toList();
-
-        assertThat(items.anyInNamespace(workspace, many, "team")).isTrue();
-        assertThat(items.anyInNamespace(workspace + 1, many, "team")).isFalse();
-    }
-
-    @Test
     void shouldPassOnAFailureOfTheRuleInsteadOfAnswering() {
         UUID review = review(item("team.item"), "ITEM", "ITEM_REVISION", "PERSONAL", null);
-        var check = new TeamAiReviewCheckService(reviews, members, items, id -> {
+        var check = new TeamAiReviewCheckService(reviews, items, id -> {
             throw new IllegalStateException("The rule cannot be read");
         });
 
@@ -172,7 +191,7 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
             asked.add(id);
             return List.of(permitted).contains(id);
         };
-        return new TeamAiReviewCheckService(reviews, members, items, rule);
+        return new TeamAiReviewCheckService(reviews, items, rule);
     }
 
     private void teamMentor(long workspaceId, boolean on) {
