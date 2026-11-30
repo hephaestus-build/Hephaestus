@@ -240,12 +240,15 @@ It then keeps the regenerated files as the `openapi-generated` artifact of the r
 Thus, a contributor can fix the commit without a server build:
 
 ```sh
-rm -rf webapp/src/api extension/src/api
+rm -rf server/openapi.yaml webapp/src/api extension/src/api
 gh run download <run-id> --name openapi-generated --dir .
 ```
 
+`gh run download` does not replace a file that exists, so remove the spec first.
 `generate:api` empties both client directories before it writes them, and the artifact does not record a deleted file.
-Thus, remove the two directories before the download.
+Thus, remove the two directories too.
+A pull request's run builds the merge of the branch with `main`.
+If the branch is behind `main`, the artifact also holds the API changes of `main`, so rebase the branch first.
 Then review the diff, commit it and push.
 
 ### API compatibility
