@@ -353,7 +353,10 @@ A scan's snapshot comes out of the eviction budget.
 
 Everything on the volume counts against the budget: mirrors, snapshots and archives.
 Above 80 percent of the budget, the server deletes the mirrors that it used least recently.
+It does the same while the node's disk has less than 20 percent free, whatever room the volume has.
+The volume shares that disk with images, other Pods and the host, and below 15 percent free the kubelet starts to evict Pods.
 Each deleted mirror costs a full fetch at its next capture.
+Size `server.gitCache.sizeLimit` to fit the node: on a small node, the mirrors give way to keep the node's disk free.
 
 ## Pod security
 

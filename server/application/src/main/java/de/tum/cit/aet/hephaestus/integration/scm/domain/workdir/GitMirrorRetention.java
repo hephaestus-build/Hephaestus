@@ -48,8 +48,8 @@ import org.springframework.stereotype.Component;
  * <p>A kept mirror is still a cache. When the volume nears its budget, the mirrors that a capture used longest ago go too,
  * because the kubelet would otherwise evict the whole Pod with its running attempts, and the next Pod would fill the same
  * mirrors again. Its next capture fetches it again, as after a restart. The node's own disk counts too: an emptyDir
- * volume shares it with images, other Pods and the host, and the kubelet evicts every Pod on the node when that disk
- * runs low, whatever room the volume has left.
+ * volume shares it with images, other Pods and the host. When that disk runs low, the kubelet starts to evict Pods,
+ * the one that uses the most of it first, whatever room the volume has left.
  *
  * <p>It also holds the inventory of those mirrors: which ones are on the volume, when a capture last used each one,
  * what they take on disk, and the deletion of one mirror under its write lock.
@@ -96,7 +96,8 @@ public class GitMirrorRetention {
     private final RepositoryRepository repositories;
     private final long maxCacheBytes;
     private final AtomicLong cacheBytes = new AtomicLong();
-    private final Counter evictions;
+    private final Counter volumeEvictions;
+    private final Counter nodeEvictions;
     private final NodeDisk nodeDisk;
 
     @Autowired
@@ -136,8 +137,16 @@ public class GitMirrorRetention {
                         "The eviction budget on the volume: its size minus the room kept for the snapshots that run at once")
                 .baseUnit("bytes")
                 .register(meterRegistry);
-        this.evictions = Counter.builder(ScmMetrics.GIT_MIRROR_EVICTIONS)
-                .description("Kept Git mirrors deleted because their volume neared its budget")
+        this.volumeEvictions = evictions(meterRegistry, "volume");
+        this.nodeEvictions = evictions(meterRegistry, "node");
+    }
+
+    /** Evictions by cause: the volume neared its budget, or the node's disk ran low. */
+    private static Counter evictions(MeterRegistry meterRegistry, String cause) {
+        return Counter.builder(ScmMetrics.GIT_MIRROR_EVICTIONS)
+                .description(
+                        "Kept Git mirrors deleted because their volume neared its budget or the node's disk ran low")
+                .tag("cause", cause)
                 .register(meterRegistry);
     }
 
@@ -166,7 +175,8 @@ public class GitMirrorRetention {
     public int evictLeastRecentlyUsedMirrors() {
         if (!mirrors.isEnabled()) return 0;
         long used = cacheBytes();
-        long allowed = (long) (maxCacheBytes * EVICTION_SHARE);
+        long volumeAllowed = (long) (maxCacheBytes * EVICTION_SHARE);
+        long allowed = volumeAllowed;
         long shortfall = nodeShortfall();
         if (shortfall > 0) allowed = Math.min(allowed, Math.max(0, used - shortfall));
         cacheBytes.set(used);
@@ -190,9 +200,10 @@ public class GitMirrorRetention {
                             e);
                     continue;
                 }
+                // The volume's budget names the cause while it is exceeded; past it, only the node's disk asks.
+                (used > volumeAllowed ? volumeEvictions : nodeEvictions).increment();
                 used -= size;
                 evicted++;
-                evictions.increment();
             }
         }
         cacheBytes.set(used);

@@ -913,11 +913,14 @@ tests:
               summary: Git fetches stopped because the provider went silent or a mirror stayed busy; those reviews record the repository as unavailable
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: five evictions in one hour fire, a few do not
+  # Evictions for a low node disk belong to the node disk alerts: a larger volume would make them worse.
+  - name: five evictions in one hour for the volume fire, a few do not, and node disk evictions do not count
     interval: 1m
     input_series:
-      - series: 'git_mirror_evictions_total{job="hephaestus",instance="server-b:9090"}'
+      - series: 'git_mirror_evictions_total{job="hephaestus",instance="server-b:9090",cause="volume"}'
         values: "0x10 2x10 6x20"
+      - series: 'git_mirror_evictions_total{job="hephaestus",instance="server-b:9090",cause="node"}'
+        values: "0x10 20x30"
     alert_rule_test:
       - eval_time: 15m
         alertname: HephaestusGitMirrorsEvicted
@@ -1401,7 +1404,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: The node's disk has less than 20 percent free; below 15 percent the kubelet evicts the server
+              summary: The node's disk has less than 20 percent free; below 15 percent the kubelet starts to evict Pods
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 18m
         alertname: HephaestusNodeDiskEvictionNear
@@ -1412,7 +1415,7 @@ tests:
           - exp_labels:
               severity: critical
             exp_annotations:
-              summary: The node's disk has less than 17 percent free; at 15 percent the kubelet evicts every Pod on the node
+              summary: The node's disk has less than 17 percent free; at 15 percent the kubelet starts to evict Pods
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a node disk with room, or a short dip, does not fire

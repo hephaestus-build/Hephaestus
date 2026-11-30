@@ -56,7 +56,11 @@ class GitMirrorRetentionTest extends BaseUnitTest {
 
             assertThat(inventory().localRepositories()).containsExactlyInAnyOrder(MIDDLE, NEWEST);
             assertThat(checkout).exists();
-            assertThat(meters.get("git.mirror.evictions").counter().count()).isEqualTo(1);
+            assertThat(meters.get("git.mirror.evictions")
+                            .tag("cause", "volume")
+                            .counter()
+                            .count())
+                    .isEqualTo(1);
             assertThat(meters.get("git.cache.bytes").gauge().value()).isLessThanOrEqualTo(VOLUME * 0.8);
             assertThat(meters.get("git.cache.limit.bytes").gauge().value()).isEqualTo(VOLUME);
         } finally {
@@ -82,7 +86,17 @@ class GitMirrorRetentionTest extends BaseUnitTest {
                 .isEqualTo(1);
 
         assertThat(inventory().localRepositories()).containsExactlyInAnyOrder(MIDDLE, NEWEST);
-        assertThat(meters.get("git.mirror.evictions").counter().count()).isEqualTo(1);
+        assertThat(meters.get("git.mirror.evictions")
+                        .tag("cause", "node")
+                        .counter()
+                        .count())
+                .as("the volume had room, so the node's disk is the cause")
+                .isEqualTo(1);
+        assertThat(meters.get("git.mirror.evictions")
+                        .tag("cause", "volume")
+                        .counter()
+                        .count())
+                .isZero();
     }
 
     /** A node that cannot report its disk leaves the volume's own budget in charge, as before. */
