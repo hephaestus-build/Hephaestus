@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -87,6 +88,7 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
             assertThat(row.teamItemId()).isEqualTo(teamItem);
             assertThat(row.versionId()).isEqualTo(version);
             assertThat(row.recordedAt()).isEqualTo(recordedAt(notMet));
+            assertThat(row.problemIdentities()).containsExactly(entry(problemOf(notMet), "key:route-fallback"));
             assertThat(row.result().problems())
                     .extracting(AdmittedProblemSnapshot::id)
                     .containsExactly(problemOf(notMet));
@@ -365,11 +367,12 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "WITH copied AS (" + copy + " RETURNING id, workspace_id)"
                             + " INSERT INTO problem(id, workspace_id, result_id, position, severity, summary,"
-                            + " explanation, citations, basis) SELECT gen_random_uuid(), workspace_id, id, 0, 'MINOR',"
+                            + " explanation, citations, basis, identity) SELECT gen_random_uuid(), workspace_id, id, 0,"
+                            + " 'MINOR',"
                             + " 'The route has no fallback', 'The route has no fallback',"
                             + " '[{\"path\":\"context/board.json\",\"startLine\":1,\"endLine\":1}]'::jsonb,"
                             + " '{\"type\":\"duty\",\"criterionQuote\":\"Plan a fallback\",\"event\":0,"
-                            + "\"explanation\":\"The route has no fallback\"}'::jsonb FROM copied",
+                            + "\"explanation\":\"The route has no fallback\"}'::jsonb, 'key:route-fallback' FROM copied",
                     result.toString(),
                     review.toString(),
                     item,

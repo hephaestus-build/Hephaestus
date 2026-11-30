@@ -43,7 +43,7 @@ class TeamSealReplyTest {
     @Test
     void shouldCountACitationGivenTwiceOnce() {
         var checked = check("{\"body\":\"The route has no fallback.\",\"citations\":[\"" + observation + "\",\""
-                + observation + "\"]}");
+                + observation + "\"],\"choice\":null,\"revisits\":[]}");
 
         assertThat(checked)
                 .isInstanceOfSatisfying(
@@ -53,7 +53,7 @@ class TeamSealReplyTest {
 
     @Test
     void shouldRefuseAReplyWithNoCitation() {
-        assertThat(check("{\"body\":\"The route has no fallback.\",\"citations\":[]}"))
+        assertThat(check("{\"body\":\"The route has no fallback.\",\"citations\":[],\"choice\":null,\"revisits\":[]}"))
                 .isEqualTo(new Refused(Reason.NO_CITATION));
     }
 
@@ -72,14 +72,15 @@ class TeamSealReplyTest {
                 "not json",
                 "[]",
                 "{\"body\":\"The route.\"}",
-                "{\"body\":\"The route.\",\"citations\":[],\"choice\":null}",
-                "{\"body\":7,\"citations\":[]}",
-                "{\"body\":\"   \",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"]}",
-                "{\"body\":\"The route.\",\"citations\":\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"}",
-                "{\"body\":\"The route.\",\"citations\":[\"3F6B2A52-0D8E-4C1F-9B55-6A0E8A8F1C01\"]}",
-                "{\"body\":\"The route.\",\"citations\":[\"3f6b2a52-d8e-4c1f-9b55-6a0e8a8f1c01\"]}",
-                "{\"body\":\"The \\u0000 route.\",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"]}",
-                "{\"body\":\"The \\ud800 route.\",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"]}"
+                "{\"body\":\"The route.\",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"],\"choice\":null,"
+                        + "\"revisits\":[],\"draftNote\":\"Try this\"}",
+                "{\"body\":7,\"citations\":[],\"choice\":null,\"revisits\":[]}",
+                "{\"body\":\"   \",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"],\"choice\":null,\"revisits\":[]}",
+                "{\"body\":\"The route.\",\"citations\":\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\",\"choice\":null,\"revisits\":[]}",
+                "{\"body\":\"The route.\",\"citations\":[\"3F6B2A52-0D8E-4C1F-9B55-6A0E8A8F1C01\"],\"choice\":null,\"revisits\":[]}",
+                "{\"body\":\"The route.\",\"citations\":[\"3f6b2a52-d8e-4c1f-9b55-6a0e8a8f1c01\"],\"choice\":null,\"revisits\":[]}",
+                "{\"body\":\"The \\u0000 route.\",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"],\"choice\":null,\"revisits\":[]}",
+                "{\"body\":\"The \\ud800 route.\",\"citations\":[\"3f6b2a52-0d8e-4c1f-9b55-6a0e8a8f1c01\"],\"choice\":null,\"revisits\":[]}"
             })
     void shouldRefuseAReplyOfAnotherShapeAsMalformed(String output) {
         assertThat(check(output)).isEqualTo(new Refused(Reason.MALFORMED));
@@ -162,13 +163,15 @@ class TeamSealReplyTest {
     }
 
     private TeamSealReply.Checked check(String output) {
-        return TeamSealReply.check(mapper, output, packet, MEMBERS);
+        return TeamSealReply.check(mapper, output, packet, List.of(), MEMBERS);
     }
 
     private String reply(String body, UUID... citations) {
         var reply = mapper.createObjectNode().put("body", body);
         var array = reply.putArray("citations");
         for (var citation : citations) array.add(citation.toString());
+        reply.putNull("choice");
+        reply.putArray("revisits");
         return mapper.writeValueAsString(reply);
     }
 

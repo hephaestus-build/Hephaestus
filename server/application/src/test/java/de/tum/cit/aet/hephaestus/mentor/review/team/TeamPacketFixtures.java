@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /** Sealed rows of a team review as the reader returns them, with no database. */
@@ -31,8 +32,29 @@ final class TeamPacketFixtures {
     static SealedTeamResult result(
             UUID id, long practiceId, ResultOutcome outcome, String summary, UUID versionId, Instant recordedAt) {
         var problems = outcome == ResultOutcome.NOT_MET
-                ? List.of(new AdmittedProblemSnapshot(UUID.randomUUID(), problem(summary, "Add a fallback route")))
-                : List.<AdmittedProblemSnapshot>of();
+                ? List.of(new Problem(UUID.randomUUID(), "key:" + practiceId + "-" + summary, summary, "Add a route"))
+                : List.<Problem>of();
+        return result(id, practiceId, outcome, summary, versionId, recordedAt, problems);
+    }
+
+    /** A problem of a seeded result: its identity within the practice, and the next step it names, if any. */
+    record Problem(
+            UUID id,
+            String identity,
+            String summary,
+            @Nullable String nextStep) {}
+
+    static SealedTeamResult result(
+            UUID id,
+            long practiceId,
+            ResultOutcome outcome,
+            String summary,
+            UUID versionId,
+            Instant recordedAt,
+            List<Problem> seeded) {
+        var problems = seeded.stream()
+                .map(each -> new AdmittedProblemSnapshot(each.id(), problem(each.summary(), each.nextStep())))
+                .toList();
         var candidate = new ResultCandidate(
                 practiceId,
                 practiceId + 100,
@@ -46,8 +68,9 @@ final class TeamPacketFixtures {
                 null,
                 new HostCoverage(true, List.of(), 1, 0, 0, List.of()),
                 problems.stream().map(AdmittedProblemSnapshot::candidate).toList());
+        var identities = seeded.stream().collect(Collectors.toMap(Problem::id, Problem::identity));
         return new SealedTeamResult(
-                new AdmittedResultSnapshot(id, candidate, problems), TEAM_ITEM, versionId, recordedAt);
+                new AdmittedResultSnapshot(id, candidate, problems), TEAM_ITEM, versionId, recordedAt, identities);
     }
 
     /**

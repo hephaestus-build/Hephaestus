@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.spi;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -39,8 +40,19 @@ public interface SealedReviewReads {
      * @param teamItemId the team item whose version the result read
      * @param versionId the submitted version that the result read
      * @param recordedAt when the review recorded the result
+     * @param problemIdentities each problem's identity within its practice and item, for the problems that have one.
+     *     It matches a problem to a decision and to an earlier choice, and never leaves the server.
      */
-    record SealedTeamResult(AdmittedResultSnapshot result, long teamItemId, UUID versionId, Instant recordedAt) {}
+    record SealedTeamResult(
+            AdmittedResultSnapshot result,
+            long teamItemId,
+            UUID versionId,
+            Instant recordedAt,
+            Map<UUID, String> problemIdentities) {
+        public SealedTeamResult {
+            problemIdentities = Map.copyOf(problemIdentities);
+        }
+    }
 
     record PreviousTeamReview(UUID reviewId, Instant sealedAt, List<SealedTeamResult> results) {
         public PreviousTeamReview {

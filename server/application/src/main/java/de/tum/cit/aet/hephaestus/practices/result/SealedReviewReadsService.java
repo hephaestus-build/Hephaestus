@@ -29,6 +29,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
     private final ItemIndexService items;
     private final SubmittedVersions versions;
     private final PersonProcessingSuppression suppression;
+    private final ProblemRepository problems;
 
     @Override
     @Transactional(readOnly = true)
@@ -63,12 +64,23 @@ public class SealedReviewReadsService implements SealedReviewReads {
         if (refs.values().stream().anyMatch(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE))
             return List.of();
         var snapshots = proof.snapshots(workspaceId, linked);
+        Map<UUID, Map<UUID, String>> identities = new HashMap<>();
+        for (var problem : problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
+                workspaceId, linked.stream().map(Result::getId).toList())) {
+            var identity = problem.getIdentity();
+            if (identity != null) {
+                identities
+                        .computeIfAbsent(problem.getResultId(), id -> new HashMap<>())
+                        .put(problem.getId(), identity);
+            }
+        }
         return linked.stream()
                 .map(result -> new SealedTeamResult(
                         Objects.requireNonNull(snapshots.get(result.getId())),
                         Objects.requireNonNull(refs.get(result.getId())).teamItemId(),
                         Objects.requireNonNull(refs.get(result.getId())).versionId(),
-                        result.getRecordedAt()))
+                        result.getRecordedAt(),
+                        identities.getOrDefault(result.getId(), Map.of())))
                 .toList();
     }
 

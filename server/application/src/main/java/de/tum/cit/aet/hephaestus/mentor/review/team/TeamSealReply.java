@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop.ChoicePoint;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -9,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -25,7 +27,7 @@ public final class TeamSealReply {
 
     static final int MAX_CITATIONS = 8;
 
-    private static final Set<String> FIELDS = Set.of("body", "citations");
+    private static final Set<String> FIELDS = Set.of("body", "citations", "choice", "revisits");
 
     private static final Pattern UUID_TEXT =
             Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
@@ -45,15 +47,29 @@ public final class TeamSealReply {
 
     public sealed interface Checked permits Accepted, Refused {}
 
-    /** @param citations the cited results, each once, in the order the model gave */
-    public record Accepted(String body, List<UUID> citations) implements Checked {
+    /**
+     * @param citations the cited results, each once, in the order the model gave
+     * @param choice the one optional choice point, null for none
+     * @param revisits the revisits that passed
+     * @param refusedRevisits the due revisits that were missing or did not pass; another call may write them (V53)
+     */
+    public record Accepted(
+            String body,
+            List<UUID> citations,
+            @Nullable ChoicePoint choice,
+            List<TeamSealLoop.Revisit> revisits,
+            List<TeamSealLoop.RevisitRefusal> refusedRevisits)
+            implements Checked {
         public Accepted {
             citations = List.copyOf(citations);
+            revisits = List.copyOf(revisits);
+            refusedRevisits = List.copyOf(refusedRevisits);
         }
 
         @Override
         public String toString() {
-            return "TeamSealReply.Accepted[citations=" + citations.size() + "]";
+            return "TeamSealReply.Accepted[citations=" + citations.size() + ", choice=" + (choice != null)
+                    + ", revisits=" + revisits.size() + ", refusedRevisits=" + refusedRevisits.size() + "]";
         }
     }
 
@@ -65,15 +81,24 @@ public final class TeamSealReply {
         NO_CITATION,
         UNKNOWN_CITATION,
         MEMBER_NAME,
-        GRADE_WORD
+        GRADE_WORD,
+        /** A due revisit that the reply did not write. */
+        MISSING,
+        /** A settled claim without evidence for every part of the note (V52). */
+        UNEARNED_CONCLUSION
     }
 
     /**
+     * @param candidates the problems that leave the team a choice ({@link TeamChoices#of}); none means no prompt
      * @param memberNames every name of every current member, display name and login, which the text must not hold as a
      *     whole word
      */
     public static Checked check(
-            ObjectMapper mapper, String output, TeamSealPacket packet, Collection<String> memberNames) {
+            ObjectMapper mapper,
+            String output,
+            TeamSealPacket packet,
+            List<TeamChoices.Candidate> candidates,
+            Collection<String> memberNames) {
         JsonNode reply;
         try {
             reply = mapper.readTree(output);
@@ -85,28 +110,62 @@ public final class TeamSealReply {
         }
         var bodyNode = reply.get("body");
         var citationNodes = reply.get("citations");
-        if (!bodyNode.isString() || !citationNodes.isArray() || citationNodes.size() > MAX_CITATIONS) {
-            return new Refused(Reason.MALFORMED);
-        }
+        if (!bodyNode.isString()) return new Refused(Reason.MALFORMED);
         String body = bodyNode.asString();
-        if (body.isBlank()
-                || body.codePointCount(0, body.length()) > MAX_BODY
-                || body.indexOf('\0') >= 0
-                || !StandardCharsets.UTF_8.newEncoder().canEncode(body)) {
-            return new Refused(Reason.MALFORMED);
-        }
-        var cited = new LinkedHashSet<UUID>();
-        for (var node : citationNodes) {
-            if (!node.isString() || !UUID_TEXT.matcher(node.asString()).matches()) {
-                return new Refused(Reason.MALFORMED);
-            }
-            cited.add(UUID.fromString(node.asString()));
-        }
+        if (!storable(body, MAX_BODY)) return new Refused(Reason.MALFORMED);
+        var cited = ids(citationNodes);
+        if (cited == null) return new Refused(Reason.MALFORMED);
         if (cited.isEmpty()) return new Refused(Reason.NO_CITATION);
         if (!packet.citable().containsAll(cited)) return new Refused(Reason.UNKNOWN_CITATION);
-        if (namesAMember(body, memberNames)) return new Refused(Reason.MEMBER_NAME);
-        if (GRADE.matcher(body).find()) return new Refused(Reason.GRADE_WORD);
-        return new Accepted(body, new ArrayList<>(cited));
+        var wording = wording(body, memberNames);
+        if (wording != null) return new Refused(wording);
+        TeamSealLoop.@Nullable ChoicePoint choice;
+        switch (TeamSealLoop.choice(reply.get("choice"), candidates, packet, memberNames)) {
+            case TeamSealLoop.ChoiceRefused(var reason) -> {
+                return new Refused(reason);
+            }
+            case TeamSealLoop.ChoiceOf(var read) -> choice = read;
+        }
+        return switch (TeamSealLoop.revisits(reply.get("revisits"), packet, memberNames)) {
+            case TeamSealLoop.RevisitsRefused(var reason) -> new Refused(reason);
+            case TeamSealLoop.RevisitsOf(var read) ->
+                new Accepted(body, new ArrayList<>(cited), choice, read.revisits(), read.refused());
+        };
+    }
+
+    /** One canonical id, or null. */
+    static @Nullable UUID id(@Nullable JsonNode node) {
+        return node != null
+                        && node.isString()
+                        && UUID_TEXT.matcher(node.asString()).matches()
+                ? UUID.fromString(node.asString())
+                : null;
+    }
+
+    /** Canonical ids, each once and at most {@link #MAX_CITATIONS}; null for anything else. */
+    static @Nullable Set<UUID> ids(@Nullable JsonNode values) {
+        if (values == null || !values.isArray() || values.size() > MAX_CITATIONS) return null;
+        var ids = new LinkedHashSet<UUID>();
+        for (var value : values) {
+            var id = id(value);
+            if (id == null) return null;
+            ids.add(id);
+        }
+        return ids;
+    }
+
+    /** Not blank, within {@code max} code points, and stored as it is: no NUL and no unpaired surrogate. */
+    static boolean storable(String text, int max) {
+        return !text.isBlank()
+                && text.codePointCount(0, text.length()) <= max
+                && text.indexOf('\0') < 0
+                && StandardCharsets.UTF_8.newEncoder().canEncode(text);
+    }
+
+    /** Why the text may not reach the shared discussion, or null: a member's name, or a grade. */
+    static @Nullable Reason wording(String text, Collection<String> memberNames) {
+        if (namesAMember(text, memberNames)) return Reason.MEMBER_NAME;
+        return GRADE.matcher(text).find() ? Reason.GRADE_WORD : null;
     }
 
     /**

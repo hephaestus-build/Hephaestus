@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
+import de.tum.cit.aet.hephaestus.project.spi.DecisionState;
+import de.tum.cit.aet.hephaestus.project.spi.TeamDecisions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -88,8 +90,62 @@ class TeamSealPostTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** V50, V52: the choice point and each revisit cite by the ordinals of the packet's sources. */
+    @Test
+    void shouldCarryTheChoicePointAndEachRevisitWithTheirCitationsAsOrdinals() {
+        var packet = packet();
+        var problem = route.result().problems().getFirst();
+        var choice = new TeamSealLoop.ChoicePoint(
+                new TeamChoices.Candidate(problem.id(), route.result().id(), 3, "route-fallback"),
+                List.of(new TeamPost.Option("retry", "Retry once"), new TeamPost.Option("skip", "Skip the step")),
+                List.of(route.result().id()));
+        var decision = new TeamDecisions.Head(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                4,
+                "labels",
+                earlier.versionId(),
+                DecisionState.OPEN,
+                null,
+                SEALED.minusSeconds(3600));
+        var revisit = new TeamSealLoop.Revisit(
+                decision,
+                TeamPost.Conclusion.CHANGE_SHOWN,
+                "The labels now read clearly.",
+                List.of(labels.result().id()));
+        var reply = new TeamSealReply.Accepted(
+                "The route has no fallback.", List.of(route.result().id()), choice, List.of(revisit), List.of());
+
+        var post = TeamSealPost.of(TEAM, review, request, packet, reply);
+
+        int routeOrdinal = ordinalOf(packet, route.result().id());
+        int labelsOrdinal = ordinalOf(packet, labels.result().id());
+        assertThat(post.content()).isInstanceOfSatisfying(TeamPost.Composed.class, composed -> {
+            assertThat(composed.choice()).isNotNull();
+            assertThat(composed.choice().problemId()).isEqualTo(problem.id());
+            assertThat(composed.choice().citationOrdinals()).containsExactly(routeOrdinal);
+            assertThat(composed.revisits()).singleElement().satisfies(each -> {
+                assertThat(each.decisionId()).isEqualTo(decision.rootId());
+                assertThat(each.decisionRecordId()).isEqualTo(decision.id());
+                assertThat(each.citationOrdinals()).containsExactly(labelsOrdinal);
+            });
+        });
+        assertThat(post.sources())
+                .filteredOn(TeamPost.Source::cited)
+                .extracting(TeamPost.Source::ordinal)
+                .containsExactlyInAnyOrder(routeOrdinal, labelsOrdinal);
+    }
+
+    private static int ordinalOf(TeamSealPacket packet, UUID result) {
+        return packet.sources().stream()
+                .filter(source -> source.id().equals(result))
+                .findFirst()
+                .orElseThrow()
+                .ordinal();
+    }
+
     private static TeamSealReply.Accepted reply(UUID... citations) {
-        return new TeamSealReply.Accepted("The route has no fallback.", List.of(citations));
+        return new TeamSealReply.Accepted("The route has no fallback.", List.of(citations), null, List.of(), List.of());
     }
 
     private TeamSealPacket packet() {
