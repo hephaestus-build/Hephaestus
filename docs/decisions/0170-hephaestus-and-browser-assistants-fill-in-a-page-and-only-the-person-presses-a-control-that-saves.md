@@ -105,7 +105,7 @@ Option 6.
      - `open_page`: opens a Hephaestus page from the command list of the app, such as a practice, a review or a setting.
      - `ask_hephaestus`: opens the conversation with the question in the composer. The person sends it.
    - One command list in `src/lib/commands/` names every page and action that a person can open: the ⌘K palette, the keyboard shortcuts, the "?" sheet, `aria-keyshortcuts` and `open_page` read it. Why: each command then has one home, and a page that the palette reaches is a page that a browser assistant reaches.
-   - A Hephaestus tool reads no data that the page does not show. It opens a page, and the assistant then reads that page with `snapshot`.
+   - A Hephaestus tool reads no data that the page does not show. It opens a page, and the assistant then reads that page as the person sees it. `snapshot` lists only the controls, with their labels and values. Text on the page is what the assistant reads from the page itself.
      Why: a page that shows feedback delivers it when it loads, and the page records that delivery. A tool that read feedback from the API would deliver it to a destination that the delivery rules do not know. Through the page, the feedback reaches the person on the practice page, a destination that the rules already cover.
    - A Hephaestus tool takes no workspace argument. `open_page` opens only pages of the workspace of the current page, or the person's own settings.
    - Every Hephaestus tool sets `untrustedContentHint`.
