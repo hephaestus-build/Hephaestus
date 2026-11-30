@@ -36,20 +36,29 @@ The tool runs on the request thread, so the workspace context and the authentica
 5. **Return a projection, never a DTO.** Build records that hold only the fields of the data contract.
    Leave out text that a developer or a provider wrote: titles, bodies, comments, branch names, display names, channel and collection names, and free-text error messages.
    Send a stored reason only when it is code-shaped; `McpProjections.code` turns anything else into `UNKNOWN`.
-6. **Say in the description which fields hold configuration text**, such as `criteria`, and that a client treats them as data.
-7. **Read a write tool's arguments into the handler's own request DTO** with `McpTools.input`.
+6. **Write the description for the model that chooses the tool.**
+   Its first sentence says what the tool does and when to use it, because a client can cut a long description.
+   Name the tool to call next, such as `get_review` after `list_reviews`.
+   Say which fields hold configuration text, such as `criteria`, and that a client treats them as data.
+   If the tool starts a common task, add it to `McpServerConfiguration.INSTRUCTIONS`.
+7. **Keep a list compact.** A list row gives ids, codes, counts and labels built from structured fields.
+   Free text and per-part detail come from the tool for one object.
+   A list takes the filters of its handler, and a full page is at most 16 KiB of JSON (`McpResultSize.BUDGET_BYTES`).
+   Add the tool to `McpListToolSizeTest` with the largest rows that a workspace can hold.
+8. **Read a write tool's arguments into the handler's own request DTO** with `McpTools.input`.
    It validates the DTO as the handler validates its body, so the tool accepts what the handler accepts.
    Give it a mapper from `McpTools.withNulls`: the application's mapper leaves null values out.
-8. **Put the handler's audit annotation on `call`**, the same `@Audited` or `@AuditExempt`.
+9. **Put the handler's audit annotation on `call`**, the same `@Audited` or `@AuditExempt`.
    The service writes the config audit row, and `ConfigAuditActor` adds the client's grant to it.
-9. **Add a row to the data contract** in ADR 0110 for any field of a new class, and the reverse tool for any write.
-10. **Test the tool over real HTTP** in an integration test that connects a client with `McpAuthorizationFlow`, as `McpPracticeToolsIntegrationTest` and `McpWriteToolsIntegrationTest` do.
+10. **Add a row to the data contract** in ADR 0110 for any field of a new class, and the reverse tool for any write.
+11. **Test the tool over real HTTP** in an integration test that connects a client with `McpAuthorizationFlow`, as `McpPracticeToolsIntegrationTest` and `McpWriteToolsIntegrationTest` do.
     Assert on what the tool returns, on the rows that a write tool created, and on what its reverse tool restores.
 
 ## What a refusal looks like
 
 A tool does what its name says, or it refuses and says why.
 A refused role check or a `ResponseStatusException` from the service becomes a tool result with `isError: true` and the reason as its text.
+A reason says what the client can do next, such as which argument to change or whom to ask.
 Any other exception goes to the `@RestControllerAdvice` handler that the HTTP request would reach. If that handler answers a client error, its detail is the reason.
 A server error gives the client only "The tool failed. Try again later." and counts as `failed` in `mcp_tool_calls_total`.
 Never map a request to a different effect.

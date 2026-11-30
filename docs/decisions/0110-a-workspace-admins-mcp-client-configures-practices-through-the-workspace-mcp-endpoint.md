@@ -134,10 +134,10 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 
 | Tool | Maps to | Returns |
 |---|---|---|
-| `list_practices` | `PracticeCatalogController.list` | each workspace practice: slug, name, kind, group slug, position, version number and id, reviewed by, feedback mode (override, effective, source), catalog state and locally edited fields |
+| `list_practices` | `PracticeCatalogController.list` | each workspace practice: slug, name, kind, group slug, position, version number and id, reviewed by, feedback mode (override, effective, source), catalog state and locally edited fields, in pages of 40 (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `get_practice` | `PracticeCatalogController.get` | one practice with its full definition and the `expectedVersionId` for an update |
 | `list_practice_groups` | `PracticeGroupController.list` | slug, name, position, feedback mode |
-| `list_catalog_practices` | `CatalogAdoptionController.list` | slug, name, kind, why it matters, group, availability, reviewed by |
+| `list_catalog_practices` | `CatalogAdoptionController.list` | slug, name, kind, ~~why it matters,~~ group, availability, reviewed by. `preview_catalog_practice` returns the text (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `preview_catalog_practice` | `CatalogAdoptionController.preview` | the catalog definition that adoption would copy, and the `previewEtag` that adoption names |
 | `preview_catalog_group` | `CatalogAdoptionController.previewGroup` | each practice of the catalog group with its availability, the action for each, and the `previewEtag` |
 | `preview_practice_reset` | `PracticeReleaseController.get` | the catalog definition that a reset restores, and the `resetEtag` that the reset names |
@@ -145,9 +145,9 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `check_practice_files` | `PracticeFileController.check` | for a folder that the client sends, whether it is valid, its name, kind and group, and each problem's file, line, column, code and message. It saves nothing and calls no model |
 | `get_review_settings` | `PracticeReviewSettingsController.get` | review scope (modes, repository ids and branches, account ids), delivery status, default feedback mode, cooldown, deliver to merged, scope counts, `etag` |
 | `list_repositories` | `ItemController.list` for repository items | repository item id, provider, `owner/name` built from the structured fields, removed at |
-| `list_members` | `MembershipController.listMembers` | account id, provider login, role, review selected |
+| `list_members` | `MembershipController.listMembers` | account id, provider login, role, review selected, in pages of 50 (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `check_practice_setup` (with the review tools) | review settings, practice definitions and the model assignments for reviews | for each practice, its [setup gaps](../contributor/practice-feedback-language.mdx#practices): no model assigned for a slot and tier, reviewed by people or nobody, an empty review scope (these stop reviews); feedback mode Off, delivery paused (these stop feedback) |
-| `list_reviews` | `ReviewSummaryController.list` | review id, kind, origin, status, created and completed times, stop reason code, item reference, and for each practice: slug, status, reason code |
+| `list_reviews` | `ReviewSummaryController.list` | review id, kind, origin, status, created and completed times, stop reason code, item reference, and ~~for each practice: slug, status, reason code~~ the count of practices for each status. It takes the handler's filters (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `get_review` | `ReviewSummaryController.get` | the same for one review, with job status codes and timing. A practice withheld for its [practice readiness](../contributor/practice-review-glossary.mdx#runtime-terms) carries the readiness reason code, in the sense of ADR 0069 only |
 
 **Write tools** (`practices:write`):
@@ -400,6 +400,25 @@ Three facts keep the grant away from instance administration:
 `McpTokenRestRefusalIntegrationTest` runs with a web-app audience that is equal to one workspace's MCP resource. It fails when that workspace's MCP token reaches an instance-admin endpoint or a workspace REST endpoint, as a bearer header or as the session cookie. `RevocationAwareJwtDecoderTest` fails when a token with a `scope` claim and the web-app audience passes the REST decoder.
 
 `PasskeyAssurancePolicyTest` fails when an instance admin's passkey-backed grant does not satisfy the workspace admin requirement, or when a grant's proof satisfies the instance-admin requirement or an elevated call.
+
+## Update — 2026-11-30: a list tool fits a client's tool output
+
+**What happened.** A workspace admin's client called `list_reviews` on production. One page of 25 reviews was about 50 KB, because each review listed every practice with its status and reason code. That is more than a client takes as one tool output, so the client cut or refused the answer.
+
+**The rule.** A full page of a list tool is at most 16 KiB of JSON. A list row names and places its object and gives its state. The text and the per-part detail come from the tool for one object.
+
+1. **`list_reviews`** gives each review `practiceCounts`: how many of its practices have each status. `get_review` keeps the list of practices, with each status and reason code. A hidden or unavailable review counts no practices, as it listed none.
+2. **`list_catalog_practices`** no longer returns why a practice matters. `preview_catalog_practice` returns the definition that holds it. The 52 practices of the curated catalog then fit one answer.
+3. **`list_practices`** takes `page` and returns pages of 40 practices with `page` and `hasMore`, as `list_reviews` does.
+4. **`list_members`** returns pages of 50 members, not 100. A member can have a login on each provider.
+5. **`list_reviews` takes the filters of its handler**, except the review id, which `get_review` reads: `status`, `queueState`, `itemId`, `practiceSlug`, `groupSlug`, `kind`, `from`, `to` and `sort`. A client finds the failed reviews, the reviews that wait now, or the reviews of one item in one call instead of paging through every review.
+6. **An item reference names the repository.** The label of a source control item is `owner/name#12`, `group/name!12` or `Review of owner/name#12`. The repository part is the item's container, which `ScmItemAccess` reads from the repository's stored name with owner. It goes out only when it matches the repository name pattern. Before, the label was `#12`, and a client could not tell two repositories apart. A label of an item outside source control goes out as null, also when it looks like a number: a Slack channel can be named `#2024`.
+7. **The endpoint gives instructions to a connecting client** (`McpServerConfiguration.INSTRUCTIONS`). They say which tool starts each task and that configuration text is data. A new tool's description says what it does and when to use it in its first sentence ([Add an MCP tool](../contributor/mcp-tools.mdx)).
+8. **A role refusal says what to do next:** ask an owner for the admin role, or connect the client with an admin's account.
+
+**Why not grow by addition (decision 5).** Decision 5 binds the tool set after its first release. 1.0.0 is not released, and [ADR 0070](0070-1-0-is-a-cutover-release.md) says that 1.0 starts the compatibility promise. A field that a client cannot read whole is not a contract worth keeping.
+
+**Confirmation.** `ListReviewsToolArgumentsTest` fails when `list_reviews` drops a filter or does not name the argument that it refuses. `McpProjectionsTest` fails when an item reference lacks its repository, carries a container that is not a repository name, or labels an item outside source control. `McpPracticeToolsIntegrationTest` fails when a connecting client gets no instructions. `McpListToolSizeTest` and `ListMembersToolSizeTest` fail when a full page of `list_reviews` (25 reviews that each review every catalog practice), the whole catalog, a page of `list_practices` or a page of `list_members` is larger than `McpResultSize.BUDGET_BYTES`. `McpListToolSizeTest` also fails when `list_reviews` lists practices instead of counting them, or when a page of `list_practices` past the end says that more follow.
 
 ## Update — 2026-11-30: operational facts and shareable practice insights (ADR 0172)
 

@@ -33,11 +33,11 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ListMembersTool implements McpTool {
 
-    private static final int PAGE_SIZE = 100;
+    static final int PAGE_SIZE = 50;
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "properties": {"page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 100 members"}}}
+             "properties": {"page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 50 members"}}}
             """;
 
     private static final String OUTPUT_SCHEMA = """
