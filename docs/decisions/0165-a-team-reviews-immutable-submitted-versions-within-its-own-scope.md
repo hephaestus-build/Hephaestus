@@ -94,7 +94,7 @@ Not enforced yet. The implementation must add:
 - One anchor test with two citations for each adapter, with one bad quote that refuses the candidate.
 - A test that a renamed or deleted element still resolves in its own version.
 - A test that a missing source withholds and never records **Not met**.
-- An architecture test: no person route, staff route, research export or public read returns a team observation.
+- An architecture test: no person route, research export or public read returns a team observation. A staff route returns one only as ADR 0167 decision 3 allows.
 - Erasure and withdrawal tests before any writer.
 - A test that a seal with `OBSERVATIONS` starts no composer run, mailbox event or feedback row.
 - Before a team composition: tests that its prompt holds no personal record and that it writes no result or evidence.
@@ -128,7 +128,7 @@ Decisions 1 to 10 and 13 stay.
 
 **Decision 11: each team seal chooses once.** A sealed review of a team item chooses `TEAM` or `OBSERVATIONS` at seal, and the server stores the reason. Nothing chooses again. `WORK_PLACE` does not apply, because a team item has no work place at a provider.
 
-- `TEAM` applies to a requested review in an enabled workspace, when the conditions for a model run hold. These include the workspace's model assignment and payer, and the AI choice rule below.
+- `TEAM` applies to a requested review in an enabled workspace, when the conditions for a model run hold. These include the workspace's model assignment and payer, and the course rule for AI below.
 - Otherwise the seal records `OBSERVATIONS`. It starts no composer and writes no mailbox event.
 - The team then reads the observations and one fixed notice. No team view shows the reason.
 - The reason stays on the record (`team_feedback.stop_reason`) and in metrics. A workspace admin sees counts only.
@@ -141,13 +141,12 @@ Decisions 1 to 10 and 13 stay.
 - A `TEAM` seal writes one `REVIEW_SEALED` event under the team's key. Retries, delivery keys and readback follow ADR 0160 and [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md).
 - Practice Review still owns applicability, coverage, observations and the seal. The composer creates no evidence and changes no result.
 - The composer reads the item's sealed rows, its earlier review, the team place and the team's current decisions and guidance. It never reads a personal record.
-- Every post to the team place draws only on discussion and earlier reviews from after the latest current member joined. This includes each answer to a member's question.
-- An earlier review counts only if it sealed after that time.
-- Excluded history never appears through an answer, a citation, a rollup, a search or a notification.
-- Current decisions and guidance have their own reader rule. Every current member reads them, whatever their join date.
+- Every post to the team place may draw on the team's discussion and its earlier reviews. The join dates of the members do not limit this (ADR 0167 decision 3). This includes each answer to a member's question.
+- Some history is closed to a current member, such as a withdrawn version. It never appears in an answer, a citation, a rollup or a search. It also never appears in a notification.
+- Every current member reads the current decisions and guidance, whatever their join date.
 - It writes team guidance and the team place only. It writes no work comment, contact or Slack message.
-- Team guidance takes the `TEAM` audience that ADR 0160 reserves. Only current members of that team read it (ADR 0162 decision 4).
-- Each read, send and model load checks current team membership. A non-member gets the same refusal as for a missing record.
+- Team guidance takes the `TEAM` audience that ADR 0160 reserves. Current members of that team read it (ADR 0162 decision 4). The workspace's staff also read it (ADR 0167 decision 3).
+- Each read, send and model load checks current team membership or the staff role. Anyone else gets the same refusal as for a missing record.
 - The reader sees what Hephaestus used ([ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) decision 8).
 
 ### The team place
@@ -174,7 +173,7 @@ These rows now apply in the table of decision 13:
 
 - Withdrawal of a version also hides the guidance and replies that cite it, and marks them stale. No later composition reads them.
 - Erasure of a member empties their messages and removes their name from them. Each empty message keeps its place in the thread.
-- It removes the versions that the member captured. It also redacts the mentor's replies and guidance that quote them.
+- The versions that the member submitted stay with the team, without their name or notes. The mentor's replies and guidance that quote the member's messages are redacted.
 - A message that another member wrote stays, also if it quotes the erased member.
 - A decision that an erased member recorded stays without their name.
 - A member who leaves a team loses access at once. Their messages stay under their name until an erasure empties them.
@@ -182,32 +181,30 @@ These rows now apply in the table of decision 13:
 
 ### Open until the maintainer and the course owner decide
 
-The stricter rule applies until each is decided.
+Until each is decided, the maintainer's default of 2026-11-30 applies. It is a sensible default, not the strictest option.
 
-- **Staff.** A workspace admin sees that a team exists, its members and its counts, but no message, guidance or version.
-- **New members.** They see the team place from the time they join, with the current decisions and guidance.
-- **AI choice.** `TEAM` needs an explicit AI choice that admits the model from each current member. One refusal or missing answer gives `OBSERVATIONS`.
-- **Review under a refusal.** It is open whether Practice Review can process a team item when a member refuses AI. This needs a decision before the first writer.
+- **Staff.** The workspace's staff read a team's versions, reviews, feedback and decisions (ADR 0167 decision 3). Thus they can support the team. Students are told this when the course starts. A student's private conversations with their own mentor stay private.
+- **New members.** They see the team's full history, as in any shared team tool. Joining says so (ADR 0167 decision 3).
+- **AI for team work: a course rule.** The team mentor is part of the course. A workspace admin turns on team AI for the course workspace. The team's work then goes to the course's approved AI option. Joining a team project says so in one line. There is no per-member gate and no extra prompt. A member's own AI choice still governs their personal conversations.
+- **Without the course rule.** No model reads a team's work, the review included. The review ends with `TEAM_AI_NOT_PERMITTED`.
 - **Erasure against team custody.** The erasure rule above applies.
-- **Retention.** It is the shortest option.
+- **Retention.** Team work and its feedback stay until 6 months after the course ends. Any current member may delete a version, and the feedback made from it goes with it. Recorded decisions stay.
 
 ### Consequences of this update
 
 - Good: personal and team mentoring share one pipeline, one retry contract and one provenance rule.
 - Bad: January depends on the mentor runtime, its erasure gates and the release sequence.
-- Bad: under the stricter AI rule, one member's refusal leaves the whole team without the mentor.
+- Bad: a member who does not want AI for their team work cannot opt out inside the course workspace.
 - This replaces the earlier consequence about a team that reads observations until a composition exists.
 
 ### Confirmation of this update
 
 Not enforced yet. Before the team mentor is enabled, tests must add these checks:
 
-- A non-member gets the same refusal for the team place, a thread, an observation and a host.
+- An outsider gets the same refusal for a thread, an observation and a host. Members and staff are not outsiders.
 - A canary personal goal and message reach neither the team place nor a team composer request.
 - After a member leaves, their next personal load returns no team evidence.
 - A retried seal gives one team revision.
 - Withdrawal hides the guidance and replies that cite the version.
-- A review that runs although a member refuses AI records `OBSERVATIONS` and the reason. No team view shows that reason.
+- In a workspace without the course rule, a requested team review ends with `TEAM_AI_NOT_PERMITTED` and reaches no model.
 - No team step writes to Slack.
-- After a member joins, no team request holds discussion or an earlier review from before that time. This includes the request for an answer.
-- After a member joins, no answer, citation, rollup, search or notification shows that excluded history.
