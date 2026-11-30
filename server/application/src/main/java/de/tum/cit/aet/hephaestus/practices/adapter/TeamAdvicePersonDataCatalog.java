@@ -76,7 +76,8 @@ public class TeamAdvicePersonDataCatalog implements PersonDataCatalog {
 
         /**
          * The update locks the revisions itself, so the team redaction lock comes first (lock_team_redaction): only when
-         * a revision with text matches, and after no version or result lock, since this step takes none.
+         * a revision with text matches, and after no version or result lock, since this step takes none. The pass holds
+         * the person-data copy fence, so the wait is bounded: a held lock leaves the step for a later pass.
          */
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {

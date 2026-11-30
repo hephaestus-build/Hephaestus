@@ -77,26 +77,6 @@ tests:
         alertname: HephaestusProviderRemovalNeedsConfirmation
         exp_alerts: []
 
-  - name: a wait of more than a minute for the team redaction lock fires, a short wait stays silent
-    interval: 1m
-    input_series:
-      - series: 'team_redaction_lock_wait_seconds_count{job="hephaestus",taker="workspace_purge"}'
-        values: "0 1 1 2 2 2"
-      - series: 'team_redaction_lock_wait_seconds_bucket{job="hephaestus",taker="workspace_purge",le="60.0"}'
-        values: "0 1 1 1 1 1"
-    alert_rule_test:
-      - eval_time: 2m
-        alertname: HephaestusTeamRedactionLockSlow
-        exp_alerts: []
-      - eval_time: 3m
-        alertname: HephaestusTeamRedactionLockSlow
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A removal of team text waited more than a minute for the team redaction lock
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: a stopped erasure fires, automatic recovery without a stopped erasure stays silent
     interval: 1m
     input_series:
