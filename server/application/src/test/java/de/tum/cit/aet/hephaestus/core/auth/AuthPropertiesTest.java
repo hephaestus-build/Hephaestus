@@ -22,6 +22,7 @@ import org.springframework.boot.context.properties.source.ConfigurationPropertyS
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.MutablePropertySources;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.core.io.ClassPathResource;
 
@@ -99,6 +100,35 @@ class AuthPropertiesTest extends BaseUnitTest {
         assertThat(configured.accessTtl()).isEqualTo(Duration.ofHours(2));
         assertThat(configured.sessionMaxLifetime()).isEqualTo(Duration.ofDays(3));
         assertThat(configured.stepUpMaxAge()).isEqualTo(Duration.ofMinutes(2));
+    }
+
+    @Test
+    void shouldBindAnOidcLoginProviderSeedFromTheVariablesThatTheChartRenders() throws IOException {
+        var sources = new MutablePropertySources();
+        // Spring maps variable names to properties only for the source with the process environment's name.
+        sources.addFirst(new SystemEnvironmentPropertySource(
+                StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+                Map.of(
+                        "HEPHAESTUS_AUTH_LOGINPROVIDERS_STAGING_TYPE", "OIDC",
+                        "HEPHAESTUS_AUTH_LOGINPROVIDERS_STAGING_BASEURL", "https://staging.example.org/test-idp",
+                        "HEPHAESTUS_AUTH_LOGINPROVIDERS_STAGING_CLIENTID", "hephaestus-staging",
+                        "HEPHAESTUS_AUTH_LOGINPROVIDERS_STAGING_CLIENTSECRET", "s3cret",
+                        "HEPHAESTUS_AUTH_LOGINPROVIDERS_STAGING_DISPLAYNAME", "Staging test sign-in")));
+        new YamlPropertySourceLoader()
+                .load("application", new ClassPathResource("application.yml"))
+                .forEach(sources::addLast);
+        var binder = new Binder(
+                ConfigurationPropertySources.from(sources), new PropertySourcesPlaceholdersResolver(sources));
+
+        AuthProperties configured = binder.bindOrCreate("hephaestus.auth", Bindable.of(AuthProperties.class));
+
+        assertThat(configured.loginProviders().get("staging"))
+                .isEqualTo(new AuthProperties.LoginProviderSeed(
+                        ProviderType.OIDC,
+                        "https://staging.example.org/test-idp",
+                        "hephaestus-staging",
+                        "s3cret",
+                        "Staging test sign-in"));
     }
 
     @ParameterizedTest

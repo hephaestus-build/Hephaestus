@@ -160,6 +160,35 @@ await test("admin assurance follows the operator's value and defaults to on", ()
 	);
 });
 
+await test("an OpenID Connect login provider reaches the server as a first-start seed, with its secret from the Secret", () => {
+	const oidc = {
+		issuer: "https://staging.example.org/test-idp",
+		clientId: "hephaestus-staging",
+		displayName: "Staging test sign-in",
+	};
+	const server = serverOf([
+		...layersFor("small"),
+		{ config: { auth: { oidcProviders: { staging: oidc } } } },
+	]);
+	const prefix = "HEPHAESTUS_AUTH_LOGINPROVIDERS_STAGING";
+
+	assert.equal(envValue(server, `${prefix}_TYPE`), "OIDC");
+	assert.equal(envValue(server, `${prefix}_BASEURL`), oidc.issuer);
+	assert.equal(envValue(server, `${prefix}_CLIENTID`), oidc.clientId);
+	assert.equal(envValue(server, `${prefix}_DISPLAYNAME`), oidc.displayName);
+	assert.deepEqual(get(env(server, `${prefix}_CLIENTSECRET`), "valueFrom", "secretKeyRef"), {
+		name: secretName,
+		key: "OIDC_STAGING_CLIENT_SECRET",
+	});
+	assert.deepEqual(
+		list(get(container(serverOf(layersFor("small"))), "env")).filter((variable) =>
+			String(get(variable, "name")).startsWith("HEPHAESTUS_AUTH_LOGINPROVIDERS_"),
+		),
+		[],
+		"no provider by default",
+	);
+});
+
 await test("the longest release names render bounded, distinct and consistent objects", () => {
 	// Helm accepts release names of up to 53 characters. These two differ only in the last one.
 	const releases = [`${"r".repeat(52)}a`, `${"r".repeat(52)}b`];
@@ -550,6 +579,11 @@ await test("no container holds text that Kubernetes rewrites, beyond the referen
 const withSandbox = (change: object): Layer[] => [...layersFor("small"), sandboxLayer, change];
 
 await test("values that the chart does not accept fail the render", () => {
+	const provider = {
+		issuer: "https://login.example.org",
+		clientId: "hephaestus",
+		displayName: "Login",
+	};
 	const withoutPrepared = [profile("small"), operator];
 	const { host: _host, ...withoutHost } = operator;
 	const { secret: _secret, ...withoutSecret } = operator;
@@ -561,6 +595,45 @@ await test("values that the chart does not accept fail the render", () => {
 			/images[./]server/u,
 		],
 		["values without the prepared lock file", withoutPrepared, /images|release/u],
+		...(
+			[
+				// Helm names a refused key, not its path.
+				[
+					"a login provider ID that an environment variable cannot carry",
+					{ "test-idp": provider },
+					/propertyName 'test-idp'/u,
+				],
+				[
+					"a login provider ID of a shipped provider",
+					{ gitlab: provider },
+					/propertyName 'gitlab'/u,
+				],
+				[
+					"an issuer that is not HTTPS",
+					{ staging: { ...provider, issuer: "http://login.example.org" } },
+					/oidcProviders\/staging\/issuer/u,
+				],
+				[
+					"an issuer with credentials in its address",
+					{ staging: { ...provider, issuer: "https://user:pass@login.example.org" } },
+					/oidcProviders\/staging\/issuer/u,
+				],
+				[
+					"a display name longer than the database column",
+					{ staging: { ...provider, displayName: "x".repeat(256) } },
+					/oidcProviders\/staging\/displayName/u,
+				],
+				[
+					"a login provider without a client ID",
+					{ staging: { ...provider, clientId: "" } },
+					/oidcProviders\/staging\/clientId/u,
+				],
+			] as const
+		).map(([label, providers, refusal]): [string, Layer[], RegExp] => [
+			label,
+			[...layersFor("small"), { config: { auth: { oidcProviders: providers } } }],
+			refusal,
+		]),
 		[
 			"a generic environment hatch",
 			[...layersFor("small"), { server: { extraEnv: [{ name: "X", value: "y" }] } }],

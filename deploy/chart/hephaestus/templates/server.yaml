@@ -255,6 +255,18 @@ spec:
               value: {{ $config.gitlab.oauthBaseUrl | quote }}
             - name: GITLAB_OAUTH_DISPLAY_NAME
               value: {{ $config.gitlab.oauthDisplayName | quote }}
+            {{- range $id, $provider := $config.auth.oidcProviders }}
+            {{- $prefix := printf "HEPHAESTUS_AUTH_LOGINPROVIDERS_%s" (upper $id) }}
+            - name: {{ $prefix }}_TYPE
+              value: "OIDC"
+            - name: {{ $prefix }}_BASEURL
+              value: {{ $provider.issuer | quote }}
+            - name: {{ $prefix }}_CLIENTID
+              value: {{ $provider.clientId | quote }}
+            - name: {{ $prefix }}_DISPLAYNAME
+              value: {{ $provider.displayName | quote }}
+            {{- include "hephaestus.secretEnv" (dict "root" $ "env" (printf "%s_CLIENTSECRET" $prefix) "key" (printf "OIDC_%s_CLIENT_SECRET" (upper $id))) | nindent 12 }}
+            {{- end }}
             - name: PAGE_EXPERIENCE_METRICS
               value: {{ $config.pageExperienceMetrics | quote }}
             - name: BROWSER_FAULT_REPORTS

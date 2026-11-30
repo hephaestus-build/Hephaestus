@@ -438,6 +438,10 @@ config:
     assuranceEnforced: true
     bootstrapAdmins: []
     browserExtensionIds: []
+    # OpenID Connect login providers that the server adds at its first start, keyed by registration ID:
+    # docs/admin/sign-in-with-openid-connect.mdx. Each entry needs issuer, clientId and displayName, and the Secret
+    # key OIDC_<ID>_CLIENT_SECRET. An existing provider with the same ID is never changed.
+    oidcProviders: {}
     # An ISO-8601 instant, such as 2026-11-14T10:00:00Z. A server that starts after it makes a new JWT signing key
     # unless one is newer: docs/admin/secret-custody.mdx § Signing key. Empty keeps the current key.
     signingKeyNotBefore: ""

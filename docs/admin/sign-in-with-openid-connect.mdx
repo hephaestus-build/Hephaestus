@@ -53,6 +53,31 @@ Hephaestus reads the discovery document before it saves the provider. If it cann
 
 You cannot change the issuer of a saved provider. Each person's account is keyed on it. For another issuer, add another provider.
 
+### Add it from the Helm chart instead
+
+On Kubernetes, the server can add the provider at its first start, with no admin sign-in. The registration ID is the key under `config.auth.oidcProviders`. It starts with a lowercase letter and has 2 to 31 lowercase letters and digits, with no hyphen, because it becomes part of an environment variable name.
+
+```yaml
+config:
+  auth:
+    oidcProviders:
+      tum:
+        issuer: https://login.example.org/realms/example
+        clientId: hephaestus
+        displayName: TUM Login
+```
+
+1. Put the client secret in the [Secret](./kubernetes#create-the-secret) under the key `OIDC_<ID>_CLIENT_SECRET`, such as `OIDC_TUM_CLIENT_SECRET`. A server without that key does not start.
+2. Upgrade the release.
+
+The server adds the provider only when no provider with that registration ID exists. After it adds the provider, a change of these values has no effect.
+
+- Edit the display name, the client ID or the client secret in **Instance administration → Login providers**.
+- You cannot change the issuer. If the issuer is wrong, add an entry with a new registration ID and the correct issuer, and register its redirect URI at the provider.
+- To remove a provider, remove its entry from your values before you delete it. Otherwise the next start adds it again.
+
+The server does not read the discovery document when it adds the provider. If it cannot read the document later, the sign-in page does not show the button, and the server log names the issuer with `auth.oidc`. If the server refuses the issuer address itself, it adds nothing and logs `auth.login-provider: NOT seeding`.
+
 ## Check that it worked
 
 1. Open the sign-in page in a private browser window.
