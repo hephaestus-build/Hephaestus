@@ -110,8 +110,8 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
         account = linkedAccount();
         MentorAuthorization authorization = mock(MentorAuthorization.class);
         when(authorization.captureSlack(any(), any(), any())).thenAnswer(call -> {
-            if (busy) return MentorAuthorization.Capture.BUSY;
-            if (deny) return MentorAuthorization.Capture.REFUSED;
+            if (busy) return new MentorAuthorization.Capture.Busy();
+            if (deny) return new MentorAuthorization.Capture.Refused();
             VerifiedActor actor = call.getArgument(0);
             Binding where = call.getArgument(1);
             return Optional.ofNullable(actor.linkedAccountId())
@@ -122,7 +122,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                             7,
                             new AuthorityScope.Slack(
                                     where.workspaceId(), where.connectionId(), 13, actor.nativeActorId()))))
-                    .orElse(MentorAuthorization.Capture.REFUSED);
+                    .orElse(new MentorAuthorization.Capture.Refused());
         });
         intake = new MentorIntake(rows, fence, owners, authorization);
     }

@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
@@ -117,9 +117,9 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         ScopeStamp stamp = capture(workspaceId()).orElseThrow();
 
         assertThat(inTransaction(() -> authorization.captureApp(account, slack, null)))
-                .isEqualTo(Capture.REFUSED);
+                .isEqualTo(new Capture.Refused());
         assertThat(inTransaction(() -> authorization.captureApp(account, connected, workspaceId())))
-                .isEqualTo(Capture.REFUSED);
+                .isEqualTo(new Capture.Refused());
         assertThat(current(stamp, slack)).isFalse();
         assertThat(current(stamp, connected)).isFalse();
     }
@@ -133,7 +133,7 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         for (long refused : new long[] {blocked, unclaimed, missing}) {
             assertThat(inTransaction(() -> authorization.captureApp(refused, APP, null)))
                     .as("account %d", refused)
-                    .isEqualTo(Capture.REFUSED);
+                    .isEqualTo(new Capture.Refused());
         }
     }
 
@@ -147,10 +147,10 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
 
         assertThat(inTransaction(() -> authorization.captureApp(account, APP, suspended.getId())))
                 .as("a suspended workspace")
-                .isEqualTo(Capture.REFUSED);
+                .isEqualTo(new Capture.Refused());
         assertThat(inTransaction(() -> authorization.captureApp(account, APP, Long.MAX_VALUE - workspaceId())))
                 .as("no workspace")
-                .isEqualTo(Capture.REFUSED);
+                .isEqualTo(new Capture.Refused());
     }
 
     @Test
@@ -212,7 +212,7 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
 
         assertThat(inTransaction(() -> authorization.captureSlack(
                         new VerifiedActor("U1", account), new Binding(workspaceId(), 7, "T1"), slack)))
-                .isEqualTo(Capture.REFUSED);
+                .isEqualTo(new Capture.Refused());
         assertThat(current(stamp, slack)).isFalse();
     }
 
@@ -224,12 +224,12 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
 
         assertThat(recheck(stamp, APP)).isEqualTo(Recheck.BUSY);
         assertThat(inTransaction(() -> authorization.captureApp(account, APP, workspaceId())))
-                .isEqualTo(Capture.BUSY);
+                .isEqualTo(new Capture.Busy());
         leaving.commitAfter(CompletableFuture.completedFuture(null));
 
         assertThat(recheck(stamp, APP)).isEqualTo(Recheck.STALE);
         assertThat(inTransaction(() -> authorization.captureApp(account, APP, workspaceId())))
-                .isEqualTo(Capture.REFUSED);
+                .isEqualTo(new Capture.Refused());
     }
 
     @Test
@@ -283,7 +283,7 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
                 () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspaceId()));
 
         assertThat(inTransaction(() -> authorization.captureApp(account, APP, workspaceId())))
-                .isEqualTo(Capture.BUSY);
+                .isEqualTo(new Capture.Busy());
         editing.commitAfter(CompletableFuture.completedFuture(null));
 
         assertThat(busyCount("workspace", "busy") - busyBefore).isEqualTo(1);

@@ -126,7 +126,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         account = linkedAccount();
         authorization = mock(MentorAuthorization.class);
         when(authorization.captureSlack(any(), any(), any())).thenAnswer(call -> {
-            if (!capturing) return MentorAuthorization.Capture.REFUSED;
+            if (!capturing) return new MentorAuthorization.Capture.Refused();
             VerifiedActor actor = call.getArgument(0);
             Binding where = call.getArgument(1);
             return new MentorAuthorization.Capture.Stamped(new ScopeStamp(

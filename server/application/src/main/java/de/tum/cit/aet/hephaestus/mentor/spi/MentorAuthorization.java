@@ -29,9 +29,6 @@ public interface MentorAuthorization {
 
     /** The result of a capture. */
     sealed interface Capture {
-        Capture REFUSED = new Refused();
-        Capture BUSY = new Busy();
-
         /** The audience's authority holds, and the stamp records it. */
         record Stamped(ScopeStamp stamp) implements Capture {}
 

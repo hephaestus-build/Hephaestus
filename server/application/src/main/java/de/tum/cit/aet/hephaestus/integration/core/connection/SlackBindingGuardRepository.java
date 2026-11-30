@@ -25,8 +25,7 @@ interface SlackBindingGuardRepository extends JpaRepository<SlackBindingGuard, L
             WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND active AND team_id IS NOT NULL
             FOR SHARE SKIP LOCKED
             """, nativeQuery = true)
-    Optional<ActiveGuard> lockActive(
-            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+    Optional<ActiveGuard> lockActive(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     /** Whether the guard is active, without a lock: it tells a skipped row from a missing one. */
     @Query(value = """

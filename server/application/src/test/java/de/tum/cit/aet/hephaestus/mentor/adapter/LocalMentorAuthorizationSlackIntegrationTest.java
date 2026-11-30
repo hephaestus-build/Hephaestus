@@ -394,7 +394,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
 
         assertThat(inTransaction(() -> authorization.recheck(stamp, dm))).isEqualTo(Recheck.BUSY);
         assertThat(inTransaction(() -> authorization.captureSlack(actor, binding, dm)))
-                .isEqualTo(Capture.BUSY);
+                .isEqualTo(new Capture.Busy());
         revoking.commitAfter(CompletableFuture.completedFuture(null));
 
         assertThat(current(stamp, dm)).isFalse();
@@ -430,10 +430,8 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         var capture = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> captured.complete(authorization
-                        .captureSlack(actor, binding, dm)
-                        .stamped()
-                        .orElseThrow()));
+                () -> captured.complete(
+                        authorization.captureSlack(actor, binding, dm).stamped().orElseThrow()));
 
         var unlink = CompletableFuture.runAsync(() -> accountService.unlinkIdentity(account, identity));
         capture.commitAfter(

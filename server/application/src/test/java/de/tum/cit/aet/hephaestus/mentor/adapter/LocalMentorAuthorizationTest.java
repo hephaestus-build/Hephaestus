@@ -32,8 +32,8 @@ class LocalMentorAuthorizationTest {
     private static final long ACCOUNT = 11;
     private static final long WORKSPACE = 21;
     private static final Audience APP = new Audience(Transport.APP, null, "thread-1", null);
-    private static final ScopeStamp PERSONAL = new ScopeStamp(
-            ACCOUNT, 3, ScopeStamp.NO_READER_POLICY, ScopeStamp.NO_GRANT, new AuthorityScope.Personal());
+    private static final ScopeStamp PERSONAL =
+            new ScopeStamp(ACCOUNT, 3, ScopeStamp.NO_READER_POLICY, ScopeStamp.NO_GRANT, new AuthorityScope.Personal());
 
     private final AccountGenerations accounts = mock(AccountGenerations.class);
     private final AuthorityGenerations workspaces = mock(AuthorityGenerations.class);
@@ -66,7 +66,7 @@ class LocalMentorAuthorizationTest {
     void shouldAnswerBusyAtCaptureAndReadNoLaterGuard() {
         when(accounts.holdActive(ACCOUNT)).thenReturn(new Hold.Busy<>());
 
-        assertThat(authorization.captureApp(ACCOUNT, APP, WORKSPACE)).isEqualTo(Capture.BUSY);
+        assertThat(authorization.captureApp(ACCOUNT, APP, WORKSPACE)).isEqualTo(new Capture.Busy());
         verify(workspaces, never()).holdMember(WORKSPACE, ACCOUNT);
     }
 
@@ -74,7 +74,7 @@ class LocalMentorAuthorizationTest {
     void shouldRefuseWithoutRetryingWhenTheGuardIsMissing() {
         when(accounts.holdActive(ACCOUNT)).thenReturn(Hold.missing());
 
-        assertThat(authorization.captureApp(ACCOUNT, APP, null)).isEqualTo(Capture.REFUSED);
+        assertThat(authorization.captureApp(ACCOUNT, APP, null)).isEqualTo(new Capture.Refused());
         assertThat(authorization.recheck(PERSONAL, APP)).isEqualTo(Recheck.STALE);
         verify(accounts, times(2)).holdActive(ACCOUNT);
         assertThat(count("account", "recovered") + count("account", "busy")).isZero();

@@ -61,6 +61,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
     static final int READS = 3;
     /** The pause before the second read; each later pause is one step longer. */
     static final Duration PAUSE = Duration.ofMillis(25);
+
     private static final String RECOVERED = "recovered";
     private static final String BUSY = "busy";
 
@@ -89,7 +90,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
 
     @Override
     public Capture captureApp(long verifiedAccountId, Audience audience, @Nullable Long workWorkspaceId) {
-        if (!isApp(audience)) return Capture.REFUSED;
+        if (!isApp(audience)) return new Capture.Refused();
         Hold<Long> account = hold(Guard.ACCOUNT, () -> accounts.holdActive(verifiedAccountId));
         if (!(account instanceof Hold.Held<Long>(Long accountGeneration))) return refused(account);
         if (workWorkspaceId == null) {
@@ -109,10 +110,10 @@ class LocalMentorAuthorization implements MentorAuthorization {
         if (linked == null
                 || actor.nativeActorId().isBlank()
                 || binding.teamId().isBlank()
-                || !isSlack(audience, binding.connectionId())) return Capture.REFUSED;
+                || !isSlack(audience, binding.connectionId())) return new Capture.Refused();
         Optional<Long> provider = PersonSourceNamespace.from(SLACK, null)
                 .flatMap(namespace -> providers.findProviderId(SLACK, namespace.serverUrl()));
-        if (provider.isEmpty()) return Capture.REFUSED;
+        if (provider.isEmpty()) return new Capture.Refused();
         long asker = linked;
         long providerId = provider.get();
         Hold<Long> account = hold(
@@ -123,7 +124,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
         Hold<BindingGenerations.ActiveBinding> guard =
                 hold(Guard.BINDING, () -> bindings.holdActive(binding.workspaceId(), binding.connectionId()));
         if (!(guard instanceof Hold.Held<BindingGenerations.ActiveBinding>(var held))) return refused(guard);
-        if (!held.teamId().equals(binding.teamId())) return Capture.REFUSED;
+        if (!held.teamId().equals(binding.teamId())) return new Capture.Refused();
         return stamped(
                 asker,
                 accountGeneration,
@@ -143,7 +144,9 @@ class LocalMentorAuthorization implements MentorAuthorization {
                         ? then(
                                 currentAccount(stamp),
                                 () -> matches(
-                                        hold(Guard.WORKSPACE, () -> workspaces.holdMember(workspace, stamp.accountId())),
+                                        hold(
+                                                Guard.WORKSPACE,
+                                                () -> workspaces.holdMember(workspace, stamp.accountId())),
                                         generation))
                         : Recheck.STALE;
             case AuthorityScope.Slack slack ->
@@ -237,7 +240,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
     }
 
     private static Capture refused(Hold<?> hold) {
-        return hold instanceof Hold.Busy<?> ? Capture.BUSY : Capture.REFUSED;
+        return hold instanceof Hold.Busy<?> ? new Capture.Busy() : new Capture.Refused();
     }
 
     private static Capture stamped(long account, long accountGeneration, AuthorityScope authority) {
