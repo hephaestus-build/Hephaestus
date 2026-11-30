@@ -103,12 +103,15 @@ class TeamItemReadersIntegrationTest extends BaseIntegrationTest {
                 .hasMessage("Choose a reviewable item kind.");
     }
 
-    /** The status and the body, without the request id and the item id it names. */
+    /**
+     * The status and the body, without the request id and the item id it names. Only the id's own path segment is
+     * masked: its digits can also occur in the random workspace slug.
+     */
     private String exchange(String path, long item) {
         var result = get(path).expectBody(String.class).returnResult();
         return result.getStatus() + " "
                 + Objects.requireNonNullElse(result.getResponseBody(), "")
-                        .replace(Long.toString(item), "ID")
+                        .replace("/items/" + item + "/", "/items/ID/")
                         .replaceAll("\"requestId\":\"[^\"]*\"", "");
     }
 
