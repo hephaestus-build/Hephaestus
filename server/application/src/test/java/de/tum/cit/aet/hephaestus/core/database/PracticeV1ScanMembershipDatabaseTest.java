@@ -25,8 +25,9 @@ class PracticeV1ScanMembershipDatabaseTest {
             INSERT INTO item(id,workspace_id,kind,parent_id,path)
             SELECT files.n,978001,'scm.file',id,files.path FROM item CROSS JOIN (VALUES(999841,'a.ts'),(999842,'b.ts')) files(n,path)
             WHERE workspace_id=978001 AND kind='scm.repository' AND source_id=42;
-            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,budget_usd,ordered_at)
-            SELECT '00000000-0000-0000-0000-000000999811',978001,id,'SCAN','repository-head','REQUEST','QUEUED',0.125,now()
+            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,budget_usd,ordered_at,version_kind,audience)
+            SELECT '00000000-0000-0000-0000-000000999811',978001,id,'SCAN','repository-head','REQUEST','QUEUED',0.125,now(),
+              'REPOSITORY_COMMIT','OPERATIONAL'
             FROM item WHERE workspace_id=978001 AND kind='scm.repository' AND source_id=42;
             INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,items_listed,listing_complete)
             VALUES('00000000-0000-0000-0000-000000999811',978001,978004,999831,'READY',2,true);
@@ -66,8 +67,9 @@ class PracticeV1ScanMembershipDatabaseTest {
             UPDATE review_job SET status='CANCELLED',processing_status='DONE',cancellation_reason='CANCELLED_BY_ADMIN',completed_at=now() WHERE id='00000000-0000-0000-0000-000000999823';
             UPDATE agent_run SET state='ENDED',leased_until=NULL,stop_reason='CANCELLED',ended_at=now() WHERE id=(SELECT run_id FROM review_job WHERE id='00000000-0000-0000-0000-000000999823');
             UPDATE review SET status='PARTIAL',stop_reason='DEADLINE',completed_at=now() WHERE id='00000000-0000-0000-0000-000000999811';
-            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,budget_usd,ordered_at)
-            SELECT '00000000-0000-0000-0000-000000999812',workspace_id,item_id,kind,item_version,origin,'QUEUED',budget_usd,now()
+            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,budget_usd,ordered_at,version_kind,audience)
+            SELECT '00000000-0000-0000-0000-000000999812',workspace_id,item_id,kind,item_version,origin,'QUEUED',budget_usd,now(),
+              version_kind,audience
             FROM review WHERE id='00000000-0000-0000-0000-000000999811';
             INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
             VALUES('00000000-0000-0000-0000-000000999812',978001,978004,999831,'READY');
@@ -77,9 +79,9 @@ class PracticeV1ScanMembershipDatabaseTest {
         PracticeMigrationFixture.execute(database, """
             UPDATE review SET status='PARTIAL',stop_reason='DEADLINE',completed_at=now()
             WHERE id='00000000-0000-0000-0000-000000999812';
-            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,budget_usd,ordered_at)
+            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,budget_usd,ordered_at,version_kind,audience)
             SELECT '00000000-0000-0000-0000-000000999813',workspace_id,item_id,'SCAN','repository-head-v2',
-              origin,'QUEUED',budget_usd,now() FROM review
+              origin,'QUEUED',budget_usd,now(),version_kind,audience FROM review
             WHERE id='00000000-0000-0000-0000-000000999811';
             INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
             VALUES('00000000-0000-0000-0000-000000999813',978001,978004,999831,'READY');

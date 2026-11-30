@@ -344,8 +344,8 @@ erDiagram
         JSONB checks "NOT NULL"
         BOOLEAN cancel_requested "NOT NULL"
         UUID setup_id FK
-        VARCHAR(24) version_kind
-        VARCHAR(16) audience
+        VARCHAR(24) version_kind "NOT NULL"
+        VARCHAR(16) audience "NOT NULL"
         UUID audience_team_id
         VARCHAR(16) feedback_producer
         TIMESTAMPTZ sealed_at

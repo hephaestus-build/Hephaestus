@@ -27,12 +27,14 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -87,6 +89,8 @@ public class PracticeModelTestFixtures {
                 .itemId(Objects.requireNonNull(item.getId()))
                 .itemVersion("fixture:1")
                 .origin(ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
                 .status(ReviewStatus.RUNNING)
                 .orderedAt(now)
                 .createdAt(now)
@@ -141,6 +145,8 @@ public class PracticeModelTestFixtures {
                 .itemId(work.review().getItemId())
                 .itemVersion(work.review().getItemVersion())
                 .origin(ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
                 .status(ReviewStatus.RUNNING)
                 .orderedAt(now)
                 .createdAt(now)

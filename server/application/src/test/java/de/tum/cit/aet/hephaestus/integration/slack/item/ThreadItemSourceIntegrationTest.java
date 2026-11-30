@@ -39,10 +39,12 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
@@ -308,6 +310,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .kind(ReviewKind.ITEM)
                 .itemVersion(pinned.version().value())
                 .origin(ReviewOrigin.EVENT)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
                 .status(ReviewStatus.COMPLETE)
                 .orderedAt(at)
                 .createdAt(at)

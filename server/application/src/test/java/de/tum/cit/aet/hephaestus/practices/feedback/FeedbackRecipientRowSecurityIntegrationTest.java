@@ -493,8 +493,9 @@ class FeedbackRecipientRowSecurityIntegrationTest {
                 INSERT INTO conversation_turn (id, workspace_id, conversation_id, account_id, request_id, status, surface,
                     attempt, run_id, started_at, created_at)
                 VALUES ('%5$s', %1$d, '%4$s', %2$d, 'request-%5$s', 'RUNNING', 'APP', 1, '%9$s', now(), now());
-                INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, status, ordered_at, created_at)
-                VALUES ('%10$s', %1$d, %1$d, 'ITEM', 'v1', 'REQUEST', 'RUNNING', now(), now());
+                INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, status, ordered_at, created_at,
+                    version_kind, audience)
+                VALUES ('%10$s', %1$d, %1$d, 'ITEM', 'v1', 'REQUEST', 'RUNNING', now(), now(), 'ITEM_REVISION', 'PERSONAL');
                 INSERT INTO feedback (id, workspace_id, review_id, item_id, person_account_id, destination, state, body)
                 VALUES ('%6$s', %1$d, '%10$s', %1$d, %2$d, 'CONVERSATION', 'READY', 'Discuss focused tests.');
                 INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, state, write_key)

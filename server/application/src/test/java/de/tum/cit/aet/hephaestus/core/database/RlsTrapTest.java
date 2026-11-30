@@ -38,8 +38,8 @@ class RlsTrapTest extends BaseIntegrationTest {
                 VALUES (?, 'scm.pull_request', ?) RETURNING id
                 """, Long.class, workspace, workspace));
         fixture.update("""
-                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, status, ordered_at)
-                VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', 'QUEUED', now())
+                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, status, ordered_at, version_kind, audience)
+                VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', 'QUEUED', now(), 'ITEM_REVISION', 'PERSONAL')
                 """, review, workspace, item);
         var app = PostgreSQLTestContainer.application();
         try (var connection = DriverManager.getConnection(app.jdbcUrl(), app.username(), app.password())) {

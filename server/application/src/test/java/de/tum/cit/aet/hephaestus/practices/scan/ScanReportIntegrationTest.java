@@ -303,13 +303,10 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         data.result(scenario, scan);
         var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
         long ws = scan.getWorkspaceId();
-        var team = new TeamReviewRows(jdbc).team(ws, scenarioAccountId);
+        var rows = new TeamReviewRows(jdbc);
+        var team = rows.team(ws, scenarioAccountId);
         for (var ofTeam : List.of(scan.getId(), running.getId()))
-            jdbc.sql("UPDATE review SET version_kind = 'REPOSITORY_COMMIT', audience = 'TEAM', audience_team_id = :team"
-                            + " WHERE id = :id")
-                    .param("team", team)
-                    .param("id", ofTeam)
-                    .update();
+            rows.audience(ofTeam, "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
         var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
         when(runtime.usage(anyLong(), any()))
                 .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));

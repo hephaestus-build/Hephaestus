@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -57,6 +59,8 @@ class RetainedReviewContextRegressionIntegrationTest extends BaseIntegrationTest
                 .itemId(scenario.item().getId())
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
                 .requestedById(accountId)
                 .status(ReviewStatus.PARTIAL)
                 .stopReason(ReviewStopReason.LEGACY_SCOPE_UNKNOWN)

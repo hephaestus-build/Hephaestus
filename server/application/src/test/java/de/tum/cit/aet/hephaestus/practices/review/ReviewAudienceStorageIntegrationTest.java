@@ -27,7 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * What the database keeps of a review's audience, kind of version and first seal (ADR 0167 decisions 2 and 3), and
- * what the read model makes of it. The rows are written with SQL, because nothing writes these columns yet.
+ * what the read model makes of it. The rows are written with SQL, so that each one meets the database's own rules.
  */
 class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
@@ -98,22 +98,21 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                         "REPOSITORY_COMMIT",
                         "OPERATIONAL",
                         team),
-                new Row("a team without an audience", "ck_review_audience_team", repository, "SCAN", null, null, team),
                 new Row(
-                        "an audience without a kind of version",
-                        "ck_review_audience_version_kind",
-                        repository,
-                        "SCAN",
-                        null,
-                        "OPERATIONAL",
-                        null),
-                new Row(
-                        "a kind of version without an audience",
-                        "ck_review_audience_version_kind",
+                        "a team without an audience",
+                        "null value in column \"audience\"",
                         repository,
                         "SCAN",
                         "REPOSITORY_COMMIT",
                         null,
+                        team),
+                new Row(
+                        "an audience without a kind of version",
+                        "null value in column \"version_kind\"",
+                        repository,
+                        "SCAN",
+                        null,
+                        "OPERATIONAL",
                         null),
                 new Row(
                         "a scan of something else",
@@ -160,16 +159,29 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
         UUID teamReview = review(course, repository, "SCAN", "REPOSITORY_COMMIT", "TEAM", team);
         UUID secondTeam = team(course);
 
-        for (String change : List.of(
-                "audience = 'OPERATIONAL', audience_team_id = NULL",
-                "audience_team_id = '" + secondTeam + "'",
-                "audience = NULL, version_kind = NULL, audience_team_id = NULL")) {
-            assertThatThrownBy(() -> jdbc.update("UPDATE review SET " + change + " WHERE id = ?", teamReview))
-                    .as(change)
+        UUID personal = review(course, item(course, "scm.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL", null);
+        record Change(UUID review, String change, String refusal) {}
+        for (var row : List.of(
+                new Change(
+                        teamReview, "audience = 'OPERATIONAL', audience_team_id = NULL", "a review keeps the audience"),
+                new Change(teamReview, "audience_team_id = '" + secondTeam + "'", "a review keeps the audience"),
+                new Change(
+                        teamReview,
+                        "audience = NULL, version_kind = NULL, audience_team_id = NULL",
+                        "null value in column \"version_kind\""),
+                // No review is without an audience, so none gets one later: a person's review never becomes a team's.
+                new Change(
+                        personal,
+                        "audience = 'TEAM', audience_team_id = '" + team + "'",
+                        "a review keeps the audience"),
+                new Change(personal, "version_kind = 'SUBMITTED_VERSION'", "a review keeps the audience"))) {
+            assertThatThrownBy(() -> jdbc.update("UPDATE review SET " + row.change() + " WHERE id = ?", row.review()))
+                    .as(row.change())
                     .isInstanceOf(DataIntegrityViolationException.class)
-                    .hasMessageContaining("a review keeps the audience");
+                    .hasMessageContaining(row.refusal());
         }
         assertThat(audienceOf(teamReview)).isEqualTo(new ReviewAudienceDTO(ReviewAudience.TEAM, team));
+        assertThat(audienceOf(personal)).isEqualTo(new ReviewAudienceDTO(ReviewAudience.PERSONAL, null));
     }
 
     @Test
@@ -235,7 +247,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheFirstSealOnceSetAlsoThroughASaveOfAReviewLoadedBeforeIt() {
-        UUID sealed = review(course, item(course, "scm.pull_request"), "ITEM", null, null, null);
+        UUID sealed = review(course, item(course, "scm.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL", null);
         var loaded = load(sealed);
         Instant seal = Instant.parse("2026-11-01T10:00:00Z");
         jdbc.update("UPDATE review SET sealed_at = ? WHERE id = ?", Timestamp.from(seal), sealed);
@@ -250,25 +262,6 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
         reviews.saveAndFlush(loaded);
 
         assertThat(load(sealed).getSealedAt()).isEqualTo(seal);
-    }
-
-    @Test
-    void shouldReadAReviewFromBeforeAsOperationalOrPersonalAndGiveItItsValuesOnce() {
-        UUID olderScan = review(course, repository, "SCAN", null, null, null);
-        UUID olderItemReview = review(course, item(course, "scm.pull_request"), "ITEM", null, null, null);
-
-        assertThat(audienceOf(olderScan)).isEqualTo(new ReviewAudienceDTO(ReviewAudience.OPERATIONAL, null));
-        assertThat(audienceOf(olderItemReview)).isEqualTo(new ReviewAudienceDTO(ReviewAudience.PERSONAL, null));
-        assertThat(ReviewSummaryQueryService.versionKind(load(olderItemReview)))
-                .isEqualTo(ReviewVersionKind.ITEM_REVISION);
-
-        // A later backfill writes the derived values once; after that they are fixed like any other.
-        jdbc.update(
-                "UPDATE review SET audience = 'OPERATIONAL', version_kind = 'REPOSITORY_COMMIT' WHERE id = ?",
-                olderScan);
-        assertThat(load(olderScan).getAudience()).isEqualTo(ReviewAudience.OPERATIONAL);
-        assertThatThrownBy(() -> jdbc.update("UPDATE review SET audience = 'PERSONAL' WHERE id = ?", olderScan))
-                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private ReviewAudienceDTO audienceOf(UUID review) {

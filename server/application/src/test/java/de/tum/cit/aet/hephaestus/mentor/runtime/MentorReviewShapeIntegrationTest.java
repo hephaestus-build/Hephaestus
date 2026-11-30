@@ -314,8 +314,8 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         UUID review = UUID.randomUUID();
         owner.update("""
-                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at)
-                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now())
+                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind, audience)
+                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL')
                 """, review, workspace, item);
         return review;
     }

@@ -3254,8 +3254,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             indexed = items.saveAndFlush(indexed);
             UUID ownerReview = UUID.randomUUID();
             jdbc.update(
-                    "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at) "
-                            + "VALUES(?,?,?,'ITEM',?,'REQUEST','RUNNING',now(),now())",
+                    "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
+                            + "audience) VALUES(?,?,?,'ITEM',?,'REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
                     ownerReview,
                     owner.workspace().getId(),
                     indexed.getId(),

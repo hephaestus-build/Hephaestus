@@ -1193,8 +1193,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     private UUID review(long item) {
         UUID review = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?)",
+                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
+                        + "audience) VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 review,
                 workspace.getId(),
                 item,

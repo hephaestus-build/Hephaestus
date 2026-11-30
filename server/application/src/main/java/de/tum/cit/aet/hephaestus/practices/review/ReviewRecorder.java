@@ -68,11 +68,11 @@ class ReviewRecorder {
                 .origin(request.origin())
                 .setupId(request.setupId())
                 .lineageSetupId(request.setupId())
-                .versionKind(ReviewVersionKind.ofOlder(request.kind()))
+                .versionKind(ReviewVersionKind.of(request.kind()))
                 .audience(
                         request.audience() != null
                                 ? request.audience()
-                                : ReviewAudience.ofOlder(request.kind(), request.origin()))
+                                : ReviewAudience.withoutSetup(request.kind(), request.origin()))
                 .audienceTeamId(request.audienceTeamId())
                 .eventId(request.eventId())
                 .batchId(request.batchId())

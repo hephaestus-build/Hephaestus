@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
@@ -327,6 +329,8 @@ public class ReviewIntegrationData {
                 .itemId(s.item().getId())
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
                 .requestedById(s.account().getId())
                 .status(status)
                 .itemVersion(itemVersion)
@@ -445,6 +449,8 @@ public class ReviewIntegrationData {
                 .itemId(s.item().getId())
                 .kind(ReviewKind.ITEM)
                 .origin(requester == null ? ReviewOrigin.EVENT : ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
                 .requestedById(requester)
                 .status(status)
                 .itemVersion("version-" + UUID.randomUUID())

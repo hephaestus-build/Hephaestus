@@ -203,12 +203,14 @@ class ReviewsContractTest {
     }
 
     @Test
-    void shouldReadAnOlderScanOrTrialAsOperationalAndAnyOtherReviewAsPersonalButNeverTeam() {
-        assertThat(ReviewAudience.ofOlder(ReviewKind.SCAN, ReviewOrigin.SCHEDULE))
+    void shouldGiveAScanOrTrialWithoutASetupToAdminsAndAnyOtherReviewToAPersonButNeverToATeam() {
+        assertThat(ReviewAudience.withoutSetup(ReviewKind.SCAN, ReviewOrigin.SCHEDULE))
                 .isEqualTo(ReviewAudience.OPERATIONAL);
-        assertThat(ReviewAudience.ofOlder(ReviewKind.ITEM, ReviewOrigin.TRIAL)).isEqualTo(ReviewAudience.OPERATIONAL);
-        assertThat(ReviewAudience.ofOlder(ReviewKind.ITEM, ReviewOrigin.EVENT)).isEqualTo(ReviewAudience.PERSONAL);
-        assertThat(ReviewVersionKind.ofOlder(ReviewKind.SCAN)).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
+        assertThat(ReviewAudience.withoutSetup(ReviewKind.ITEM, ReviewOrigin.TRIAL))
+                .isEqualTo(ReviewAudience.OPERATIONAL);
+        assertThat(ReviewAudience.withoutSetup(ReviewKind.ITEM, ReviewOrigin.EVENT))
+                .isEqualTo(ReviewAudience.PERSONAL);
+        assertThat(ReviewVersionKind.of(ReviewKind.SCAN)).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
         assertThat(PracticeLevel.ofOlder(ReviewKind.SCAN)).isEqualTo(PracticeLevel.MEMBER);
     }
 
@@ -323,7 +325,7 @@ class ReviewsContractTest {
                 TEAM_AUDIENCE);
     }
 
-    /** An event review of a pull request from before reviews stored a setup or an audience. */
+    /** An event review of a pull request that no setup started. */
     private static ReviewCase olderItemReview() {
         var pullRequest = new ItemRefDTO(
                 "5150",

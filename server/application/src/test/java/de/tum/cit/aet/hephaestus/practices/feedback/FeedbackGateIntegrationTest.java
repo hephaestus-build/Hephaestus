@@ -543,7 +543,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         reviewId = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
-                        + "rollout_revision) VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,?)",
+                        + "rollout_revision,version_kind,audience) VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,?,"
+                        + "'ITEM_REVISION','PERSONAL')",
                 reviewId,
                 workspace.getId(),
                 itemId,

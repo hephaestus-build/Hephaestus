@@ -15,8 +15,18 @@ VALUES(978005,978001,978004,1,
    "reads":{"contract":"3.0.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
    "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,"scan":null,
    "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}');
-INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at)
-VALUES('00000000-0000-0000-0000-000000978011',978001,978006,'ITEM','native-v1','REQUEST','QUEUED',now());
+-- The fixture also runs on schemas from before reviews named their audience (ADR 0167). Where they do, it names one.
+DO 'BEGIN
+  IF EXISTS (SELECT FROM information_schema.columns
+             WHERE table_schema=''public'' AND table_name=''review'' AND column_name=''audience'') THEN
+    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience)
+    VALUES(''00000000-0000-0000-0000-000000978011'',978001,978006,''ITEM'',''native-v1'',''REQUEST'',''QUEUED'',now(),
+           ''ITEM_REVISION'',''PERSONAL'');
+  ELSE
+    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at)
+    VALUES(''00000000-0000-0000-0000-000000978011'',978001,978006,''ITEM'',''native-v1'',''REQUEST'',''QUEUED'',now());
+  END IF;
+END';
 INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
 VALUES('00000000-0000-0000-0000-000000978011',978001,978004,978005,'READY');
 INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)

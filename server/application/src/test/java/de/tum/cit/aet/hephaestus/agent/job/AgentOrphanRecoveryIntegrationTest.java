@@ -1755,8 +1755,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             itemVersion = privateItemSource.pin(preparedWork, null).version().value();
         }
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at) VALUES"
-                        + " (?,?,?,'ITEM',?,'REQUEST',now())",
+                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
+                        + " (?,?,?,'ITEM',?,'REQUEST',now(),'ITEM_REVISION','PERSONAL')",
                 job.getReviewId(),
                 workspace.getId(),
                 itemId,

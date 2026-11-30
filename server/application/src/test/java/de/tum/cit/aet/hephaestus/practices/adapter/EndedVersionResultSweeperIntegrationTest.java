@@ -14,8 +14,10 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -337,14 +339,8 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         marked(review, team, "SUBMITTED_VERSION");
     }
 
-    /** A review gets its audience and kind of version once. */
     private void marked(UUID review, UUID team, String versionKind) {
-        jdbc.sql("UPDATE review SET version_kind = :kind, audience = 'TEAM', audience_team_id = :team"
-                        + " WHERE id = :id")
-                .param("kind", versionKind)
-                .param("team", team)
-                .param("id", review)
-                .update();
+        new TeamReviewRows(jdbc).audience(review, versionKind, ReviewAudience.TEAM, team);
     }
 
     /** One open result per practice and item: end an earlier one before the next version's result. */

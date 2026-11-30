@@ -13,8 +13,8 @@ import org.springframework.data.jpa.domain.Specification;
  * (ADR 0167 decision 3). Only the member routes read a team's content, through the audience guard; this class is what
  * every other reader leaves out with.
  *
- * <p>Each fragment drops only {@code TEAM}: a review without an audience, written before the audience columns, is shown
- * as before. The fragments are constants, so a {@code @Query} can concatenate them. A correlated subquery has to name
+ * <p>Each fragment drops only {@code TEAM}: a review of every other audience is shown as before. The fragments are
+ * constants, so a {@code @Query} can concatenate them. A correlated subquery has to name
  * the row it guards, so {@link #RESULT} reads result alias {@code r} and {@link #FEEDBACK} reads feedback alias
  * {@code f}; a statement with another alias renames it. The correlated {@code NOT EXISTS} reads one review by its key;
  * {@code review_id NOT IN (SELECT ...)} would scan every review, which has no index on its audience.

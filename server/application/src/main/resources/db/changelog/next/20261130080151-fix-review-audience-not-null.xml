@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796025711634-1" author="hephaestus">
+        <comment>Every review gets the kind of version and the audience that the server gives a review without a setup (ADR 0167 decision 2): a scan pins a repository commit and any other review an item revision, and a scan or a trial is for admins while any other review is about a person's work. No such review is a team's. The audience guard still lets a review without them get them once. A stopped upgrade runs this, so no older server writes a review without them afterwards.</comment>
+        <sql>
+UPDATE public.review
+SET version_kind = CASE WHEN kind = 'SCAN' THEN 'REPOSITORY_COMMIT' ELSE 'ITEM_REVISION' END,
+    audience = CASE WHEN kind = 'SCAN' OR origin = 'TRIAL' THEN 'OPERATIONAL' ELSE 'PERSONAL' END
+WHERE audience IS NULL;
+        </sql>
+        <!-- The values match what a review without a setup is created with today, so the rollback keeps them. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1796025711634-2" author="hephaestus">
+        <comment>Every review names what it pinned and who reads it. With both columns set, the check that they come together always holds, so it goes.</comment>
+        <addNotNullConstraint tableName="review" columnName="version_kind" columnDataType="VARCHAR(24)"/>
+        <addNotNullConstraint tableName="review" columnName="audience" columnDataType="VARCHAR(16)"/>
+        <sql>ALTER TABLE public.review DROP CONSTRAINT ck_review_audience_version_kind;</sql>
+        <rollback>
+            <sql>ALTER TABLE public.review ADD CONSTRAINT ck_review_audience_version_kind CHECK ((audience IS NULL) = (version_kind IS NULL));</sql>
+            <dropNotNullConstraint tableName="review" columnName="audience" columnDataType="VARCHAR(16)"/>
+            <dropNotNullConstraint tableName="review" columnName="version_kind" columnDataType="VARCHAR(24)"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796025711634-3" author="hephaestus">
+        <comment>A review keeps the audience and the kind of version it was created with. No review is without them, so none may get them later. Only the first seal is still set once, because a review is created before it seals.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.refuse_review_audience_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.audience IS DISTINCT FROM OLD.audience
+        OR NEW.audience_team_id IS DISTINCT FROM OLD.audience_team_id
+        OR NEW.version_kind IS DISTINCT FROM OLD.version_kind
+        OR (NEW.setup_id IS NOT NULL AND NEW.setup_id IS DISTINCT FROM OLD.setup_id)
+        OR (OLD.sealed_at IS NOT NULL AND NEW.sealed_at IS DISTINCT FROM OLD.sealed_at) THEN
+        RAISE EXCEPTION 'a review keeps the audience, the kind of version, the setup it was created with and its first seal' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.refuse_review_audience_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (OLD.audience IS NOT NULL
+            AND (NEW.audience IS DISTINCT FROM OLD.audience OR NEW.audience_team_id IS DISTINCT FROM OLD.audience_team_id))
+        OR (OLD.version_kind IS NOT NULL AND NEW.version_kind IS DISTINCT FROM OLD.version_kind)
+        OR (NEW.setup_id IS NOT NULL AND NEW.setup_id IS DISTINCT FROM OLD.setup_id)
+        OR (OLD.sealed_at IS NOT NULL AND NEW.sealed_at IS DISTINCT FROM OLD.sealed_at) THEN
+        RAISE EXCEPTION 'a review keeps the audience, the kind of version, the setup it was created with and its first seal' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

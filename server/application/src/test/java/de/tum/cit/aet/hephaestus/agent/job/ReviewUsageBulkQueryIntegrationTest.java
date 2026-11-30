@@ -390,8 +390,9 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                 workspace.getId(),
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,admitted_at,completed_at)"
-                        + " VALUES (?,?,?,'ITEM','bulk-version','REQUEST','COMPLETE',now(),now(),now(),now())",
+                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,admitted_at,completed_at,"
+                        + "version_kind,audience) VALUES (?,?,?,'ITEM','bulk-version','REQUEST','COMPLETE',now(),now(),now(),now(),"
+                        + "'ITEM_REVISION','PERSONAL')",
                 id,
                 workspace.getId(),
                 item);

@@ -43,11 +43,13 @@ import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -216,6 +218,8 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .itemId(scenario.item().getId())
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.ITEM_REVISION)
+                .audience(ReviewAudience.PERSONAL)
                 .requestedById(developerId)
                 .status(ReviewStatus.PARTIAL)
                 .stopReason(ReviewStopReason.LEGACY_SCOPE_UNKNOWN)
@@ -281,6 +285,8 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                         .itemId(scenario.item().getId())
                         .kind(ReviewKind.ITEM)
                         .origin(ReviewOrigin.REQUEST)
+                        .versionKind(ReviewVersionKind.ITEM_REVISION)
+                        .audience(ReviewAudience.PERSONAL)
                         .requestedById(developerId)
                         .status(status)
                         .stopReason(stopReason)

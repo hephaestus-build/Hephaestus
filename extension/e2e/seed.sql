@@ -181,10 +181,11 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO review (id, workspace_id, item_id, item_version, base_version, origin, event_id, requested_by_id, status,
-  stop_reason, ordered_at, created_at, admitted_at, completed_at)
+  stop_reason, ordered_at, created_at, admitted_at, completed_at, version_kind, audience)
 SELECT r.id, 20, 920110, pg_temp.pull_request_version(4, 'Add the login screen'), pg_temp.object_id('e2e0', 4), r.origin,
   r.event_id, CASE WHEN r.origin = 'REQUEST' THEN a.id END, r.status, r.stop_reason, r.at, r.at,
-  CASE WHEN r.status = 'FAILED' THEN r.at END, CASE WHEN r.status = 'FAILED' THEN r.at + interval '10 minutes' END
+  CASE WHEN r.status = 'FAILED' THEN r.at END, CASE WHEN r.status = 'FAILED' THEN r.at + interval '10 minutes' END,
+  'ITEM_REVISION', 'PERSONAL'
 FROM (VALUES
   ('7d5e0c3a-1b2c-4d3e-8f40-000000000001'::uuid, 'REQUEST', NULL::uuid, 'QUEUED', NULL, now() - interval '5 minutes'),
   ('7d5e0c3a-1b2c-4d3e-8f40-000000000002'::uuid, 'EVENT', '6f1c2a90-2b7e-4c1d-9a8f-0e1d2c3b4a61'::uuid, 'FAILED',
@@ -279,9 +280,9 @@ BEGIN
     note_base := 920000 + target.number * 1000;
 
     INSERT INTO review (id, workspace_id, item_id, item_version, base_version, origin, requested_by_id, status,
-      ordered_at, created_at, admitted_at, completed_at)
+      ordered_at, created_at, admitted_at, completed_at, version_kind, audience)
     VALUES (this_review, 20, target.item_id, version, pg_temp.object_id('e2e0', target.number), 'REQUEST', reader,
-      'COMPLETE', fixture_time, fixture_time, fixture_time, fixture_time + interval '1 minute')
+      'COMPLETE', fixture_time, fixture_time, fixture_time, fixture_time + interval '1 minute', 'ITEM_REVISION', 'PERSONAL')
     ON CONFLICT (id) DO NOTHING;
     INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch, available_at,
       stop_reason, created_at, started_at, ended_at)

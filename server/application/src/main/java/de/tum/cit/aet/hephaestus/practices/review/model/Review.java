@@ -176,15 +176,15 @@ public class Review {
     @Column(name = "lineage_setup_id", columnDefinition = "UUID", updatable = false)
     private @Nullable UUID lineageSetupId;
 
-    /** What the review pinned, set once at creation. Null on a review from before reviews stored it. */
+    /** What the review pinned, set once at creation. */
     @Enumerated(EnumType.STRING)
-    @Column(name = "version_kind", length = 24, updatable = false)
-    private @Nullable ReviewVersionKind versionKind;
+    @Column(name = "version_kind", length = 24, nullable = false, updatable = false)
+    private ReviewVersionKind versionKind;
 
-    /** Who reads the review, set once at creation (ADR 0167 decision 3). Null on a review from before. */
+    /** Who reads the review, set once at creation (ADR 0167 decision 3). */
     @Enumerated(EnumType.STRING)
-    @Column(name = "audience", length = 16, updatable = false)
-    private @Nullable ReviewAudience audience;
+    @Column(name = "audience", length = 16, nullable = false, updatable = false)
+    private ReviewAudience audience;
 
     /** The team project of a {@code TEAM} audience, and of no other. */
     @Column(name = "audience_team_id", columnDefinition = "UUID", updatable = false)
