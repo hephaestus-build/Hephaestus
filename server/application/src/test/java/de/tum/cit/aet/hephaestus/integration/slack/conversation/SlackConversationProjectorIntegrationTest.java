@@ -910,6 +910,28 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
+    void shouldTurnLinkAndMediaPreviewsOffWhenAReplyIsPosted() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(asked.turn()), "See <https://example.test/item> and https://example.test/figure.png");
+        var credentials = mock(SlackCredentialProvider.class);
+        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = gateway(slackApi, credentials)) {
+                assertThat(ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked)).orElseThrow())
+                        .isInstanceOf(ActionResult.Done.class);
+            }
+
+            var post = Objects.requireNonNull(slackApi.takeRequest(5, TimeUnit.SECONDS));
+            assertThat(post.getUrl().encodedPath()).isEqualTo("/api/chat.postMessage");
+            assertThat(Objects.requireNonNull(post.getBody()).utf8().split("&"))
+                    .contains("unfurl_links=0", "unfurl_media=0");
+        }
+    }
+
+    @Test
     void shouldNotResendTheReplyWhenSlackReturns503AfterItsQuestionIsDeleted() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");

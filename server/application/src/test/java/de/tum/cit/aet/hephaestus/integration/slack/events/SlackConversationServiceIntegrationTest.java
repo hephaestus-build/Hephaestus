@@ -847,6 +847,37 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(main().getSlackChannelId()).isNull();
     }
 
+    @Test
+    void shouldBindTheDmAfreshWhenSlackIsDisconnectedAndConnectedAgain() {
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", "100.1", "100.1");
+        transactionTemplate.executeWithoutResult(status -> disconnect());
+        assertThat(main())
+                .extracting(
+                        Conversation::getSlackTeamId, Conversation::getSlackUserId, Conversation::getSlackChannelId)
+                .containsOnlyNulls();
+        Connection connection = connectionRepository
+                .findByWorkspaceIdAndKindAndInstanceKey(workspace.getId(), IntegrationKind.SLACK, TEAM)
+                .orElseThrow();
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connectionRepository.saveAndFlush(connection);
+
+        // Slack opens another DM channel for the new installation, and a reply there names a message from before it.
+        service.handleDm(TEAM, "D10", SLACK_USER, "And now?", "200.1", "200.1");
+        service.handleDm(TEAM, "D10", SLACK_USER, "What about that one?", "200.2", "100.1");
+
+        assertThat(main())
+                .extracting(
+                        Conversation::getSlackTeamId, Conversation::getSlackUserId, Conversation::getSlackChannelId)
+                .containsExactly(TEAM, SLACK_USER, "D10");
+        assertThat(question("100.1").isRedacted()).isTrue();
+        assertThat(entryRepository.findByWorkspaceIdAndRequestId(
+                        workspace.getId(), SlackConversationService.requestId(TEAM, "D10", "200.1")))
+                .isPresent();
+        assertThat(entryRepository.findByWorkspaceIdAndRequestId(
+                        workspace.getId(), SlackConversationService.requestId(TEAM, "D10", "200.2")))
+                .isEmpty();
+    }
+
     /** What a Slack disconnect does in its transaction: the lifecycle lock, the state, then the erasure. */
     private void disconnect() {
         Connection connection = connectionRepository
