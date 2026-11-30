@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -86,6 +87,9 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper mapper;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -122,6 +126,55 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
             assertThat(count(store, own.get(store))).as(store).isZero();
     }
 
+    /**
+     * The export of the person's own rows holds every column but three: the account, which is the person, an attempt's
+     * lease token and the native IDs of its readers. An ordering row's account is its key, so it stays.
+     */
+    @Test
+    void shouldExportEveryColumnOfThePersonsOwnRowsButTheAccountTheLeaseTokenAndTheReaders() {
+        Question own = personalQuestion(student);
+        orderingRow(student);
+
+        for (String store : STORES) {
+            var contributor = store(store);
+            var records = as(student, () -> contributor.export(contributor.select(scope(student)), scope(student)));
+            var exported = new ArrayList<>(owner.queryForList(
+                    "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'"
+                            + " AND table_name = ?",
+                    String.class,
+                    store));
+            exported.removeAll(List.of("lease_token", "observed_readers"));
+            if (!"mentor_owner".equals(store)) exported.remove("account_id");
+
+            assertThat(records).as(store).singleElement().satisfies(record -> {
+                var columns = Set.copyOf(record.propertyNames());
+                assertThat(record.path(keyColumn(columns)).asString()).isEqualTo(own.get(store));
+                assertThat(columns).containsExactlyInAnyOrderElementsOf(exported);
+            });
+        }
+    }
+
+    /** The owner functions reach a member's team rows only for the account that the job binds. */
+    @Test
+    void shouldRefuseTheOwnerFunctionsForAnotherAccountOrWithoutABinding() {
+        Question asked = teamQuestion(student);
+        String rows = "SELECT count(*) FROM public.mentor_member_rows(?, 'mentor_source')";
+        String erase = "SELECT public.mentor_erase_member(?, 'mentor_source')";
+
+        for (String sql : List.of(rows, erase)) {
+            assertThatThrownBy(() -> as(classmate, () -> call(sql, student)))
+                    .as("another account's binding")
+                    .rootCause()
+                    .hasMessageContaining("binds another account");
+            assertThatThrownBy(() -> inTransaction(() -> call(sql, student)))
+                    .as("no binding")
+                    .rootCause()
+                    .hasMessageContaining("binds another account");
+        }
+        assertThat(as(student, () -> call(rows, student))).as("the person's own binding").isOne();
+        assertThat(count("mentor_source", asked.get("mentor_source"))).isOne();
+    }
+
     @Test
     void shouldListAndEraseTheQuestionsThePersonAskedATeamAndNoOtherMembers() {
         Question asked = teamQuestion(student);
@@ -143,14 +196,13 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListTheTeamQuestionsOfOnlyThePersonWithoutABinding() {
+    void shouldExportTheTeamQuestionsOfOnlyThePerson() {
         Question asked = teamQuestion(student);
         teamQuestion(classmate);
         var store = store("mentor_source");
         var selection = as(student, () -> store.select(scope(student)));
 
-        // The export reads the team rows through the owner function, so it needs no binding of the person.
-        var records = store.export(selection, scope(student));
+        var records = as(student, () -> store.export(selection, scope(student)));
 
         assertThat(records).singleElement().satisfies(record -> {
             assertThat(record.path("id").asString()).isEqualTo(asked.get("mentor_source"));
@@ -160,7 +212,8 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         });
         var edges = store("mentor_attempt_basis_edge");
         var edgeSelection = as(student, () -> edges.select(scope(student)));
-        assertThat(edges.export(edgeSelection, scope(student))).singleElement().satisfies(record -> {
+        assertThat(as(student, () -> edges.export(edgeSelection, scope(student))))
+                .singleElement().satisfies(record -> {
             assertThat(record.path("attempt_id").asString()).isEqualTo(asked.get("mentor_attempt"));
             assertThat(record.path("ordinal").asInt()).isZero();
             assertThat(record.path("ref_id").asString()).isEqualTo("message-" + asked.get("mentor_attempt"));
@@ -553,6 +606,11 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
             owners.ofJob(account);
             return work.get();
         });
+    }
+
+    /** One owner function call as the application, in the caller's transaction and binding. */
+    private long call(String sql, long account) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, account));
     }
 
     private <T> T inTransaction(Supplier<T> work) {

@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1796007254394-1" author="hephaestus">
-        <comment>A person-data request also lists and erases what a member's team question's attempts read: the basis and its edges, which the member's own binding cannot read. The owner functions gain the two tables and keep their owner and grants. A team review attempt's basis names no person, so it stays.</comment>
+        <comment>A person-data request also lists and erases what a member's team question's attempts read: the basis and its edges, which the member's own binding cannot read. The owner functions gain the two tables, keep their owner and grants, and refuse any account but the one that the job binds. A team review attempt's basis names no person, so it stays.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION public.mentor_member_rows(account bigint, store text) RETURNS SETOF jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
     AS $$
     BEGIN
+        -- Only for the account that the person-data job binds: no other caller reaches a member's team rows.
+        IF $1 IS DISTINCT FROM public.current_owner_account() THEN
+            RAISE EXCEPTION 'The person-data job binds another account' USING ERRCODE = '42501';
+        END IF;
         IF $2 = 'mentor_source' THEN
             RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_source t
                 WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
@@ -39,6 +43,10 @@ CREATE OR REPLACE FUNCTION public.mentor_erase_member(account bigint, store text
     AS $$
     DECLARE erased integer := 0;
     BEGIN
+        -- Only for the account that the person-data job binds: no other caller reaches a member's team rows.
+        IF $1 IS DISTINCT FROM public.current_owner_account() THEN
+            RAISE EXCEPTION 'The person-data job binds another account' USING ERRCODE = '42501';
+        END IF;
         PERFORM 1 FROM public.mentor_source WHERE account_id = $1 ORDER BY id FOR UPDATE;
         PERFORM 1 FROM public.mentor_request WHERE account_id = $1 ORDER BY id FOR UPDATE;
         IF $2 = 'mentor_source' THEN

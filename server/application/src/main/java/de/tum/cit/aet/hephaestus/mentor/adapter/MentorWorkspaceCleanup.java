@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +16,12 @@ import org.springframework.transaction.annotation.Transactional;
  * erase them. A Slack disconnect or restore erases the Slack questions through the Slack content eraser, and a
  * workspace purge erases every row here. A disconnect also erases the Slack places with their answers, and a purge
  * every place of the workspace. A second call erases nothing.
+ *
+ * <p>The purge runs this before it deletes the workspace's project teams (order 20). It locks the sources first and by
+ * id, as a member's erasure does, so the two wait for each other instead of deadlocking. The team deletion then finds
+ * only rows that name no person, which no member's erasure locks.
  */
+@Order(10)
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

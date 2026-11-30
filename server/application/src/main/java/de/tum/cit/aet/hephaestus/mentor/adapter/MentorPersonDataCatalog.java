@@ -25,8 +25,10 @@ import tools.jackson.databind.ObjectMapper;
  * The mentor's intake, control and effect rows of a person (ADR 0158): references and metadata, never message text. The
  * person's own rows answer to the owner that the person-data job binds. A question that a member asked a project team
  * belongs to the team, so the member's binding cannot read it: the owner functions {@code mentor_member_rows} and
- * {@code mentor_erase_member} list and erase those rows, only for the one account. A team's sealed review, its request,
- * the request's attempt and what that attempt read name no person, so they stay with the review and the team.
+ * {@code mentor_erase_member} list and erase those rows, only for the account that the job binds. A list holds every
+ * column but a row's account, an attempt's lease token and its readers' native IDs; an ordering row keeps its account.
+ * A team's sealed review, its request, the request's attempt and what that attempt read name no person, so they stay
+ * with the review and the team.
  *
  * <p>The stores are live: a row admitted between the preview and the erasure goes too. Each erasure step locks the
  * account's sources and then its requests, by id, as intake and the workspace purge do. An attempt's basis edges go
@@ -83,8 +85,9 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                 new MentorStore(
                         "mentor_event",
                         PERSONAL,
-                        "id,owner_kind,team_id,workspace_id,kind,binding_id,native_event_id,source_id,request_id,"
-                                + "review_id,disposition,reason,occurred_at,received_at",
+                        "id,owner_kind,team_id,workspace_id,kind,binding_id,native_event_id,"
+                                + "source_id,request_id,review_id,disposition,reason,occurred_at,received_at,"
+                                + "source_ref,job_id,admission_digest",
                         "id",
                         390),
                 new MentorStore(
@@ -102,17 +105,23 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                 new MentorStore(
                         "mentor_attempt",
                         PERSONAL,
-                        "id,owner_kind,team_id,workspace_id,request_id,request_version,work_class,state,end_reason,"
-                                + "claims,due_at,deadline,created_at,ended_at,route_payer,route_model_id",
+                        "id,owner_kind,team_id,workspace_id,request_id,request_version,work_class,"
+                                + "state,end_reason,claims,due_at,deadline,created_at,ended_at,route_payer,"
+                                + "route_model_id,lease_epoch,leased_until,basis_id,route_workspace_id,"
+                                + "route_connection_id,observed_epoch,observed_at,observed_reader_epoch",
                         "id",
                         393),
                 new MentorStore(
                         "mentor_request",
                         PERSONAL,
-                        "id,owner_kind,team_id,workspace_id,kind,source_id,event_id,review_id,version,state,"
-                                + "audience_transport,audience_container_id,audience_thread_root,scope_authority,"
-                                + "scope_native_actor_id,opened_at,deadline,admitted_revision,delivery_fence,end_reason,"
-                                + "settled_at,work_outcome,advice_outcome,contact_outcome,post_outcome",
+                        "id,owner_kind,team_id,workspace_id,kind,source_id,event_id,review_id,"
+                                + "version,state,audience_transport,audience_container_id,audience_thread_root,"
+                                + "scope_authority,scope_native_actor_id,opened_at,deadline,admitted_revision,"
+                                + "delivery_fence,end_reason,settled_at,work_outcome,advice_outcome,"
+                                + "contact_outcome,post_outcome,audience_connection_id,"
+                                + "scope_account_generation,scope_reader_epoch,scope_consent_epoch,"
+                                + "scope_workspace_id,scope_workspace_generation,scope_binding_id,"
+                                + "scope_binding_generation,admitted_source_ref,delivery_generation",
                         "id",
                         394),
                 new MentorStore(
