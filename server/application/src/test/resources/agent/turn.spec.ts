@@ -2460,7 +2460,8 @@ void test("excludes a progress stage absent from the English catalog", () => {
 
 /**
  * The ledger as a server of this release replays it (`ContextToolNotes.rendered`): each `read` result is its note, and
- * each answer after a read in its turn has a zero usage, because that usage counted the outputs.
+ * each answer after a read in its turn has a zero usage, because that usage counted the outputs. Such an answer that
+ * stopped at the output limit replays as stopped, so Pi keeps it.
  */
 function asTheServerReplays(ledger: readonly unknown[]): unknown[] {
 	let readInTurn = false;
@@ -2489,7 +2490,8 @@ function asTheServerReplays(ledger: readonly unknown[]): unknown[] {
 			};
 		}
 		if (message.role === "assistant" && readInTurn && isRecord(message.usage)) {
-			return { ...entry, message: { ...message, usage: zeroed(message.usage) } };
+			const stopReason = message.stopReason === "length" ? "stop" : message.stopReason;
+			return { ...entry, message: { ...message, stopReason, usage: zeroed(message.usage) } };
 		}
 		return entry;
 	});
@@ -2546,4 +2548,46 @@ void test("the question after a turn that read large files is answered when the 
 	);
 
 	assert.equal(end.outcome, "DONE");
+});
+
+void test("an answer that the output limit cut after a read stays in the conversation when the server replays it", async () => {
+	const limits = { contextWindow: 128_000, maxTokens: 8192 };
+	const cut = `CUTMARKER ${"word ".repeat(8000)}`;
+	const first = fakeWorker(contextOf([], "explain the whole index"));
+	const firstEnd = await runTurn(
+		first,
+		fauxModels(
+			[
+				() =>
+					faux.fauxAssistantMessage([faux.fauxToolCall("read", { path: "INDEX.md" })], {
+						stopReason: "toolUse",
+					}),
+				() => faux.fauxAssistantMessage(cut, { stopReason: "length" }),
+			],
+			1_000_000,
+			false,
+			limits,
+		),
+	);
+	assert.equal(firstEnd.outcome, "DONE");
+	const answer = messages(first.appended, "assistant").at(-1);
+	assert.ok(answer);
+
+	const seen: boolean[] = [];
+	const continuing: FauxStep = (request) => {
+		seen.push(JSON.stringify(request.messages).includes("CUTMARKER"));
+		return faux.fauxAssistantMessage("the rest");
+	};
+	const next = fakeWorker(contextOf(asTheServerReplays(first.ledger()), "please continue"));
+	const end = await runTurn(next, fauxModels([continuing, continuing], 1_000_000, false, limits));
+
+	assert.equal(end.outcome, "DONE");
+	assert.equal(seen[0], true, "the model reads the answer it is asked to continue");
+	assert.equal(
+		next.appended.filter(
+			(entry) =>
+				entry.type === "context_edit" && entry.replacement === null && entry.targetId === answer.id,
+		).length,
+		0,
+	);
 });

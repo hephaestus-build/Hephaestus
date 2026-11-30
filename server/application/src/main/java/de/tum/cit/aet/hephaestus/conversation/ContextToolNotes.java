@@ -95,11 +95,16 @@ final class ContextToolNotes {
     /**
      * The message with each count of its usage set to zero. Its usage counted the outputs that the path now shows as
      * notes, and Pi would trust that count: it would compact a short path, find nothing to compact, and fail the
-     * turn. Pi skips a zero usage and estimates the path instead. A model provider never reads the usage.
+     * turn. Pi skips a zero usage and estimates the path instead. A model provider never reads the usage. An answer
+     * that stopped at the output limit replays as stopped, so Pi keeps it in the path.
      */
     private static ObjectNode withoutUsage(ObjectNode entry) {
         ObjectNode rebuilt = entry.deepCopy();
-        zeroed(rebuilt.path("message").path("usage"));
+        ObjectNode message = (ObjectNode) rebuilt.path("message");
+        zeroed(message.path("usage"));
+        // Pi drops a stored answer that stopped at the output limit when its output count is below the limit, as a
+        // zero count is, so the answer replays as complete. A model provider never reads the stop reason.
+        if ("length".equals(message.path("stopReason").asString(""))) message.put("stopReason", "stop");
         return rebuilt;
     }
 

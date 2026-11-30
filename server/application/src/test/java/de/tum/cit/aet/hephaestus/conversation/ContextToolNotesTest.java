@@ -242,6 +242,27 @@ class ContextToolNotesTest extends BaseUnitTest {
                 .isEqualTo(2_000);
     }
 
+    /** Pi drops a stored answer cut at the output limit whose output count is below the limit, as a zero count is. */
+    @Test
+    void shouldReplayAnAnswerCutAtTheOutputLimitAsStoppedWhenItsUsageIsZeroed() {
+        ObjectNode calling = withUsage(call("call-1", "read", NODES.objectNode().put("path", "INDEX.md")), 1_000);
+        ObjectNode cut =
+                withUsage(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "A long answer"), 9_000);
+        ((ObjectNode) cut.path("message")).put("stopReason", "length");
+        ObjectNode untouched =
+                withUsage(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Cut"), 10);
+        ((ObjectNode) untouched.path("message")).put("stopReason", "length");
+
+        List<ObjectNode> rendered = ContextToolNotes.rendered(
+                List.of(untouched, calling, result("call-1", "read", "index"), cut), Set.of());
+
+        assertThat(rendered.get(3).path("message").path("stopReason").asString())
+                .isEqualTo("stop");
+        assertThat(rendered.getFirst().path("message").path("stopReason").asString())
+                .as("an answer whose usage stays keeps its stop reason")
+                .isEqualTo("length");
+    }
+
     private static ObjectNode withUsage(ObjectNode assistant, int input) {
         ObjectNode usage = ((ObjectNode) assistant.path("message")).putObject("usage");
         usage.put("input", input).put("output", 10).put("totalTokens", input + 10);
