@@ -14,6 +14,7 @@ import { sb } from "storybook/test";
 
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { handlers } from "@/mocks/handlers";
 import { ThemeProvider } from "@/runtime/theme/ThemeContext";
@@ -110,6 +111,13 @@ function initialUrl(router: unknown): string | undefined {
  * nothing to find. Mounted here rather than per story, because the surfaces that raise a toast are
  * spread across the app and the ones that forget to mount it are exactly the ones that need it.
  */
+/** The app's root `TooltipProvider` (`src/main.tsx`), so adjacent tooltips group as they do there. */
+const withTooltipProvider: Decorator = (Story) => (
+	<TooltipProvider>
+		<Story />
+	</TooltipProvider>
+);
+
 const withToaster: Decorator = (Story) => (
 	<>
 		<Story />
@@ -203,6 +211,7 @@ const preview: Preview = {
 		withQueryClient,
 		withRouter,
 		withToaster,
+		withTooltipProvider,
 		withThemeByClassName({
 			themes: {
 				light: "light",

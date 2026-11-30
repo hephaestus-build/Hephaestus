@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 
 import { client } from "@/api/client.gen";
 import { PageSkeleton } from "@/components/layout/PageSkeleton";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import environment from "@/environment";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { csrfFetch } from "@/runtime/auth/csrf";
@@ -102,7 +103,9 @@ function Root() {
 			<AuthProvider>
 				<SessionKeepAlive />
 				<ThemeProvider>
-					<WrappedRouterProvider />
+					<TooltipProvider>
+						<WrappedRouterProvider />
+					</TooltipProvider>
 					<TanstackDevtools router={router} />
 				</ThemeProvider>
 			</AuthProvider>

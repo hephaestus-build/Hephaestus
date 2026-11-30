@@ -7,7 +7,7 @@ import {
 	InputGroupButton,
 	InputGroupTextarea,
 } from "@/components/ui/input-group";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { readDraft, writeDraft } from "@/lib/composer-drafts";
 import { isComposing } from "@/lib/keyboard-shortcuts";
@@ -159,23 +159,21 @@ function ComposerForm({
 					{rendersContent(context) && <div className="flex min-w-0 *:min-w-0">{context}</div>}
 					<div className="ml-auto flex items-center gap-1">
 						{stop && (
-							<TooltipProvider delay={0}>
-								<Tooltip>
-									<TooltipTrigger
-										render={
-											<InputGroupButton
-												variant="outline"
-												size="icon-sm"
-												aria-label={stop.label}
-												onClick={stop.onStop}
-											/>
-										}
-									>
-										<SquareIcon fill="currentColor" strokeWidth={0} />
-									</TooltipTrigger>
-									<TooltipContent>{stop.label}</TooltipContent>
-								</Tooltip>
-							</TooltipProvider>
+							<Tooltip>
+								<TooltipTrigger
+									render={
+										<InputGroupButton
+											variant="outline"
+											size="icon-sm"
+											aria-label={stop.label}
+											onClick={stop.onStop}
+										/>
+									}
+								>
+									<SquareIcon fill="currentColor" strokeWidth={0} />
+								</TooltipTrigger>
+								<TooltipContent>{stop.label}</TooltipContent>
+							</Tooltip>
 						)}
 						<InputGroupButton
 							type="submit"

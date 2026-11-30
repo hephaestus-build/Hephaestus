@@ -14,7 +14,7 @@ import {
 	DrawerTitle,
 	DrawerTrigger,
 } from "@/components/ui/drawer";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export interface ConversationPanelProps {
 	/** The conversation, or the thread pushed over it. */
@@ -114,39 +114,37 @@ export function ConversationPanel({
 					<DrawerDescription className="sr-only">
 						Your conversation, the same as on the Ask Hephaestus page.
 					</DrawerDescription>
-					<TooltipProvider delay={0}>
-						<div className="flex items-center gap-1">
-							<Tooltip>
-								<TooltipTrigger
-									render={
-										<Button
-											variant="outline"
-											size="icon"
-											onClick={onOpenInConversation}
-											aria-label="Open full page"
-										/>
-									}
-								>
-									<SquareArrowOutUpRight />
-								</TooltipTrigger>
-								<TooltipContent>Open full page</TooltipContent>
-							</Tooltip>
-							<Tooltip>
-								<TooltipTrigger
-									render={
-										<DrawerClose
-											render={
-												<Button variant="outline" size="icon" aria-label="Close Ask Hephaestus" />
-											}
-										/>
-									}
-								>
-									<X />
-								</TooltipTrigger>
-								<TooltipContent>Close</TooltipContent>
-							</Tooltip>
-						</div>
-					</TooltipProvider>
+					<div className="flex items-center gap-1">
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<Button
+										variant="outline"
+										size="icon"
+										onClick={onOpenInConversation}
+										aria-label="Open full page"
+									/>
+								}
+							>
+								<SquareArrowOutUpRight />
+							</TooltipTrigger>
+							<TooltipContent>Open full page</TooltipContent>
+						</Tooltip>
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<DrawerClose
+										render={
+											<Button variant="outline" size="icon" aria-label="Close Ask Hephaestus" />
+										}
+									/>
+								}
+							>
+								<X />
+							</TooltipTrigger>
+							<TooltipContent>Close</TooltipContent>
+						</Tooltip>
+					</div>
 				</DrawerHeader>
 				{/* Not a tab stop of its own: the conversation inside is the scroll region, and it is one. */}
 				<DrawerBody className="flex flex-col p-0" tabIndex={-1}>
