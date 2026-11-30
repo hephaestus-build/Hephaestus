@@ -1,13 +1,18 @@
 package de.tum.cit.aet.hephaestus.practices.review.report;
 
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewChangeDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDifference;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ProblemChangesDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.RemovalGuardDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanPracticeReportDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 public record FrozenScanReport(
@@ -24,9 +29,33 @@ public record FrozenScanReport(
         boolean expired,
         int expiredProofPairs,
         int redactedProofPairs) {
+    /** A practice's comparison with the baseline that says its standard or its method changed, or that it is new. */
+    private static final Set<Comparison> STANDARD_CHANGES =
+            EnumSet.of(Comparison.FIRST_SCAN, Comparison.STANDARD_CHANGED, Comparison.METHOD_CHANGED);
+
     public FrozenScanReport {
         practices = List.copyOf(practices);
         withheldReasons = List.copyOf(withheldReasons);
         notReviewedReasons = List.copyOf(notReviewedReasons);
+    }
+
+    /**
+     * How this report's scan differs from {@code baseline}, the report of the review that {@link #baselineScanId}
+     * names (ADR 0167 decision 6). The setup changed when the practices differ, or when a practice's selector, review
+     * digest or method differs, as {@code ProblemComparison.comparability} recorded it for each practice at the
+     * freeze. Nothing pins evidence from outside the commit yet, so the evidence is unknown.
+     */
+    public ReviewChangeDTO changeSince(UUID baselineId, boolean sameVersion, FrozenScanReport baseline) {
+        boolean sameSetup = practiceIds().equals(baseline.practiceIds())
+                && practices.stream().noneMatch(p -> STANDARD_CHANGES.contains(p.comparison()));
+        return new ReviewChangeDTO(
+                baselineId,
+                sameVersion ? ReviewDifference.SAME : ReviewDifference.CHANGED,
+                ReviewDifference.UNKNOWN,
+                sameSetup ? ReviewDifference.SAME : ReviewDifference.CHANGED);
+    }
+
+    private Set<String> practiceIds() {
+        return practices.stream().map(ScanPracticeReportDTO::practiceId).collect(Collectors.toUnmodifiableSet());
     }
 }

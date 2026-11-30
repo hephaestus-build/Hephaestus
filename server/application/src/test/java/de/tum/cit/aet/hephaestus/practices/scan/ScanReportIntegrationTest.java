@@ -48,8 +48,10 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewAudienceDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoverageDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDifference;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
@@ -984,7 +986,10 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(summary.versionKind()).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
         assertThat(summary.setup()).isNull();
         assertThat(summary.reviewedVersion()).isNull();
-        assertThat(summary.change()).isNull();
+        // The same practice of the same commit as the scan it compares with.
+        assertThat(summary.change())
+                .isEqualTo(new ReviewChangeDTO(
+                        original.getId(), ReviewDifference.SAME, ReviewDifference.UNKNOWN, ReviewDifference.SAME));
         assertThat(summary.practices()).extracting(ReviewPracticeDTO::level).containsOnly(PracticeLevel.MEMBER);
         // The one planned pair is reviewed, and it is the reused one.
         assertThat(summary.coverage())
