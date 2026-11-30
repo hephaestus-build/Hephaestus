@@ -247,6 +247,7 @@ export { createResultMarkMutation } from "./react-query/createResultMark.gen.js"
 export { createReviewBatchMutation } from "./react-query/createReviewBatch.gen.js";
 export { createReviewScheduleMutation } from "./react-query/createReviewSchedule.gen.js";
 export { createSupportShareMutation } from "./react-query/createSupportShare.gen.js";
+export { createTeamProjectMutation } from "./react-query/createTeamProject.gen.js";
 export { createWorkspaceMutation } from "./react-query/createWorkspace.gen.js";
 export { declineGitHubInstallationMutation } from "./react-query/declineGitHubInstallation.gen.js";
 export { declinePracticeReleaseMutation } from "./react-query/declinePracticeRelease.gen.js";
@@ -846,6 +847,12 @@ export {
 	listSlackChannelsQueryKey,
 } from "./react-query/listSlackChannels.gen.js";
 export {
+	listTeamProjectsInfiniteOptions,
+	listTeamProjectsInfiniteQueryKey,
+	listTeamProjectsOptions,
+	listTeamProjectsQueryKey,
+} from "./react-query/listTeamProjects.gen.js";
+export {
 	listWorkspaceConfigAuditEventsInfiniteOptions,
 	listWorkspaceConfigAuditEventsInfiniteQueryKey,
 	listWorkspaceConfigAuditEventsOptions,
@@ -893,6 +900,7 @@ export { removePasskeyMutation } from "./react-query/removePasskey.gen.js";
 export { removeRepositoryToMonitorMutation } from "./react-query/removeRepositoryToMonitor.gen.js";
 export { removeResultMarkMutation } from "./react-query/removeResultMark.gen.js";
 export { removeStoppedGitLabProjectMutation } from "./react-query/removeStoppedGitLabProject.gen.js";
+export { removeTeamProjectMutation } from "./react-query/removeTeamProject.gen.js";
 export { reorderCatalogGroupsMutation } from "./react-query/reorderCatalogGroups.gen.js";
 export { reorderPracticeGroupsMutation } from "./react-query/reorderPracticeGroups.gen.js";
 export { replaceOutlineTokenMutation } from "./react-query/replaceOutlineToken.gen.js";

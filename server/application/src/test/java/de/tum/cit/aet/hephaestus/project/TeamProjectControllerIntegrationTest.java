@@ -169,11 +169,13 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(team.name()).isEqualTo(stored);
         assertThat(team.members()).isEmpty();
-        assertThat(rows.audit(team.id())).singleElement().satisfies(row -> assertThat(row)
-                .containsEntry("workspace_id", id(course))
-                .containsEntry("action", "CREATED")
-                .containsEntry("old_value", null)
-                .containsEntry("new_value", "{\"name\":\"" + stored + "\",\"memberCount\":0}"));
+        assertThat(rows.audit(team.id()))
+                .singleElement()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("workspace_id", id(course))
+                        .containsEntry("action", "CREATED")
+                        .containsEntry("old_value", null)
+                        .containsEntry("new_value", "{\"name\":\"" + stored + "\",\"memberCount\":0}"));
     }
 
     static Stream<Arguments> acceptedNames() {

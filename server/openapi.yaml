@@ -185,6 +185,10 @@ tags:
 - name: review-request
 - name: review-schedule
 - name: scan
+- description: |-
+    A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. Every route
+     answers 404 while team mentoring is off in the workspace.
+  name: team-project
 - name: workspace
 - name: workspace-onboarding
 - name: workspace-passkey-policy
@@ -7407,6 +7411,176 @@ paths:
         \ at a time"
       tags:
       - Activity
+  /workspaces/{workspaceSlug}/admin/team-projects:
+    get:
+      operationId: listTeamProjects
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OffsetPageDTOTeamProject"
+          description: One page of team projects
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Team mentoring is off in the workspace
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the workspace's team projects by name
+      tags:
+      - team-project
+    post:
+      operationId: createTeamProject
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTeamProjectRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProject"
+          description: "The team project, new or created earlier with the same request\
+            \ key and name"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Team mentoring is off in the workspace
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request key created a team with another name or a removed\
+            \ team, or another change got in the way (problem type concurrent-modification)"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Create a team project
+      tags:
+      - team-project
+  /workspaces/{workspaceSlug}/admin/team-projects/{teamId}:
+    delete:
+      description: "Its members lose access, and every version the team submitted\
+        \ is withdrawn. A removed team cannot be restored."
+      operationId: removeTeamProject
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: "The team project is removed, now or earlier"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change got in the way (problem type concurrent-modification)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The team is removed and its recovery record is pending (journal-pending)
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove a team project
+      tags:
+      - team-project
   /workspaces/{workspaceSlug}/config-audit:
     get:
       operationId: listWorkspaceConfigAuditEvents
@@ -20009,6 +20183,21 @@ components:
           pattern: "^[1-9][0-9]*$"
       required:
       - itemId
+    CreateTeamProjectRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: "A label for the team, at most 100 characters. Spaces around\
+            \ it are removed. Do not put personal data in it."
+        requestKey:
+          type: string
+          format: uuid
+          description: A new id for each team to create. The same id and name again
+            answers with the same team.
+      required:
+      - name
+      - requestKey
     CreateWorkspaceLlmConnectionRequest:
       type: object
       description: Connect your own AI provider
@@ -23790,6 +23979,36 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SyncJob"
+        page:
+          type: integer
+          format: int32
+          description: "This page's number, from 0"
+        size:
+          type: integer
+          format: int32
+          description: The most rows a page holds
+        totalElements:
+          type: integer
+          format: int64
+          description: Rows in the whole list
+        totalPages:
+          type: integer
+          format: int32
+          description: Pages in the whole list
+      required:
+      - content
+      - page
+      - size
+      - totalElements
+      - totalPages
+    OffsetPageDTOTeamProject:
+      type: object
+      description: One numbered page of a list
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamProject"
         page:
           type: integer
           format: int32
@@ -31765,6 +31984,41 @@ components:
       enum:
       - SECRET
       - VISIBLE
+    TeamProject:
+      type: object
+      description: "A team project as a workspace admin sees it: that it exists and\
+        \ who is in it, never its work"
+      properties:
+        id:
+          type: string
+          format: uuid
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamProjectMember"
+        name:
+          type: string
+      required:
+      - id
+      - members
+      - name
+    TeamProjectMember:
+      type: object
+      description: A current member of a team project
+      properties:
+        accountId:
+          type: integer
+          format: int64
+        avatarUrl:
+          type: string
+        displayName:
+          type: string
+        login:
+          type: string
+          description: A login at one of the workspace's providers
+      required:
+      - accountId
+      - displayName
     TeamRef:
       type: object
       description: "A team, by name"

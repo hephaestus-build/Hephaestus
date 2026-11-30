@@ -1647,6 +1647,17 @@ export type CreateReviewRequest = {
 	itemId: string;
 };
 
+export type CreateTeamProjectRequest = {
+	/**
+	 * A label for the team, at most 100 characters. Spaces around it are removed. Do not put personal data in it.
+	 */
+	name: string;
+	/**
+	 * A new id for each team to create. The same id and name again answers with the same team.
+	 */
+	requestKey: string;
+};
+
 /**
  * Connect your own AI provider
  */
@@ -4051,6 +4062,29 @@ export type OffsetPageDtoScanSummary = {
  */
 export type OffsetPageDtoSyncJob = {
 	content: Array<SyncJob>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
+export type OffsetPageDtoTeamProject = {
+	content: Array<TeamProject>;
 	/**
 	 * This page's number, from 0
 	 */
@@ -7753,6 +7787,28 @@ export type TeamInfo = {
 };
 
 export type TeamPrivacy = "SECRET" | "VISIBLE";
+
+/**
+ * A team project as a workspace admin sees it: that it exists and who is in it, never its work
+ */
+export type TeamProject = {
+	id: string;
+	members: Array<TeamProjectMember>;
+	name: string;
+};
+
+/**
+ * A current member of a team project
+ */
+export type TeamProjectMember = {
+	accountId: number;
+	avatarUrl?: string;
+	displayName: string;
+	/**
+	 * A login at one of the workspace's providers
+	 */
+	login?: string;
+};
 
 /**
  * A team, by name
@@ -15980,6 +16036,138 @@ export type GetActivityWorkResponses = {
 };
 
 export type GetActivityWorkResponse = GetActivityWorkResponses[keyof GetActivityWorkResponses];
+
+export type ListTeamProjectsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		page?: number;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/admin/team-projects";
+};
+
+export type ListTeamProjectsErrors = {
+	/**
+	 * Team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListTeamProjectsError = ListTeamProjectsErrors[keyof ListTeamProjectsErrors];
+
+export type ListTeamProjectsResponses = {
+	/**
+	 * One page of team projects
+	 */
+	200: OffsetPageDtoTeamProject;
+};
+
+export type ListTeamProjectsResponse = ListTeamProjectsResponses[keyof ListTeamProjectsResponses];
+
+export type CreateTeamProjectData = {
+	body: CreateTeamProjectRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects";
+};
+
+export type CreateTeamProjectErrors = {
+	/**
+	 * Team mentoring is off in the workspace
+	 */
+	404: ProblemDetail;
+	/**
+	 * The request key created a team with another name or a removed team, or another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateTeamProjectError = CreateTeamProjectErrors[keyof CreateTeamProjectErrors];
+
+export type CreateTeamProjectResponses = {
+	/**
+	 * The team project, new or created earlier with the same request key and name
+	 */
+	201: TeamProject;
+};
+
+export type CreateTeamProjectResponse =
+	CreateTeamProjectResponses[keyof CreateTeamProjectResponses];
+
+export type RemoveTeamProjectData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}";
+};
+
+export type RemoveTeamProjectErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The team is removed and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveTeamProjectError = RemoveTeamProjectErrors[keyof RemoveTeamProjectErrors];
+
+export type RemoveTeamProjectResponses = {
+	/**
+	 * The team project is removed, now or earlier
+	 */
+	204: void;
+};
+
+export type RemoveTeamProjectResponse =
+	RemoveTeamProjectResponses[keyof RemoveTeamProjectResponses];
 
 export type ListWorkspaceConfigAuditEventsData = {
 	body?: never;
