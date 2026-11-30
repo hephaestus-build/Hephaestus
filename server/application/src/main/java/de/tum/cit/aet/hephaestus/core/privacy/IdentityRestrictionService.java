@@ -214,7 +214,7 @@ public class IdentityRestrictionService implements PersonProcessingSuppression {
                 AND ((selections_json::jsonb)->'review_job'->'rows' @> jsonb_build_array(
                         jsonb_build_object('columns', jsonb_build_object('id', job.id::text)))
                   OR (selections_json::jsonb)->'person_evidence_copy'->'rows' @> jsonb_build_array(
-                        jsonb_build_object('columns', jsonb_build_object('id', job.id::text)))))
+                        jsonb_build_object('columns', jsonb_build_object('job_id', job.id::text)))))
             """,
                 (rs, row) -> rs.getObject(1, UUID.class),
                 new SqlArrayValue("uuid", jobIds.stream().distinct().toArray())));
