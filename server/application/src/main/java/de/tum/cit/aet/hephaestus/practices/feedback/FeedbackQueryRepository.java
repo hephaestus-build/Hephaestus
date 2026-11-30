@@ -63,7 +63,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             WHEN 'scm.file' THEN holder.source_id ELSE work.repository_id END
           LEFT JOIN identity_provider provider ON provider.id=repo.provider_id
           WHERE f.workspace_id=:workspaceId AND\s"""
-            + TeamAudience.FEEDBACK + """
+            + TeamAudience.FEEDBACK_READABLE + """
         )
         """;
     String FILTERED = LOCATED + """
@@ -142,7 +142,11 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
           CASE WHEN q->>'sort'='OLDEST' THEN f.id END ASC,
           f.created_at DESC,f.id DESC
         """, countQuery = FILTERED + "SELECT count(*) FROM filtered", nativeQuery = true)
-    Page<Feedback> page(@Param("workspaceId") long workspaceId, @Param("filter") String filter, Pageable pageable);
+    Page<Feedback> page(
+            @Param("workspaceId") long workspaceId,
+            @Param("filter") String filter,
+            @Param("readableTeams") String readableTeams,
+            Pageable pageable);
 
     @Query(value = FILTERED + """
         SELECT CASE WHEN :byLocation THEN location ELSE shown_stop_reason END AS reason,count(*) AS count
@@ -153,7 +157,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     List<CountRow> counts(
             @Param("workspaceId") long workspaceId,
             @Param("filter") String filter,
-            @Param("byLocation") boolean byLocation);
+            @Param("byLocation") boolean byLocation,
+            @Param("readableTeams") String readableTeams);
 
     interface CountRow {
         String getReason();
@@ -245,7 +250,10 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
     }
 
     @Query(value = LOCATED + "SELECT id,location FROM located WHERE id IN (:ids)", nativeQuery = true)
-    List<LocationRow> locations(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+    List<LocationRow> locations(
+            @Param("workspaceId") long workspaceId,
+            @Param("ids") Collection<UUID> ids,
+            @Param("readableTeams") String readableTeams);
 
     @Query("SELECT r.origin FROM Review r WHERE r.workspaceId=:workspaceId AND r.id IN :reviewIds")
     List<ReviewOrigin> reviewOrigins(

@@ -170,6 +170,21 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
+    /** One call answers for every team: staff read each standing team, a member their own, anyone else none. */
+    @Test
+    void shouldNameTheTeamsThatEachReaderMayReadInOneCall() {
+        UUID other = teams.team(course);
+        UUID removed = teams.team(course);
+        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", removed);
+
+        assertThat(guard.readableTeams(id(), account(WorkspaceRole.ADMIN))).containsExactlyInAnyOrder(team, other);
+        assertThat(guard.readableTeams(id(), a)).containsExactly(team);
+        assertThat(guard.readableTeams(id(), account())).isEmpty();
+        assertThat(guard.readableTeams(id() + 1, account(WorkspaceRole.OWNER)))
+                .as("another workspace's teams")
+                .isEmpty();
+    }
+
     @Test
     void shouldRefuseAWorkspaceMemberOutsideTheTeam() {
         UUID observation = observation(SEALED, null);
@@ -280,6 +295,9 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
                     .isFalse();
             assertThat(guard.readableObservations(otherWorkspace, Set.of(observation), reader))
                     .isEmpty();
+            assertThat(guard.readableTeams(otherWorkspace, reader))
+                    .as("asked in another workspace")
+                    .doesNotContain(team);
         }
     }
 
@@ -299,6 +317,7 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
 
     private void assertReadable(long reader, UUID review, UUID observation) {
         assertThat(guard.mayReadTeam(id(), team, reader)).as("the team").isTrue();
+        assertThat(guard.readableTeams(id(), reader)).as("the readable teams").contains(team);
         assertThat(guard.mayReadReview(id(), review, reader)).as("the review").isTrue();
         assertThat(guard.readableObservations(id(), Set.of(observation), reader))
                 .as("the observation")
@@ -307,6 +326,7 @@ class ContentAudienceGuardIntegrationTest extends BaseIntegrationTest {
 
     private void assertNotReadable(long reader, UUID review, UUID observation) {
         assertThat(guard.mayReadTeam(id(), team, reader)).as("the team").isFalse();
+        assertThat(guard.readableTeams(id(), reader)).as("the readable teams").doesNotContain(team);
         assertThat(guard.mayReadReview(id(), review, reader)).as("the review").isFalse();
         assertThat(guard.readableObservations(id(), Set.of(observation), reader))
                 .as("the observation")

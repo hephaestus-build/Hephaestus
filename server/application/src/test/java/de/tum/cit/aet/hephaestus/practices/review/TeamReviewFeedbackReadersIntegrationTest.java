@@ -34,10 +34,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
- * Today's feedback readers, and the histories that a review job or a conversation reads, serve no feedback of a team
- * review, and no result of one (ADR 0167 decision 3). Feedback of another review that rests on a team result is left out
- * too. A read or a write by id answers as for an unknown id. Each case keeps a control from a review without an
- * audience, which reads as before. The reader is a workspace owner who is in the team and the feedback's addressee.
+ * The admin feedback readers serve a team review's feedback, and feedback that rests on a team result, to the readers
+ * that the content audience guard lets read the team, and to no one else: once the team is removed, lists and counts
+ * leave it out, and a read by id answers as for an unknown id (ADR 0167 decision 3). A write stays refused: only the team
+ * decides on its feedback. The person routes and the histories that a review job or a conversation reads still serve no
+ * team feedback. The reader is a workspace owner outside the team (staff) and the feedback's addressee.
  */
 class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
@@ -95,7 +96,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());
         rows = new TeamReviewRows(jdbc);
-        team = rows.team(ws, developer);
+        team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
         var at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
         shown = data.result(scm, ResultOutcome.NOT_MET, at);
         teamWork = data.onOtherWork(scm);
@@ -113,7 +114,21 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListAndCountNoFeedbackOfATeamReviewOrOnATeamResult() {
+    void shouldListAndCountATeamReviewsFeedbackForStaff() {
+        assertThat(body("/practices/reviews/feedback?size=100"))
+                .contains(shownOnWork.toString(), teamOnWork.toString(), teamPage.toString(), restsOnTeam.toString());
+        get("/practices/reviews/feedback?reviewId=" + ofTeam.getReviewId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements")
+                .isEqualTo(3);
+        assertThat(body("/practices/reviews/feedback/reasons")).contains("WORKSPACE_DELIVERY_PAUSED", "VOLUME_CAPPED");
+    }
+
+    @Test
+    void shouldListAndCountNoFeedbackOfARemovedTeamsReviewOrOnItsResult() {
+        removeTeam();
         assertThat(body("/practices/reviews/feedback?size=100"))
                 .contains(shownOnWork.toString(), shownPage.toString())
                 .doesNotContain(teamOnWork.toString(), teamPage.toString(), restsOnTeam.toString());
@@ -129,7 +144,19 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAnswerFeedbackOfATeamReviewByIdAsUnknown() {
+    void shouldShowStaffATeamReviewsFeedbackByIdButNotOnThePersonsRoute() {
+        for (var path : List.of(
+                "/practices/reviews/feedback/" + teamOnWork,
+                "/practices/reviews/feedback/" + restsOnTeam,
+                "/practices/reviews/feedback/" + teamOnWork + "/decisions",
+                "/practices/reviews/" + ofTeam.getReviewId() + "/feedback-checks"))
+            get(path).expectStatus().isOk().expectBody(Void.class);
+        readsAsUnknown("/practices/feedback/%s/response", teamOnWork);
+    }
+
+    @Test
+    void shouldAnswerFeedbackOfARemovedTeamsReviewByIdAsUnknown() {
+        removeTeam();
         readsAsUnknown("/practices/reviews/feedback/%s", teamOnWork);
         readsAsUnknown("/practices/reviews/feedback/%s", restsOnTeam);
         readsAsUnknown("/practices/reviews/feedback/%s/decisions", teamOnWork);
@@ -312,5 +339,11 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     private String root() {
         return "/workspaces/" + scm.workspace().getWorkspaceSlug();
+    }
+
+    private void removeTeam() {
+        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
+                .param("team", team)
+                .update();
     }
 }

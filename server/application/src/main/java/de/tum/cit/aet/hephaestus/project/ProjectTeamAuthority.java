@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -72,6 +73,17 @@ public class ProjectTeamAuthority implements ProjectTeams {
     @Override
     public boolean isStandingTeam(long workspaceId, UUID teamId) {
         return projectTeams.existsByIdAndWorkspaceIdAndRemovedAtIsNull(teamId, workspaceId);
+    }
+
+    @Override
+    public Set<UUID> standingTeams(long workspaceId) {
+        return Set.copyOf(projectTeams.findStandingIds(workspaceId));
+    }
+
+    @Override
+    public Set<UUID> currentTeams(long workspaceId, long accountId) {
+        if (!isInWorkspace(workspaceId, accountId)) return Set.of();
+        return Set.copyOf(members.findStandingTeamIdsOfMember(workspaceId, accountId));
     }
 
     private boolean isInWorkspace(long workspaceId, long accountId) {

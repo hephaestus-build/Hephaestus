@@ -24,6 +24,13 @@ public interface ContentAudienceGuard {
     boolean mayReadTeam(long workspaceId, UUID teamId, long accountId);
 
     /**
+     * Every team of the workspace whose reviews the account may read, in one call: each team that {@link #mayReadTeam}
+     * accepts for it. Staff get every standing team, and a member the teams of their current memberships. A reader that
+     * filters many reviews at once asks this once.
+     */
+    Set<UUID> readableTeams(long workspaceId, long accountId);
+
+    /**
      * Whether the account may read the review's own content, such as its title, its uncited snapshots and its
      * discussion.
      */
