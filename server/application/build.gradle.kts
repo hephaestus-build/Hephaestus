@@ -487,6 +487,12 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 }
         }
         if (tag == "integration") {
+            // A test that stalls fails under its own name after 5 minutes, about three times the
+            // slowest test. Without it, the stall uses up the task timeout and the shard fails with
+            // no test named. JUnit interrupts the test thread; a call that ignores the interrupt
+            // still ends the test as failed when it returns. The separate-thread mode would end it
+            // sooner, but Spring binds a test's transaction and context to the test thread.
+            systemProperty("junit.jupiter.execution.timeout.testable.method.default", "5m")
             // A virtual thread that parks in a native frame or a class initializer keeps its
             // carrier (since JDK 24 a monitor no longer pins, JEP 491). A few of them stall every
             // virtual thread, a pool's waiters among them. The JDK records each such park of 20 ms
