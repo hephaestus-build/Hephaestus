@@ -11,7 +11,9 @@ public enum EffectKind {
     /** The fixed app-only pointer. */
     CONTINUATION,
     /** The fixed line that the request ended without an answer. */
-    TERMINAL_FAILURE;
+    TERMINAL_FAILURE,
+    /** The removal of one of the request's posted effects, after its question was deleted. It ends no request. */
+    RETRACT;
 
     /** Whether the effect ends its request. */
     public boolean terminal() {
