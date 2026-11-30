@@ -597,8 +597,6 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL product feedback cleanup", EnumSet.noneOf(CascadeDependent.class)),
-            // Outside the inventory until the next release registers its stores; nothing writes it before then.
-            Map.entry("PostgreSQL mentor attempt basis", EnumSet.noneOf(CascadeDependent.class)),
             // A team's ordering lock: workspace and team IDs only.
             Map.entry("PostgreSQL mentor team ordering", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL retained occasion evidence", EnumSet.noneOf(CascadeDependent.class)),
@@ -752,6 +750,8 @@ class CascadeTableTest extends BaseUnitTest {
             "mcp_client_grant",
             "membership",
             "mentor_attempt",
+            "mentor_attempt_basis",
+            "mentor_attempt_basis_edge",
             "mentor_check_in",
             "mentor_check_in_occurrence",
             "mentor_effect",

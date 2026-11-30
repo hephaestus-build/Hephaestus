@@ -205,13 +205,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * rollout. Nothing writes these tables before the registration release, so they are empty and an erasure that skips
      * them loses nothing. The release that registers a table's store removes its entry.
      */
-    private static final Map<String, String> REGISTERED_NEXT_RELEASE = Map.ofEntries(
-            Map.entry(
-                    "mentor_attempt_basis",
-                    "Mentor control (ADR 0158). Intake writes come only in a release after the registration"),
-            Map.entry(
-                    "mentor_attempt_basis_edge",
-                    "Mentor control (ADR 0158). Intake writes come only in a release after the registration"));
+    private static final Map<String, String> REGISTERED_NEXT_RELEASE = Map.of();
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
     private static final Map<String, SecurityRetention> SECURITY_RETENTION = Map.of(

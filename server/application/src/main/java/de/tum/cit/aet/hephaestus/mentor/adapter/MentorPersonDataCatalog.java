@@ -25,17 +25,26 @@ import tools.jackson.databind.ObjectMapper;
  * The mentor's intake, control and effect rows of a person (ADR 0158): references and metadata, never message text. The
  * person's own rows answer to the owner that the person-data job binds. A question that a member asked a project team
  * belongs to the team, so the member's binding cannot read it: the owner functions {@code mentor_member_rows} and
- * {@code mentor_erase_member} list and erase those rows, only for the one account. A team's sealed review and its
- * request name no person, so they stay with the review and the team.
+ * {@code mentor_erase_member} list and erase those rows, only for the one account. A team's sealed review, its request,
+ * the request's attempt and what that attempt read name no person, so they stay with the review and the team.
  *
  * <p>The stores are live: a row admitted between the preview and the erasure goes too. Each erasure step locks the
- * account's sources and then its requests, by id, as intake and the workspace purge do. Effects, events and attempts
- * go before their requests, and requests before their sources.
+ * account's sources and then its requests, by id, as intake and the workspace purge do. An attempt's basis edges go
+ * before its basis and the basis before the attempt. Effects, events and attempts go before their requests, and
+ * requests before their sources.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"mentor_effect", "mentor_event", "mentor_attempt", "mentor_request", "mentor_source", "mentor_owner"
+@PersonDataStores({
+    "mentor_effect",
+    "mentor_event",
+    "mentor_attempt_basis_edge",
+    "mentor_attempt_basis",
+    "mentor_attempt",
+    "mentor_request",
+    "mentor_source",
+    "mentor_owner"
 })
 // Each store deletes the rows by their account: the person's own under the binding, a team question by the function.
 // A request's native actor is its own asker, and an effect's route names that asker and their linked account.
@@ -45,6 +54,8 @@ import tools.jackson.databind.ObjectMapper;
     "mentor_effect.route_native_asker_id",
     "mentor_effect.scope_native_actor_id",
     "mentor_event.account_id",
+    "mentor_attempt_basis_edge.account_id",
+    "mentor_attempt_basis.account_id",
     "mentor_attempt.account_id",
     "mentor_request.account_id",
     "mentor_request.scope_native_actor_id",
@@ -77,12 +88,24 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         390),
                 new MentorStore(
+                        "mentor_attempt_basis_edge",
+                        PERSONAL,
+                        "attempt_id,ordinal,owner_kind,team_id,workspace_id,kind,ref_id,ref_revision,ref_at,bounded",
+                        "attempt_id,ordinal",
+                        391),
+                new MentorStore(
+                        "mentor_attempt_basis",
+                        PERSONAL,
+                        "attempt_id,owner_kind,team_id,workspace_id,boundary_at,oldest_edge_at,recorded_at",
+                        "attempt_id",
+                        392),
+                new MentorStore(
                         "mentor_attempt",
                         PERSONAL,
                         "id,owner_kind,team_id,workspace_id,request_id,request_version,work_class,state,end_reason,"
                                 + "claims,due_at,deadline,created_at,ended_at,route_payer,route_model_id",
                         "id",
-                        391),
+                        393),
                 new MentorStore(
                         "mentor_request",
                         PERSONAL,
@@ -91,48 +114,46 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "scope_native_actor_id,opened_at,deadline,admitted_revision,delivery_fence,end_reason,"
                                 + "settled_at,work_outcome,advice_outcome,contact_outcome,post_outcome",
                         "id",
-                        392),
+                        394),
                 new MentorStore(
                         "mentor_source",
                         PERSONAL,
                         "id,owner_kind,team_id,workspace_id,transport,binding_id,container_id,native_message_id,"
                                 + "producer,revision,state",
                         "id",
-                        393),
+                        395),
                 // A person's ordering row. A team's is mentor_team_owner, which names no person.
-                new MentorStore("mentor_owner", "t.account_id = :account", "account_id,created_at", "account_id", 394));
+                new MentorStore("mentor_owner", "t.account_id = :account", "account_id,created_at", "account_id", 396));
     }
 
     /** One table: the person's own rows under the binding, and the team questions through the owner functions. */
     private final class MentorStore extends LiveJdbcPersonDataStore {
         private final List<String> columns;
-        private final String key;
+        private final List<String> keys;
 
-        MentorStore(String table, String predicate, String columns, String key, int order) {
-            super(jdbc, mapper, table, table, predicate, columns, key, "", order);
+        MentorStore(String table, String predicate, String columns, String keys, int order) {
+            super(jdbc, mapper, table, table, predicate, columns, keys, "", order);
             this.columns = List.of(columns.split(","));
-            this.key = key;
+            this.keys = List.of(keys.split(","));
         }
 
         @Override
         public PersonDataSelection select(PersonScope scope) {
             var rows = new ArrayList<>(super.select(scope).rows());
-            for (JsonNode row : teamQuestions(scope))
-                rows.add(
-                        new PersonDataSelection.RowKey(Map.of(key, row.path(key).asString())));
-            rows.sort(Comparator.comparing(
-                    row -> Objects.requireNonNull(row.columns().get(key))));
+            for (JsonNode row : teamQuestions(scope)) rows.add(key(row));
+            rows.sort(Comparator.comparing(row -> keys.stream()
+                    .map(column -> Objects.requireNonNull(row.columns().get(column)))
+                    .toList()
+                    .toString()));
             return new PersonDataSelection(rows);
         }
 
         @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
-            Set<String> selected = selection.rows().stream()
-                    .map(row -> Objects.requireNonNull(row.columns().get(key)))
-                    .collect(Collectors.toSet());
+            Set<PersonDataSelection.RowKey> selected = Set.copyOf(selection.rows());
             var records = new ArrayList<>(super.export(selection, frozenScope));
             for (JsonNode row : teamQuestions(frozenScope)) {
-                if (!selected.contains(row.path(key).asString())) continue;
+                if (!selected.contains(key(row))) continue;
                 var record = mapper.createObjectNode();
                 for (String column : columns) record.set(column, Objects.requireNonNull(row.get(column)));
                 records.add(record);
@@ -151,6 +172,11 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                             Map.of("account", account, "store", store()),
                             Long.class));
             return team + super.erase(selection, frozenScope);
+        }
+
+        private PersonDataSelection.RowKey key(JsonNode row) {
+            return new PersonDataSelection.RowKey(
+                    keys.stream().collect(Collectors.toMap(column -> column, column -> row.path(column).asString())));
         }
 
         private List<JsonNode> teamQuestions(PersonScope scope) {

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
@@ -39,12 +40,27 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What a person-data request lists and erases of the mentor's rows (ADR 0158): the person's own rows, and the questions
- * that the person asked a project team, which the person's binding cannot read. A team's sealed review and its request
- * name no person and stay. Each test is one row of the case table in the pull request.
+ * that the person asked a project team, which the person's binding cannot read. Each attempt comes with what it read, a
+ * basis and its edges. A team's sealed review, its request, and that request's attempt and basis name no person and
+ * stay. Each test is one row of the case table in the pull request.
  */
 class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
-    private static final List<String> STORES =
-            List.of("mentor_event", "mentor_attempt", "mentor_request", "mentor_source", "mentor_owner");
+    private static final List<String> STORES = List.of(
+            "mentor_event",
+            "mentor_attempt_basis_edge",
+            "mentor_attempt_basis",
+            "mentor_attempt",
+            "mentor_request",
+            "mentor_source",
+            "mentor_owner");
+
+    /** The stores of a question that a member asked a team. A team has no message events. */
+    private static final List<String> TEAM_QUESTION_STORES = List.of(
+            "mentor_attempt_basis_edge", "mentor_attempt_basis", "mentor_attempt", "mentor_request", "mentor_source");
+
+    /** The stores of a sealed review: its event, its request, and the request's attempt with its basis. */
+    private static final List<String> REVIEW_STORES = List.of(
+            "mentor_event", "mentor_attempt_basis_edge", "mentor_attempt_basis", "mentor_attempt", "mentor_request");
 
     @Autowired
     private MentorPersonDataCatalog catalog;
@@ -111,12 +127,12 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         Question asked = teamQuestion(student);
         Question colleagues = teamQuestion(classmate);
 
-        for (String store : List.of("mentor_attempt", "mentor_request", "mentor_source")) {
+        for (String store : TEAM_QUESTION_STORES) {
             assertThat(keys(select(store, student))).as(store).containsExactly(asked.get(store));
             assertThat(erase(store, student)).as(store).isOne();
         }
 
-        for (String store : List.of("mentor_attempt", "mentor_request", "mentor_source")) {
+        for (String store : TEAM_QUESTION_STORES) {
             assertThat(count(store, asked.get(store)))
                     .as("the person's " + store)
                     .isZero();
@@ -142,6 +158,14 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
             assertThat(record.path("team_id").asString()).isEqualTo(team.toString());
             assertThat(record.has("account_id")).isFalse();
         });
+        var edges = store("mentor_attempt_basis_edge");
+        var edgeSelection = as(student, () -> edges.select(scope(student)));
+        assertThat(edges.export(edgeSelection, scope(student))).singleElement().satisfies(record -> {
+            assertThat(record.path("attempt_id").asString()).isEqualTo(asked.get("mentor_attempt"));
+            assertThat(record.path("ordinal").asInt()).isZero();
+            assertThat(record.path("ref_id").asString()).isEqualTo("message-" + asked.get("mentor_attempt"));
+            assertThat(record.has("account_id")).isFalse();
+        });
     }
 
     @Test
@@ -156,7 +180,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(status -> cleanup.eraseSlackRows(workspace));
 
         assertThat(count("mentor_source", asked.get("mentor_source"))).isZero();
-        for (String store : List.of("mentor_event", "mentor_request", "mentor_attempt"))
+        for (String store : REVIEW_STORES)
             assertThat(count(store, review.get(store)))
                     .as("the team's " + store)
                     .isOne();
@@ -166,12 +190,12 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     void shouldEraseThePersonsOwnSealedReviewAndItsRequest() {
         Review review = personalReview(student);
 
-        for (String store : List.of("mentor_event", "mentor_attempt", "mentor_request")) {
+        for (String store : REVIEW_STORES) {
             assertThat(keys(select(store, student))).as(store).containsExactly(review.get(store));
             assertThat(erase(store, student)).as(store).isOne();
         }
 
-        for (String store : List.of("mentor_event", "mentor_attempt", "mentor_request"))
+        for (String store : REVIEW_STORES)
             assertThat(count(store, review.get(store))).as(store).isZero();
     }
 
@@ -196,7 +220,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
 
         for (String store : STORES)
             assertThat(count(store, own.get(store))).as(store).isOne();
-        for (String store : List.of("mentor_attempt", "mentor_request", "mentor_source"))
+        for (String store : TEAM_QUESTION_STORES)
             assertThat(count(store, asked.get(store))).as("team " + store).isOne();
     }
 
@@ -257,6 +281,8 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         assertThat(counts)
                 .as("the preview's counts")
                 .containsEntry("mentor_event", 2L)
+                .containsEntry("mentor_attempt_basis_edge", 3L)
+                .containsEntry("mentor_attempt_basis", 3L)
                 .containsEntry("mentor_attempt", 3L)
                 .containsEntry("mentor_request", 3L)
                 .containsEntry("mentor_source", 2L)
@@ -264,11 +290,11 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         for (String store : STORES) assertThat(receipts.get(store)).as(store).isEqualTo(counts.get(store));
         for (String store : STORES)
             assertThat(count(store, own.get(store))).as(store).isZero();
-        for (String store : List.of("mentor_attempt", "mentor_request", "mentor_source"))
+        for (String store : TEAM_QUESTION_STORES)
             assertThat(count(store, asked.get(store)))
                     .as("the person's team " + store)
                     .isZero();
-        for (String store : List.of("mentor_event", "mentor_request", "mentor_attempt")) {
+        for (String store : REVIEW_STORES) {
             assertThat(count(store, sealed.get(store)))
                     .as("the person's sealed " + store)
                     .isZero();
@@ -342,7 +368,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
             return switch (table) {
                 case "mentor_source" -> source.toString();
                 case "mentor_request" -> request.toString();
-                case "mentor_attempt" -> attempt.toString();
+                case "mentor_attempt", "mentor_attempt_basis", "mentor_attempt_basis_edge" -> attempt.toString();
                 case "mentor_event" -> Objects.requireNonNull(event).toString();
                 case "mentor_owner" -> Long.toString(account);
                 default -> throw new IllegalArgumentException(table);
@@ -350,13 +376,16 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A sealed review's rows: its event, its request and the request's attempt. It has no source or ordering row. */
+    /**
+     * A sealed review's rows: its event, its request, and the request's attempt with its basis. It has no source or
+     * ordering row.
+     */
     private record Review(UUID event, UUID request, UUID attempt) {
         String get(String table) {
             return switch (table) {
                 case "mentor_event" -> event.toString();
                 case "mentor_request" -> request.toString();
-                case "mentor_attempt" -> attempt.toString();
+                case "mentor_attempt", "mentor_attempt_basis", "mentor_attempt_basis_edge" -> attempt.toString();
                 default -> "";
             };
         }
@@ -449,7 +478,10 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         return request;
     }
 
-    /** The attempt copies its request's owner, as the attempt writer does. */
+    /**
+     * The attempt copies its request's owner, as the attempt writer does, and so do its basis and the basis's one edge:
+     * the message that the attempt read.
+     */
     private UUID attempt(UUID request) {
         UUID attempt = UUID.randomUUID();
         owner.update("""
@@ -458,6 +490,16 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                 SELECT ?, account_id, id, 1, 'INTERACTIVE', 'QUEUED', 0, 0, now(), now() + interval '1 hour', now(),
                     owner_kind, team_id, workspace_id FROM mentor_request WHERE id = ?
                 """, attempt, request);
+        owner.update("""
+                INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, team_id, workspace_id, recorded_at)
+                SELECT id, account_id, owner_kind, team_id, workspace_id, now() FROM mentor_attempt WHERE id = ?
+                """, attempt);
+        owner.update("""
+                INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, team_id, workspace_id,
+                    kind, ref_id, ref_revision, bounded)
+                SELECT attempt_id, 0, account_id, owner_kind, team_id, workspace_id, 'MESSAGE', ?, '1', false
+                FROM mentor_attempt_basis WHERE attempt_id = ?
+                """, "message-" + attempt, attempt);
         return attempt;
     }
 
@@ -494,14 +536,15 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         return as(account, () -> contributor.erase(contributor.select(scope(account)), scope(account)));
     }
 
-    /** The selected keys: an id, or an ordering row's account. */
+    /** The selected keys: an id, a basis's or edge's attempt, or an ordering row's account. */
     private static List<String> keys(PersonDataSelection selection) {
         return selection.rows().stream()
-                .map(row -> Objects.requireNonNull(
-                        row.columns().containsKey("id")
-                                ? row.columns().get("id")
-                                : row.columns().get("account_id")))
+                .map(row -> Objects.requireNonNull(row.columns().get(keyColumn(row.columns().keySet()))))
                 .toList();
+    }
+
+    private static String keyColumn(Set<String> columns) {
+        return columns.contains("id") ? "id" : columns.contains("attempt_id") ? "attempt_id" : "account_id";
     }
 
     private <T> T as(long account, Supplier<T> work) {
@@ -521,7 +564,11 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
 
     /** The rows of the table with the key that {@link Question#get} gives. */
     private int count(String table, String key) {
-        String column = table.equals("mentor_owner") ? "account_id" : "id";
+        String column = switch (table) {
+            case "mentor_owner" -> "account_id";
+            case "mentor_attempt_basis", "mentor_attempt_basis_edge" -> "attempt_id";
+            default -> "id";
+        };
         return Objects.requireNonNull(owner.queryForObject(
                 "SELECT count(*) FROM " + table + " WHERE " + column + "::text = ?", Integer.class, key));
     }

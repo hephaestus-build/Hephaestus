@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796007254394-1" author="hephaestus">
+        <comment>A person-data request also lists and erases what a member's team question's attempts read: the basis and its edges, which the member's own binding cannot read. The owner functions gain the two tables and keep their owner and grants. A team review attempt's basis names no person, so it stays.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_member_rows(account bigint, store text) RETURNS SETOF jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    BEGIN
+        IF $2 = 'mentor_source' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_source t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
+        ELSIF $2 = 'mentor_request' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_request t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
+        ELSIF $2 = 'mentor_event' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_event t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
+        ELSIF $2 = 'mentor_attempt' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_attempt t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
+        ELSIF $2 = 'mentor_attempt_basis' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_attempt_basis t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.attempt_id;
+        ELSIF $2 = 'mentor_attempt_basis_edge' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_attempt_basis_edge t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.attempt_id, t.ordinal;
+        ELSIF $2 <> 'mentor_owner' THEN
+            RAISE EXCEPTION 'Unknown mentor store %', $2;
+        END IF;
+    END
+    $$;
+
+-- Erases the same rows of one table and returns their count. The account's sources are locked first and by id, then
+-- its requests, as intake, a Slack disconnect and the workspace purge lock them. The caller then deletes the person's
+-- own rows under their binding, in the same transaction.
+CREATE OR REPLACE FUNCTION public.mentor_erase_member(account bigint, store text) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer := 0;
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_request WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        IF $2 = 'mentor_source' THEN
+            DELETE FROM public.mentor_source WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_request' THEN
+            DELETE FROM public.mentor_request WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_event' THEN
+            DELETE FROM public.mentor_event WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_attempt' THEN
+            DELETE FROM public.mentor_attempt WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_attempt_basis' THEN
+            DELETE FROM public.mentor_attempt_basis WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_attempt_basis_edge' THEN
+            DELETE FROM public.mentor_attempt_basis_edge WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 <> 'mentor_owner' THEN
+            RAISE EXCEPTION 'Unknown mentor store %', $2;
+        END IF;
+        RETURN erased;
+    END
+    $$;
+
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.mentor_member_rows(account bigint, store text) RETURNS SETOF jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    BEGIN
+        IF $2 = 'mentor_source' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_source t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
+        ELSIF $2 = 'mentor_request' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_request t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
+        ELSIF $2 = 'mentor_event' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_event t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
+        ELSIF $2 = 'mentor_attempt' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_attempt t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
+        ELSIF $2 <> 'mentor_owner' THEN
+            RAISE EXCEPTION 'Unknown mentor store %', $2;
+        END IF;
+    END
+    $$;
+
+-- Erases the same rows of one table and returns their count. The account's sources are locked first and by id, then
+-- its requests, as intake, a Slack disconnect and the workspace purge lock them. The caller then deletes the person's
+-- own rows under their binding, in the same transaction.
+CREATE OR REPLACE FUNCTION public.mentor_erase_member(account bigint, store text) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer := 0;
+    BEGIN
+        PERFORM 1 FROM public.mentor_source WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        PERFORM 1 FROM public.mentor_request WHERE account_id = $1 ORDER BY id FOR UPDATE;
+        IF $2 = 'mentor_source' THEN
+            DELETE FROM public.mentor_source WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_request' THEN
+            DELETE FROM public.mentor_request WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_event' THEN
+            DELETE FROM public.mentor_event WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_attempt' THEN
+            DELETE FROM public.mentor_attempt WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 <> 'mentor_owner' THEN
+            RAISE EXCEPTION 'Unknown mentor store %', $2;
+        END IF;
+        RETURN erased;
+    END
+    $$;
+
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
