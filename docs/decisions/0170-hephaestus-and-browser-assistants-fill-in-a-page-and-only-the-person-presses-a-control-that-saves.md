@@ -71,7 +71,7 @@ Option 6.
      - a server path that runs a proposal
      - an `allow` that returns `true` without a read of `step.confirm`.
 3. **Every consequential control has `data-agent-confirm`.**
-   - A consequential control is a control whose press or committed change writes to the server or sends a message.
+   - A consequential control is a control whose press, committed change or opening writes to the server or sends a message. An example of the last kind is the conversation drawer of the header: opening it marks the conversation read, and nothing can undo that read. It carries `data-agent-confirm`, so the page tools never open it.
    - The mark is one sentence in the product voice that says what the control does.
    - It goes on the control itself. A mark covers all that its element holds, so a mark on a dialog also stops the page tools at the fields in the dialog.
    - The pull request that adds or changes the write of a control adds its mark.
@@ -85,6 +85,7 @@ Option 6.
 5. **Page text never causes an effect.**
    - A page snapshot enters the context packet of ADR 0163 as escaped string values, with the role of untrusted page content.
    - The answer carries a page proposal as a typed part, never as prose. A page proposal is a list of values, each `{ ref, key, value }`, that cite snapshot refs. The server refuses a value whose ref is not in the snapshot.
+   - The browser applies a proposal only on the page and in the workspace where its snapshot was taken. If the person has moved on, the proposal shows a link back instead of staged values.
    - The browser applies the values with `stageChanges`, through `allow`. `stageChanges` runs only `set<Key>` actions, so a proposal can change a value or an open state, such as a tab or a section, which decision 1 allows. It cannot press. Each staged value shows at its control.
    - The proposal then points at the consequential control and shows its mark. The person presses that real control, or does not.
    - The proposal has **Revert** and no confirm button of its own.
@@ -108,16 +109,16 @@ Option 6.
    - A browser assistant gets the page tools on every page, also on a page that is not attachable. The hidden marks still apply, but no sweep checks them there. Why: the assistant can read that page from the DOM anyway, and its own model is the person's choice.
    - The AI choice In-house does not limit a browser assistant, because the person chose that assistant and its model. Only No AI registers nothing.
    - `open_page` opens a page from the command list of the app, such as a practice, a review or a setting. It takes only commands that navigate, never an action. Its ids and labels are the fixed ones of the command list, never text from data such as a practice name.
-   - `open_page` opens no page on the list of pages whose load writes. Today that list holds the practice page and the conversation: a load of the practice page records the first read of its feedback, and an open conversation marks the conversation read. For those, the assistant gives the person a link. Why: a load by an assistant would record a read that the person never made, and the unread count and the reminders would stop. ADR 0136 decision 5 says that a host changes no record.
+   - `open_page` opens no page on the list of pages whose load writes. Today that list holds the practice page and the conversation page: a load of the practice page records the first read of its feedback, and an open conversation marks the conversation read. The conversation drawer in the header is the same read on every page, so decision 3 marks it. For those, the assistant gives the person a link. Why: a load by an assistant would record a read that the person never made, and the unread count and the reminders would stop. ADR 0136 decision 5 says that a host changes no record.
    - A Hephaestus tool reads no data that the page does not show. Why: a tool that read feedback from the API would send it to a destination that the delivery rules do not know.
    - A Hephaestus tool takes no workspace argument. `open_page` opens only pages of the workspace of the current page, or the person's own settings. A switch of the workspace registers the tools again with the new list.
    - Every Hephaestus tool sets `untrustedContentHint`.
    - In a browser without `document.modelContext`, nothing registers.
-   - One command list in `src/lib/commands/` names every page and action that a person can open: the ⌘K palette, the keyboard shortcuts, the "?" sheet, `aria-keyshortcuts` and `open_page` read it. It also declares which pages are attachable (decision 6) and which load without a write. Why: each fact then has one home, and a page that the palette reaches is a page that a browser assistant can find.
+   - One command list in `src/lib/commands/` names every page and action that a person can open: the ⌘K palette, the keyboard shortcuts, the "?" sheet, `aria-keyshortcuts` and `open_page` read it. It also declares which pages are attachable (decision 6) and which pages load with a write. Why: each fact then has one home, and a page that the palette reaches is a page that a browser assistant can find.
    - The Hephaestus browser extension registers no tools on GitHub, GitLab or Figma pages. Why: a tool registers in the page's own scripts, so that site's scripts could call it and read the person's feedback.
 8. **Every change can be undone.**
    - A change that a page tool makes is a value or an open state on the page, and the page records it with `createHistory` with the keys `value`, `checked`, `pressed` and `open`. So **Revert** also closes a section that a proposal opened. Hephaestus's staged values and a browser assistant's values both have the source `agent`, so one **Revert** covers both.
-   - The history holds only what the page tools changed since the last save. When a save that the person started succeeds, the page calls `history.clear()`. A failed or cancelled save keeps the history, so **Revert** stays. A save through a keyboard shortcut counts like a press. Why: `undoSource("agent")` reverts every `agent` entry in the history. Without the clear, **Revert** would put back a value that the person already saved, and the next save would write the old value again.
+   - **Revert** puts back only what the page tools changed since the last save, and keeps the person's own changes. When a save that the person started succeeds, the page calls `history.clear()` for the whole page. A staged value in another form on that page then stays on the page without **Revert**, and it is still not saved. A failed or cancelled save keeps the history, so **Revert** stays. A save through a keyboard shortcut counts like a press. Why: `undoSource("agent")` reverts every `agent` entry in the history. Without the clear, **Revert** would put back a value that the person already saved, and the next save would write the old value again.
    - **Revert** calls `history.undoSource("agent")`. It puts back the values from before the page tools changed them, and keeps the person's own later changes. Why not `staged.revert()`: it also overwrites a control that the person edited after the proposal.
    - **Revert** goes away when that save succeeds. After it, the undo is the reverse operation on the server.
    - A write happens only when the person presses. Its undo is the reverse operation on the server, such as **Restore** for **Withdraw**. The one undo helper on `createUndoStack` records it.
@@ -143,7 +144,7 @@ A page proposal is not an action of ADR 0148: it writes nothing, and the person 
 - Good: the command list feeds the palette, the shortcuts and `open_page`, so a page that the palette reaches is a page that a browser assistant can find.
 - Bad: every consequential control needs a mark. A mark that is not there is a client-side miss, and the server cannot detect it.
 - Bad: Hephaestus reads less on admin and team pages, because other people's content is hidden, and a page is not attachable until it is declared.
-- Bad: a browser assistant cannot open the practice page or the conversation itself. It gives the person a link.
+- Bad: a browser assistant cannot open the practice page, the conversation page or the conversation drawer itself. It gives the person a link.
 - Bad: UI SDK and WebMCP are both in draft. The bridge semantics and `document.modelContext` can change in a version bump.
 - Bad: the bridge has no `destroy`. After the grant ends, `registerTools` is unregistered, but the bridge stays until the page reloads. It sends nothing without a question or a call.
 - Bad: the grant lives in the browser. A person who uses two browsers turns it on twice.
@@ -152,7 +153,7 @@ A page proposal is not an action of ADR 0148: it writes nothing, and the person 
 
 Not enforced. The page side does not exist yet.
 The flag `PAGE_TOOLS` stays off until the page side has these checks and the existing controls that save on a change carry their marks.
-Examples are research participation, the weekly digest, product feedback sharing, practice feedback, login providers and the passkey policy.
+Examples are research participation, the weekly digest, product feedback sharing, practice feedback, login providers, the passkey policy and the conversation drawer of the header.
 
 The pull request that adds the page side adds these checks:
 
@@ -161,8 +162,8 @@ The pull request that adds the page side adds these checks:
 - A unit test fails when a tool registers without the grant or under No AI, when turning the grant off in another tab leaves a tool registered, or when a tool takes a workspace argument.
 - A unit test fails when the `open_page` list holds an action, a page of another workspace, a page on the list of pages whose load writes, or a label from data, or when a workspace switch leaves the old list registered.
 - A unit test fails when a Hephaestus tool sends a request.
-- A route test sweep fails when an allowed action on a route causes a request other than `GET`. It runs the production `allow` on every entry of `query({ closed: true })`, so it also reaches the controls behind closed tabs and sections. It finds a consequential control without a mark. `query` walks a limited number of closed places without a report, and cuts its result at 100 entries. The sweep therefore counts the tabs and sections of the page itself, and fails when `query` reached fewer of them or cut its result. It then never passes on a part that it did not see.
-- A route test sweep over every attachable page seeds another person with distinctive fixture text and a fixture secret. It fails when that text or the secret appears in any field of `snapshot` or `query({ closed: true })`: label, row, text, items, buttons or section.
+- A route test sweep fails when an allowed action on a route causes a request other than `GET`. It runs the production `allow` on every entry of `query({ closed: true })`, so it also reaches the controls behind closed tabs and sections. It finds a consequential control without a mark. Its fixtures put each known write in the state that triggers it, such as an unread answer for the conversation drawer, so that a write that happens only in that state is seen. `query` walks a limited number of closed places without a report, and cuts its result at 100 entries. The sweep therefore counts the tabs and sections of the page itself, and fails when `query` reached fewer of them or cut its result. It then never passes on a part that it did not see.
+- A route test sweep over every attachable page seeds another person with distinctive fixture text and a fixture secret. It fails when that text or the secret appears anywhere in the serialized result of `snapshot` or `query({ closed: true })`, which includes `value`, `query`, `error` and `errors`.
 - A route test fails when an open through `open_page` sends a request that a click on the same link does not send.
 - A route test fails when the composer takes a snapshot without a question that carries the page.
 - Stories with play functions cover the proposal, the press on the real control, the refusal and **Revert**. One play function accepts a proposal, saves, takes a second proposal and presses **Revert**: the saved value stays. Another one fails the save and checks that **Revert** is still there.
