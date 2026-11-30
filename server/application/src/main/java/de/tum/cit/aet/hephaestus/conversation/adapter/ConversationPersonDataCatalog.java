@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationSandboxCopies;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -31,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 // The conversation store deletes the person's conversations through OWN_CONVERSATIONS. An entry or a turn references
 // its conversation with the conversation's account and cascades on delete, so it goes with them.
-// The account purge deletes a support share of the person or addressed to them (eraseAccount).
+// The two support-share stores delete the person's shares and the shares addressed to them.
 @ErasesColumns({
     "conversation.account_id",
     "conversation_entry.account_id",
@@ -44,12 +43,17 @@ import tools.jackson.databind.ObjectMapper;
     "conversation_entry_feedback_copy",
     "conversation_entry",
     "conversation_turn",
-    "conversation"
+    "conversation",
+    ConversationPersonDataCatalog.SUPPORT_SHARE,
+    ConversationPersonDataCatalog.SUPPORT_SHARE_RECEIVED
 })
-public class ConversationPersonDataCatalog implements PersonDataCatalog, AccountErasureContributor {
+public class ConversationPersonDataCatalog implements PersonDataCatalog {
 
     /** The person's conversations: the account's main conversations and their threads. */
     static final String OWN_CONVERSATIONS = "SELECT c.id FROM conversation c WHERE c.account_id = :account";
+
+    static final String SUPPORT_SHARE = "support_share";
+    static final String SUPPORT_SHARE_RECEIVED = "support_share_received";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -59,18 +63,6 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog, Account
     private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
     private final Optional<OutlinePersonCopyScope> outline;
-
-    /**
-     * A support share holds no text: ids, times and a digest. An account is kept as a tombstone, so the foreign keys of
-     * a share never cascade: the purge deletes the person's shares and the shares addressed to them. They join the
-     * erasure inventory with their delivery (#5364, ADR 0164).
-     */
-    @Override
-    public void eraseAccount(long accountId) {
-        jdbc.update(
-                "DELETE FROM support_share WHERE account_id = :account OR recipient_account_id = :account",
-                Map.of("account", accountId));
-    }
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -106,6 +98,33 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog, Account
                                 + "slack_channel_id,created_at,last_activity_at,last_read_at",
                         "id",
                         "",
-                        -90));
+                        -90),
+                // A support share holds no text: ids, times and a digest. An account stays as a tombstone, so its
+                // foreign keys never cascade. Both stores are live: a share created after the preview is erased too,
+                // and the preview's keys still decide what an export of the request shows. They run just before the
+                // account store (1000), the last point at which a new share can still name the person.
+                new LiveJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        SUPPORT_SHARE,
+                        "support_share",
+                        "t.account_id = :account",
+                        "id,recipient_account_id,workspace_id,turn_id,text_digest,created_at,expires_at,revoked_at,"
+                                + "read_count,last_read_at",
+                        "id",
+                        "",
+                        990),
+                // A share that another person addressed to the person names its sharer: the export shows only when.
+                // A share to oneself is the person's own, in the store above.
+                new LiveJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        SUPPORT_SHARE_RECEIVED,
+                        "support_share",
+                        "t.recipient_account_id = :account AND t.account_id <> :account",
+                        "id,created_at,expires_at",
+                        "id",
+                        "",
+                        995));
     }
 }

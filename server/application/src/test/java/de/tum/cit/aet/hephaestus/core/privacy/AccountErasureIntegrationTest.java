@@ -1521,6 +1521,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     contributor.export(
                             Objects.requireNonNull(otherSelection.get(contributor.store())), otherPrimaryScope));
         allStores.seedRoleChangeNotifications(subject.account(), Objects.requireNonNull(otherAccount.getId()));
+        allStores.seedReceivedSupportShare(
+                subject.account(), Objects.requireNonNull(otherAccount.getId()), firstWorkspace);
         // A trial that read the person's work: a copy of one of their reviews, ended with its membership tried.
         UUID source = jdbc.queryForObject("""
                         SELECT r.id FROM review r WHERE r.kind='ITEM' AND EXISTS (SELECT 1 FROM result x

@@ -583,8 +583,6 @@ class CascadeTableTest extends BaseUnitTest {
                     "GitHub product feedback repositories, public and private", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("GitHub/GitLab/Slack delivery destination", EnumSet.of(CascadeDependent.POSTED_SLACK_MESSAGE)),
             Map.entry("Application metrics", EnumSet.noneOf(CascadeDependent.class)),
-            // Ids, times and a digest, never an entry's words. No store names it until #5364.
-            Map.entry("PostgreSQL support shares", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("Optional trace export and log collection", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("External avatar hosts and browser caches", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("Container logs and support bundles", EnumSet.noneOf(CascadeDependent.class)),
@@ -633,6 +631,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL project teams",
             "PostgreSQL team decisions",
             "PostgreSQL submitted team work",
+            "PostgreSQL support shares",
             "PostgreSQL transient composition",
             "PostgreSQL work-place handoff");
 
@@ -775,6 +774,8 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_monitored_channel",
             "slack_participant_consent",
             "slack_thread",
+            "support_share",
+            "support_share_received",
             "sync_job",
             "team",
             "team_membership",

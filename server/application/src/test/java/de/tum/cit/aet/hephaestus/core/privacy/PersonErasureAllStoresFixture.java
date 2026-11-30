@@ -1091,6 +1091,24 @@ final class PersonErasureAllStoresFixture {
         }
     }
 
+    /** A share that another person addressed to the person: erasure deletes it with the person's received shares. */
+    void seedReceivedSupportShare(long account, long sharer, long workspace) {
+        row(
+                "support_share",
+                "account_id",
+                sharer,
+                "recipient_account_id",
+                account,
+                "workspace_id",
+                workspace,
+                "turn_id",
+                UUID.randomUUID(),
+                "created_at",
+                Timestamp.from(Instant.now()),
+                "expires_at",
+                Timestamp.from(Instant.now().plusSeconds(86400)));
+    }
+
     void seedScm(long user, long provider, long base) {
         row(
                 "organization",
