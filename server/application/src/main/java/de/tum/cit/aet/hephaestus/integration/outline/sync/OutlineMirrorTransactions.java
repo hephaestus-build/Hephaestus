@@ -84,6 +84,8 @@ public class OutlineMirrorTransactions {
         }
 
         mutator.accept(doc);
+        // Before the row is written: a person under an erasure restriction gets no field and no words back (#5774).
+        people.admitAuthors(doc);
         people.recordAuthors(doc);
         return OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(doc));
     }

@@ -99,11 +99,9 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     private OutlineDocumentSyncService service() {
         OutlineProperties properties = new OutlineProperties(
                 new OutlineProperties.Sync(100), new OutlineProperties.Cache(200), Duration.ofDays(30));
+        OutlineRosterIdentityResolver people = mock(OutlineRosterIdentityResolver.class);
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
-                documentRepository,
-                collectionRepository,
-                mock(OutlineRosterIdentityResolver.class),
-                mock(ApplicationEventPublisher.class)));
+                documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
                 connectionService,
                 outlineApiClient,
@@ -113,7 +111,8 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 properties,
                 mirrorWriter,
                 new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties),
-                mock(OutlineDocumentEventRecorder.class));
+                mock(OutlineDocumentEventRecorder.class),
+                people);
     }
 
     @BeforeEach

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.Sy
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentSnapshot;
+import de.tum.cit.aet.hephaestus.integration.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.integration.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineWebhookRegistrar;
 import java.time.Instant;
@@ -100,6 +101,7 @@ public class OutlineDocumentSyncService {
     private final OutlineMirrorWriter mirrorWriter;
     private final OutlineMirrorRetentionService retention;
     private final OutlineDocumentEventRecorder eventRecorder;
+    private final OutlineRosterIdentityResolver people;
 
     public OutlineDocumentSyncService(
             ConnectionService connectionService,
@@ -110,7 +112,8 @@ public class OutlineDocumentSyncService {
             OutlineProperties properties,
             OutlineMirrorWriter mirrorWriter,
             OutlineMirrorRetentionService retention,
-            OutlineDocumentEventRecorder eventRecorder) {
+            OutlineDocumentEventRecorder eventRecorder,
+            OutlineRosterIdentityResolver people) {
         this.connectionService = connectionService;
         this.outlineApiClient = outlineApiClient;
         this.documentRepository = documentRepository;
@@ -120,6 +123,7 @@ public class OutlineDocumentSyncService {
         this.mirrorWriter = mirrorWriter;
         this.retention = retention;
         this.eventRecorder = eventRecorder;
+        this.people = people;
     }
 
     /**
@@ -782,11 +786,40 @@ public class OutlineDocumentSyncService {
             return UpsertOutcome.UNCHANGED;
         }
 
-        if (!bodyUnchanged && budget != null && !budget.tryConsume()) {
+        // A body write needs the document's authorship, which the write admits (#5774). A tree-only node comes without
+        // it. The listing and a webhook payload carry it, collaborators included.
+        OutlineDocumentModel authored = bodyUnchanged || meta != null
+                ? meta
+                : outlineApiClient
+                        .getDocumentInfo(ctx.serverUrl(), ctx.token(), documentId)
+                        .orElse(null);
+        if (!bodyUnchanged && authored == null) {
+            return UpsertOutcome.UNCHANGED;
+        }
+        // A person under an erasure restriction gets no words back, so the body is not exported, and the budget is
+        // kept.
+        boolean withheld = !bodyUnchanged
+                && authored != null
+                && people.withheld(
+                        ctx.workspaceId(),
+                        ctx.connectionId(),
+                        authored.getCreatedBy() == null
+                                ? null
+                                : authored.getCreatedBy().getId(),
+                        authored.getUpdatedBy() == null
+                                ? null
+                                : authored.getUpdatedBy().getId(),
+                        authored.getCollaboratorIds());
+        if (withheld && existingRow != null && existingRow.title() == null && existingRow.contentHash() == null) {
+            return UpsertOutcome.UNCHANGED;
+        }
+        if (!bodyUnchanged && !withheld && budget != null && !budget.tryConsume()) {
             return UpsertOutcome.SKIPPED_FOR_BUDGET;
         }
 
-        String body = bodyUnchanged ? null : outlineApiClient.exportDocument(ctx.serverUrl(), ctx.token(), documentId);
+        String body = bodyUnchanged || withheld
+                ? null
+                : outlineApiClient.exportDocument(ctx.serverUrl(), ctx.token(), documentId);
         String contentHash = body == null ? null : OutlineSyncMapping.sha256Hex(body);
 
         OutlineDocumentSnapshot written = mirrorWriter.upsertDocument(
@@ -809,8 +842,8 @@ public class OutlineDocumentSyncService {
                     doc.setContentHash(contentHash);
                     doc.setBodyEvictedAt(null); // the body is back in the mirror — the eviction marker must not linger
                     doc.setOutlineUpdatedAt(upstreamUpdatedAt);
-                    if (meta != null) {
-                        OutlineSyncMapping.applyAuthorship(doc, meta);
+                    if (authored != null) {
+                        OutlineSyncMapping.applyAuthorship(doc, authored);
                     }
                     doc.setDeletedAt(null); // revive a previously tombstoned document that reappeared upstream
                     doc.setLastMaterializedAt(now);
@@ -818,7 +851,7 @@ public class OutlineDocumentSyncService {
         if (written != null) {
             existing.put(documentId, written);
         }
-        return bodyUnchanged ? UpsertOutcome.UNCHANGED : UpsertOutcome.EXPORTED;
+        return bodyUnchanged || withheld ? UpsertOutcome.UNCHANGED : UpsertOutcome.EXPORTED;
     }
 
     /**
@@ -873,7 +906,17 @@ public class OutlineDocumentSyncService {
             Instant now) {
         String documentId = Objects.requireNonNull(meta.getId(), "Outline document must have an id");
         OutlineDocumentSnapshot snapshot = existing.get(documentId);
-        boolean needsExport = snapshot == null || snapshot.isDeleted() || !snapshot.hasBody();
+        boolean withheld = people.withheld(
+                ctx.workspaceId(),
+                ctx.connectionId(),
+                meta.getCreatedBy() == null ? null : meta.getCreatedBy().getId(),
+                meta.getUpdatedBy() == null ? null : meta.getUpdatedBy().getId(),
+                meta.getCollaboratorIds());
+        // A person under an erasure restriction gets no words back, so the body is not exported (#5774).
+        if (withheld && snapshot != null && snapshot.title() == null && snapshot.contentHash() == null) {
+            return true;
+        }
+        boolean needsExport = !withheld && (snapshot == null || snapshot.isDeleted() || !snapshot.hasBody());
         if (needsExport && !budget.tryConsume()) {
             return false;
         }
@@ -894,6 +937,8 @@ public class OutlineDocumentSyncService {
                     doc.setArchivedAt(meta.getArchivedAt() != null ? meta.getArchivedAt() : now);
                     doc.setDeletedAt(null);
                     if (!needsExport) {
+                        // The write admits these people, so it must know them to strip the words.
+                        if (withheld) OutlineSyncMapping.applyAuthorship(doc, meta);
                         return;
                     }
                     doc.setBodyMarkdown(body);
