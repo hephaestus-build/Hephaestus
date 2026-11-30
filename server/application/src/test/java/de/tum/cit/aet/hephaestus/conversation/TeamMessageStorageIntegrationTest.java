@@ -239,8 +239,13 @@ class TeamMessageStorageIntegrationTest extends AbstractTeamDiscussionStorageInt
             teamProblem(place, otherTeam, classmate),
             teamProblem(elsewhere, theirTeam, stranger),
             new Chosen(
-                    personalProblem, personal.getId(), personal.getPracticeId(), personal.getReviewId(), own.version()),
-            new Chosen(UUID.randomUUID(), own.result(), own.practice(), own.review(), own.version())
+                    personalProblem,
+                    personal.getId(),
+                    personal.getPracticeId(),
+                    personal.getReviewId(),
+                    own.version(),
+                    IDENTITY),
+            new Chosen(UUID.randomUUID(), own.result(), own.practice(), own.review(), own.version(), IDENTITY)
         }) {
             assertInsertRefused(withChoice(feedback, refused));
         }

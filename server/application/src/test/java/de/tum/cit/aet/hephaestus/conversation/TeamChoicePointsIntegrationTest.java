@@ -61,9 +61,9 @@ class TeamChoicePointsIntegrationTest extends AbstractTeamDiscussionStorageInteg
     /** A review feedback with a choice on the thread of the review, about a new problem of the team. */
     private Offered offer(UUID review, String identity) {
         UUID offeredOn = thread(place, team, review);
-        var chosen = teamProblem(place, team, author);
+        var chosen = teamProblem(place, team, author, identity);
         var row = with(withChoice(composed("REVIEW_FEEDBACK", 1), chosen), "thread_id", offeredOn);
-        return new Offered(insert(with(row, "choice_problem_identity", identity)), chosen.practice());
+        return new Offered(insert(row), chosen.practice());
     }
 
     private record Offered(UUID message, long practice) {}
