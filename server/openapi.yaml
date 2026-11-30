@@ -3905,36 +3905,6 @@ paths:
       summary: Redeem a sign-in handoff code with its PKCE verifier
       tags:
       - Client session
-  /auth/csrf:
-    get:
-      description: "Fetch with credentials before any other credentialed request at\
-        \ startup and after sign-in or sign-out. Wait for this response before starting\
-        \ other requests. Send the token in the returned header on unsafe requests.\
-        \ A CSRF 403 has the problem type https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected.\
-        \ On that response, refetch once and retry the rejected request once."
-      operationId: getCsrfToken
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CsrfToken"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get the raw CSRF token for the current browser
-      tags:
-      - Auth
   /auth/logout:
     post:
       description: An installed-client access token ends its whole session.
@@ -20233,16 +20203,6 @@ components:
       - displayName
       - kind
       - workspaceSlug
-    CsrfToken:
-      type: object
-      properties:
-        headerName:
-          type: string
-        token:
-          type: string
-      required:
-      - headerName
-      - token
     CurrentUserView:
       type: object
       properties:
@@ -33207,8 +33167,8 @@ components:
           description: Timestamp when the workspace was last updated
         workspaceAddress:
           type: string
-          description: Canonical workspace address. Uses the apex path when subdomains
-            are off.
+          description: "Address of the workspace in the web app, a path on the instance\
+            \ host"
         workspaceSlug:
           type: string
           description: URL-friendly identifier for the workspace
@@ -33362,8 +33322,8 @@ components:
           description: Current lifecycle status of the workspace
         workspaceAddress:
           type: string
-          description: Canonical workspace address. Uses the apex path when subdomains
-            are off.
+          description: "Address of the workspace in the web app, a path on the instance\
+            \ host"
         workspaceSlug:
           type: string
           description: URL-friendly identifier for the workspace

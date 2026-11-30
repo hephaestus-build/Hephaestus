@@ -1,5 +1,10 @@
 import { once } from "node:events";
-import { createServer, type IncomingHttpHeaders, type RequestListener, type Server } from "node:http";
+import {
+	createServer,
+	type IncomingHttpHeaders,
+	type RequestListener,
+	type Server,
+} from "node:http";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -31,13 +36,13 @@ describe("discoverInstance", () => {
 	it("refuses an address that redirects, follows nothing and sends no credential", async () => {
 		const atInstance: string[] = [];
 		const instance = await listen((request, response) => {
-			atInstance.push(request.url ?? "");
+			atInstance.push(String(request.url));
 			response.end("[]");
 		});
 		const atWorkspaceHost: IncomingHttpHeaders[] = [];
 		const workspaceHost = await listen((request, response) => {
 			atWorkspaceHost.push(request.headers);
-			response.writeHead(308, { location: `${instance}/w/acme${request.url ?? ""}` }).end();
+			response.writeHead(308, { location: `${instance}/w/acme${String(request.url)}` }).end();
 		});
 
 		await expect(discoverInstance({ origin: workspaceHost }, true)).rejects.toThrow(

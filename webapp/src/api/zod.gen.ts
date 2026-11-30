@@ -755,11 +755,6 @@ export const zCreateReviewRequest = z.object({
 	itemId: z.string().regex(/^[1-9][0-9]*$/),
 });
 
-export const zCsrfToken = z.object({
-	headerName: z.string(),
-	token: z.string(),
-});
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */

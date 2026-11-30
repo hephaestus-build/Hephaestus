@@ -172,14 +172,13 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldAnswerAnAnonymousProbeWithItsStatusOnlyOnAWorkspaceHost() {
-        // Every path reaches the server, so the probes answer on every host. A caller without authority sees no
-        // component and no detail.
+    void shouldAnswerAnAnonymousProbeWithItsStatusOnly() {
+        // Every path reaches the server, so a caller without authority sees no component and no detail.
         for (String path : new String[] {"/livez", "/readyz"}) {
             webTestClient
                     .get()
                     .uri(ApiWebTestClient.root(application, path))
-                    .header(HttpHeaders.HOST, "acme.hephaestus.build")
+                    .header(HttpHeaders.HOST, "hephaestus.build")
                     .exchange()
                     .expectStatus()
                     .isOk()
@@ -227,8 +226,7 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
         mvc().perform(get(URI.create("/%61pi/user"))).andExpect(status().isUnauthorized());
         mvc().perform(onHost(get(URI.create("/%61pi/identity-providers")), "acme.hephaestus.build"))
                 .andExpect(status().isPermanentRedirect())
-                .andExpect(header().string(
-                                "Location", "https://hephaestus.build/w/acme/%61pi/identity-providers"));
+                .andExpect(header().string("Location", "https://hephaestus.build/w/acme/%61pi/identity-providers"));
     }
 
     @Test
@@ -337,7 +335,8 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
                 .valueEquals("Location", "https://hephaestus.build/w/acme/practices")
                 .expectBody(Void.class);
         // A 308 keeps the method and body, so a moved POST would replay a write on another origin.
-        for (HttpMethod method : new HttpMethod[] {HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.OPTIONS}) {
+        for (HttpMethod method :
+                new HttpMethod[] {HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.OPTIONS}) {
             rootRequest(method, "acme.hephaestus.build", "/api/user")
                     .exchange()
                     .expectStatus()

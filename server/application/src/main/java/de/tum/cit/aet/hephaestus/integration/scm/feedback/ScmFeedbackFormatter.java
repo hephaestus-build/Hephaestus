@@ -35,9 +35,7 @@ public class ScmFeedbackFormatter {
     private final String preferencesUrl;
     private final WorkspaceSummaryQuery workspaces;
 
-    public ScmFeedbackFormatter(
-            ApplicationProperties applicationProperties,
-            WorkspaceSummaryQuery workspaces) {
+    public ScmFeedbackFormatter(ApplicationProperties applicationProperties, WorkspaceSummaryQuery workspaces) {
         this.webappUrl = applicationProperties.webapp().url();
         this.workspaces = workspaces;
         this.preferencesUrl = UriComponentsBuilder.fromUriString(webappUrl)

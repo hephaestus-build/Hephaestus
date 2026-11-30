@@ -53,9 +53,7 @@ class WebAppDiscoveryController {
     @GetMapping(value = "/.well-known/hephaestus.json", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("permitAll()")
     ResponseEntity<InstanceMetadata> instanceMetadata() {
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(new InstanceMetadata(clientUrl, version));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new InstanceMetadata(clientUrl, version));
     }
 
     /**

@@ -1,0 +1,2 @@
+# The web app runs only on the instance host and reads the CSRF cookie itself (ADR 0155).
+in API GET /auth/csrf api path removed without deprecation

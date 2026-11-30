@@ -5,11 +5,7 @@ import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest"
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
 
-import {
-	redirectToLogin,
-	__resetSessionRecoveryForTests,
-	handlePossibleSessionExpiry,
-} from "./session-expiry";
+import { __resetSessionRecoveryForTests, handlePossibleSessionExpiry } from "./session-expiry";
 import { SESSION_COOLDOWN_MS, refreshAccessToken } from "./session-refresh";
 
 import { hasText } from "@/lib/text";

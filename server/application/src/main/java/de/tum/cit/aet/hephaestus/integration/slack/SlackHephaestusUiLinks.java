@@ -12,8 +12,7 @@ public class SlackHephaestusUiLinks {
 
     private final String webappUrl;
 
-    public SlackHephaestusUiLinks(
-            @Value("${hephaestus.webapp.url:}") String webappUrl) {
+    public SlackHephaestusUiLinks(@Value("${hephaestus.webapp.url:}") String webappUrl) {
         this.webappUrl = normalize(webappUrl);
     }
 

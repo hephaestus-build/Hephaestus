@@ -21,9 +21,7 @@ public class EmailRenderer {
     private final ApplicationProperties applicationProperties;
 
     public EmailRenderer(
-            ITemplateEngine templateEngine,
-            MessageSource messages,
-            ApplicationProperties applicationProperties) {
+            ITemplateEngine templateEngine, MessageSource messages, ApplicationProperties applicationProperties) {
         this.templateEngine = templateEngine;
         this.messages = messages;
         this.applicationProperties = applicationProperties;

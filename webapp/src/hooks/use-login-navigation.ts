@@ -1,6 +1,5 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 
-
 /** Keep the public page mounted; shared and reloaded URLs fall back to the standalone login. */
 export function useLoginNavigation() {
 	const location = useLocation();

@@ -196,10 +196,7 @@ await it("a changed workspace host source or destination is refused", () => {
 	const original = readFileSync(path.join(import.meta.dirname, "../", hostGuard), "utf8");
 	for (const changed of [
 		original.replace('!host.endsWith("." + baseDomain)', '!host.endsWith(".old." + baseDomain)'),
-		original.replace(
-			"WorkspaceAddresses.of(webappUrl, label)",
-			'"https://old." + webappUrl',
-		),
+		original.replace("WorkspaceAddresses.of(webappUrl, label)", '"https://old." + webappUrl'),
 	]) {
 		assert.ok(findings(hostGuard, changed).some((finding) => finding.rule === "path-alias"));
 	}

@@ -1797,11 +1797,6 @@ export type CreateWorkspaceRequest = {
 	workspaceSlug: string;
 };
 
-export type CsrfToken = {
-	headerName: string;
-	token: string;
-};
-
 export type CurrentUserView = {
 	accessTokenExpiresAt?: number;
 	appRole?: string;
@@ -8791,7 +8786,7 @@ export type Workspace = {
 	 */
 	updatedAt: Date;
 	/**
-	 * Canonical workspace address. Uses the apex path when subdomains are off.
+	 * Address of the workspace in the web app, a path on the instance host
 	 */
 	workspaceAddress: string;
 	/**
@@ -8896,7 +8891,7 @@ export type WorkspaceListItem = {
 	 */
 	status: WorkspaceStatus;
 	/**
-	 * Canonical workspace address. Uses the apex path when subdomains are off.
+	 * Address of the workspace in the web app, a path on the instance host
 	 */
 	workspaceAddress: string;
 	/**
@@ -12862,35 +12857,6 @@ export type ExchangeClientSignInResponses = {
 
 export type ExchangeClientSignInResponse =
 	ExchangeClientSignInResponses[keyof ExchangeClientSignInResponses];
-
-export type GetCsrfTokenData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/auth/csrf";
-};
-
-export type GetCsrfTokenErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetCsrfTokenError = GetCsrfTokenErrors[keyof GetCsrfTokenErrors];
-
-export type GetCsrfTokenResponses = {
-	/**
-	 * OK
-	 */
-	200: CsrfToken;
-};
-
-export type GetCsrfTokenResponse = GetCsrfTokenResponses[keyof GetCsrfTokenResponses];
 
 export type LogoutData = {
 	body?: never;

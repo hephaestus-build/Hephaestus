@@ -253,8 +253,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
 
     private static ScmFeedbackFormatter formatter(String webappUrl) {
         return new ScmFeedbackFormatter(
-                new ApplicationProperties(null, new ApplicationProperties.Webapp(webappUrl)),
-                teamWorkspace());
+                new ApplicationProperties(null, new ApplicationProperties.Webapp(webappUrl)), teamWorkspace());
     }
 
     @Test
