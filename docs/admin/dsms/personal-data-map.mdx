@@ -41,7 +41,7 @@ Each guard checks the requesting workspace in SQL. Mirror sync cannot bypass a n
 
 OAuth state nonces record only a new exact initiating account. Exports omit the nonce capability, and erasure deletes its row. Older rows have no inferred account attribution.
 
-No instance admin downloads the person export of an access request. A later release delivers it to the person's own data exports (#5390, [Answer an access or erasure request](../person-data-requests.mdx#answer-an-access-request)).
+No instance admin downloads the person export of an access request. The admin delivers the records that the self-service export leaves out with their own procedure ([Answer an access or erasure request](../person-data-requests.mdx#answer-an-access-request)).
 
 The self-service account export is a separate, narrower operation. Self-service account deletion runs the same person erasure as soon as the deletion is saved, for the account and the identities linked to it.
 
