@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
@@ -46,6 +47,9 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
 
     @Autowired
     private TeamPlacePosts posts;
+
+    @Autowired
+    private PersonDataService personData;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -115,6 +119,25 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
             holder.commit();
             emptying.get(10, TimeUnit.SECONDS);
             remover.commit();
+        }
+        assertRedacted(answer);
+    }
+
+    @Test
+    void shouldLetAWriterThatSharesTheLockReachAMessageThatAnErasureEmpties() throws Exception {
+        UUID question = question();
+        UUID answer = answerOn(question);
+        deleting(author);
+
+        try (var writer = session()) {
+            execute(writer, "SELECT public.lock_team_redaction_shared()");
+            var erasing = CompletableFuture.runAsync(() -> personData.eraseForAccount(author));
+
+            awaitWaitingForTheLock();
+            assertUnlocked(question);
+            execute(writer, "SELECT id FROM team_message WHERE id = '" + question + "' FOR SHARE");
+            writer.commit();
+            erasing.get(10, TimeUnit.SECONDS);
         }
         assertRedacted(answer);
     }

@@ -31,6 +31,8 @@ public class TeamRedactionLock {
         WORKSPACE_PURGE(true),
         /** A person-data erasure step: background work. */
         TEAM_GUIDANCE_ERASURE(false),
+        /** The person-data erasure step of team messages: background work. */
+        TEAM_MESSAGE_ERASURE(false),
         /** A writer of a team message that rests on another message, in shared mode: it waits within the bound. */
         TEAM_MESSAGE_WRITER(true);
 

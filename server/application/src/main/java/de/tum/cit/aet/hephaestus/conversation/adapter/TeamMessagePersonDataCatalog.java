@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -25,20 +29,44 @@ import tools.jackson.databind.ObjectMapper;
 @PersonDataStores("team_message")
 public class TeamMessagePersonDataCatalog implements PersonDataCatalog {
 
+    private static final String PREDICATE = "t.author_account_id=:account";
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final TeamRedactionLock redaction;
 
     @Override
     public List<PersonDataContributor> contributors() {
-        return List.of(new LiveJdbcPersonDataStore(
-                jdbc,
-                mapper,
-                "team_message",
-                "team_message",
-                "t.author_account_id=:account",
-                "id,workspace_id,team_id,thread_id,seq,kind,body,created_at",
-                "id,workspace_id",
-                "author_account_id=NULL,body=NULL,redacted_at=clock_timestamp()",
-                -100));
+        return List.of(new MessageStore());
+    }
+
+    private final class MessageStore extends LiveJdbcPersonDataStore {
+        MessageStore() {
+            super(
+                    jdbc,
+                    mapper,
+                    "team_message",
+                    "team_message",
+                    PREDICATE,
+                    "id,workspace_id,team_id,thread_id,seq,kind,body,created_at",
+                    "id,workspace_id",
+                    "author_account_id=NULL,body=NULL,redacted_at=clock_timestamp()",
+                    -100);
+        }
+
+        /**
+         * The update locks the person's messages, and its trigger redacts what rests on them, so the team redaction
+         * lock comes first (lock_team_redaction): a writer that holds it shared and waits for one of these messages
+         * would otherwise deadlock with the trigger. It is taken whenever the person has a message: a narrower test of
+         * the citers could turn false before the update while a citer commits.
+         */
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            var bindings = JdbcPersonDataStore.parameters(frozenScope, mapper);
+            if (Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS (SELECT 1 FROM team_message t WHERE " + PREDICATE + ")", bindings, Boolean.class)))
+                redaction.take(TeamRedactionLock.Taker.TEAM_MESSAGE_ERASURE);
+            return eraseIncludingCurrentMatches(selection, bindings);
+        }
     }
 }
