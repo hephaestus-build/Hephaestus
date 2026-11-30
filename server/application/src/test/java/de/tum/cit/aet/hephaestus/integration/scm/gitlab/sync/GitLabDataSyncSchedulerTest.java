@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerPropert
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
@@ -671,6 +672,42 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
         verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), eq(null), any());
         verify(subIssues).syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(project), any());
+    }
+
+    /** A deletion delivery whose public check failed leaves its monitor unavailable, so scheduled sync owns it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRecheckAnUnavailableMonitorUntilGitLabReportsTheProjectAgain(boolean notFound) {
+        var project = prepareProject();
+        var linker = mock(GitLabCommitMergeRequestLinker.class);
+        mergeRequestLinker = linker;
+        when(linker.linkCommits(eq(WORKSPACE_ID), eq(project), isNull(), any())).thenReturn(SyncResult.completed(1));
+        var lost = new ReadersRead(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L, 1L, Instant.EPOCH, null);
+        var fresh = new ReadersRead(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L, 2L, Instant.EPOCH, null);
+        when(syncTargetProvider.beginReadersProof(eq(WORKSPACE_ID), eq(77L), eq(PROJECT_NATIVE_ID), anyLong()))
+                .thenReturn(lost, fresh);
+        when(syncTargetProvider.isRepositoryUnavailable(WORKSPACE_ID, 77L)).thenReturn(true);
+        var metadata = mock(GitLabProjectResponse.class);
+        var fetch = when(projectSyncService.fetchProjectById(WORKSPACE_ID, PROJECT_NATIVE_ID));
+        fetch = notFound
+                ? fetch.thenThrow(new RepositoryNotFoundOnGitProviderException("course/project"))
+                : fetch.thenReturn(Optional.empty());
+        fetch.thenReturn(Optional.of(metadata));
+        when(projectSyncService.persistProject(metadata, project.getProvider(), fresh))
+                .thenReturn(Optional.of(project));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(syncTargetProvider).recordRepositoryLoss(lost);
+        verify(projectSyncService).recheckPublicAccess(any(), eq(lost));
+        verify(linker, never()).linkCommits(any(), any(), any(), any());
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(projectSyncService).persistProject(metadata, project.getProvider(), fresh);
+        verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), isNull(), any());
+        verify(syncTargetProvider, times(1)).recordRepositoryLoss(any());
+        verify(projectSyncService, times(1)).recheckPublicAccess(any(), any());
     }
 
     /** An INITIAL sync links every merge request, so a commit stored after its merge request was read still links. */
