@@ -829,10 +829,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var basis = currentBasis(true);
         var ref = new BasisRef(UUID.randomUUID());
 
-        var result = commit(
-                wiring(authorization, store(), List.of(messageRules(basis))),
-                lease,
-                new Outcome.Answered(ref));
+        var result =
+                commit(wiring(authorization, store(), List.of(messageRules(basis))), lease, new Outcome.Answered(ref));
 
         assertThat(result)
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
@@ -855,8 +853,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 authorization,
                 store(),
                 List.of(new MessageKindRules(
-                        authorization,
-                        new StaticListableBeanFactory().getBeanProvider(MentorEvidenceBasis.class))));
+                        authorization, new StaticListableBeanFactory().getBeanProvider(MentorEvidenceBasis.class))));
         var current = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
         List<Map.Entry<MentorAttempts, Outcome>> cases = List.of(
                 Map.entry(current, new Outcome.Answered(null)),
@@ -933,7 +930,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(current);
         return basis;
     }
-
 
     /** A commit in its own transaction, as the runner's commit makes it. */
     private CommitResult commit(MentorAttempts wiring, AttemptLease lease, Outcome outcome) {

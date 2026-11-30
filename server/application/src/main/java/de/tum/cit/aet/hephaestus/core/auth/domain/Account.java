@@ -20,6 +20,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -29,6 +30,9 @@ import org.springframework.modulith.NamedInterface;
  * sign-in claims its exact provider key. Email is contact data, never ownership proof.
  */
 @Entity
+// account_status_narrows_authority is a BEFORE UPDATE trigger, so an UPDATE that names the unique passkey handle
+// locks the row FOR UPDATE and holds back every insert that references the account.
+@DynamicUpdate
 @Table(name = "account")
 @Getter
 @Setter
