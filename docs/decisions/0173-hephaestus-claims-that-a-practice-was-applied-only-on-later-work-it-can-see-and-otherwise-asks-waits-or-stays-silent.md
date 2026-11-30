@@ -51,23 +51,30 @@ The design must not favour people whose work is easy to trace.
 
 Option 7.
 
-1. **Later work is a different piece of work.** It is not the item of the earlier feedback. Its first version is newer than that feedback.
+1. **Later work is a different piece of work.** It is not the item of the earlier feedback. The provider created it after the seal of the review behind that feedback.
    - A new version of the same item is a same-work repair. It never supports a claim of application.
    - The canonical item key of [ADR 0130](0130-a-practice-has-a-portable-identity-and-growth-counts-independent-pieces-of-work.md) decision 6 decides "same item". Mirrors are one item.
+   - A pull request that replaces a closed one from the same branch is the same work. It is not later work.
    - These claims need later work: a point that fading counts, and the step-back offer (ADR 0157 decision 18).
    - The goal line's next work needs it too (ADR 0157 decision 5).
-   - So does a revisit of a team decision on other work.
-2. **The server records the help before a review.** Each growth point from a review records `help_before_review`: `NONE_RECORDED`, `PRIVATE_CHECK` or `CONVERSATION`.
-   - `PRIVATE_CHECK`: a private check of that piece of work, for that practice, finished before the reviewed version.
-   - `CONVERSATION`: a turn of the owner that committed before the reviewed version. Its basis holds that piece of work or the practice's definition ([ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md)).
+   - A revisit of a team decision on other work would need it too. ADR 0165 decides only revisits of the same item, and a later update must decide this one.
+2. **The server records the help before a review, for the owner of the point only.** Each growth point from a review records `help_before_review`: `NONE_RECORDED`, `EARLIER_FEEDBACK`, `PRIVATE_CHECK` or `CONVERSATION`.
+   - A growth point belongs to one person ([ADR 0130](0130-a-practice-has-a-portable-identity-and-growth-counts-independent-pieces-of-work.md) decision 8). Only that person's own rows set its value.
+   - `EARLIER_FEEDBACK`: feedback on that practice for an earlier version of the same item reached the point's owner. A Met after it is a repair.
+   - `PRIVATE_CHECK`: the point's owner requested a private check of that piece of work, for that practice. It finished before the reviewed version.
+   - `CONVERSATION`: a turn of the point's owner committed between the first version of that piece of work and the reviewed version. Its basis holds that piece of work or the practice's definition ([ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md)).
+   - For mirrors, the rows of every mirror of the item count.
    - Code derives the value from rows. No model sets it. This amends ADR 0130 decision 7.
+   - Only the owner reads the value, like the point itself. No team, staff or shared reader sees it.
+   - A team observation makes no growth point ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) decision 7). So no team review, revisit or team view has this value, and no member's private rows reach the team.
 3. **Fading counts only later work with no recorded help.** The evidence of ADR 0130 decision 10 counts only points with `NONE_RECORDED`. This amends ADR 0130 decision 10.
    - Text never says "unaided" or "on your own". Help outside Hephaestus is out of view. Text says what the rows hold, such as "with no help from Hephaestus on this work".
 4. **Each context judges later work under its own practice versions.** A personal goal belongs to the account and travels. The practices that judge later work belong to the workspace of that work.
    - Hephaestus can match the goal to the workspace's practices in use. It does so when the person asks, or in a turn that reads the goal.
+   - The turn reads the goal only through the typed read of ADR 0157 decision 6. The route rules of its update of 2026-11-27 apply.
    - The match is part of that answer.
    - No row stores the match. It grants no read and changes no authority. A persisted link stays the person's act (ADR 0157, update of 2026-11-28).
-5. **Out of view is not a fourth outcome, and it is never non-application.** Every mentoring read keeps four states distinct:
+5. **Out of view is not an outcome, and it is never non-application.** Every mentoring read keeps four states distinct:
 
    | State | Source | What Hephaestus may say |
    | --- | --- | --- |
@@ -81,8 +88,11 @@ Option 7.
    - **Wait:** the next later work that Hephaestus can see answers the question.
    - **Stay silent:** with no agreement and no question, Hephaestus says nothing.
    - A goal follow-up is not skipped only because no later work is in view. Its fixed-text notice then asks one fixed question. This amends ADR 0157 decision 17.
-7. **Traceable work gives no advantage over other people.** No order, count, comparison or offer across people depends on how much of their work is in view.
-   - A person whose later work is out of view can set the help mode for a practice themselves. Evidence is never the only way to change help (ADR 0130 decision 9).
+   - A goal with no stored practice link gives the pre-check no practice to look for. Its follow-up then always asks the fixed question.
+   - The question follows every rule of a check-in. **Pause until …**, a stopped check-in and a held result apply to it ([ADR 0133](0133-a-check-in-is-an-agreed-contact-with-a-scope.md), [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md), [ADR 0149](0149-a-delivery-experiment-draws-only-unprompted-contact-per-person-and-per-decision.md)).
+7. **In mentoring, traceable work gives no advantage over other people.** No mentoring claim, offer, contact or form of help compares people by how much of their work is in view.
+   - The rule covers mentoring only. Workspace activity and Practices across the workspace keep their own rules ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)).
+   - A person whose later work is out of view can still change help. A goal's own help preference overrides the help mode (ADR 0130 decision 9). The help style is the person's setting (ADR 0157 decision 7).
    - A team's later work never credits a member. A revisit addresses the team, as [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) decision 7 says.
 
 ### What this changes in other ADRs
@@ -109,6 +119,8 @@ Not enforced. The design is proposed. Each implementing pull request adds its ch
 - `LaterWorkClaimTest` fails when a new version of the same item, or a mirror of it, counts as later work.
 - `HelpBeforeReviewTest` fails when a point records `NONE_RECORDED` after a private check of its item, or after a turn whose basis holds it.
   It also fails when fading counts a point with recorded help.
+  It also fails when another person's private check or turn sets the value.
+  It also fails when a team or staff route returns the value.
 - `OutOfViewTextTest` fails when an out-of-view text says that the person missed, failed or skipped a practice.
 - `GoalFollowUpOutOfViewTest` fails when an agreed goal follow-up is skipped only because no later work is in view.
 - `GoalMatchPersistsNothingTest` fails when a goal match writes a row other than the turn's own messages and basis.
@@ -123,5 +135,5 @@ Not enforced. The design is proposed. Each implementing pull request adds its ch
 ## Sources
 
 - Barnett and Ceci, [When and where do we apply what we learn? A taxonomy for far transfer](https://doi.org/10.1037/0033-2909.128.4.612), Psychological Bulletin, 2002. Transfer depends on the context. Decision 4 judges later work under the practices of its own context.
-- Bastani et al., [Generative AI without guardrails can harm learning](https://doi.org/10.1073/pnas.2422633122), PNAS, 2025. Students with an answer-giving tutor did better while assisted and worse afterwards. Decisions 2 and 3 record help and keep it out of fading.
+- Bastani et al., [Generative AI without guardrails can harm learning](https://doi.org/10.1073/pnas.2422633122), PNAS, 2025. In a field experiment in high-school mathematics, students with an answer-giving tutor did better while assisted and worse afterwards. Decisions 2 and 3 record help and keep it out of fading.
 - Oliveira et al., [AI-assisted code review as a scaffold for code quality and self-regulated learning](https://doi.org/10.1145/3786580.3786956), ICSE SEET, 2026. Its measure of response is a later commit on the same pull request. Decision 1 calls that a repair and not application.

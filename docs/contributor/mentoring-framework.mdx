@@ -703,7 +703,7 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 | Intent | What it is | Owner | Home | Decided in | Status |
 | --- | --- | --- | --- | --- | --- |
 | Personal goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists on **Our work**. No review or answer reads it. |
-| Team goal | A shared commitment of a team | A member, by an explicit act | The team project | ADR 0162 decision 2 | Later work (ADR 0162, update of 2026-11-27) |
+| Team goal | A shared commitment of a team | A member, by an explicit act | The team project | ADR 0162 decision 2 | Not built, and after January (ADR 0162, update of 2026-11-27) |
 | Team decision | What a team will try about one problem | The member who records it | The team project | ADR 0165 decision 8 | Built, off |
 | Course or project intent | What people do, when, and what counts as evidence | The author | A brief, or a mentoring plan | ADR 0168 | Direction |
 | Checkpoint | A one-off expectation in a plan version | The plan's author | A plan version | ADR 0168 decision 4 | Direction |
@@ -741,7 +741,7 @@ flowchart LR
   A --> H
 ```
 
-Out of view is not a fourth outcome. It is the absence of reviewed later work, and Hephaestus never reads it as a practice not applied (ADR 0173 decision 5).
+Out of view is not an outcome. It is the absence of reviewed later work, and Hephaestus never reads it as a practice not applied (ADR 0173 decision 5).
 
 Support takes one of six forms: a grounded explanation, a contrasting example, an experiment, a question, a handoff to a person, or silence.
 Hephaestus picks the smallest form that can help. [Mentoring behavior](./mentoring-behaviour.mdx#forms-of-support) owns the rules for each form.
@@ -771,14 +771,14 @@ A repair of the same work shows that the person acted on the feedback. It does n
 A follow-up commit on the same pull request is such a repair ([Oliveira et al. 2026](https://doi.org/10.1145/3786580.3786956)).
 ADR 0173 sets these rules:
 
-- Only later work supports a claim of application. Later work is a different item whose first version is newer than the feedback.
+- Only later work supports a claim of application. Later work is a different item that the provider created after the feedback's review sealed.
 - Later work is judged under the practice versions of its own workspace. Transfer depends on the context ([Barnett and Ceci 2002](https://doi.org/10.1037/0033-2909.128.4.612)).
-- The server records whether Hephaestus helped on the work before its review. The help is a private check, or a turn that read the work or the practice.
+- The server records whether Hephaestus helped the person on the work before its review. Only the person's own private checks and turns count, and only the person reads the value.
 - Help fades only after later work with no recorded help. Performance with help can hide weaker performance without it ([Bastani et al. 2025](https://doi.org/10.1073/pnas.2422633122)).
 - Text says "with no help from Hephaestus on this work", never "unaided". Help outside Hephaestus is out of view.
 - When later work is out of view, Hephaestus asks, waits or stays silent. An answer is a self-report. It can shape help, and it never counts.
 - An agreed goal follow-up still comes when no later work is in view. It then asks one fixed question.
-- No order, count, comparison or offer across people depends on how much of their work is in view.
+- No mentoring claim, offer, contact or form of help compares people by how much of their work is in view. Workspace activity keeps its own rules (ADR 0125).
 
 ### Why goals and continuity
 
@@ -841,7 +841,7 @@ Each case below tests the rules of this section. A new tool, client or kind of w
 | Hephaestus | The common contract: which work and chances are eligible, the evidence, the audience, proportionate support and the revisit |
 
 A new tool or client enters through an adapter or an entry route of this contract (ADR 0165 decision 4).
-It adds no second review path, audience model or mentor.
+It adds no second review path, audience model or mentor runtime.
 The reuse of the contract across tools is an internal design test. It is not a product claim, and it is no reason for a universal event bus.
 The research on Hephaestus stays in software engineering. It measures later work locally where it can, and claims no effect across courses.
 
@@ -853,7 +853,7 @@ The research on Hephaestus stays in software engineering. It measures later work
 | Observation outcomes and **Not reviewed** | Exists | `ResultOutcome`, `ScanReportItemsService` |
 | Practice identity and comparability class | Exists | `PracticeVersion` and `PracticeIdentityDTO` |
 | Growth points | Built, off. Nothing writes them. | `practices/growth/GrowthPoint` |
-| Team decisions, team threads and team guidance | Built, off. No caller and no route. | `TeamDecisionsAdapter`, `TeamPlaceWriter`, `TeamGuidanceReader` |
+| Team decisions, team threads and team guidance | Built, off. No route starts a team review, so nothing reaches them. | `TeamDecisionsAdapter`, `TeamPlaceWriter`, `TeamGuidanceReader` |
 | Help before review, later work, out of view and the goal match | Not built | ADR 0173, proposed |
 | Goal revisits | Not built | [#5255](https://github.com/hephaestus-build/Hephaestus/issues/5255) |
 | Mentoring plans | Not built | ADR 0168, proposed |
