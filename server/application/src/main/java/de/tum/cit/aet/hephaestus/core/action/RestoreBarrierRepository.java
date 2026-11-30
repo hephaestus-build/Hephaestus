@@ -59,10 +59,14 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Waits for a raise that is still marking actions. Lift's own statement then reads the marks: an UPDATE that waits
-     * for a row lock reads its subqueries from the snapshot it started with.
+     * for a row lock reads its subqueries from the snapshot it started with. A lifted barrier is not locked, and a raise
+     * over it is not in lift's snapshot either, so the next run sees it.
      */
     @WorkspaceAgnostic("Locks the instance's one barrier row")
-    @Query(value = "SELECT count(*) FROM (SELECT 1 FROM restore_barrier WHERE id = 1 FOR UPDATE) b", nativeQuery = true)
+    @Query(value = """
+            SELECT count(*) FROM (SELECT 1 FROM restore_barrier
+             WHERE id = 1 AND held_since IS NOT NULL AND lifted_at IS NULL FOR UPDATE) b
+            """, nativeQuery = true)
     int lockForLift();
 
     /**
