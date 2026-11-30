@@ -2,24 +2,23 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -32,10 +31,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -74,10 +74,22 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
-    @MockitoBean
-    private ReviewRouteAdmission routes;
+    @Autowired
+    private MentorAttemptRepository attemptRows;
 
-    @PersistenceContext
+    @Autowired
+    private MentorReviewRepository reviewRows;
+
+    @Autowired
+    private ReviewAuthority authority;
+
+    @Autowired
+    private PersonDataCopyFence copies;
+
+    @Autowired
+    private PersonDataWriteFence fence;
+
+    @Autowired
     private EntityManager entities;
 
     /** The table owner, which row-level security does not limit. */
@@ -86,11 +98,34 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     private MentorReviewFixture seeds;
     private FrozenRoute route;
 
+    /** What the review assignment admits, and how often it was asked: no module implements the port yet. */
+    private RouteAdmission admission;
+
+    private int admissions;
+
+    /** The runtime with the review kind on this test's route port; the server's own wiring denies every route. */
+    private MentorAttempts reviews;
+
     @BeforeEach
     void setUp() {
         seeds = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
         route = new FrozenRoute(FrozenRoute.Payer.WORKSPACE, seeds.workspace(), 11L, 12L);
-        when(routes.admitReview(any(), any())).thenReturn(new RouteAdmission.Admitted(route));
+        admission = new RouteAdmission.Admitted(route);
+        admissions = 0;
+        ReviewRouteAdmission routes = (scope, review) -> {
+            admissions++;
+            return admission;
+        };
+        var kinds = List.<MentorRequestKindRules>of(
+                new ReviewKindRules(reviewRows, authority, provider(ReviewRouteAdmission.class, routes)));
+        reviews = new MentorAttempts(
+                attemptRows,
+                copies,
+                fence,
+                owners,
+                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorAuthorization.class),
+                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorSourceEvidence.class),
+                kinds);
     }
 
     /**
@@ -101,7 +136,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheFrozenRouteForAReclaimAndCommitOnceWhenTheFirstHolderCrashed() {
         AttemptLease first = leased();
-        assertThat(attempts.prepare(first)).isEqualTo(new PrepareResult.Prepared(route));
+        assertThat(prepare(first)).isEqualTo(new PrepareResult.Prepared(route));
         assertThat(attempt(first))
                 .containsEntry("route_payer", "WORKSPACE")
                 .containsEntry("route_workspace_id", seeds.workspace())
@@ -111,13 +146,12 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         lapse(first);
         AttemptLease second = claim();
         assertThat(second.leaseEpoch()).isEqualTo(first.leaseEpoch() + 1);
-        when(routes.admitReview(any(), any()))
-                .thenReturn(new RouteAdmission.Admitted(
-                        new FrozenRoute(FrozenRoute.Payer.WORKSPACE, seeds.workspace(), 21L, 22L)));
-        assertThat(attempts.prepare(second)).isEqualTo(new PrepareResult.Prepared(route));
-        verify(routes, times(1)).admitReview(any(), any());
+        admission =
+                new RouteAdmission.Admitted(new FrozenRoute(FrozenRoute.Payer.WORKSPACE, seeds.workspace(), 21L, 22L));
+        assertThat(prepare(second)).isEqualTo(new PrepareResult.Prepared(route));
+        assertThat(admissions).isOne();
 
-        assertThat(attempts.commit(second, SILENT))
+        assertThat(commit(second, SILENT))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
         assertThat(request(second))
                 .containsEntry("state", "ANSWERED")
@@ -136,15 +170,15 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         lapse(stale);
         AttemptLease current = claim();
 
-        assertThat(attempts.commit(stale, SILENT)).isEqualTo(new CommitResult.Lost());
+        assertThat(commit(stale, SILENT)).isEqualTo(new CommitResult.Lost());
         assertThat(attempt(current))
                 .containsEntry("state", "LEASED")
                 .containsEntry("lease_epoch", current.leaseEpoch());
         assertThat(request(current)).containsEntry("state", "RUNNING");
 
-        assertThat(attempts.commit(current, SILENT))
+        assertThat(commit(current, SILENT))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-        assertThat(attempts.commit(current, SILENT)).isEqualTo(new CommitResult.Lost());
+        assertThat(commit(current, SILENT)).isEqualTo(new CommitResult.Lost());
     }
 
     /** V4: once the control pass settled the request and ended its attempt, a late commit writes nothing. */
@@ -156,7 +190,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20))
                 .isOne();
 
-        assertThat(attempts.commit(lease, SILENT)).isEqualTo(new CommitResult.Lost());
+        assertThat(commit(lease, SILENT)).isEqualTo(new CommitResult.Lost());
         assertThat(request(lease)).containsEntry("state", "EXPIRED").containsEntry("work_outcome", "NOT_RUN");
         assertThat(attempt(lease)).containsEntry("end_reason", "REQUEST_EXPIRED");
     }
@@ -168,13 +202,13 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseTheDispatchAndFailTheRequestWhenConsentIsWithdrawnAfterPrepare() {
         AttemptLease lease = leased();
-        attempts.prepare(lease);
+        prepare(lease);
         assertThat(current(credential(lease, route))).isTrue();
 
         owner.update("UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?", seeds.account());
 
         assertThat(current(credential(lease, route))).isFalse();
-        assertThat(attempts.commit(lease, new Outcome.Failed(Refusal.CONSENT_CHANGED)))
+        assertThat(commit(lease, new Outcome.Failed(Refusal.CONSENT_CHANGED)))
                 .isEqualTo(
                         new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
         assertThat(request(lease))
@@ -189,7 +223,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(current(credential(lease, route)))
                 .as("no route is frozen yet")
                 .isFalse();
-        attempts.prepare(lease);
+        prepare(lease);
 
         assertThat(current(
                         credential(lease, new FrozenRoute(FrozenRoute.Payer.WORKSPACE, seeds.workspace(), 11L, 99L))))
@@ -206,10 +240,10 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"consent", "membership"})
     void shouldEndTheCommitForARevocationBeforeItAndHoldOffOneThatRacesIt(String revoked) {
         AttemptLease before = leased();
-        attempts.prepare(before);
+        prepare(before);
         revoke(revoked, seeds);
 
-        var ended = attempts.commit(before, SILENT);
+        var ended = commit(before, SILENT);
 
         boolean consent = revoked.equals("consent");
         assertThat(ended)
@@ -223,11 +257,11 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         MentorReviewFixture racing = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
         seeds = racing;
         route = new FrozenRoute(FrozenRoute.Payer.WORKSPACE, racing.workspace(), 11L, 12L);
-        when(routes.admitReview(any(), any())).thenReturn(new RouteAdmission.Admitted(route));
+        admission = new RouteAdmission.Admitted(route);
         AttemptLease lease = leased();
-        attempts.prepare(lease);
+        prepare(lease);
         var committed = new TransactionTemplate(transactions).execute(status -> {
-            var result = attempts.commit(lease, SILENT);
+            var result = commit(lease, SILENT);
             var revocation = CompletableFuture.runAsync(() -> ownerTransaction().executeWithoutResult(inner -> {
                 owner.execute("SET LOCAL lock_timeout = '1s'");
                 revoke(revoked, racing);
@@ -246,10 +280,10 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"BLOCKED", "DELETING"})
     void shouldLoseTheCommitWhenTheWriteFenceRefusesTheAuthor(String status) {
         AttemptLease lease = leased();
-        attempts.prepare(lease);
+        prepare(lease);
         owner.update("UPDATE account SET status = ? WHERE id = ?", status, seeds.account());
 
-        assertThat(attempts.commit(lease, SILENT)).isEqualTo(new CommitResult.Lost());
+        assertThat(commit(lease, SILENT)).isEqualTo(new CommitResult.Lost());
         assertThat(attempt(lease)).containsEntry("state", "LEASED");
         assertThat(request(lease)).containsEntry("state", "RUNNING");
     }
@@ -257,10 +291,10 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     /** V19: a model that the review assignment does not admit fails the request at prepare. */
     @Test
     void shouldFailTheRequestWhenTheModelIsNotAdmitted() {
-        when(routes.admitReview(any(), any())).thenReturn(new RouteAdmission.Refused("NO_ASSIGNMENT"));
+        admission = new RouteAdmission.Refused("NO_ASSIGNMENT");
         AttemptLease lease = leased();
 
-        assertThat(attempts.prepare(lease))
+        assertThat(prepare(lease))
                 .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
         assertThat(request(lease)).containsEntry("end_reason", "NOT_ADMITTED").containsEntry("work_outcome", "NOT_RUN");
         assertThat(attempt(lease)).containsEntry("route_payer", null);
@@ -270,9 +304,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFailTheRequestAsTemporaryWhenCapacityIsLost() {
         AttemptLease lease = leased();
-        attempts.prepare(lease);
+        prepare(lease);
 
-        assertThat(attempts.commit(lease, new Outcome.Failed(Refusal.CAPACITY)))
+        assertThat(commit(lease, new Outcome.Failed(Refusal.CAPACITY)))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.TEMPORARY, MentorRequest.State.FAILED));
         assertThat(request(lease)).containsEntry("end_reason", "TEMPORARY");
     }
@@ -281,16 +315,16 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveNothingWhenTheCommitRollsBack() {
         AttemptLease lease = leased();
-        attempts.prepare(lease);
+        prepare(lease);
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(attempts.commit(lease, SILENT)).isInstanceOf(CommitResult.Settled.class);
+            assertThat(commit(lease, SILENT)).isInstanceOf(CommitResult.Settled.class);
             status.setRollbackOnly();
         });
 
         assertThat(attempt(lease)).containsEntry("state", "LEASED");
         assertThat(request(lease)).containsEntry("state", "RUNNING").containsEntry("work_outcome", null);
-        assertThat(attempts.commit(lease, SILENT)).isInstanceOf(CommitResult.Settled.class);
+        assertThat(commit(lease, SILENT)).isInstanceOf(CommitResult.Settled.class);
     }
 
     /**
@@ -344,6 +378,21 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         return leases.getFirst();
     }
 
+    /** Prepare in its own transaction, as the runner calls it, or inside the caller's. */
+    private PrepareResult prepare(AttemptLease lease) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> reviews.prepare(lease)));
+    }
+
+    /** The commit in its own transaction, or inside the caller's. */
+    private CommitResult commit(AttemptLease lease, Outcome outcome) {
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> reviews.commit(lease, outcome)));
+    }
+
+    private static <T> ObjectProvider<T> provider(Class<T> type, T bean) {
+        return new StaticListableBeanFactory(Map.of("bean", bean)).getBeanProvider(type);
+    }
+
     private void lapse(AttemptLease lease) {
         owner.update(
                 "UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", lease.attemptId());
@@ -351,7 +400,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
     private boolean current(AttemptCredential credential) {
         return Boolean.TRUE.equals(
-                new TransactionTemplate(transactions).execute(status -> attempts.current(credential)));
+                new TransactionTemplate(transactions).execute(status -> reviews.current(credential)));
     }
 
     private AttemptCredential credential(AttemptLease lease, FrozenRoute frozen) {

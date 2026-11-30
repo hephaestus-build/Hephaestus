@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewFixture.Sealed;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -15,6 +16,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -38,6 +41,15 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorAttempts attempts;
+
+    @Autowired
+    private MentorAttemptRepository attemptRows;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -113,10 +125,14 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         assertThat(attemptCount(review)).isOne();
     }
 
-    /** V2: a second pass never waits for the first; it skips the held owner row or the held event, and writes nothing. */
+    /**
+     * V2: a second pass never waits for the first; it skips the held owner row or the held event, and writes nothing. A
+     * workspace purge that holds the review is skipped too: the purge then deletes the event by cascade, so a pass that
+     * waited for the review at its request's key check while holding the event would deadlock with it.
+     */
     @ParameterizedTest
-    @ValueSource(strings = {"mentor_owner", "mentor_event"})
-    void shouldSkipWithoutWaitingWhileAnotherPassHoldsTheOwnerOrTheEvent(String held) throws Exception {
+    @ValueSource(strings = {"mentor_owner", "mentor_event", "review"})
+    void shouldSkipWithoutWaitingWhileAnotherPassOrAPurgeHoldsItsRow(String held) throws Exception {
         Sealed review = seeds.sealed("MENTOR");
         UUID event = seeds.event(review, "now()");
         // The owner row exists from the first pass of any of the account's reviews.
@@ -125,14 +141,21 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var other = CompletableFuture.runAsync(() -> ownerTransaction().executeWithoutResult(status -> {
-            owner.queryForList("SELECT 1 FROM " + held + " WHERE account_id = ? FOR UPDATE", Integer.class, account);
+            if (held.equals("review")) {
+                owner.queryForList("SELECT 1 FROM review WHERE id = ? FOR UPDATE", Integer.class, review.review());
+            } else {
+                owner.queryForList(
+                        "SELECT 1 FROM " + held + " WHERE account_id = ? FOR UPDATE", Integer.class, account);
+            }
             locked.countDown();
             await(release);
         }));
         locked.await();
 
         try {
-            assertThat(intake.admit(account, LIMIT)).isZero();
+            assertThat(CompletableFuture.supplyAsync(() -> intake.admit(account, LIMIT))
+                            .get(30, TimeUnit.SECONDS))
+                    .isZero();
             assertThat(row("mentor_event", event)).containsEntry("disposition", "PENDING");
             assertThat(requests(review)).isEmpty();
         } finally {
@@ -144,7 +167,6 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         assertThat(requests(review)).hasSize(1);
     }
 
-    /** V3: a review that is not pinned to the mentor opens nothing. */
     @Test
     void shouldRecordAMismatchWhenTheReviewIsNotPinnedToTheMentor() {
         Sealed review = seeds.sealed("WORK_PLACE");
@@ -247,6 +269,41 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         assertThat(requests(review)).isEmpty();
         assertThat(owner.queryForObject("SELECT count(*) FROM mentor_owner WHERE account_id = ?", Long.class, account))
                 .isZero();
+    }
+
+    /**
+     * A blocked or erasing author's overdue review work still ends, so the account leaves the pass's list. An ending
+     * writes no content.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"BLOCKED", "DELETING"})
+    void shouldExpireTheOverdueWorkOfAnAuthorThatTheWriteFenceRefuses(String status) {
+        UUID request = opened();
+        overdue(request);
+        owner.update("UPDATE account SET status = ? WHERE id = ?", status, account);
+
+        assertThat(attempts.control(account, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+
+        assertThat(row("mentor_request", request))
+                .containsEntry("state", "EXPIRED")
+                .containsEntry("work_outcome", "NOT_RUN");
+        assertThat(intake.owners(account - 1, 1)).doesNotContain(account);
+    }
+
+    /**
+     * The control pass reads a request's overdue reason without a lock, then locks the request only at the version that
+     * read saw: a newer version's attempt is not the one whose time ran out.
+     */
+    @Test
+    void shouldLockAnOverdueRequestOnlyAtTheVersionItsReasonWasReadFor() {
+        UUID request = opened();
+        Boolean moved = new TransactionTemplate(transactions).execute(status -> {
+            owners.ofJob(account);
+            return attemptRows.lockLiveOrSkip(account, request, 2).isEmpty()
+                    && attemptRows.lockLiveOrSkip(account, request, 1).isPresent();
+        });
+
+        assertThat(moved).isTrue();
     }
 
     /** V31: while the flag is off the pass does nothing; on enable, an event past its deadline opens no late work. */

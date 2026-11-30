@@ -217,7 +217,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
      * takes a lapsed lease that has no claim left.
      */
     @Query(value = """
-            SELECT r.id AS request,
+            SELECT r.id AS request, r.version AS version,
                 CASE WHEN r.deadline <= clock_timestamp() THEN 'DEADLINE_PASSED'
                     WHEN a.deadline <= clock_timestamp() THEN 'TIMED_OUT'
                     ELSE 'ATTEMPTS_EXHAUSTED' END AS reason
@@ -237,13 +237,18 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             @Param("maxClaims") int maxClaims,
             @Param("limit") int limit);
 
-    /** The live request, or nothing when it settled or another transition holds it. */
+    /**
+     * The live request at the version that the overdue read saw, or nothing when it settled, moved to a new version or
+     * another transition holds it: a new version's attempt is not the one whose time ran out.
+     */
     @Query(value = """
             SELECT id FROM mentor_request
-            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND state IN ('OPEN', 'RUNNING')
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND version = :version
+                AND state IN ('OPEN', 'RUNNING')
             FOR UPDATE SKIP LOCKED
             """, nativeQuery = true)
-    Optional<UUID> lockLiveOrSkip(@Param("account") long account, @Param("request") UUID request);
+    Optional<UUID> lockLiveOrSkip(
+            @Param("account") long account, @Param("request") UUID request, @Param("version") int version);
 
     /** The request's attempts that have not ended. The caller holds the request, so no attempt is added meanwhile. */
     @Query(value = """
@@ -430,6 +435,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
     interface Overdue {
         UUID getRequest();
+
+        int getVersion();
 
         String getReason();
     }

@@ -52,8 +52,9 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         UUID review = UUID.randomUUID();
         owner.update("""
-                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, feedback_producer)
-                VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', now(), ?)
+                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, feedback_producer,
+                    version_kind, audience)
+                VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL')
                 """, review, workspace, item, producer);
         return new Sealed(review, job(review, DIGEST));
     }

@@ -114,16 +114,20 @@ public class MentorAttempts {
      * one whose current attempt ran out of work time, or out of claims after its lease lapsed, fails. Its attempts end
      * first, and the request settles only once none is left. A review request records every outcome as not run. It
      * never waits: a held owner row, request or attempt leaves that request to the next pass.
+     *
+     * <p>An account whose writes the fence refuses still has its work ended: an ending writes no content, as intake
+     * still records a refused author's events.
      */
     @Transactional
     public int control(long account, MentorRequest.Kind kind, int limit) {
-        if (limit <= 0 || !fence.holdForAccountWrite(account)) return 0;
+        if (limit <= 0) return 0;
+        var _ = fence.holdForAccountWrite(account);
         owners.ofJob(account);
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return 0;
         int settled = 0;
         for (var overdue : attempts.overdue(account, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
             UUID request = overdue.getRequest();
-            if (attempts.lockLiveOrSkip(account, request).isEmpty()) continue;
+            if (attempts.lockLiveOrSkip(account, request, overdue.getVersion()).isEmpty()) continue;
             var reason = MentorRequest.EndReason.valueOf(overdue.getReason());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
