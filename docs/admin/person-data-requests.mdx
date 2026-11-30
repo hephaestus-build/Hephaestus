@@ -142,6 +142,19 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
 1. Inspect the named send or review, and the provider locators.
 2. Select **Preview data** again.
    For an answer without a receipt, wait until its turn ends. The turn's receipt then settles the answer.
+3. The preview can still name an answer without a receipt an hour after its turn ended.
+   Then find the claims that no receipt settled:
+
+   ```sql
+   SELECT c.workspace_id, c.feedback_id, c.id AS copy_id, c.conversation_turn_id, t.surface, t.status, t.finished_at
+   FROM feedback_copy c
+   LEFT JOIN conversation_turn t ON t.id = c.conversation_turn_id
+   WHERE c.kind = 'CHAT_TURN' AND c.state = 'WRITE_STARTED' AND c.posted_at IS NULL AND c.last_error IS NULL
+     AND (t.id IS NULL OR (t.status IN ('DONE', 'FAILED', 'STOPPED') AND t.finished_at < now() - interval '1 hour'));
+   ```
+
+   Each row is a defect. Search the server log for `Conversation copy receipt refused for good` with the same `turnId`.
+   Report both to the maintainers. Do not edit the rows: the erasure, retention and purge rely on them.
 
 **Check:** The erasure accepts the new preview.
 

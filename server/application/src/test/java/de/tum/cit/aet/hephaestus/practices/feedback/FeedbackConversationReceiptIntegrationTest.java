@@ -10,9 +10,10 @@ import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.practices.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.practices.adapter.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.practices.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
+import de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationCopyOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationCopyReceipt;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -662,7 +662,9 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
     void shouldLetRetentionEraseAFeedbackWhoseConversationCopyASettledReceiptLeftUnconfirmed() {
         var fence = claim();
         retention.purgeWorkspace(workspace.getId(), LATER);
-        assertThat(feedback.findById(conversationId)).as("a claim that no receipt settled").isPresent();
+        assertThat(feedback.findById(conversationId))
+                .as("a claim that no receipt settled")
+                .isPresent();
 
         conversationClaims.recordConversationReceipt(
                 workspace.getId(),
@@ -683,7 +685,8 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
     void shouldLetAWorkspacePurgeFinishWithASettledUnconfirmedConversationCopy() {
         var fence = claim();
         var transaction = new TransactionTemplate(transactionManager);
-        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId())))
+        assertThatThrownBy(
+                        () -> transaction.executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId())))
                 .as("a claim that no receipt settled")
                 .isInstanceOf(ResponseStatusException.class);
 
@@ -714,7 +717,11 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
                         workspace.getId(),
                         fence,
-                        receipt(ConversationCopyOutcome.DELIVERED, entry, fence.writeStartedAt().plusSeconds(1), null)))
+                        receipt(
+                                ConversationCopyOutcome.DELIVERED,
+                                entry,
+                                fence.writeStartedAt().plusSeconds(1),
+                                null)))
                 .as("a delivered receipt would link the answer")
                 .isInstanceOf(ResponseStatusException.class);
         conversationClaims.recordConversationReceipt(
@@ -748,7 +755,11 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         conversationClaims.recordConversationReceipt(
                 workspace.getId(),
                 fence,
-                receipt(ConversationCopyOutcome.FAILED, null, fence.writeStartedAt().plusSeconds(1), "Transport failed"));
+                receipt(
+                        ConversationCopyOutcome.FAILED,
+                        null,
+                        fence.writeStartedAt().plusSeconds(1),
+                        "Transport failed"));
 
         assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.FAILED);
         assertThat(chatCopy().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
