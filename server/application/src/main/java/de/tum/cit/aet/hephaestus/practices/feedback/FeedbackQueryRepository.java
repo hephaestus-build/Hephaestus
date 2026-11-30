@@ -61,7 +61,8 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
           LEFT JOIN repository repo ON repo.id=CASE i.kind WHEN 'scm.repository' THEN i.source_id
             WHEN 'scm.file' THEN holder.source_id ELSE work.repository_id END
           LEFT JOIN identity_provider provider ON provider.id=repo.provider_id
-          WHERE f.workspace_id=:workspaceId AND\s""" + TeamAudience.FEEDBACK + """
+          WHERE f.workspace_id=:workspaceId AND\s"""
+            + TeamAudience.FEEDBACK + """
         )
         """;
     String FILTERED = LOCATED + """
