@@ -89,6 +89,9 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
             nativeQuery = true)
     boolean hasTeamGuidanceText(long ws);
 
+    @Query(value = "SELECT EXISTS(SELECT 1 FROM review WHERE workspace_id=:ws AND audience='TEAM')", nativeQuery = true)
+    boolean hasTeamReview(long ws);
+
     /** Deletes the workspace's team guidance; its revisions and sources go with it (ON DELETE CASCADE). */
     @Modifying
     @Query(value = "DELETE FROM team_advice WHERE workspace_id=:ws", nativeQuery = true)

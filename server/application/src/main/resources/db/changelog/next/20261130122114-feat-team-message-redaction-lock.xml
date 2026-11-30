@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796003100000-1" author="hephaestus">
+        <comment>The redaction of team mentor messages takes the team redaction lock before its first message lock, and only when a mentor message that still has its content rests on what is going. A writer of a message that rests on another message takes the same lock in shared mode. Only functions change: no table is locked.</comment>
+        <createProcedure>
+CREATE FUNCTION public.lock_team_redaction_shared() RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    started timestamptz := clock_timestamp();
+    waited interval;
+BEGIN
+    PERFORM pg_advisory_xact_lock_shared(hashtextextended('team-redaction', 0));
+    waited := clock_timestamp() - started;
+    IF waited &gt; interval '1 second' THEN
+        RAISE LOG 'team redaction lock waited % ms in shared mode', round(extract(epoch FROM waited) * 1000);
+    END IF;
+END $$
+        </createProcedure>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.redact_team_mentor_messages(in_workspace bigint, hits uuid[]) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    reached uuid[] := hits;
+    collected uuid[];
+BEGIN
+    IF current_setting('transaction_isolation') &lt;&gt; 'read committed' THEN
+        RAISE EXCEPTION 'team messages are redacted only in a read committed transaction' USING ERRCODE = '25001';
+    END IF;
+    IF cardinality(reached) = 0 THEN
+        RETURN;
+    END IF;
+    -- The lock comes before the first message lock, and only when the redaction has words to take. It follows the
+    -- whole chain as the loop below does: a message that is redacted already still leads to the ones that rest on it.
+    IF EXISTS (
+            WITH RECURSIVE citers(id) AS (
+                SELECT unnest(hits)
+                UNION
+                SELECT s.message_id FROM citers c
+                    JOIN public.team_message_source s
+                        ON s.workspace_id = in_workspace AND s.kind = 'MESSAGE' AND s.ref_id = c.id::text
+            )
+            SELECT 1 FROM citers c JOIN public.team_message m ON m.id = c.id
+                WHERE m.kind &lt;&gt; 'MEMBER' AND m.redacted_at IS NULL) THEN
+        PERFORM public.lock_team_redaction();
+    END IF;
+    LOOP
+        PERFORM 1 FROM public.team_message m WHERE m.id = ANY (reached) ORDER BY m.id FOR NO KEY UPDATE;
+        WITH RECURSIVE citers(id) AS (
+            SELECT unnest(reached)
+            UNION
+            SELECT s.message_id FROM citers c
+                JOIN public.team_message_source s
+                    ON s.workspace_id = in_workspace AND s.kind = 'MESSAGE' AND s.ref_id = c.id::text
+        )
+        SELECT array_agg(c.id) INTO collected FROM citers c;
+        EXIT WHEN cardinality(collected) = cardinality(reached);
+        reached := collected;
+    END LOOP;
+    PERFORM set_config('hephaestus.team_redaction', 'on', true);
+    UPDATE public.team_message m
+        SET body = NULL, body_digest = NULL, choice = NULL, draft_note = NULL, revisits = NULL,
+            redacted_at = clock_timestamp()
+        WHERE m.id = ANY (reached) AND m.kind &lt;&gt; 'MEMBER' AND m.redacted_at IS NULL;
+    PERFORM set_config('hephaestus.team_redaction', '', true);
+    UPDATE public.team_message_source s SET anchor_snapshot_id = NULL, anchor_element_id = NULL
+        WHERE s.message_id = ANY (reached) AND s.anchor_snapshot_id IS NOT NULL;
+END $$
+        </createProcedure>
+        <sql>
+COMMENT ON FUNCTION public.lock_team_redaction_shared() IS 'The team redaction lock in shared mode, held until the transaction ends. A writer of a team message that rests on another message takes it after its team, version, result and thread locks and right before the message, so a redaction and such a writer never hold rows that the other wants. Writers do not block each other. A holder takes no redaction in the same transaction, because two holders that both ask for the exclusive mode deadlock, and it never then waits for the person-data copy fence. A wait that ends in SQLSTATE 55P03 rolls the whole transaction back, and the caller retries.';
+COMMENT ON FUNCTION public.lock_team_redaction() IS 'The team redaction lock, held until the transaction ends. Rule: a transaction takes every version and result lock it needs before its first redaction, and every team redactor takes this lock before its first team message or team guidance revision lock, and only when a message or a revision with text rests on what is going. When the transaction''s own statement locks a team message or revision (an update, a delete or a cascade), it takes the lock before that statement, not in a trigger it fires. Takers: every caller of redact_team_mentor_messages (the version-end, version-delete, result-delete, problem-delete, review-delete, message-delete and message-tombstone triggers); the team guidance redactions on a version end, a version delete and a source delete; the person-data stores of team guidance and of team messages, before their update; and the workspace purge. A writer of a message that rests on another message takes the lock in shared mode instead, through lock_team_redaction_shared(). No transaction that holds the lock, in either mode, then waits for the person-data copy fence. A user-facing request that can reach a taker, such as leaving a workspace, removing a member or deleting a workspace, sets a short lock_timeout; the wait then ends in SQLSTATE 55P03, the whole transaction rolls back, and the caller retries. The workspace purge is one transaction and takes the lock right before its first team message or revision lock; during a workspace purge, other redacting requests may get 55P03 and retry. A wait above one second is logged where the lock is taken; a wait that ends in 55P03 logs the lock timeout error instead.';
+        </sql>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.redact_team_mentor_messages(in_workspace bigint, hits uuid[]) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    reached uuid[] := hits;
+    collected uuid[];
+BEGIN
+    IF current_setting('transaction_isolation') &lt;&gt; 'read committed' THEN
+        RAISE EXCEPTION 'team messages are redacted only in a read committed transaction' USING ERRCODE = '25001';
+    END IF;
+    IF cardinality(reached) = 0 THEN
+        RETURN;
+    END IF;
+    LOOP
+        PERFORM 1 FROM public.team_message m WHERE m.id = ANY (reached) ORDER BY m.id FOR NO KEY UPDATE;
+        WITH RECURSIVE citers(id) AS (
+            SELECT unnest(reached)
+            UNION
+            SELECT s.message_id FROM citers c
+                JOIN public.team_message_source s
+                    ON s.workspace_id = in_workspace AND s.kind = 'MESSAGE' AND s.ref_id = c.id::text
+        )
+        SELECT array_agg(c.id) INTO collected FROM citers c;
+        EXIT WHEN cardinality(collected) = cardinality(reached);
+        reached := collected;
+    END LOOP;
+    PERFORM set_config('hephaestus.team_redaction', 'on', true);
+    UPDATE public.team_message m
+        SET body = NULL, body_digest = NULL, choice = NULL, draft_note = NULL, revisits = NULL,
+            redacted_at = clock_timestamp()
+        WHERE m.id = ANY (reached) AND m.kind &lt;&gt; 'MEMBER' AND m.redacted_at IS NULL;
+    PERFORM set_config('hephaestus.team_redaction', '', true);
+    UPDATE public.team_message_source s SET anchor_snapshot_id = NULL, anchor_element_id = NULL
+        WHERE s.message_id = ANY (reached) AND s.anchor_snapshot_id IS NOT NULL;
+END $$
+            </createProcedure>
+            <sql>
+DROP FUNCTION public.lock_team_redaction_shared();
+COMMENT ON FUNCTION public.lock_team_redaction() IS 'The team redaction lock, held until the transaction ends. Rule: a transaction takes every version and result lock it needs before its first redaction, and every team redactor takes this lock before its first team message or team guidance revision lock, and only when a message or a revision with text rests on what is going. When the transaction''s own statement locks a team message or revision (an update, a delete or a cascade), it takes the lock before that statement, not in a trigger it fires. Takers: every caller of redact_team_mentor_messages (the version-end, version-delete, result-delete, problem-delete, review-delete, message-delete and message-tombstone triggers); the team guidance redactions on a version end, a version delete and a source delete; the person-data store of team guidance; and the workspace purge. A user-facing request that can reach a taker, such as leaving a workspace, removing a member or deleting a workspace, sets a short lock_timeout; the wait then ends in SQLSTATE 55P03, the whole transaction rolls back, and the caller retries. The workspace purge is one transaction and takes the lock right before its first team message or revision lock; during a workspace purge, other redacting requests may get 55P03 and retry. A wait above one second is logged where the lock is taken; a wait that ends in 55P03 logs the lock timeout error instead.';
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
