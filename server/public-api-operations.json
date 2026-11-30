@@ -72,6 +72,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/conversation/entries/{entryId}",
 		"access": "internal"
 	},
@@ -1703,6 +1707,10 @@
 	},
 	{
 		"operation": "PUT /user/public-activity/workspaces/{slug}/onboarding",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
 		"access": "internal"
 	},
 	{
