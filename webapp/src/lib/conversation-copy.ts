@@ -28,12 +28,3 @@ export function conversationLabel(label: { code: string; text: string }): string
 	const result = formatter.format();
 	return Array.isArray(result) ? result.join("") : String(result);
 }
-
-export function formatCheckInTime(date: Date, timeZone: string, locale?: string): string {
-	const time = new Intl.DateTimeFormat(locale, {
-		dateStyle: "medium",
-		timeStyle: "short",
-		timeZone,
-	}).format(date);
-	return conversationMessage("checkInTime", { time, zone: timeZone });
-}

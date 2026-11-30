@@ -67,6 +67,8 @@ export type Wire<T> = T extends Date
  *   the year only when it is not `today`'s.
  * - `formatDayRange`, "3–9 September 2026": the days from one to another, both included, saying
  *   the month and the year once where the two share them.
+ * - `formatZonedDayTime`, "Monday, 7 December 2026 at 09:00": when a scheduled message comes next,
+ *   on the clock of the schedule's own zone and as the schedule writes its time.
  */
 export function formatDay(date: Date): string {
 	return format(date, "d MMMM");
@@ -147,6 +149,23 @@ export const TIME_ZONES: readonly string[] = [
 	"UTC",
 	...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC"),
 ];
+
+/**
+ * A moment as a clock in `timeZone` shows it, such as "Monday, 7 December 2026 at 09:00": when a
+ * check-in comes next, in the check-in's own zone rather than the reader's.
+ */
+export function formatZonedDayTime(date: Date, timeZone: string): string {
+	return new Intl.DateTimeFormat(DATE_LOCALE, {
+		weekday: "long",
+		day: "numeric",
+		month: "long",
+		year: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+		timeZone,
+	}).format(date);
+}
 
 /** The browser's IANA time zone, whose midnights start a summary's days, weeks and months. */
 export function browserTimeZone(): string {
