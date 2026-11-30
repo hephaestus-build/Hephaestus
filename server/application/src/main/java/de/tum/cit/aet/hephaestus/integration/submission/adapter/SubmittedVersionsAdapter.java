@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.integration.submission.adapter;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository;
+import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.VersionItem;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -51,6 +53,14 @@ class SubmittedVersionsAdapter implements SubmittedVersions {
     @Transactional(readOnly = true)
     public List<UUID> submittedBy(long accountId) {
         return versions.findIdsSubmittedBy(accountId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> itemsOf(long workspaceId, Collection<UUID> versionIds) {
+        if (versionIds.isEmpty()) return Map.of();
+        return versions.findItems(workspaceId, Set.copyOf(versionIds)).stream()
+                .collect(Collectors.toUnmodifiableMap(VersionItem::getVersionId, VersionItem::getItemId));
     }
 
     private Map<Ref, State> read(long workspaceId, Collection<Ref> refs) {
