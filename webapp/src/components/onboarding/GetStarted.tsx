@@ -1,4 +1,3 @@
-import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { ArrowRightIcon, ListChecksIcon, XIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useRef, useState } from "react";
 
@@ -14,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import {
 	Popover,
+	PopoverClose,
 	PopoverContent,
 	PopoverDescription,
 	PopoverTitle,
@@ -149,18 +149,16 @@ export function GetStarted({ state, open, onOpenChange, opening, onHide }: GetSt
 						<PopoverTitle className="text-base">Get started</PopoverTitle>
 						{count !== undefined && <PopoverDescription>{count} done</PopoverDescription>}
 					</div>
-					<PopoverPrimitive.Close
+					<PopoverClose
 						render={<Button variant="ghost" size="icon-sm" aria-label="Close Get started" />}
 					>
 						<XIcon aria-hidden />
-					</PopoverPrimitive.Close>
+					</PopoverClose>
 				</div>
 				<CardBody state={state} />
 				<div className="flex justify-end">
 					{done ? (
-						<PopoverPrimitive.Close render={<Button variant="outline" size="sm" />}>
-							Close
-						</PopoverPrimitive.Close>
+						<PopoverClose render={<Button variant="outline" size="sm" />}>Close</PopoverClose>
 					) : (
 						<Button variant="quiet" size="sm" onClick={onHide}>
 							Hide this list

@@ -4,6 +4,7 @@
  * 2. The default scales from the trigger with no slide (`webapp/DESIGN.md` § Motion).
  */
 import {
+	PopoverClose,
 	PopoverContent as PopoverContentPrimitive,
 	PopoverDescription as PopoverDescriptionPrimitive,
 	Popover as PopoverPrimitive,
@@ -88,4 +89,12 @@ function PopoverDescription({
 	);
 }
 
-export { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger };
+export {
+	Popover,
+	PopoverClose,
+	PopoverContent,
+	PopoverDescription,
+	PopoverHeader,
+	PopoverTitle,
+	PopoverTrigger,
+};
