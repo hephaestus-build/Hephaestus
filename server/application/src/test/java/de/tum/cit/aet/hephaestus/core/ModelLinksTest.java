@@ -3,8 +3,13 @@ package de.tum.cit.aet.hephaestus.core;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Set;
+import org.commonmark.node.FencedCodeBlock;
+import org.commonmark.node.Node;
+import org.commonmark.parser.Parser;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class ModelLinksTest {
@@ -106,6 +111,49 @@ class ModelLinksTest {
     @Test
     void shouldReadALoneCarriageReturnAsALineBreak() {
         assertThat(ModelLinks.neutralize("a\rhttps://evil.example/x", HOSTS)).isEqualTo("a\n`https://evil.example/x`");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Read `https://evil.example/a",
+                "Read ` https://evil.example/a",
+                "Read https://evil.example/a`",
+                "Read \\https://evil.example/a",
+                "Read https\\://evil.example/a",
+                "Read https&#58;//evil.example/a",
+                "` [x](https://evil.example/a)",
+                "` <https://evil.example/a>",
+                "` <!here>",
+                "[a ` https://evil.example/a](https://evil.example/b)",
+                "``` `https://evil.example/a"
+            })
+    void shouldShowTheWholeTextAsCodeWhenAnAddressCannotBeHeldAlone(String text) {
+        Node result = Parser.builder().build().parse(ModelLinks.neutralize(text, HOSTS));
+
+        assertThat(result.getFirstChild()).isInstanceOf(FencedCodeBlock.class).isSameAs(result.getLastChild());
+    }
+
+    @Test
+    void shouldKeepAnOrdinaryAnswerAsWrittenWhenEveryAddressIsAllowed() {
+        String text = """
+                ## Reviews
+
+                Your [last review](https://github.com/acme/app/pull/7#discussion_r1) names **one** gap:
+
+                - the retry path in `ImportJob` has no test (see https://github.com/acme/app/issues/8).
+                - `List<String> names` is never *checked*.
+
+                > Type ` to start code, and 2 < 3 stays text.
+
+                ```java
+                client.get("https://github.com/acme/app");
+                ```
+
+                Open <https://team.hephaestus.example/profile>, or https://github.com/acme (your page).
+                """;
+
+        assertThat(ModelLinks.neutralize(text, HOSTS)).isEqualTo(text);
     }
 
     @Test

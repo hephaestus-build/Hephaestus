@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.commonmark.node.AbstractVisitor;
@@ -35,6 +36,9 @@ import org.jspecify.annotations.Nullable;
  * <p>A renderer other than CommonMark, such as Slack's, may read a block differently. So only an inline code span is
  * taken as text: in raw HTML, link reference definitions and code blocks, each outside address becomes code too.
  *
+ * <p>The rule fails closed. It reads its own result again, and when CommonMark still reads an outside address there as
+ * more than code, the whole text is one code block.
+ *
  * <p>The web app applies the same rule in {@code UntrustedMarkdown}.
  */
 public final class ModelLinks {
@@ -61,6 +65,43 @@ public final class ModelLinks {
      */
     public static String neutralize(String markdown, Set<String> allowedHosts) {
         String text = markdown.replace("\r\n", "\n").replace('\r', '\n');
+        String result = rewrite(text, allowedHosts);
+        if (!holdsOpenAddress(result, allowedHosts)) return result;
+        String fence = "`".repeat(Math.max(3, longestBacktickRun(text) + 1));
+        return rewrite(fence + "\n" + text + "\n" + fence, allowedHosts);
+    }
+
+    /** Whether CommonMark still reads an outside link, address or Slack syntax in {@code markdown} as more than code. */
+    private static boolean holdsOpenAddress(String markdown, Set<String> allowedHosts) {
+        var open = new AtomicBoolean();
+        MARKDOWN.parse(markdown).accept(new AbstractVisitor() {
+            @Override
+            public void visit(Text node) {
+                String literal = node.getLiteral();
+                if (!defang(literal, allowedHosts).equals(literal)) open.set(true);
+            }
+
+            @Override
+            public void visit(Link link) {
+                if (!allowed(link.getDestination(), allowedHosts)) open.set(true);
+                visitChildren(link);
+            }
+
+            @Override
+            public void visit(Image image) {
+                open.set(true);
+            }
+
+            @Override
+            public void visit(HtmlInline html) {
+                open.set(true);
+            }
+        });
+        return open.get();
+    }
+
+    /** One pass of the rule over {@code text}, whose line breaks are line feeds. */
+    private static String rewrite(String text, Set<String> allowedHosts) {
         var edits = new ArrayList<Edit>();
         var lines = lineStarts(text);
         MARKDOWN.parse(text).accept(new AbstractVisitor() {
@@ -198,17 +239,21 @@ public final class ModelLinks {
             if (from >= 0 && to >= from) label = text.substring(from, to).strip();
         }
         if (label.isEmpty() || label.equals(destination)) return code(destination);
-        return neutralize(label, allowedHosts) + " (" + code(destination) + ")";
+        return rewrite(label, allowedHosts) + " (" + code(destination) + ")";
     }
 
     /** Inline code that holds {@code text} whatever backticks it contains. */
     static String code(String text) {
+        String fence = "`".repeat(longestBacktickRun(text) + 1);
+        String pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+        return fence + pad + text + pad + fence;
+    }
+
+    private static int longestBacktickRun(String text) {
         int longest = 0;
         Matcher run = BACKTICKS.matcher(text);
         while (run.find()) longest = Math.max(longest, run.group().length());
-        String fence = "`".repeat(longest + 1);
-        String pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
-        return fence + pad + text + pad + fence;
+        return longest;
     }
 
     /** A web address ends before trailing punctuation, and before a closing parenthesis that it does not open. */
