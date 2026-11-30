@@ -31,6 +31,9 @@ import type {
 	AddRepositoryToMonitorData,
 	AddRepositoryToMonitorErrors,
 	AddRepositoryToMonitorResponses,
+	AddTeamProjectMemberData,
+	AddTeamProjectMemberErrors,
+	AddTeamProjectMemberResponses,
 	AdminCheckReleaseData,
 	AdminCheckReleaseErrors,
 	AdminCheckReleaseResponses,
@@ -912,6 +915,9 @@ import type {
 	RemoveStoppedGitLabProjectResponses,
 	RemoveTeamProjectData,
 	RemoveTeamProjectErrors,
+	RemoveTeamProjectMemberData,
+	RemoveTeamProjectMemberErrors,
+	RemoveTeamProjectMemberResponses,
 	RemoveTeamProjectResponses,
 	ReorderCatalogGroupsData,
 	ReorderCatalogGroupsErrors,
@@ -4511,6 +4517,42 @@ export const removeTeamProject = <ThrowOnError extends boolean = false>(
 	>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}",
+		...options,
+	});
+
+/**
+ * Remove a member from a team project
+ *
+ * The person loses access at once, and every version that they submitted to the team is withdrawn. Adding them again restores nothing.
+ */
+export const removeTeamProjectMember = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveTeamProjectMemberData, ThrowOnError>,
+): RequestResult<RemoveTeamProjectMemberResponses, RemoveTeamProjectMemberErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemoveTeamProjectMemberResponses,
+		RemoveTeamProjectMemberErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
+		...options,
+	});
+
+/**
+ * Add a workspace member to a team project
+ *
+ * The membership begins now. Adding a member again changes nothing.
+ */
+export const addTeamProjectMember = <ThrowOnError extends boolean = false>(
+	options: Options<AddTeamProjectMemberData, ThrowOnError>,
+): RequestResult<AddTeamProjectMemberResponses, AddTeamProjectMemberErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		AddTeamProjectMemberResponses,
+		AddTeamProjectMemberErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
 		...options,
 	});
 

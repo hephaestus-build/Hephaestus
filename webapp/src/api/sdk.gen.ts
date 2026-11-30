@@ -27,6 +27,7 @@ export { acknowledgeCatalogPractice } from "./sdk/acknowledgeCatalogPractice.gen
 export { activatePracticeDraft } from "./sdk/activatePracticeDraft.gen.js";
 export { addLabelToTeam } from "./sdk/addLabelToTeam.gen.js";
 export { addRepositoryToMonitor } from "./sdk/addRepositoryToMonitor.gen.js";
+export { addTeamProjectMember } from "./sdk/addTeamProjectMember.gen.js";
 export { adminCheckRelease } from "./sdk/adminCheckRelease.gen.js";
 export { adminCountAuthEvents } from "./sdk/adminCountAuthEvents.gen.js";
 export { adminCountConfigAuditEvents } from "./sdk/adminCountConfigAuditEvents.gen.js";
@@ -321,6 +322,7 @@ export { removeRepositoryToMonitor } from "./sdk/removeRepositoryToMonitor.gen.j
 export { removeResultMark } from "./sdk/removeResultMark.gen.js";
 export { removeStoppedGitLabProject } from "./sdk/removeStoppedGitLabProject.gen.js";
 export { removeTeamProject } from "./sdk/removeTeamProject.gen.js";
+export { removeTeamProjectMember } from "./sdk/removeTeamProjectMember.gen.js";
 export { reorderCatalogGroups } from "./sdk/reorderCatalogGroups.gen.js";
 export { reorderPracticeGroups } from "./sdk/reorderPracticeGroups.gen.js";
 export { replaceOutlineToken } from "./sdk/replaceOutlineToken.gen.js";

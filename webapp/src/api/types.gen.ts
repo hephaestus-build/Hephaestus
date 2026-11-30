@@ -16169,6 +16169,102 @@ export type RemoveTeamProjectResponses = {
 export type RemoveTeamProjectResponse =
 	RemoveTeamProjectResponses[keyof RemoveTeamProjectResponses];
 
+export type RemoveTeamProjectMemberData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+		accountId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}";
+};
+
+export type RemoveTeamProjectMemberErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The member is removed and the recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveTeamProjectMemberError =
+	RemoveTeamProjectMemberErrors[keyof RemoveTeamProjectMemberErrors];
+
+export type RemoveTeamProjectMemberResponses = {
+	/**
+	 * The account is not a member of the team project
+	 */
+	204: void;
+};
+
+export type RemoveTeamProjectMemberResponse =
+	RemoveTeamProjectMemberResponses[keyof RemoveTeamProjectMemberResponses];
+
+export type AddTeamProjectMemberData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+		accountId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}";
+};
+
+export type AddTeamProjectMemberErrors = {
+	/**
+	 * The workspace has no such team project or no current member with an active account for this id, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AddTeamProjectMemberError =
+	AddTeamProjectMemberErrors[keyof AddTeamProjectMemberErrors];
+
+export type AddTeamProjectMemberResponses = {
+	/**
+	 * The account is a member of the team project
+	 */
+	204: void;
+};
+
+export type AddTeamProjectMemberResponse =
+	AddTeamProjectMemberResponses[keyof AddTeamProjectMemberResponses];
+
 export type ListWorkspaceConfigAuditEventsData = {
 	body?: never;
 	path: {
