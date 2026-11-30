@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.Lifecycle;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,6 +13,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -170,6 +172,18 @@ public class MentorRequest {
     private @Nullable EndReason endReason;
 
     private @Nullable Instant settledAt;
+
+    /** Whose mentor work the request is, from the row's owner columns, which the owner CHECK keeps whole. */
+    public ReviewScope owner() {
+        return switch (ownerKind) {
+            case PERSONAL ->
+                new ReviewScope.Personal(Objects.requireNonNull(accountId, "A personal request names its account"));
+            case TEAM ->
+                new ReviewScope.Team(
+                        Objects.requireNonNull(workspaceId, "A team request names its workspace"),
+                        Objects.requireNonNull(teamId, "A team request names its team"));
+        };
+    }
 
     public enum DeliveryFence {
         STOPPED,

@@ -1,0 +1,393 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
+import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * A personal review request's prepare, dispatch fence and commit, with every outcome silent (RV3 § 3, rows V4, V5, V9
+ * to V12, V19, V26 and V27, personal scope), and the one writer of what an attempt read.
+ */
+class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
+    private static final Duration LEASE = Duration.ofMinutes(5);
+    private static final Outcome SILENT = new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOT_ENABLED));
+
+    @Autowired
+    private MentorReviewIntakePass intake;
+
+    @Autowired
+    private MentorAttempts attempts;
+
+    @Autowired
+    private MentorAttemptBasisRecorder basis;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @MockitoBean
+    private ReviewRouteAdmission routes;
+
+    @PersistenceContext
+    private EntityManager entities;
+
+    /** The table owner, which row-level security does not limit. */
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    private MentorReviewFixture seeds;
+    private FrozenRoute route;
+
+    @BeforeEach
+    void setUp() {
+        seeds = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
+        route = new FrozenRoute(FrozenRoute.Payer.WORKSPACE, seeds.workspace(), 11L, 12L);
+        when(routes.admitReview(any(), any())).thenReturn(new RouteAdmission.Admitted(route));
+    }
+
+    /**
+     * V26, V27 (C2, C4): prepare freezes the admitted route. A crash after the model's answer leaves the lease to lapse;
+     * the reclaim runs at epoch + 1 on the same route without a second admission, and its one commit answers the review
+     * silently.
+     */
+    @Test
+    void shouldKeepTheFrozenRouteForAReclaimAndCommitOnceWhenTheFirstHolderCrashed() {
+        AttemptLease first = leased();
+        assertThat(attempts.prepare(first)).isEqualTo(new PrepareResult.Prepared(route));
+        assertThat(attempt(first))
+                .containsEntry("route_payer", "WORKSPACE")
+                .containsEntry("route_workspace_id", seeds.workspace())
+                .containsEntry("route_model_id", 11L)
+                .containsEntry("route_connection_id", 12L);
+
+        lapse(first);
+        AttemptLease second = claim();
+        assertThat(second.leaseEpoch()).isEqualTo(first.leaseEpoch() + 1);
+        when(routes.admitReview(any(), any()))
+                .thenReturn(new RouteAdmission.Admitted(
+                        new FrozenRoute(FrozenRoute.Payer.WORKSPACE, seeds.workspace(), 21L, 22L)));
+        assertThat(attempts.prepare(second)).isEqualTo(new PrepareResult.Prepared(route));
+        verify(routes, times(1)).admitReview(any(), any());
+
+        assertThat(attempts.commit(second, SILENT))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(request(second))
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "NOT_ENABLED")
+                .containsEntry("advice_outcome", "NOT_ENABLED")
+                .containsEntry("contact_outcome", "NOT_ENABLED")
+                .containsEntry("post_outcome", null);
+        assertThat(attempt(second)).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+    }
+
+    /** V5: a commit under the lapsed lease's epoch and token writes nothing; the new holder then commits once. */
+    @Test
+    void shouldLoseACommitUnderAStaleLeaseAndLetTheNewHolderCommitOnce() {
+        AttemptLease stale = leased();
+        lapse(stale);
+        AttemptLease current = claim();
+
+        assertThat(attempts.commit(stale, SILENT)).isEqualTo(new CommitResult.Lost());
+        assertThat(attempt(current))
+                .containsEntry("state", "LEASED")
+                .containsEntry("lease_epoch", current.leaseEpoch());
+        assertThat(request(current)).containsEntry("state", "RUNNING");
+
+        assertThat(attempts.commit(current, SILENT))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(attempts.commit(current, SILENT)).isEqualTo(new CommitResult.Lost());
+    }
+
+    /** V4: once the control pass settled the request and ended its attempt, a late commit writes nothing. */
+    @Test
+    void shouldLoseALateCommitAfterTheRequestSettled() {
+        AttemptLease lease = leased();
+        owner.update(
+                "UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE id = ?", lease.requestId());
+        assertThat(attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20))
+                .isOne();
+
+        assertThat(attempts.commit(lease, SILENT)).isEqualTo(new CommitResult.Lost());
+        assertThat(request(lease)).containsEntry("state", "EXPIRED").containsEntry("work_outcome", "NOT_RUN");
+        assertThat(attempt(lease)).containsEntry("end_reason", "REQUEST_EXPIRED");
+    }
+
+    /**
+     * V9: consent withdrawn after prepare and before a grant makes the dispatch fence refuse, and the holder's report of
+     * it fails the request with no outcome.
+     */
+    @Test
+    void shouldRefuseTheDispatchAndFailTheRequestWhenConsentIsWithdrawnAfterPrepare() {
+        AttemptLease lease = leased();
+        attempts.prepare(lease);
+        assertThat(current(credential(lease, route))).isTrue();
+
+        owner.update("UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?", seeds.account());
+
+        assertThat(current(credential(lease, route))).isFalse();
+        assertThat(attempts.commit(lease, new Outcome.Failed(Refusal.CONSENT_CHANGED)))
+                .isEqualTo(
+                        new CommitResult.Settled(MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
+        assertThat(request(lease))
+                .containsEntry("end_reason", "CONSENT_CHANGED")
+                .containsEntry("work_outcome", "NOT_RUN");
+    }
+
+    /** The REVIEW fence holds only the lease that holds the attempt, on the route that prepare froze. */
+    @Test
+    void shouldRefuseTheDispatchForAnotherRouteOrALapsedLease() {
+        AttemptLease lease = leased();
+        assertThat(current(credential(lease, route)))
+                .as("no route is frozen yet")
+                .isFalse();
+        attempts.prepare(lease);
+
+        assertThat(current(
+                        credential(lease, new FrozenRoute(FrozenRoute.Payer.WORKSPACE, seeds.workspace(), 11L, 99L))))
+                .isFalse();
+        lapse(lease);
+        assertThat(current(credential(lease, route))).isFalse();
+    }
+
+    /**
+     * V10 and V11: consent withdrawn or the author gone before the commit ends it with that reason. The commit's
+     * guards hold the account and the membership shared, so a change that races it waits.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"consent", "membership"})
+    void shouldEndTheCommitForARevocationBeforeItAndHoldOffOneThatRacesIt(String revoked) {
+        AttemptLease before = leased();
+        attempts.prepare(before);
+        revoke(revoked, seeds);
+
+        var ended = attempts.commit(before, SILENT);
+
+        boolean consent = revoked.equals("consent");
+        assertThat(ended)
+                .isEqualTo(new CommitResult.Settled(
+                        consent
+                                ? MentorAttempt.EndReason.CONSENT_CHANGED
+                                : MentorAttempt.EndReason.AUTHORIZATION_CHANGED,
+                        MentorRequest.State.FAILED));
+        assertThat(request(before)).containsEntry("end_reason", consent ? "CONSENT_CHANGED" : "OWNER_UNAVAILABLE");
+
+        MentorReviewFixture racing = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
+        seeds = racing;
+        route = new FrozenRoute(FrozenRoute.Payer.WORKSPACE, racing.workspace(), 11L, 12L);
+        when(routes.admitReview(any(), any())).thenReturn(new RouteAdmission.Admitted(route));
+        AttemptLease lease = leased();
+        attempts.prepare(lease);
+        var committed = new TransactionTemplate(transactions).execute(status -> {
+            var result = attempts.commit(lease, SILENT);
+            var revocation = CompletableFuture.runAsync(() -> ownerTransaction().executeWithoutResult(inner -> {
+                owner.execute("SET LOCAL lock_timeout = '1s'");
+                revoke(revoked, racing);
+            }));
+            assertThatThrownBy(() -> revocation.get(30, TimeUnit.SECONDS))
+                    .as("the revocation waits for the commit")
+                    .hasStackTraceContaining("lock timeout");
+            return result;
+        });
+        assertThat(committed)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+    }
+
+    /** V12: a blocked or erasing author's write fence refuses, so the commit writes nothing. */
+    @ParameterizedTest
+    @ValueSource(strings = {"BLOCKED", "DELETING"})
+    void shouldLoseTheCommitWhenTheWriteFenceRefusesTheAuthor(String status) {
+        AttemptLease lease = leased();
+        attempts.prepare(lease);
+        owner.update("UPDATE account SET status = ? WHERE id = ?", status, seeds.account());
+
+        assertThat(attempts.commit(lease, SILENT)).isEqualTo(new CommitResult.Lost());
+        assertThat(attempt(lease)).containsEntry("state", "LEASED");
+        assertThat(request(lease)).containsEntry("state", "RUNNING");
+    }
+
+    /** V19: a model that the review assignment does not admit fails the request at prepare. */
+    @Test
+    void shouldFailTheRequestWhenTheModelIsNotAdmitted() {
+        when(routes.admitReview(any(), any())).thenReturn(new RouteAdmission.Refused("NO_ASSIGNMENT"));
+        AttemptLease lease = leased();
+
+        assertThat(attempts.prepare(lease))
+                .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+        assertThat(request(lease)).containsEntry("end_reason", "NOT_ADMITTED").containsEntry("work_outcome", "NOT_RUN");
+        assertThat(attempt(lease)).containsEntry("route_payer", null);
+    }
+
+    /** V19: lost capacity or provider fails the request as temporary. */
+    @Test
+    void shouldFailTheRequestAsTemporaryWhenCapacityIsLost() {
+        AttemptLease lease = leased();
+        attempts.prepare(lease);
+
+        assertThat(attempts.commit(lease, new Outcome.Failed(Refusal.CAPACITY)))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.TEMPORARY, MentorRequest.State.FAILED));
+        assertThat(request(lease)).containsEntry("end_reason", "TEMPORARY");
+    }
+
+    /** V27 (C5): a commit whose transaction rolls back leaves the attempt held and the request running. */
+    @Test
+    void shouldLeaveNothingWhenTheCommitRollsBack() {
+        AttemptLease lease = leased();
+        attempts.prepare(lease);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(attempts.commit(lease, SILENT)).isInstanceOf(CommitResult.Settled.class);
+            status.setRollbackOnly();
+        });
+
+        assertThat(attempt(lease)).containsEntry("state", "LEASED");
+        assertThat(request(lease)).containsEntry("state", "RUNNING").containsEntry("work_outcome", null);
+        assertThat(attempts.commit(lease, SILENT)).isInstanceOf(CommitResult.Settled.class);
+    }
+
+    /**
+     * The recorder writes the basis row once and numbers each edge after the last, with the attempt's owner. It writes
+     * no team boundary (policy T1).
+     */
+    @Test
+    void shouldRecordTheBasisOnceAndNumberEachEdgeAfterTheLast() {
+        AttemptLease lease = leased();
+        Instant read = Instant.parse("2026-11-30T10:00:00Z");
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofJob(seeds.account());
+            MentorAttempt attempt = Objects.requireNonNull(entities.find(MentorAttempt.class, lease.attemptId()));
+            basis.record(attempt, List.of(new BasisEdge(MentorAttemptBasisEdge.Kind.REVIEW, "r1", null, read)));
+            basis.record(
+                    attempt,
+                    List.of(
+                            new BasisEdge(MentorAttemptBasisEdge.Kind.RESULT, "x1", "3", read),
+                            new BasisEdge(MentorAttemptBasisEdge.Kind.PROBLEM, "p1", null, null)));
+        });
+
+        assertThat(owner.queryForMap("SELECT * FROM mentor_attempt_basis WHERE attempt_id = ?", lease.attemptId()))
+                .containsEntry("account_id", seeds.account())
+                .containsEntry("owner_kind", "PERSONAL")
+                .containsEntry("boundary_at", null)
+                .containsEntry("oldest_edge_at", null);
+        assertThat(owner.queryForList(
+                        "SELECT ordinal || ' ' || kind || ' ' || ref_id || ' ' || coalesce(ref_revision, '-') || ' '"
+                                + " || bounded || ' ' || owner_kind || ' ' || account_id"
+                                + " FROM mentor_attempt_basis_edge WHERE attempt_id = ? ORDER BY ordinal",
+                        String.class,
+                        lease.attemptId()))
+                .containsExactly(
+                        "0 REVIEW r1 - false PERSONAL " + seeds.account(),
+                        "1 RESULT x1 3 false PERSONAL " + seeds.account(),
+                        "2 PROBLEM p1 - false PERSONAL " + seeds.account());
+    }
+
+    /** A review request opened by intake, and its one background attempt leased. */
+    private AttemptLease leased() {
+        seeds.event(seeds.sealed("MENTOR"), "now()");
+        assertThat(intake.admit(seeds.account(), 20)).isOne();
+        return claim();
+    }
+
+    private AttemptLease claim() {
+        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> attempts.claim(seeds.account(), WorkClass.BACKGROUND, 1, LEASE)));
+        assertThat(leases).hasSize(1);
+        return leases.getFirst();
+    }
+
+    private void lapse(AttemptLease lease) {
+        owner.update(
+                "UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", lease.attemptId());
+    }
+
+    private boolean current(AttemptCredential credential) {
+        return Boolean.TRUE.equals(
+                new TransactionTemplate(transactions).execute(status -> attempts.current(credential)));
+    }
+
+    private AttemptCredential credential(AttemptLease lease, FrozenRoute frozen) {
+        return new AttemptCredential(
+                lease.accountId(),
+                lease.attemptId(),
+                lease.leaseEpoch(),
+                lease.leaseToken(),
+                frozen.modelId(),
+                frozen.connectionId(),
+                AttemptCredential.PayerKind.valueOf(frozen.payer().name()),
+                frozen.workspaceId());
+    }
+
+    /** Takes away the author's consent, or the author's membership of the workspace. */
+    private void revoke(String revoked, MentorReviewFixture author) {
+        if (revoked.equals("consent")) {
+            owner.update("UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?", author.account());
+        } else {
+            owner.update(
+                    "UPDATE membership SET left_at = now() WHERE account_id = ? AND workspace_id = ?",
+                    author.account(),
+                    author.workspace());
+        }
+    }
+
+    private Map<String, @Nullable Object> request(AttemptLease lease) {
+        return owner.queryForMap("SELECT * FROM mentor_request WHERE id = ?", lease.requestId());
+    }
+
+    private Map<String, @Nullable Object> attempt(AttemptLease lease) {
+        return owner.queryForMap("SELECT * FROM mentor_attempt WHERE id = ?", lease.attemptId());
+    }
+
+    /** A transaction on the owner's connection, so its row locks hold until it ends, as another replica's would. */
+    private TransactionTemplate ownerTransaction() {
+        return new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource())));
+    }
+}

@@ -1,0 +1,28 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
+import java.util.Optional;
+
+/**
+ * What one request kind adds to the runtime's prepare and commit, for every owner: the request and attempt rows carry
+ * the owner ({@link MentorRequest#owner()}). One bean per kind. A kind with no bean is never admitted. Each method runs
+ * in the caller's transaction, after the request and attempt locks, and may lock only what comes after them.
+ */
+interface MentorRequestKindRules {
+    MentorRequest.Kind kind();
+
+    /** The route for a prepared attempt that has none frozen yet. */
+    RouteAdmission admit(MentorRequest request, MentorAttempt attempt);
+
+    /** Why the request's owner may no longer have it answered, as the request's end, or empty when it may. */
+    Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request);
+
+    /** Whether what the attempt read is still current for {@code outcome}, for the request's audience and scope. */
+    boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome);
+
+    /**
+     * Writes what the commit's outcome carries, inside the commit's transaction and after its writes: on every end of a
+     * held attempt, never on a lost one. Throwing rolls the whole commit back.
+     */
+    void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorAttempt.EndReason end);
+}

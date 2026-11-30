@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -264,23 +265,154 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     int endLiveOrSkip(@Param("account") long account, @Param("request") UUID request, @Param("reason") String reason);
 
     /**
-     * Settles the live request that the caller holds. A review request records every outcome as not run; a message
-     * request has no outcome columns.
+     * Settles the live request that the caller holds. A review request records its decision's codes, and {@code
+     * NOT_RUN} for each outcome that no decision names; a message request has no outcome columns.
      */
     @Modifying
     @Query(value = """
             UPDATE mentor_request
             SET state = :state, end_reason = :reason, settled_at = clock_timestamp(),
-                work_outcome = CASE WHEN kind = 'REVIEW' THEN 'NOT_RUN' END,
-                advice_outcome = CASE WHEN kind = 'REVIEW' THEN 'NOT_RUN' END,
-                contact_outcome = CASE WHEN kind = 'REVIEW' THEN 'NOT_RUN' END
+                work_outcome = CASE WHEN kind = 'REVIEW'
+                    THEN COALESCE(CAST(:#{#d?.work()?.name()} AS varchar), 'NOT_RUN') END,
+                advice_outcome = CASE WHEN kind = 'REVIEW'
+                    THEN COALESCE(CAST(:#{#d?.advice()?.name()} AS varchar), 'NOT_RUN') END,
+                contact_outcome = CASE WHEN kind = 'REVIEW'
+                    THEN COALESCE(CAST(:#{#d?.contact()?.name()} AS varchar), 'NOT_RUN') END
             WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND state IN ('OPEN', 'RUNNING')
             """, nativeQuery = true)
     int settle(
             @Param("account") long account,
             @Param("request") UUID request,
             @Param("state") String state,
-            @Param("reason") String reason);
+            @Param("reason") @Nullable String reason,
+            @Param("d") @Nullable ReviewDecision decision);
+
+    /** The account's serialization row, waited for: a commit serializes with the account's claims. */
+    @Query(value = "SELECT account_id FROM mentor_owner WHERE account_id = :account FOR UPDATE", nativeQuery = true)
+    Optional<Long> lockOwner(@Param("account") long account);
+
+    /** The request, whatever its state, held against every other transition. */
+    @Query(value = """
+            SELECT id FROM mentor_request WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockRequest(@Param("account") long account, @Param("request") UUID request);
+
+    /** The request, whatever its state, held against a settle while the caller checks it. */
+    @Query(value = """
+            SELECT id FROM mentor_request WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request
+            FOR SHARE
+            """, nativeQuery = true)
+    Optional<UUID> shareRequest(@Param("account") long account, @Param("request") UUID request);
+
+    /** The attempt, whatever its state; the caller already holds its request. */
+    @Query(value = """
+            SELECT id FROM mentor_attempt WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockAttempt(@Param("account") long account, @Param("attempt") UUID attempt);
+
+    /**
+     * Whether the lease still holds the attempt, and where its request stands, read at the database's time now. The
+     * caller holds both rows, so only the clock can change the answer.
+     */
+    @Query(value = """
+            SELECT (a.state = 'LEASED' AND a.lease_epoch = :epoch AND a.lease_token = :token
+                    AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()) AS held,
+                r.state IN ('OPEN', 'RUNNING') AS live, r.version = a.request_version AS current,
+                r.deadline <= clock_timestamp() AS expired, r.state AS "requestState"
+            FROM mentor_attempt a
+            JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
+            WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
+                AND a.id = :attempt
+            """, nativeQuery = true)
+    Held held(
+            @Param("account") long account,
+            @Param("attempt") UUID attempt,
+            @Param("epoch") long epoch,
+            @Param("token") UUID token);
+
+    @Query("SELECT r FROM MentorRequest r WHERE r.accountId = :account AND r.ownerKind = :kind AND r.id = :id")
+    Optional<MentorRequest> requestOf(
+            @Param("account") long account, @Param("kind") OwnerKind kind, @Param("id") UUID id);
+
+    @Query("SELECT a FROM MentorAttempt a WHERE a.accountId = :account AND a.ownerKind = :kind AND a.id = :id")
+    Optional<MentorAttempt> attemptOf(
+            @Param("account") long account, @Param("kind") OwnerKind kind, @Param("id") UUID id);
+
+    /** Freezes the admitted route on the held attempt, once: a reclaim keeps the route that an earlier claim froze. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET route_payer = :#{#r.payer().name()},
+                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint), route_model_id = :#{#r.modelId()},
+                route_connection_id = :#{#r.connectionId()}
+            WHERE account_id = :#{#l.accountId()} AND owner_kind = 'PERSONAL' AND id = :#{#l.attemptId()}
+                AND lease_epoch = :#{#l.leaseEpoch()} AND lease_token = :#{#l.leaseToken()} AND state = 'LEASED'
+                AND route_payer IS NULL
+            """, nativeQuery = true)
+    int freeze(@Param("l") AttemptLease lease, @Param("r") FrozenRoute route);
+
+    /** Ends the attempt that the lease holds; the caller holds the attempt. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET state = 'ENDED', end_reason = :reason, ended_at = clock_timestamp()
+            WHERE account_id = :#{#l.accountId()} AND owner_kind = 'PERSONAL' AND id = :#{#l.attemptId()}
+                AND lease_epoch = :#{#l.leaseEpoch()} AND lease_token = :#{#l.leaseToken()} AND state = 'LEASED'
+            """, nativeQuery = true)
+    int endHeld(@Param("l") AttemptLease lease, @Param("reason") String reason);
+
+    /** The request that an attempt answers, and its kind. It locks nothing; neither value changes after intake. */
+    @Query(value = """
+            SELECT a.request_id AS request, a.request_version AS version, r.kind AS kind
+            FROM mentor_attempt a
+            JOIN mentor_request r ON r.account_id = a.account_id AND r.id = a.request_id
+            WHERE a.account_id = :account AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
+                AND a.id = :attempt
+            """, nativeQuery = true)
+    Optional<Answers> answers(@Param("account") long account, @Param("attempt") UUID attempt);
+
+    /** The live request at this version, held against a settle. A review request has no source to check. */
+    @Query(value = """
+            SELECT id FROM mentor_request
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND version = :version
+                AND kind = 'REVIEW' AND state IN ('OPEN', 'RUNNING') AND deadline > clock_timestamp()
+            FOR SHARE
+            """, nativeQuery = true)
+    Optional<UUID> shareLiveReview(
+            @Param("account") long account, @Param("request") UUID request, @Param("version") int version);
+
+    /** The attempt while the credential still holds it on its frozen route, held against a reclaim and the commit. */
+    @Query(value = """
+            SELECT id FROM mentor_attempt
+            WHERE account_id = :#{#c.accountId()} AND owner_kind = 'PERSONAL' AND id = :#{#c.attemptId()}
+                AND lease_epoch = :#{#c.leaseEpoch()} AND lease_token = :#{#c.leaseToken()} AND state = 'LEASED'
+                AND leased_until > clock_timestamp() AND deadline > clock_timestamp()
+                AND route_model_id = :#{#c.modelId()} AND route_connection_id = :#{#c.connectionId()}
+                AND route_payer = :#{#c.payer().name()}
+                AND route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint)
+            FOR SHARE
+            """, nativeQuery = true)
+    Optional<UUID> shareHeldRoute(@Param("c") AttemptCredential credential);
+
+    interface Held {
+        boolean getHeld();
+
+        boolean getLive();
+
+        boolean getCurrent();
+
+        boolean getExpired();
+
+        String getRequestState();
+    }
+
+    interface Answers {
+        UUID getRequest();
+
+        int getVersion();
+
+        String getKind();
+    }
 
     interface LiveLeases {
         long getTotal();

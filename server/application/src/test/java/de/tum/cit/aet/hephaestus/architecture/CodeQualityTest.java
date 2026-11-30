@@ -487,6 +487,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MentorIntake", // MentorAuthorization has no implementation until its adapter is wired; an absent
                     // port opens no request
                     "MentorAttempts", // The same unwired MentorAuthorization port; an absent port admits no dispatch
+                    "ReviewKindRules", // ReviewRouteAdmission has no implementation yet; an absent port admits no route
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair
                     // (BYO gate check) which load on every runtime role
