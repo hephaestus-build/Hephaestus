@@ -434,11 +434,17 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
     private UUID job(UUID review, String digest) {
         UUID job = UUID.randomUUID();
-        owner.update("""
+        owner.update(
+                """
                 INSERT INTO review_job(id, review_id, workspace_id, status, run_id, processing_status, trace_id, input,
                     config_snapshot, submitted_at, started_at, completed_at, admission_attempt, admission_digest)
                 VALUES (?, ?, ?, 'COMPLETED', ?, 'DONE', 'trace', '{}'::jsonb, '{}'::jsonb, now(), now(), now(), 0, ?)
-                """, job, review, workspace, RuntimeJobTestData.insertRun(owner, workspace, review, "COMPLETED", 0), digest);
+                """,
+                job,
+                review,
+                workspace,
+                RuntimeJobTestData.insertRun(owner, workspace, review, "COMPLETED", 0),
+                digest);
         return job;
     }
 

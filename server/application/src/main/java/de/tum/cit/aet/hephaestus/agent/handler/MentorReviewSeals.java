@@ -25,7 +25,6 @@ class MentorReviewSeals implements ReviewSeals {
         if (pins.pinned(review.workspaceId(), review.reviewId())
                 .filter(producer::equals)
                 .isEmpty()) return false;
-        return jobs.holdsAdmission(
-                review.jobId(), review.workspaceId(), review.reviewId(), review.admissionDigest());
+        return jobs.holdsAdmission(review.jobId(), review.workspaceId(), review.reviewId(), review.admissionDigest());
     }
 }
