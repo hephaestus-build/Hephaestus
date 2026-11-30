@@ -67,7 +67,7 @@ Course staff support a team, so they read its work and feedback. Students are to
      - Decisions and guidance never replay the text, evidence or discussion of a review that the person cannot read.
      - The rules for new members and for staff are the maintainer's defaults of 2026-11-30, until the course owner answers. A stricter answer changes this ADR.
    - `PERSONAL`: the readers of the person's work, as today.
-   - Staff read a team's versions, reviews, feedback and decisions, as a member does. A person's private conversations with their own mentor stay private ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
+   - Staff read a team's versions, reviews, feedback, decisions and the messages of its review discussions, as a member does. That is team space, and staff are there to support the team. A person's private conversations stay private: the personal mentor and Ask privately ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
    - Anyone else gets the same answer as for a review that does not exist. This includes the observations, problems, evidence text, discussion and guidance, and the submitted version with its title and snapshots.
    - An export holds only what its reader may read, except the person's own export of what was addressed to them or written by them (above).
    - A `TEAM` review of a repository needs an admin to map the repository to the team project first (`project_team_repository`). When the mapping is removed, later reviews cannot be `TEAM` reviews. No earlier review changes.
@@ -101,7 +101,7 @@ Course staff support a team, so they read its work and feedback. Students are to
 - ADR 0085 decision 18: a scan that a setup starts can hold item-level practices beside its file practices. One active scan for each workspace stays.
 - ADR 0160: decision 1 gains the producer choice by audience of decision 7.
 - ADR 0165 decision 4: it no longer names a pinned repository commit as a route to a submitted version. A repository at a commit is its own kind of version.
-- ADR 0165 decision 7: decision 3 names the staff view: staff read a team's versions, reviews, feedback and decisions.
+- ADR 0165 decision 7: decision 3 names the staff view: staff read what a member reads of the team.
 - ADR 0165, update of 2026-11-27, decision 12: decision 3 adds one exception for a person's own export. Since 2026-11-30, a new member reads the full history, and the composer has no cut at the latest join.
 - ADR 0165 decision 10: a setup can select practices for its item and for the members of the item.
 

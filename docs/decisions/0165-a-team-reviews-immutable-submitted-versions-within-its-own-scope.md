@@ -183,7 +183,7 @@ These rows now apply in the table of decision 13:
 
 Until each is decided, the maintainer's default of 2026-11-30 applies. It is a sensible default, not the strictest option.
 
-- **Staff.** The workspace's staff read a team's versions, reviews, feedback and decisions (ADR 0167 decision 3). Thus they can support the team. Students are told this when the course starts. A student's private conversations with their own mentor stay private.
+- **Staff.** The workspace's staff read a team's versions, reviews, feedback, decisions and discussion messages (ADR 0167 decision 3). Thus they can support the team. Students are told this when the course starts. A student's private conversations stay private.
 - **New members.** They see the team's full history, as in any shared team tool. Joining says so (ADR 0167 decision 3).
 - **AI for team work: a course rule.** The team mentor is part of the course. A workspace admin turns on team AI for the course workspace. The team's work then goes to the course's approved AI option. Joining a team project says so in one line. There is no per-member gate and no extra prompt. A member's own AI choice still governs their personal conversations.
 - **Without the course rule.** No model reads a team's work, the review included. The review ends with `TEAM_AI_NOT_PERMITTED`.
