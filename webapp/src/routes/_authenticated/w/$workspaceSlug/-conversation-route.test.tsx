@@ -636,6 +636,64 @@ it("sends a follow-up while Hephaestus answers, and stops the running turn", asy
 	await waitFor(() => expect(fake.stops).toStrictEqual([running.id]));
 });
 
+it("shows a Stop that won the race as stopped, and a late frame of that turn does not bring its answer back", async () => {
+	const fake = new ConversationFake();
+	const running = fake.addTurn({
+		status: "RUNNING",
+		partial: { activity: "WRITING", stage: "Thinking…", text: "Your last pull request" },
+	});
+	fake.add({ kind: "USER", text: "What about my last pull request?", turnId: running.id });
+	serve(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText(streamedText("Your last pull request"), {}, ROUTE_RENDER_WAIT);
+	const stream = await liveStream();
+	await userEvent.click(screen.getByRole("button", { name: "Stop answer" }));
+	await within(screen.getByRole("log")).findByText("Stopped");
+
+	// A frame sent before the Stop won arrives after it.
+	act(() => {
+		stream.emit("turn", {
+			...running,
+			partial: {
+				activity: "WRITING",
+				stage: "Thinking…",
+				text: "Your last pull request was merged",
+			},
+		});
+	});
+	expect(screen.queryByText(streamedText("Your last pull request was merged"))).toBeNull();
+	expect(screen.queryByRole("button", { name: "Stop answer" })).toBeNull();
+	expect(fake.entries.filter(({ kind }) => kind === "ANSWER")).toStrictEqual([]);
+});
+
+it("shows the answer, not Stopped, when the answer's commit won the race with Stop", async () => {
+	const fake = new ConversationFake();
+	const running = fake.addTurn({
+		status: "RUNNING",
+		partial: { activity: "WRITING", stage: "Thinking…", text: "Your last pull request" },
+	});
+	fake.add({ kind: "USER", text: "What about my last pull request?", turnId: running.id });
+	fake.committedAnswer = "Your last pull request was merged on Monday.";
+	serve(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText(streamedText("Your last pull request"), {}, ROUTE_RENDER_WAIT);
+	const stream = await liveStream();
+	await userEvent.click(screen.getByRole("button", { name: "Stop answer" }));
+	await waitFor(() => expect(fake.stops).toStrictEqual([running.id]));
+
+	// The answer entry comes on the stream, as the commit sent it.
+	const answer = fake.entries.find(({ kind }) => kind === "ANSWER");
+	assert.isDefined(answer);
+	act(() => {
+		stream.emit("entry", answer);
+	});
+	await within(screen.getByRole("log")).findByText("Your last pull request was merged on Monday.");
+	expect(within(screen.getByRole("log")).queryByText("Stopped")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Stop answer" })).toBeNull();
+});
+
 it("votes on Hephaestus's message, and clears the vote when the pressed vote is pressed again", async () => {
 	const fake = new ConversationFake();
 	const answer = fake.add({ kind: "ANSWER", text: "Link the issue in the description." });
