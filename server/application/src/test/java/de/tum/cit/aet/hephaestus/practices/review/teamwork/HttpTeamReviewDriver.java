@@ -25,13 +25,23 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     private record Created(UUID id) {}
 
+    /** Turns team mentoring on, which the team project routes need, then creates the team once. */
     @Override
     public UUID createTeamProject(String name) {
-        var created = http.post()
-                .uri(workspace + "/team-projects")
+        http.patch()
+                .uri(workspace + "/features")
                 .headers(h -> h.setBearerAuth(staffToken))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("name", name))
+                .bodyValue(Map.of("teamMentorEnabled", true))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        var created = http.post()
+                .uri(workspace + "/admin/team-projects")
+                .headers(h -> h.setBearerAuth(staffToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("name", name, "requestKey", UUID.randomUUID()))
                 .exchange()
                 .expectStatus()
                 .isCreated()

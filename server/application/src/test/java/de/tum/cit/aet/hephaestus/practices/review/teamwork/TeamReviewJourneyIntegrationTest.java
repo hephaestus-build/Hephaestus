@@ -48,7 +48,7 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
         A_WITHDRAWN_VERSION_SERVES_NOTHING
     }
 
-    private static final Step FIRST_MISSING_STEP = Step.STAFF_CREATE_A_TEAM_PROJECT;
+    private static final Step FIRST_MISSING_STEP = Step.TWO_PEOPLE_JOIN_IT;
 
     /** Everything about a sealed observation that must not depend on the tool its version came from. */
     private record Shape(long practiceVersion, String presentation, String outcome, String summary, String nextStep) {}
