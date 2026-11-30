@@ -174,7 +174,7 @@ Account erasure deletes the shares of the account and the shares addressed to it
 ### Earlier user views
 
 The read-only user view is removed.
-`SecurityConfig` refuses a request that still carries `X-User-View-Workspace` or `X-User-View-Account` with 403.
+`SecurityConfig` answers a request that still carries `X-User-View-Workspace` or `X-User-View-Account` with 400, before any other check.
 An open tab of the old page cannot show the administrator's own pages under another person's name.
 Earlier `USER_VIEW` rows stay in `auth_event` as the record of those reads, and no code writes a new one.
 They carry these fields:

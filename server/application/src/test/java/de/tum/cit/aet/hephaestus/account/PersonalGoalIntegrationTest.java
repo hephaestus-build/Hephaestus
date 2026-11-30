@@ -197,8 +197,7 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
                 })
                 .exchange()
                 .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
+                .isBadRequest();
         assertThat(read(ownerToken)).isEqualTo(new PersonalGoalDTO(1, WORDS));
     }
 
