@@ -26,6 +26,8 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewIntakePass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
@@ -76,6 +78,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java");
     private static final String MENTOR_EVENT_REPOSITORY =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEventRepository";
+    private static final String MENTOR_REVIEW_REPOSITORY =
+            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository";
     private static final String ERASURE_REPOSITORY = "de.tum.cit.aet.hephaestus.core.auth.AccountErasureRepository";
 
     @Test
@@ -167,16 +171,18 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     /**
-     * Mentor DML lives in three repositories, and only each one's own writer calls it, after the account's write
-     * fence and with the owner bound: a provider event through {@link MentorIntake}, a sealed review's event through
-     * {@link MentorReviewSealedIntake}, and the attempt leases through {@link MentorAttempts}.
+     * Mentor DML lives in four repositories, and only each one's own writer calls it, after the account's write fence
+     * and with the owner bound: a provider event through {@link MentorIntake}, a sealed review's event through
+     * {@link MentorReviewSealedIntake}, its request through {@link MentorReviewIntakePass}, and the attempt leases and
+     * their control through {@link MentorAttempts}.
      */
     @Test
     void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {
         var writers = Set.of(
                 Path.of("src/main/java", MentorSourceRepository.class.getName().replace('.', '/') + ".java"),
                 Path.of("src/main/java", MentorAttemptRepository.class.getName().replace('.', '/') + ".java"),
-                Path.of("src/main/java", MENTOR_EVENT_REPOSITORY.replace('.', '/') + ".java"));
+                Path.of("src/main/java", MENTOR_EVENT_REPOSITORY.replace('.', '/') + ".java"),
+                Path.of("src/main/java", MENTOR_REVIEW_REPOSITORY.replace('.', '/') + ".java"));
         try (var files = Files.walk(PRODUCTION_SOURCES)) {
             for (Path file :
                     files.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -206,6 +212,13 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .isEmpty();
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_REVIEW_REPOSITORY))
+                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorReviewIntakePass.class))
+                        .map(call -> call.getDescription()))
+                .as("Open a sealed review's request through MentorReviewIntakePass")
+                .isEmpty();
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MentorAttemptRepository.class))
                         .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorAttempts.class))
                         .map(call -> call.getDescription()))
@@ -214,6 +227,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         var attempts = classes.get(MentorAttempts.class);
         fenced(attempts.getMethod("claim", long.class, WorkClass.class, int.class, Duration.class));
         fenced(attempts.getMethod("renew", AttemptLease.class, Duration.class));
+        fenced(attempts.getMethod("control", long.class, MentorRequest.Kind.class, int.class));
+        fenced(classes.get(MentorReviewIntakePass.class).getMethod("admit", long.class, int.class));
         fenced(classes.get(MentorIntake.class).getMethod("admit", IngressEnvelope.class, Producer.class));
         fenced(classes.get(MentorReviewSealedIntake.class).getMethod("admit", MentorReviewIntake.SealedReview.class));
     }
