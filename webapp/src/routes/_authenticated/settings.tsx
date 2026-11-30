@@ -376,7 +376,10 @@ function RouteComponent() {
 	}
 
 	// Disconnect a federated identity. The server enforces the lockout guard (409 on the last
-	// identity) and ownership; the UI also disables that case, so this path is the happy one.
+	// identity) and ownership; the UI also disables that case. It also asks for a recent sign-in.
+	const [disconnectChallenge, setDisconnectChallenge] = useState<StepUpChallenge | undefined>(
+		undefined,
+	);
 	const unlinkMutation = useMutation({
 		...unlinkIdentityMutation(),
 		onSuccess: () => {
@@ -386,6 +389,11 @@ function RouteComponent() {
 			toast.success("Account disconnected");
 		},
 		onError: (error) => {
+			const challenge = stepUpChallengeOf(error);
+			if (challenge) {
+				setDisconnectChallenge(challenge);
+				return;
+			}
 			toast.error(problemDetailOf(error, "We could not disconnect that account. Try again."));
 		},
 	});
@@ -607,9 +615,13 @@ function RouteComponent() {
 				supportSharesProps={supportSharesProps}
 				dangerZoneProps={dangerZoneProps}
 			/>
-			<SignOutConfirmAccess
+			<RecentSignInConfirmAccess
 				challenge={signOutChallenge}
 				onClose={() => setSignOutChallenge(undefined)}
+			/>
+			<RecentSignInConfirmAccess
+				challenge={disconnectChallenge}
+				onClose={() => setDisconnectChallenge(undefined)}
 			/>
 		</>
 	);
@@ -676,8 +688,8 @@ function weeklyDigestStateOf(
 	};
 }
 
-/** Asks for a recent sign-in before other sessions can be signed out. */
-function SignOutConfirmAccess({
+/** Asks for a recent sign-in before a session is signed out or a sign-in method is disconnected. */
+function RecentSignInConfirmAccess({
 	challenge,
 	onClose,
 }: {

@@ -14249,6 +14249,10 @@ export type UnlinkIdentityData = {
 
 export type UnlinkIdentityErrors = {
 	/**
+	 * The caller has not signed in recently (problem type step-up-required)
+	 */
+	403: ProblemDetail;
+	/**
 	 * No such identity on the current account
 	 */
 	404: ProblemDetail;

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
@@ -126,6 +127,33 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         assertThat(identityRepository.findActiveByAccountId(persistedId(account.getId())))
                 .extracting(Identity::getId)
                 .containsExactly(persistedId(gitlab.getId()));
+    }
+
+    @Test
+    void shouldAskAStaleSessionToSignInAgainAndUnlinkNothing() {
+        Account account = accountRepository.save(new Account("Stale-session User"));
+        Identity github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-stale");
+        seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.lrz.de", "gl-stale");
+        String stale = jwtIssuer
+                .issue(
+                        Objects.requireNonNull(account.getId()),
+                        TokenConstraints.session(null, Instant.now().minusSeconds(3600)),
+                        null)
+                .value();
+
+        webTestClient
+                .delete()
+                .uri("/user/identities/{id}", persistedId(github.getId()))
+                .headers(h -> h.setBearerAuth(stale))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+
+        assertThat(identityRepository.findActiveByAccountId(persistedId(account.getId())))
+                .hasSize(2);
     }
 
     @Test
