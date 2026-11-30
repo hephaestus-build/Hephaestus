@@ -109,7 +109,6 @@ function CodeBlockCopyButton({
 	return (
 		<>
 			<Button
-				data-slot="code-block-copy-button"
 				data-copied={copied || undefined}
 				variant={variant}
 				size={size}

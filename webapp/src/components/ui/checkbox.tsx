@@ -1,15 +1,30 @@
-import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
+import { Checkbox as CheckboxPrimitive, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { CheckIcon } from "lucide-react";
+import type { ComponentProps } from "react";
 
 import { cn } from "cn";
 
-function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
+/**
+ * Checked or not: no caller shows a mixed state, so `"indeterminate"` stays out of the props.
+ */
+function Checkbox({
+	className,
+	onCheckedChange,
+	...props
+}: Omit<
+	ComponentProps<typeof CheckboxPrimitive>,
+	"className" | "checked" | "defaultChecked" | "onCheckedChange"
+> & {
+	className?: string;
+	checked?: boolean;
+	defaultChecked?: boolean;
+	onCheckedChange?: (checked: boolean) => void;
+}) {
 	return (
-		<CheckboxPrimitive.Root
-			data-slot="checkbox"
-			// `data-disabled:`, never `disabled:`: the box is a `<span role="checkbox">` with a visually
-			// hidden `<input>` beside it, and `:disabled` matches only form elements — so a `disabled:`
-			// rule compiles fine and leaves a disabled checkbox looking entirely live.
+		<CheckboxPrimitive
+			onCheckedChange={onCheckedChange && ((checked) => onCheckedChange(checked === true))}
+			// `data-disabled:`, not `disabled:`: a group or a disabled `<fieldset>` disables the box too,
+			// and only `data-disabled` follows all three.
 			// In a choice card the card takes the focus ring, so a valid box drops its own. Not upstream's
 			// `group-has-[:focus-visible]/field-label:*`: it loses to `focus-visible:*` on specificity, and
 			// it also matches a `FieldLabel` that is no card and draws no ring.
@@ -19,13 +34,10 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
 			)}
 			{...props}
 		>
-			<CheckboxPrimitive.Indicator
-				data-slot="checkbox-indicator"
-				className="grid place-content-center text-current transition-none [&>svg]:size-3.5"
-			>
+			<CheckboxIndicator className="grid place-content-center text-current transition-none [&>svg]:size-3.5">
 				<CheckIcon />
-			</CheckboxPrimitive.Indicator>
-		</CheckboxPrimitive.Root>
+			</CheckboxIndicator>
+		</CheckboxPrimitive>
 	);
 }
 

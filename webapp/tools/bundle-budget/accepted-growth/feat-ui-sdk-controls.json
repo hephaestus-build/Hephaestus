@@ -1,0 +1,196 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"gzipBytes": 401018,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "monaco-editor/esm/vs/languages/features/css/cssMode.js",
+			"gzipBytes": 1166656,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "monaco-editor/esm/vs/languages/features/html/htmlMode.js",
+			"gzipBytes": 1166768,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "monaco-editor/esm/vs/languages/features/json/jsonMode.js",
+			"gzipBytes": 1169965,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "monaco-editor/esm/vs/languages/features/typescript/tsMode.js",
+			"gzipBytes": 1164543,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/components/common/MonacoCodeEditor.tsx",
+			"gzipBytes": 1157804,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/components/tour/PracticeProfileTour.tsx",
+			"gzipBytes": 308574,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.audit.tsx?tsr-split=component",
+			"gzipBytes": 85938,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
+			"gzipBytes": 214683,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
+			"gzipBytes": 69341,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.index.tsx?tsr-split=component",
+			"gzipBytes": 26074,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.research.tsx?tsr-split=component",
+			"gzipBytes": 52707,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/activity.tsx?tsr-split=component",
+			"gzipBytes": 220036,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"gzipBytes": 106477,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"gzipBytes": 90630,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"gzipBytes": 109245,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/models.tsx?tsr-split=component",
+			"gzipBytes": 106308,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
+			"gzipBytes": 142004,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"gzipBytes": 119669,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"gzipBytes": 248918,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"gzipBytes": 136999,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"gzipBytes": 132718,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/scans/$scanId.tsx?tsr-split=component",
+			"gzipBytes": 82480,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/scans/index.tsx?tsr-split=component",
+			"gzipBytes": 35866,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/teams.tsx?tsr-split=component",
+			"gzipBytes": 25994,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practice-profile.tsx?tsr-split=component",
+			"gzipBytes": 227309,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices-across-the-workspace.tsx?tsr-split=component",
+			"gzipBytes": 87675,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/workspace-activity.tsx?tsr-split=component",
+			"gzipBytes": 262951,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
+			"gzipBytes": 33600,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/consent.tsx?tsr-split=component",
+			"gzipBytes": 26828,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/index.tsx?tsr-split=component",
+			"gzipBytes": 62780,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		},
+		{
+			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
+			"gzipBytes": 246655,
+			"acceptedBy": "branch feat/ui-sdk-controls",
+			"reason": "ADR 0171: the controls take their behavior from UI SDK. Until the overlays and the last Base UI imports move, the entry loads both libraries; the removal of Base UI returns most of this."
+		}
+	]
+}

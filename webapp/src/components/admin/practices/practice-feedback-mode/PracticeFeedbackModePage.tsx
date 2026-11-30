@@ -364,11 +364,7 @@ export function PracticeFeedbackModePage({
 							</EmptyHeader>
 						</Empty>
 					) : (
-						<Accordion
-							value={openValue}
-							onValueChange={(next) => setOpenGroups(next as string[])}
-							className="space-y-2"
-						>
+						<Accordion value={openValue} onValueChange={setOpenGroups} className="space-y-2">
 							{buckets.map((bucket) => (
 								<GroupSection
 									key={bucket.key}

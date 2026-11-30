@@ -1,5 +1,6 @@
-import { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
+import { Toggle as TogglePrimitive } from "@ui-sdk/react/toggle";
 import { cva, type VariantProps } from "class-variance-authority";
+import type { ComponentProps } from "react";
 
 import { cn } from "cn";
 
@@ -19,6 +20,8 @@ import { cn } from "cn";
  * 2. `chip` and `filled`, two icon-only picker cells where a fill or ring cannot be mistaken for
  *    hover as it would on a label: `chip` is round, unpadded and rings when chosen; `filled` takes
  *    the primary fill when chosen.
+ * 3. `tabIndex={0}`, which a caller can override, for the reason in `button.tsx`. In a group, the
+ *    group's roving tab stop decides it.
  */
 const toggleVariants = cva(
 	"group/toggle inline-flex items-center justify-center gap-1 rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:z-10 aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-foreground dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -48,12 +51,14 @@ function Toggle({
 	className,
 	variant = "default",
 	size = "default",
+	tabIndex = 0,
 	...props
-}: TogglePrimitive.Props & VariantProps<typeof toggleVariants>) {
+}: Omit<ComponentProps<typeof TogglePrimitive>, "className"> &
+	VariantProps<typeof toggleVariants> & { className?: string }) {
 	return (
 		<TogglePrimitive
-			data-slot="toggle"
 			className={cn(toggleVariants({ variant, size, className }))}
+			tabIndex={tabIndex}
 			{...props}
 		/>
 	);

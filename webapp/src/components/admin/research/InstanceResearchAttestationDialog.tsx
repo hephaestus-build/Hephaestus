@@ -151,7 +151,7 @@ function AttestationForm(props: InstanceResearchAttestationDialogProps) {
 						)}
 						<RadioGroup
 							value={closure ?? null}
-							onValueChange={(value) => setClosure(value ?? undefined)}
+							onValueChange={setClosure}
 							aria-invalid={missingClosure}
 						>
 							{CLOSURE_OPTIONS.map((value) => (

@@ -64,7 +64,6 @@ function ButtonGroupSeparator({
 }: React.ComponentProps<typeof Separator>) {
 	return (
 		<Separator
-			data-slot="button-group-separator"
 			orientation={orientation}
 			className={cn(
 				"relative self-stretch bg-input data-[orientation=horizontal]:mx-px data-[orientation=horizontal]:w-auto data-[orientation=vertical]:my-px data-[orientation=vertical]:h-auto",

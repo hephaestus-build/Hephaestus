@@ -191,14 +191,10 @@ function FactChoice<TValue extends string>({
 		<Field>
 			<FieldTitle id={labelId}>{label}</FieldTitle>
 			<RadioGroup
-				// `undefined` would make Base UI treat the group as uncontrolled for its whole life, so
-				// "Leave undeclared" could never clear it; `null` is its controlled "nothing checked".
+				// `undefined` would make the group uncontrolled for its whole life, so "Leave undeclared"
+				// could never clear it; `null` is its controlled "nothing checked".
 				value={value ?? null}
-				onValueChange={(next) => {
-					if (next !== null) {
-						onChange(next);
-					}
-				}}
+				onValueChange={onChange}
 				className="gap-3"
 				aria-labelledby={labelId}
 			>

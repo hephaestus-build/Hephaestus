@@ -14,7 +14,7 @@ type Story = StoryObj<typeof meta>;
 
 export const UpdatesWaiting: Story = {
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Catalog updates (2)" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Catalog updates (2)" })).toHaveAttribute(
 			"href",
 			"/w/acme/admin/practices/releases",
 		);
@@ -24,7 +24,7 @@ export const UpdatesWaiting: Story = {
 export const NoneWaiting: Story = {
 	args: { count: 0 },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Catalog updates (0)" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Catalog updates (0)" })).toBeVisible();
 	},
 };
 
@@ -32,6 +32,6 @@ export const NoneWaiting: Story = {
 export const CountUnknown: Story = {
 	args: { count: undefined },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Catalog updates" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Catalog updates" })).toBeVisible();
 	},
 };

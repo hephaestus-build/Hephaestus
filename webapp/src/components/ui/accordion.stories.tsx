@@ -4,8 +4,7 @@ import { expect, userEvent, waitFor } from "storybook/test";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion";
 
 /**
- * The same props as `ui/accordion`, with UI SDK behind them. Tab moves between the triggers, and
- * Enter or Space opens and closes a panel. One panel is open at a time unless `multiple` is set.
+ * Tab moves between the triggers, and Enter or Space opens and closes a panel. One panel is open at a time unless `multiple` is set.
  */
 const meta = {
 	component: AccordionItem,
@@ -32,7 +31,7 @@ export const Keyboard: Story = {
 	play: async ({ canvas }) => {
 		const decides = canvas.getByRole("button", { name: "How it decides" });
 		const script = canvas.getByRole("button", { name: "Practice script" });
-		// Safari's default Tab order reaches a button only with an explicit tabindex, as Base UI sets it.
+		// Safari's default Tab order reaches a button only with an explicit tabindex.
 		await expect(decides).toHaveAttribute("tabindex", "0");
 		await userEvent.tab();
 		await expect(decides).toHaveFocus();
@@ -45,7 +44,7 @@ export const Keyboard: Story = {
 		await userEvent.tab();
 		await expect(script).toHaveFocus();
 		await userEvent.keyboard(" ");
-		// One panel at a time, as `ui/accordion` does.
+		// One panel at a time.
 		await expect(script).toHaveAttribute("aria-expanded", "true");
 		await expect(decides).toHaveAttribute("aria-expanded", "false");
 		await userEvent.keyboard(" ");

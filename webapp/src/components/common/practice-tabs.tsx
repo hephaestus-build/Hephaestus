@@ -21,7 +21,7 @@ const LINE_TAB_SHAPE = cn(
 /**
  * The primitive's line-variant look (`ui/tabs.tsx`, which exports no class to reuse), restated for
  * an element that is not a `TabsTrigger`: muted at rest, the current one strong with a 2 px bar
- * over the rail, current by the router's `aria-current="page"` rather than Base UI's `data-active`.
+ * over the rail, current by the router's `aria-current="page"` rather than the tab's `data-selected`.
  */
 const LINE_TAB_LINK = cn(
 	"relative inline-flex items-center rounded-sm font-medium whitespace-nowrap text-foreground/60 transition-colors hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground",
@@ -74,7 +74,10 @@ export function PracticeTabsTrigger({
 	...props
 }: PracticeTabsTriggerProps) {
 	return (
-		<TabsTrigger className={cn(LINE_TAB_SHAPE, "data-active:font-semibold", className)} {...props}>
+		<TabsTrigger
+			className={cn(LINE_TAB_SHAPE, "data-[selected]:font-semibold", className)}
+			{...props}
+		>
 			{children}
 			{count !== undefined && (
 				// Accessible names need a space between the label and count.

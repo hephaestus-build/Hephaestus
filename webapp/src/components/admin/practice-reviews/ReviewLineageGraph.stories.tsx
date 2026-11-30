@@ -336,7 +336,7 @@ export const OpenAStep: Story = {
 export const OnlyFeedback: Story = {
 	args: { lineage: wholeReview, here: { kind: "review" }, filter: { kind: "feedback" } },
 	play: async ({ canvasElement }) => {
-		await expect(showToggle(canvasElement, "Siblings")).toBeDisabled();
+		await expect(showToggle(canvasElement, "Siblings")).toHaveAttribute("aria-disabled", "true");
 		await expect(
 			stepsOf(canvasElement).querySelectorAll('[data-lineage-node^="result:"]'),
 		).toHaveLength(0);

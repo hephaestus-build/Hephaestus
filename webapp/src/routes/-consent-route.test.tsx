@@ -247,7 +247,7 @@ describe("consent recovery", () => {
 
 		// The question named someone else now, so neither the acceptance nor the answer may stand.
 		await screen.findByText(/Another lab, may use your data for research/u);
-		// Base UI renders a radio as a button, so its state is the ARIA attribute, not `checked`.
+		// The radio is a `<button role="radio">`, so its state is the ARIA attribute, not `checked`.
 		expect(
 			screen.getByRole("radio", { name: /Yes, allow research use/u }).getAttribute("aria-checked"),
 		).toBe("false");

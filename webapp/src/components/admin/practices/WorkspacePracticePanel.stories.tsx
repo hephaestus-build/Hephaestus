@@ -150,7 +150,7 @@ export const UpdateWaiting: Story = {
 	},
 	play: async () => {
 		// The note says where the update is decided, and the link there carries that page's title.
-		const updates = await screen.findByRole("button", { name: "Catalog updates" });
+		const updates = await screen.findByRole("link", { name: "Catalog updates" });
 		await expectSettledVisible(updates);
 		await expect(updates).toHaveAttribute(
 			"href",
@@ -185,7 +185,7 @@ export const EditedInRepository: Story = {
 		await expect(
 			screen.queryByRole("button", { name: "Reset to catalog" }),
 		).not.toBeInTheDocument();
-		await expect(screen.getByRole("button", { name: "Catalog updates" })).toBeVisible();
+		await expect(screen.getByRole("link", { name: "Catalog updates" })).toBeVisible();
 		// Review outcomes are reading, not editing, so they stay.
 		await expect(screen.getByRole("link", { name: "See review outcomes" })).toBeVisible();
 

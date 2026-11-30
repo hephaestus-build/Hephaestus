@@ -1,26 +1,43 @@
-import { Radio as RadioPrimitive } from "@base-ui/react/radio";
-import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group";
+import {
+	Radio as RadioPrimitive,
+	RadioGroup as RadioGroupPrimitive,
+	RadioIndicator,
+} from "@ui-sdk/react/radio";
 import { CircleIcon } from "lucide-react";
+import type { ComponentProps } from "react";
 
 import { cn } from "cn";
 
-function RadioGroup<Value>({ className, ...props }: RadioGroupPrimitive.Props<Value>) {
+/** A press always checks a radio, so `onValueChange` never receives the `null` of "none checked". */
+function RadioGroup<Value extends string>({
+	className,
+	onValueChange,
+	...props
+}: Omit<ComponentProps<typeof RadioGroupPrimitive<Value>>, "className" | "onValueChange"> & {
+	className?: string;
+	onValueChange?: (value: Value) => void;
+}) {
 	return (
-		<RadioGroupPrimitive
-			data-slot="radio-group"
+		<RadioGroupPrimitive<Value>
 			className={cn("grid w-full gap-2", className)}
+			onValueChange={(value) => {
+				if (value !== null) {
+					onValueChange?.(value);
+				}
+			}}
 			{...props}
 		/>
 	);
 }
 
-function RadioGroupItem({ className, ...props }: RadioPrimitive.Root.Props) {
+function RadioGroupItem({
+	className,
+	...props
+}: Omit<ComponentProps<typeof RadioPrimitive>, "className"> & { className?: string }) {
 	return (
-		<RadioPrimitive.Root
-			data-slot="radio-group-item"
-			// `data-disabled:`, never `disabled:`: the radio is a `<span role="radio">` with a visually
-			// hidden `<input>` beside it, and `:disabled` matches only form elements — so a `disabled:`
-			// rule compiles fine and leaves a disabled radio looking entirely live.
+		<RadioPrimitive
+			// `data-disabled:`, not `disabled:`: the group or a disabled `<fieldset>` disables the radio
+			// too, and only `data-disabled` follows all three.
 			// In a choice card the card takes the focus ring, so a valid radio drops its own and returns to
 			// its rest border. The resets are spelled as in `checkbox.tsx`, for the reason there. The rest
 			// border is `border-input` whether the radio is checked or not, so one class replaces
@@ -31,13 +48,10 @@ function RadioGroupItem({ className, ...props }: RadioPrimitive.Root.Props) {
 			)}
 			{...props}
 		>
-			<RadioPrimitive.Indicator
-				data-slot="radio-group-indicator"
-				className="flex size-4 items-center justify-center text-primary group-aria-invalid/radio-group-item:text-destructive"
-			>
+			<RadioIndicator className="flex size-4 items-center justify-center text-primary group-aria-invalid/radio-group-item:text-destructive">
 				<CircleIcon className="absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 fill-current" />
-			</RadioPrimitive.Indicator>
-		</RadioPrimitive.Root>
+			</RadioIndicator>
+		</RadioPrimitive>
 	);
 }
 

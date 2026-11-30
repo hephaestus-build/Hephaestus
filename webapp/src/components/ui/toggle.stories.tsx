@@ -119,8 +119,8 @@ async function expectOneChannelPerState(canvas: StoryContext["canvas"]) {
 
 	await expect(getComputedStyle(off).opacity).toBe("0.5");
 	await expect(getComputedStyle(off).borderTopColor).toBe(plain.borderTopColor);
-	// Base UI removes the native `disabled` from a group item to keep it focusable and marks it
-	// `aria-disabled` instead, so the recipe has to answer to both spellings.
+	// A disabled group item stays focusable, so it carries `aria-disabled` instead of the native
+	// attribute, and the recipe has to answer to both spellings.
 	await expect(groupOff).toHaveAttribute("aria-disabled", "true");
 	await expect(getComputedStyle(groupOff).opacity).toBe("0.5");
 }

@@ -17,7 +17,6 @@ export function WorkspaceCatalogUpdatesLink({
 	return (
 		<Button
 			variant="outline"
-			nativeButton={false}
 			render={<Link to="/w/$workspaceSlug/admin/practices/releases" params={{ workspaceSlug }} />}
 		>
 			<Inbox /> Catalog updates{count === undefined ? "" : ` (${count})`}

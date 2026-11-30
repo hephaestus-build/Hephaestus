@@ -65,8 +65,6 @@ export function WorkspaceConversationNotice({
 			</EmptyHeader>
 			{hasText(copy.cta) && (
 				<EmptyContent>
-					{/* A styled Link rather than a Button slot: Base UI's non-native button announces as a
-					    button, and this one only navigates. */}
 					<Link
 						to="/w/$workspaceSlug/onboarding"
 						params={{ workspaceSlug }}

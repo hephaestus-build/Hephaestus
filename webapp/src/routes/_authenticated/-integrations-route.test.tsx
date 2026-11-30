@@ -85,11 +85,7 @@ describe("integration connection outcome", () => {
 
 		renderRouteAtWithRouter(failureRedirect());
 
-		const link = await screen.findByRole(
-			"button",
-			{ name: "Open integrations" },
-			ROUTE_RENDER_WAIT,
-		);
+		const link = await screen.findByRole("link", { name: "Open integrations" }, ROUTE_RENDER_WAIT);
 		expect(link.getAttribute("href")).toBe("/w/intro-course/admin/integrations");
 	});
 
@@ -98,7 +94,7 @@ describe("integration connection outcome", () => {
 
 		renderRouteAtWithRouter(failureRedirect());
 
-		const link = await screen.findByRole("button", { name: "Back to app" }, ROUTE_RENDER_WAIT);
+		const link = await screen.findByRole("link", { name: "Back to app" }, ROUTE_RENDER_WAIT);
 		expect(link.getAttribute("href")).toBe("/");
 	});
 });

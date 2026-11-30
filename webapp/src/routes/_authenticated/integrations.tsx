@@ -96,12 +96,9 @@ function IntegrationsCallback() {
 						)}
 					</div>
 					{chromeWorkspaceSlug === undefined ? (
-						<Button nativeButton={false} render={<Link to="/" />}>
-							Back to app
-						</Button>
+						<Button render={<Link to="/" />}>Back to app</Button>
 					) : (
 						<Button
-							nativeButton={false}
 							render={
 								<Link
 									to="/w/$workspaceSlug/admin/integrations"

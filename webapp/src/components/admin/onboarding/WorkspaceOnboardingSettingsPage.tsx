@@ -9,8 +9,6 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
-// A plain `Link` in button clothes rather than `Button render={<Link/>}`: with `nativeButton={false}`
-// Base UI stamps `role="button"` on the anchor, and both of these are navigations.
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -135,7 +133,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 	// navigates away and wrong for one that stays. Here success folds the draft, so the guard drops
 	// because there is nothing dirty left.
 	const guard = useUnsavedChanges({ isDirty: changed, disabled: saving });
-	const enabledRef = useRef<HTMLElement>(null);
+	const enabledRef = useRef<HTMLButtonElement>(null);
 
 	const edit = (patch: Partial<WorkspaceOnboardingSettings>) =>
 		setEdits((current) => ({
