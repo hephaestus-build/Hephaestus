@@ -56,7 +56,8 @@ export function RepositoryLabelsToggle({
 							<Toggle
 								key={`${label.id}-${label.name}`}
 								pressed={isActive}
-								onPressedChange={() => {
+								onPressedChange={(_pressed, details) => {
+									details.cancel();
 									void handleToggle(label);
 								}}
 								aria-label={`${isActive ? "Remove" : "Add"} ${label.name} label`}

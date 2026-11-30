@@ -348,6 +348,46 @@ describe("review route", () => {
 	});
 
 	it.each([
+		{ status: 200, deliveryStatus: "PAUSED", notice: "Review settings updated" },
+		{ status: 500, deliveryStatus: "ACTIVE", notice: "We could not update review settings" },
+	] as const)(
+		"keeps sending feedback on until the pause is saved ($status)",
+		async ({ status, deliveryStatus, notice }) => {
+			let settings = reviewSettings({ deliveryStatus: "ACTIVE" });
+			const response = deferred();
+			const save = vi.fn();
+			stubWorkspace([
+				http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+					HttpResponse.json(settings),
+				),
+				http.patch("*/workspaces/:workspaceSlug/practices/review-settings", async ({ request }) => {
+					save(await request.json());
+					await response.promise;
+					settings = { ...settings, deliveryStatus };
+					return HttpResponse.json(settings, { status });
+				}),
+			]);
+			renderRouteAt("/w/acme/admin/practices/review");
+			const toggle = await screen.findByRole(
+				"switch",
+				{ name: "Send feedback" },
+				ROUTE_RENDER_WAIT,
+			);
+			try {
+				await userEvent.click(toggle);
+				await waitFor(() => expect(save).toHaveBeenCalledWith({ deliveryStatus: "PAUSED" }));
+				expect(toggle.getAttribute("aria-checked")).toBe("true");
+			} finally {
+				response.resolve();
+			}
+			await screen.findByText(notice);
+			await waitFor(() =>
+				expect(toggle.getAttribute("aria-checked")).toBe(String(deliveryStatus === "ACTIVE")),
+			);
+		},
+	);
+
+	it.each([
 		["fails", () => HttpResponse.json({ status: 500 }, { status: 500 })],
 		["is still loading", async () => deferred<Response>().promise],
 	])("pauses and resumes sending while the practice list %s", async (_, rollup) => {

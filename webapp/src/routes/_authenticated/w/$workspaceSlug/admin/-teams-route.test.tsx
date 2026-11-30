@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type HttpResponseResolver } from "msw";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { getAllTeamsQueryKey, getWorkspaceQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { RepositoryInfo, TeamInfo } from "@/api/types.gen";
@@ -136,6 +136,51 @@ async function openLabels(user: User) {
 }
 
 describe("a team change belongs to its workspace", () => {
+	it.each([
+		{ status: 200, labelled: true, name: "Remove bug label", errors: 0 },
+		{ status: 500, labelled: false, name: "Add bug label", errors: 1 },
+	])(
+		"keeps a label unselected until the server confirms the save ($status)",
+		async ({ status, labelled, name, errors }) => {
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			onTestFinished(() => {
+				vi.useRealTimers();
+			});
+			const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+			const state = { teamHidden: false, repositoryHidden: false, labelled: false };
+			const response = deferred();
+			const save = vi.fn();
+			serveTwoWorkspaces(state);
+			server.use(
+				http.put("*/workspaces/acme/teams/1/labels/31", async () => {
+					save();
+					await response.promise;
+					state.labelled = labelled;
+					return HttpResponse.json(acmeTeams(state)[0], { status });
+				}),
+			);
+			const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/teams", productionClient());
+			await screen.findByRole("heading", { name: "Frontend Team" }, ROUTE_RENDER_WAIT);
+			await openLabels(user);
+			const toggle = await screen.findByRole("button", { name: "Add bug label" });
+			try {
+				await user.click(toggle);
+				await waitFor(() => expect(save).toHaveBeenCalledOnce());
+				// The UI SDK controlled-value warning is delayed by one second.
+				await vi.advanceTimersByTimeAsync(1000);
+				expect(toggle.getAttribute("aria-pressed")).toBe("false");
+			} finally {
+				response.resolve();
+			}
+			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+			await waitFor(() =>
+				expect(screen.queryAllByText("We could not update the team’s labels")).toHaveLength(errors),
+			);
+			const saved = await screen.findByRole("button", { name, pressed: labelled });
+			expect(saved).toBe(toggle);
+		},
+	);
+
 	it.each([
 		{
 			change: "a team's visibility",

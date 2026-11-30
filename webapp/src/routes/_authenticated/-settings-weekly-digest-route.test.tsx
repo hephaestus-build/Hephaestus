@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { UpdateNotificationPreferences, UpdateUserSettings } from "@/api/types.gen";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
@@ -114,23 +115,56 @@ describe("weekly digest in User settings", () => {
 		);
 	});
 
-	it("leaves the saved time zone out of a change to the feedback choice", async () => {
-		const user = userEvent.setup();
-		const { settingsWrites } = recordWrites({
-			practiceFeedbackDeliveryEnabled: true,
-			timeZone: "Asia/Tokyo",
-		});
-		renderRouteAt("/settings");
+	it.each([
+		{ status: 200, checked: false, errors: 0 },
+		{ status: 500, checked: true, errors: 1 },
+	])(
+		"keeps the feedback choice until the server confirms the save ($status)",
+		async ({ status, checked, errors }) => {
+			const user = userEvent.setup();
+			let settings = {
+				practiceFeedbackDeliveryEnabled: true,
+				timeZone: "Asia/Tokyo",
+			};
+			recordWrites(settings);
+			const response = deferred();
+			let written: unknown;
+			server.use(
+				http.get("*/user/settings", () => HttpResponse.json(settings)),
+				http.post<PathParams, UpdateUserSettings>("*/user/settings", async ({ request }) => {
+					written = await request.json();
+					await response.promise;
+					settings = { ...settings, practiceFeedbackDeliveryEnabled: checked };
+					return HttpResponse.json(settings, { status });
+				}),
+			);
+			renderRouteAt("/settings");
 
-		await user.click(
-			await screen.findByRole("switch", { name: "Comments on your work" }, ROUTE_RENDER_WAIT),
-		);
+			const toggle = await screen.findByRole(
+				"switch",
+				{ name: "Comments on your work" },
+				ROUTE_RENDER_WAIT,
+			);
+			try {
+				await user.click(toggle);
+				await waitFor(() =>
+					expect(written).toStrictEqual({ practiceFeedbackDeliveryEnabled: false }),
+				);
+				expect(toggle.getAttribute("aria-checked")).toBe("true");
+			} finally {
+				response.resolve();
+			}
 
-		await waitFor(() =>
-			expect(settingsWrites).toStrictEqual([{ practiceFeedbackDeliveryEnabled: false }]),
-		);
-		expect(screen.getByRole("button", { name: "Time zone" }).textContent).toContain("Asia/Tokyo");
-	});
+			await waitFor(() => expect(toggle.getAttribute("aria-busy")).toBe("false"));
+			await waitFor(() =>
+				expect(screen.queryAllByText("We could not update your settings. Try again.")).toHaveLength(
+					errors,
+				),
+			);
+			expect(toggle.getAttribute("aria-checked")).toBe(String(checked));
+			expect(screen.getByRole("button", { name: "Time zone" }).textContent).toContain("Asia/Tokyo");
+		},
+	);
 
 	it("leaves the digest off when the server refuses the browser's time zone", async () => {
 		const user = userEvent.setup();

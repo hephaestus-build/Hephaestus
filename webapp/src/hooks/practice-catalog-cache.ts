@@ -30,7 +30,10 @@ export function withGroupDetails(
 	slug: string,
 	details: UpdatePracticeGroupRequest,
 ): PracticeGroup[] {
-	return groups.map((group) => (group.slug === slug ? { ...group, ...details } : group));
+	const { name, description, icon, color } = details;
+	return groups.map((group) =>
+		group.slug === slug ? { ...group, name, description, icon, color } : group,
+	);
 }
 
 export function removeGroup(groups: PracticeGroup[], slug: string): PracticeGroup[] {

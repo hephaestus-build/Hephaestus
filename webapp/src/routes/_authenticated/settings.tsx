@@ -216,13 +216,15 @@ function RouteComponent() {
 				queryKey: userSettingsQueryKey,
 			});
 			const previousSettings = queryClient.getQueryData<UserSettings>(userSettingsQueryKey);
-			if (previousSettings) {
+			const { timeZone } = variables.body;
+			if (previousSettings && timeZone !== undefined) {
 				queryClient.setQueryData<UserSettings>(userSettingsQueryKey, {
 					...previousSettings,
-					...variables.body,
+					timeZone,
 				});
+				return { previousSettings };
 			}
-			return { previousSettings };
+			return {};
 		},
 		onError: (_error, _variables, context) => {
 			if (context?.previousSettings) {

@@ -37,16 +37,15 @@ function wrapper(queryClient: QueryClient) {
 	};
 }
 
-it("updates workspace features immediately and rolls them back on failure", async () => {
+it("keeps saved workspace features through a pending and a failed request", async () => {
 	const queryClient = new QueryClient({
 		defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
 	});
 	const queryKey = listWorkspacesQueryKey();
 	queryClient.setQueryData(queryKey, [workspace]);
 	const request = deferred<Workspace>();
-	vi.mocked(updateFeaturesMutation).mockReturnValue({
-		mutationFn: async () => request.promise,
-	});
+	const save = vi.fn(async () => request.promise);
+	vi.mocked(updateFeaturesMutation).mockReturnValue({ mutationFn: save });
 	const { result } = renderHook(
 		() =>
 			useUpdateWorkspaceFeatures("acme", {
@@ -66,18 +65,15 @@ it("updates workspace features immediately and rolls them back on failure", asyn
 		});
 	});
 
-	await waitFor(() => {
-		const optimistic = queryClient.getQueryData<WorkspaceListItem[]>(queryKey)?.[0];
-		expect(optimistic?.practicesEnabled).toBe(true);
-		expect(optimistic).not.toHaveProperty("practiceReviewEventEnabled");
-	});
-
-	request.reject(new Error("rejected"));
+	try {
+		await waitFor(() => expect(save).toHaveBeenCalledOnce());
+		expect(queryClient.getQueryData(queryKey)).toStrictEqual([workspace]);
+	} finally {
+		request.reject(new Error("rejected"));
+	}
 
 	await waitFor(() => expect(result.current.isError).toBe(true));
 	const cached = queryClient.getQueryData<WorkspaceListItem[]>(queryKey);
 	assert(cached);
-	const [rolledBack] = cached;
-	assert(rolledBack);
-	expect(rolledBack.practicesEnabled).toBe(false);
+	expect(cached).toStrictEqual([workspace]);
 });

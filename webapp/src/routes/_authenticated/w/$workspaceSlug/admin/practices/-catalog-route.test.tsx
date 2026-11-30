@@ -7,6 +7,7 @@ import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import type { Wire } from "@/lib/dates";
 import { saveBlobFile } from "@/lib/download";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 import {
@@ -36,6 +37,37 @@ describe("practice catalog route", () => {
 		renderRouteAt("/w/acme/admin/practices?focus=scm.issue");
 
 		await screen.findByText("Clear the filter to reorder practices.", {}, ROUTE_RENDER_WAIT);
+	});
+
+	it("keeps a group visible on practice profiles while a change is pending and if it fails", async () => {
+		const group = wireGroup("review-ready-work", "Review-ready work", { shownToPeople: true });
+		const response = deferred();
+		const save = vi.fn();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practice-groups", () => HttpResponse.json([group])),
+			http.patch("*/workspaces/:workspaceSlug/practice-groups/:groupSlug", async ({ request }) => {
+				save(await request.json());
+				await response.promise;
+				return HttpResponse.json({ status: 500 }, { status: 500 });
+			}),
+		);
+		renderRouteAt("/w/acme/admin/practices");
+		const toggle = await screen.findByRole(
+			"switch",
+			{ name: "Show Review-ready work on practice profiles" },
+			ROUTE_RENDER_WAIT,
+		);
+		try {
+			fireEvent.click(toggle);
+			await waitFor(() =>
+				expect(save).toHaveBeenCalledWith(expect.objectContaining({ shownToPeople: false })),
+			);
+			expect(toggle.getAttribute("aria-checked")).toBe("true");
+		} finally {
+			response.resolve();
+		}
+		await screen.findByText("We could not update the group. Try again.");
+		expect(toggle.getAttribute("aria-checked")).toBe("true");
 	});
 });
 
