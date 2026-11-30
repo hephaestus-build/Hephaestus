@@ -159,7 +159,7 @@ public class ResultAdmissionService {
     public StageResponseDTO stage(AdmissionIdentity identity, AdmissionRequestDTO request) {
         receipts.ensureAttemptFolder(identity);
         return Objects.requireNonNull(transactions.execute(status -> {
-            var open = open(identity);
+            var open = open(identity, false);
             var job = open.job();
             requireIdentity(job, request.reviewId(), request.jobId(), request.attempt());
             // An ended version stores nothing; the seal ends the practice.
@@ -202,18 +202,25 @@ public class ResultAdmissionService {
     /** The capture key that keeps {@link Sealed#tookStaged} of the attempt's seal. */
     static final String ADMITTED_STAGED = "admittedStaged";
 
-    /** The locked attempt of a write, and whether the submitted version that its review reads has ended. */
-    private record Opened(ReviewJob job, boolean ended) {}
+    /**
+     * The locked attempt of a write, whether the submitted version that its review reads has ended, and what a seal
+     * holds for its team.
+     */
+    private record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.TeamHold team) {}
 
     /**
-     * The first step of every transaction that stores results: the copy fence, then the submitted version, then the
-     * attempt. The version is held first, so no read or write of the attempt happens before it is known to stand.
+     * The first step of every transaction that stores results: the copy fence, then a seal's team, then the submitted
+     * version, then the attempt. The version is held first, so no read or write of the attempt happens before it is
+     * known to stand. A team's members are held before the version, as a removal and a leave lock them.
      */
-    private Opened open(AdmissionIdentity identity) {
+    private Opened open(AdmissionIdentity identity, boolean seals) {
         receipts.holdCopyAdmission();
         var call = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
+        var team = seals
+                ? staging.holdTeam(identity.workspaceId(), call.reviewId())
+                : FeedbackProducerSelection.TeamHold.NONE;
         boolean ended = writeGuard.holdsEndedVersion(identity.workspaceId(), call.reviewId());
-        return new Opened(ownedJob(identity), ended);
+        return new Opened(ownedJob(identity), ended, team);
     }
 
     private Sealed seal(Opened open, AdmissionIdentity identity, SealResultsRequestDTO request) {
@@ -231,7 +238,7 @@ public class ResultAdmissionService {
                             .asBoolean(false));
         }
         if (open.ended()) {
-            staging.sealEnded(identity, owned, digest);
+            staging.sealEnded(identity, owned, digest, open.team());
             return new Sealed(owned, false);
         }
         if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
@@ -290,7 +297,7 @@ public class ResultAdmissionService {
         owned.setCapture(retained);
         owned.setAdmissionDigest(digest);
         owned.setAdmissionAttempt(identity.attempt());
-        staging.finishSeal(identity, owned, digest, staged);
+        staging.finishSeal(identity, owned, digest, staged, open.team());
         return new Sealed(owned, tookStaged);
     }
 
@@ -339,7 +346,8 @@ public class ResultAdmissionService {
      * ({@link AttemptFolderBusyException}).
      */
     private <T> T withAttemptFolder(AdmissionIdentity identity, Function<Opened, T> seal) {
-        Supplier<T> once = () -> Objects.requireNonNull(transactions.execute(status -> seal.apply(open(identity))));
+        Supplier<T> once =
+                () -> Objects.requireNonNull(transactions.execute(status -> seal.apply(open(identity, true))));
         try {
             return once.get();
         } catch (AttemptFolderBusyException missing) {

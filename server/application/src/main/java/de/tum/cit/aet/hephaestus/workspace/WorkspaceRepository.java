@@ -240,6 +240,17 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(value = "SELECT status FROM workspace WHERE id = :id FOR SHARE", nativeQuery = true)
     Optional<String> lockStatusForShare(@Param("id") long id);
 
+    /**
+     * Locks the workspaces of the accounts' memberships in id order, as a membership change does, before any of their
+     * rows ({@code MembershipAbsorptionContributor}).
+     */
+    @WorkspaceAgnostic("A verified absorption changes the memberships of one person across workspaces")
+    @Query(
+            value = "SELECT id FROM workspace WHERE id IN (SELECT workspace_id FROM membership WHERE account_id IN"
+                    + " (:accounts)) ORDER BY id FOR NO KEY UPDATE",
+            nativeQuery = true)
+    List<Long> lockForMembershipChangeOf(@Param("accounts") Collection<Long> accounts);
+
     /** Share-locks the workspaces in id order ({@code holdForErasure}). */
     @Query(value = "SELECT id FROM workspace WHERE id IN (:ids) ORDER BY id FOR SHARE", nativeQuery = true)
     List<Long> lockIdsForShare(@Param("ids") Collection<Long> ids);

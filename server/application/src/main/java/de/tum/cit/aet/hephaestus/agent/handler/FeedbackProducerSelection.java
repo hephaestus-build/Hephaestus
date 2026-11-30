@@ -6,15 +6,25 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -28,6 +38,11 @@ import org.springframework.transaction.annotation.Transactional;
  * and only when that author qualifies; another such review goes to its work place. Every other review stays LEGACY.
  * The author qualifies with a linked, active account that made an explicit AI choice and keeps practice feedback
  * delivery on, a current, visible membership, and a write fence that admits them.
+ *
+ * <p>Team work never takes a producer of ADR 0160 (ADR 0165). The team mentor produces only for a requested review for
+ * the work's own team, in a workspace with the team mentor on whose course rule permits team work to reach a model (ADR
+ * 0165 § Update — 2026-11-27, open points). It reads no member's AI choice. Every other review of team work gets only
+ * its observations. A review for a team that gets only its observations records why, once, for the team.
  */
 @Component
 @ConditionalOnServerRole
@@ -36,47 +51,123 @@ public class FeedbackProducerSelection {
 
     public record Choice(FeedbackProducer producer, FeedbackProducerReason reason) {}
 
+    /** What a seal holds for a team before it holds the submitted version (RV1-DESIGN.md, the team seal lock order). */
+    public sealed interface TeamHold {
+        /** No team rule applies: the review is pinned, it is no item review, or its work is no team work. */
+        TeamHold NONE = new None();
+
+        record None() implements TeamHold {}
+
+        /** Team work that the team mentor does not take, before any lock; {@code forTeam} when a team reads it. */
+        record Refused(FeedbackProducerReason reason, boolean forTeam) implements TeamHold {}
+
+        /** The team that reads the review, with its current members locked until the seal commits. */
+        record Locked(UUID teamId, List<Long> members) implements TeamHold {}
+    }
+
     private final FeedbackProducerProperties properties;
     private final ReviewProducerPin pins;
     private final ReviewJobAssignments assignments;
     private final MentorReviewIntake intake;
     private final ApplicationEventPublisher events;
+    private final ReviewSnapshotQuery reviews;
+    private final WorkspaceLocks workspaceLocks;
+    private final TeamItems teamItems;
+    private final TeamReviewIntake teams;
+    private final TeamFeedbackPort teamFeedback;
+    private final TeamAiPermission teamAi;
 
     FeedbackProducerSelection(
             FeedbackProducerProperties properties,
             ReviewProducerPin pins,
             ReviewJobAssignments assignments,
             MentorReviewIntake intake,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ReviewSnapshotQuery reviews,
+            WorkspaceLocks workspaceLocks,
+            TeamItems teamItems,
+            TeamReviewIntake teams,
+            TeamFeedbackPort teamFeedback,
+            TeamAiPermission teamAi) {
         this.properties = properties;
         this.pins = pins;
         this.assignments = assignments;
         this.intake = intake;
         this.events = events;
+        this.reviews = reviews;
+        this.workspaceLocks = workspaceLocks;
+        this.teamItems = teamItems;
+        this.teams = teams;
+        this.teamFeedback = teamFeedback;
+        this.teamAi = teamAi;
         if (properties.isAllowMentorBeforeAdviceErasure())
             log.warn("A seal may choose the mentor before the release that opens it: for a synthetic proof environment"
                     + " only");
     }
 
-    /** In the seal's transaction, which holds the review's write lock and has the admission's digest. */
+    /**
+     * The first step of a seal after its copy fence, before the submitted version, the review and the job. For a first
+     * seal of a requested review of team work for a team, in a workspace with the team mentor on whose rule permits
+     * team work, it locks the team's members. The review, its audience and its origin are read with no lock: each is
+     * set once, when the review is written, and a pin, once set, never changes. The workspace's switch and its rule for
+     * team AI are read under the workspace's share lock, so a change of either waits for the seal.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Choice choose(ReviewJob job, ReviewSnapshot review, String admissionDigest) {
+    public TeamHold holdTeam(long workspaceId, UUID reviewId) {
+        if (pins.pinned(workspaceId, reviewId).isPresent()) return TeamHold.NONE;
+        // A projection, never the entity: the seal's first load of the review must be the one under its lock.
+        var review = reviews.audienceFacts(workspaceId, reviewId).orElse(null);
+        if (review == null
+                || review.kind() != ReviewKind.ITEM
+                || review.origin() == ReviewOrigin.TRIAL
+                || LEGACY_KINDS.contains(review.item().kind())) return TeamHold.NONE;
+        var team = Optional.ofNullable(review.audienceTeamId());
+        // The workspace's share lock first: a change of its team mentor switch, which is its rule for team AI, then
+        // waits for this seal, and the rule below reads the committed switch.
+        if (!workspaceLocks.holdActive(workspaceId))
+            return new TeamHold.Refused(FeedbackProducerReason.TEAM_MENTORING_OFF, team.isPresent());
+        if (team.isEmpty()) return new TeamHold.Refused(FeedbackProducerReason.NOT_TEAM_AUDIENCE, false);
+        if (review.origin() != ReviewOrigin.REQUEST)
+            return new TeamHold.Refused(FeedbackProducerReason.NOT_REQUESTED, true);
+        if (!teamAi.permitsTeamWork(workspaceId))
+            return new TeamHold.Refused(FeedbackProducerReason.TEAM_AI_NOT_PERMITTED, true);
+        return new TeamHold.Locked(team.get(), teams.lockMembers(workspaceId, team.get()));
+    }
+
+    /**
+     * In the seal's transaction, which holds the review's write lock, has the admission's digest and took {@code team}
+     * from {@link #holdTeam} first.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Choice choose(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
         var pinned = pins.pinned(job.getWorkspaceId(), job.getReviewId());
         if (pinned.isPresent()) return new Choice(pinned.get(), FeedbackProducerReason.INHERITED);
-        var choice = decide(job, review, admissionDigest);
+        var choice = LEGACY_KINDS.contains(review.item().kind())
+                ? decide(job, review, admissionDigest)
+                : decideTeam(job, review, admissionDigest, team);
         pins.pin(job.getWorkspaceId(), job.getReviewId(), choice.producer());
+        // The record's database rule reads the pin, so it follows it. The mentor records a TEAM review's outcome.
+        if (choice.producer() == FeedbackProducer.OBSERVATIONS && forTeam(team))
+            teamFeedback.withheld(job.getWorkspaceId(), job.getReviewId(), choice.reason());
         return choice;
     }
 
     /**
-     * The producer of a seal that stores nothing: the review's pin, or {@code OBSERVATIONS}, which composes no feedback.
+     * The producer of a seal that stores nothing because its submitted version ended: the review's pin, or {@code
+     * OBSERVATIONS}, which composes no feedback. It records nothing for the team: the version is gone.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Choice observationsOnly(ReviewJob job) {
+    public Choice observationsOnly(ReviewJob job, TeamHold team) {
         var pinned = pins.pinned(job.getWorkspaceId(), job.getReviewId());
         if (pinned.isPresent()) return new Choice(pinned.get(), FeedbackProducerReason.INHERITED);
         pins.pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
-        return new Choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.TEAM_MENTORING_OFF);
+        return new Choice(
+                FeedbackProducer.OBSERVATIONS,
+                switch (team) {
+                    case TeamHold.Refused refused -> refused.reason();
+                    case TeamHold.Locked ignored -> FeedbackProducerReason.NO_CURRENT_TEAM;
+                    case TeamHold.None ignored -> FeedbackProducerReason.TEAM_MENTORING_OFF;
+                });
     }
 
     /** Hands the sealed review to its producer's listeners, once the seal kept its inputs and saved the job. */
@@ -98,9 +189,41 @@ public class FeedbackProducerSelection {
             new ItemKind("docs.document"),
             new ItemKind("chat.thread"));
 
+    private Choice decideTeam(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
+        return switch (team) {
+            // A kind that no producer composes for, and a team rule that refused before any lock.
+            case TeamHold.None ignored -> observations(FeedbackProducerReason.TEAM_MENTORING_OFF);
+            case TeamHold.Refused refused -> observations(refused.reason());
+            case TeamHold.Locked locked -> {
+                // A removed, foreign or unknown team has no locked member.
+                var sourceId = review.item().sourceId();
+                Optional<UUID> itemTeam =
+                        sourceId == null ? Optional.empty() : teamItems.teamOf(job.getWorkspaceId(), sourceId);
+                if (locked.members().isEmpty() || !itemTeam.equals(Optional.of(locked.teamId())))
+                    yield observations(FeedbackProducerReason.NO_CURRENT_TEAM);
+                var outcome = teams.admitTeam(new TeamReviewIntake.SealedTeamReview(
+                        job.getWorkspaceId(),
+                        job.getReviewId(),
+                        job.getId(),
+                        locked.teamId(),
+                        admissionDigest,
+                        Instant.now()));
+                yield outcome instanceof TeamReviewIntake.TeamAdmission.Admitted
+                        ? new Choice(FeedbackProducer.TEAM, FeedbackProducerReason.TEAM_BOUND)
+                        : observations(FeedbackProducerReason.EVENT_MISMATCH);
+            }
+        };
+    }
+
+    private static boolean forTeam(TeamHold team) {
+        return switch (team) {
+            case TeamHold.None ignored -> false;
+            case TeamHold.Refused refused -> refused.forTeam();
+            case TeamHold.Locked ignored -> true;
+        };
+    }
+
     private Choice decide(ReviewJob job, ReviewSnapshot review, String admissionDigest) {
-        if (!LEGACY_KINDS.contains(review.item().kind()))
-            return new Choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.TEAM_MENTORING_OFF);
         if (!properties.isAllowMentorBeforeAdviceErasure()) return legacy(FeedbackProducerReason.GATE_CLOSED);
         if (!properties.getMentorWorkspaceIds().contains(job.getWorkspaceId()))
             return legacy(FeedbackProducerReason.NOT_SELECTED);
@@ -146,6 +269,10 @@ public class FeedbackProducerSelection {
 
     private static Choice legacy(FeedbackProducerReason reason) {
         return new Choice(FeedbackProducer.LEGACY, reason);
+    }
+
+    private static Choice observations(FeedbackProducerReason reason) {
+        return new Choice(FeedbackProducer.OBSERVATIONS, reason);
     }
 
     private static Choice workPlace(FeedbackProducerReason reason) {

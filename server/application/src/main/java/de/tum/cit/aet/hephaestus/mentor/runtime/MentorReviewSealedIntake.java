@@ -9,7 +9,11 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
+import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -21,19 +25,25 @@ import org.springframework.transaction.annotation.Transactional;
  * and the review. Then this takes the account's write fence, rereads the account under it, and holds the membership
  * row, in that order, so a leave, a hide, a status change or a preference change commits after the seal or refuses it.
  * The seal named the account, so its owner is stored, not a principal.
+ *
+ * <p>For a team's review (ADR 0165), it locks the team's members before the seal holds the submitted version, then
+ * binds the event to the team. The workspace is held before any team or member row, as a purge, a removal and a leave
+ * lock them. It reads no member's AI choice: whether team work may reach a model is the workspace's rule.
  */
 @Component
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class MentorReviewSealedIntake implements MentorReviewIntake {
+public class MentorReviewSealedIntake implements MentorReviewIntake, TeamReviewIntake {
     private final PersonDataWriteFence fence;
     private final PersonDataCopyFence copies;
     private final CommittedConsentQuery consents;
     private final AccountMembershipQuery memberships;
     private final OwnerScope owners;
     private final MentorEventRepository events;
+    private final ProjectTeams teams;
+    private final WorkspaceLocks workspaces;
 
     @Override
     public Outcome admit(SealedReview sealed) {
@@ -61,5 +71,29 @@ public class MentorReviewSealedIntake implements MentorReviewIntake {
         return events.findReviewSealed(sealed)
                 .<Outcome>map(existing -> new Outcome.Admitted(UUID.fromString(existing)))
                 .orElse(new Outcome.Refused(Refusal.EVENT_MISMATCH));
+    }
+
+    @Override
+    public List<Long> lockMembers(long workspaceId, UUID teamId) {
+        // The seal holds the copy fence shared, so an erasure of a member waits for the seal, or committed before it.
+        if (!copies.heldForCapture()) throw new IllegalStateException("A team seal needs the seal's copy fence");
+        // The workspace before any team row: a purge holds it first, then deletes the teams. An inactive workspace has
+        // no current team.
+        if (!workspaces.holdActive(workspaceId)) return List.of();
+        return teams.lockCurrentMembers(workspaceId, teamId).stream()
+                .map(ProjectTeams.Member::accountId)
+                .toList();
+    }
+
+    @Override
+    public TeamAdmission admitTeam(SealedTeamReview sealed) {
+        if (!copies.heldForCapture()) throw new IllegalStateException("A team review's event needs the seal's fence");
+        owners.ofTeamJob(sealed.workspaceId(), sealed.teamId());
+        // A random id keeps the review key the only unique key that two seals of one review can meet.
+        UUID id = UUID.randomUUID();
+        if (events.insertTeamReviewSealed(id, sealed, Instant.now()) == 1) return new TeamAdmission.Admitted(id);
+        return events.findTeamReviewSealed(sealed)
+                .<TeamAdmission>map(existing -> new TeamAdmission.Admitted(UUID.fromString(existing)))
+                .orElse(new TeamAdmission.Mismatched());
     }
 }

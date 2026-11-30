@@ -26,6 +26,16 @@ public enum FeedbackProducerReason {
     EVENT_MISMATCH,
     /** The mailbox row for the author is written. */
     OWNER_BOUND,
-    /** An item kind that LEGACY never composes for, such as a team's work, while no team mentor produces for it. */
-    TEAM_MENTORING_OFF
+    /** Team work in an inactive workspace, or an item kind that no producer composes for. */
+    TEAM_MENTORING_OFF,
+    /** Team work whose review is not for the team's members. */
+    NOT_TEAM_AUDIENCE,
+    /** Team work whose review nobody requested: the team mentor answers only a request (ADR 0165). */
+    NOT_REQUESTED,
+    /** The workspace's rule does not permit its team work to reach a model. */
+    TEAM_AI_NOT_PERMITTED,
+    /** The review's team is not the team of the work, or it is removed, foreign or has no member. */
+    NO_CURRENT_TEAM,
+    /** The mailbox row for the team is written. */
+    TEAM_BOUND
 }

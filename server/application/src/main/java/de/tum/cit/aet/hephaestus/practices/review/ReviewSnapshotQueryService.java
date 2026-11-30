@@ -52,6 +52,18 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<AudienceFacts> audienceFacts(long workspaceId, UUID reviewId) {
+        return reviews.findAudienceRow(workspaceId, reviewId)
+                .flatMap(row -> items.find(workspaceId, row.itemId())
+                        .map(item -> new AudienceFacts(
+                                row.kind(),
+                                row.origin(),
+                                item,
+                                row.audience() == ReviewAudience.TEAM ? row.audienceTeamId() : null)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Instant> publicReviewedAt(long workspaceId, UUID reviewId) {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .flatMap(review -> Optional.ofNullable(review.getPublicReviewAt()));

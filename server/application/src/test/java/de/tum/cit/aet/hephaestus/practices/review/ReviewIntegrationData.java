@@ -142,10 +142,16 @@ public class ReviewIntegrationData {
     /** The same developer and practice in the same workspace, on another piece of work. */
     @Transactional
     public Scenario onOtherWork(Scenario s) {
+        return onOtherWork(s, s.item().getKind(), ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
+    }
+
+    /** The same developer and practice in the same workspace, on the work {@code sourceId} of {@code kind}. */
+    @Transactional
+    public Scenario onOtherWork(Scenario s, ItemKind kind, long sourceId) {
         var item = new Item();
         item.setWorkspaceId(s.workspace().getId());
-        item.setKind(s.item().getKind());
-        item.setSourceId(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
+        item.setKind(kind);
+        item.setSourceId(sourceId);
         item.setCreatedAt(Instant.now().minusSeconds(3600));
         items.saveAndFlush(item);
         return new Scenario(s.workspace(), s.account(), s.practice(), item);

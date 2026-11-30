@@ -99,6 +99,48 @@ public class ReviewAdmissionData {
             String itemVersion,
             ReviewOrigin origin,
             @Nullable UUID setup) {
+        // ck_review_origin_links: only a requested review or a trial names who started it.
+        return pending(
+                scenario,
+                orderedAt,
+                developerId,
+                itemVersion,
+                origin,
+                setup,
+                origin == ReviewOrigin.REQUEST || origin == ReviewOrigin.TRIAL
+                        ? scenario.account().getId()
+                        : null,
+                ReviewVersionKind.ITEM_REVISION,
+                ReviewAudience.withoutSetup(ReviewKind.ITEM, origin),
+                null);
+    }
+
+    /**
+     * A pending review created with its kind of version and audience, as a setup creates it. A review keeps both, so no
+     * test changes them later. It names no requester.
+     */
+    @Transactional
+    public Pending pending(
+            ReviewIntegrationData.Scenario scenario,
+            String itemVersion,
+            ReviewOrigin origin,
+            ReviewVersionKind versionKind,
+            ReviewAudience audience,
+            @Nullable UUID team) {
+        return pending(scenario, Instant.now(), null, itemVersion, origin, null, null, versionKind, audience, team);
+    }
+
+    private Pending pending(
+            ReviewIntegrationData.Scenario scenario,
+            Instant orderedAt,
+            @Nullable Long developerId,
+            String itemVersion,
+            ReviewOrigin origin,
+            @Nullable UUID setup,
+            @Nullable Long requestedBy,
+            ReviewVersionKind versionKind,
+            ReviewAudience audience,
+            @Nullable UUID team) {
         var now = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
@@ -107,9 +149,10 @@ public class ReviewAdmissionData {
                 .workspaceId(scenario.workspace().getId())
                 .itemId(scenario.item().getId())
                 .origin(origin)
-                .versionKind(ReviewVersionKind.ITEM_REVISION)
-                .audience(ReviewAudience.withoutSetup(ReviewKind.ITEM, origin))
-                .requestedById(scenario.account().getId())
+                .requestedById(requestedBy)
+                .versionKind(versionKind)
+                .audience(audience)
+                .audienceTeamId(team)
                 .status(ReviewStatus.RUNNING)
                 .itemVersion(itemVersion)
                 .createdAt(now)
