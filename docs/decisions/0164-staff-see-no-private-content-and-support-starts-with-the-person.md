@@ -107,3 +107,22 @@ Option 4.
 
 - Regulation (EU) 2016/679, the [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj), Article 25(2). By default, personal data are not "made accessible without the individual's intervention". The share is that intervention.
 - GDPR Article 15(3). The controller "shall provide a copy of the personal data undergoing processing". The delivery (#5390) gives the copy to the person and to nobody else.
+
+## Update — 2026-11-28: What an instance admin can still export
+
+This update changes no decision. It states how far decision 2 reaches.
+
+Decision 2 removes the download of one person's data through a person-data request.
+It does not remove these exports, which an instance admin can run:
+
+| Export | What it holds about a person | Limit |
+| --- | --- | --- |
+| The security log, as CSV | For each event: the account and the acting account, with their names and email addresses, the IP address, the browser and the event details. An earlier user view also records the viewed account's ID | The newest 10,000 events that match the filters. The log keeps events for 12 months. |
+| A research dataset | Pseudonymous practice history, with answers to feedback and usefulness ratings. No conversation and no free text | Only people whose current research consent permits it |
+| A scan report, as SARIF, in a workspace that the admin opens | Problems in repository files. Their quotes from the work can contain names | A finished scan that is not a team scan and whose raw proof is still kept |
+
+A research dataset is personal data. The code in place of a name does not make a person anonymous.
+The privacy journal keeps the link between a code and an account after the dataset is closed, until its own retention removes it.
+
+[Practice feedback language](../contributor/practice-feedback-language.mdx#tagline-and-lead) holds the rule for public copy.
+[Privacy](../user/privacy.mdx#who-can-see-what) tells people what an instance admin can see and export.
