@@ -12,10 +12,15 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.result.ResultCurrentness;
+import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewCancellationRequested;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.time.Clock;
 import java.time.Instant;
@@ -29,6 +34,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -51,6 +57,9 @@ public class ItemEventReviewListener {
     private final PracticeItemOptions itemOptions;
     private final Clock clock;
     private final ReviewRequestTransactions transactions;
+    private final ReviewStart starts;
+    private final ReviewFreshness freshness;
+    private final ApplicationEventPublisher publisher;
 
     /**
      * Each step that can fetch from the provider runs with no transaction: the stale results' source reads, and the
@@ -149,6 +158,7 @@ public class ItemEventReviewListener {
      * the window until that review ends.
      */
     private void edge(long workspaceId, long itemId, List<ItemEventService.Open> window) {
+        replaceMoved(workspaceId, itemId);
         var newest = window.getLast();
         RuntimeException refusal = null;
         try {
@@ -189,6 +199,26 @@ public class ItemEventReviewListener {
                     newest.id(),
                     settlement,
                     clock.instant().plus(events.quietWindow()));
+        });
+    }
+
+    /**
+     * Ends each queued event review of the item that this window's occasions replace because its sources moved, before
+     * the window asks for its own review. Otherwise the stale review would hold the window until its claim, and the
+     * newer occasion would join the queue only then. Its queued job ends without a claim. The sources are read first,
+     * with no lock; the replacement checks them again under the workspace lock.
+     */
+    private void replaceMoved(long workspaceId, long itemId) {
+        var moved = reviewRows.findQueuedEventReviewIds(workspaceId, itemId).stream()
+                .filter(reviewId -> freshness.capturedCurrentness(workspaceId, reviewId) == Currentness.STALE)
+                .toList();
+        if (moved.isEmpty()) return;
+        transactions.run(() -> {
+            lockWorkspace(workspaceId);
+            for (var reviewId : moved)
+                if (starts.replaceByNewerOccasion(workspaceId, reviewId))
+                    publisher.publishEvent(
+                            new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.REPLACED));
         });
     }
 

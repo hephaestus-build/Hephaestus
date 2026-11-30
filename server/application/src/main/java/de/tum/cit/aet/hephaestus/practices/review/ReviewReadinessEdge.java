@@ -71,9 +71,10 @@ class ReviewReadinessEdge {
      * that this version still owes, such as for its checks or a spent deadline, finishes here. A practice that an
      * earlier review of the item still measures (queued, or running with an unsettled job) holds the whole window until
      * that review ends, so its occasions are never lost. An event review that never started holds a window of
-     * occasions that join it whatever it lists, so that its claim replaces it instead of starting a sandbox on work
-     * that moved. A continuing occasion leaves out every practice whose result is current; a milestone measures them
-     * again.
+     * occasions that join it whatever it lists. The window's edge has already replaced it if its sources moved
+     * ({@link ItemEventReviewListener}), so one that still holds measures current sources, and its claim replaces it if
+     * they move later. A continuing occasion leaves out every practice whose result is current; a milestone measures
+     * them again.
      */
     List<Practice> pending(
             ItemSnapshot pinned,
@@ -94,8 +95,9 @@ class ReviewReadinessEdge {
         // Starting a review commits before its job is enqueued, so a running review with no job yet still measures.
         // One that never got a job stops holding the window one cap after it started.
         Instant enqueuedBy = clock.instant().minus(itemEvents.quietWindowCap());
-        // An event review that never started holds a window whatever it lists: its claim replaces it while this
-        // occasion waits, so no sandbox starts on work that moved. Only an occasion that joins a window can replace it.
+        // An event review that never started holds a window whatever it lists: the edge replaced it already if its
+        // sources moved, and otherwise its claim replaces it once they move. Only an occasion that joins a window can
+        // replace it.
         boolean replaceable = occasions.stream()
                 .allMatch(name -> itemOptions.occasion(kind, name).joinsWindow());
         boolean measured = memberships.listedPractices(workspaceId, itemId).stream()

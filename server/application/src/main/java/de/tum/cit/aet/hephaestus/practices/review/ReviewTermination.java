@@ -81,7 +81,7 @@ class ReviewTermination {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus().isTerminal()) return false;
         if (!review.requestCancel()) return true;
-        events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId));
+        events.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.CANCELLED));
         if (!readinessEdge.hasUnsettledInvocation(workspaceId, reviewId))
             closure.close(review, ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED, clock.instant());
         return true;
