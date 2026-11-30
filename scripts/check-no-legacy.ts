@@ -89,8 +89,8 @@ function redirectOnlyRoute(
 }
 
 /**
- * On the apex, `/w/<slug>/…` moves to the workspace's own host (ADR 0053). It is the current address of every
- * workspace page when workspaces have their own hosts, not an old path.
+ * A public workspace host moves each read to the workspace's address on the instance host (ADR 0155). The host is a
+ * current address of the workspace, not an old path.
  */
 function workspaceHostRedirect(file: string, source: string, statement: string): boolean {
 	const redirect = "response.setStatus(HttpServletResponse.SC_PERMANENT_REDIRECT);";
@@ -99,8 +99,8 @@ function workspaceHostRedirect(file: string, source: string, statement: string):
 			"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspace/WorkspaceHostGuardConfiguration.java" &&
 		statement === redirect &&
 		source.split(redirect).length === 2 &&
-		source.includes('Pattern.compile("/w/([^/]+)(/.*)?")') &&
-		source.includes('"https://" + workspacePath.group(1) + "." + baseDomain + tail + query')
+		source.includes('!host.endsWith("." + baseDomain)') &&
+		source.includes("WorkspaceAddresses.of(webappUrl, label)")
 	);
 }
 

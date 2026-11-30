@@ -367,9 +367,7 @@ public class SecurityConfig {
             // login UI plus OIDC issuer metadata + JWKS. The OAuth login kickoff/callback paths
             // (/auth/login, /auth/error and OAuthLoginPaths) are owned
             // by AuthSecurityConfig's higher-precedence chain and never reach this one.
-            requests.requestMatchers(
-                            api.matcher(HttpMethod.GET, "/identity-providers"),
-                            api.matcher(HttpMethod.GET, "/auth/csrf"))
+            requests.requestMatchers(api.matcher(HttpMethod.GET, "/identity-providers"))
                     .permitAll();
             requests.requestMatchers(api.matcher(HttpMethod.GET, "/.well-known/**"))
                     .permitAll();

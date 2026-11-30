@@ -195,13 +195,10 @@ await it("parentheses cannot hide route redirect expression bodies", () => {
 await it("a changed workspace host source or destination is refused", () => {
 	const original = readFileSync(path.join(import.meta.dirname, "../", hostGuard), "utf8");
 	for (const changed of [
+		original.replace('!host.endsWith("." + baseDomain)', '!host.endsWith(".old." + baseDomain)'),
 		original.replace(
-			'Pattern.compile("/w/([^/]+)(/.*)?")',
-			'Pattern.compile("/retired/([^/]+)(/.*)?")',
-		),
-		original.replace(
-			'"https://" + workspacePath.group(1)',
-			'"https://old." + workspacePath.group(1)',
+			"WorkspaceAddresses.of(webappUrl, label)",
+			'"https://old." + webappUrl',
 		),
 	]) {
 		assert.ok(findings(hostGuard, changed).some((finding) => finding.rule === "path-alias"));

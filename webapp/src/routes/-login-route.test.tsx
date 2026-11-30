@@ -152,9 +152,6 @@ describe("contextual sign-in", () => {
 		);
 		let sent: unknown;
 		server.use(
-			http.get("*/auth/csrf", () =>
-				HttpResponse.json({ token: "token", headerName: "X-XSRF-TOKEN" }),
-			),
 			http.post("*/auth/dev-login", async ({ request }) => {
 				sent = await request.json();
 				return new HttpResponse(null, { status: 204 });
@@ -180,9 +177,6 @@ describe("contextual sign-in", () => {
 		server.use(
 			http.get("*/identity-providers", () =>
 				HttpResponse.json([{ registrationId: "dev", displayName: "Dev", providerType: "DEV" }]),
-			),
-			http.get("*/auth/csrf", () =>
-				HttpResponse.json({ token: "token", headerName: "X-XSRF-TOKEN" }),
 			),
 			http.post("*/auth/dev-login", () => new HttpResponse(null, { status: 403 })),
 		);

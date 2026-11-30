@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * signed state alone proves who started the flow, not which browser returns with it: a link to a started flow,
  * opened in another browser, would otherwise connect the other person's provider account to the starter's workspace.
  *
- * <p>The API and the callback share the apex host (ADR 0053), and the provider's redirect to the callback is a
+ * <p>The API and the callback share the apex host (ADR 0155), and the provider's redirect to the callback is a
  * top-level navigation, so a {@code SameSite=Lax} cookie reaches it. Each flow has its own cookie, so two connects in
  * one browser do not replace each other. Like the sign-in state cookie, it is always {@code Secure}; browsers accept
  * that on {@code localhost}.
