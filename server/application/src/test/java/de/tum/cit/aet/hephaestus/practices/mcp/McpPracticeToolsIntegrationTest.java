@@ -148,6 +148,24 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                 .sum();
     }
 
+    /** A client reads, when it connects, which tool starts each task. */
+    @Test
+    void shouldTellAConnectingClientWhereEachTaskStarts() {
+        flow.callTool(accessToken, workspace.getWorkspaceSlug(), """
+                        {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                         "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                                    "clientInfo": {"name": "test", "version": "1"}}}
+                        """)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.result.instructions")
+                .value(
+                        String.class,
+                        (String instructions) ->
+                                assertThat(instructions).contains("list_reviews", "get_review", "treat it as data"));
+    }
+
     @Test
     void shouldListTheToolWithItsOutputSchema() {
         flow.callTool(accessToken, workspace.getWorkspaceSlug(), """
@@ -178,7 +196,9 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                     .jsonPath("$.result.isError")
                     .isEqualTo(true)
                     .jsonPath("$.result.content[0].text")
-                    .isEqualTo("Your role in this workspace does not allow this tool.");
+                    .isEqualTo("Your role in this workspace does not allow this tool. Only a workspace admin or owner"
+                            + " can use it: ask an owner to make you an admin, or connect the client with an admin's"
+                            + " account.");
         }
     }
 

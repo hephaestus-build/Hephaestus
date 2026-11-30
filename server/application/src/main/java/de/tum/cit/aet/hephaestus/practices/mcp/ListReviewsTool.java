@@ -9,10 +9,17 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryController;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewSummaryDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueueState;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
+import jakarta.validation.Validator;
+import jakarta.validation.constraints.Min;
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,7 +48,19 @@ class ListReviewsTool implements McpTool {
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "properties": {"page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 25 reviews, newest first"}}}
+             "properties": {
+               "page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 25 reviews"},
+               "status": {"type": "array", "items": {"type": "string", "enum": ["QUEUED", "RUNNING", "COMPLETE", "PARTIAL", "FAILED", "CANCELLED"]},
+                          "description": "Only reviews in one of these statuses"},
+               "queueState": {"type": "string", "enum": ["WAITING", "HELD", "RUNNING"],
+                              "description": "Only reviews whose job waits for a server, is held for budget, or runs now, as the queue counts them"},
+               "itemId": {"type": "string", "pattern": "^[1-9][0-9]*$", "description": "Only the reviews of one item: the item.id of an earlier result"},
+               "practiceSlug": {"type": "string", "description": "Only reviews that include this practice"},
+               "groupSlug": {"type": "string", "description": "Only reviews that include a practice of this group"},
+               "kind": {"type": "string", "enum": ["ITEM", "SCAN"]},
+               "from": {"type": "string", "format": "date-time", "description": "Only reviews created at or after this time"},
+               "to": {"type": "string", "format": "date-time", "description": "Only reviews created before this time"},
+               "sort": {"type": "string", "enum": ["NEWEST", "OLDEST"], "description": "By creation time; NEWEST by default"}}}
             """;
 
     static final String REVIEW_SCHEMA = """
@@ -61,17 +80,24 @@ class ListReviewsTool implements McpTool {
             """.formatted(REVIEW_SCHEMA);
 
     private final ReviewSummaryQueryService reviews;
+    private final JsonMapper jsonMapper;
+    private final Validator validator;
     private final McpSchema.Tool definition;
 
-    ListReviewsTool(ReviewSummaryQueryService reviews, JsonMapper jsonMapper) {
+    ListReviewsTool(ReviewSummaryQueryService reviews, JsonMapper jsonMapper, Validator validator) {
         this.reviews = reviews;
+        this.jsonMapper = McpTools.withNulls(jsonMapper);
+        this.validator = validator;
         this.definition = McpTools.readTool(
                 jsonMapper,
                 "list_reviews",
                 "List reviews",
-                "Lists the newest practice reviews of this workspace with their status, stop reason and how many"
-                        + " practices have each status. get_review lists each practice of one review with its reason"
-                        + " code. It names work by repository and number only.",
+                "Lists practice reviews of this workspace, newest first, 25 to a page, with their status, stop reason"
+                        + " and how many practices have each status. Filter by status, queue state, item, practice,"
+                        + " group or time to find the reviews you need instead of paging through all of them: for"
+                        + " example status FAILED for failures, or queueState WAITING for what waits now. Then call"
+                        + " get_review for each practice's status and reason code. It names work by repository and"
+                        + " number only.",
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);
     }
@@ -84,15 +110,40 @@ class ListReviewsTool implements McpTool {
     @Override
     @RequireAtLeastWorkspaceAdmin
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        int page = Math.max(0, McpTools.optionalInt(arguments, "page", 0));
-        var filter = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
+        Arguments input = McpTools.input(jsonMapper, validator, arguments, Arguments.class);
+        int page = input.page() == null ? 0 : input.page();
+        var filter = new ReviewFilterParams(
+                input.status() == null || input.status().isEmpty() ? null : input.status(),
+                input.kind(),
+                null,
+                input.itemId(),
+                input.practiceSlug(),
+                input.groupSlug(),
+                input.from(),
+                input.to(),
+                input.sort(),
+                input.queueState());
+        Sort.Direction direction = input.sort() == ReviewListSort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
         Page<ReviewSummaryDTO> found = reviews.list(
                 WorkspaceContextHolder.getContext().id(),
                 filter.validated(),
-                PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
+                PageRequest.of(page, PAGE_SIZE, Sort.by(direction, "createdAt", "id")));
         return McpTools.result(
                 new Result(found.getContent().stream().map(ListReviewsTool::row).toList(), page, found.hasNext()));
     }
+
+    /** The handler's filter, without the review id, which get_review reads. */
+    record Arguments(
+            @Nullable @Min(0) Integer page,
+            @Nullable List<ReviewStatus> status,
+            @Nullable ReviewQueueState queueState,
+            @Nullable Long itemId,
+            @Nullable String practiceSlug,
+            @Nullable String groupSlug,
+            @Nullable ReviewKind kind,
+            @Nullable Instant from,
+            @Nullable Instant to,
+            @Nullable ReviewListSort sort) {}
 
     static Review row(ReviewSummaryDTO review) {
         return new Review(

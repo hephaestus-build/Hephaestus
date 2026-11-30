@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.dto.FeedbackModeAssignmentDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDTO;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewSettingsDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPracticeDTO;
 import java.time.Instant;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -38,7 +40,10 @@ final class McpProjections {
      * is built from the repository and the number; an Outline document's label is its title, and a Slack
      * thread's container is a channel name, so neither goes out.
      */
-    private static final Pattern NUMBER_LABEL = Pattern.compile("^(Review of )?[#!][1-9][0-9]*$");
+    private static final Pattern NUMBER_LABEL = Pattern.compile("^(Review of )?([#!][1-9][0-9]*)$");
+
+    /** A repository's {@code owner/name}, or a GitLab project's {@code group/subgroup/name}, as its provider spells it. */
+    private static final Pattern REPOSITORY = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9._-]+)+$");
 
     record ItemReference(
             String id,
@@ -46,15 +51,32 @@ final class McpProjections {
             @Nullable String provider,
             @Nullable String label) {
         /**
-         * Only a number label such as {@code #12}, {@code !12} or {@code Review of #12} goes out. An item without
-         * a number is labelled by its title, and a file by its path, which its author wrote.
+         * Only a source control item's number label goes out, such as {@code owner/name#12}, {@code group/name!12} or
+         * {@code Review of owner/name#12}, so a client can tell work in two repositories apart. Its container is the
+         * repository's name with owner. An item without a number is labelled by its title, and a file by its path,
+         * which its author wrote.
          */
         static ItemReference of(ItemRefDTO item) {
             return new ItemReference(
                     item.id(),
                     item.kind(),
                     item.provider() == null ? null : item.provider().name(),
-                    NUMBER_LABEL.matcher(item.label()).matches() ? item.label() : null);
+                    label(item));
+        }
+
+        private static @Nullable String label(ItemRefDTO item) {
+            if (item.provider() == null || item.provider().family() != IntegrationFamily.SCM) {
+                return null;
+            }
+            Matcher number = NUMBER_LABEL.matcher(item.label());
+            if (!number.matches()) {
+                return null;
+            }
+            String repository = item.container() != null
+                            && REPOSITORY.matcher(item.container()).matches()
+                    ? item.container()
+                    : "";
+            return (number.group(1) == null ? "" : number.group(1)) + repository + number.group(2);
         }
     }
 
@@ -197,8 +219,9 @@ final class McpProjections {
 
     static final String ITEM_REFERENCE_SCHEMA = """
             {"type": "object", "required": ["id", "kind", "provider", "label"], "additionalProperties": false,
-             "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "provider": {"type": ["string", "null"]},
-                            "label": {"type": ["string", "null"], "description": "owner/name#number for source control items; absent otherwise"}}}
+             "properties": {"id": {"type": "string", "description": "The item id, which list_reviews takes as itemId"},
+                            "kind": {"type": "string"}, "provider": {"type": ["string", "null"]},
+                            "label": {"type": ["string", "null"], "description": "owner/name#number, or owner/name!number for a GitLab merge request, for source control items; null otherwise"}}}
             """;
 
     static final String PRACTICE_STATUS_SCHEMA = """

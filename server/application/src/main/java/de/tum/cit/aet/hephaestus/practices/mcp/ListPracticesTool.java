@@ -91,7 +91,7 @@ class ListPracticesTool implements McpTool {
                         "Lists the practices of this workspace with their version, group, reviewer and feedback mode,"
                                 + " 50 to a page.")
                 .outputSchema(mapper, OUTPUT_SCHEMA)
-                .annotations(new McpSchema.ToolAnnotations(null, true, false, true, false, null))
+                .annotations(new McpSchema.ToolAnnotations("List workspace practices", true, false, true, false, null))
                 .build();
     }
 
