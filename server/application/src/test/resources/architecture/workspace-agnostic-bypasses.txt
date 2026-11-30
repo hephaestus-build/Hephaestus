@@ -447,6 +447,7 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitMirrorRetention
 de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackThreadStateRepository.find(long, java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppSubscriptionMonitor.check()
 de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubWebhookRedelivery
+de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubWebhookRedeliveryPositionRepository
 de.tum.cit.aet.hephaestus.integration.scm.github.common.ScopedRateLimitTracker
 de.tum.cit.aet.hephaestus.integration.scm.github.installation.GitHubInstallationRepositoryEnumerationService
 de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption.GitHubInstallationAdoptionService

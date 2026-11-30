@@ -161,6 +161,11 @@ erDiagram
         BIGINT workspace_id FK
     }
 
+    GithubWebhookRedeliveryPosition {
+        BIGINT id PK
+        TIMESTAMPTZ read_from "NOT NULL"
+    }
+
     IdentityProvider {
         BIGINT id PK
         VARCHAR(10) type UK "NOT NULL"

@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -13,6 +16,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -36,18 +41,28 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     private GitHubWebhookRedelivery redelivery;
     private final List<Duration> waits = new ArrayList<>();
 
+    /** The stored position, which every job of one test shares as the servers share the database row. */
+    private @Nullable Instant stored;
+
+    @Mock
+    private GitHubWebhookRedeliveryPositionRepository positions;
+
     @BeforeEach
     void setUp() throws IOException {
         github = new MockWebServer();
         github.start();
         meters = new SimpleMeterRegistry();
-        redelivery = new GitHubWebhookRedelivery(
-                tokens,
-                Clock.fixed(NOW, ZoneOffset.UTC),
-                meters,
-                RestClient.builder(),
-                github.url("/").toString().replaceAll("/$", ""),
-                waits::add);
+        lenient()
+                .when(positions.findById(GitHubWebhookRedeliveryPosition.SINGLETON_ID))
+                .thenAnswer(call -> Optional.ofNullable(stored)
+                        .map(from -> new GitHubWebhookRedeliveryPosition(
+                                GitHubWebhookRedeliveryPosition.SINGLETON_ID, from)));
+        lenient().when(positions.save(any())).thenAnswer(call -> {
+            GitHubWebhookRedeliveryPosition saved = call.getArgument(0);
+            stored = saved.getReadFrom();
+            return saved;
+        });
+        redelivery = jobAt(Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @AfterEach
@@ -103,7 +118,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRedeliverAnEventThatFailedAWeekendAgoWhenItIsTheServersFirstRun() throws Exception {
+    void shouldRedeliverAnEventThatFailedAWeekendAgoWhenNoRunStoredAPosition() throws Exception {
         configured();
         respond(
                 deliveries(delivery(41, "friday-evening", 62 * 60, 503), delivery(42, "beyond-github", 72 * 60, 503)),
@@ -183,7 +198,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNotCountEventsThatUsedTheirAttemptsLongAgoWhenItIsTheServersFirstRun() {
+    void shouldNotCountEventsThatUsedTheirAttemptsLongAgoWhenNoRunStoredAPosition() {
         configured();
         List<String> attempts = new ArrayList<>();
         // Newest first, as GitHub lists them: the last attempt failed 50 hours ago.
@@ -238,6 +253,84 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
         github.takeRequest();
         assertThat(github.takeRequest().getTarget()).isEqualTo("/app/hook/deliveries/41/attempts");
         assertThat(outcome("requested")).isEqualTo(1);
+    }
+
+    @Test
+    void shouldReadFromTheStoredPositionWhenAServerStarts() {
+        configured();
+        respond(deliveries(delivery(61, "fine", 1, 202)), null);
+        redelivery.redeliverFailed();
+
+        SettableClock later = new SettableClock(NOW.plus(GitHubWebhookRedelivery.INTERVAL));
+        respond(
+                deliveries(delivery(62, "fresh", 0, 202), delivery(63, "older-than-the-window", 190, 503)),
+                "<" + github.url("/app/hook/deliveries?per_page=100&cursor=v1_older") + ">; rel=\"next\"");
+        jobAt(later).redeliverFailed();
+
+        assertThat(github.getRequestCount())
+                .as("the new server reads no older page than the run before it left open")
+                .isEqualTo(2);
+        assertThat(stored).isEqualTo(later.instant().minus(GitHubWebhookRedelivery.WINDOW));
+    }
+
+    @Test
+    void shouldKeepThePositionWhenARunStopsBeforeItHandledEveryDelivery() throws Exception {
+        configured();
+        Instant before = NOW.minus(Duration.ofHours(30));
+        stored = before;
+        respond(deliveries(delivery(64, "first", 40, 503), delivery(65, "second", 20, 503)), null);
+        github.enqueue(new MockResponse.Builder().code(202).build());
+        GitHubWebhookRedelivery crashing = new GitHubWebhookRedelivery(
+                tokens,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                meters,
+                RestClient.builder(),
+                github.url("/").toString().replaceAll("/$", ""),
+                positions,
+                duration -> {
+                    throw new IllegalStateException("the server stopped");
+                });
+
+        assertThatThrownBy(crashing::redeliverFailed).isInstanceOf(IllegalStateException.class);
+
+        assertThat(stored).isEqualTo(before);
+    }
+
+    @Test
+    void shouldKeepThePositionWhenGitHubDoesNotListTheDeliveries() {
+        configured();
+        Instant before = NOW.minus(Duration.ofHours(30));
+        stored = before;
+        github.enqueue(new MockResponse.Builder().code(502).build());
+
+        redelivery.redeliverFailed();
+
+        assertThat(stored).isEqualTo(before);
+        assertThat(meters.get("github.webhook.redelivery.position.age")
+                        .timeGauge()
+                        .value(TimeUnit.HOURS))
+                .isEqualTo(30);
+    }
+
+    @Test
+    void shouldLeaveAloneAnEventThatNoHandlerReads() {
+        configured();
+        respond(
+                deliveries(
+                        unhandled(66, "due", 5),
+                        unhandled(67, "spent", 6),
+                        unhandled(68, "spent", 16),
+                        unhandled(69, "spent", 26),
+                        unhandled(70, "spent", 36),
+                        unhandled(71, "spent", 46),
+                        unhandled(72, "spent", 86)),
+                null);
+
+        redelivery.redeliverFailed();
+
+        assertThat(github.getRequestCount()).as("the listing only").isOne();
+        assertThat(meters.get("github.webhook.unrecovered").gauge().value()).isZero();
+        assertThat(stored).isEqualTo(NOW.minus(GitHubWebhookRedelivery.WINDOW));
     }
 
     @Test
@@ -312,6 +405,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 meters,
                 RestClient.builder(),
                 github.url("/").toString().replaceAll("/$", ""),
+                positions,
                 waits::add);
         respond(
                 deliveries(
@@ -483,6 +577,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
      * @return the attempts the event took, or {@link #EXHAUSTED}
      */
     private int attemptsThrough(Duration stall, Duration firstRun) throws IOException {
+        stored = null;
         SettableClock clock = new SettableClock(NOW);
         DeliveryLog log = new DeliveryLog(NOW, NOW.plus(stall), clock);
         try (MockWebServer stalled = new MockWebServer()) {
@@ -495,6 +590,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                     lastRunMeters,
                     RestClient.builder(),
                     stalled.url("/").toString().replaceAll("/$", ""),
+                    positions,
                     duration -> {});
             for (Instant run = NOW.plus(firstRun);
                     run.isBefore(NOW.plus(GitHubWebhookRedelivery.WINDOW));
@@ -581,6 +677,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 meters,
                 RestClient.builder(),
                 github.url("/").toString().replaceAll("/$", ""),
+                positions,
                 waits::add);
     }
 
@@ -612,6 +709,12 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     private static String redelivery(long id, String guid, int minutesAgo, int statusCode) {
         return attempt(id, guid, minutesAgo, statusCode, true);
+    }
+
+    /** A failed attempt of an event type that no handler reads; the first of its event is the original. */
+    private static String unhandled(long id, String guid, int minutesAgo) {
+        boolean redelivery = id != 66 && id != 72;
+        return attempt(id, guid, minutesAgo, 503, redelivery).replace("pull_request", "projects_v2_item");
     }
 
     private static String attemptAt(long id, Instant at, boolean redelivery, int statusCode) {

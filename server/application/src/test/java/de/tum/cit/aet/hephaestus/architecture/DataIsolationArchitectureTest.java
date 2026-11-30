@@ -179,7 +179,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "InstanceSettings", // Singleton instance-wide operator settings (silent-mode brake)
             "ReleaseStart", // The releases this instance started, before its rollouts were recorded
             "ReleaseActivation", // Each rollout of this instance's server, by its Deployment revision
-            "UsageRelease" // Hephaestus in numbers: instance totals after the disclosure rules (ADR 0153)
+            "UsageRelease", // Hephaestus in numbers: instance totals after the disclosure rules (ADR 0153)
+            "GitHubWebhookRedeliveryPosition" // Where webhook redelivery of the instance's one GitHub App reads from
             );
 
     @Test

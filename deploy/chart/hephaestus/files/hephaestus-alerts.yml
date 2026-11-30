@@ -244,6 +244,15 @@ groups:
         annotations:
           summary: GitHub redelivery runs read only part of the App's deliveries at least three times in two hours
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusWebhookRedeliveryPositionStale
+        expr: >-
+          min by (namespace) (github_webhook_redelivery_position_age_seconds{job="hephaestus"}) > 21600
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: GitHub redelivery runs start more than six hours back, so the stored position does not move on
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusWebhookRedeliveriesRequested
         expr: >-
           sum by (namespace) (increase(github_webhook_redelivery_total{job="hephaestus",outcome="requested"}[1h])) >= 3
