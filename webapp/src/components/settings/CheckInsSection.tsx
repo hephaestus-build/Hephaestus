@@ -415,12 +415,7 @@ function ScheduleForm({
 							Day
 						</FieldLabel>
 					</FieldContent>
-					<Select
-						items={weekdays}
-						value={weekday}
-						disabled={disabled}
-						onValueChange={(next) => setWeekday(next ?? weekday)}
-					>
+					<Select items={weekdays} value={weekday} disabled={disabled} onValueChange={setWeekday}>
 						<SelectTrigger id={`${id}-weekday`} className="w-full @md/field-group:w-56">
 							<SelectValue />
 						</SelectTrigger>

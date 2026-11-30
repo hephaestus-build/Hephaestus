@@ -1599,9 +1599,7 @@ describe("Workspace activity", () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/workspace-activity");
 
-		await user.click(
-			await screen.findByRole("button", { name: "Repository" }, ROUTE_RENDER_WAIT),
-		);
+		await user.click(await screen.findByRole("button", { name: "Repository" }, ROUTE_RENDER_WAIT));
 		await user.click(await screen.findByRole("option", { name: "acme/api" }));
 		await user.click(await screen.findByRole("option", { name: "acme/web" }));
 

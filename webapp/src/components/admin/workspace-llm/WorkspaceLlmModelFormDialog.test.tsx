@@ -206,9 +206,9 @@ describe("WorkspaceLlmModelFormDialog", () => {
 		expect(screen.getByRole("radio", { name: "A provider" }).getAttribute("aria-checked")).toBe(
 			"true",
 		);
-		expect(screen.getByRole("button", { name: /^Model maker \(optional\)/u }).textContent).toContain(
-			"Qwen",
-		);
+		expect(
+			screen.getByRole("button", { name: /^Model maker \(optional\)/u }).textContent,
+		).toContain("Qwen");
 		screen.getByText("Cloud");
 		expect(screen.queryByText(/stop serving/u)).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
