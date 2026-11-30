@@ -92,7 +92,7 @@ class SubmittedDraftReader {
         try {
             return indexer.index(document);
         } catch (SnapshotRefusedException e) {
-            throw new TeamSubmissionRefusedException(e.refusal());
+            throw new TeamSubmissionRefusedException(e);
         }
     }
 

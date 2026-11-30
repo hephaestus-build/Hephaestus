@@ -63,9 +63,14 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
         this(reason, reason.detail, null, cause);
     }
 
-    /** A document that the indexer refused. */
+    /** A document that the submission's own limits refuse before or after the indexer reads it. */
     public TeamSubmissionRefusedException(SnapshotRefusal refusal) {
         this(Reason.DOCUMENT_REFUSED, Reason.DOCUMENT_REFUSED.detail, refusal, null);
+    }
+
+    /** A document that the indexer refused. */
+    public TeamSubmissionRefusedException(SnapshotRefusedException cause) {
+        this(Reason.DOCUMENT_REFUSED, Reason.DOCUMENT_REFUSED.detail, cause.refusal(), cause);
     }
 
     private TeamSubmissionRefusedException(
