@@ -171,6 +171,11 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** A sender that writes packages on work through {@code notes}, and everything else through this test's provider. */
     protected Sender newSender(LineNoteWriter notes) {
+        return newSender(notes, mock(SilentModeQuery.class));
+    }
+
+    /** A sender like {@link #newSender(LineNoteWriter)} that reads Silent Mode from {@code silentMode}. */
+    protected Sender newSender(LineNoteWriter notes, SilentModeQuery silentMode) {
         var targets = mock(FeedbackTargetResolver.class);
         when(targets.resolve(any())).thenReturn(target);
         when(targets.resolveExisting(any())).thenReturn(target);
@@ -185,7 +190,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 mock(FeedbackProviderReadback.class),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
-                mock(SilentModeQuery.class),
+                silentMode,
                 Clock.systemUTC()));
     }
 
@@ -417,6 +422,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
         Failure summaryFailure = Failure.NONE, noteFailure = Failure.NONE, updateFailure = Failure.NONE;
         LookupPresence readback = LookupPresence.FOUND;
+        LiveHead head = LiveHead.CURRENT;
         CopyUpdateKind retraction = CopyUpdateKind.GONE;
         boolean fallback;
 
@@ -440,7 +446,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
         @Override
         public LiveHead liveHead(FeedbackTarget target) {
-            return LiveHead.CURRENT;
+            return head;
         }
 
         private void during() {

@@ -2,9 +2,14 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.integration.core.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
@@ -16,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -24,7 +30,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * A copy on the work that a review's seal sends on its own starts its first write within two hours of the seal, or it
- * is withheld and never posts (#4995). A started write still settles by readback, and a person's send has no deadline.
+ * is withheld and never posts (#4995). The first write clears the deadline: a started send settles however long that
+ * takes, also after a defer or a retry. A person's send has no deadline.
  */
 class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
@@ -72,6 +79,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
         provider.summaryFailure = Failure.AFTER_CREATE;
         sender.send(workspace.getId(), feedbackId);
         assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(newestExpiry()).as("the first write cleared the deadline").isNull();
         passDeadline();
 
         due();
@@ -93,6 +101,92 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
         assertThat(provider.noteCreates).isEqualTo(1);
         assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    /** Readback waits while a write of the package may still land. The deadline passed meanwhile; the send settles. */
+    @Test
+    void shouldSettleAStartedPackageThatReadbackDefersPastTheDeadline() {
+        prepare(true);
+        provider.noteFailure = Failure.BEFORE_CREATE;
+        provider.duringWrite = this::passDeadline;
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(actionState()).as("readback looks again later").isEqualTo("ADMITTED");
+        ActionTestSupport.endStale(context, newestAction());
+        settledWrites();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children().get(1).getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.FAILED);
+        assertSettledWithoutTheDeadline();
+    }
+
+    /** Silent Mode defers the readback of a started copy past the deadline; lifting it settles the copy. */
+    @Test
+    void shouldSettleAStartedCopyThatSilentModeDefersPastTheDeadline() {
+        prepare(false);
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        provider.duringWrite = this::passDeadline;
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        var silenced = mock(SilentModeQuery.class);
+        when(silenced.isSilentModeEngaged()).thenReturn(true);
+
+        due();
+        newSender(provider, silenced).send(workspace.getId(), feedbackId);
+        assertThat(actionState()).as("Silent Mode defers the send").isEqualTo("ADMITTED");
+        ActionTestSupport.endStale(context, newestAction());
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertSettledWithoutTheDeadline();
+    }
+
+    /** A partly posted package waits for an unreadable provider head past the deadline, then posts its other notes. */
+    @Test
+    void shouldPostTheRestOfAPartlyPostedPackageAfterTheHeadWasUnreadablePastTheDeadline() {
+        prepare(true);
+        var owner = claimSend(feedbackId);
+        assertThat(transactions.claim(workspace.getId(), feedbackId, owner)).isNotNull();
+        UUID summary = children().getFirst().getId();
+        assertThat(owner.fence()
+                        .beginWrite(() -> transactions.fencePackage(
+                                workspace.getId(), feedbackId, owner, List.of(summary), List.of())))
+                .isTrue();
+        passDeadline();
+        provider.physical.put(summary, "posted");
+        transactions.receipt(
+                workspace.getId(),
+                feedbackId,
+                owner,
+                List.of(new CopyReceipt(
+                        summary,
+                        CopyDisposition.POSTED,
+                        summary.toString(),
+                        "https://example.test/comments/" + summary,
+                        true,
+                        null)));
+        expireClaim();
+        provider.head = LiveHead.UNKNOWN;
+
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(actionState()).as("the send retries the head read").isEqualTo("ADMITTED");
+        ActionTestSupport.endStale(context, newestAction());
+        provider.head = LiveHead.CURRENT;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isEqualTo(1);
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertSettledWithoutTheDeadline();
     }
 
     @Test
@@ -153,6 +247,21 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
             assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);
             assertThat(copy.getWriteStartedAt()).isNull();
         });
+    }
+
+    /** The send ended neither expired nor withheld at the deadline. */
+    private void assertSettledWithoutTheDeadline() {
+        assertThat(jdbc.queryForObject(
+                        "SELECT stop_reason FROM agent_action WHERE id = ?", String.class, newestAction()))
+                .isNotEqualTo("EXPIRED");
+        assertThat(current().getStopReason()).isNotEqualTo(FeedbackStopReason.DEADLINE_PASSED);
+        assertThat(children())
+                .allSatisfy(copy -> assertThat(copy.getStopReason()).isNotEqualTo(FeedbackStopReason.DEADLINE_PASSED));
+    }
+
+    private String actionState() {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT state FROM agent_action WHERE id = ?", String.class, newestAction()));
     }
 
     /** Records the review's seal that long ago; a review keeps its first seal. */

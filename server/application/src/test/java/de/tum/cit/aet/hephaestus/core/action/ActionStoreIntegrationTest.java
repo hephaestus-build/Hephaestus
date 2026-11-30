@@ -484,16 +484,33 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(row(claim.id())).containsEntry("write_started_at", null);
     }
 
-    /** An action whose write may have started still fences its readback after its expiry. */
+    /**
+     * The first write clears the expiry, so a started action settles however long that takes: a defer that clears its
+     * write fence does not let the expiry end it.
+     */
     @Test
-    void shouldAcceptTheWriteFenceOfAStartedActionAfterItsExpiry() {
+    void shouldClearTheExpiryWhenTheFirstWriteStarts() {
         var claim = startedBy(Instant.now().plusSeconds(3600));
         assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
         Object startedAt = row(claim.id()).get("write_started_at");
-        jdbc.update("UPDATE agent_action SET expires_at = now() - interval '1 second' WHERE id = ?", claim.id());
+        assertThat(row(claim.id())).containsEntry("expires_at", null);
 
         assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
         assertThat(row(claim.id())).containsEntry("write_started_at", startedAt);
+        store.settle(
+                claim.id(), claim.epoch(), new ActionResult.Defer(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+
+        assertThat(row(claim.id()))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("write_started_at", null)
+                .containsEntry("expires_at", null);
+        assertThat(endStale(ActionStoreIntegrationTest::ignore))
+                .extracting(ActionStore.Settled::id)
+                .doesNotContain(claim.id());
+        var again = claimOwn(List.of(claim.id()));
+        assertThat(again).extracting(ActionStore.Claim::id).containsExactly(claim.id());
+        store.settle(
+                claim.id(), again.getFirst().epoch(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
     }
 
     /** What the proof wrote commits with the action's start or not at all. */
@@ -583,11 +600,15 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 current, claimed.getFirst().epoch(), new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
     }
 
-    /** An expired action whose write may have started still reads back, or ends uncertain when it cannot. */
+    /**
+     * A lost lease whose write may have started reads back however late, since the first write cleared the expiry, or
+     * ends uncertain when it cannot.
+     */
     @ParameterizedTest
     @EnumSource(ActionKind.class)
-    void shouldReadBackAnExpiredLostLeaseWhoseWriteMayHaveStarted(ActionKind kind) {
-        UUID id = lostLease(kind, Instant.now().minusSeconds(1), true, 3);
+    void shouldReadBackALostLeaseWhoseWriteMayHaveStarted(ActionKind kind) {
+        UUID id = lostLease(kind, Instant.now().plusSeconds(3600), true, 3);
+        assertThat(row(id)).containsEntry("expires_at", null);
 
         if (kind.atMostOnce()) {
             assertThat(claimOwn(List.of(id))).isEmpty();
@@ -973,8 +994,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     private Map<String, @Nullable Object> row(UUID id) {
         return jdbc.queryForMap(
-                "SELECT state, stop_reason, readback_ref, payload::text AS payload, attempts, write_started_at"
-                        + " FROM agent_action WHERE id = ?",
+                "SELECT state, stop_reason, readback_ref, payload::text AS payload, attempts, write_started_at,"
+                        + " expires_at FROM agent_action WHERE id = ?",
                 id);
     }
 

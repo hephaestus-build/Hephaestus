@@ -343,13 +343,14 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     /**
      * Records that the provider call starts now. Refused when another claim took the action, when an erasure deleted
      * it, when less than {@code margin} of the lease is left: a reclaim must never overlap a call, or when the first
-     * write would start after the action's expiry.
+     * write would start after the action's expiry. The first write clears the expiry: a started action settles however
+     * long that takes, also after a defer or a retry clears its write fence.
      */
     @WorkspaceAgnostic("Fences one claimed action by its id and epoch")
     @Modifying
     @Query(value = """
             UPDATE agent_action SET write_started_at = COALESCE(write_started_at, clock_timestamp()),
-                   updated_at = clock_timestamp()
+                   expires_at = NULL, updated_at = clock_timestamp()
              WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
                AND leased_until > clock_timestamp() + make_interval(secs => :margin)
                AND (write_started_at IS NOT NULL OR expires_at IS NULL OR expires_at > clock_timestamp())

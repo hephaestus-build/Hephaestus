@@ -18,7 +18,7 @@ So old and new servers cannot run together.
 - The upgrade adds `DEADLINE_PASSED` to the stop reasons that feedback and its copies accept. No row changes.
 - A copy that a review sends on its own has its deadline two hours after the review's seal.
   A copy that an admin approves, repairs or retries has no deadline.
-- A copy whose posting started before the deadline still settles. Hephaestus reads it back as before.
+- A copy whose posting started before the deadline still settles, however long that takes. Hephaestus reads it back as before.
 - A copy that the earlier release queued before the upgrade has no deadline. It posts or settles as before.
 - The alert `HephaestusFeedbackDeliveryStalled` fires after one hour instead of two.
   The new alert `HephaestusFeedbackCopyDeadlinePassed` fires when a copy is withheld at its deadline.
