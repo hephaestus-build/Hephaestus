@@ -154,7 +154,7 @@ public class PracticeStandingService {
     }
 
     private History history(Long workspaceId, Long developerId, Instant since, SourceUsePurpose purpose) {
-        List<ResultFacts> rows = results.forDevelopersSince(workspaceId, List.of(developerId), since, false);
+        List<ResultFacts> rows = results.forDevelopersSince(workspaceId, List.of(developerId), since, false, false);
         return new History(
                 since,
                 resultViewQuery.viewsOnDemand(workspaceId, rows),
@@ -263,7 +263,7 @@ public class PracticeStandingService {
         // Ended rows load too: the live run a requested review replaced still stands, and verdictless rows
         // distinguish NO_OPPORTUNITY from NOT_OBSERVED.
         return resultViewQuery
-                .viewsOnDemand(workspaceId, results.forDevelopersSince(workspaceId, developerIds, since, false))
+                .viewsOnDemand(workspaceId, results.forDevelopersSince(workspaceId, developerIds, since, false, false))
                 .stream()
                 .filter(view -> !view.result().recordedAt().isAfter(until))
                 .toList();

@@ -158,11 +158,12 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
             nativeQuery = true)
     List<UUID> lockAccountResults(long claimed, long unclaimed);
 
+    // Each lineage keeps its own current claim, so only claims of one lineage overlap.
     @WorkspaceAgnostic("Resolves overlapping current claims before verified account attribution is combined")
     @Modifying
     @Query(value = """
         WITH ranked AS (
-         SELECT r.id,ROW_NUMBER() OVER(PARTITION BY r.workspace_id,r.practice_id,r.item_id ORDER BY v.ordered_at DESC,r.recorded_at DESC,v.id::text DESC) AS ordinal
+         SELECT r.id,ROW_NUMBER() OVER(PARTITION BY r.workspace_id,r.practice_id,r.item_id,r.lineage_setup_id ORDER BY v.ordered_at DESC,r.recorded_at DESC,v.id::text DESC) AS ordinal
          FROM result r JOIN review v ON v.id=r.review_id AND v.workspace_id=r.workspace_id
          WHERE r.person_account_id IN (:claimed,:unclaimed) AND r.ended_at IS NULL
         ) UPDATE result r SET ended_at=GREATEST(:at,r.recorded_at),end_reason='OUTRANKED'

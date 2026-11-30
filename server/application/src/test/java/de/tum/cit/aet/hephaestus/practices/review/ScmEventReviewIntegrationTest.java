@@ -623,7 +623,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(resultRows.findById(incumbent.getId()).orElseThrow().getEndedAt())
                 .isNull();
         assertThat(resultRows.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
                 .extracting(row -> row.id())
                 .doesNotContain(historical.getId());
     }
@@ -944,7 +944,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(historical.getItemVersion()).isEqualTo(prepared.version().value());
             assertThat(historical.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
             assertThat(resultRows.forDevelopersSince(
-                            item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
+                            item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
                     .extracting(row -> row.id())
                     .doesNotContain(historical.getId());
         } finally {
@@ -1087,7 +1087,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(result.getItemVersion()).isEqualTo(prepared.version().value());
         assertThat(result.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
         assertThat(resultRows.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
                 .extracting(row -> row.id())
                 .doesNotContain(result.getId());
     }
@@ -4486,7 +4486,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(resultRows.findById(current.getId()).orElseThrow().getEndedAt())
                 .isNull();
         assertThat(resultRows.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
                 .extracting(row -> row.id())
                 .doesNotContain(current.getId());
         var occasions = jdbc.queryForList(
@@ -4532,7 +4532,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(retired.getItemVersion()).isEqualTo(intervening.value());
         assertThat(retired.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
         assertThat(resultRows.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
                 .extracting(row -> row.id())
                 .doesNotContain(current.getId());
         assertThat(applicationEvents.stream(ItemSourceObserved.class, ItemSourceObserved::itemId, item.itemId())

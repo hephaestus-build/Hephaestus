@@ -78,6 +78,13 @@ public class Result {
     @Column(name = "person_account_id")
     private @Nullable Long developerId;
 
+    /**
+     * Its review's lineage: a later result ends it only from the same lineage. Null for the no-setup lineage. A
+     * database trigger holds it equal to the review's.
+     */
+    @Column(name = "lineage_setup_id", columnDefinition = "UUID", updatable = false)
+    private @Nullable UUID lineageSetupId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "outcome", nullable = false, length = 24)
     @RawObservationAccess

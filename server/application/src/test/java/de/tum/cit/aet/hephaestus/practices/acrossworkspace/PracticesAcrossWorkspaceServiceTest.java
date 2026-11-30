@@ -137,7 +137,7 @@ class PracticesAcrossWorkspaceServiceTest {
                     .distinct()
                     .toList();
         });
-        when(results.forDevelopersSince(eq(1L), anyCollection(), any(Instant.class), anyBoolean()))
+        when(results.forDevelopersSince(eq(1L), anyCollection(), any(Instant.class), anyBoolean(), anyBoolean()))
                 .thenAnswer(i -> {
                     Collection<Long> developers = i.getArgument(1);
                     Instant since = i.getArgument(2);

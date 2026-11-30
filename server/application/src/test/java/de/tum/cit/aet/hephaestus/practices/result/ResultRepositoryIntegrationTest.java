@@ -82,7 +82,8 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
     void markingIncorrectDoesNotFreeCurrentClaim() {
         var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         data.mark(r, ResultMarkKind.INCORRECT, scenarioAccountId);
-        assertThat(results.findCurrentClaim(r.getWorkspaceId(), r.getPracticeId(), r.getItemId(), r.getDeveloperId()))
+        assertThat(results.findCurrentClaim(
+                        r.getWorkspaceId(), r.getPracticeId(), r.getItemId(), r.getDeveloperId(), null))
                 .get()
                 .extracting(Result::getId)
                 .isEqualTo(r.getId());

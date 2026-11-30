@@ -163,7 +163,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadNoTeamResultIntoStandingsTheProfileOrTheWorkspaceCohort() {
-        assertThat(results.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false))
+        assertThat(results.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false, false))
                 .extracting(row -> row.id())
                 .contains(shown.getId())
                 .doesNotContain(ofTeam.getId());

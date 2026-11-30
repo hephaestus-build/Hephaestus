@@ -458,7 +458,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                 scenario.workspace().getId(),
                                 scenario.practice().getId(),
                                 scenario.item().getId(),
-                                scenarioAccountId)
+                                scenarioAccountId,
+                                null)
                         .orElseThrow()
                         .getId())
                 .isEqualTo(current);

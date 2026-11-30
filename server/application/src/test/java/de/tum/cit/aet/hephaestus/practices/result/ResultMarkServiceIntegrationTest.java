@@ -71,7 +71,11 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
                 scenarioAccountId,
                 "Incorrect location");
         assertThat(results.findCurrentClaim(
-                        result.getWorkspaceId(), result.getPracticeId(), result.getItemId(), result.getDeveloperId()))
+                        result.getWorkspaceId(),
+                        result.getPracticeId(),
+                        result.getItemId(),
+                        result.getDeveloperId(),
+                        null))
                 .get()
                 .extracting(Result::getId)
                 .isEqualTo(result.getId());

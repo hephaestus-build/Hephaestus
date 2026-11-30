@@ -27579,6 +27579,7 @@ components:
       - WORK_CHANGED
       - REPAIRED
       - REMOVED
+      - SETUP_REMOVED
     ResultEvidence:
       type: object
       properties:

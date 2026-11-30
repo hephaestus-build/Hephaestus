@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -48,15 +49,19 @@ class ReviewReadinessEdge {
     private final ReviewRuntimeQuery runtime;
 
     /**
-     * The currentness of the item's open results, for an event review whose occasions a continuing result can skip. A
-     * result that the locked step finds but this read did not judge is not current, so its practice is measured.
+     * The currentness of the item's open results in the request's lineage, for an event review whose occasions a
+     * continuing result can skip. A result that the locked step finds but this read did not judge is not current, so
+     * its practice is measured: another lineage's current result never skips one.
      */
     Map<UUID, Currentness> currentness(ReviewRequest request, ItemSnapshot pinned) {
         if (request.origin() != ReviewOrigin.EVENT
                 || request.occasions().stream()
                         .anyMatch(name -> itemOptions.occasion(pinned.item().kind(), name) == OccasionKind.MILESTONE))
             return Map.of();
-        var claims = results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(request.workspaceId(), request.itemId());
+        var claims =
+                results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(request.workspaceId(), request.itemId()).stream()
+                        .filter(claim -> Objects.equals(claim.getLineageSetupId(), request.setupId()))
+                        .toList();
         return freshness.states(request.workspaceId(), claims);
     }
 

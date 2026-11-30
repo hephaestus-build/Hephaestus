@@ -169,6 +169,13 @@ public class Review {
     @Column(name = "setup_id", columnDefinition = "UUID", updatable = false)
     private @Nullable UUID setupId;
 
+    /**
+     * The lineage of the review's results: the setup that started it, kept after the setup is deleted. Null for the
+     * no-setup lineage. Written once, at creation, and never changed.
+     */
+    @Column(name = "lineage_setup_id", columnDefinition = "UUID", updatable = false)
+    private @Nullable UUID lineageSetupId;
+
     /** What the review pinned, set once at creation. Null on a review from before reviews stored it. */
     @Enumerated(EnumType.STRING)
     @Column(name = "version_kind", length = 24, updatable = false)

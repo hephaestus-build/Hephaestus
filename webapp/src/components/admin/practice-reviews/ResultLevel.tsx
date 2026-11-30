@@ -65,6 +65,7 @@ const RESULT_END_SENTENCES: Record<NonNullable<ReviewResultDetail["endReason"]>,
 	WORK_CHANGED: "The work changed after this observation.",
 	REPAIRED: "A later review found the work repaired.",
 	REMOVED: "The work it is about was removed.",
+	SETUP_REMOVED: "Its setup was deleted.",
 };
 
 export interface ResultLevelProps {

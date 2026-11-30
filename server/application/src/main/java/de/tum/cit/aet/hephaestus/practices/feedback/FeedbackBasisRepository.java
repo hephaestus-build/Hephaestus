@@ -95,8 +95,8 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
             long workspaceId, Collection<UUID> feedbackIds);
 
     /**
-     * The later results that can close feedback on these practices: live, not migrated history, and from a review that
-     * the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other result, and checking one
+     * The later results that can close feedback on these practices: live, of the no-setup lineage, not migrated
+     * history, and from a review that the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other result, and checking one
      * reads the work behind it, so the query leaves them out.
      */
     @Query(
@@ -104,7 +104,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         SELECT r.* FROM result r JOIN review v ON v.workspace_id = r.workspace_id AND v.id = r.review_id
         WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(:developerIds)
            AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
-           AND r.ended_at IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND v.""" + TeamAudience.REVIEW + """
+           AND r.ended_at IS NULL AND r.lineage_setup_id IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND v.""" + TeamAudience.REVIEW + """
            AND r.evidence_version <>""" + " " + Result.MIGRATED_EVIDENCE_VERSION
                     + " ORDER BY r.recorded_at, r.id",
             nativeQuery = true)

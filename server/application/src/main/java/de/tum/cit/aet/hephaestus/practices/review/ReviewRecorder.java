@@ -67,6 +67,7 @@ class ReviewRecorder {
                 .baseVersion(pinned.version().baseVersion())
                 .origin(request.origin())
                 .setupId(request.setupId())
+                .lineageSetupId(request.setupId())
                 .versionKind(ReviewVersionKind.ofOlder(request.kind()))
                 .audience(
                         request.audience() != null

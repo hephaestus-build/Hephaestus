@@ -79,7 +79,7 @@ class PracticeStandingServiceTest {
                 .thenAnswer(i -> data.isEmpty()
                         ? List.of(ReviewTestData.practice(1, 1, "test-practice"))
                         : List.of(data.getFirst().practice()));
-        when(results.forDevelopersSince(eq(1L), anyCollection(), any(Instant.class), anyBoolean()))
+        when(results.forDevelopersSince(eq(1L), anyCollection(), any(Instant.class), anyBoolean(), anyBoolean()))
                 .thenAnswer(i -> data.stream().map(ResultView::result).toList());
         when(views.viewsOnDemand(eq(1L), anyCollection())).thenAnswer(i -> {
             Collection<ResultFacts> rows = i.getArgument(1);

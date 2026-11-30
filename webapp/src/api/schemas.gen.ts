@@ -12265,7 +12265,7 @@ export const ResultDetailSchema = {
 
 export const ResultEndReasonSchema = {
 	type: "string",
-	enum: ["REPLACED", "OUTRANKED", "WORK_CHANGED", "REPAIRED", "REMOVED"],
+	enum: ["REPLACED", "OUTRANKED", "WORK_CHANGED", "REPAIRED", "REMOVED", "SETUP_REMOVED"],
 } as const;
 
 export const ResultEvidenceSchema = {

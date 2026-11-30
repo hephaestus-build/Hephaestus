@@ -3747,6 +3747,7 @@ export const zResultEndReason = z.enum([
 	"WORK_CHANGED",
 	"REPAIRED",
 	"REMOVED",
+	"SETUP_REMOVED",
 ]);
 
 export const zResultExample = z.object({
