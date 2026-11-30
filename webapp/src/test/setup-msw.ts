@@ -39,6 +39,8 @@ client.setConfig({ baseUrl: environment.serverUrl });
 // builds the timeout error again outside it, so only the discarded attempts skip the print.
 const { getElementError } = getConfig();
 configure({
+	// UI SDK keeps closed content such as a tooltip in the page with `hidden`, which no reader sees.
+	defaultIgnore: "script, style, [hidden], [hidden] *",
 	getElementError(message, container) {
 		if (Reflect.get(getConfig(), "_disableExpensiveErrorDiagnostics") !== true) {
 			return getElementError(message, container);
@@ -135,7 +137,7 @@ document.elementsFromPoint = () => [];
 // jsdom's own stylesheet hides a popover that the stubbed `showPopover` never opened.
 document.head.append(
 	Object.assign(document.createElement("style"), {
-		textContent: "[popover] { display: block !important }",
+		textContent: "[popover]:not([hidden]) { display: block !important }",
 	}),
 );
 

@@ -299,7 +299,7 @@ describe("instance users route", () => {
 		const user = await chooseRowAction("Actions for Ada Lovelace", "Grant instance admin");
 		await user.click(await screen.findByRole("button", { name: "Grant instance admin" }));
 
-		const refusal = await screen.findByRole("alert");
+		const refusal = await within(await screen.findByRole("alertdialog")).findByRole("alert");
 		expect(refusal.textContent).toBe(
 			"You cannot revoke the last admin. Grant admin to another account first.",
 		);

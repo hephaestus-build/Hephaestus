@@ -9,6 +9,7 @@ import type { ReleaseStatus } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
+import { visibleText } from "@/test/dom";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 
 beforeAll(async () => loadRouteCode("/admin"), ROUTE_RENDER_WAIT.timeout);
@@ -104,7 +105,7 @@ describe("instance overview release card", () => {
 		const user = userEvent.setup();
 		renderRouteAt("/admin");
 		await screen.findByText("Not checked yet", {}, ROUTE_RENDER_WAIT);
-		expect(screen.getByText(/running in/iu).textContent).toMatch(
+		expect(visibleText(screen.getByText(/running in/iu))).toMatch(
 			/^Running in production, started .+ ago\.$/u,
 		);
 		await user.click(screen.getByRole("button", { name: "Check now" }));
