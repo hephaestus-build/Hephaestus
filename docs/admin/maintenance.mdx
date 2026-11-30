@@ -80,7 +80,6 @@ A tick applies `/etc/hephaestus/chart.yaml` with its own values.
 
 Before the next phase, check on the cluster that the Pods stopped, that the sandbox Pods are gone, and that the migration Job completed.
 Set `server.stopped=true` to stop the servers. It keeps `server.replicas`, which sizes PostgreSQL's connections.
-A current release from 1.0.0-rc.8 or earlier has no `server.stopped`. For that case, follow [Stopped schema upgrades](./upgrade#stopped-schema-upgrades).
 Do not use `sandbox.enabled=false`: it removes the sandbox objects and keeps the server running.
 
 ## Check that it worked

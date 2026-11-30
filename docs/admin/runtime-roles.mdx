@@ -126,7 +126,7 @@ The migration lock is also the maintenance barrier.
 The migration logs `database.migration.barrier_raised` when it takes the lock, and `database.migration.barrier_lifted` when it releases it.
 Each server shows in the gauge `maintenance_barrier_raised` whether a migration holds the barrier or waits for it ([Maintenance barrier metric](./metrics#maintenance-barrier-metric)).
 
-While the barrier is up, a server of a release later than 1.0.0-rc.14 starts no new work of these kinds:
+While the barrier is up, a server starts no new work of these kinds:
 
 - It claims no practice review, conversation turn, outbox action or provider event, and reserves no sync job.
 - It starts no repository lookup for product feedback, and no registration or removal of a provider resource.
@@ -134,7 +134,7 @@ While the barrier is up, a server of a release later than 1.0.0-rc.14 starts no 
 - A request that must send an outbox action at once gets `503` with `Retry-After: 60`, and sends nothing.
   A test email and a move of a report's issue are such requests. Try them again after the migration.
 
-The database also refuses a new lease that such a server tries to take while the barrier is up.
+The database also refuses a new lease that a server tries to take while the barrier is up.
 
 The rest keeps running:
 
@@ -160,12 +160,6 @@ This is also true when the migration fails or is killed.
 A migration waits in PostgreSQL's lock queue for the starts in progress, and no new start begins while it waits.
 A start holds the barrier only for the transaction that records it, so this wait takes milliseconds.
 The migration waits at most 10 minutes in total, as for another migration.
-
-A server of 1.0.0-rc.14 or earlier does not check the barrier.
-It claims work during the migration until the change set that adds the barrier's database triggers commits.
-After that, the claims that the triggers cover fail with the PostgreSQL error `55P03` and fill its log.
-The triggers cover runs, outbox actions, provider events, syncs, product feedback lookups and provider resource registrations and removals.
-Thus, a stopped upgrade still stops every role.
 
 #### If the barrier stays up after the migration
 
