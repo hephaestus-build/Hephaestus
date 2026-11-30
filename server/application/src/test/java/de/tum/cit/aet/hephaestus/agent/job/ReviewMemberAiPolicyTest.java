@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -98,6 +100,35 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                         job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
                 .isEmpty();
         verifyNoInteractions(routing);
+    }
+
+    /**
+     * P2 row 10: in a workspace whose team mentor is on, a member who declined AI does not stop team work. A team item
+     * names no developer, so no member choice is read for it. The same member's choice still refuses a review of their
+     * own work.
+     */
+    @Test
+    void shouldLetAMembersNoAiStopTheirOwnWorkButNotTheTeamsWork() {
+        var assignments = mock(ReviewJobAssignments.class);
+        var preferences = mock(MemberAiPreferences.class);
+        when(preferences.forDeveloper(anyLong(), any()))
+                .thenReturn(new MemberAiPreferences.Decision(true, AiChoice.NO_AI));
+        var team = RuntimeReviewTestData.job();
+        when(assignments.load(team)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        var own = RuntimeReviewTestData.job();
+        when(assignments.load(own)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
+        var policy = new ReviewMemberAiPolicy(
+                mock(MemberAiRoutingAdapter.class),
+                new JsonMapper(),
+                preferences,
+                mock(PersonProcessingSuppression.class),
+                assignments,
+                (workspaceId, reviewId) -> true);
+
+        assertThat(policy.permitsReview(team)).isTrue();
+        assertThat(policy.refusesTeamWork(team.getWorkspaceId(), team.getReviewId()))
+                .isFalse();
+        assertThat(policy.permitsReview(own)).isFalse();
     }
 
     /** #5527 row 12: a rule that cannot be read inside a binding is no answer, so a scan can wait for it. */

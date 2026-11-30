@@ -2636,31 +2636,12 @@ export function evidenceChecks(
 	];
 }
 
-/** The #5411 proof's workspaces (scripts/team-proof/seed-workspaces.sql). Only lf-proof may use team AI (A7). */
+/**
+ * The #5411 proof's workspaces (scripts/team-proof/seed-workspaces.sql). Only lf-proof may use team AI (A7): the seed
+ * turns the team mentor on for it alone and refuses a database where another workspace has it on.
+ */
 export const PROOF_WORKSPACE = { id: 987_100, slug: "lf-proof" } as const;
 export const REFUSED_WORKSPACE = { id: 987_101, slug: "lf-refused" } as const;
-/** hephaestus.practice-review.team-ai.proof-workspace-ids, which the chart has no value for: a proof-only setting. */
-const PROOF_IDS_ENV = "HEPHAESTUS_PRACTICEREVIEW_TEAMAI_PROOFWORKSPACEIDS";
-
-/**
- * The check that each server started with lf-proof alone permitted: ProofTeamAiPermission reads the list once, at
- * start, and logs it. A run on a server that also permits lf-refused would prove nothing about A7.
- */
-export function proofPermissionChecks(logs: ReadonlyMap<string, string>): RollCheck[] {
-	const permitted = `team work of workspaces [${PROOF_WORKSPACE.id}] may`;
-	return [
-		{
-			claim: "a server serves the proof",
-			failure: logs.size === 0 ? "no server Pod is running" : undefined,
-		},
-		...[...logs].map(([pod, log]) => ({
-			claim: `${pod} permits team AI for ${PROOF_WORKSPACE.slug} only`,
-			failure: log.includes(permitted)
-				? undefined
-				: `its start logged no "${permitted}" (an unset or wider proof-workspace-ids)`,
-		})),
-	];
-}
 
 /** Row 9 means something only if every server calls the Slack fake: a silent fake proves nothing otherwise. */
 export function slackFakeChecks(pods: readonly unknown[]): RollCheck[] {
@@ -2724,8 +2705,8 @@ export function scriptChecks(state: unknown): RollCheck[] {
 }
 
 /**
- * The #5411 team proof on this release (learning-fund/TEAM-PROOF.md). It seeds the two proof workspaces, starts the
- * servers with lf-proof alone permitted, binds the scripted fake model to both, and runs `journey` with the release's
+ * The #5411 team proof on this release (learning-fund/TEAM-PROOF.md). It seeds the two proof workspaces, with the team
+ * mentor on for lf-proof alone, binds the scripted fake model to both, and runs `journey` with the release's
  * API and the fakes on local ports. Afterwards the script must be used up, and the Slack fake must have received
  * nothing (row 9). The journey itself is the command's: the runner class over `TeamReviewDriver`.
  */
@@ -2780,11 +2761,16 @@ export async function teamProof(
 					"server Pod name",
 				),
 			);
-			const logs = new Map<string, string>();
-			for (const pod of pods) {
-				logs.set(pod, await kubectl(["-n", NAMESPACE, "logs", pod, "--tail=-1"]));
-			}
-			report([...proofPermissionChecks(logs), ...slackFakeChecks(running)], "team proof");
+			report(
+				[
+					{
+						claim: "a server serves the proof",
+						failure: pods.length === 0 ? "no server Pod is running" : undefined,
+					},
+					...slackFakeChecks(running),
+				],
+				"team proof",
+			);
 			const images = await kubectl([
 				"-n",
 				NAMESPACE,
@@ -2921,7 +2907,6 @@ export async function teamProof(
 			script,
 			// The release's own servers call the Slack fake, as the sign-in server does, so row 9 sees any write.
 			serverEnv: {
-				[PROOF_IDS_ENV]: String(PROOF_WORKSPACE.id),
 				[SLACK_API_BASE_ENV]: SLACK_API_BASE,
 			},
 		},

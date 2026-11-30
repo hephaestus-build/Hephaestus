@@ -275,6 +275,32 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * P2 rows 3 and 3b: the claim reads the workspace's team mentor setting as it is now. While it is on, team work is
+     * claimed. Once an admin turns it off, the next job is cancelled with the team reason, and it stays cancelled when the
+     * setting is turned on again.
+     */
+    @Test
+    void shouldClaimTeamWorkWhileTheTeamMentorIsOnAndCancelTheNextJobOnceItIsOff() {
+        var binding = binding(DataHandlingTier.IN_HOUSE);
+        defaultTeamRule();
+        teamMentor(true);
+        var permitted = queuedOf(binding, "team.item", false);
+        assertThat(claimLeased(permitted, teamClaims(false)).orElseThrow().withholdOnly())
+                .isNull();
+
+        teamMentor(false);
+        var refused = queuedOf(binding, "team.item", false);
+        assertThat(claimLeased(refused, teamClaims(false))).isEmpty();
+        var cancelled = jobs.findById(refused.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+
+        teamMentor(true);
+        assertThat(claimLeased(refused, teamClaims(false))).isEmpty();
+        assertThat(jobs.findById(refused.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+    }
+
+    /**
      * #5527 row 9: a team audience review of other work, with a developer who declined AI, is refused for the team rule:
      * the team reason never shows one member's choice.
      */
@@ -1185,7 +1211,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 reviewRuns);
     }
 
-    /** The team AI rule as the server wires it: no proof workspace is listed, so it refuses every team review. */
+    private void teamMentor(boolean on) {
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", on, workspace.getId());
+    }
+
+    /** The team AI rule as the server wires it: the test workspace has the team mentor off, so it refuses team work. */
     private void defaultTeamRule() {
         var rule = context.getBean(TeamAiReviewCheck.class);
         doAnswer(call -> !rule.permits(call.getArgument(0), call.getArgument(1)))

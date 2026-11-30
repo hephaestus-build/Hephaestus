@@ -43,8 +43,6 @@ import {
 	seenResult,
 	useKubectl,
 	verify,
-	PROOF_WORKSPACE,
-	proofPermissionChecks,
 	scriptChecks,
 	slackWriteChecks,
 	SLACK_API_BASE,
@@ -1352,22 +1350,6 @@ await test("a removed question passes only when each thread reply sent its text 
 		"they made no model request",
 	]);
 	assert.deepEqual(failures({ afterNext: { requests: 9, containing: 4 } }), ["1 requests held it"]);
-});
-
-await test("the team proof runs only on servers that permit team AI for lf-proof alone", () => {
-	const permitted = `{"message":"...: all team work of workspaces [${PROOF_WORKSPACE.id}] may reach AI models."}`;
-	assert.deepEqual(
-		proofPermissionChecks(new Map([["server-a", permitted]])).map(({ failure }) => failure),
-		[undefined, undefined],
-	);
-	const wider = proofPermissionChecks(
-		new Map([
-			["server-a", permitted],
-			["server-b", `all team work of workspaces [${PROOF_WORKSPACE.id}, 987101] may`],
-		]),
-	);
-	assert.match(wider[2]?.failure ?? "", /unset or wider/u);
-	assert.match(proofPermissionChecks(new Map())[0]?.failure ?? "", /no server Pod/u);
 });
 
 await test("the team proof fails on an unscripted model request or an unused turn", () => {
