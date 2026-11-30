@@ -38,11 +38,14 @@ import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackProperties;
+import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackGatewayTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackRateLimitTracker;
@@ -55,18 +58,13 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
-import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.workspace.Membership;
-import tools.jackson.databind.node.JsonNodeFactory;
-import java.nio.charset.StandardCharsets;
-import org.mockito.ArgumentCaptor;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -92,6 +90,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
@@ -99,6 +98,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Only complete admitted answers reach Slack, once, through the real outbox. */
 class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -957,8 +957,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         endAfterReading(second, words);
         assertThat(replies.delivery(workspace.getId(), key(delivered)))
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
-        assertThat(replies.delivery(workspace.getId(), key(queued)))
-                .isEqualTo(ConversationEntry.SlackDelivery.PENDING);
+        assertThat(replies.delivery(workspace.getId(), key(queued))).isEqualTo(ConversationEntry.SlackDelivery.PENDING);
         assertThat(tablesHolding(words)).contains("conversation_entry", "provider_event", "slack_message");
 
         context.getBean(SlackChannelErasure.class).erase(workspace.getId(), channel, Instant.now());
@@ -1001,14 +1000,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     /** The tables with a column that holds the words, as text or as bytes. */
     private List<String> tablesHolding(String words) {
-        return jdbc
-                .queryForList("""
+        return jdbc.queryForList("""
                         SELECT c.table_name AS name, c.column_name AS col, c.data_type AS type
                         FROM information_schema.columns c
                         JOIN information_schema.tables t USING (table_schema, table_name)
                         WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
-                        """)
-                .stream()
+                        """).stream()
                 .filter(column -> {
                     String name = "\"" + column.get("col") + "\"";
                     String holds = "bytea".equals(column.get("type"))
@@ -1035,7 +1032,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             slackApi.start();
             slackApi.enqueue(acceptedPost());
             try (var gateway = gateway(slackApi, credentials)) {
-                assertThat(ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked)).orElseThrow())
+                assertThat(ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked))
+                                .orElseThrow())
                         .isInstanceOf(ActionResult.Done.class);
             }
 

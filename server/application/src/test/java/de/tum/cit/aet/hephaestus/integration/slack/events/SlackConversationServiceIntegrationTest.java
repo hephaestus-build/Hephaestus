@@ -852,8 +852,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", "100.1", "100.1");
         transactionTemplate.executeWithoutResult(status -> disconnect());
         assertThat(main())
-                .extracting(
-                        Conversation::getSlackTeamId, Conversation::getSlackUserId, Conversation::getSlackChannelId)
+                .extracting(Conversation::getSlackTeamId, Conversation::getSlackUserId, Conversation::getSlackChannelId)
                 .containsOnlyNulls();
         Connection connection = connectionRepository
                 .findByWorkspaceIdAndKindAndInstanceKey(workspace.getId(), IntegrationKind.SLACK, TEAM)
@@ -866,8 +865,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         service.handleDm(TEAM, "D10", SLACK_USER, "What about that one?", "200.2", "100.1");
 
         assertThat(main())
-                .extracting(
-                        Conversation::getSlackTeamId, Conversation::getSlackUserId, Conversation::getSlackChannelId)
+                .extracting(Conversation::getSlackTeamId, Conversation::getSlackUserId, Conversation::getSlackChannelId)
                 .containsExactly(TEAM, SLACK_USER, "D10");
         assertThat(question("100.1").isRedacted()).isTrue();
         assertThat(entryRepository.findByWorkspaceIdAndRequestId(
