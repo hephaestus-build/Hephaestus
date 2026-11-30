@@ -31,9 +31,9 @@ import org.springframework.web.bind.annotation.RestController;
  * and workspace owners.
  *
  * <p>Private content is found from the routes that serve it, not listed by hand. Each type that a route of the person's
- * own conversation, Practice profile or support shares returns is private, and so is each {@link PrivateContent} type.
- * Then the response of every staff handler is walked, field by field, and must reach none of them. A new type on a
- * person's route is private from its first route.
+ * own conversation, Practice profile, personal goal or support shares returns is private, and so is each
+ * {@link PrivateContent} type. Then the response of every staff handler is walked, field by field, and must reach none
+ * of them. A new type on a person's route is private from its first route.
  *
  * <p>One staff route returns a person's words: the read of a support share, which the person addressed to that admin and
  * can revoke ({@link #SANCTIONED}). A correction is not private content: the person writes it to ask staff to correct
@@ -50,6 +50,7 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
             "/practices/results",
             "/practices/feedback/practice-page",
             "/support-shares",
+            "/user/personal-goal",
             "/user/support-shares");
 
     /** The staff handlers that return a person's content, each with the act of the person that allows it. */

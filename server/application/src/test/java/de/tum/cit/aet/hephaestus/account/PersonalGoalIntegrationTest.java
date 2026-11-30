@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -20,14 +19,16 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -67,6 +68,9 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void shouldSaveEditAndForgetWithoutAWorkspaceAndRejectEarlierRevisions() {
@@ -272,11 +276,11 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
         String token = token(owner);
         save(token, 0, WORDS).expectStatus().isOk().expectBody(Void.class);
         long export = seedExport(owner);
-        var read = new CountDownLatch(1);
+        var workerPid = new CompletableFuture<Integer>();
         var resume = new CountDownLatch(1);
         doAnswer(call -> {
                     var words = call.callRealMethod();
-                    read.countDown();
+                    workerPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
                     assertThat(resume.await(30, TimeUnit.SECONDS)).isTrue();
                     return words;
                 })
@@ -286,14 +290,15 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
             var generating = executor.submit(() -> exporter.generate(export, owner));
             Future<Integer> forgetting;
             try {
-                assertThat(read.await(30, TimeUnit.SECONDS)).isTrue();
+                int worker = workerPid.get(30, TimeUnit.SECONDS);
                 forgetting = executor.submit(() -> forget(token, 1)
                         .expectBody(Void.class)
                         .returnResult()
                         .getStatus()
                         .value());
-                // The worker holds the export source fence, so the forget waits until the export is ready.
-                assertThatThrownBy(() -> forgetting.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                // The worker holds the export source fence, so the forget waits on the worker's lock.
+                awaitBlockedBy(worker, forgetting);
+                assertThat(forgetting).isNotDone();
             } finally {
                 resume.countDown();
             }
@@ -340,6 +345,18 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
         }
         assertThat(new String(Objects.requireNonNull(exportOf(owner, export).getPayload()), StandardCharsets.UTF_8))
                 .doesNotContain(WORDS);
+    }
+
+    /** Until a session waits on a lock that the backend {@code pid} holds, or {@code waiting} ends without waiting. */
+    private void awaitBlockedBy(int pid, Future<?> waiting) {
+        Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            return waiting.isDone()
+                    || Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class,
+                            pid));
+        });
     }
 
     private int saveStatus(String token, String words) {
