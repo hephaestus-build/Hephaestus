@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-When you delete or erase a message that Hephaestus quoted as the start of a thread, Hephaestus now also erases the answers that it wrote from that quote. Before, an answer could keep words from a quoted message after the message was gone.
+Internal change with no visible effect. The conversation basis now records the thread anchors that a turn's situation quotes, so an erasure of an anchor reaches the answers that read the quote directly. Before, the same answers were already erased through the summary that covered the anchor. The unused `situationEntryIds` recording is removed.

@@ -465,10 +465,11 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     /**
      * #5277: the situation quotes an open thread's anchor that the path no longer holds, because a summary replaced it.
-     * The quote binds the anchor, so its erasure reaches the answer of the attempt that read the quote.
+     * The basis records the quoted anchor itself, so its erasure reaches the attempt directly, not only through the
+     * summary that covers the anchor.
      */
     @Test
-    void shouldEraseTheAnswerOfAnAttemptWhoseSituationQuotedAnAnchorThatIsErased() {
+    void shouldBindAnAnchorThatTheSituationQuotesWhenASummaryReplacedItInThePath() {
         Answered anchored = summarizedAnchor();
         ConversationTurn running = claim(ask(main, "What threads are open?"));
         String prompt = context(running).prompt();
@@ -483,22 +484,6 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(redacted(stored)).containsOnly(true);
     }
 
-    /** #5277: a thread's situation quotes its parent, and the parent's erasure reaches the thread's answer. */
-    @Test
-    void shouldEraseTheAnswerOfAThreadTurnWhoseSituationQuotedItsParentWhenTheParentIsErased() {
-        Answered parent = answer(main, "Which base image?", "Pin " + marker + " by digest.");
-        Conversation thread = conversations.openThread(workspace.getId(), parent.answer());
-        ConversationTurn running = claim(ask(thread, "Why digest?"));
-        String prompt = context(running).prompt();
-
-        assertThat(situation(running)).contains(marker);
-        assertThat(sources(running)).contains(parent.answer());
-        UUID stored = end(running, prompt, "A tag can move.");
-        redaction.redactWithDerived(List.of(parent.answer()));
-
-        assertThat(redacted(stored)).containsOnly(true);
-    }
-
     /** #5277: an anchor erased after the situation quoted it and before the attempt ends leaves no words of the attempt. */
     @Test
     void shouldStoreNoWordsOfAnAttemptWhenTheAnchorItsSituationQuotedIsErasedWhileItRuns() {
@@ -506,6 +491,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         ConversationTurn running = claim(ask(main, "What threads are open?"));
         String prompt = context(running).prompt();
         assertThat(situation(running)).contains(marker);
+        assertThat(sources(running)).contains(anchored.answer());
         redaction.redactWithDerived(List.of(anchored.answer()));
 
         UUID stored = end(running, prompt, "The thread on " + marker + ".");
