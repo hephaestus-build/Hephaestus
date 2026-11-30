@@ -31,9 +31,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Today's review routes show a team review's metadata only, and no route shows the content of a review whose submitted
- * version ended (ADR 0167 decision 3; REVIEWS-CONTRACT W1, W5). The reader is a workspace owner who is a member of the
- * team. Each case keeps its control, a review from before the audience columns, which reads as before.
+ * The admin review routes show a team review's content to the readers whom the content audience guard lets read its
+ * team, and its metadata only to anyone else; no route shows the content of a review whose submitted version ended (ADR
+ * 0167 decision 3; REVIEWS-CONTRACT W1, W5). The reader is a workspace owner outside the team: staff. Once the team is
+ * removed, the guard no longer lets staff read it. Each case keeps a person's review as its control.
  */
 class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
@@ -77,7 +78,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());
         rows = new TeamReviewRows(jdbc);
-        team = rows.team(ws, developer);
+        team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
         at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
         shown = data.result(scm, ResultOutcome.NOT_MET, at);
         ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
@@ -85,13 +86,16 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListATeamReviewAsMetadataAndItsTwinInFull() {
-        var page = body("/practices/reviews?size=100");
+    void shouldListATeamReviewInFullForStaffAndAsMetadataOnceTheTeamIsRemoved() {
+        var teamRow = row(body("/practices/reviews?size=100"), ofTeam.getReviewId());
+        assertShown(teamRow);
 
-        var teamRow = row(page, ofTeam.getReviewId());
-        assertHidden(teamRow);
-        assertThat(teamRow.get("coverage"))
-                .as("an admin outside the team reads coverage")
+        removeTeam();
+        var page = body("/practices/reviews?size=100");
+        var hidden = row(page, ofTeam.getReviewId());
+        assertHidden(hidden);
+        assertThat(hidden.get("coverage"))
+                .as("a hidden review keeps its coverage")
                 .isNotEmpty();
         var twin = row(page, shown.getReviewId());
         assertThat(twin.get("contentState").asString()).isEqualTo("SHOWN");
@@ -111,9 +115,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowATeamReviewsDetailAsMetadataOnly() {
-        var detail = body("/practices/reviews/" + ofTeam.getReviewId());
+    void shouldShowATeamReviewsDetailToStaffAndItsMetadataOnlyOnceTheTeamIsRemoved() {
+        assertShown(body("/practices/reviews/" + ofTeam.getReviewId()));
 
+        removeTeam();
+        var detail = body("/practices/reviews/" + ofTeam.getReviewId());
         assertHidden(detail);
         assertThat(detail.get("usage")).isNotNull();
         assertThat(body("/practices/reviews/" + shown.getReviewId())
@@ -128,14 +134,22 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .expectBody(Void.class);
     }
 
-    /** A job's error text can quote the reviewed work, so a team review's job shows its status and none of its text. */
+    /** A job's error text can quote the reviewed work, so a hidden team review's job shows its status only. */
     @Test
-    void shouldShowATeamReviewsJobWithoutItsErrorText() {
+    void shouldShowATeamReviewsJobErrorTextToStaffAndNoneOnceTheTeamIsRemoved() {
         for (var review : new Result[] {ofTeam, shown})
             jdbc.sql("UPDATE review_job SET error_message = 'quoted from the work' WHERE id = :id")
                     .param("id", data.job(review))
                     .update();
+        assertThat(body("/practices/reviews/" + ofTeam.getReviewId())
+                        .get("runtime")
+                        .get("jobs")
+                        .get(0)
+                        .get("errorMessage")
+                        .asString())
+                .isEqualTo("quoted from the work");
 
+        removeTeam();
         var teamJob = body("/practices/reviews/" + ofTeam.getReviewId())
                 .get("runtime")
                 .get("jobs")
@@ -151,10 +165,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAnswerACancelOfATeamReviewAsUnknownAndCancelNothing() {
+    void shouldLetStaffCancelATeamReviewAndAnswerItAsUnknownOnceTheTeamIsRemoved() {
+        var cancelled = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
+        rows.readBy(cancelled.getId(), team);
         var active = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
         rows.readBy(active.getId(), team);
+        cancel(cancelled.getId()).expectStatus().is2xxSuccessful().expectBody(Void.class);
 
+        removeTeam();
         cancel(active.getId()).expectStatus().isNotFound().expectBody(Void.class);
         cancel(UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
 
@@ -168,11 +186,17 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowATeamReviewsQueuedJobWithoutItsItem() {
+    void shouldNameATeamReviewsQueuedWorkForStaffAndNotOnceTheTeamIsRemoved() {
         var queued = data.queuedReviewOfOnePerson(data.onOtherWork(scm), developer);
         rows.readBy(queued.getId(), team);
         var twin = data.queuedReviewOfOnePerson(scm, developer);
+        assertThat(byReview(body("/practices/reviews/queue").get("head"), queued.getId())
+                        .get("item")
+                        .get("label")
+                        .asString())
+                .isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
 
+        removeTeam();
         var head = body("/practices/reviews/queue").get("head");
 
         var teamJob = byReview(head, queued.getId());
@@ -238,7 +262,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
         var page = body("/practices/reviews?size=100");
 
-        assertHidden(row(page, available.getReviewId()));
+        // The reader is a member of this team and staff: a review of an available version shows its content.
+        assertShown(row(page, available.getReviewId()));
         for (var ended : new Result[] {ofWithdrawn, ofExpired, ofRemoved}) {
             assertUnavailable(row(page, ended.getReviewId()));
             assertUnavailable(body("/practices/reviews/" + ended.getReviewId()));
@@ -261,6 +286,41 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
         for (var review : new Result[] {unknown, unparsed, notTeamWork})
             assertUnavailable(row(page, review.getReviewId()));
+    }
+
+    /** The admin routes answer a member who is neither staff nor in the team as before: they are for admins only. */
+    @Test
+    void shouldRefuseAMemberWhoIsNotStaffOnEveryRouteAsBefore() {
+        var member = data.member(ws);
+        String token = "mock-jwt-member-" + member.getId();
+        for (var path : new String[] {
+            "/practices/reviews?size=100", "/practices/reviews/" + ofTeam.getReviewId(), "/practices/reviews/queue"
+        })
+            http.get()
+                    .uri(root() + path)
+                    .headers(h -> h.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden();
+        http.post()
+                .uri(root() + "/practices/reviews/" + ofTeam.getReviewId() + "/cancel")
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isForbidden();
+    }
+
+    private static void assertShown(JsonNode review) {
+        assertThat(review.get("contentState").asString()).isEqualTo("SHOWN");
+        assertThat(review.get("practices")).isNotEmpty();
+        assertThat(review.get("results").isNull()).isFalse();
+        assertThat(review.get("item").get("label").asString()).isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
+    }
+
+    private void removeTeam() {
+        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
+                .param("team", team)
+                .update();
     }
 
     private static void assertHidden(JsonNode review) {

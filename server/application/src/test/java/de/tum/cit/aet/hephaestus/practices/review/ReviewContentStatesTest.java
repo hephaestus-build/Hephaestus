@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
@@ -20,21 +22,38 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 class ReviewContentStatesTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
     private static final UUID TEAM = UUID.randomUUID();
+    private static final long READER = 7L;
 
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
-    private final ReviewContentStates states = new ReviewContentStates(items, versions);
+    private final ContentAudienceGuard audience = mock(ContentAudienceGuard.class);
+    private final ReviewContentStates states = new ReviewContentStates(items, versions, audience);
+
+    @BeforeEach
+    void signIn() {
+        signInAs(Long.toString(READER));
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void shouldAskThePortOncePerPageForEachDistinctVersion() {
@@ -50,11 +69,13 @@ class ReviewContentStatesTest extends BaseUnitTest {
         var again = submitted(10L, available.toString());
         var endedReview = submitted(11L, ended.toString());
 
-        var read = states.onTodaysRoutes(WORKSPACE, List.of(first, again, endedReview, repository(null)));
+        var read =
+                states.forReader(WORKSPACE, List.of(first, again, endedReview, repository(ReviewAudience.OPERATIONAL)));
 
         assertThat(read.get(first.getId())).isEqualTo(ReviewContentState.HIDDEN);
         assertThat(read.get(again.getId())).isEqualTo(ReviewContentState.HIDDEN);
         assertThat(read.get(endedReview.getId())).isEqualTo(ReviewContentState.UNAVAILABLE);
+        verify(audience, times(1)).mayReadTeam(WORKSPACE, TEAM, READER);
         verify(items, times(1)).findAll(eq(WORKSPACE), anyCollection());
         @SuppressWarnings("unchecked") // Mockito's captor cannot name a generic type.
         ArgumentCaptor<Collection<SubmittedVersions.Ref>> asked = ArgumentCaptor.forClass(Collection.class);
@@ -65,13 +86,11 @@ class ReviewContentStatesTest extends BaseUnitTest {
     @Test
     void shouldNotAskThePortForAReviewOfARepositoryOrAnItem() {
         var operational = repository(ReviewAudience.OPERATIONAL);
-        var older = repository(null);
         var team = repository(ReviewAudience.TEAM);
 
-        var read = states.onTodaysRoutes(WORKSPACE, List.of(operational, older, team));
+        var read = states.forReader(WORKSPACE, List.of(operational, team));
 
         assertThat(read.get(operational.getId())).isEqualTo(ReviewContentState.SHOWN);
-        assertThat(read.get(older.getId())).isEqualTo(ReviewContentState.SHOWN);
         assertThat(read.get(team.getId())).isEqualTo(ReviewContentState.HIDDEN);
         verify(items, never()).findAll(anyLong(), anyCollection());
         verify(versions, never()).states(anyLong(), anyCollection());
@@ -98,6 +117,42 @@ class ReviewContentStatesTest extends BaseUnitTest {
                         notAVersion.getId(), noSuchVersion.getId(), gone.getId(), notTeamWork.getId());
     }
 
+    /** Staff and the team's current members read its reviews through the guard; anyone else reads their metadata. */
+    @Test
+    void shouldShowATeamReviewOnlyToAReaderWhomTheGuardLetsReadItsTeam() {
+        var team = repository(ReviewAudience.TEAM);
+        var operational = repository(ReviewAudience.OPERATIONAL);
+        when(audience.mayReadTeam(WORKSPACE, TEAM, READER)).thenReturn(true);
+
+        assertThat(states.forReader(WORKSPACE, List.of(team, operational)))
+                .containsEntry(team.getId(), ReviewContentState.SHOWN)
+                .containsEntry(operational.getId(), ReviewContentState.SHOWN);
+        assertThat(states.shows(WORKSPACE, team)).isTrue();
+
+        when(audience.mayReadTeam(WORKSPACE, TEAM, READER)).thenReturn(false);
+        assertThat(states.shows(WORKSPACE, team)).isFalse();
+        assertThat(states.shows(WORKSPACE, operational)).isTrue();
+    }
+
+    @Test
+    void shouldShowNoTeamContentToARequestWithoutASignedInAccount() {
+        SecurityContextHolder.clearContext();
+        var team = repository(ReviewAudience.TEAM);
+
+        assertThat(states.forReader(WORKSPACE, List.of(team))).containsEntry(team.getId(), ReviewContentState.HIDDEN);
+        verify(audience, never()).mayReadTeam(anyLong(), any(), anyLong());
+    }
+
+    private static void signInAs(String subject) {
+        var token = Jwt.withTokenValue("t")
+                .header("alg", "ES256")
+                .subject(subject)
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(60))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token));
+    }
+
     private static ItemRef teamItem(long itemId, long teamItemId) {
         return new ItemRef(WORKSPACE, itemId, new ItemKind("team.board"), teamItemId, null, null);
     }
@@ -115,14 +170,14 @@ class ReviewContentStatesTest extends BaseUnitTest {
                 .build();
     }
 
-    private static Review repository(@Nullable ReviewAudience audience) {
+    private static Review repository(ReviewAudience audience) {
         return Review.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(WORKSPACE)
                 .itemId(20L)
                 .kind(ReviewKind.SCAN)
                 .itemVersion("4f9c2e1b7a3d5e6f8091a2b3c4d5e6f708192a3b")
-                .versionKind(audience == null ? null : ReviewVersionKind.REPOSITORY_COMMIT)
+                .versionKind(ReviewVersionKind.REPOSITORY_COMMIT)
                 .audience(audience)
                 .audienceTeamId(audience == ReviewAudience.TEAM ? TEAM : null)
                 .build();

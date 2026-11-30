@@ -65,7 +65,7 @@ import { SCAN_REPORT_TABS, type ScanReportTab } from "./scans-search";
 export type ScanReportState =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; onRetry: () => void }
-	/** A team scan: its metadata only (ADR 0167 decision 3). */
+	/** A team scan that the reader may not read: its metadata only (ADR 0167 decision 3). */
 	| { status: "withheld"; scan: ScanDetail }
 	| { status: "ready"; scan: ScanDetail; report: ScanReport; refreshFailure?: RefreshFailure };
 

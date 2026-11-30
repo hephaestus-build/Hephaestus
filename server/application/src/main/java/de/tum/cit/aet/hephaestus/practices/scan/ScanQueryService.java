@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.report.FrozenScanReport;
@@ -47,6 +46,7 @@ public class ScanQueryService {
     private final ReviewRuntimeQuery runtime;
     private final ScanReportService reports;
     private final ProductReferenceQuery references;
+    private final ReviewContentStates contentStates;
 
     public Page<ScanSummaryDTO> list(
             long workspaceId, @Nullable Long repositoryItemId, @Nullable ReviewStatus status, Pageable pageable) {
@@ -93,10 +93,9 @@ public class ScanQueryService {
             @Nullable AccountRefDTO account,
             FrozenScanReport frozen,
             ScanCountsDTO counts) {
-        // An admin outside the team reads a team scan's metadata only (ADR 0167 decision 3); a scan pins a commit,
-        // never
-        // a submitted version, so it is never unavailable.
-        boolean shown = TeamAudience.shown(review);
+        // A reader whom the guard does not let read the team reads a team scan's metadata only (ADR 0167 decision 3).
+        // A scan pins a commit, never a submitted version, so it is never unavailable.
+        boolean shown = contentStates.shows(review.getWorkspaceId(), review);
         return new ScanSummaryDTO(
                 review.getId(),
                 shown ? ReviewContentState.SHOWN : ReviewContentState.HIDDEN,
