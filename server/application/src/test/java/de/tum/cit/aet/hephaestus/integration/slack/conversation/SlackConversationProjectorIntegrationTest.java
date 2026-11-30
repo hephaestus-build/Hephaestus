@@ -1166,6 +1166,90 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         verifyNoInteractions(slack);
     }
 
+    /**
+     * #5146: another person's erasure redacted the answer while its reply waited. The turn did not fail, so the lane
+     * posts no failure, and the withdrawn reply is forgotten with the answer.
+     */
+    @Test
+    void shouldWithdrawThePendingReplyAndPostNoFailureWhenItsAnswerIsRedacted() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "An answer that read another person's data");
+        var id = action(asked);
+        redaction.redact(answers(running));
+
+        attempt(asked);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id=?", Long.class, id))
+                .isZero();
+        verifyNoInteractions(slack);
+    }
+
+    /** #5146: a reply is keyed by its question, so the redaction of its only answer forgets the delivered reply. */
+    @Test
+    void shouldForgetTheDeliveredReplyWhenItsAnswerIsRedacted() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "A complete answer");
+        posts();
+        attempt(asked);
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+
+        redaction.redact(answers(running));
+
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.queryForObject(
+                                "SELECT count(*) FROM agent_action WHERE idempotency_key=?", Long.class, key(asked)))
+                        .isZero());
+    }
+
+    /** An older redacted answer beside a live one: the reply carries the live answer, posts, and stays delivered. */
+    @Test
+    void shouldPostAndKeepTheReplyWhenOnlyAnOlderAnswerIsRedacted() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Older words"),
+                                ConversationLedgerFixtures.answer(
+                                        ConversationLedgerFixtures.piId(), "The live answer")),
+                        null,
+                        null,
+                        null,
+                        null));
+        redaction.redact(List.of(answers(running).getFirst()));
+        posts();
+
+        attempt(asked);
+
+        verify(slack, times(1))
+                .postAdmitted(
+                        anyLong(),
+                        argThat(post -> post.text().contains("The live answer")
+                                && !post.text().contains("Older words")),
+                        any());
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+    }
+
+    private List<UUID> answers(ConversationTurn turn) {
+        return jdbc
+                .queryForList(
+                        "SELECT id FROM conversation_entry WHERE turn_id=? AND kind='ANSWER' ORDER BY seq",
+                        UUID.class,
+                        turn.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
     private UUID endWithFeedback(ConversationTurn running) {
         String feedbackText = "Your review explains the tradeoff.";
         UUID feedback =

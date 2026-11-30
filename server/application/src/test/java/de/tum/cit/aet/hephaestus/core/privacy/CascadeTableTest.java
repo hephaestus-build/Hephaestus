@@ -344,8 +344,8 @@ class CascadeTableTest extends BaseUnitTest {
                             SLACK + "shouldFailUnsentFeedbackEvenWhenItsQuestionOrSlackDestinationIsGone",
                             SLACK + "shouldRemoveAnUnknownOutcomeWhenRedactionCommitsDuringItsSettlement"),
                     "A post that ended with an unknown outcome goes in a transaction of its own, after the cause"
-                            + " commits. Gap, owned by #5147: a lane that read the question before the cause commits can"
-                            + " still write."),
+                            + " commits. Gap, owned by #5272: a redaction of the answer that commits after the lane read"
+                            + " it and before the send admission does not stop the send."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.SLACK_POST,
@@ -357,9 +357,13 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.ERASURE,
                     CascadeDependent.SLACK_POST,
                     Action.KEEP,
-                    List.of(SLACK + "shouldEraseThePendingPayloadAndSendNothingAfterErasure"),
-                    "The erased person's own pending posts are deleted. Gap, owned by #5146: a pending reply in another"
-                            + " person's Slack conversation, whose answer the erasure redacts, posts a false failure."),
+                    List.of(
+                            SLACK + "shouldEraseThePendingPayloadAndSendNothingAfterErasure",
+                            SLACK + "shouldWithdrawThePendingReplyAndPostNoFailureWhenItsAnswerIsRedacted",
+                            SLACK + "shouldForgetTheDeliveredReplyWhenItsAnswerIsRedacted"),
+                    "The erased person's own pending posts are deleted. A pending reply in another person's Slack"
+                            + " conversation whose answer the erasure redacts is withdrawn, not posted as a failure. Its"
+                            + " ended reply is forgotten with the answer."),
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.SLACK_POST,
