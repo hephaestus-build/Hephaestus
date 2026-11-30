@@ -778,7 +778,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             if ("STOPPED".equals(row.get("state"))) {
                 stopped++;
                 assertThat(result)
-                        .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
+                        .isEqualTo(
+                                new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
                 assertThat(row).containsEntry("end_reason", "STOPPED");
                 assertThat(attempt(request)).containsEntry("end_reason", "FENCED");
             } else {
@@ -824,7 +825,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var ref = new BasisRef(UUID.randomUUID());
 
         var result = commit(
-                wiring(authorizationProvider(), store(), List.of(messageRules(basis))), lease, new Outcome.Answered(ref));
+                wiring(authorizationProvider(), store(), List.of(messageRules(basis))),
+                lease,
+                new Outcome.Answered(ref));
 
         assertThat(result)
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
@@ -863,7 +866,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             assertThat(commit(each.getKey(), lease, each.getValue()))
                     .isEqualTo(new CommitResult.Settled(
                             MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED));
-            assertThat(owner.queryForObject("SELECT end_reason FROM mentor_request WHERE id = ?", String.class, request))
+            assertThat(owner.queryForObject(
+                            "SELECT end_reason FROM mentor_request WHERE id = ?", String.class, request))
                     .isEqualTo("BASIS_CHANGED");
         }
     }
