@@ -191,8 +191,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(output).contains("MANIFEST_INVALID");
     }
 
+    /** K5: a departure deletes the person's notes in that workspace again and withdraws nothing. */
     @Test
-    void shouldWithdrawAgainTheListedTeamWorkAndThatOfADepartedPerson() throws Exception {
+    void shouldWithdrawAgainTheListedTeamWorkAndDeleteTheNotesOfADepartedPerson() throws Exception {
         Workspace courseWorkspace = workspace("recovery-course");
         Workspace otherWorkspace = workspace("recovery-other");
         long course = Objects.requireNonNull(courseWorkspace.getId());
@@ -224,11 +225,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(versionState(course, listed)).isEqualTo("WITHDRAWN");
-        assertThat(versionState(course, left)).isEqualTo("WITHDRAWN");
+        assertThat(versionState(course, left)).isEqualTo("AVAILABLE");
+        assertThat(notes(course, left)).isZero();
         // A version that another workspace names, that expired, or that nothing lists keeps its state.
         assertThat(versionState(course, kept)).isEqualTo("AVAILABLE");
+        assertThat(notes(course, kept)).isOne();
         assertThat(versionState(course, expired)).isEqualTo("EXPIRED");
         assertThat(versionState(other, elsewhere)).isEqualTo("AVAILABLE");
+        assertThat(notes(other, elsewhere)).isOne();
         // The restore brought the departed person's team memberships back: the listed departure ends them again.
         assertThat(members(departed))
                 .as("the team of the other workspace, which nobody left")
@@ -301,7 +305,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(versionState(course, ofRemovedTeam)).isEqualTo("WITHDRAWN");
-        assertThat(versionState(course, ofRemovedMember)).isEqualTo("WITHDRAWN");
+        // A removed member's work stays with the team, without their note.
+        assertThat(versionState(course, ofRemovedMember)).isEqualTo("AVAILABLE");
+        assertThat(notes(course, ofRemovedMember)).isZero();
+        assertThat(notes(course, kept)).isOne();
         assertThat(versionState(course, kept)).isEqualTo("AVAILABLE");
         assertThat(versionState(other, elsewhere)).isEqualTo("AVAILABLE");
         assertThat(members(classmate)).isEqualTo(1);
@@ -331,10 +338,16 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(accounts.saveAndFlush(new Account(name)).getId());
     }
 
-    /** A new version in a new team of the workspace, written as a submission writes it. */
+    /** A new version with a note in a new team of the workspace, written as a submission writes it. */
     private UUID teamVersion(long workspace, long account) {
-        UUID team = UUID.randomUUID();
         UUID version = UUID.randomUUID();
+        new TransactionTemplate(beans.getBean(PlatformTransactionManager.class))
+                .executeWithoutResult(status -> insertTeamVersion(workspace, account, version));
+        return version;
+    }
+
+    private void insertTeamVersion(long workspace, long account, UUID version) {
+        UUID team = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, ?, now())",
                 team,
@@ -360,7 +373,19 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 item,
                 account);
-        return version;
+        jdbc.update(
+                "INSERT INTO team_context(id, workspace_id, version_id, text, shared_with_review)"
+                        + " VALUES (gen_random_uuid(), ?, ?, 'Why we chose this', false)",
+                workspace,
+                version);
+    }
+
+    private long notes(long workspace, UUID version) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM team_context WHERE version_id = ? AND workspace_id = ?",
+                Long.class,
+                version,
+                workspace));
     }
 
     private @Nullable String versionState(long workspace, UUID version) {

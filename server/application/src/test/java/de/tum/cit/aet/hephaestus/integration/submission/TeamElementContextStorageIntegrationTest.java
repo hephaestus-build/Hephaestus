@@ -29,7 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The elements of a snapshot and the note of a version: when the database accepts them, that they never change, and that
- * they go with their version. The rows are written with SQL, because nothing writes them yet.
+ * they go with their version. A note also goes when its submitter leaves the team or is erased, and the version stays.
+ * The rows are written with SQL, because nothing writes them yet.
  */
 class TeamElementContextStorageIntegrationTest extends BaseIntegrationTest {
 
@@ -66,19 +67,7 @@ class TeamElementContextStorageIntegrationTest extends BaseIntegrationTest {
                 "course-" + UUID.randomUUID().toString().substring(0, 8)));
         student = member();
         classmate = member();
-        team = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
-                team,
-                workspace());
-        for (long account : new long[] {student, classmate}) {
-            jdbc.update(
-                    "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                            + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                    workspace(),
-                    team,
-                    account);
-        }
+        team = team(student, classmate);
     }
 
     @Test
@@ -109,22 +98,56 @@ class TeamElementContextStorageIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** K3: the team keeps the erased member's work, without the note. */
     @Test
-    void shouldDeleteTheElementsAndTheNoteOfAnErasedAccountAndOfALeavingMember() {
+    void shouldKeepTheWorkOfAnErasedAccountAndDeleteOnlyItsNote() {
         Submitted erased = submitted(student);
-        Submitted left = submitted(classmate);
+        Submitted kept = submitted(classmate);
 
         personData.eraseForAccount(student);
 
-        assertThat(elements(erased)).isZero();
         assertThat(notes(erased)).isZero();
-        assertThat(elements(left)).isEqualTo(2);
-        assertThat(notes(left)).isOne();
+        assertThat(elements(erased)).isEqualTo(2);
+        assertThat(snapshots(erased)).isOne();
+        assertThat(notes(kept)).isOne();
+    }
 
-        memberships.leave(workspace(), classmate);
+    /** K1: a member who leaves the team or is removed from it loses their notes there, and the work stays. */
+    @Test
+    void shouldDeleteOnlyTheNotesInTheTeamThatAMemberLeaves() {
+        UUID otherTeam = team(student);
+        Submitted elsewhere = submitted(student, otherTeam);
+        Submitted left = submitted(student);
+        Submitted kept = submitted(classmate);
 
-        assertThat(elements(left)).isZero();
+        jdbc.update(
+                "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
+                workspace(),
+                team,
+                student);
+
         assertThat(notes(left)).isZero();
+        assertThat(elements(left)).isEqualTo(2);
+        assertThat(snapshots(left)).isOne();
+        assertThat(notes(elsewhere)).isOne();
+        assertThat(notes(kept)).isOne();
+    }
+
+    /** K2: the end of a workspace membership deletes each team membership, and with it the notes there. */
+    @Test
+    void shouldDeleteEveryNoteOfAPersonWhoLeavesTheWorkspaceAndKeepTheWork() {
+        UUID otherTeam = team(student);
+        Submitted elsewhere = submitted(student, otherTeam);
+        Submitted left = submitted(student);
+        Submitted kept = submitted(classmate);
+
+        memberships.leave(workspace(), student);
+
+        for (Submitted mine : List.of(left, elsewhere)) {
+            assertThat(notes(mine)).isZero();
+            assertThat(elements(mine)).isEqualTo(2);
+        }
+        assertThat(notes(kept)).isOne();
     }
 
     @Test
@@ -255,10 +278,32 @@ class TeamElementContextStorageIntegrationTest extends BaseIntegrationTest {
 
     private record Submitted(long item, UUID version, UUID snapshot) {}
 
+    /** A team of these members. */
+    private UUID team(long... accounts) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                id,
+                workspace());
+        for (long account : accounts) {
+            jdbc.update(
+                    "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                            + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                    workspace(),
+                    id,
+                    account);
+        }
+        return id;
+    }
+
     /** A new version with a snapshot, two elements and a note, written as a submission writes them. */
     private Submitted submitted(long account) {
+        return submitted(account, team);
+    }
+
+    private Submitted submitted(long account, UUID teamId) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            Submitted next = version(account);
+            Submitted next = version(account, teamId);
             element(next.snapshot(), "frame", 1, Map.of());
             element(next.snapshot(), "cell", 2, Map.of("parent_element_id", "'frame'"));
             note(next.version(), "'Why we chose this'");
@@ -268,12 +313,16 @@ class TeamElementContextStorageIntegrationTest extends BaseIntegrationTest {
 
     /** A new item with one version and one snapshot. It must run in a transaction. */
     private Submitted version(long account) {
+        return version(account, team);
+    }
+
+    private Submitted version(long account, UUID teamId) {
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
                         + " VALUES (?, ?, 'team.board', now()) RETURNING id",
                 Long.class,
                 workspace(),
-                team));
+                teamId));
         UUID version = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
@@ -331,6 +380,12 @@ class TeamElementContextStorageIntegrationTest extends BaseIntegrationTest {
     private long elements(Submitted submitted) {
         return count(
                 "SELECT count(*) FROM team_element WHERE snapshot_id = ? AND workspace_id = " + workspace(),
+                submitted.snapshot());
+    }
+
+    private long snapshots(Submitted submitted) {
+        return count(
+                "SELECT count(*) FROM team_snapshot WHERE id = ? AND workspace_id = " + workspace(),
                 submitted.snapshot());
     }
 

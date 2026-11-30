@@ -532,17 +532,18 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.ERASE,
                     List.of(
                             TEAM + "shouldEmptyWhatRestsOnAMembersMessageWhenTheMemberIsErased",
-                            TEAM + "shouldRedactResultAndReviewCitersWhenTheSubmitterIsErasedWhileTheResultsStand"),
-                    "The erased member's messages and submitted versions redact every mentor message that rests on"
-                            + " them, as does a team result that the erasure deletes. Another member's own message stays,"
-                            + " as does a message that rests only on a decision that the person recorded. The ids of a"
-                            + " choice's problem stay."),
+                            TEAM + "shouldKeepResultAndReviewCitersWhenTheSubmitterIsErased"),
+                    "The erased member's messages redact every mentor message that rests on them. The member's"
+                            + " submitted versions stay with the team, so what rests on them and their results stays."
+                            + " Another member's own message stays, as does a message that rests only on a decision"
+                            + " that the person recorded. The ids of a choice's problem stay."),
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.TEAM_MENTOR_MESSAGE,
                     Action.KEEP,
                     List.of(),
-                    "The source stays. A leave or a team removal withdraws versions, which redacts what rests on them."),
+                    "The source stays. A team removal withdraws versions, which redacts what rests on them. A leave"
+                            + " keeps the member's versions."),
             // TEAM_GUIDANCE
             new Cell(
                     CascadeCause.REMOVAL,

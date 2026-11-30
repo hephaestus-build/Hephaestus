@@ -183,16 +183,17 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldSelectNothingWhenTheVersionEndedOrAnotherErasureRedactedTheGuidance() {
-        UUID left = sourced(teams.version(course, board, person));
+        UUID withdrawn = teams.version(course, board, person);
+        UUID left = sourced(withdrawn);
         UUID shared = teams.revision(course, team, advice);
         UUID mine = teams.version(course, board, person);
         UUID theirs = teams.version(course, board, classmate);
         source(shared, observed(mine), mine);
         source(shared, observed(theirs), theirs);
 
-        // The classmate's erasure redacts the shared revision first; then the person leaves the team.
+        // The classmate's erasure redacts the shared revision first; then the person's version is withdrawn.
         erase(store().select(scope(classmate)), classmate);
-        jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, person);
+        jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", withdrawn);
 
         assertRedacted(left);
         assertRedacted(shared);
@@ -205,7 +206,7 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
         UUID guidance = sourced(teams.version(course, board, person));
         var frozen = store().select(scope(person));
 
-        // The account step of a replica without this store ends the person's versions, as account erasure does.
+        // The account step of a replica without this store ends the person's versions, as an older release did.
         jdbc.update(
                 "UPDATE team_item_version SET state = 'ERASED', submitted_by = NULL, title = NULL"
                         + " WHERE submitted_by = ?",

@@ -6,9 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
-import de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamSubmissionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -61,9 +59,6 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TeamItems teamItems;
 
-    @Autowired
-    private TeamSubmissionPersonDataCatalog submissions;
-
     private Workspace course;
     private Workspace otherCourse;
     private long student;
@@ -115,67 +110,79 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> set(second, "title = 'Another'")).isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    /** An erasure finds a person's work by the submitter, so nothing else may remove that reference. */
+    /** Only an erased version must lose its submitter, and a version keeps it while its note stands (K3). */
     @Test
-    void shouldKeepTheSubmitterOfAnEndedVersionUntilTheirErasure() {
-        UUID mine = version(course, board, student);
-        end(mine, "WITHDRAWN");
+    void shouldKeepTheSubmitterWhileTheNoteStandsAndNeverKeepItOnAnErasedVersion() {
+        UUID noted = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> {
+            insertVersion(noted, course, board, student);
+            note(noted);
+        });
+        UUID ended = version(course, board, student);
+        end(ended, "WITHDRAWN");
 
-        assertThatThrownBy(() -> set(mine, "submitted_by = NULL")).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> set(mine, "state = 'ERASED'")).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(submitter(mine)).isEqualTo(student);
-    }
-
-    /** The key sets the submitter to null on an account delete, and the submitter check refuses that before erasure. */
-    @Test
-    void shouldRefuseToDeleteAnAccountUntilItsSubmissionsAreErased() {
-        UUID mine = version(course, board, student);
-        // The membership key holds the account first. Without the membership the version is withdrawn, not erased.
-        jdbc.update("DELETE FROM membership WHERE account_id = ?", student);
-        assertThat(state(mine)).isEqualTo("WITHDRAWN");
-
-        assertThatThrownBy(() -> deleteAccount(student))
+        assertThatThrownBy(() -> set(noted, "submitted_by = NULL"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("loses its submitter only after its note");
+        assertThatThrownBy(() -> set(ended, "state = 'ERASED'"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_team_item_version_submitter");
-        assertThat(submitter(mine)).isEqualTo(student);
+        assertThat(submitter(noted)).isEqualTo(student);
+        assertThat(submitter(ended)).isEqualTo(student);
+    }
 
-        var store = submissions.contributors().stream()
-                .filter(contributor -> contributor.store().equals("team_item_version"))
-                .findFirst()
-                .orElseThrow();
-        var person = new PersonScope(student, List.of(), List.of());
-        transactions.executeWithoutResult(status -> store.erase(store.select(person), person));
+    /** The key sets the submitter to null on an account delete. The version stays with the team (K3). */
+    @Test
+    void shouldKeepTheVersionWithoutItsSubmitterWhenTheAccountIsDeleted() {
+        UUID mine = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> {
+            insertVersion(mine, course, board, student);
+            note(mine);
+        });
+        // The membership key holds the account first. Its end keeps the version and deletes the note.
+        jdbc.update("DELETE FROM membership WHERE account_id = ?", student);
+        assertThat(notes(mine)).isZero();
+        assertThat(state(mine)).isEqualTo("AVAILABLE");
+
         deleteAccount(student);
 
         assertThat(count("SELECT count(*) FROM account WHERE id = ?", student)).isZero();
-        assertThat(state(mine)).isEqualTo("ERASED");
+        assertThat(state(mine)).isEqualTo("AVAILABLE");
+        assertThat(title(mine)).isEqualTo("Cup return");
         assertThat(submitter(mine)).isNull();
     }
 
+    /** K3 and K4: an erasure keeps every version of the account in its state and removes only the account. */
     @Test
-    void shouldEndEveryVersionOfAnErasedAccountAndRemoveTheAccountFromIt() {
+    void shouldKeepEveryVersionOfAnErasedAccountAndRemoveOnlyTheAccountFromIt() {
         join(otherCourse, student);
         long elsewhere = item(otherCourse, team(otherCourse, student));
         UUID withdrawn = version(course, board, student);
         end(withdrawn, "WITHDRAWN");
+        UUID expired = version(course, board, student);
+        end(expired, "EXPIRED");
         UUID available = version(course, board, student);
         UUID theirs = version(course, board, classmate);
         UUID abroad = version(otherCourse, elsewhere, student);
 
         personData.eraseForAccount(student);
 
-        for (UUID mine : List.of(withdrawn, available, abroad)) {
-            assertThat(state(mine)).isEqualTo("ERASED");
+        for (UUID mine : List.of(withdrawn, expired, available, abroad))
             assertThat(submitter(mine)).isNull();
+        assertThat(state(withdrawn)).isEqualTo("WITHDRAWN");
+        assertThat(state(expired)).isEqualTo("EXPIRED");
+        for (UUID mine : List.of(available, abroad)) {
+            assertThat(state(mine)).isEqualTo("AVAILABLE");
+            assertThat(title(mine)).isEqualTo("Cup return");
         }
+        for (UUID ended : List.of(withdrawn, expired)) assertThat(title(ended)).isNull();
         assertThat(state(theirs)).isEqualTo("AVAILABLE");
         assertThat(submitter(theirs)).isEqualTo(classmate);
-        assertThat(title(theirs)).isEqualTo("Cup return");
-        for (UUID mine : List.of(available, abroad)) assertThat(title(mine)).isNull();
     }
 
+    /** K1 and K2: a removal from a team or the end of the workspace membership ends no version. */
     @Test
-    void shouldWithdrawTheVersionsOfAPersonWhoLeavesAndNoOthers() {
+    void shouldKeepTheVersionsOfAPersonWhoIsRemovedOrLeaves() {
         join(otherCourse, student);
         long elsewhere = item(otherCourse, team(otherCourse, student));
         long other = item(course, team(course, student));
@@ -191,16 +198,37 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
                 other,
                 id(course),
                 student);
-        assertThat(state(removedFromTeam)).isEqualTo("WITHDRAWN");
-        assertThat(state(left)).isEqualTo("AVAILABLE");
-
         memberships.leave(id(course), student);
 
-        assertThat(state(left)).isEqualTo("WITHDRAWN");
-        assertThat(state(theirs)).isEqualTo("AVAILABLE");
-        assertThat(state(abroad)).isEqualTo("AVAILABLE");
-        assertThat(title(left)).isNull();
-        assertThat(title(theirs)).isEqualTo("Cup return");
+        assertThat(count(
+                        "SELECT count(*) FROM project_team_member WHERE workspace_id = " + id(course)
+                                + " AND account_id = ?",
+                        student))
+                .isZero();
+        for (UUID kept : List.of(removedFromTeam, left, theirs, abroad)) {
+            assertThat(state(kept)).isEqualTo("AVAILABLE");
+            assertThat(title(kept)).isEqualTo("Cup return");
+        }
+        assertThat(submitter(left)).isEqualTo(student);
+    }
+
+    /** K7: a person who left the team or whose account was erased submits nothing new. */
+    @Test
+    void shouldRefuseANewVersionOfAPersonWhoLeftTheTeamOrWasErased() {
+        version(course, board, student);
+        version(course, board, classmate);
+
+        jdbc.update(
+                "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
+                id(course),
+                team,
+                student);
+        personData.eraseForAccount(classmate);
+
+        for (long refused : new long[] {student, classmate}) {
+            assertThatThrownBy(() -> version(course, board, refused))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
     }
 
     @Test
@@ -273,8 +301,7 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
                 "request_key = gen_random_uuid()",
                 "submitted_at = now() + interval '1 minute'",
                 "expires_at = expires_at + interval '1 day'",
-                "created_in_transaction = 1",
-                "submitted_by = NULL")) {
+                "created_in_transaction = 1")) {
             assertThatThrownBy(() -> jdbc.update(
                             "UPDATE team_item_version SET " + change + " WHERE id = ? AND workspace_id = ?",
                             version,
@@ -314,29 +341,39 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
                 .hasCauseInstanceOf(DataIntegrityViolationException.class);
     }
 
+    /** K1: the leave waits for the submission, then deletes its note and keeps the version. */
     @Test
-    void shouldWithdrawAVersionThatIsInsertedWhileItsSubmitterLeaves() throws Exception {
+    void shouldKeepAVersionThatIsInsertedWhileItsSubmitterLeavesAndDeleteItsNote() throws Exception {
         UUID id = UUID.randomUUID();
-        var submitting = HeldTransaction.holdIn(transactions, jdbc, () -> insertVersion(id, course, board, student));
+        var submitting = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            insertVersion(id, course, board, student);
+            note(id);
+        });
 
         var leave = CompletableFuture.runAsync(() -> memberships.leave(id(course), student));
         submitting.commitAfter(leave);
         leave.join();
 
-        assertThat(state(id)).isEqualTo("WITHDRAWN");
+        assertThat(state(id)).isEqualTo("AVAILABLE");
+        assertThat(notes(id)).isZero();
     }
 
+    /** K3: the erasure waits for the submission, then deletes its note and removes the submitter. */
     @Test
-    void shouldEraseAVersionThatIsInsertedWhileItsAccountIsErased() throws Exception {
+    void shouldKeepAVersionThatIsInsertedWhileItsAccountIsErasedWithoutItsSubmitterOrNote() throws Exception {
         UUID id = UUID.randomUUID();
-        var submitting = HeldTransaction.holdIn(transactions, jdbc, () -> insertVersion(id, course, board, student));
+        var submitting = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            insertVersion(id, course, board, student);
+            note(id);
+        });
 
         var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(student));
         submitting.commitAfter(erasure);
         erasure.join();
 
-        assertThat(state(id)).isEqualTo("ERASED");
+        assertThat(state(id)).isEqualTo("AVAILABLE");
         assertThat(submitter(id)).isNull();
+        assertThat(notes(id)).isZero();
     }
 
     private Workspace workspace(String name) {
@@ -411,6 +448,21 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
                 item,
                 id(workspace),
                 account);
+    }
+
+    /** A note on a version, which the database accepts only in the transaction that inserts the version. */
+    private void note(UUID version) {
+        jdbc.update(
+                "INSERT INTO team_context(id, workspace_id, version_id, text, shared_with_review)"
+                        + " SELECT gen_random_uuid(), workspace_id, id, 'Why we chose this', false"
+                        + " FROM team_item_version WHERE id = ? AND workspace_id IN (SELECT id FROM workspace)",
+                version);
+    }
+
+    private long notes(UUID version) {
+        return count(
+                "SELECT count(*) FROM team_context WHERE version_id = ? AND workspace_id IN (SELECT id FROM workspace)",
+                version);
     }
 
     /** Ends a version as every writer must: its title goes in the same statement. */

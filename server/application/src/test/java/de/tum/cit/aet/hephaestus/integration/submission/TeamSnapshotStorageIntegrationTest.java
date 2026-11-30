@@ -110,19 +110,17 @@ class TeamSnapshotStorageIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** K1 and K3: the team keeps the captured work of an erased member and of a member who leaves. */
     @Test
-    void shouldDeleteTheContentOfAnErasedAccountAndOfALeavingMember() {
+    void shouldKeepTheContentOfAnErasedAccountAndOfALeavingMember() {
         UUID erased = submitted(student);
         UUID left = submitted(classmate);
 
         personData.eraseForAccount(student);
-
-        assertThat(snapshots(erased)).isZero();
-        assertThat(snapshots(left)).isOne();
-
         memberships.leave(workspace(), classmate);
 
-        assertThat(snapshots(left)).isZero();
+        assertThat(snapshots(erased)).isOne();
+        assertThat(snapshots(left)).isOne();
     }
 
     @Test

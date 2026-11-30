@@ -16,56 +16,56 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The team redaction lock orders every redaction of team text: one holder at a time, until its transaction ends. A
- * user-facing request that can reach a redaction, such as a member leaving, waits only as long as its lock_timeout,
+ * user-facing request that can reach a redaction, such as a team removal, waits only as long as its lock_timeout,
  * then gets SQLSTATE 55P03 and retries; a workspace purge holds the lock until it commits.
  */
 @Tag("database")
 class TeamRedactionLockDatabaseTest {
 
     @Test
-    void shouldLetALeavingMemberRetryWhileAPurgeHoldsTheLockAndSucceedAfterThePurge() throws Exception {
+    void shouldLetATeamRemovalRetryWhileAPurgeHoldsTheLockAndSucceedAfterThePurge() throws Exception {
         TestDatabase database = PracticeMigrationFixture.migratedDatabase("prod");
         try (var purge = session(database);
-                var leave = session(database)) {
+                var removal = session(database)) {
             take(purge);
 
-            // The leave writes first, then reaches a redaction: its whole transaction must roll back.
-            execute(leave, "SET LOCAL lock_timeout = '200ms'");
-            execute(leave, "CREATE TEMP TABLE left_member (id int)");
-            assertThatThrownBy(() -> take(leave))
+            // The removal writes first, then reaches a redaction: its whole transaction must roll back.
+            execute(removal, "SET LOCAL lock_timeout = '200ms'");
+            execute(removal, "CREATE TEMP TABLE removed_team (id int)");
+            assertThatThrownBy(() -> take(removal))
                     .isInstanceOfSatisfying(
                             SQLException.class,
                             refused -> assertThat(refused.getSQLState()).isEqualTo("55P03"));
-            assertThatThrownBy(() -> execute(leave, "SELECT 1"))
-                    .as("the refused leave's whole transaction is aborted")
+            assertThatThrownBy(() -> execute(removal, "SELECT 1"))
+                    .as("the refused removal's whole transaction is aborted")
                     .isInstanceOfSatisfying(
                             SQLException.class,
                             aborted -> assertThat(aborted.getSQLState()).isEqualTo("25P02"));
-            leave.rollback();
-            assertThat(exists(leave, "SELECT to_regclass('pg_temp.left_member') IS NOT NULL"))
-                    .as("nothing of the refused leave applied")
+            removal.rollback();
+            assertThat(exists(removal, "SELECT to_regclass('pg_temp.removed_team') IS NOT NULL"))
+                    .as("nothing of the refused removal applied")
                     .isFalse();
 
             purge.commit();
-            execute(leave, "SET LOCAL lock_timeout = '200ms'");
-            take(leave);
-            leave.commit();
+            execute(removal, "SET LOCAL lock_timeout = '200ms'");
+            take(removal);
+            removal.commit();
         }
     }
 
     @Test
-    void shouldLetALeavingMemberThatWaitsLongerSucceedOnceThePurgeCommits() throws Exception {
+    void shouldLetATeamRemovalThatWaitsLongerSucceedOnceThePurgeCommits() throws Exception {
         TestDatabase database = PracticeMigrationFixture.migratedDatabase("prod");
         try (var purge = session(database);
-                var leave = session(database);
+                var removal = session(database);
                 var observer =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password())) {
             take(purge);
-            execute(leave, "SET LOCAL lock_timeout = '10s'");
-            long leaveSession = number(leave, "SELECT pg_backend_pid()");
+            execute(removal, "SET LOCAL lock_timeout = '10s'");
+            long removalSession = number(removal, "SELECT pg_backend_pid()");
             var waiting = CompletableFuture.runAsync(() -> {
                 try {
-                    take(leave);
+                    take(removal);
                 } catch (SQLException failed) {
                     throw new IllegalStateException(failed);
                 }
@@ -75,14 +75,14 @@ class TeamRedactionLockDatabaseTest {
             await().atMost(Duration.ofSeconds(10))
                     .until(() -> number(
                                     observer,
-                                    "SELECT count(*) FROM pg_stat_activity WHERE pid = " + leaveSession
+                                    "SELECT count(*) FROM pg_stat_activity WHERE pid = " + removalSession
                                             + " AND wait_event_type = 'Lock' AND wait_event = 'advisory'")
                             == 1);
             assertThat(waiting).isNotDone();
             purge.commit();
 
             waiting.get(10, TimeUnit.SECONDS);
-            leave.commit();
+            removal.commit();
         }
     }
 

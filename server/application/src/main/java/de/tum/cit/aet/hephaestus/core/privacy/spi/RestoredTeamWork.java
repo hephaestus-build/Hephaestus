@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.core.privacy.spi;
 import java.util.UUID;
 
 /**
- * Withdraws again, after a database restore, submitted team work that the erasure recovery manifest lists. Only a
- * version that is still available changes, so an erased or expired version keeps its state.
+ * Ends again, after a database restore, what the erasure recovery manifest lists of submitted team work. Only a version
+ * that is still available changes, so an erased or expired version keeps its state.
  */
 public interface RestoredTeamWork {
 
@@ -16,9 +16,10 @@ public interface RestoredTeamWork {
     boolean withdrawAgain(long workspaceId, UUID versionId);
 
     /**
-     * Withdraws every available version that the account submitted in the workspace, as leaving it did.
+     * Deletes the notes of every version that the account submitted in the workspace, as leaving it did. The versions
+     * stay with their teams.
      *
-     * @return how many it withdrew
+     * @return how many notes it deleted
      */
-    int withdrawDepartedAgain(long workspaceId, long accountId);
+    int deleteDepartedNotesAgain(long workspaceId, long accountId);
 }

@@ -107,14 +107,15 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             nativeQuery = true)
     int withdraw(@Param("workspaceId") long workspaceId, @Param("versionId") UUID versionId);
 
-    /** Withdraws every available version that the account submitted in the workspace. */
+    /** Deletes the notes of every version that the account submitted in the workspace. */
     @Modifying
     @Transactional
     @Query(
-            value = "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL"
-                    + " WHERE workspace_id = :workspaceId AND submitted_by = :accountId AND state = 'AVAILABLE'",
+            value = "DELETE FROM team_context c USING team_item_version v"
+                    + " WHERE c.version_id = v.id AND c.workspace_id = v.workspace_id"
+                    + " AND v.workspace_id = :workspaceId AND v.submitted_by = :accountId",
             nativeQuery = true)
-    int withdrawSubmittedBy(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+    int deleteNotesSubmittedBy(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     @WorkspaceAgnostic("Account erasure spans workspaces")
     @Query(value = "SELECT id FROM team_item_version WHERE submitted_by = :accountId", nativeQuery = true)

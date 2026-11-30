@@ -938,7 +938,10 @@ final class PersonErasureAllStoresFixture {
                 now);
     }
 
-    /** A version that the person submitted, with its title, one snapshot, one element and the person's note. */
+    /**
+     * A version that the person submitted, with its title, one snapshot, one element and the person's note. The work is
+     * the team's and stays after the erasure, so only the note holds the canary.
+     */
     private void seedSubmittedVersion(Subject person, long item, UUID version, Timestamp now, Timestamp later) {
         long workspace = person.workspace();
         row(
@@ -960,7 +963,7 @@ final class PersonErasureAllStoresFixture {
                 "state",
                 "AVAILABLE",
                 "title",
-                CANARY,
+                "Cup return",
                 "expires_at",
                 later);
         UUID snapshot = UUID.randomUUID();
@@ -984,9 +987,9 @@ final class PersonErasureAllStoresFixture {
                 "kind",
                 "cell",
                 "label",
-                CANARY,
+                "A cell",
                 "text",
-                CANARY,
+                "A line",
                 "first_line",
                 1,
                 "last_line",

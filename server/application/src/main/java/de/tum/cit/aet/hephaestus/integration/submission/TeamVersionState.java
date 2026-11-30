@@ -3,15 +3,18 @@ package de.tum.cit.aet.hephaestus.integration.submission;
 import de.tum.cit.aet.hephaestus.core.Lifecycle;
 
 /**
- * Whether a submitted version still holds its content. A version leaves {@link #AVAILABLE} once and never returns; only
- * an erasure renames the end of an ended one. The database enforces this for every writer.
+ * Whether a submitted version still holds its content. A version leaves {@link #AVAILABLE} once and never returns, and
+ * an ended version can only become {@link #ERASED}. The database enforces this for every writer.
  */
 public enum TeamVersionState implements Lifecycle<TeamVersionState> {
     AVAILABLE,
-    /** Its submitter left the team, or the team or item was removed, or a member withdrew it. */
+    /** The team or item was removed, or a member withdrew it. */
     WITHDRAWN,
     EXPIRED,
-    /** Its submitter erased their account. */
+    /**
+     * Ended by an account erasure. An erasure now keeps the version and removes only its submitter (LF-BUILD-1 P3), so
+     * no writer sets this state.
+     */
     ERASED;
 
     @Override

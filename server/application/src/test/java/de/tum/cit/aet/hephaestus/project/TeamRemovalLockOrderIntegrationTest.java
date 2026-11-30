@@ -24,7 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Every removal that ends several submitted versions takes them in id order, as a writer that holds several does, so
- * the two cannot deadlock. The rows are written with SQL, because nothing writes them yet.
+ * the two cannot deadlock. A departure ends no version but deletes the notes of several, so it takes them in id order
+ * too. The rows are written with SQL, because nothing writes them yet.
  */
 class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
 
@@ -100,7 +101,7 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
         version(SECOND, board, 1);
         version(FIRST, board, 2);
 
-        assertWaitsAtTheFirstVersion(() -> memberships.leave(workspace, student));
+        assertDepartureWaitsAtTheFirstVersion(() -> memberships.leave(workspace, student));
     }
 
     /** One membership's end takes each team's versions, so the later team can hold the first version. */
@@ -120,7 +121,7 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
         version(SECOND, board, 1);
         version(FIRST, item(other), 1);
 
-        assertWaitsAtTheFirstVersion(() -> memberships.leave(workspace, student));
+        assertDepartureWaitsAtTheFirstVersion(() -> memberships.leave(workspace, student));
     }
 
     @Test
@@ -128,7 +129,7 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
         version(SECOND, board, 1);
         version(FIRST, board, 2);
 
-        assertWaitsAtTheFirstVersion(() ->
+        assertDepartureWaitsAtTheFirstVersion(() ->
                 jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, student));
     }
 
@@ -160,6 +161,38 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(List.of("WITHDRAWN", "WITHDRAWN"));
     }
 
+    /**
+     * Holds the first version as a writer that ends it does, starts the departure, and while it waits takes the second
+     * version too. A departure that held the second one there would deadlock with that writer. The versions stay; their
+     * notes go.
+     */
+    private void assertDepartureWaitsAtTheFirstVersion(Runnable departure) throws Exception {
+        var writer = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList(
+                        "SELECT id FROM team_item_version WHERE id = ? AND workspace_id = ? FOR UPDATE",
+                        FIRST,
+                        workspace));
+        var departing = CompletableFuture.runAsync(departure);
+
+        writer.commitAfter(departing, () -> {
+            assertThat(departing).as("the departure waits for the writer").isNotDone();
+            transactions.executeWithoutResult(status -> jdbc.queryForList(
+                    "SELECT id FROM team_item_version WHERE id = ? AND workspace_id = ? FOR UPDATE NOWAIT",
+                    SECOND,
+                    workspace));
+        });
+        departing.get(20, TimeUnit.SECONDS);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT state FROM team_item_version WHERE workspace_id = ?", String.class, workspace))
+                .isEqualTo(List.of("AVAILABLE", "AVAILABLE"));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM team_context WHERE workspace_id = ?", Long.class, workspace))
+                .isZero();
+    }
+
     private long item() {
         return item(team);
     }
@@ -173,15 +206,23 @@ class TeamRemovalLockOrderIntegrationTest extends BaseIntegrationTest {
                 owner));
     }
 
+    /** A version with a note, written as a submission writes them. */
     private void version(UUID id, long item, int sequence) {
-        jdbc.update(
-                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
-                        + " request_key, state, expires_at) VALUES (?, ?, ?, ?, ?, now(), gen_random_uuid(),"
-                        + " 'AVAILABLE', now() + interval '30 days')",
-                id,
-                workspace,
-                item,
-                sequence,
-                student);
+        transactions.executeWithoutResult(status -> {
+            jdbc.update(
+                    "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by,"
+                            + " submitted_at, request_key, state, expires_at) VALUES (?, ?, ?, ?, ?, now(),"
+                            + " gen_random_uuid(), 'AVAILABLE', now() + interval '30 days')",
+                    id,
+                    workspace,
+                    item,
+                    sequence,
+                    student);
+            jdbc.update(
+                    "INSERT INTO team_context(id, workspace_id, version_id, text, shared_with_review)"
+                            + " VALUES (gen_random_uuid(), ?, ?, 'Why we chose this', false)",
+                    workspace,
+                    id);
+        });
     }
 }

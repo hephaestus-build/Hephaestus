@@ -41,7 +41,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What a person-data request lists and erases of the work that a person submitted for their team (ADR 0165), also when
- * an earlier release admitted the request. The rows are written with SQL, because nothing writes them yet.
+ * an earlier release admitted the request. The work stays with the team; the person's notes and name go. The rows are
+ * written with SQL, because nothing writes them yet.
  */
 class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
 
@@ -88,28 +89,50 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
         other = board("other-course");
     }
 
+    /** K3 and K4: the team keeps each version in its state, without the person or their note. */
     @Test
-    void shouldEndEveryVersionOfThePersonAndKeepTheOthers() {
+    void shouldKeepEveryVersionOfThePersonWithoutThePersonOrTheirNote() {
         UUID available = submit(course, student);
         UUID withdrawn = submit(course, student);
         end(withdrawn, "WITHDRAWN");
         UUID expired = submit(other, student);
         end(expired, "EXPIRED");
         UUID theirs = submit(course, classmate);
+        UUID leftBehind = submit(other, student);
         // A version in a team that the person has left since.
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", other.team(), student);
 
         eraseThroughARequest(student, false);
 
-        for (UUID version : List.of(available, withdrawn, expired)) {
+        for (UUID version : List.of(available, leftBehind)) {
             assertThat(version(version))
-                    .containsEntry("state", "ERASED")
+                    .containsEntry("state", "AVAILABLE")
                     .containsEntry("submitted_by", null)
-                    .containsEntry("title", null);
-            assertThat(content(version)).isZero();
+                    .containsEntry("title", "Cup return");
+            assertThat(notes(version)).isZero();
+            assertThat(work(version)).isEqualTo(2);
         }
+        assertThat(version(withdrawn)).containsEntry("state", "WITHDRAWN").containsEntry("submitted_by", null);
+        assertThat(version(expired)).containsEntry("state", "EXPIRED").containsEntry("submitted_by", null);
         assertThat(version(theirs)).containsEntry("state", "AVAILABLE").containsEntry("submitted_by", classmate);
-        assertThat(content(theirs)).isEqualTo(3);
+        assertThat(notes(theirs)).isOne();
+        assertThat(work(theirs)).isEqualTo(2);
+    }
+
+    /** K8: once the person is erased, their export lists no version and no note, and the team's work is not theirs. */
+    @Test
+    void shouldListNothingOfThePersonAfterTheErasure() {
+        UUID mine = submit(course, student);
+        UUID theirs = submit(course, classmate);
+
+        eraseThroughARequest(student, false);
+
+        for (String store : stores().keySet())
+            assertThat(export(store, student)).as(store).isEmpty();
+        assertThat(export("team_item_version", classmate))
+                .singleElement()
+                .satisfies(record -> assertThat(record.path("id").asString()).isEqualTo(theirs.toString()));
+        assertThat(version(mine)).containsEntry("state", "AVAILABLE");
     }
 
     @Test
@@ -150,11 +173,12 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
         long first = erase(frozen, student);
         long again = erase(frozen, student);
 
-        // The version counts; the database deletes its content, so the content stores delete nothing.
-        assertThat(first).isEqualTo(1);
+        // The note and the version count; the captured work stays with the team.
+        assertThat(first).isEqualTo(2);
         assertThat(again).isZero();
-        assertThat(version(late)).containsEntry("state", "ERASED");
-        assertThat(content(late)).isZero();
+        assertThat(version(late)).containsEntry("state", "AVAILABLE").containsEntry("submitted_by", null);
+        assertThat(notes(late)).isZero();
+        assertThat(work(late)).isEqualTo(2);
     }
 
     @Test
@@ -170,8 +194,9 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
                         .isZero();
             }
         }
-        assertThat(version(mine)).containsEntry("state", "AVAILABLE");
-        assertThat(content(mine)).isEqualTo(3);
+        assertThat(version(mine)).containsEntry("state", "AVAILABLE").containsEntry("submitted_by", student);
+        assertThat(notes(mine)).isOne();
+        assertThat(work(mine)).isEqualTo(2);
     }
 
     @Test
@@ -181,8 +206,8 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
         UUID request = eraseThroughARequest(student, true);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(version(mine)).containsEntry("state", "ERASED");
-        assertThat(content(mine)).isZero();
+        assertThat(version(mine)).containsEntry("state", "AVAILABLE").containsEntry("submitted_by", null);
+        assertThat(notes(mine)).isZero();
     }
 
     /**
@@ -211,16 +236,16 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
         erasing.get(20, TimeUnit.SECONDS);
 
         assertThat(List.of(version(first), version(second)))
-                .allSatisfy(ended -> assertThat(ended).containsEntry("state", "ERASED"));
+                .allSatisfy(kept -> assertThat(kept).containsEntry("submitted_by", null));
     }
 
-    /** Every version is ended before a membership, a decision or the content goes. */
+    /** The notes go while the submitter still finds them, and both stores run before a membership or decision goes. */
     @Test
-    void shouldRunTheVersionStoreBeforeEveryOtherTeamStore() {
+    void shouldRunTheNoteAndVersionStoresBeforeEveryOtherTeamStore() {
         assertThat(Stream.concat(catalog.contributors().stream(), teams.contributors().stream())
                         .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
                         .map(PersonDataContributor::store))
-                .startsWith("team_item_version", "project_team_member");
+                .startsWith("team_context", "team_item_version", "project_team_member");
     }
 
     private Board board(String slug) {
@@ -303,17 +328,20 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
         return jdbc.queryForMap("SELECT state, submitted_by, title FROM team_item_version WHERE id = ?", id);
     }
 
-    /** The snapshots, elements and notes of the version. */
-    private long content(UUID version) {
+    /** The snapshots and elements of the version: the captured work. */
+    private long work(UUID version) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT (SELECT count(*) FROM team_snapshot WHERE version_id = ?)"
                         + " + (SELECT count(*) FROM team_element e JOIN team_snapshot s ON s.id = e.snapshot_id"
-                        + " WHERE s.version_id = ?)"
-                        + " + (SELECT count(*) FROM team_context WHERE version_id = ?)",
+                        + " WHERE s.version_id = ?)",
                 Long.class,
                 version,
-                version,
                 version));
+    }
+
+    private long notes(UUID version) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT count(*) FROM team_context WHERE version_id = ?", Long.class, version));
     }
 
     private Map<String, PersonDataContributor> stores() {
