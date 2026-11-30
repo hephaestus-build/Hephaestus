@@ -1,4 +1,7 @@
 {
+  "check-in.rejected.no-goal": "You have no goal to check in on. Save a goal first, or set up the check-in without it.",
+  "check-in.rejected.stale-revision": "This check-in changed since you opened it. Check the new version, then try again.",
+  "check-in.rejected.stopped": "This check-in is stopped. To start again, agree a new check-in.",
   "conversation.person-erased": "Hephaestus cannot reply because your personal data was erased. Contact the instance privacy contact.",
   "conversation.refused.choice-required": "Choose which AI may handle your work before you use Hephaestus. You can do that under “Your AI choice” in Hephaestus.",
   "conversation.refused.no-ai": "Ask Hephaestus is off for you because you chose No AI. To use Hephaestus, change “Your AI choice” in Hephaestus.",
@@ -22,7 +25,7 @@
   "problem.account-erasure-accepted": "We put your account on hold. Your erasure request is still open.",
   "problem.agent-job-state-conflict": "The job has changed. Check its current state.",
   "problem.changed-since-shown": "This changed since you saw it. Check the new version, then decide again.",
-  "problem.check-in-invalid": "This check-in cannot work as set. Check the marked field.",
+  "problem.check-in-rejected": "We could not change this check-in.",
   "problem.concurrent-modification": "This changed somewhere else. Check the new version, then try again.",
   "problem.conversation-lease-lost": "This attempt can no longer continue.",
   "problem.conversation-refused": "Hephaestus cannot reply here.",

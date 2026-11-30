@@ -13,6 +13,8 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -75,6 +77,64 @@ public class MentorCheckIn {
 
     @Column(nullable = false)
     private Instant updatedAt;
+
+    /** A new active check-in at revision 1. */
+    public MentorCheckIn(
+            long accountId,
+            UUID requestId,
+            @Nullable UUID goalId,
+            DayOfWeek weekday,
+            LocalTime localTime,
+            ZoneId timeZone,
+            Instant now) {
+        this.id = UUID.randomUUID();
+        this.accountId = accountId;
+        this.requestId = requestId;
+        this.goalId = goalId;
+        this.weekday = weekday;
+        this.localTime = localTime;
+        this.timeZone = timeZone.getId();
+        this.state = State.ACTIVE;
+        this.revision = 1;
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    public CheckInSchedule schedule() {
+        return new CheckInSchedule(weekday, localTime, ZoneId.of(timeZone));
+    }
+
+    /**
+     * Moves the check-in to {@code target} with the given schedule. A field that is left out keeps its value. Returns
+     * whether anything changed: only a change raises the revision. A change of state must be one that {@link State}
+     * allows, so nothing leaves a stopped check-in.
+     */
+    public boolean change(
+            State target,
+            @Nullable DayOfWeek weekday,
+            @Nullable LocalTime localTime,
+            @Nullable ZoneId timeZone,
+            Instant now) {
+        if (target != state && !state.canTransitionTo(target)) {
+            throw new IllegalStateException("A check-in cannot move from " + state + " to " + target + ".");
+        }
+        if (state == State.STOPPED) throw new IllegalStateException("A stopped check-in is final.");
+        var nextWeekday = Objects.requireNonNullElse(weekday, this.weekday);
+        var nextTime = Objects.requireNonNullElse(localTime, this.localTime);
+        var nextZone = timeZone == null ? this.timeZone : timeZone.getId();
+        boolean changed = target != state
+                || nextWeekday != this.weekday
+                || !nextTime.equals(this.localTime)
+                || !nextZone.equals(this.timeZone);
+        if (!changed) return false;
+        this.state = target;
+        this.weekday = nextWeekday;
+        this.localTime = nextTime;
+        this.timeZone = nextZone;
+        this.revision++;
+        this.updatedAt = now;
+        return true;
+    }
 
     /** Pause and Resume reverse each other. Stop is final: its reverse is a new check-in. */
     public enum State implements Lifecycle<State> {

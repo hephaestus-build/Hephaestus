@@ -58,6 +58,7 @@ Capabilities.resultByteBudget
 Capabilities.workspaceByteBudget
 CatalogGroupDTO.position
 CatalogPracticeDTO.position
+CheckInDTO.revision  # revision of the signed-in owner's check-in
 ConfigAuditActorRefDTO.id  # identifier
 ConfigAuditEntryViewDTO.actingAccountId  # identifier
 ConfigAuditEntryViewDTO.actorAccountId  # identifier

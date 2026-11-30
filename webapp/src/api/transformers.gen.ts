@@ -42,6 +42,7 @@ import type {
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
 	CompareTeamReviewResponse,
+	CreateCheckInResponse,
 	CreateFeedbackDecisionResponse,
 	CreatePracticeGroupResponse,
 	CreatePracticeResponse,
@@ -112,6 +113,7 @@ import type {
 	JoinTeamProjectResponse,
 	JudgedScanReportItem,
 	KeepMyProductFeedbackPrivateResponse,
+	ListCheckInsResponse,
 	ListConnectionProviderRepairsResponse,
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
@@ -990,6 +992,25 @@ export const updateAccountAiChoiceResponseTransformer = async (
 	data: any,
 ): Promise<UpdateAccountAiChoiceResponse> => {
 	data = accountAiChoiceSchemaResponseTransformer(data);
+	return data;
+};
+
+const checkInSchemaResponseTransformer = (data: any) => {
+	if (data.nextOccurrenceAt) {
+		data.nextOccurrenceAt = new Date(data.nextOccurrenceAt);
+	}
+	return data;
+};
+
+export const listCheckInsResponseTransformer = async (data: any): Promise<ListCheckInsResponse> => {
+	data = data.map((item: any) => checkInSchemaResponseTransformer(item));
+	return data;
+};
+
+export const createCheckInResponseTransformer = async (
+	data: any,
+): Promise<CreateCheckInResponse> => {
+	data = checkInSchemaResponseTransformer(data);
 	return data;
 };
 

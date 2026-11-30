@@ -277,6 +277,9 @@ import type {
 	CreateCatalogPracticeData,
 	CreateCatalogPracticeErrors,
 	CreateCatalogPracticeResponses,
+	CreateCheckInData,
+	CreateCheckInErrors,
+	CreateCheckInResponses,
 	CreateFeedbackDecisionData,
 	CreateFeedbackDecisionErrors,
 	CreateFeedbackDecisionResponses,
@@ -703,6 +706,9 @@ import type {
 	ListAdoptablePracticesData,
 	ListAdoptablePracticesErrors,
 	ListAdoptablePracticesResponses,
+	ListCheckInsData,
+	ListCheckInsErrors,
+	ListCheckInsResponses,
 	ListConnectionProviderRepairsData,
 	ListConnectionProviderRepairsErrors,
 	ListConnectionProviderRepairsResponses,
@@ -1129,6 +1135,8 @@ import type {
 	UpdateCatalogPracticeData,
 	UpdateCatalogPracticeErrors,
 	UpdateCatalogPracticeResponses,
+	UpdateCheckInData,
+	UpdateCheckInErrors,
 	UpdateConnectionStatusData,
 	UpdateConnectionStatusErrors,
 	UpdateConnectionStatusResponses,
@@ -3721,6 +3729,50 @@ export const updateAccountAiChoice = <ThrowOnError extends boolean = false>(
 	>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/user/ai-choice",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List your check-ins, newest first
+ */
+export const listCheckIns = <ThrowOnError extends boolean = false>(
+	options?: Options<ListCheckInsData, ThrowOnError>,
+): RequestResult<ListCheckInsResponses, ListCheckInsErrors, ThrowOnError> =>
+	(options?.client ?? client).get<ListCheckInsResponses, ListCheckInsErrors, ThrowOnError>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/user/check-ins",
+		...options,
+	});
+
+/**
+ * Agree a weekly check-in
+ */
+export const createCheckIn = <ThrowOnError extends boolean = false>(
+	options: Options<CreateCheckInData, ThrowOnError>,
+): RequestResult<CreateCheckInResponses, CreateCheckInErrors, ThrowOnError> =>
+	(options.client ?? client).post<CreateCheckInResponses, CreateCheckInErrors, ThrowOnError>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/user/check-ins",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Pause, resume, stop or reschedule your check-in
+ */
+export const updateCheckIn = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateCheckInData, ThrowOnError>,
+): RequestResult<unknown, UpdateCheckInErrors, ThrowOnError> =>
+	(options.client ?? client).patch<unknown, UpdateCheckInErrors, ThrowOnError>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/user/check-ins/{checkInId}",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

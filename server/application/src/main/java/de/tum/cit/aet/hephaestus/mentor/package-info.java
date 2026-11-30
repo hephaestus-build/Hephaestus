@@ -9,8 +9,11 @@
             "core::auth-spi",
             "core::auth-types",
             "core::authority-spi",
+            // The check-in route's problems and their coded labels.
+            "core::exception",
             "core::person-data",
             "core::runtime",
+            "core::web",
             // A team review's ending posts its fixed line, and an answer's receipt reads its sources, through the
             // conversation's ports.
             "conversation::spi",

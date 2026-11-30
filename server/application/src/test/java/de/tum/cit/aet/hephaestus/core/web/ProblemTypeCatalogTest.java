@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
-import de.tum.cit.aet.hephaestus.core.exception.MentoringProblems;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.mentor.checkin.CheckInRejectedException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -27,31 +27,16 @@ class ProblemTypeCatalogTest {
         Stream.of(ConversationRejectedException.Reason.values())
                 .map(ConversationRejectedException.Reason::label)
                 .forEach(label -> assertThat(german).containsKey(label.code()));
-    }
-
-    @Test
-    void shouldNameTheFieldAndSendACodedLabelWhenACheckInIsInvalid() {
-        var problem = MentoringProblems.checkInInvalid("/wake");
-        assertThat(problem.getType()).isEqualTo(ProblemType.CHECK_IN_INVALID.uri());
-        assertThat(problem.getStatus()).isEqualTo(422);
-        assertThat(problem.getProperties()).containsEntry("field", "/wake");
-        assertThat(problem.getProperties())
-                .hasEntrySatisfying(
-                        "label",
-                        value -> assertThat(value).isInstanceOfSatisfying(LabelDTO.class, label -> {
-                            assertThat(label.code()).isEqualTo("problem.check-in-invalid");
-                            assertThat(label.params())
-                                    .containsEntry(
-                                            "field", new LabelDTO.LabelParamDTO("value", "/wake", null, null, null));
-                            assertThat(label.text()).isEqualTo(problem.getDetail());
-                        }));
+        Stream.of(CheckInRejectedException.Reason.values())
+                .map(CheckInRejectedException.Reason::label)
+                .forEach(label -> assertThat(german).containsKey(label.code()));
     }
 
     @Test
     void shouldRejectACatalogMissingARegisteredProblemOrALanguageKey() {
         var english = new HashMap<>(MentoringCopy.catalog("en"));
         var german = new HashMap<>(MentoringCopy.catalog("de"));
-        var key = "problem." + ProblemType.CHECK_IN_INVALID.slug();
+        var key = "problem." + ProblemType.CHECK_IN_REJECTED.slug();
         english.remove(key);
         german.remove(key);
         assertThatThrownBy(() -> verifyCatalogs(english, german))

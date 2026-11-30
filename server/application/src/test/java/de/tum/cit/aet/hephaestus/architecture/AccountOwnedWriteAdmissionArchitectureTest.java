@@ -143,6 +143,39 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     /**
+     * A check-in is written only by {@code CheckIns}, after it binds the owner from the principal and holds the
+     * account's record write fence, as a personal goal is. The goal Forget, which runs in the owner's Forget, only
+     * deletes the check-ins about the goal.
+     */
+    @Test
+    void shouldAdmitCheckInWritesUnderTheAccountLifecycleFence() {
+        String repository = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository";
+        var checkIns = classes.get("de.tum.cit.aet.hephaestus.mentor.checkin.CheckIns");
+        String goalForget = "de.tum.cit.aet.hephaestus.mentor.adapter.MentorCheckInGoalForget";
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().getName().equals(repository))
+                        .filter(call -> !call.getOriginOwner().getName().equals(checkIns.getName()))
+                        .filter(call -> !(call.getOriginOwner().getName().equals(goalForget)
+                                && call.getName().equals("deleteAboutGoal")))
+                        .map(call -> call.getDescription()))
+                .as("Write a check-in through CheckIns")
+                .isEmpty();
+        var admitWrite = checkIns.getMethod("admitWrite", PersonAct.class);
+        assertThat(admitWrite.getMethodCallsFromSelf())
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
+                        && call.getName().equals("fromPrincipal"))
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
+                        && call.getName().equals("holdForAccountRecordWrite"));
+        assertThat(checkIns.getMethods().stream()
+                        .filter(method -> method.getName().equals("create")
+                                || method.getName().equals("update")))
+                .hasSize(2)
+                .allSatisfy(method -> assertThat(method.getMethodCallsFromSelf())
+                        .anyMatch(call -> call.getName().equals("admitWrite")));
+    }
+
+    /**
      * Mentor DML lives in six repositories, and only each one's own writer calls it, with the owner bound: a provider
      * event through {@link MentorIntake}, a sealed review's event through {@link MentorReviewSealedIntake}, its request
      * through {@link MentorReviewIntakePass}, the attempt leases, their prepare, commit and control through

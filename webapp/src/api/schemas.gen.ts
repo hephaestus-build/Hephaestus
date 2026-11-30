@@ -1657,6 +1657,55 @@ export const ChangePracticeStateRequestSchema = {
 	required: ["state"],
 } as const;
 
+export const CheckInSchema = {
+	type: "object",
+	description:
+		"An agreed weekly check-in. The server computes its next occurrence, so the client never does.",
+	properties: {
+		aboutGoal: {
+			type: "boolean",
+			description: "True when it follows up the account goal",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		localTime: {
+			type: "string",
+			description: "When it is due, as HH:mm in timeZone",
+			example: "09:00",
+		},
+		nextOccurrenceAt: {
+			type: "string",
+			format: "date-time",
+			description: "The next occurrence; absent while PAUSED or STOPPED",
+		},
+		revision: {
+			type: "integer",
+			format: "int64",
+			description: "For the stale-edit check",
+		},
+		state: {
+			$ref: "#/components/schemas/CheckInState",
+		},
+		timeZone: {
+			type: "string",
+			description: "The person's IANA zone id",
+			example: "Europe/Berlin",
+		},
+		weekday: {
+			type: "string",
+			enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+		},
+	},
+	required: ["aboutGoal", "id", "localTime", "revision", "state", "timeZone", "weekday"],
+} as const;
+
+export const CheckInStateSchema = {
+	type: "string",
+	enum: ["ACTIVE", "PAUSED", "STOPPED"],
+} as const;
+
 export const CheckStateSchema = {
 	type: "string",
 	enum: ["SUCCESS", "FAILURE", "PENDING", "CANCELLED", "NONE", "NO_PIPELINE", "SKIPPED"],
@@ -2989,6 +3038,34 @@ export const CoverageOmissionSchema = {
 			type: "string",
 		},
 	},
+} as const;
+
+export const CreateCheckInRequestSchema = {
+	type: "object",
+	description: "A new check-in. A repeated <code>requestId</code> returns the first check-in.",
+	properties: {
+		aboutGoal: {
+			type: "boolean",
+		},
+		localTime: {
+			type: "string",
+			example: "09:00",
+			pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+		},
+		requestId: {
+			type: "string",
+			format: "uuid",
+		},
+		timeZone: {
+			type: "string",
+			example: "Europe/Berlin",
+		},
+		weekday: {
+			type: "string",
+			enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+		},
+	},
+	required: ["aboutGoal", "localTime", "requestId", "timeZone", "weekday"],
 } as const;
 
 export const CreateFeedbackDecisionRequestSchema = {
@@ -10716,7 +10793,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#changed-since-shown",
 		"https://docs.hephaestus.build/contributor/api-error-handling#turned-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#no-model",
-		"https://docs.hephaestus.build/contributor/api-error-handling#check-in-invalid",
+		"https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
@@ -18687,6 +18764,35 @@ export const UpdateAccountStatusRequestSchema = {
 export const UpdateAccountStatusRequestTargetStatusSchema = {
 	type: "string",
 	enum: ["ACTIVE", "BLOCKED"],
+} as const;
+
+export const UpdateCheckInRequestSchema = {
+	type: "object",
+	description:
+		"Pause, Resume, Stop or a schedule edit, under the stale-revision check. A schedule field that is left out keeps its\n value: this is a partial update.",
+	properties: {
+		localTime: {
+			type: "string",
+			example: "09:00",
+			pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+		},
+		revision: {
+			type: "integer",
+			format: "int64",
+		},
+		state: {
+			$ref: "#/components/schemas/CheckInState",
+		},
+		timeZone: {
+			type: "string",
+			example: "Europe/Berlin",
+		},
+		weekday: {
+			type: "string",
+			enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+		},
+	},
+	required: ["revision", "state"],
 } as const;
 
 export const UpdateConnectionStatusRequestSchema = {
