@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedReviewOnWork;
@@ -97,7 +96,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             if (!repair && review.getStatus() != ReviewStatus.RUNNING && existing.isEmpty())
                 throw conflict("This review is no longer running.");
             // Builds and discards the rows that publication would write, so a check refuses what publication refuses.
-            draft.copies().forEach(input -> planned(draft, input, null));
+            draft.copies().forEach(input -> planned(draft, input));
             var checked = preparation.prepare(draft, existing, repair);
             if (!checked.withheldCopies().isEmpty())
                 throw conflict("Some entries are no longer publishable: " + checked.withheldCopies());
@@ -294,9 +293,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                             .build();
                 })
                 .toList();
-        var planned = draft.copies().stream()
-                .map(input -> planned(draft, input, prepared.withheldCopies().get(input.id())))
-                .toList();
+        var planned =
+                draft.copies().stream().map(input -> planned(draft, input)).toList();
         if (planned.stream().map(FeedbackCopy::getPosition).distinct().count() != planned.size()
                 || edges.stream().map(FeedbackBasis::getId).distinct().count() != edges.size())
             throw new IllegalArgumentException("Feedback references must be distinct.");
@@ -339,6 +337,11 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 throw conflict("This feedback id already has different content.");
             return preparedReceipt(existing.get(), preparedAt);
         }
+        // An answer that arrives after the check is refused as the check refuses it. A stored piece never holds back
+        // a single note for an answer, so its other notes cannot be read as the developer's answer.
+        if (draft.state() != FeedbackState.WITHHELD
+                && !prepared.withheldCopies().isEmpty())
+            throw conflict("Some entries are no longer publishable: " + prepared.withheldCopies());
         ledger.record(row, edges, planned, draft.model(), preparedAt);
         policy.prepared(row);
         preparation.recorded(
@@ -351,9 +354,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         return new PreparedFeedback(row.getId(), digests.current(row.getWorkspaceId(), row.getId()), preparedAt);
     }
 
-    private FeedbackCopy planned(
-            FeedbackDraft draft, FeedbackCopyInput input, @Nullable FeedbackStopReason copyReason) {
-        var reason = draft.state() == FeedbackState.WITHHELD ? draft.stopReason() : copyReason;
+    private FeedbackCopy planned(FeedbackDraft draft, FeedbackCopyInput input) {
+        var reason = draft.state() == FeedbackState.WITHHELD ? draft.stopReason() : null;
         if (!input.id().equals(FeedbackIds.copy(draft.id(), input.kind(), input.position()))
                 || !input.writeKey().equals(input.id().toString()))
             throw new IllegalArgumentException("Copy identity must match its prepared position.");
