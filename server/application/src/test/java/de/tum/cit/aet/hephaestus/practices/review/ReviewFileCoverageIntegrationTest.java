@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPairDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPairStatus;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -70,6 +72,9 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewRepository reviews;
+
+    @Autowired
+    private ScanReportService scanReports;
 
     @Autowired
     private AccountRepository accounts;
@@ -220,6 +225,24 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLeaveTheExcludedFilesUnknownOnceTheScansRawProofExpiredAndKeepItsFiles() {
+        var scan = scans.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minus(Duration.ofDays(3 * 365)));
+        exclusions(scan, List.of("vendor/z.bin"), List.of("BINARY_FILE"));
+        assertThat(scanReports.expired(reload(scan.getId())))
+                .as("the scan's raw proof expired")
+                .isTrue();
+
+        var read = read(scan, owner);
+
+        assertThat(read.contentState()).isEqualTo(ReviewContentState.SHOWN);
+        // It is no longer known which files the inventory left out, so the read does not claim that none were.
+        assertThat(read.excluded()).isNull();
+        assertThat(read.excludedCount()).isNull();
+        assertThat(read.excludedTruncated()).isNull();
+        assertThat(read.files()).extracting(ReviewCoverageFileDTO::path).containsExactly("src/Main.java");
+    }
+
+    @Test
     void shouldStopEachListAtTenThousandEntriesInPathOrderAndCountTheRest() {
         var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         int cap = ReviewFileCoverageService.CAP;
@@ -249,9 +272,10 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(overCap.files()).extracting(ReviewCoverageFileDTO::path).doesNotContain("zzz/Last.java");
         assertThat(overCap.excludedCount()).isEqualTo(cap + 1);
         assertThat(overCap.excludedTruncated()).isTrue();
-        assertThat(overCap.excluded()).hasSize(cap);
-        assertThat(overCap.excluded().getFirst().path()).isEqualTo("ex/00000.bin");
-        assertThat(overCap.excluded().getLast().path()).isEqualTo("ex/09999.bin");
+        var excluded = Objects.requireNonNull(overCap.excluded());
+        assertThat(excluded).hasSize(cap);
+        assertThat(excluded.getFirst().path()).isEqualTo("ex/00000.bin");
+        assertThat(excluded.getLast().path()).isEqualTo("ex/09999.bin");
     }
 
     /** {@code count} excluded paths {@code ex/00000.bin} on, written in reverse, so the read must sort them. */

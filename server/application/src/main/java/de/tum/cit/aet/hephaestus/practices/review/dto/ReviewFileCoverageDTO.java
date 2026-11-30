@@ -33,15 +33,21 @@ public record ReviewFileCoverageDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The files that the inventory left out before planning, sorted by path")
+                description = "The files that the inventory left out before planning, sorted by path. Null when the"
+                        + " review has no inventory, and once the scan's raw proof expired: then it is not known which"
+                        + " files were left out.")
+        @Nullable
         List<ReviewExcludedFileDTO> excluded,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description =
-                        "How many files the inventory left out, before the cap. Null unless the content is" + " SHOWN.")
+                description = "How many files the inventory left out, before the cap. Null unless the content is"
+                        + " SHOWN and the exclusions are known.")
         @Nullable
         Integer excludedCount,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Whether excluded stops at the cap")
-        boolean excludedTruncated) {}
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Whether excluded stops at the cap. Null when the exclusions are not known.")
+        @Nullable
+        Boolean excludedTruncated) {}

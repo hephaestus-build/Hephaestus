@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemExclusionReason;
 import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPairDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPairStatus;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
@@ -66,6 +66,7 @@ public class ReviewFileCoverageService {
     private final ReviewContentStates contentStates;
     private final ContentAudienceGuard audience;
     private final ItemIndexService items;
+    private final ScanReportService scanReports;
 
     public ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
@@ -128,9 +129,9 @@ public class ReviewFileCoverageService {
                         .toList(),
                 files.size(),
                 files.size() > CAP,
-                excluded.stream().limit(CAP).toList(),
-                excluded.size(),
-                excluded.size() > CAP);
+                excluded == null ? null : excluded.stream().limit(CAP).toList(),
+                excluded == null ? null : excluded.size(),
+                excluded == null ? null : excluded.size() > CAP);
     }
 
     /**
@@ -206,17 +207,18 @@ public class ReviewFileCoverageService {
                 .toList();
     }
 
-    /** The files that the inventory left out before planning, in path order; the review row carries them. */
-    private static List<ReviewExcludedFileDTO> excluded(Review review) {
-        var receipt = review.getInventoryReceipt();
-        if (receipt == null || !receipt.path("exclusions").isArray()) return List.of();
-        List<ReviewExcludedFileDTO> excluded = new ArrayList<>();
-        for (var file : receipt.path("exclusions"))
-            excluded.add(new ReviewExcludedFileDTO(
-                    file.path("path").asString(),
-                    ItemExclusionReason.valueOf(file.path("reason").asString())));
-        excluded.sort(Comparator.comparing(ReviewExcludedFileDTO::path));
-        return excluded;
+    /**
+     * The files that the inventory left out before planning, in path order, as the scan report reads them. Null for a
+     * review without an inventory, and once the scan's raw proof expired: an empty list would claim that no file was
+     * left out (REVIEWS-CONTRACT § Coverage by file, Expiry).
+     */
+    private @Nullable List<ReviewExcludedFileDTO> excluded(Review review) {
+        var recorded = scanReports.exclusions(review);
+        if (recorded == null) return null;
+        return recorded.stream()
+                .map(file -> new ReviewExcludedFileDTO(file.path(), file.reason()))
+                .sorted(Comparator.comparing(ReviewExcludedFileDTO::path))
+                .toList();
     }
 
     /** A review whose submitted version ended: no rows and no counts, never zero coverage (W5). */

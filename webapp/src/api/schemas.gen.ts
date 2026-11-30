@@ -13803,8 +13803,9 @@ export const ReviewFileCoverageSchema = {
 			$ref: "#/components/schemas/ReviewContentState",
 		},
 		excluded: {
-			type: "array",
-			description: "The files that the inventory left out before planning, sorted by path",
+			type: ["null", "array"],
+			description:
+				"The files that the inventory left out before planning, sorted by path. Null when the review has no inventory, and once the scan's raw proof expired: then it is not known which files were left out.",
 			items: {
 				$ref: "#/components/schemas/ReviewExcludedFile",
 			},
@@ -13813,11 +13814,11 @@ export const ReviewFileCoverageSchema = {
 			type: ["null", "integer"],
 			format: "int32",
 			description:
-				"How many files the inventory left out, before the cap. Null unless the content is SHOWN.",
+				"How many files the inventory left out, before the cap. Null unless the content is SHOWN and the exclusions are known.",
 		},
 		excludedTruncated: {
-			type: "boolean",
-			description: "Whether excluded stops at the cap",
+			type: ["boolean", "null"],
+			description: "Whether excluded stops at the cap. Null when the exclusions are not known.",
 		},
 		fileCount: {
 			type: ["null", "integer"],

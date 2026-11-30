@@ -4420,13 +4420,13 @@ export const zPracticeProfileOverview = z.object({
  */
 export const zReviewFileCoverage = z.object({
 	contentState: zReviewContentState,
-	excluded: z.array(zReviewExcludedFile),
+	excluded: z.array(zReviewExcludedFile).nullable(),
 	excludedCount: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
-	excludedTruncated: z.boolean(),
+	excludedTruncated: z.boolean().nullable(),
 	fileCount: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })

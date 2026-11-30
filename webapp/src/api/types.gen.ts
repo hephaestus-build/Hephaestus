@@ -6416,17 +6416,17 @@ export type ReviewFeedbackSort = "NEWEST" | "OLDEST";
 export type ReviewFileCoverage = {
 	contentState: ReviewContentState;
 	/**
-	 * The files that the inventory left out before planning, sorted by path
+	 * The files that the inventory left out before planning, sorted by path. Null when the review has no inventory, and once the scan's raw proof expired: then it is not known which files were left out.
 	 */
-	excluded: Array<ReviewExcludedFile>;
+	excluded: null | Array<ReviewExcludedFile>;
 	/**
-	 * How many files the inventory left out, before the cap. Null unless the content is SHOWN.
+	 * How many files the inventory left out, before the cap. Null unless the content is SHOWN and the exclusions are known.
 	 */
 	excludedCount: null | number;
 	/**
-	 * Whether excluded stops at the cap
+	 * Whether excluded stops at the cap. Null when the exclusions are not known.
 	 */
-	excludedTruncated: boolean;
+	excludedTruncated: boolean | null;
 	/**
 	 * How many files have pairs, before the cap. Null unless the content is SHOWN.
 	 */
