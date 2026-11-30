@@ -101,6 +101,23 @@ it("shows a goal that changed elsewhere without a notice when nothing was being 
 	expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it("says that the person forgot the goal when they edited the field before Forget", async () => {
+	server.use(
+		http.get(GOAL, () => HttpResponse.json({ revision: 2, words: WORDS })),
+		http.delete(GOAL, () => HttpResponse.json({ revision: 3, words: null })),
+	);
+	const user = userEvent.setup();
+	renderRouteAt("/our-work");
+	await user.type(await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT), " Sooner.");
+	await user.click(screen.getByRole("button", { name: "Forget goal" }));
+	await user.click(
+		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget goal" }),
+	);
+
+	await screen.findByText("You forgot your goal");
+	expect(screen.queryByText("Your goal changed elsewhere")).toBeNull();
+});
+
 it("forgets the goal at its revision, and a new goal saves after the forget", async () => {
 	const forgets: (string | null)[] = [];
 	const writes: unknown[] = [];

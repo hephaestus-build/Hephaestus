@@ -94,13 +94,20 @@ function GoalForm({
 	const [shown, setShown] = useState({ revision: goal.revision, words: savedWords });
 	const [changedElsewhere, setChangedElsewhere] = useState(false);
 	const [confirmingForget, setConfirmingForget] = useState(false);
+	/** The words of this form's last write: what a Save sent, or "" for a Forget. */
+	const [sent, setSent] = useState<string>();
 	if (goal.revision !== shown.revision) {
 		// A new revision replaces the field. An edit that neither the old nor the new goal holds was not saved, so the
-		// page says so: a refetch, from focus or from a recovered session, must not drop it without a word.
+		// page says so: a refetch, from focus or from a recovered session, must not drop it without a word. A revision
+		// that holds what this form just sent is the person's own write, even when they edited the field before Forget.
 		const edit = words.trim();
-		setChangedElsewhere(edit !== shown.words && edit !== savedWords);
+		const ownWrite = sent === savedWords;
+		setChangedElsewhere(!ownWrite && edit !== shown.words && edit !== savedWords);
 		setShown({ revision: goal.revision, words: savedWords });
 		setWords(savedWords);
+		setSent(undefined);
+		// A Forget confirmed now would forget a goal that the person has not seen.
+		setConfirmingForget(false);
 	}
 	const changed = stale === true || changedElsewhere;
 	const trimmed = words.trim();
@@ -119,6 +126,7 @@ function GoalForm({
 				event.preventDefault();
 				if (canSave && pending === undefined) {
 					setChangedElsewhere(false);
+					setSent(trimmed);
 					onSave(goal.revision, trimmed);
 				}
 			}}
@@ -199,6 +207,7 @@ function GoalForm({
 									onClick={() => {
 										setConfirmingForget(false);
 										setChangedElsewhere(false);
+										setSent("");
 										onForget(goal.revision);
 									}}
 								>
