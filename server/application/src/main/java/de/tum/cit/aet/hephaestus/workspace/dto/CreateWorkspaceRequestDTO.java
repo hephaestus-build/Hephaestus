@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspace.dto;
 
+import de.tum.cit.aet.hephaestus.core.web.ReadableName;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.RepositorySelection;
@@ -39,6 +40,7 @@ public record CreateWorkspaceRequestDTO(
 
         @NotBlank(message = "Display name is required")
         @Size(max = 120, message = "Display name must not exceed 120 characters")
+        @ReadableName
         @Schema(description = "Human-readable name of the workspace", example = "My Workspace")
         @Nullable
         String displayName,

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.productfeedback;
 
+import de.tum.cit.aet.hephaestus.core.web.ReadableName;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -45,10 +46,6 @@ final class Redaction {
 
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?(-->|$)", Pattern.DOTALL);
     private static final Pattern HTML_TAG = Pattern.compile("</?[A-Za-z!][^>]*>");
-    // Zero-width, bidirectional and other invisible format characters, and control characters except tab and newline.
-    private static final Pattern INVISIBLE =
-            Pattern.compile("[\\u00AD\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF"
-                    + "\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]");
     private static final List<Pattern> SECRETS = List.of(
             Pattern.compile("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"),
             Pattern.compile("\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}"),
@@ -77,7 +74,12 @@ final class Redaction {
     static String stripHidden(String text) {
         String withoutComments = HTML_COMMENT.matcher(text).replaceAll(" ");
         String withoutTags = HTML_TAG.matcher(withoutComments).replaceAll(" ");
-        return INVISIBLE.matcher(withoutTags).replaceAll("");
+        // Tab and line breaks are control characters too, but a reader sees them as layout.
+        return withoutTags
+                .codePoints()
+                .filter(c -> c == '\t' || c == '\n' || c == '\r' || !ReadableName.Validator.isHidden(c))
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                .toString();
     }
 
     /**

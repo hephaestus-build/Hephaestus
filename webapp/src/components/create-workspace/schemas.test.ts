@@ -46,6 +46,39 @@ describe("workspaceDetailsSchema", () => {
 	});
 
 	it.each([
+		"Café Zürich",
+		"東京チーム",
+		"فريق القاهرة",
+		"🚀 Launch",
+		"👩\u200D🔧 Repairs",
+		"می\u200Cخواهم",
+		"क\u094D\u200Dष",
+	])("accepts the display name %j", (displayName) => {
+		const result = workspaceDetailsSchema.safeParse({ displayName, workspaceSlug: "valid-slug" });
+		expect(result.success).toBe(true);
+	});
+
+	it.each([
+		"Cups\u202E",
+		"\u2066Cups\u2069",
+		"Cu\u200Bps",
+		"Cu\u200Cps",
+		"Cu\u200Dps",
+		"\u200CCups",
+		"Cups\u200D",
+		"東\u200C京",
+		"می\u200C\u200Cخواهم",
+		"م\u200Cक",
+		"Cup\u0000s",
+		"Cup\nreturn",
+		"\u3164Cups",
+		"\u2800",
+	])("rejects the display name %j", (displayName) => {
+		const result = workspaceDetailsSchema.safeParse({ displayName, workspaceSlug: "valid-slug" });
+		expect(result.success).toBe(false);
+	});
+
+	it.each([
 		["Team_A", "team-a"],
 		["My Team", "my-team"],
 		[" QA-Team ", "qa-team"],

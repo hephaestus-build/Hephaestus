@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.project.dto;
 
+import de.tum.cit.aet.hephaestus.core.web.ReadableName;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
@@ -22,6 +23,6 @@ public record CreateTeamProjectRequestDTO(
         UUID requestKey) {
     public CreateTeamProjectRequestDTO {
         // A body without a name reaches here as null, which validation refuses afterwards.
-        if (name != null) name = TeamProjectName.Validator.trim(name);
+        if (name != null) name = ReadableName.Validator.trim(name);
     }
 }

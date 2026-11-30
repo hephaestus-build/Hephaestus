@@ -424,6 +424,29 @@ describe("GitLab workspace wizard: workspace address", () => {
 		await screen.findByText("Workspace “Hephaestus” created");
 		expect(requests.create.map((body) => body.workspaceSlug)).toStrictEqual(["qa-team"]);
 	});
+
+	// The form checks the trimmed name, and the server refuses a byte order mark or a line separator
+	// that the trim takes off, so the request carries the name the form checked.
+	it.each(["Cups\uFEFF", "\uFEFFCups", "Cups\u2028", "  Cups "])(
+		"sends the display name %j as the form checked it",
+		async (name) => {
+			const user = userEvent.setup();
+			const requests = serveGitLab();
+			renderRouteAt("/workspaces/new/gitlab");
+			await configure(user);
+
+			const nameField = screen.getByRole("textbox", { name: "Display name" });
+			await user.clear(nameField);
+			await user.type(nameField, name);
+			const slugField = screen.getByRole("textbox", { name: "Short name" });
+			await user.clear(slugField);
+			await user.type(slugField, "cups");
+			await user.click(createButton());
+
+			await screen.findByText("Workspace “Cups” created");
+			expect(requests.create.map((body) => body.displayName)).toStrictEqual(["Cups"]);
+		},
+	);
 });
 
 /** Validates a token, chooses `group` and arrives at the configure step. */
