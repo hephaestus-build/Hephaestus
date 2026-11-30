@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.core.auth.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
@@ -21,7 +20,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -71,10 +69,7 @@ public class TeamProjectService {
         }
         if (created) {
             audit.record(ConfigAuditEntry.created(
-                    ConfigAuditEntityType.TEAM_PROJECT,
-                    team.id(),
-                    workspaceId,
-                    new TeamProjectAuditSnapshot(name, 0)));
+                    ConfigAuditEntityType.TEAM_PROJECT, team.id(), workspaceId, new TeamProjectAuditSnapshot(name, 0)));
         }
         return describe(workspaceId, List.of(new ProjectTeamRepository.Standing(team.id(), team.name())))
                 .getFirst();
@@ -94,8 +89,8 @@ public class TeamProjectService {
             journal.confirmPending(PrivacyJournalKind.TEAM_REMOVED, fact);
             return;
         }
-        var before = new TeamProjectAuditSnapshot(
-                team.getName(), Math.toIntExact(members.countOfTeam(workspaceId, teamId)));
+        var before =
+                new TeamProjectAuditSnapshot(team.getName(), Math.toIntExact(members.countOfTeam(workspaceId, teamId)));
         teams.removeIfStanding(workspaceId, teamId);
         journal.record(PrivacyJournalKind.TEAM_REMOVED, fact);
         audit.record(ConfigAuditEntry.deleted(ConfigAuditEntityType.TEAM_PROJECT, teamId, workspaceId, before));
@@ -149,10 +144,12 @@ public class TeamProjectService {
 
     private static TeamProjectMemberDTO member(long accountId, @Nullable AccountRefDTO account) {
         if (account == null) return new TeamProjectMemberDTO(accountId, UNNAMED, null, null);
-        String login = first(account.identities().stream().map(ProviderIdentityRefDTO::login));
-        String name = first(Stream.concat(
-                Stream.of(account.displayName()),
-                account.identities().stream().map(ProviderIdentityRefDTO::displayName)));
+        String name = text(account.displayName());
+        String login = null;
+        for (var identity : account.identities()) {
+            if (name == null) name = text(identity.displayName());
+            if (login == null) login = text(identity.login());
+        }
         return new TeamProjectMemberDTO(
                 accountId,
                 Objects.requireNonNullElse(name, Objects.requireNonNullElse(login, UNNAMED)),
@@ -160,9 +157,7 @@ public class TeamProjectService {
                 account.avatarUrl());
     }
 
-    private static @Nullable String first(Stream<@Nullable String> values) {
-        return values.filter(value -> value != null && !value.isBlank())
-                .findFirst()
-                .orElse(null);
+    private static @Nullable String text(@Nullable String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 }

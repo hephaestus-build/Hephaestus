@@ -153,7 +153,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .isEqualTo(503)
                     .expectBody()
                     .jsonPath("$.type")
-                    .value(String.class, type -> assertThat(type).endsWith("#journal-pending"));
+                    .value((String type) -> assertThat(type).endsWith("#journal-pending"));
         }
         // The repeat changes nothing, so it writes no audit row.
         AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "remove");

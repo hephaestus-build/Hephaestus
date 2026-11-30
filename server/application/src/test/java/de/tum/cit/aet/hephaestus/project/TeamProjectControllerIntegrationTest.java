@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectMemberDTO;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -119,8 +119,14 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isNotFound()
                 .expectBody(Void.class);
         // Before validation: a body that a team workspace would refuse gets the same answer.
-        create(personal, token(owner), "", UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
-        remove(personal, token(owner), UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
+        create(personal, token(owner), "", UUID.randomUUID())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        remove(personal, token(owner), UUID.randomUUID())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
 
         assertThat(rows.teams(space)).isZero();
     }
@@ -163,16 +169,13 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(team.name()).isEqualTo(stored);
         assertThat(team.members()).isEmpty();
-        assertThat(rows.audit(team.id()))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row)
-                            .containsEntry("workspace_id", id(course))
-                            .containsEntry("action", "CREATED")
-                            .containsEntry("old_value", null);
-                    assertThat((String) row.get("new_value"))
-                            .isEqualTo("{\"name\":\"" + stored + "\",\"memberCount\":0}");
-                });
+        assertThat(rows.audit(team.id())).singleElement().satisfies(row -> {
+            assertThat(row)
+                    .containsEntry("workspace_id", id(course))
+                    .containsEntry("action", "CREATED")
+                    .containsEntry("old_value", null);
+            assertThat((String) row.get("new_value")).isEqualTo("{\"name\":\"" + stored + "\",\"memberCount\":0}");
+        });
     }
 
     static Stream<Arguments> acceptedNames() {
@@ -183,8 +186,7 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 // Spaces around the name go, also the ones that String.strip keeps.
                 Arguments.of("   Cup return  \n", "Cup return"),
                 // A format character beside visible ones belongs to the name, as in a joined emoji.
-                Arguments.of(
-                        "👩‍🔧 repairs", "👩‍🔧 repairs"));
+                Arguments.of("👩‍🔧 repairs", "👩‍🔧 repairs"));
     }
 
     @Test
@@ -211,9 +213,7 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(rows.teams(id(course))).isOne();
         assertThat(rows.removed(team.id())).isTrue();
-        assertThat(rows.audit(team.id()))
-                .extracting(row -> row.get("action"))
-                .containsExactly("CREATED", "DELETED");
+        assertThat(rows.audit(team.id())).extracting(row -> row.get("action")).containsExactly("CREATED", "DELETED");
     }
 
     @Test
@@ -231,7 +231,9 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .getResponseBody();
 
         assertThat(Objects.requireNonNull(there).id()).isNotEqualTo(here.id());
-        assertThat(listed(course, token(admin))).extracting(TeamProjectDTO::name).containsExactly("Cups");
+        assertThat(listed(course, token(admin)))
+                .extracting(TeamProjectDTO::name)
+                .containsExactly("Cups");
         assertThat(listed(other, token(otherAdmin)))
                 .extracting(TeamProjectDTO::name)
                 .containsExactly("Mugs");
@@ -330,10 +332,12 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isTrue();
         assertThat(rows.versionStates(id(course), board)).containsExactly("WITHDRAWN", "WITHDRAWN");
         assertThat(rows.versionStates(id(course), kept)).containsExactly("AVAILABLE");
-        assertThat(rows.audit(team)).singleElement().satisfies(row -> assertThat(row)
-                .containsEntry("action", "DELETED")
-                .containsEntry("old_value", "{\"name\":\"Cups\",\"memberCount\":1}")
-                .containsEntry("new_value", null));
+        assertThat(rows.audit(team))
+                .singleElement()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("action", "DELETED")
+                        .containsEntry("old_value", "{\"name\":\"Cups\",\"memberCount\":1}")
+                        .containsEntry("new_value", null));
         assertThat(rows.removalFacts(id(course), team)).isOne();
     }
 
@@ -344,11 +348,12 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
 
         remove(course, token(admin), team.id()).expectStatus().isNoContent().expectBody(Void.class);
         AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "remove");
-        remove(course, token(admin), UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
+        remove(course, token(admin), UUID.randomUUID())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
 
-        assertThat(rows.audit(team.id()))
-                .extracting(row -> row.get("action"))
-                .containsExactly("CREATED", "DELETED");
+        assertThat(rows.audit(team.id())).extracting(row -> row.get("action")).containsExactly("CREATED", "DELETED");
         assertThat(rows.removalFacts(id(course), team.id())).isOne();
     }
 
@@ -365,9 +370,10 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isEqualTo(409)
                 .expectBody()
                 .jsonPath("$.type")
-                .value(String.class, type -> assertThat(type).endsWith("#concurrent-modification")));
+                .value((String type) -> assertThat(type).endsWith("#concurrent-modification")));
         // The holder keeps the row until the removal gave up at the database's lock bound.
-        holder.commitAfter(refused, () -> refused.orTimeout(25, TimeUnit.SECONDS).join());
+        holder.commitAfter(
+                refused, () -> refused.orTimeout(25, TimeUnit.SECONDS).join());
 
         assertThat(rows.removed(team.id())).isFalse();
         assertThat(rows.removalFacts(id(course), team.id())).isZero();

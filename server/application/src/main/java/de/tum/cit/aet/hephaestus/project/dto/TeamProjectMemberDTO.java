@@ -8,5 +8,8 @@ import org.jspecify.annotations.Nullable;
 public record TeamProjectMemberDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long accountId,
         @NonNull String displayName,
-        @Schema(description = "A login at one of the workspace's providers") @Nullable String login,
+
+        @Schema(description = "A login at one of the workspace's providers") @Nullable
+        String login,
+
         @Nullable String avatarUrl) {}

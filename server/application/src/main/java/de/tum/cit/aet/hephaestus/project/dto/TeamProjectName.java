@@ -58,10 +58,8 @@ public @interface TeamProjectName {
 
         private static boolean isRefused(int codePoint) {
             return switch (Character.getType(codePoint)) {
-                case Character.CONTROL,
-                        Character.SURROGATE,
-                        Character.LINE_SEPARATOR,
-                        Character.PARAGRAPH_SEPARATOR -> true;
+                case Character.CONTROL, Character.SURROGATE, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR ->
+                    true;
                 default -> false;
             };
         }

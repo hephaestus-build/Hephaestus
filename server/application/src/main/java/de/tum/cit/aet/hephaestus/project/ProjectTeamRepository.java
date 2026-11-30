@@ -55,8 +55,7 @@ public interface ProjectTeamRepository extends JpaRepository<ProjectTeam, UUID> 
             t.id, t.name, CASE WHEN t.removedAt IS NULL THEN false ELSE true END)
         FROM ProjectTeam t WHERE t.workspaceId = :workspaceId AND t.requestKey = :requestKey
         """)
-    Optional<Requested> findByRequestKey(
-            @Param("workspaceId") long workspaceId, @Param("requestKey") UUID requestKey);
+    Optional<Requested> findByRequestKey(@Param("workspaceId") long workspaceId, @Param("requestKey") UUID requestKey);
 
     /**
      * Holds the team against every other change of it until the caller's transaction ends. A writer of the team's work

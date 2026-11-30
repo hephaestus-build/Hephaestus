@@ -97,9 +97,10 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         var second = CompletableFuture.supplyAsync(() -> teamProjects.create(workspace, "Mugs", key));
         held.commitAfter(second, () -> assertThat(second).isNotDone());
 
-        assertThat(second.get(20, TimeUnit.SECONDS).id()).isEqualTo(first.get().id());
+        UUID created = Objects.requireNonNull(first.get()).id();
+        assertThat(second.get(20, TimeUnit.SECONDS).id()).isEqualTo(created);
         assertThat(rows.teams(workspace)).isEqualTo(2);
-        assertThat(rows.audit(first.get().id())).hasSize(1);
+        assertThat(rows.audit(created)).hasSize(1);
     }
 
     @Test
@@ -158,8 +159,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveATeamBesideAJoin() throws Exception {
-        long classmate = Objects.requireNonNull(
-                accounts.save(AccountFixtures.withStatus("Classmate", Account.Status.ACTIVE))
+        long classmate =
+                Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Classmate", Account.Status.ACTIVE))
                         .getId());
         memberships.createMembership(course, classmate, WorkspaceRole.MEMBER);
         // A join holds the team's key and the membership, which the removal does not wait for.
@@ -202,14 +203,14 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
             throws Exception {
         var held = hold(() -> end.accept(this));
 
-        var creating =
-                CompletableFuture.runAsync(() -> teamProjects.create(workspace, "Mugs", UUID.randomUUID()));
+        var creating = CompletableFuture.runAsync(() -> teamProjects.create(workspace, "Mugs", UUID.randomUUID()));
         held.commitAfter(creating, () -> assertThat(creating).isNotDone());
 
         assertThatThrownBy(() -> creating.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(EntityNotFoundException.class);
         assertThatThrownBy(() -> teamProjects.remove(workspace, team)).isInstanceOf(EntityNotFoundException.class);
         assertThat(jdbc.queryForList(
-                        "SELECT name FROM project_team WHERE workspace_id = ? AND removed_at IS NULL", String.class,
+                        "SELECT name FROM project_team WHERE workspace_id = ? AND removed_at IS NULL",
+                        String.class,
                         workspace))
                 .isSubsetOf(List.of("Cups"));
         assertThat(jdbc.queryForObject(

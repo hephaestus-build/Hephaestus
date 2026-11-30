@@ -7,6 +7,4 @@ import org.jspecify.annotations.NonNull;
 
 @Schema(description = "A team project as a workspace admin sees it: that it exists and who is in it, never its work")
 public record TeamProjectDTO(
-        @NonNull UUID id,
-        @NonNull String name,
-        @NonNull List<TeamProjectMemberDTO> members) {}
+        @NonNull UUID id, @NonNull String name, @NonNull List<TeamProjectMemberDTO> members) {}

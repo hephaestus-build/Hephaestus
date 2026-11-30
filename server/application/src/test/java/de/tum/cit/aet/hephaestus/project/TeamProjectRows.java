@@ -75,8 +75,8 @@ final class TeamProjectRows {
     }
 
     long teams(long workspace) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM project_team WHERE workspace_id = ?", Long.class, workspace));
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT count(*) FROM project_team WHERE workspace_id = ?", Long.class, workspace));
     }
 
     /** The team's audit rows, oldest first. */

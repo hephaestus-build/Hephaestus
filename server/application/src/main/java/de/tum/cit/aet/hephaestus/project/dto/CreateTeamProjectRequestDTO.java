@@ -14,7 +14,9 @@ public record CreateTeamProjectRequestDTO(
         @TeamProjectName
         String name,
 
-        @Schema(description = "A new id for each team to create. The same id and name again answers with the same team.")
+        @Schema(
+                description =
+                        "A new id for each team to create. The same id and name again answers with the same team.")
         @NonNull
         @NotNull
         UUID requestKey) {
