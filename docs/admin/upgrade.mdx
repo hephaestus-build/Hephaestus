@@ -94,10 +94,12 @@ Keep the clocks synchronized until the old Pods finish draining or the rollback 
 If the server clock is ahead, rc.16 can end a turn from the newer release too early.
 If the PostgreSQL clock is ahead, the newer release can end a turn from rc.16 too early.
 
+Set `release` to the Helm release name.
+Set `namespace` to the release namespace.
 Then apply the new chart, its profile, and your own values:
 
 ```bash
-helm upgrade --install hephaestus "chart-$VERSION/hephaestus" -n hephaestus \
+helm upgrade --install "$release" "chart-$VERSION/hephaestus" --namespace "$namespace" \
   -f "chart-$VERSION/hephaestus/profiles/small.yaml" -f site.yaml \
   --rollback-on-failure --wait=watcher --wait-for-jobs --timeout 45m
 ```
@@ -120,7 +122,8 @@ Ready replacements accept new claims.
 
 The Helm `--timeout` must cover the drain, 2 minutes of shutdown and up to 10 minutes of start.
 After the timeout, Helm rolls the release back. If you set a longer drain, set a longer timeout.
-Start the next upgrade only after the old server is gone: `kubectl --namespace hephaestus get pods -l app.kubernetes.io/component=server` shows no `Terminating` Pod.
+Start the next upgrade only after the old server is gone:
+`kubectl --namespace "$namespace" get pods -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=server"` shows no `Terminating` Pod.
 
 To fix a failed upgrade, roll forward.
 `helm rollback` and an older image do not undo a migration: restore the database from the backup taken before the upgrade ([Restore](./backup-restore#restore)).
@@ -187,7 +190,7 @@ In phase 1, set `server.replicas=0` instead. With the bundled PostgreSQL, also p
 2. Read the value that the new chart derives for your site file:
 
    ```bash
-   helm template hephaestus <new chart> --namespace <namespace> -f <profile> -f <site file> --set server.stopped=true \
+   helm template "$release" <new chart> --namespace "$namespace" -f <profile> -f <site file> --set server.stopped=true \
      | grep -o 'max_connections=[0-9]*'
    ```
 
@@ -398,6 +401,8 @@ Repeat the quiet check after that writer stops.
    If no server Deployment exists, still check for server Pods.
    [Verify that all writers have stopped](#verify-that-all-writers-have-stopped).
    Continue only after the quiet check passes.
+   A source from 1.0.0-rc.5 or earlier can lack the `hephaestus_app` role.
+   For it, do [its two checks](#check-a-source-from-100-rc5-or-earlier) in place of the quiet check and step 3.
 3. Set `restore_point` to the verified restore point in UTC.
    For a logical archive, use its receipt's `start` time.
    Use the read-only app connection from [Check for erasure requests](#check-for-erasure-requests).
@@ -457,6 +462,51 @@ Repeat the quiet check after that writer stops.
 
    If you already restored a database and completed its migration with access closed, account for every erasure after its restore point.
    Then follow [Reapply erasures after a restore](./erasure-recovery) before you open access.
+
+#### Check a source from 1.0.0-rc.5 or earlier
+
+Such a source has no `hephaestus_app` role until [its logins move](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md#-give-each-database-purpose-its-own-login).
+Its server uses the `DATABASE_USERNAME` login, and its schema has no `agent_run` or `agent_action` table.
+A failed upgrade can leave the database in that state.
+Do not create the role by hand for these checks.
+
+Use these two checks in place of the quiet check and the erasure check above.
+Use them also wherever a recovery step runs one of those checks against such a database.
+Keep access closed until both pass.
+If you cannot run both, keep access closed.
+
+1. Require that every server, worker and webhook Pod is gone, and that no sandbox Pod or Job remains:
+
+   ```bash
+   kubectl -n "$namespace" get pods \
+     -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component in (server,worker,webhook)"
+   ```
+
+2. For bundled PostgreSQL, set up the [database tunnel](#open-the-database-tunnel).
+   The administrator keys of the Secret hold the login that was `DATABASE_USERNAME`.
+   Read the database in a read-only session:
+
+   ```bash
+   restore_point='<UTC restore point>'
+   (
+     export PGOPTIONS='-c default_transaction_read_only=on'
+     with_tunnel admin_pg psql -X -w -v ON_ERROR_STOP=1 "$pg_host dbname=$database" \
+       -v "restore_point=$restore_point" -f - <<'SQL'
+   SHOW default_transaction_read_only;
+   SELECT pid, application_name, client_addr, state FROM pg_stat_activity
+   WHERE datname = current_database() AND usename = current_user
+     AND backend_type = 'client backend' AND pid <> pg_backend_pid();
+   SELECT id, state, created_at, completed_at FROM public.person_data_request
+   WHERE state IN ('ERASING', 'FAILED')
+      OR (state = 'COMPLETE' AND completed_at >= :'restore_point'::timestamptz);
+   SQL
+   )
+   ```
+
+   For external PostgreSQL, set the same `PGOPTIONS`, and run these statements with `psql` as the login that the source release used.
+3. Require `on` from `SHOW`.
+   Require no other connection of that login. If one remains, find and stop its writer, and run the check again.
+   Require no erasure row, and judge a row as steps 4 to 6 of [Check for erasures before recovery](#check-for-erasures-before-recovery) describe.
 
 #### Take and verify the final archive
 
@@ -762,8 +812,18 @@ Kubernetes cannot shrink a volume.
 If the new size is smaller, keep the current size in your own values file, as [Storage and retention](./helm-chart#storage-and-retention) says.
 
 If the new size is larger, do these steps for the PostgreSQL StatefulSet.
-The volume of PostgreSQL is `data-<release>-postgresql-0`.
 Before you start, take a backup ([Backup and restore](./backup-restore#back-up-the-database)).
+Set `release` to the Helm release name.
+Set `namespace` to the release namespace.
+Read the name of the StatefulSet from the cluster, because the chart shortens a long release name.
+The name of the PostgreSQL volume claim follows from it:
+
+```bash
+postgres_statefulset=$(kubectl --namespace "$namespace" get statefulset \
+  -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=postgresql" \
+  -o jsonpath='{.items[0].metadata.name}')
+postgres_claim="data-$postgres_statefulset-0"
+```
 
 1. Check that the storage class allows expansion:
 
@@ -777,24 +837,24 @@ Before you start, take a backup ([Backup and restore](./backup-restore#back-up-t
 2. Make the volume larger. Use the new size from the chart in place of `<new size>`:
 
    ```bash
-   kubectl --namespace hephaestus patch pvc data-hephaestus-postgresql-0 \
+   kubectl --namespace "$namespace" patch pvc "$postgres_claim" \
      --patch '{"spec":{"resources":{"requests":{"storage":"<new size>"}}}}'
    ```
 
-3. Wait until `kubectl --namespace hephaestus get pvc` shows the new capacity.
+3. Wait until `kubectl --namespace "$namespace" get pvc "$postgres_claim"` shows the new capacity.
    If the capacity stays at the old size, check the conditions of the volume:
 
    ```bash
-   kubectl --namespace hephaestus get pvc data-hephaestus-postgresql-0 -o jsonpath='{.status.conditions[*].type}'
+   kubectl --namespace "$namespace" get pvc "$postgres_claim" -o jsonpath='{.status.conditions[*].type}'
    ```
 
    `FileSystemResizePending` means that the storage driver resizes the file system only when the Pod starts again.
-   Then continue with steps 4 and 5, and after step 5 delete the Pod: `kubectl --namespace hephaestus delete pod hephaestus-postgresql-0`.
+   Then continue with steps 4 and 5, and after step 5 delete the Pod: `kubectl --namespace "$namespace" delete pod "$postgres_statefulset-0"`.
    The StatefulSet starts it again with the larger volume.
 4. Delete the StatefulSet and keep its Pods and volumes:
 
    ```bash
-   kubectl --namespace hephaestus delete statefulset hephaestus-postgresql --cascade=orphan
+   kubectl --namespace "$namespace" delete statefulset "$postgres_statefulset" --cascade=orphan
    ```
 
 5. Run the same `helm upgrade` again.
@@ -804,11 +864,16 @@ Before you start, take a backup ([Backup and restore](./backup-restore#back-up-t
 
 ## Check that it worked
 
-1. Run `helm history hephaestus --namespace hephaestus`.
+Set `release` to the Helm release name.
+Set `namespace` to the release namespace.
+
+1. Run `helm history "$release" --namespace "$namespace"`.
    The new revision is `deployed`.
-2. Read the log of the migration Job of that revision: `kubectl --namespace hephaestus logs job/hephaestus-migration-<revision>`.
+2. List the migration Jobs with `kubectl --namespace "$namespace" get jobs -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=migration"`.
+   Set `migration_job` to the Job name that ends in the new revision number.
+   Read its log: `kubectl --namespace "$namespace" logs "job/$migration_job" -c migration`.
    It logs `Database migration completed`.
-3. Run `kubectl --namespace hephaestus get pods`.
+3. Run `kubectl --namespace "$namespace" get pods -l "app.kubernetes.io/instance=$release"`.
    Each Pod of the new revision is ready.
 4. Query `application_build_info` in Prometheus, as [Release metric](./metrics#release-metric) shows.
    Each server reports the new `version`.

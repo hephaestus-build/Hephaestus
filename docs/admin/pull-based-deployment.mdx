@@ -417,10 +417,14 @@ Set `namespace` to its namespace.
    Run `helm rollback "$release" "$phase_1_revision" --namespace "$namespace" --wait`.
    That revision runs the source release with every role stopped.
 6. If you took a final logical archive, [restore that archive on the host](./upgrade#restore-the-final-logical-archive).
-   Otherwise, restore the final backup with steps 2 to 5 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+   Otherwise, restore the final backup with steps 1 to 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+   Step 1 limits the public address.
+   Steps 6 and 7 migrate the restored database with every server stopped, and then reapply the erasures.
+   Write the manifest of step 7 also when no erasure followed the backup.
    For that recovery path, put the egress values of step 3 in `/etc/hephaestus/chart.yaml`.
    Use the verified source chart and the values of the phase-1 revision for either path.
 7. Run the [read-only erasure check](./upgrade#check-for-erasure-requests) on the selected database before you reopen access.
+   A source from 1.0.0-rc.5 or earlier needs [its own check](./upgrade#check-a-source-from-100-rc5-or-earlier).
    To retry the target, keep the restored source release stopped.
    If `applied.json` already names the target, restore `applied-before-cutover.json` to `applied.json`.
    Check that the channel names the target.
@@ -433,7 +437,9 @@ Set `namespace` to its namespace.
 
    Verify readiness after the source starts.
    Verify authenticated reads.
+   On the backup recovery path, do this from a recovery operator's address, because the limit of the public address still holds.
 8. If you used the backup recovery path, stop the timer again when the selected release runs.
+   The public address stays limited until step 9 of that procedure reapplies the suspensions, revocations and withdrawals.
    Do steps 8 to 13 of [Recover the live installation](./backup-restore#recover-the-live-installation) with the verified chart of that release.
    Keep `/etc/hephaestus/chart.yaml` in step with the values of each step, because the next tick applies that file.
 
