@@ -1,6 +1,7 @@
 "use client";
 
 import { cva, type VariantProps } from "class-variance-authority";
+import { createContext, useContext } from "react";
 
 import { cn } from "cn";
 import { Label } from "@/components/ui/label";
@@ -67,14 +68,21 @@ const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid=true]:tex
 	},
 });
 
+/**
+ * True inside a `FieldLabel`: a `Field` there is a choice card, and the label already names its
+ * control. A `group` role in a label hides the label's text from axe's name computation.
+ */
+const InFieldLabel = createContext(false);
+
 function Field({
 	className,
 	orientation = "vertical",
 	...props
 }: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
+	const inLabel = useContext(InFieldLabel);
 	return (
 		<div
-			role="group"
+			role={inLabel ? undefined : "group"}
 			data-slot="field"
 			data-orientation={orientation}
 			className={cn(fieldVariants({ orientation }), className)}
@@ -93,9 +101,8 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-function FieldLabel({ className, ...props }: React.ComponentProps<typeof Label>) {
+function FieldLabel({ className, children, ...props }: React.ComponentProps<typeof Label>) {
 	return (
-		// oxlint-disable-next-line jsx-a11y/label-has-associated-control -- A pass-through wrapper; `settings.jsx-a11y.components` maps `FieldLabel` back to `label`, so its call sites are the ones this rule checks.
 		<Label
 			data-slot="field-label"
 			className={cn(
@@ -104,7 +111,9 @@ function FieldLabel({ className, ...props }: React.ComponentProps<typeof Label>)
 				className,
 			)}
 			{...props}
-		/>
+		>
+			<InFieldLabel value>{children}</InFieldLabel>
+		</Label>
 	);
 }
 

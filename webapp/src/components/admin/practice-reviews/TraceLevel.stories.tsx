@@ -242,7 +242,7 @@ export const OnlyLosses: Story = {
 	args: { filter: { kind: "losses" } },
 	play: async () => {
 		const panel = await settledDrawerPanel();
-		await expect(showToggle(panel, "Siblings")).toBeDisabled();
+		await expect(showToggle(panel, "Siblings")).toHaveAttribute("aria-disabled", "true");
 	},
 };
 

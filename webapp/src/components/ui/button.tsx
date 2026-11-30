@@ -140,6 +140,9 @@ function Button({
 				})
 			}
 			{...props}
+			// A press on a disabled button starts nothing, not even in a part that renders it: a tooltip
+			// trigger would take it as a press and keep the reason shut until the pointer left.
+			{...((disabled || pending) && { onPointerDown: undefined, onMouseDown: undefined })}
 		>
 			{showSpinner && <Spinner data-slot="spinner" data-icon="inline-start" />}
 			{children}
