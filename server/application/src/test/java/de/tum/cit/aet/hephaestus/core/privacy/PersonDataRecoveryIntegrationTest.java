@@ -236,6 +236,37 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(members(student)).isEqualTo(3);
     }
 
+    /** No record tells which links staff revoked after the restore point, so every start deletes every link. */
+    @Test
+    void shouldDeleteEveryJoinLinkWhateverTheManifestLists() throws Exception {
+        for (String name : List.of("recovery-links", "recovery-links-other")) {
+            long workspace = Objects.requireNonNull(workspace(name).getId());
+            UUID team = UUID.randomUUID();
+            jdbc.update(
+                    "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                    team,
+                    workspace);
+            jdbc.update(
+                    "INSERT INTO project_team_join_link(team_id, workspace_id, token, created_at) VALUES (?, ?, ?, now())",
+                    team,
+                    workspace,
+                    "T".repeat(42) + name.length() % 10);
+        }
+        Path manifest = manifest("""
+                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z",
+                 "noLaterErasures":true,"people":[]}
+                """);
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM project_team_join_link WHERE token LIKE ?", Long.class, "T".repeat(42) + "%"))
+                .isZero();
+    }
+
     @Test
     void shouldRemoveAgainTheListedTeamsAndTeamMembers() throws Exception {
         Workspace courseWorkspace = workspace("recovery-teams");

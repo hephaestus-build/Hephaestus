@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.project.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.project.ProjectTeamJoinLinkRepository;
 import de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository;
 import de.tum.cit.aet.hephaestus.project.ProjectTeamRepository;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 class TeamProjectRecoveryAdapter implements RestoredTeamProjects {
     private final ProjectTeamRepository teams;
     private final ProjectTeamMemberRepository members;
+    private final ProjectTeamJoinLinkRepository links;
 
     @Override
     public void removeAgain(long workspaceId, UUID teamId) {
@@ -28,5 +30,10 @@ class TeamProjectRecoveryAdapter implements RestoredTeamProjects {
     @Override
     public void removeDepartedAgain(long workspaceId, long accountId) {
         members.deleteMemberOfWorkspace(workspaceId, accountId);
+    }
+
+    @Override
+    public void forgetJoinLinks() {
+        links.deleteAllLinks();
     }
 }

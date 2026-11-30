@@ -34,6 +34,13 @@ public interface ProjectTeamRepository extends JpaRepository<ProjectTeam, UUID> 
         """)
     Page<Standing> findStanding(@Param("workspaceId") long workspaceId, Pageable pageable);
 
+    /** The name of a team that is not removed, without a lock. */
+    @Query("""
+        SELECT t.name FROM ProjectTeam t
+        WHERE t.workspaceId = :workspaceId AND t.id = :teamId AND t.removedAt IS NULL
+        """)
+    Optional<String> findStandingName(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
     /**
      * Inserts the team unless the workspace has one with the request key. It waits for an unfinished insert of the same
      * key.

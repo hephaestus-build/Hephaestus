@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796066715409-1" author="hephaestus">
+        <comment>A team project's join link: one for each team, no creator. Its own table, so that making or revoking a link never writes the team row that the team's writers hold.</comment>
+        <createTable tableName="project_team_join_link">
+            <column name="team_id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="project_team_join_linkPK"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="token" type="VARCHAR(43)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="project_team_join_link" columnNames="token" constraintName="uk_project_team_join_link_token"/>
+        <addForeignKeyConstraint baseTableName="project_team_join_link" baseColumnNames="team_id,workspace_id" constraintName="sfk_project_team_join_link_team" onDelete="CASCADE" referencedTableName="project_team" referencedColumnNames="id,workspace_id"/>
+    </changeSet>
+</databaseChangeLog>
