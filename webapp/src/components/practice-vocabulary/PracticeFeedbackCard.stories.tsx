@@ -175,11 +175,14 @@ export const New: Story = {
 			).not.toBeInTheDocument();
 		});
 		// A keyboard reaches the meter, and focusing it opens the sentence as its tooltip.
+		await userEvent.keyboard("{Shift}");
 		meter.focus();
 		const tooltip = await screen.findByText(/Resolves on its own once three pieces/u, {
 			selector: "[data-slot=tooltip-content], [data-slot=tooltip-content] *",
 		});
-		await expect(tooltip.closest("[data-slot=tooltip-content]")).toHaveAttribute("data-open");
+		await waitFor(async () =>
+			expect(tooltip.closest("[data-slot=tooltip-content]")).toHaveAttribute("data-open"),
+		);
 		meter.blur();
 		// Three hollow dots wait for the clean work, and only the last says "resolves".
 		await expect(canvas.getAllByText("resolves")).toHaveLength(1);
@@ -569,12 +572,13 @@ export const MarkedByYou: Story = {
 		const fixed = canvas.getByRole("button", { name: "I fixed this" });
 		await expect(fixed).toHaveAttribute("aria-pressed", "true");
 		await expect(fixed).toHaveAccessibleDescription(/Press it again to take it back\.$/u);
+		// A tooltip opens on keyboard focus, so the focus follows a key press.
+		await userEvent.keyboard("{Shift}");
 		fixed.focus();
-		await expect(
-			await screen.findByText(/Press it again to take it back\.$/u, {
-				selector: "[data-slot=tooltip-content]",
-			}),
-		).toHaveAttribute("data-open");
+		const takeBack = await screen.findByText(/Press it again to take it back\.$/u, {
+			selector: "[data-slot=tooltip-content]",
+		});
+		await waitFor(async () => expect(takeBack).toHaveAttribute("data-open"));
 		fixed.blur();
 		await expect(canvas.getByRole("button", { name: "Does not fit my work" })).toHaveAttribute(
 			"aria-pressed",
@@ -612,7 +616,7 @@ export const ResponseLabels: Story = {
 		const tooltip = await screen.findByText(/a later review of the same work does not send you/u, {
 			selector: "[data-slot=tooltip-content]",
 		});
-		await expect(tooltip).toHaveAttribute("data-open");
+		await waitFor(async () => expect(tooltip).toHaveAttribute("data-open"));
 		await userEvent.unhover(doesNotFit);
 		await userEvent.click(fixed);
 		await expect(args.onResolve).toHaveBeenLastCalledWith("ADDRESSED");
@@ -642,7 +646,7 @@ export const Ratings: Story = {
 		const tooltip = await screen.findByText(/This did not tell you anything you could act on/u, {
 			selector: "[data-slot=tooltip-content]",
 		});
-		await expect(tooltip).toHaveAttribute("data-open");
+		await waitFor(async () => expect(tooltip).toHaveAttribute("data-open"));
 	},
 };
 
