@@ -133,7 +133,9 @@ class SlackPostAdapter implements ActionAdapter {
                 ? SlackConversationPosts.answerFooter(
                         turn.answerId(), turn.firstAnswer(), turn.inThread(), workspaceName)
                 : List.<LayoutBlock>of();
-        var blocks = Stream.concat(SlackConversationPosts.markdown(text).stream(), footer.stream())
+        var blocks = Stream.concat(
+                        SlackConversationPosts.markdown(text, linkHosts.forWorkspace(workspace)).stream(),
+                        footer.stream())
                 .toList();
         String fallback = SlackConversationPosts.notification(text)
                 + (answered && turn.firstAnswer()
@@ -312,7 +314,8 @@ class SlackPostAdapter implements ActionAdapter {
                     return;
                 }
                 if (answer.answerId() != null) messages.link(workspace, answer.answerId(), receipt.ts());
-                var seen = reply.shownIn(reply.text().substring(0, SlackConversationPosts.shownLength(reply.text())));
+                var seen = reply.shownIn(
+                        SlackConversationPosts.shownText(reply.text(), linkHosts.forWorkspace(workspace)));
                 completion.recordDelivery(workspace, turn.getId(), seen.whole(), seen.partly());
             } else if (ended.state() == ActionState.UNCERTAIN) completion.recordUncertain(workspace, turn.getId());
             else if (ended.reason() == ActionStopReason.SILENCED) completion.recordSilenced(workspace, turn.getId());

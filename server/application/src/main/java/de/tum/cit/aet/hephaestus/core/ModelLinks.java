@@ -7,8 +7,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Code;
 import org.commonmark.node.FencedCodeBlock;
@@ -35,6 +37,10 @@ import org.jspecify.annotations.Nullable;
  * <p>A renderer other than CommonMark, such as Slack's, may read a block differently. So only an inline code span is
  * taken as text: in raw HTML, link reference definitions and code blocks, each outside address becomes code too.
  *
+ * <p>The rule fails closed. It reads its own result again, once without tables and once with them, since Slack may
+ * read either. When an outside address is still more than code in either reading, the whole text is one code block. A
+ * table row splits at each pipe before it reads a code span, so the two readings can pair backticks differently.
+ *
  * <p>The web app applies the same rule in {@code UntrustedMarkdown}.
  */
 public final class ModelLinks {
@@ -42,6 +48,9 @@ public final class ModelLinks {
     private static final Parser MARKDOWN = Parser.builder()
             .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
             .build();
+
+    private static final Parser WITH_TABLES =
+            Parser.builder().extensions(List.of(TablesExtension.create())).build();
 
     // Slack user, group, channel, broadcast and link syntax, and any angle-bracketed address.
     private static final Pattern SLACK_SYNTAX = Pattern.compile("<[@#!][^<>\\s]*>|<[a-zA-Z][a-zA-Z0-9+.-]*:[^<>\\s]*>");
@@ -61,6 +70,48 @@ public final class ModelLinks {
      */
     public static String neutralize(String markdown, Set<String> allowedHosts) {
         String text = markdown.replace("\r\n", "\n").replace('\r', '\n');
+        String result = rewrite(text, allowedHosts);
+        if (!holdsOpenAddress(result, allowedHosts)) return result;
+        String fence = "`".repeat(Math.max(3, longestBacktickRun(text) + 1));
+        return rewrite(fence + "\n" + text + "\n" + fence, allowedHosts);
+    }
+
+    /** Whether an outside link, address or Slack syntax in {@code markdown} is more than code in either reading. */
+    private static boolean holdsOpenAddress(String markdown, Set<String> allowedHosts) {
+        return holdsOpenAddress(MARKDOWN, markdown, allowedHosts)
+                || holdsOpenAddress(WITH_TABLES, markdown, allowedHosts);
+    }
+
+    private static boolean holdsOpenAddress(Parser reader, String markdown, Set<String> allowedHosts) {
+        var open = new AtomicBoolean();
+        reader.parse(markdown).accept(new AbstractVisitor() {
+            @Override
+            public void visit(Text node) {
+                String literal = node.getLiteral();
+                if (!defang(literal, allowedHosts).equals(literal)) open.set(true);
+            }
+
+            @Override
+            public void visit(Link link) {
+                if (!allowed(link.getDestination(), allowedHosts)) open.set(true);
+                visitChildren(link);
+            }
+
+            @Override
+            public void visit(Image image) {
+                open.set(true);
+            }
+
+            @Override
+            public void visit(HtmlInline html) {
+                open.set(true);
+            }
+        });
+        return open.get();
+    }
+
+    /** One pass of the rule over {@code text}, whose line breaks are line feeds. */
+    private static String rewrite(String text, Set<String> allowedHosts) {
         var edits = new ArrayList<Edit>();
         var lines = lineStarts(text);
         MARKDOWN.parse(text).accept(new AbstractVisitor() {
@@ -191,6 +242,8 @@ public final class ModelLinks {
             String text, Node node, String destination, List<Integer> lines, Set<String> allowedHosts) {
         Node first = node.getFirstChild();
         Node last = node.getLastChild();
+        // A line break that ends a label has no source span.
+        while (last != null && last.getSourceSpans().isEmpty()) last = last.getPrevious();
         String label = "";
         if (first != null && last != null) {
             int from = offset(first, lines);
@@ -198,17 +251,21 @@ public final class ModelLinks {
             if (from >= 0 && to >= from) label = text.substring(from, to).strip();
         }
         if (label.isEmpty() || label.equals(destination)) return code(destination);
-        return neutralize(label, allowedHosts) + " (" + code(destination) + ")";
+        return rewrite(label, allowedHosts) + " (" + code(destination) + ")";
     }
 
     /** Inline code that holds {@code text} whatever backticks it contains. */
     static String code(String text) {
+        String fence = "`".repeat(longestBacktickRun(text) + 1);
+        String pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+        return fence + pad + text + pad + fence;
+    }
+
+    private static int longestBacktickRun(String text) {
         int longest = 0;
         Matcher run = BACKTICKS.matcher(text);
         while (run.find()) longest = Math.max(longest, run.group().length());
-        String fence = "`".repeat(longest + 1);
-        String pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
-        return fence + pad + text + pad + fence;
+        return longest;
     }
 
     /** A web address ends before trailing punctuation, and before a closing parenthesis that it does not open. */
@@ -243,6 +300,7 @@ public final class ModelLinks {
 
     private static int end(Node node, List<Integer> lines) {
         List<SourceSpan> spans = node.getSourceSpans();
+        if (spans.isEmpty()) return -1;
         SourceSpan last = spans.getLast();
         return lines.get(last.getLineIndex()) + last.getColumnIndex() + last.getLength();
     }

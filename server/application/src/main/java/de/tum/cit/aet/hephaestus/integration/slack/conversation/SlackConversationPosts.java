@@ -87,15 +87,30 @@ public final class SlackConversationPosts {
         return payload != null && entryId.toString().equals(String.valueOf(payload.get(ENTRY_ID)));
     }
 
-    /** Hephaestus's Markdown as one Markdown block, cut with a note when Slack cannot show all of it. */
-    public static List<LayoutBlock> markdown(String text) {
-        String shown = text.length() <= MAX_MARKDOWN_CHARS ? text : text.substring(0, shownLength(text)) + CUT_NOTE;
+    /**
+     * Hephaestus's Markdown as one Markdown block, cut with a note when Slack cannot show all of it.
+     *
+     * @param linkHosts the hosts whose links stay links, as for {@link ModelLinks#neutralize}
+     */
+    public static List<LayoutBlock> markdown(String text, Set<String> linkHosts) {
+        String shown = text.length() <= MAX_MARKDOWN_CHARS ? text : shownText(text, linkHosts) + CUT_NOTE;
         return List.of(MarkdownBlock.builder().text(shown).build());
     }
 
-    /** How much of {@code text} one Markdown block shows. */
-    static int shownLength(String text) {
-        return text.length() <= MAX_MARKDOWN_CHARS ? text.length() : MAX_MARKDOWN_CHARS - CUT_NOTE.length();
+    /**
+     * What one Markdown block shows of {@code text}, without the cut note. A cut can open a code span that held an
+     * address, so the link rule reads the start again; that can lengthen it, even more than twice, so the start shrinks
+     * in proportion until it fits.
+     */
+    static String shownText(String text, Set<String> linkHosts) {
+        if (text.length() <= MAX_MARKDOWN_CHARS) return text;
+        int room = MAX_MARKDOWN_CHARS - CUT_NOTE.length();
+        int keep = room;
+        while (true) {
+            String shown = ModelLinks.neutralize(text.substring(0, keep), linkHosts);
+            if (shown.length() <= room) return shown;
+            keep = (int) ((long) keep * room / shown.length());
+        }
     }
 
     /**

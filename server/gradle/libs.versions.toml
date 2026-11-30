@@ -134,6 +134,7 @@ mcp-spring-webmvc = { module = "org.springframework.ai:mcp-spring-webmvc", versi
 graphql-java-codegen = { module = "io.github.kobylynskyi:graphql-java-codegen", version.ref = "graphql-codegen" }
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations" }
 commonmark = { module = "org.commonmark:commonmark", version.ref = "commonmark" }
+commonmark-gfm-tables = { module = "org.commonmark:commonmark-ext-gfm-tables", version.ref = "commonmark" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
