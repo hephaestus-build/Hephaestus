@@ -100,7 +100,8 @@ In the `BATCH` band, the source orders the runs in three groups (`AgentRunOrder.
 
 The other bands order their runs by age only.
 A run that waited `hephaestus.agent.capacity.band-aging` (10 minutes) since it was due orders one band higher, and one more for each further wait.
-It never rises into `INTERACTIVE`. Thus scheduled work waits a bounded time behind steady requested work, and no review overtakes a person.
+It never rises into `INTERACTIVE`, so no review overtakes a person.
+A scheduled or backfilled review that aged into the `BATCH` band still waits behind event reviews. While fresh work keeps arriving, its wait has no bound: fresh work goes first.
 A run of a workspace that is not active is not offered.
 
 A queued run sends a PostgreSQL notification on the channel `agent_run`, which wakes an idle claimer.

@@ -1437,11 +1437,13 @@ tests:
         alertname: HephaestusInteractiveRunWaiting
         exp_alerts: []
 
-  - name: a short spike, an empty queue, and long waits of the other bands do not fire the interactive alert
+  - name: a short spike, an empty queue, a paced requested review and long waits of the other bands do not fire the interactive alert
     interval: 1m
     input_series:
       - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="turn",band="interactive"}'
         values: "0 0 90 0 0 0 0 0"
+      - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="review",band="interactive"}'
+        values: "600x8"
       - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="review",band="batch"}'
         values: "4000x8"
       - series: 'agent_run_oldest_due_age_seconds{job="hephaestus",instance="server:9090",kind="review",band="background"}'
