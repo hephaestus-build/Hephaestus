@@ -8,10 +8,12 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.egress.EgressExempt;
 import de.tum.cit.aet.hephaestus.integration.core.egress.EgressExemption;
+import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventType;
 import de.tum.cit.aet.hephaestus.integration.scm.github.metrics.GitHubMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.TimeGauge;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,7 +24,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -49,11 +53,13 @@ import org.springframework.web.util.UriComponentsBuilder;
  * {@code X-GitHub-Delivery}, which the inbox deduplicates.
  *
  * <p>This follows GitHub's own procedure: group the recent deliveries by GUID, and redeliver one delivery of each
- * GUID that has no successful delivery. A run reads back to where the previous run left events open: the start of
- * that run less {@link #WINDOW}, or the oldest event that it was still redelivering. A run that cannot read the
- * deliveries, or that never starts because the database refused its lock, leaves that point where it was, so the
- * next run reads the whole gap. A server's first run reads back {@link #RECOVERY_WINDOW}, so a stopped server loses
- * no event that GitHub still keeps. An event's attempts all stay in view while it is open, so {@link #MAX_ATTEMPTS}
+ * GUID that has no successful delivery. It skips a delivery of an event type that no handler reads: the receiver would
+ * drop it. A run reads back to where the previous run left events open: the start of that run less {@link #WINDOW}, or
+ * the oldest event that it was still redelivering. A run stores that point only after it handled everything that it
+ * read. Thus, a run that cannot read the deliveries, that stops midway, or that never starts because the database
+ * refused its lock leaves the point where it was, and the next run reads the whole gap. The point is stored in the
+ * database, so a server that starts reads from it. Only the first run of an installation reads back
+ * {@link #RECOVERY_WINDOW}. An event's attempts all stay in view while it is open, so {@link #MAX_ATTEMPTS}
  * bounds them. Each redelivery waits for its
  * time in {@link #REDELIVERY_DUE}, counted from the original delivery: the gaps double, so the attempts of one event
  * outlast a long inbox admission stall instead of being spent on the next few runs while it lasts. A GUID whose latest answer
@@ -100,9 +106,9 @@ public class GitHubWebhookRedelivery {
     static final Duration WINDOW = Duration.ofHours(2);
 
     /**
-     * How far a run reads back when it does not know where the previous run left off: GitHub keeps a delivery for 3
-     * days, and this stays an hour short of that, so a redelivery requested at its end is still accepted. It covers
-     * a server stopped from a Friday evening to a Monday morning.
+     * The furthest a run reads back, and how far it reads when no run stored a position yet: GitHub keeps a delivery
+     * for 3 days, and this stays an hour short of that, so a redelivery requested at its end is still accepted. It
+     * covers a server stopped from a Friday evening to a Monday morning.
      */
     // Public so a test can hold the inbox's dedup window above it.
     public static final Duration RECOVERY_WINDOW = Duration.ofDays(3).minusHours(1);
@@ -151,12 +157,10 @@ public class GitHubWebhookRedelivery {
     private final Counter truncated;
     private final AtomicInteger unrecovered = new AtomicInteger();
     private final Sleeper sleeper;
+    private final GitHubWebhookRedeliveryPositionRepository positions;
 
-    /**
-     * How far the next run reads back, or null before this server's first complete read. Runs of one server never
-     * overlap, and another server reads back from its own value.
-     */
-    private @Nullable Instant readFrom;
+    /** The stored position as this server last read or wrote it; the gauge reads it. */
+    private final AtomicReference<@Nullable Instant> position = new AtomicReference<>();
 
     /** Waits between requests; a test replaces it. */
     @FunctionalInterface
@@ -170,8 +174,9 @@ public class GitHubWebhookRedelivery {
             Clock clock,
             MeterRegistry meterRegistry,
             RestClient.Builder restClients,
-            @Value("${hephaestus.integration.github.app.api-base-url:" + GITHUB_API_BASE_URL + "}") String apiBaseUrl) {
-        this(tokens, clock, meterRegistry, restClients, apiBaseUrl, duration -> Thread.sleep(duration));
+            @Value("${hephaestus.integration.github.app.api-base-url:" + GITHUB_API_BASE_URL + "}") String apiBaseUrl,
+            GitHubWebhookRedeliveryPositionRepository positions) {
+        this(tokens, clock, meterRegistry, restClients, apiBaseUrl, positions, duration -> Thread.sleep(duration));
     }
 
     GitHubWebhookRedelivery(
@@ -180,7 +185,9 @@ public class GitHubWebhookRedelivery {
             MeterRegistry meterRegistry,
             RestClient.Builder restClients,
             String apiBaseUrl,
+            GitHubWebhookRedeliveryPositionRepository positions,
             Sleeper sleeper) {
+        this.positions = positions;
         this.tokens = tokens;
         this.clock = clock;
         this.sleeper = sleeper;
@@ -205,6 +212,22 @@ public class GitHubWebhookRedelivery {
                         + " have no attempts left")
                 .strongReference(true)
                 .register(meterRegistry);
+        TimeGauge.builder(
+                        GitHubMetrics.GITHUB_WEBHOOK_REDELIVERY_POSITION_AGE,
+                        position,
+                        TimeUnit.MILLISECONDS,
+                        this::ageMillis)
+                .description("How far back the stored position of the GitHub webhook redelivery runs lies, as this"
+                        + " server last read or wrote it")
+                .strongReference(true)
+                .register(meterRegistry);
+    }
+
+    private double ageMillis(AtomicReference<@Nullable Instant> stored) {
+        Instant from = stored.get();
+        return from == null
+                ? Double.NaN
+                : Duration.between(from, clock.instant()).toMillis();
     }
 
     private static Counter outcome(MeterRegistry meterRegistry, String outcome) {
@@ -253,7 +276,6 @@ public class GitHubWebhookRedelivery {
                 if (originalAt.isBefore(nextReadFrom)) nextReadFrom = originalAt;
             }
         }
-        readFrom = nextReadFrom;
         // The oldest events leave the window first.
         due.sort(Comparator.comparing(
                 attempts -> Objects.requireNonNull(original(attempts)).deliveredAt()));
@@ -284,6 +306,9 @@ public class GitHubWebhookRedelivery {
                 break;
             }
         }
+        // Stored last: a run that stops before this line leaves the position, and the next run reads the same events.
+        positions.save(new GitHubWebhookRedeliveryPosition(GitHubWebhookRedeliveryPosition.SINGLETON_ID, nextReadFrom));
+        position.set(nextReadFrom);
         // A refused or rate-limited event keeps its attempts and is due again in the next run.
         int deferred = due.size() - redelivered;
         unrecovered.set(lost);
@@ -328,7 +353,11 @@ public class GitHubWebhookRedelivery {
     /** Where this run reads back to: never further than GitHub keeps deliveries. */
     private Instant since(Instant start) {
         Instant oldest = start.minus(RECOVERY_WINDOW);
-        Instant from = readFrom;
+        Instant from = positions
+                .findById(GitHubWebhookRedeliveryPosition.SINGLETON_ID)
+                .map(GitHubWebhookRedeliveryPosition::getReadFrom)
+                .orElse(null);
+        position.set(from);
         if (from == null) return oldest;
         Instant earliest = from.isBefore(start.minus(WINDOW)) ? from : start.minus(WINDOW);
         return earliest.isBefore(oldest) ? oldest : earliest;
@@ -355,6 +384,7 @@ public class GitHubWebhookRedelivery {
             List<Delivery> deliveries = response.getBody() == null ? List.of() : response.getBody();
             for (Delivery delivery : deliveries) {
                 if (delivery.deliveredAt().isBefore(since)) return byGuid;
+                if (!delivery.handled()) continue;
                 byGuid.computeIfAbsent(delivery.guid(), guid -> new ArrayList<>())
                         .add(delivery);
             }
@@ -461,6 +491,11 @@ public class GitHubWebhookRedelivery {
 
         boolean original() {
             return !redelivery;
+        }
+
+        /** Whether a handler reads the event type. A delivery that names no type counts as handled. */
+        boolean handled() {
+            return event == null || GitHubEventType.fromString(event) != null;
         }
 
         /** GitHub counts only a 2xx answer as delivered; a redirect is a failed delivery. */

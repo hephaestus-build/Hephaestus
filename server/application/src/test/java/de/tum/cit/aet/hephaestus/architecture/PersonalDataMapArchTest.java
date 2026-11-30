@@ -122,6 +122,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "connection",
             "connection_activity",
             "fx_rate",
+            // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
+            "github_webhook_redelivery_position",
             "identity_provider",
             "issue_blocking",
             "issue_label",
