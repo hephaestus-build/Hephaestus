@@ -174,7 +174,9 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                         personal,
                         "audience = 'TEAM', audience_team_id = '" + team + "'",
                         "a review keeps the audience"),
-                new Change(personal, "version_kind = 'SUBMITTED_VERSION'", "a review keeps the audience"))) {
+                new Change(personal, "version_kind = 'SUBMITTED_VERSION'", "a review keeps the audience"),
+                // The guard that this change replaces also keeps the lineage of #5705.
+                new Change(personal, "lineage_setup_id = '" + setup(course) + "'", "its lineage"))) {
             assertThatThrownBy(() -> jdbc.update("UPDATE review SET " + row.change() + " WHERE id = ?", row.review()))
                     .as(row.change())
                     .isInstanceOf(DataIntegrityViolationException.class)

@@ -29,7 +29,7 @@ ALTER TABLE public.review DROP CONSTRAINT ck_review_audience_required;
         <rollback><sql>SELECT 1;</sql></rollback>
     </changeSet>
     <changeSet id="1796025711634-4" author="hephaestus">
-        <comment>A review keeps the audience and the kind of version it was created with. No review is without them, so none may get them later. Only the first seal is still set once, because a review is created before it seals.</comment>
+        <comment>A review keeps the audience and the kind of version it was created with. No review is without them, so none may get them later. The setup, the lineage and the first seal keep the rules of their own change sets: only the first seal is still set once, because a review is created before it seals.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION public.refuse_review_audience_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -37,8 +37,9 @@ BEGIN
         OR NEW.audience_team_id IS DISTINCT FROM OLD.audience_team_id
         OR NEW.version_kind IS DISTINCT FROM OLD.version_kind
         OR (NEW.setup_id IS NOT NULL AND NEW.setup_id IS DISTINCT FROM OLD.setup_id)
+        OR NEW.lineage_setup_id IS DISTINCT FROM OLD.lineage_setup_id
         OR (OLD.sealed_at IS NOT NULL AND NEW.sealed_at IS DISTINCT FROM OLD.sealed_at) THEN
-        RAISE EXCEPTION 'a review keeps the audience, the kind of version, the setup it was created with and its first seal' USING ERRCODE = '23514';
+        RAISE EXCEPTION 'a review keeps the audience, the kind of version, the setup it was created with, its lineage and its first seal' USING ERRCODE = '23514';
     END IF;
     RETURN NULL;
 END $$;
@@ -51,8 +52,9 @@ BEGIN
             AND (NEW.audience IS DISTINCT FROM OLD.audience OR NEW.audience_team_id IS DISTINCT FROM OLD.audience_team_id))
         OR (OLD.version_kind IS NOT NULL AND NEW.version_kind IS DISTINCT FROM OLD.version_kind)
         OR (NEW.setup_id IS NOT NULL AND NEW.setup_id IS DISTINCT FROM OLD.setup_id)
+        OR NEW.lineage_setup_id IS DISTINCT FROM OLD.lineage_setup_id
         OR (OLD.sealed_at IS NOT NULL AND NEW.sealed_at IS DISTINCT FROM OLD.sealed_at) THEN
-        RAISE EXCEPTION 'a review keeps the audience, the kind of version, the setup it was created with and its first seal' USING ERRCODE = '23514';
+        RAISE EXCEPTION 'a review keeps the audience, the kind of version, the setup it was created with, its lineage and its first seal' USING ERRCODE = '23514';
     END IF;
     RETURN NULL;
 END $$;
