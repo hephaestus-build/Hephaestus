@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -37,6 +40,9 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorWorkspaceCleanup cleanup;
+
+    @Autowired
+    private MentorPersonDataCatalog catalog;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -302,6 +308,54 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                 .containsOnly(1);
     }
 
+    /**
+     * A person-data request lists and erases the person's own effects and the effects of the questions that they
+     * asked a team, which their binding cannot read. A colleague's effects stay, and a team effect that names no person
+     * goes later with its request.
+     */
+    @Test
+    void shouldListAndEraseThePersonsEffectsAndTheirTeamQuestionsEffectsOnly() {
+        long workspace = workspace();
+        UUID team = team(workspace);
+        UUID request = slackRequest(workspace, member);
+        UUID answer = effect(workspace, person(member), request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        UUID notice = effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
+        UUID asked = teamEffect(workspace, team, member);
+        UUID colleagues = teamEffect(workspace, team, colleague);
+        UUID teamRequest = teamRequest(workspace, team, member);
+        UUID nobodys = effect(workspace, teamOf(team, null), teamRequest, "RECEIPT", "APP", "r:" + teamRequest);
+        var store = effectStore();
+
+        var selection = as(() -> owners.ofJob(member), () -> store.select(scope(member)));
+        assertThat(selection.rows().stream().map(row -> row.columns().get("id")))
+                .containsExactlyInAnyOrder(answer.toString(), notice.toString(), asked.toString());
+        assertThat(as(() -> owners.ofJob(member), () -> store.erase(selection, scope(member))))
+                .isEqualTo(3L);
+
+        assertThat(List.of(count(answer), count(notice), count(asked))).as("the person's effects").containsOnly(0);
+        assertThat(List.of(count(colleagues), count(nobodys))).as("every other effect").containsOnly(1);
+    }
+
+    /** The export names each effect by its references. It leaves out the marker and the route fingerprint. */
+    @Test
+    void shouldExportAnEffectWithoutItsMarkerOrRouteFingerprint() {
+        long workspace = workspace();
+        UUID team = team(workspace);
+        UUID notice = effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7");
+        UUID asked = teamEffect(workspace, team, member);
+        var store = effectStore();
+
+        var records = as(() -> owners.ofJob(member), () -> store.export(store.select(scope(member)), scope(member)));
+
+        assertThat(records.stream().map(record -> record.path("id").asString()))
+                .containsExactlyInAnyOrder(notice.toString(), asked.toString());
+        for (var record : records) {
+            assertThat(record.has("effect_key")).isTrue();
+            assertThat(record.has("marker")).isFalse();
+            assertThat(record.has("route_fingerprint")).isFalse();
+        }
+    }
+
     /** A purge's every kind of effect: a person's Slack and app effects, a notice and a team's effects. */
     private List<UUID> everyKind(long workspace) {
         UUID team = team(workspace);
@@ -469,6 +523,17 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
             bind.run();
             return work.get();
         }));
+    }
+
+    private PersonDataContributor effectStore() {
+        return catalog.contributors().stream()
+                .filter(store -> store.store().equals("mentor_effect"))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static PersonScope scope(long account) {
+        return new PersonScope(account, List.of(), List.of());
     }
 
     private int count(UUID effect) {

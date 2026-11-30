@@ -204,10 +204,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "Mentor control (ADR 0158). Intake writes come only in a release after the registration"),
             Map.entry(
                     "mentor_attempt_basis_edge",
-                    "Mentor control (ADR 0158). Intake writes come only in a release after the registration"),
-            Map.entry(
-                    "mentor_effect",
-                    "Mentor effects (ADR 0158). Effect writes come only in a release after the registration"));
+                    "Mentor control (ADR 0158). Intake writes come only in a release after the registration"));
 
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
     private static final Map<String, SecurityRetention> SECURITY_RETENTION = Map.of(

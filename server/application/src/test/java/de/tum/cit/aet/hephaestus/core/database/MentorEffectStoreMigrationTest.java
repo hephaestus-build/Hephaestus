@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /**
- * The effect store's rollback restores the previous mentor catalog, the bodies of the two workspace erasers too. It
- * removes the effects and keeps the requests that they belonged to.
+ * The effect store's rollback restores the previous mentor catalog, with the bodies of the workspace and member
+ * erasers. It removes the effects and keeps the requests that they belonged to.
  */
 @Tag("database")
 class MentorEffectStoreMigrationTest {
@@ -48,7 +48,8 @@ class MentorEffectStoreMigrationTest {
                 FROM pg_class WHERE relkind = 'r' AND relname LIKE 'mentor\\_%'
                 UNION ALL
                 SELECT 'function ' || pg_get_functiondef(oid) FROM pg_proc
-                WHERE proname IN ('mentor_erase_workspace', 'mentor_erase_slack')
+                WHERE proname IN ('mentor_erase_workspace', 'mentor_erase_slack', 'mentor_member_rows',
+                    'mentor_erase_member')
             ) catalog ORDER BY line
             """;
 

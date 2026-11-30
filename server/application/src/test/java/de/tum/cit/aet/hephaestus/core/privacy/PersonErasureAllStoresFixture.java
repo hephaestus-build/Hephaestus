@@ -1099,6 +1099,7 @@ final class PersonErasureAllStoresFixture {
         UUID own = mentorSource(account, workspace, "SLACK", 7L, "PERSONAL", null);
         UUID ownRequest = mentorRequest(account, own, "PERSONAL", null, null);
         mentorAttempt(ownRequest);
+        mentorEffect(account, workspace, ownRequest, "PERSONAL", null);
         UUID event = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_event(id, account_id, binding_id, native_event_id, kind, source_id, request_id,
@@ -1109,7 +1110,36 @@ final class PersonErasureAllStoresFixture {
         owner.update("INSERT INTO mentor_owner(account_id, created_at) VALUES (?, now())", account);
         seeded.add(new SeededRow("mentor_owner", Map.of("account_id", account)));
         UUID asked = mentorSource(account, workspace, "APP", null, "TEAM", team);
-        mentorAttempt(mentorRequest(account, asked, "TEAM", team, workspace));
+        UUID askedRequest = mentorRequest(account, asked, "TEAM", team, workspace);
+        mentorAttempt(askedRequest);
+        mentorEffect(account, workspace, askedRequest, "TEAM", team);
+    }
+
+    /** The request's terminal effect, with the person as its route's asker. */
+    private void mentorEffect(long account, long workspace, UUID request, String ownerKind, @Nullable UUID team) {
+        UUID effect = UUID.randomUUID();
+        owner.update(
+                """
+                INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,
+                    request_version, effect_key, kind, audience_transport, audience_container_id, transport,
+                    route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
+                    route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
+                    scope_consent_epoch, scope_authority, deadline, marker, delivery_generation, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'ANSWER', 'APP', 'T1', 'APP', 'T1', 'T1', '1700000000.000100', 7, ?,
+                    ?, ?, 1, 1, 1, 'PERSONAL', now() + interval '1 hour', ?, 0, now())
+                """,
+                effect,
+                account,
+                ownerKind,
+                team,
+                workspace,
+                request,
+                "request:" + request + ":terminal",
+                account,
+                CANARY + "-asker-" + account,
+                "f".repeat(64),
+                "m".repeat(64));
+        seeded.add(new SeededRow("mentor_effect", Map.of("id", effect)));
     }
 
     private UUID mentorSource(
