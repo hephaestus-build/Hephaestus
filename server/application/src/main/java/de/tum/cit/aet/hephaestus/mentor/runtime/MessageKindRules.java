@@ -59,5 +59,5 @@ class MessageKindRules implements MentorRequestKindRules {
 
     /** R2 stores no answer text: the commit's request state is the whole record until the effect units add theirs. */
     @Override
-    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorAttempt.EndReason end) {}
+    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {}
 }
