@@ -121,8 +121,8 @@ describe("Practices across the workspace", () => {
 		await screen.findByText("11", undefined, ROUTE_RENDER_WAIT);
 		expect(tileWindows()).toStrictEqual(["DAYS_30"]);
 
-		const range = screen.getByRole("toolbar", { name: "Time range" });
-		await userEvent.click(within(range).getByRole("button", { name: "Last 90 days" }));
+		const range = screen.getByRole("radiogroup", { name: "Time range" });
+		await userEvent.click(within(range).getByRole("radio", { name: "Last 90 days" }));
 
 		await waitFor(() => {
 			expect(router.state.location.search).toMatchObject({ window: "DAYS_90" });
@@ -130,7 +130,7 @@ describe("Practices across the workspace", () => {
 		await screen.findByText("29", undefined, ROUTE_RENDER_WAIT);
 		expect(tileWindows()).toStrictEqual(["DAYS_30", "DAYS_90"]);
 
-		await userEvent.click(within(range).getByRole("button", { name: "Last 7 days" }));
+		await userEvent.click(within(range).getByRole("radio", { name: "Last 7 days" }));
 		await waitFor(() => {
 			expect(router.state.location.search).toMatchObject({ window: "DAYS_7" });
 		});

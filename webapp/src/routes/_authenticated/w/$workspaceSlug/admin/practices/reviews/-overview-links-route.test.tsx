@@ -65,8 +65,8 @@ describe("the overview's figures open the lists filtered to them", () => {
 		const { overviewReads } = serveAttention();
 		const { router } = renderRouteAtWithRouter(`${OVERVIEW}?range=all`);
 
-		const allTime = await screen.findByRole("button", { name: "All time" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(allTime.getAttribute("aria-pressed")).toBe("true"));
+		const allTime = await screen.findByRole("radio", { name: "All time" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(allTime.getAttribute("aria-checked")).toBe("true"));
 		// All time asks for no first day, and reads no period before it.
 		await waitFor(() => expect(overviewReads.length).toBeGreaterThan(0));
 		expect(overviewReads.every((from) => from === "")).toBe(true);
@@ -97,7 +97,7 @@ describe("the overview's range across the tabs", () => {
 		const { router } = renderRouteAtWithRouter(OVERVIEW);
 
 		await userEvent.click(
-			await screen.findByRole("button", { name: "All time" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("radio", { name: "All time" }, ROUTE_RENDER_WAIT),
 		);
 		const tabs = screen.getByRole("navigation", { name: "Practice review sections" });
 		await userEvent.click(within(tabs).getByRole("link", { name: /^Reviews/u }));
@@ -112,14 +112,14 @@ describe("the overview's range across the tabs", () => {
 			() => expect(router.state.location.search).toMatchObject({ range: "all" }),
 			ROUTE_RENDER_WAIT,
 		);
-		const allTime = await screen.findByRole("button", { name: "All time" }, ROUTE_RENDER_WAIT);
-		expect(allTime.getAttribute("aria-pressed")).toBe("true");
+		const allTime = await screen.findByRole("radio", { name: "All time" }, ROUTE_RENDER_WAIT);
+		expect(allTime.getAttribute("aria-checked")).toBe("true");
 
 		// An address that names a range wins over the remembered one, and is remembered in turn.
 		router.history.push(`${OVERVIEW}?range=7d`);
 		await waitFor(
 			() =>
-				expect(screen.getByRole("button", { name: "7 days" }).getAttribute("aria-pressed")).toBe(
+				expect(screen.getByRole("radio", { name: "7 days" }).getAttribute("aria-checked")).toBe(
 					"true",
 				),
 			ROUTE_RENDER_WAIT,

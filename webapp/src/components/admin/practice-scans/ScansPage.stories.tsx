@@ -114,8 +114,8 @@ export const OneRepository: Story = {
 /** The status filter keeps the repository filter and asks for one status. */
 export const FilterByStatus: Story = {
 	play: async ({ args, canvas, userEvent }) => {
-		const toolbar = canvas.getByRole("toolbar", { name: "Status" });
-		await userEvent.click(within(toolbar).getByRole("button", { name: "Failed" }));
+		const group = canvas.getByRole("radiogroup", { name: "Status" });
+		await userEvent.click(within(group).getByRole("radio", { name: "Failed" }));
 		await expect(args.onFiltersChange).toHaveBeenCalledWith({
 			status: "FAILED",
 			repositoryItemId: undefined,

@@ -387,7 +387,7 @@ export const ObservationsTimeframe: Story = {
 	args: { tab: "results", renderObservation: completeDetail },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
-		const range = screen.getByRole("toolbar", { name: "Timeframe" });
+		const range = screen.getByRole("radiogroup", { name: "Timeframe" });
 		// In the tab row, right of Guide: one setting for the Feedback and the Observations tab.
 		await expect(screen.getByRole("tabpanel", { name: /^Observations/u })).not.toContainElement(
 			range,
@@ -395,18 +395,18 @@ export const ObservationsTimeframe: Story = {
 		await expect(screen.getByRole("tablist", { name: "Practice" }).parentElement).toContainElement(
 			range,
 		);
-		await expect(within(range).getByRole("button", { name: "All time" })).toHaveAttribute(
-			"aria-pressed",
+		await expect(within(range).getByRole("radio", { name: "All time" })).toHaveAttribute(
+			"aria-checked",
 			"true",
 		);
 		await expect(
 			within(range)
-				.getAllByRole("button")
-				.map((button) => button.textContent),
+				.getAllByRole("radio")
+				.map((radio) => radio.textContent),
 		).toStrictEqual(["Last 7 days", "Last 30 days", "Last 90 days", "All time"]);
-		await userEvent.click(within(range).getByRole("button", { name: "Last 30 days" }));
-		await expect(within(range).getByRole("button", { name: "Last 30 days" })).toHaveAttribute(
-			"aria-pressed",
+		await userEvent.click(within(range).getByRole("radio", { name: "Last 30 days" }));
+		await expect(within(range).getByRole("radio", { name: "Last 30 days" })).toHaveAttribute(
+			"aria-checked",
 			"true",
 		);
 		// The timeframe is not one of the tab's own filters: no Reset appears for it, and no line
@@ -479,10 +479,10 @@ export const TimeframeMatchesNothing: Story = {
 		await expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
 		await userEvent.click(screen.getByRole("button", { name: "Show all time" }));
 		await expect(
-			within(screen.getByRole("toolbar", { name: "Timeframe" })).getByRole("button", {
+			within(screen.getByRole("radiogroup", { name: "Timeframe" })).getByRole("radio", {
 				name: "All time",
 			}),
-		).toHaveAttribute("aria-pressed", "true");
+		).toHaveAttribute("aria-checked", "true");
 	},
 };
 
@@ -498,11 +498,11 @@ export const ResetKeepsTheTimeframe: Story = {
 		await userEvent.click(screen.getByRole("button", { name: "Reset" }));
 		await expect(screen.getByRole("searchbox", { name: "Search observations" })).toHaveValue("");
 		await expect(
-			within(screen.getByRole("toolbar", { name: "Timeframe" })).getByRole("button", {
+			within(screen.getByRole("radiogroup", { name: "Timeframe" })).getByRole("radio", {
 				name: "Last 30 days",
 			}),
-		).toHaveAttribute("aria-pressed", "true");
-		await expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		).toHaveAttribute("aria-checked", "true");
+		await expect(screen.queryByRole("radio", { name: "Reset" })).not.toBeInTheDocument();
 	},
 };
 
@@ -605,8 +605,8 @@ export const FeedbackTimeframe: Story = {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Feedback/u }));
 		const panel = screen.getByRole("tabpanel", { name: /^Feedback/u });
 		const narrowed = within(panel).queryAllByRole("article").length;
-		const range = screen.getByRole("toolbar", { name: "Timeframe" });
-		await userEvent.click(within(range).getByRole("button", { name: "All time" }));
+		const range = screen.getByRole("radiogroup", { name: "Timeframe" });
+		await userEvent.click(within(range).getByRole("radio", { name: "All time" }));
 		await expect(within(panel).queryAllByRole("article").length).toBeGreaterThan(narrowed);
 	},
 };
@@ -794,7 +794,7 @@ export const GuideTab: Story = {
 		).toBe(true);
 		await expect(screen.queryByText("Read more")).not.toBeInTheDocument();
 		// A guide does not change over time, so the tab row shows no timeframe here.
-		await expect(screen.queryByRole("toolbar", { name: "Timeframe" })).toBeNull();
+		await expect(screen.queryByRole("radiogroup", { name: "Timeframe" })).toBeNull();
 	},
 };
 

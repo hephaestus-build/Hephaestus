@@ -480,11 +480,11 @@ export const AttentionFilter: Story = {
 		canvas.getByText("acme/fresh-service");
 		canvas.getByText("acme/stale-service");
 
-		await userEvent.click(canvas.getByRole("button", { name: /attention \(1\)/iu }));
+		await userEvent.click(canvas.getByRole("radio", { name: /attention \(1\)/iu }));
 		canvas.getByText("acme/stale-service");
 		await expect(canvas.queryByText("acme/fresh-service")).not.toBeInTheDocument();
 
-		await userEvent.click(canvas.getByRole("button", { name: /fresh \(1\)/iu }));
+		await userEvent.click(canvas.getByRole("radio", { name: /fresh \(1\)/iu }));
 		canvas.getByText("acme/fresh-service");
 		await expect(canvas.queryByText("acme/stale-service")).not.toBeInTheDocument();
 	},
@@ -494,13 +494,13 @@ export const AttentionFacetFallsBackWhenCleared: Story = {
 	args: { resources: [] },
 	render: ({ resources: _ownedByTheHarness, ...args }) => <FacetFallbackHarness {...args} />,
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /attention \(1\)/iu }));
+		await userEvent.click(canvas.getByRole("radio", { name: /attention \(1\)/iu }));
 		canvas.getByText("acme/stale-service");
 		await expect(canvas.queryByText("acme/fresh-service")).not.toBeInTheDocument();
 
 		await userEvent.click(canvas.getByRole("button", { name: /heal the stale row/iu }));
 
-		await expect(canvas.queryByRole("button", { name: /attention/iu })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("radio", { name: /attention/iu })).not.toBeInTheDocument();
 		await expect(
 			canvas.queryByText(/no repositories match the current filter/iu),
 		).not.toBeInTheDocument();

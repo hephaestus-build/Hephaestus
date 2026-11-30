@@ -89,7 +89,7 @@ export const Default: Story = {
 		);
 		await expect(within(table).getAllByRole("link", { name: /^Open problem /u })).toHaveLength(5);
 
-		await userEvent.click(canvas.getByRole("button", { name: "Absent (2)" }));
+		await userEvent.click(canvas.getByRole("radio", { name: "Absent (2)" }));
 		await expect(args.onFilterChange).toHaveBeenCalledWith("ABSENT");
 	},
 };

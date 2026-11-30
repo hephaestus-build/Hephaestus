@@ -82,7 +82,7 @@ export const Default: Story = {
 			"Repositories",
 			"Timeline",
 		]);
-		await userEvent.click(canvas.getByRole("button", { name: "All time" }));
+		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as Markdown" }));
 		await expect(onCopy).toHaveBeenCalledOnce();
@@ -136,8 +136,8 @@ export const CustomRange: Story = {
 		await expect(
 			canvas.getByRole("button", { name: `${periodLabel(args.period)}, custom range` }),
 		).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "30 days" })).toHaveAttribute(
-			"aria-pressed",
+		await expect(canvas.getByRole("radio", { name: "30 days" })).toHaveAttribute(
+			"aria-checked",
 			"false",
 		);
 	},

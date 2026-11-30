@@ -24,6 +24,7 @@ import {
 	EmptyTitle,
 } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
 	Select,
 	SelectContent,
@@ -31,7 +32,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
 	isKnownItemKind,
 	ITEM_KIND_VALUES,
@@ -408,30 +408,22 @@ function CatalogFilters({
 					))}
 				</SelectContent>
 			</Select>
-			{/* `toolbar`, not the default `group`: Base UI gives the group a roving tabindex, and
-			    `toolbar` is the role that contract belongs to. `radiogroup` would be worse — the items
-			    are `aria-pressed`, not radios. */}
-			<ToggleGroup
-				role="toolbar"
-				value={[status]}
-				onValueChange={(value) =>
-					value[0] &&
-					onSearchChange({
-						...search,
-						status: value[0] === "ALL" ? undefined : value[0],
-					})
-				}
-				variant="outline"
-				size="sm"
+			<SegmentedControl
+				value={status}
+				onValueChange={(value) => {
+					if (value !== null) {
+						onSearchChange({ ...search, status: value === "ALL" ? undefined : value });
+					}
+				}}
 				aria-label="Filter by inclusion in workspaces"
-				className="hidden lg:flex"
+				className="hidden lg:inline-flex"
 			>
 				{STATUS_FILTERS.map((filter) => (
-					<ToggleGroupItem key={filter.value} value={filter.value} className="min-w-0">
+					<SegmentedControlItem key={filter.value} value={filter.value}>
 						{filter.label}
-					</ToggleGroupItem>
+					</SegmentedControlItem>
 				))}
-			</ToggleGroup>
+			</SegmentedControl>
 			<Select
 				items={kinds}
 				value={kind}

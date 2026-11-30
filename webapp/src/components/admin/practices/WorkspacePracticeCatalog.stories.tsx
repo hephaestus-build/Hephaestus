@@ -294,10 +294,10 @@ export const NarrowContainer: Story = {
 	],
 	parameters: { chromatic: { viewports: [320, 931, 1440] } },
 	play: async ({ canvas }) => {
-		const toolbar = canvas.queryByRole("toolbar", { name: "Filter by kind of work" });
+		const group = canvas.queryByRole("radiogroup", { name: "Filter by kind of work" });
 		const controls = [
-			...(toolbar
-				? within(toolbar).getAllByRole("button")
+			...(group
+				? within(group).getAllByRole("radio")
 				: [canvas.getByRole("combobox", { name: "Filter by kind of work" })]),
 			canvas.getByRole("button", { name: "Show catalog" }),
 			canvas.getByRole("button", { name: "Create group" }),

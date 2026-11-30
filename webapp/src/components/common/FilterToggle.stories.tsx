@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { checkPattern } from "@ui-sdk/core/testing";
 import { expect, fn, within } from "storybook/test";
 
 import { Stateful } from "@/stories/stateful";
@@ -38,28 +39,28 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
 	play: async ({ args, canvas, userEvent }) => {
-		const toolbar = canvas.getByRole("toolbar", { name: "Filter by kind of work" });
-		await userEvent.click(within(toolbar).getByRole("button", { name: "Issues" }));
-		await expect(args.onChange).toHaveBeenCalledWith("scm.issue");
+		const filter = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
+		await checkPattern(filter, "radio-group");
+		await userEvent.click(within(filter).getByRole("radio", { name: "Issues" }));
+		await expect(args.onChange).toHaveBeenLastCalledWith("scm.issue");
 	},
 };
 
 /** The chip is shortened to fit the row; the accessible name still names the filter in full. */
 export const ShortenedChipKeepsItsName: Story = {
 	play: async ({ canvas }) => {
-		const toolbar = canvas.getByRole("toolbar", { name: "Filter by kind of work" });
-		await expect(within(toolbar).getByRole("button", { name: "All work" })).toBeVisible();
+		const filter = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
+		await expect(within(filter).getByRole("radio", { name: "All work" })).toBeVisible();
 	},
 };
 
 export const Chosen: Story = {
 	args: { value: "docs.document" },
 	play: async ({ canvas }) => {
-		const toolbar = canvas.getByRole("toolbar", { name: "Filter by kind of work" });
-		const pressed = within(toolbar)
-			.getAllByRole("button")
-			.filter((button) => button.getAttribute("aria-pressed") === "true");
-		await expect(pressed.map((button) => button.textContent)).toEqual(["Documents"]);
+		const filter = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
+		await expect(within(filter).getByRole("radio", { checked: true })).toHaveTextContent(
+			"Documents",
+		);
 	},
 };
 
@@ -67,7 +68,7 @@ export const NarrowViewport: Story = {
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		// The toggle row is display-none here, so the select is the whole control.
+		// The segmented control is display-none here, so the select is the whole control.
 		await expect(canvas.getByRole("combobox", { name: "Filter by kind of work" })).toBeVisible();
 	},
 };

@@ -175,7 +175,7 @@ describe("scans list filters", () => {
 		expect(requests.at(-1)?.searchParams.get("page")).toBe("2");
 
 		await userEvent.click(
-			within(screen.getByRole("toolbar", { name: "Status" })).getByRole("button", {
+			within(screen.getByRole("radiogroup", { name: "Status" })).getByRole("radio", {
 				name: "Failed",
 			}),
 		);
@@ -250,7 +250,7 @@ describe("scans list filters", () => {
 		renderRouteAtWithRouter(`${LIST}?repositoryItemId=42`);
 
 		await screen.findByText("You do not have access to scans", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("toolbar", { name: "Status" })).toBeNull();
+		expect(screen.queryByRole("radiogroup", { name: "Status" })).toBeNull();
 		expect(screen.queryByText(/^Repository:/u)).toBeNull();
 		expect(screen.queryByRole("table")).toBeNull();
 	});

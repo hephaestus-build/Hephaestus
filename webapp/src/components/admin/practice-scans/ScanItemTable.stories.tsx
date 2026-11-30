@@ -82,10 +82,10 @@ export const Default: Story = {
 		await expect(within(withheld).queryByRole("link")).not.toBeInTheDocument();
 		await expect(within(notReviewed).queryByRole("link")).not.toBeInTheDocument();
 
-		await userEvent.click(canvas.getByRole("button", { name: "Withheld" }));
+		await userEvent.click(canvas.getByRole("radio", { name: "Withheld" }));
 		await expect(args.onFilterChange).toHaveBeenCalledWith("WITHHELD");
-		await expect(canvas.getByRole("button", { name: "Withheld" })).toHaveAttribute(
-			"aria-pressed",
+		await expect(canvas.getByRole("radio", { name: "Withheld" })).toHaveAttribute(
+			"aria-checked",
 			"true",
 		);
 	},
