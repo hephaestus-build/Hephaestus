@@ -45,8 +45,11 @@ class SlackReplyDeletionAdapter implements SlackReplyDeletion {
             return failed.isOutcomeUnknown() || LATER.contains(code)
                     ? new Outcome.Transient(code, null)
                     : new Outcome.NotDeletable(code);
-        } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
+        } catch (CredentialUnreadableException unreadable) {
             return new Outcome.NotDeletable("credential_unreadable");
+        } catch (MissingCredentialKeyException missing) {
+            // An operator restores the key, and the same token reads again.
+            return new Outcome.Transient("credential_key_missing", null);
         }
     }
 }
