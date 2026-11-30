@@ -1556,6 +1556,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var pool = poolScenario();
         jdbc.update("UPDATE llm_call_pool SET learned_limit=2 WHERE id=?", pool.poolId());
         var retry = queueRetry(pool);
+        jdbc.update("UPDATE review_job SET submitted_at=now() - interval '1 hour' WHERE id=?", retry.getId());
         var first = LongStream.range(0, 5)
                 .mapToObj(offset -> {
                     var job = queued(pool.selected());
@@ -1564,6 +1565,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                                     + " + make_interval(mins => ?) WHERE id=?",
                             (int) offset,
                             job.getRunId());
+                    // Event reviews go newest job first: the first of these was submitted last.
+                    jdbc.update(
+                            "UPDATE review_job SET submitted_at=now() - make_interval(mins => ?) WHERE id=?",
+                            (int) offset,
+                            job.getId());
                     return job;
                 })
                 .toList();
@@ -1613,6 +1619,40 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         } finally {
             dispatcher.destroy();
         }
+    }
+
+    /**
+     * A person's request goes first. Event reviews follow, newest job first, whatever their ready time. A backfill that
+     * aged into the batch band waits behind them.
+     */
+    @Test
+    void shouldOfferARequestThenTheNewestEventReviewThenAnAgedBackfill() {
+        var pool = poolScenario();
+        var request = queued(pool.selected());
+        var olderEvent = queued(pool.selected());
+        var newerEvent = queued(pool.selected());
+        var backfill = queued(pool.selected());
+        // The ready times alone would offer the backfill first and the request last.
+        submitted(backfill, AgentRunBand.BACKGROUND, "4 hours", "4 hours");
+        submitted(newerEvent, AgentRunBand.BATCH, "5 minutes", "3 hours");
+        submitted(olderEvent, AgentRunBand.BATCH, "2 hours", "2 hours");
+        submitted(request, AgentRunBand.INTERACTIVE, "1 minute", "1 minute");
+
+        assertThat(agentRuns.due(EnumSet.of(AgentRunKind.REVIEW), 0, 500).stream()
+                        .map(run -> run.run().id()))
+                .containsSubsequence(
+                        request.getRunId(), newerEvent.getRunId(), olderEvent.getRunId(), backfill.getRunId());
+    }
+
+    /** Puts the job's run in {@code band} and sets when the job was submitted and when its run became ready. */
+    private void submitted(ReviewJob job, AgentRunBand band, String submittedAgo, String readyAgo) {
+        jdbc.update(
+                "UPDATE review_job SET submitted_at=now()-CAST(? AS interval) WHERE id=?", submittedAgo, job.getId());
+        jdbc.update(
+                "UPDATE agent_run SET band=?, available_at=clock_timestamp()-CAST(? AS interval) WHERE id=?",
+                band.name(),
+                readyAgo,
+                job.getRunId());
     }
 
     @Test

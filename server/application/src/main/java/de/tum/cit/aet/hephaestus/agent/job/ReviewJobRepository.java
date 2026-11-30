@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
 import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.EFFECTIVE_BAND;
+import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.EVENT_FRESHNESS;
+import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.REVIEW_SOURCE;
 
 import de.tum.cit.aet.hephaestus.agent.job.ReviewAttemptHistory.RetainedAttempt;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
@@ -270,10 +272,13 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
      * rank. The claim already holds the maintenance barrier. Do not lock candidates that may need the pool lock.
      */
     @WorkspaceAgnostic("The pool serves multiple active workspaces; the read returns whether earlier work exists")
-    @Query(value = """
+    @Query(
+            value = """
             WITH claimant AS MATERIALIZED (
                 SELECT r.workspace_id, r.id, (""" + EFFECTIVE_BAND + """
-                  ) AS band, r.available_at, (SELECT count(*) FROM agent_run l WHERE l.workspace_id = r.workspace_id
+                  ) AS band, (""" + REVIEW_SOURCE + """
+                  ) AS source, (""" + EVENT_FRESHNESS + """
+                  ) AS freshness, r.available_at, (SELECT count(*) FROM agent_run l WHERE l.workspace_id = r.workspace_id
                     AND l.state = 'LEASED' AND l.id <> r.id) AS leased
                   FROM agent_run r
                  WHERE r.id = :runId AND r.workspace_id = :workspaceId AND r.state = 'LEASED'
@@ -305,8 +310,11 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                       WHERE s.workspace_id = r.workspace_id AND s.concurrency_key = r.concurrency_key
                         AND (s.state = 'LEASED' OR (s.state = 'QUEUED' AND (s.created_at, s.id) < (r.created_at, r.id))))
                   AND (""" + EFFECTIVE_BAND + """
-                       , COALESCE(busy.leased, 0), r.available_at, r.id)
-                      < (SELECT band, leased, available_at, id FROM claimant)
+                       , COALESCE(busy.leased, 0),\s"""
+                    + REVIEW_SOURCE + """
+                       ,\s""" + EVENT_FRESHNESS + """
+                       , r.available_at, r.id)
+                      < (SELECT band, leased, source, freshness, available_at, id FROM claimant)
                   AND j.config_snapshot->'schemaVersion' = to_jsonb(CAST(:schema AS integer))
                   AND :poolId = CASE frozen.model->>'connectionScope'
                     WHEN 'INSTANCE' THEN (
@@ -319,7 +327,8 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                            AND frozen.model->'workspaceId' = to_jsonb(j.workspace_id))
                   END
             )
-            """, nativeQuery = true)
+            """,
+            nativeQuery = true)
     boolean hasEarlierFirstMeasurement(
             @Param("runId") UUID runId,
             @Param("workspaceId") long workspaceId,

@@ -109,7 +109,7 @@ public class ReviewRunKind implements AgentRunHandler {
         compositionUnconfirmed(AgentRunStopReason.DEADLINE);
     }
 
-    /** The band of a review's run: scheduled and backfilled reviews wait behind the ones that work or a person started. */
+    /** The band of a review's model calls: scheduled and backfilled reviews wait behind the ones that work or a person started. */
     public static AgentRunBand band(ReviewOrigin origin) {
         return switch (origin) {
             case SCHEDULE, BACKFILL -> AgentRunBand.BACKGROUND;

@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.agent.run;
 
 import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.DUE_SINCE;
 import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.EFFECTIVE_BAND;
+import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.EVENT_FRESHNESS;
+import static de.tum.cit.aet.hephaestus.agent.run.AgentRunOrder.REVIEW_SOURCE;
 
 import de.tum.cit.aet.hephaestus.core.EvaluationWork;
 import de.tum.cit.aet.hephaestus.core.MaintenanceBarrier;
@@ -152,7 +154,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
                  ) ELSE r.created_at END
             """;
 
-    String ORDER = "ORDER BY " + EFFECTIVE_BAND + ", COALESCE(busy.leased, 0), " + ORDER_AGE + ", r.id\n";
+    String ORDER = "ORDER BY " + EFFECTIVE_BAND + ", COALESCE(busy.leased, 0), " + REVIEW_SOURCE + ", "
+            + EVENT_FRESHNESS + ", " + ORDER_AGE + ", r.id\n";
 
     String PICK_ONE = """
             LIMIT 1 FOR UPDATE OF r SKIP LOCKED
