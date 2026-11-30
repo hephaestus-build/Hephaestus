@@ -414,9 +414,11 @@ sandboxes of those workspaces.
 Other tool results stay. Hephaestus's messages stay whole, including their stored hidden reasoning and
 tool-call arguments. These can repeat what a context folder result showed.
 
-A conversation turn stores its context folder results when it ends. Its end waits until a running erasure
-finishes. If the last step of an erasure ran after the turn started, the end stores those results
-redacted. That step does not record its workspaces, so this applies to turns in every workspace.
+A conversation turn stores its context folder results when it ends. The last step holds a lock on each
+workspace that it selects until it commits. A turn in such a workspace cannot write or end while the
+step runs. The step also removes the turn's sandbox, so the turn does not end with what it read before.
+It starts again and reads only data that the erasure already removed. A turn in a workspace that the
+step did not select ends normally and keeps its results.
 
 A turn that starts after that step reads only data that the erasure already removed. If an earlier step
 fails, the last step has not run yet. It runs when the erasure resumes and then redacts the results
@@ -710,9 +712,9 @@ The [restore procedure](../erasure-recovery.mdx) owns the manifest, sequence and
 Person erasure clears copying tool results, later Hephaestus answers in those conversations, and answers in their child conversations.
 It also clears summaries and search results that could copy those words.
 The ledger reports each changed message to open conversations.
-A context change revokes a running turn's sandbox, so the attempt's next write is refused. A server serves the turn's last partial answer until the turn ends.
-A reconnected server checks the durable erasure receipts before keeping an older attempt.
+A context change revokes a running turn's sandbox, so the attempt's next write is refused.
+Every server then drops the turn's partial answer, and each open stream receives a snapshot without it.
 
-Partial-answer writes and attempt completion share the erasure fence, so a late callback cannot restore copied content.
+Partial-answer writes and attempt completion share the erasure's locks, so a late callback cannot restore copied content.
 This includes an answer that used earlier context without another tool call.
 A turn started after erasure reads the erased sources.

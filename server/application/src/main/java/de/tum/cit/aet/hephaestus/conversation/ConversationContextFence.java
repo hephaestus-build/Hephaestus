@@ -37,12 +37,6 @@ public class ConversationContextFence {
         return conversations.tryShare(key(workspaceId));
     }
 
-    /** Shares the workspace's fence until the transaction ends, waiting for an eraser within the lock bound. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void share(long workspaceId) {
-        conversations.shareHistory(key(workspaceId));
-    }
-
     private static String key(long workspaceId) {
         return "conversation-context:" + workspaceId;
     }

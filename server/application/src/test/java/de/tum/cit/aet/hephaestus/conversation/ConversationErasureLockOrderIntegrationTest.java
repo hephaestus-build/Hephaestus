@@ -46,6 +46,7 @@ class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
     void shouldRefuseAHandoffDuringAnErasureAndLetAnErasureWaitForAHandoffInFlight() {
         long workspaceId = ThreadLocalRandom.current().nextLong(1_000_000, 2_000_000);
         var handedOff = new AtomicBoolean();
+        var handoffCommitted = new AtomicBoolean();
         var erasedAfterHandoff = new AtomicBoolean();
 
         ConversationErasureInterleavings.inBothOrders(
@@ -53,15 +54,18 @@ class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
                 ROUNDS,
                 hold -> transactions.executeWithoutResult(status -> {
                     fence.exclude(List.of(workspaceId));
-                    erasedAfterHandoff.set(handedOff.get());
+                    erasedAfterHandoff.set(handoffCommitted.get());
                     hold.run();
                     changes.changed(workspaceId);
                 }),
-                hold -> transactions.executeWithoutResult(status -> {
-                    boolean shared = conversations.tryShareContext(workspaceId);
-                    handedOff.set(shared);
-                    if (shared) hold.run();
-                }),
+                hold -> {
+                    transactions.executeWithoutResult(status -> {
+                        boolean shared = conversations.tryShareContext(workspaceId);
+                        handedOff.set(shared);
+                        if (shared) hold.run();
+                    });
+                    handoffCommitted.set(handedOff.get());
+                },
                 order -> {
                     if (order == Order.ERASER_FIRST) {
                         assertThat(handedOff)
@@ -74,6 +78,7 @@ class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
                                 .isTrue();
                     }
                     handedOff.set(false);
+                    handoffCommitted.set(false);
                     erasedAfterHandoff.set(false);
                 });
     }

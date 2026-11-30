@@ -147,7 +147,9 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A busy fence answers `503`, so they never wait on it while they hold a row.
   The erasure's revocation of the sandboxes commits with it, so a later write of a turn there is refused.
   An exclusive holder of the context fence may take the rows of steps 5 to 8 in its own order, because no turn writes beside it.
-  No turn locks a row of step 3, also not through a foreign key, so an eraser locks those rows before the fence.
+  A turn locks no row of step 3, with one exception: its inserts take `FOR KEY SHARE` on the workspace row through their foreign keys.
+  So an eraser locks the rows of step 3 before the fence.
+  Before the fence, it takes the workspace row only in a mode that does not conflict with `FOR KEY SHARE`, such as `FOR SHARE` (`WorkspaceLocks.holdForErasure`).
 - Use `pg_advisory_xact_lock`. It is "automatically released at the end of the transaction".
   Use a session lock only on a dedicated connection that you release in `finally`.
 - Work that calls a network service and must run one at a time takes a `ClusterLock`, not `synchronized`.
