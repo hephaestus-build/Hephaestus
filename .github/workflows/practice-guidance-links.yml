@@ -31,10 +31,12 @@ jobs:
       # Only web links. A figure that does not exist already fails the catalog load.
       # ACM's digital library answers every automated request with 403, so its DOIs cannot be checked.
       # www.chiark.greenend.org.uk does not answer requests from GitHub's runners, so its pages cannot be checked here.
+      # A timeout does not show that a link is broken: a slow host answers on a later run. The job summary still lists
+      # each timeout, and a missing page, a dead domain or a TLS failure still fails the run.
       - name: Check external links
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: >-
-            --no-progress --scheme https --scheme http
+            --no-progress --scheme https --scheme http --accept-timeouts
             --exclude '^https://doi\.org/10\.1145/' --exclude '^https://www\.chiark\.greenend\.org\.uk/'
             'server/application/src/main/resources/practices/guidance/**/*.md'
