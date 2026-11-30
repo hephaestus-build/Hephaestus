@@ -93,6 +93,28 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
             """, nativeQuery = true)
     int record(@Param("id") UUID id, @Param("account") long account, @Param("reason") String reason);
 
+    /** The sealed review that a review request answers: its event's own job and admission. It locks nothing. */
+    @Query(value = """
+            SELECT e.workspace_id AS "workspaceId", e.review_id AS "reviewId", e.job_id AS "jobId",
+                e.admission_digest AS "admissionDigest"
+            FROM mentor_request r
+            JOIN mentor_event e ON e.account_id = r.account_id AND e.id = r.event_id
+            WHERE r.account_id = :account AND r.owner_kind = 'PERSONAL' AND e.owner_kind = 'PERSONAL'
+                AND r.id = :request AND r.kind = 'REVIEW'
+            """, nativeQuery = true)
+    Optional<Sealed> sealedOf(@Param("account") long account, @Param("request") UUID request);
+
+    interface Sealed {
+        long getWorkspaceId();
+
+        UUID getReviewId();
+
+        UUID getJobId();
+
+        @Nullable
+        String getAdmissionDigest();
+    }
+
     interface Pending {
         UUID getId();
 

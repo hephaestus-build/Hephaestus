@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewIntakePass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
@@ -75,6 +76,10 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEventRepository";
     private static final String MENTOR_REVIEW_REPOSITORY =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository";
+    private static final String MENTOR_BASIS_REPOSITORY =
+            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository";
+    private static final String MENTOR_BASIS_RECORDER =
+            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRecorder";
     private static final String ERASURE_REPOSITORY = "de.tum.cit.aet.hephaestus.core.auth.AccountErasureRepository";
 
     @Test
@@ -130,10 +135,11 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     /**
-     * Mentor DML lives in four repositories, and only each one's own writer calls it, after the account's write fence
+     * Mentor DML lives in five repositories, and only each one's own writer calls it, after the account's write fence
      * and with the owner bound: a provider event through {@link MentorIntake}, a sealed review's event through
-     * {@link MentorReviewSealedIntake}, its request through {@link MentorReviewIntakePass}, and the attempt leases and
-     * their control through {@link MentorAttempts}.
+     * {@link MentorReviewSealedIntake}, its request through {@link MentorReviewIntakePass}, the attempt leases, their
+     * prepare, commit and control through {@link MentorAttempts}, and what an attempt read through the basis recorder,
+     * inside a read that holds them.
      */
     @Test
     void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {
@@ -141,7 +147,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 Path.of("src/main/java", MentorSourceRepository.class.getName().replace('.', '/') + ".java"),
                 Path.of("src/main/java", MentorAttemptRepository.class.getName().replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_EVENT_REPOSITORY.replace('.', '/') + ".java"),
-                Path.of("src/main/java", MENTOR_REVIEW_REPOSITORY.replace('.', '/') + ".java"));
+                Path.of("src/main/java", MENTOR_REVIEW_REPOSITORY.replace('.', '/') + ".java"),
+                Path.of("src/main/java", MENTOR_BASIS_REPOSITORY.replace('.', '/') + ".java"));
         try (var files = Files.walk(PRODUCTION_SOURCES)) {
             for (Path file :
                     files.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -172,6 +179,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_REVIEW_REPOSITORY))
+                        .filter(call -> !call.getName().equals("sealedOf"))
                         .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorReviewIntakePass.class))
                         .map(call -> call.getDescription()))
                 .as("Open a sealed review's request through MentorReviewIntakePass")
@@ -183,7 +191,16 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .map(call -> call.getDescription()))
                 .as("Lease the mentor's attempts through MentorAttempts")
                 .isEmpty();
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_BASIS_REPOSITORY))
+                        .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_BASIS_RECORDER))
+                        .map(call -> call.getDescription()))
+                .as("Record what an attempt read through the basis recorder")
+                .isEmpty();
         var attempts = classes.get(MentorAttempts.class);
+        fenced(attempts.getMethod("prepare", AttemptLease.class));
+        fenced(attempts.getMethod("commit", AttemptLease.class, Outcome.class));
         fenced(attempts.getMethod("claim", long.class, WorkClass.class, int.class, Duration.class));
         fenced(attempts.getMethod("renew", AttemptLease.class, Duration.class));
         fenced(attempts.getMethod("control", long.class, MentorRequest.Kind.class, int.class));

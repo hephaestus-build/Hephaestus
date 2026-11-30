@@ -1,15 +1,18 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository.DispatchTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
+import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import java.time.Duration;
@@ -43,10 +46,12 @@ public class MentorAttempts {
     static final int OWNER_BACKGROUND = 1;
 
     private final MentorAttemptRepository attempts;
+    private final PersonDataCopyFence copies;
     private final PersonDataWriteFence fence;
     private final OwnerScope owners;
     private final ObjectProvider<MentorAuthorization> authorization;
     private final ObjectProvider<MentorSourceEvidence> evidence;
+    private final List<MentorRequestKindRules> kinds;
 
     /**
      * Leases up to {@code limit} due attempts of the class for one account. A claim never waits: a held owner row, request
@@ -109,16 +114,20 @@ public class MentorAttempts {
      * one whose current attempt ran out of work time, or out of claims after its lease lapsed, fails. Its attempts end
      * first, and the request settles only once none is left. A review request records every outcome as not run. It
      * never waits: a held owner row, request or attempt leaves that request to the next pass.
+     *
+     * <p>An account whose writes the fence refuses still has its work ended: an ending writes no content, as intake
+     * still records a refused author's events.
      */
     @Transactional
     public int control(long account, MentorRequest.Kind kind, int limit) {
-        if (limit <= 0 || !fence.holdForAccountWrite(account)) return 0;
+        if (limit <= 0) return 0;
+        var _ = fence.holdForAccountWrite(account);
         owners.ofJob(account);
         if (attempts.lockOwnerOrSkip(account).isEmpty()) return 0;
         int settled = 0;
         for (var overdue : attempts.overdue(account, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
             UUID request = overdue.getRequest();
-            if (attempts.lockLiveOrSkip(account, request).isEmpty()) continue;
+            if (attempts.lockLiveOrSkip(account, request, overdue.getVersion()).isEmpty()) continue;
             var reason = MentorRequest.EndReason.valueOf(overdue.getReason());
             var end = switch (reason) {
                 case DEADLINE_PASSED -> MentorAttempt.EndReason.REQUEST_EXPIRED;
@@ -131,9 +140,198 @@ public class MentorAttempts {
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
-            settled += attempts.settle(account, request, state.name(), reason.name());
+            settled += attempts.settle(account, request, state.name(), reason.name(), null);
         }
         return settled;
+    }
+
+    /**
+     * Prepares a held attempt for its model calls (R2 § 5): the request's owner must still be allowed to have it
+     * answered, and the request kind admits the route that the calls use. The route is frozen once; a reclaimed attempt
+     * keeps the route an earlier claim froze. A refusal ends the attempt and fails the request. Database only.
+     *
+     * <p>Lock order: the copy fence shared, the account's write fence, the request shared, the attempt, then what the
+     * kind's authority and admission take.
+     */
+    @Transactional
+    public PrepareResult prepare(AttemptLease lease) {
+        long account = lease.accountId();
+        copies.holdForCapture();
+        if (!fence.holdForAccountWrite(account)) return new PrepareResult.Lost();
+        owners.ofJob(account);
+        if (attempts.shareRequest(account, lease.requestId()).isEmpty()
+                || attempts.lockAttempt(account, lease.attemptId()).isEmpty()) return new PrepareResult.Lost();
+        var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
+        // A request that settled, moved or expired is ended by the claim and the control pass, which never wait.
+        if (!held.getHeld() || !held.getLive() || !held.getCurrent() || held.getExpired()) {
+            return new PrepareResult.Lost();
+        }
+        var request = attempts.requestOf(account, OwnerKind.PERSONAL, lease.requestId())
+                .orElseThrow();
+        var attempt = attempts.attemptOf(account, OwnerKind.PERSONAL, lease.attemptId())
+                .orElseThrow();
+        @Nullable MentorRequestKindRules rules = rules(request.getKind());
+        @Nullable
+        End refused = rules == null ? End.failed(MentorRequest.EndReason.NOT_ADMITTED) : authority(rules, request);
+        if (refused != null) return refuse(lease, refused);
+        @Nullable FrozenRoute frozen = frozen(attempt);
+        if (frozen != null) return new PrepareResult.Prepared(frozen);
+        return switch (Objects.requireNonNull(rules).admit(request, attempt)) {
+            case RouteAdmission.Refused ignored -> refuse(lease, End.failed(MentorRequest.EndReason.NOT_ADMITTED));
+            case RouteAdmission.Admitted(FrozenRoute route) -> {
+                if (attempts.freeze(lease, route) != 1) {
+                    throw new IllegalStateException("The held attempt " + lease.attemptId() + " froze no route");
+                }
+                yield new PrepareResult.Prepared(route);
+            }
+        };
+    }
+
+    /**
+     * The terminal compare-and-set of a held attempt (R2 § 3): it ends the attempt with {@code outcome} and settles the
+     * request, or ends it for the first rule that § 2.2 puts before the outcome. A lease that no longer holds the attempt
+     * writes nothing. The request kind rechecks the owner's authority and what the attempt read, then writes what the
+     * outcome carries, in this transaction. Database only.
+     *
+     * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the request, the attempt, then what
+     * the kind takes. The time that decides is read after every guard.
+     */
+    @Transactional
+    public CommitResult commit(AttemptLease lease, Outcome outcome) {
+        long account = lease.accountId();
+        copies.holdForCapture();
+        if (!fence.holdForAccountWrite(account)) return new CommitResult.Lost();
+        owners.ofJob(account);
+        if (attempts.lockOwner(account).isEmpty()
+                || attempts.lockRequest(account, lease.requestId()).isEmpty()
+                || attempts.lockAttempt(account, lease.attemptId()).isEmpty()) return new CommitResult.Lost();
+        var request = attempts.requestOf(account, OwnerKind.PERSONAL, lease.requestId())
+                .orElseThrow();
+        var attempt = attempts.attemptOf(account, OwnerKind.PERSONAL, lease.attemptId())
+                .orElseThrow();
+        @Nullable MentorRequestKindRules rules = rules(request.getKind());
+        @Nullable
+        End guarded = rules == null
+                ? End.failed(MentorRequest.EndReason.AUTHORIZATION_CHANGED)
+                : guards(rules, request, attempt, outcome);
+        var held = attempts.held(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
+        boolean stale = outcome instanceof Outcome.Failed(Refusal refusal) && refusal == Refusal.STALE_ATTEMPT;
+        if (!held.getHeld() || stale) return new CommitResult.Lost();
+        @Nullable End first = precedence(held);
+        End end = first != null ? first : guarded != null ? guarded : End.of(outcome);
+        if (attempts.endHeld(lease, end.attempt().name()) != 1) {
+            throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
+        }
+        var state = MentorRequest.State.valueOf(held.getRequestState());
+        MentorRequest.@Nullable State settled = end.request();
+        if (settled != null) {
+            MentorRequest.@Nullable EndReason reason = end.reason();
+            @Nullable
+            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision d)
+                            && end.attempt() == MentorAttempt.EndReason.ANSWERED
+                    ? d
+                    : null;
+            if (attempts.settle(
+                            account, lease.requestId(), settled.name(), reason == null ? null : reason.name(), decision)
+                    != 1) {
+                throw new IllegalStateException("The held request " + lease.requestId() + " did not settle");
+            }
+            state = settled;
+        }
+        if (rules != null) rules.committed(request, attempt, outcome, end.attempt());
+        return new CommitResult.Settled(end.attempt(), state);
+    }
+
+    /** A prepare refusal always fails the request, so {@code end} names its state and reason. */
+    private PrepareResult refuse(AttemptLease lease, End end) {
+        var state = Objects.requireNonNull(end.request());
+        var reason = Objects.requireNonNull(end.reason());
+        if (attempts.settle(lease.accountId(), lease.requestId(), state.name(), reason.name(), null) != 1
+                || attempts.endHeld(lease, end.attempt().name()) != 1) {
+            throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
+        }
+        return new PrepareResult.Refused(end.attempt(), state);
+    }
+
+    /** The owner's authority, then what the attempt read: the first end they call for, or null when both hold. */
+    private static @Nullable End guards(
+            MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt, Outcome outcome) {
+        @Nullable End refused = authority(rules, request);
+        if (refused != null) return refused;
+        boolean read = outcome instanceof Outcome.Answered || outcome instanceof Outcome.Reviewed;
+        if (read && !rules.basisCurrent(request, attempt, outcome))
+            return End.failed(MentorRequest.EndReason.BASIS_CHANGED);
+        return null;
+    }
+
+    private static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request) {
+        return rules.authorityRefusal(request).map(End::failed).orElse(null);
+    }
+
+    /** § 2.2's rules that come before any outcome: the request settled or moved on, or its deadline passed. */
+    private static @Nullable End precedence(MentorAttemptRepository.Held held) {
+        if (!held.getLive()) return new End(MentorAttempt.EndReason.FENCED, null, null);
+        if (!held.getCurrent()) return new End(MentorAttempt.EndReason.VERSION_STALE, null, null);
+        if (held.getExpired()) {
+            return new End(
+                    MentorAttempt.EndReason.REQUEST_EXPIRED,
+                    MentorRequest.State.EXPIRED,
+                    MentorRequest.EndReason.DEADLINE_PASSED);
+        }
+        return null;
+    }
+
+    private @Nullable MentorRequestKindRules rules(MentorRequest.Kind kind) {
+        return kinds.stream().filter(rules -> rules.kind() == kind).findFirst().orElse(null);
+    }
+
+    private static @Nullable FrozenRoute frozen(MentorAttempt attempt) {
+        AttemptCredential.@Nullable PayerKind payer = attempt.getRoutePayer();
+        if (payer == null) return null;
+        return new FrozenRoute(
+                FrozenRoute.Payer.valueOf(payer.name()),
+                attempt.getRouteWorkspaceId(),
+                Objects.requireNonNull(attempt.getRouteModelId()),
+                Objects.requireNonNull(attempt.getRouteConnectionId()));
+    }
+
+    /** How an attempt ends, and how its request settles: a null request state leaves the request as it is. */
+    private record End(
+            MentorAttempt.EndReason attempt,
+            MentorRequest.@Nullable State request,
+            MentorRequest.@Nullable EndReason reason) {
+
+        /** The request failed for {@code reason}; a consent change ends the attempt the same way (R2 § 2.3). */
+        static End failed(MentorRequest.EndReason reason) {
+            var attempt = switch (reason) {
+                case CONSENT_CHANGED -> MentorAttempt.EndReason.CONSENT_CHANGED;
+                case NOT_ADMITTED -> MentorAttempt.EndReason.NOT_ADMITTED;
+                case BASIS_CHANGED -> MentorAttempt.EndReason.BASIS_CHANGED;
+                case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
+                default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
+            };
+            return new End(attempt, MentorRequest.State.FAILED, reason);
+        }
+
+        static End of(Outcome outcome) {
+            return switch (outcome) {
+                case Outcome.Answered ignored ->
+                    new End(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED, null);
+                case Outcome.Reviewed ignored ->
+                    new End(
+                            MentorAttempt.EndReason.ANSWERED,
+                            MentorRequest.State.ANSWERED,
+                            MentorRequest.EndReason.REVIEWED);
+                case Outcome.Continued ignored ->
+                    new End(MentorAttempt.EndReason.CONTINUED, MentorRequest.State.CONTINUED, null);
+                case Outcome.Failed(Refusal refusal) ->
+                    failed(
+                            switch (refusal) {
+                                case CONSENT_CHANGED, PERSON_UNAVAILABLE -> MentorRequest.EndReason.CONSENT_CHANGED;
+                                default -> MentorRequest.EndReason.TEMPORARY;
+                            });
+            };
+        }
     }
 
     /**
@@ -148,6 +346,11 @@ public class MentorAttempts {
     public boolean current(AttemptCredential credential) {
         long account = credential.accountId();
         owners.ofJob(account);
+        var answers = attempts.answers(account, credential.attemptId());
+        if (answers.isEmpty()) return false;
+        if (MentorRequest.Kind.valueOf(answers.get().getKind()) == MentorRequest.Kind.REVIEW) {
+            return reviewCurrent(credential, answers.get());
+        }
         var found = attempts.dispatchTarget(account, credential.attemptId());
         if (found.isEmpty()) return false;
         var target = found.get();
@@ -166,6 +369,23 @@ public class MentorAttempts {
                 .isEmpty()) return false;
         return attempts.shareHeldAttempt(credential, seconds(ProviderObservation.FRESH_FOR))
                 .orElse(false);
+    }
+
+    /**
+     * A review attempt has no provider question: it holds the request live at its version and the attempt on its frozen
+     * route, then rechecks the owner's authority over the review. The account's write fence comes first, as in every
+     * path that writes the account's rows.
+     */
+    private boolean reviewCurrent(AttemptCredential credential, MentorAttemptRepository.Answers answers) {
+        long account = credential.accountId();
+        @Nullable MentorRequestKindRules rules = rules(MentorRequest.Kind.REVIEW);
+        if (rules == null || !fence.holdForAccountWrite(account)) return false;
+        if (attempts.shareLiveReview(account, answers.getRequest(), answers.getVersion())
+                        .isEmpty()
+                || attempts.shareHeldRoute(credential).isEmpty()) return false;
+        var request = attempts.requestOf(account, OwnerKind.PERSONAL, answers.getRequest())
+                .orElseThrow();
+        return rules.authorityRefusal(request).isEmpty();
     }
 
     /**

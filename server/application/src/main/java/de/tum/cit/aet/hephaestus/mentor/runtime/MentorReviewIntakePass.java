@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -18,12 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Turns one account's sealed reviews into mentor work (ADR 0160): each {@code PENDING} {@code REVIEW_SEALED} event
  * opens request v1 of kind {@code REVIEW} with one queued background attempt and becomes {@code OPENED}, or becomes
- * {@code RECORDED} with the reason it opened nothing. Database only, and it never waits: the copy fence, the owner row
- * and the events are try-locks, so a held one leaves its work to the next pass.
+ * {@code RECORDED} with the reason it opened nothing. Database only. Where another pass or a workspace purge can hold
+ * a row, it skips instead of waiting: the copy fence, the owner row, and each review with its event are try-locks, so a
+ * held one leaves its work to the next pass. It waits only for the shared locks of the author's write fence and
+ * membership row, which an account or membership change holds for one short transaction.
  *
- * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the events, then the authority's
- * membership row, before the request and attempt inserts. The seal takes the review, then the fence shared; two share
- * locks never wait on each other, so the seal never waits for this pass.
+ * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the events, each event's review,
+ * then the authority's membership row, before the request and attempt inserts. The seal takes the review, then the
+ * fence shared; two share locks never wait on each other, so the seal never waits for this pass.
  */
 @Component
 @ConditionalOnServerRole
@@ -40,6 +43,7 @@ public class MentorReviewIntakePass {
     private final OwnerScope owners;
     private final MentorReviewRepository rows;
     private final ReviewAuthority authority;
+    private final ReviewKeyLock reviews;
 
     /**
      * The accounts after {@code after}, in id order, with a sealed review that waits for intake or a live review
@@ -61,7 +65,11 @@ public class MentorReviewIntakePass {
             if (rows.lockOwnerOrSkip(account).isEmpty()) return 0;
         }
         var pending = rows.lockPendingOrSkip(account, LIFETIME_SECONDS, limit);
+        int taken = 0;
         for (var event : pending) {
+            // A purge that holds the review waits for this event, so this pass must not wait for the review.
+            if (!reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
+            taken++;
             @Nullable Reason refused = admitted ? refusal(account, event) : Reason.OWNER_REFUSED;
             if (refused != null) {
                 var _ = rows.record(event.getId(), account, refused.name());
@@ -74,7 +82,7 @@ public class MentorReviewIntakePass {
                 throw new IllegalStateException("Mentor event " + event.getId() + " opened no single request");
             }
         }
-        return pending.size();
+        return taken;
     }
 
     private @Nullable Reason refusal(long account, MentorReviewRepository.Pending event) {

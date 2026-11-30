@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,7 +71,8 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                     .as("%s locks the attempt before the request", method.getFullName())
                     .isLessThan(attempt.getAsInt());
         });
-        // The rule is not vacuous: the claim, the renew, the control pass and the dispatch fence lock both.
+        // The rule is not vacuous: the claim, the renew, the control pass, prepare, the commit and the dispatch fence
+        // lock both.
         var attempts = classes.get(MentorAttempts.class);
         assertThat(both)
                 .contains(
@@ -79,6 +81,9 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         attempts.getMethod("renew", AttemptLease.class, Duration.class)
                                 .getFullName(),
                         attempts.getMethod("control", long.class, MentorRequest.Kind.class, int.class)
+                                .getFullName(),
+                        attempts.getMethod("prepare", AttemptLease.class).getFullName(),
+                        attempts.getMethod("commit", AttemptLease.class, Outcome.class)
                                 .getFullName(),
                         attempts.getMethod("current", AttemptCredential.class).getFullName());
     }

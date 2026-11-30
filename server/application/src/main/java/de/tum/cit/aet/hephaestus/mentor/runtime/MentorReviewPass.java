@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 /**
  * Runs the mentor's review work on its own thread while {@link MentorReviewProperties#enabled()} is set: for each
  * account with review work, the intake of its sealed reviews, then the control pass over its review requests. Both
- * are database only and never wait, so every replica can run them at once. An account that fails is passed over until
- * the next run.
+ * are database only and skip a row that another replica holds, so every replica can run them at once. A step that fails
+ * for an account is passed over until the next run, and the other step still runs.
  */
 @Component
 @ConditionalOnServerRole
@@ -40,9 +40,15 @@ public class MentorReviewPass {
             for (long account : page) {
                 try {
                     var _ = intake.admit(account, EVENTS_PER_ACCOUNT);
+                } catch (RuntimeException failed) {
+                    log.warn("The mentor's review intake failed for one account; the next run tries it again", failed);
+                }
+                // A failed intake must not keep the account's overdue work from ending.
+                try {
                     var _ = attempts.control(account, MentorRequest.Kind.REVIEW, EVENTS_PER_ACCOUNT);
                 } catch (RuntimeException failed) {
-                    log.warn("The mentor's review pass failed for one account; the next run tries it again", failed);
+                    log.warn(
+                            "The mentor's review timeouts failed for one account; the next run tries it again", failed);
                 }
             }
             if (!page.isEmpty()) after = page.getLast();

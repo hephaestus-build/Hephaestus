@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
@@ -80,6 +81,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private MentorSourceEvidence sourceEvidence;
 
     @Autowired
+    private PersonDataCopyFence copies;
+
+    @Autowired
     private PersonDataWriteFence fence;
 
     @Autowired
@@ -132,7 +136,15 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var provider = new StaticListableBeanFactory(Map.of("authorization", authorization))
                 .getBeanProvider(MentorAuthorization.class);
         intake = new MentorIntake(rows, fence, owners, provider);
-        attempts = new MentorAttempts(attemptRows, fence, owners, provider, store());
+        attempts = wiring(provider, store(), List.of());
+    }
+
+    /** The runtime with this test's ports and request kind rules, on the server's own repositories and fences. */
+    private MentorAttempts wiring(
+            ObjectProvider<MentorAuthorization> authority,
+            ObjectProvider<MentorSourceEvidence> evidence,
+            List<MentorRequestKindRules> kinds) {
+        return new MentorAttempts(attemptRows, copies, fence, owners, authority, evidence, kinds);
     }
 
     /** The Slack store's evidence port as the server wires it, for this test's own fence. */
@@ -397,12 +409,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '2 minutes' WHERE id = ?",
                 lease.attemptId());
         assertThat(current(held)).isTrue();
-        var unwired = new MentorAttempts(
-                attemptRows,
-                fence,
-                owners,
-                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorAuthorization.class),
-                store());
+        var unwired = wiring(
+                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorAuthorization.class), store(), List.of());
         assertThat(current(unwired, held)).as("no authorization port").isFalse();
 
         admit(IngressKind.MESSAGE_EDITED, "e9", message, "1700000009.000100");
@@ -427,13 +435,11 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .as("the store has no row: no tombstone to refuse on")
                 .isTrue();
 
-        var storeless = new MentorAttempts(
-                attemptRows,
-                fence,
-                owners,
+        var storeless = wiring(
                 new StaticListableBeanFactory(Map.of("authorization", authorization))
                         .getBeanProvider(MentorAuthorization.class),
-                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorSourceEvidence.class));
+                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorSourceEvidence.class),
+                List.of());
         assertThat(current(storeless, held)).as("no store port").isFalse();
 
         tombstoneInSlackStore(message);
@@ -717,20 +723,18 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             steps.add("store");
             return sourceEvidence.deleted(workspaceId, containerId, messageId);
         };
-        var wiring = new MentorAttempts(
-                attemptRows,
-                fence,
-                owners,
+        var traced = wiring(
                 new StaticListableBeanFactory(Map.of("authorization", recording))
                         .getBeanProvider(MentorAuthorization.class),
-                new StaticListableBeanFactory(Map.of("evidence", store)).getBeanProvider(MentorSourceEvidence.class));
+                new StaticListableBeanFactory(Map.of("evidence", store)).getBeanProvider(MentorSourceEvidence.class),
+                List.of());
 
-        assertThat(current(wiring, credential(lease))).isTrue();
+        assertThat(current(traced, credential(lease))).isTrue();
         assertThat(steps).containsExactly("authority", "store");
 
         steps.clear();
         authorized = false;
-        assertThat(current(wiring, credential(lease))).as("a revoke").isFalse();
+        assertThat(current(traced, credential(lease))).as("a revoke").isFalse();
         assertThat(steps).containsExactly("authority");
     }
 
