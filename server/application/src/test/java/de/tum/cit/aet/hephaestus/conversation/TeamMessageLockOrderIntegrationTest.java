@@ -302,23 +302,25 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         assertThat(count("workspace_id", place.id())).isZero();
     }
 
+    /** K1, K2: a leave ends no version, so it redacts nothing and never waits for the lock. */
     @Test
-    void shouldAnswerALeavingMemberWithARetryableConflictWhileTheLockStaysHeld() throws Exception {
+    void shouldLetAMemberLeaveWhileTheLockStaysHeldAndKeepTheirWork() throws Exception {
         var seen = teamProblem(place, team, classmate);
         UUID answer = answerResting(seen);
 
-        assertConflictThenSuccess(answer, classmate, "/workspaces/{slug}/members/me");
-        assertThat(versionState(seen.version())).isEqualTo("WITHDRAWN");
+        assertSuccessWithoutTheLock(answer, classmate, "/workspaces/{slug}/members/me");
+        assertThat(versionState(seen.version())).isEqualTo("AVAILABLE");
     }
 
+    /** K1, K2: a removal by staff ends no version, so it redacts nothing and never waits for the lock. */
     @Test
-    void shouldAnswerAMemberRemovalWithARetryableConflictWhileTheLockStaysHeld() throws Exception {
+    void shouldLetStaffRemoveAMemberWhileTheLockStaysHeldAndKeepTheirWork() throws Exception {
         var seen = teamProblem(place, team, classmate);
         UUID answer = answerResting(seen);
         long admin = member(WorkspaceRole.ADMIN);
 
-        assertConflictThenSuccess(answer, admin, "/workspaces/{slug}/members/" + classmate);
-        assertThat(versionState(seen.version())).isEqualTo("WITHDRAWN");
+        assertSuccessWithoutTheLock(answer, admin, "/workspaces/{slug}/members/" + classmate);
+        assertThat(versionState(seen.version())).isEqualTo("AVAILABLE");
     }
 
     @Test
@@ -348,6 +350,18 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
                 .isOne();
 
         delete(caller, path).expectStatus().isNoContent().expectBody(Void.class);
+    }
+
+    /** The request succeeds while another session holds the lock, and the answer on the member's work stands. */
+    private void assertSuccessWithoutTheLock(UUID answer, long caller, String path) throws SQLException {
+        try (var holder = lockHolder()) {
+            delete(caller, path).expectStatus().isNoContent().expectBody(Void.class);
+            holder.rollback();
+        }
+        assertThat(row(answer)).containsEntry("redacted_at", null);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM project_team_member WHERE account_id = ?", Long.class, classmate))
+                .isZero();
     }
 
     private WebTestClient.ResponseSpec delete(long caller, String path) {
