@@ -12,6 +12,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
+import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -183,6 +186,40 @@ public class MentorRequest {
                         Objects.requireNonNull(workspaceId, "A team request names its workspace"),
                         Objects.requireNonNull(teamId, "A team request names its team"));
         };
+    }
+
+    /** Where intake stamped the question's audience. Only a question has one. */
+    public Audience audience() {
+        return new Audience(
+                Objects.requireNonNull(audienceTransport, "A question names its audience"),
+                audienceConnectionId,
+                Objects.requireNonNull(audienceContainerId),
+                audienceThreadRoot);
+    }
+
+    /** The authority that intake stamped on the question, rebuilt for its live recheck. Only a question has one. */
+    public ScopeStamp scopeStamp() {
+        long account = Objects.requireNonNull(accountId, "A question names its account");
+        AuthorityScope authority = switch (Objects.requireNonNull(scopeAuthority, "A question names its authority")) {
+            case "PERSONAL" -> new AuthorityScope.Personal();
+            case "WORKSPACE" ->
+                new AuthorityScope.Workspace(
+                        Objects.requireNonNull(scopeWorkspaceId), Objects.requireNonNull(scopeWorkspaceGeneration));
+            case "SLACK" ->
+                new AuthorityScope.Slack(
+                        Objects.requireNonNull(scopeWorkspaceId),
+                        Objects.requireNonNull(scopeWorkspaceGeneration),
+                        Objects.requireNonNull(scopeBindingId),
+                        Objects.requireNonNull(scopeBindingGeneration),
+                        Objects.requireNonNull(scopeNativeActorId));
+            default -> throw new IllegalStateException("Unknown authority " + scopeAuthority);
+        };
+        return new ScopeStamp(
+                account,
+                Objects.requireNonNull(scopeAccountGeneration),
+                Objects.requireNonNull(scopeReaderEpoch),
+                Objects.requireNonNull(scopeConsentEpoch),
+                authority);
     }
 
     public enum DeliveryFence {
