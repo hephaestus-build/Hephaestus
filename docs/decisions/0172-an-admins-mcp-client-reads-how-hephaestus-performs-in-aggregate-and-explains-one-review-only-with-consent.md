@@ -31,7 +31,7 @@ What is new is the recipient: the admin's client sends what it reads to the admi
 - **Parity.** A tool calls a handler of the HTTP API, with the same role and tenancy. A handler that the console does not call exists only where the shareable rules need it.
 - **Aggregate first.** One call answers "how are we doing". Detail comes from the tool for one object.
 - **Feedback earns trust or it is not sent** (AGENTS.md, rule 1). A tool never reports withheld feedback as missing evidence, and never turns a stop reason into a claim about someone's work.
-- **Least data.** No count of results or feedback reduces to one review or one person. A read about one review needs consent, and no text from the work goes out.
+- **Least data.** No count of results or feedback reduces to one review, or to one other person's work outside the accepted trade-off of decision 2. A read about one review needs consent, and no text from the work goes out.
 - **Measured.** An eval of admin tasks checks each tool change.
 
 ## Considered options
@@ -42,7 +42,7 @@ What is new is the recipient: the admin's client sends what it reads to the admi
 4. **The console's counts with small numbers suppressed.** The workspace total minus the shown practices, two calls around one finished review, a partial week, or one review with many practices each give one review's or one person's results. Rejected.
 5. **Cells with at least 5 reviews and 3 people.** It suppressed every cell of the dogfood workspace, where one person authors almost every pull request, and, by estimate, many cells of a course team of 3 to 6 people, whose weekly reviews of one practice are often fewer than 5. Rejected as too strict: the insights would be empty where they are needed.
 6. **Count only the work of people who chose Cloud.** It needs the AI choice in every count, and it leaves the subtraction and timing paths open. ADR 0110's trial rule already treats codes as outside the AI choice. Rejected for the cells of decision 2.
-7. **A new scope for the counts.** Every connected admin approves again, and the insights wait for ADR 0169's guard, while the cells of decision 2 already keep one review's result out of reach. Rejected.
+7. **A new scope for the counts.** Every connected admin approves again, and the insights wait for ADR 0169's guard, while the cells of decision 2 already keep one review's result and one other person's work out of reach. Rejected.
 8. **Operational facts and shareable insights under `practices:read`, and the explanation of one review under its own consented scope (chosen).**
 
 ## Decision
@@ -67,16 +67,20 @@ Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp
 2\. **A new data class, shareable practice insights**, joins ADR 0110 § Data contract. It counts results and feedback, and it holds these rules:
 
 - **Cells of one practice and one closed week.** A cell is one practice in one week from Monday 00:00 UTC to the next. A result falls in the week of its `recorded_at`, and a feedback in the week of its `created_at`. The current week is never counted, so a cell does not change as reviews finish.
-- **A cell about one other person does not go out.** A cell is suppressed whole, its results and its feedback, when all its results come from one person and that person is not the admin whose client reads it. The people are the ones that each review attributes its item to, as model routing reads them. A cell of work attributed to nobody is not about a person and goes out. An admin's own work is never hidden from that admin.
-- **Every number is a sum of published cells.** A practice's total, a week's total and the workspace total add only the cells that go out. Subtraction between two numbers, or between two calls, gives a sum of published cells, never one review.
+- **A cell about one other person, or one review, does not go out.** A cell is suppressed whole, its results and its feedback, in two cases:
+  - all its attributed results come from one person, and that person is not the admin whose client reads it. Work attributed to nobody counts as no one, so a cell of one person's work beside work attributed to nobody is about that person;
+  - all its results come from one review, unless that review attributes its item only to the reading admin.
+
+  The people are the ones that each review attributes its item to, as model routing reads them. An admin's own work is never hidden from that admin.
+- **Every number is a sum of published cells.** A practice's total, a week's total and the workspace total add only the cells that go out. Subtraction between two numbers, or between two calls, gives a sum of published cells, and no published cell holds one review alone.
 - **No breakdown** by review, item, person, repository or team. Reason and state values are codes from the server's known lists; a code outside them goes out as `UNKNOWN`.
 - **No filter.** The tool takes only the number of closed weeks. It accepts no practice, state, destination or reason filter, so no two filtered calls can be subtracted.
 - **The accepted residue.** A closed cell can still change in three ways: a feedback's state changes (awaiting approval to delivered), a result is marked incorrect, or an erasure removes a person's results. Two calls can then show that one feedback or one result of a practice in a past week changed. They show no text, and an erasure is the person's own request.
-- **The accepted trade-off.** A cell of two or more people can still let an admin who knows one of them infer the other. Hephaestus accepts it: the same admin reads these counts per practice in the console, and a stricter threshold leaves a small team with no insight. On the dogfood workspace on 2026-11-30, one person authored 97% of the pull requests, so a threshold of 3 people would have suppressed every cell, while this rule suppresses none for that person and every one for another admin.
+- **The accepted trade-off.** A cell of two or more people can still let an admin who knows one of them infer the other. Where the admin is one of two people in a cell, the admin reads the other's results exactly. Hephaestus accepts it: the same admin reads these counts per practice in the console, and a stricter threshold leaves a small team with no insight. On the dogfood workspace on 2026-11-30, one person authored 97% of the pull requests, so a threshold of 3 people would have suppressed every cell, while this rule suppresses none for that person and nearly every one for another admin.
 
 **Why no new scope.** ADR 0110's revisit trigger asks for a scoped, consented read of outcomes or feedback, because the admin's client sends what it reads to the admin's model.
 Outcome and state codes are not a person's work: ADR 0110's trial rule sends a trial's outcome whatever the people's AI choice, and keeps only text from the work behind that choice (Update 2026-11-16).
-What `practices:read` must not reach is one review's result or one other person's standing. A closed week holds every review of a practice in that week, no number can be narrowed by a filter or by the time of a call, and a cell about one other person does not go out.
+What `practices:read` must not reach is one review's result or one other person's standing. A closed week holds every review of a practice in that week, no number can be narrowed by a filter or by the time of a call, and a cell about one other person or one review does not go out.
 A new scope would make every connected admin approve again, and would hold the insights until ADR 0169's guard ships.
 
 3\. **`get_practice_insights`** maps to a new `GET /practices/reviews/insights` on `ReviewOverviewController`. `PracticeInsightService` reads one new query in `ReviewOverviewRepository`, which counts results by practice, week and outcome, and feedback by practice, week, state, destination and stop reason, under the rules of decision 2. It takes `weeks` (1, 4 or 13 closed weeks; 4 by default) and returns:
@@ -89,7 +93,7 @@ Each count's description says what it is not, in the review glossary's words. Ea
 - `doesNotApply`: the practice's condition is absent from the work. It is not a failure and not a finding.
 - `couldNotDetermine`: the practice ran and could not decide. It is not a finding about the work.
 - `withheld`: feedback was produced and held back for the stop reason given beside it. It is never missing evidence.
-- `suppressedWeeks`: weeks whose results all come from one other person. They are not weeks without reviews.
+- `suppressedWeeks`: weeks whose results come from one other person or one review. They are not weeks without reviews.
 
 4\. **`get_review_health` names what an admin should act on.** It maps to a new `GET /practices/reviews/health` on `ReviewOverviewController`, which the workspace console reads too.
 `ReviewHealthService` reads the sources in the table below. It stores nothing and adds no query of its own.
@@ -161,16 +165,16 @@ It projects them to a new record, as every tool does: no `startedBy`, `person`, 
 - Good: one call shows an outage, a backlog or a practice that never decides, without a new store.
 - Good: the console and the client read the same health problems from one service.
 - Good: "why no feedback" has an answer, behind the admin's consent to `reviews:explain`, with no text from the work.
-- Bad: every existing `practices:read` grant gains shareable insights without new consent. No number reduces to one review or one person. The consent text and the admin guide, which say that `practices:read` never reads feedback, change with the first insight tool.
-- Bad: the insights differ from the console's counts: they leave out the current week and the weeks about one other person. The description says so.
-- Bad: in a cell of two or more people, an admin who knows one person's work can infer the other's (decision 2, the accepted trade-off).
+- Bad: every existing `practices:read` grant gains shareable insights without new consent. No number reduces to one review, or to one other person's work outside the accepted trade-off. The consent text and the admin guide, which say that `practices:read` never reads feedback, change with the first insight tool.
+- Bad: the insights differ from the console's counts: they leave out the current week and the cells about one other person or one review. The description says so.
+- Bad: in a cell of two people, an admin who knows one person's work can infer the other's, and an admin who is one of the two reads the other's exactly (decision 2, the accepted trade-off).
 - Bad: one new query and one new handler, `GET /practices/reviews/insights`, which the console does not call.
 - Bad: `explain_review` waits for ADR 0169's guard.
 - Bad: the advisory eval calls a model nightly through the CI model endpoint, which depends on staging.
 
 ## Confirmation
 
-- `PracticeInsightServiceTest` fails when it counts the current week, when a cell whose results come from one person other than the reader goes out, when a cell of the reader's own work is suppressed, or when a practice, week or workspace total adds a suppressed cell. It also fails when two calls, one before and one after a review finishes, differ.
+- `PracticeInsightServiceTest` fails when it counts the current week, when a cell whose attributed results come from one person other than the reader goes out (also beside work attributed to nobody), when a cell of one review goes out, when a cell of the reader's own work is suppressed, or when a practice, week or workspace total adds a suppressed cell. It also fails when two calls, one before and one after a review finishes, differ.
 - `McpInsightToolsIntegrationTest` fails when an insight tool returns an account id, accepts a review or item filter, returns `progress` in the queue head, or answers for another workspace. It also fails when a description of `doesNotApply`, `couldNotDetermine`, `withheld` or `suppressedWeeks` does not say what it is not.
 - `ReviewHealthServiceTest` fails when a rule fires below its threshold or stays silent above it, one test for each row of decision 4.
 - `McpExplainReviewIntegrationTest` fails when `explain_review` answers a grant without `reviews:explain`, or returns text, a person or an account id.
