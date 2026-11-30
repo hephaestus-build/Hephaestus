@@ -105,7 +105,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                         request))
                 .isTrue();
         assertThat(owner.queryForList(
-                        "SELECT work_class || ' ' || state || ' ' || claims || ' ' || (deadline = r.deadline)"
+                        "SELECT a.work_class || ' ' || a.state || ' ' || a.claims || ' ' || (a.deadline = r.deadline)"
                                 + " FROM mentor_attempt a JOIN mentor_request r ON r.id = a.request_id"
                                 + " WHERE a.request_id = ?",
                         String.class,
