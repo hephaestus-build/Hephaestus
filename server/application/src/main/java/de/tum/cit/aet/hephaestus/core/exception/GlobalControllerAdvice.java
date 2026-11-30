@@ -17,6 +17,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -96,6 +97,21 @@ public class GlobalControllerAdvice extends ResponseEntityExceptionHandler {
     @ExceptionHandler(PropertyReferenceException.class)
     ProblemDetail handleInvalidSort(PropertyReferenceException exception) {
         return problem(HttpStatus.BAD_REQUEST, "Invalid request", "The requested sort field is not available.");
+    }
+
+    /**
+     * Spring Data refuses a page whose offset, page times size, exceeds {@link Integer#MAX_VALUE}: no such page can
+     * exist. It names that case only by its message, so any other misuse stays a server error.
+     */
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
+    ProblemDetail handlePageOffsetOverflow(InvalidDataAccessApiUsageException exception) {
+        String message = exception.getMessage();
+        if (message == null || !message.startsWith("Page offset exceeds Integer.MAX_VALUE"))
+            return unhandled(exception);
+        return problem(
+                HttpStatus.BAD_REQUEST,
+                "Invalid request",
+                "This page is past the end of the list. Ask for a lower page.");
     }
 
     /** As for {@link IllegalArgumentException}: the message stays on the server. */
