@@ -1,0 +1,59 @@
+package de.tum.cit.aet.hephaestus.practices.feedback;
+
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
+import java.util.Collection;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Feedback lasts no longer than the results it cites. A person's erasure freezes its feedback selection when it is
+ * admitted, so feedback composed later from a frozen result is not in it (#5350). The step that deletes the results
+ * calls this first, in the same transaction.
+ *
+ * <p>It locks the results in the id order of every advice redaction. A feedback write that waits on one finds it gone,
+ * and a write that committed first is found here by its basis. Then it locks that feedback and its copies, in the order
+ * of {@link FeedbackCopyCleanupCustody}.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class FeedbackResultErasure {
+    private final ResultRepository results;
+    private final FeedbackRepository feedback;
+    private final FeedbackCopyRepository copies;
+
+    /**
+     * Deletes the feedback that cites these results, with its basis, copies, sends, decisions and responses, and returns
+     * how many. Feedback with a copy that may be outside Hephaestus refuses the step instead: the frozen selection does
+     * not name that copy, so the erasure cannot ask for its removal.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int beforeResultsDeleted(long workspaceId, Collection<UUID> resultIds) {
+        if (resultIds.isEmpty()) return 0;
+        var ids = resultIds.stream().distinct().toArray(UUID[]::new);
+        results.lockInIdOrder(workspaceId, ids);
+        var citing = feedback.lockCitingResults(workspaceId, ids);
+        if (citing.isEmpty()) return 0;
+        for (UUID id : citing)
+            for (var copy : copies.lockByFeedbackId(workspaceId, id))
+                if (mayBeOutside(copy))
+                    throw new IllegalStateException("Feedback composed after the erasure was admitted has a copy"
+                            + " outside Hephaestus that the erasure's selection does not name.");
+        return feedback.deleteByWorkspaceIdAndIds(workspaceId, citing.toArray(UUID[]::new));
+    }
+
+    /** A copy that posted, or whose write started, unless readback proved it absent. */
+    private static boolean mayBeOutside(FeedbackCopy copy) {
+        boolean absent = (copy.getState() == FeedbackCopyState.FAILED || copy.getState() == FeedbackCopyState.WITHHELD)
+                && copy.getReadback() == FeedbackCopyReadback.ABSENT;
+        return !absent
+                && (copy.getPostedAt() != null
+                        || copy.getWriteStartedAt() != null
+                        || copy.getState() == FeedbackCopyState.WRITE_STARTED);
+    }
+}

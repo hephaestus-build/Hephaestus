@@ -594,7 +594,16 @@ a second subject identity. This applies to automatic feedback, approved feedback
 
 An erasure deletes a result's review items before the result.
 `suppressedResults` keeps migrated history closed if the erasure stops between the two steps.
+After that check, a history read reads each served row again by its id.
+So a row that an erasure deleted after the read is not served, also when that erasure completed.
 During a rolling upgrade, an older server does not have this check yet.
+
+The job step deletes the job's run and, after a hand-off, the measuring run that handed the job on.
+
+The result step also deletes the feedback whose basis cites its results.
+This includes feedback composed after the erasure was admitted, which the frozen feedback selection does not name.
+If a copy of that feedback may be outside Hephaestus, the step stops and the request is `FAILED`.
+The copy then keeps its locator for its removal.
 
 `AgentPersonDataCatalog` also includes legacy provider comment references retained on jobs,
 even when no feedback copy was recorded. It lists the exact reviewed-work

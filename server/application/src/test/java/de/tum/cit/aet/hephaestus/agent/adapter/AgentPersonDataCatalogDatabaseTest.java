@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.practices.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.practices.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -77,7 +78,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 mock(PersonConversationReplies.class),
                 mock(PersonIdentityResolver.class),
                 mock(ScanReportService.class),
-                mock(AdviceRedaction.class));
+                mock(AdviceRedaction.class),
+                mock(FeedbackResultErasure.class));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         var frozen = stores.stream()

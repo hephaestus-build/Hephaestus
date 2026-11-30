@@ -8,8 +8,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
@@ -23,6 +26,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import jakarta.persistence.EntityManagerFactory;
@@ -83,6 +87,12 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ResultRepository results;
+
+    @Autowired
+    AccountRepository accounts;
+
+    @Autowired
+    PersonDataService personData;
 
     @Autowired
     EntityManagerFactory entities;
@@ -348,8 +358,13 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
         // What the erasure's review_item step leaves: no review item names whose words the result copied.
         jdbc.update("DELETE FROM review_item WHERE workspace_id=? AND result_id=?", workspaceId, result.getId());
+        // Each read that the stopped erasure closes below serves the row before any request exists.
         assertThat(authorization.permitsAllHistory(workspaceId, facts(List.of(stored(result))), purpose))
                 .containsExactly(result.getId());
+        assertThat(authorization.permitsHumanStanding(workspaceId, facts(List.of(stored(result)))))
+                .containsExactly(result.getId());
+        assertThat(authorization.permitsHistory(workspaceId, result.getId(), purpose))
+                .isTrue();
 
         UUID preview = erasureSelecting(result, "PREVIEW");
         assertThat(authorization.permitsAllHistory(workspaceId, facts(List.of(stored(result))), purpose))
@@ -357,6 +372,57 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM person_data_request WHERE id=?", preview);
 
         erasureSelecting(result, "FAILED");
+        assertThat(authorization.permitsAllHistory(workspaceId, facts(List.of(stored(result))), purpose))
+                .isEmpty();
+        assertThat(authorization.permitsHumanStanding(workspaceId, facts(List.of(stored(result)))))
+                .isEmpty();
+        assertThat(authorization.permitsHistory(workspaceId, result.getId(), purpose))
+                .isFalse();
+    }
+
+    /**
+     * #5649: a real erasure that stopped after its review-item step and before its result step keeps the result it froze
+     * closed while the request is {@code FAILED}.
+     */
+    @Test
+    void shouldRefuseMigratedHistoryWhileARealErasureStoppedBeforeItsResultStep() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        long workspaceId = scenario.workspace().getId();
+        var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
+        assertThat(authorization.permitsHistory(workspaceId, result.getId(), purpose))
+                .isTrue();
+        var admin = new Account("History erasure operator");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+        UUID request = personData
+                .preview(adminId, scenario.account().getId(), List.of())
+                .request()
+                .getId();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("""
+                CREATE FUNCTION test_stop_before_result_step() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'The erasure stops before its result step'; END $$;
+                CREATE TRIGGER test_stop_before_result_step BEFORE DELETE ON result
+                   FOR EACH ROW WHEN (OLD.id='%s'::uuid) EXECUTE FUNCTION test_stop_before_result_step();
+                """.formatted(result.getId()));
+        try {
+            personData.requestErasure(request, adminId, true, false);
+            personData.run(request);
+        } finally {
+            owner.execute("DROP TRIGGER test_stop_before_result_step ON result;"
+                    + " DROP FUNCTION test_stop_before_result_step();");
+        }
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND result_id=?",
+                        Long.class,
+                        workspaceId,
+                        result.getId()))
+                .as("the review-item step committed")
+                .isZero();
+        assertThat(results.findByIdAndWorkspaceId(result.getId(), workspaceId)).isPresent();
         assertThat(authorization.permitsAllHistory(workspaceId, facts(List.of(stored(result))), purpose))
                 .isEmpty();
         assertThat(authorization.permitsHumanStanding(workspaceId, facts(List.of(stored(result)))))

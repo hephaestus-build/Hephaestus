@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceStaleCause;
@@ -31,8 +32,9 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-// The stores delete the person's results and feedback through RESULT_IDS and FEEDBACK_IDS. A basis row names the
-// developer of its feedback (sfk_feedback_basis_feedback_person).
+// The stores delete the person's results and feedback through RESULT_IDS and FEEDBACK_IDS, and the result step also the
+// feedback composed after the admission. A basis row names the developer of its feedback
+// (sfk_feedback_basis_feedback_person).
 // A review item's copied identities are deleted by CopiedIdentityPersonDataStore, and with their review item.
 @ErasesColumns({
     "result.person_account_id",
@@ -87,6 +89,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
     private final PersonIdentityResolver identities;
     private final ScanReportService reports;
     private final AdviceRedaction advice;
+    private final FeedbackResultErasure lateFeedback;
 
     @Override
     public List<ConversationCopy> conversationCopies(PersonScope person) {
@@ -314,8 +317,8 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                 "id,workspace_id",
                                 "",
                                 -150) {
-                            // In this step's transaction, before the delete: advice written from these results, also
-                            // after the request was admitted, loses its text with them (ADR 0160).
+                            // In this step's transaction, before the delete: feedback and advice written from these
+                            // results, also after the request was admitted, go with them (#5350, ADR 0160).
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 selection.rows().stream()
@@ -327,8 +330,10 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                                         row -> UUID.fromString(Objects.requireNonNull(
                                                                 row.columns().get("id"))),
                                                         Collectors.toList())))
-                                        .forEach((workspace, ids) ->
-                                                advice.beforeResultsDeleted(workspace, ids, AdviceStaleCause.ERASURE));
+                                        .forEach((workspace, ids) -> {
+                                            lateFeedback.beforeResultsDeleted(workspace, ids);
+                                            advice.beforeResultsDeleted(workspace, ids, AdviceStaleCause.ERASURE);
+                                        });
                                 return super.erase(selection, frozenScope);
                             }
                         },

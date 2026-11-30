@@ -179,15 +179,19 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     -80);
         }
 
-        /** Deletes the selected jobs, then their runs: a run without its job has nothing left to drive. */
+        /**
+         * Deletes the selected jobs, then their runs: a run without its job has nothing left to drive. A job that handed
+         * off keeps its ended measuring run too, and a deferred trigger refuses the commit while that run outlives it.
+         */
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             Map<Long, List<UUID>> runs = new HashMap<>();
             for (var key : keys(selection))
                 jdbc.query(
-                                "SELECT run_id FROM review_job WHERE id=:id AND workspace_id=:workspace",
+                                "SELECT run FROM review_job, unnest(ARRAY[run_id,handed_off_run_id]) run"
+                                        + " WHERE id=:id AND workspace_id=:workspace AND run IS NOT NULL",
                                 Map.of("id", key.id(), "workspace", key.workspaceId()),
-                                (row, number) -> Objects.requireNonNull(row.getObject("run_id", UUID.class)))
+                                (row, number) -> Objects.requireNonNull(row.getObject("run", UUID.class)))
                         .forEach(run -> runs.computeIfAbsent(key.workspaceId(), workspace -> new ArrayList<>())
                                 .add(run));
             long erased = super.erase(selection, frozenScope);
