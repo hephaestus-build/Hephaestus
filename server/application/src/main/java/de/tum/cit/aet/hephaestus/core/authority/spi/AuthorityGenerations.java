@@ -18,10 +18,10 @@ public interface AuthorityGenerations {
     /**
      * The workspace's generation while the workspace is active and the account is a current member, with the workspace
      * row share-locked until the caller's transaction ends. Every narrowing raises the generation on that row, so it
-     * commits after the caller. Empty otherwise. The lock does not wait: a writer that holds the row fails the call with
-     * a {@code PessimisticLockingFailureException}, and the caller rolls back and retries. MANDATORY.
+     * commits after the caller. Missing otherwise. The lock does not wait: {@link Hold.Busy} while a writer holds the
+     * row. MANDATORY.
      */
-    OptionalLong holdMember(long workspaceId, long accountId);
+    Hold<Long> holdMember(long workspaceId, long accountId);
 
     /**
      * The stamp for work requested now. Take it before the authority check that it covers, in the same transaction: a

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -9,7 +8,10 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
@@ -23,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,7 +35,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -67,6 +69,9 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MembershipService memberships;
+
+    @Autowired
+    private MeterRegistry meters;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private long account;
@@ -112,9 +117,9 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         ScopeStamp stamp = capture(workspaceId()).orElseThrow();
 
         assertThat(inTransaction(() -> authorization.captureApp(account, slack, null)))
-                .isEmpty();
+                .isEqualTo(Capture.REFUSED);
         assertThat(inTransaction(() -> authorization.captureApp(account, connected, workspaceId())))
-                .isEmpty();
+                .isEqualTo(Capture.REFUSED);
         assertThat(current(stamp, slack)).isFalse();
         assertThat(current(stamp, connected)).isFalse();
     }
@@ -128,7 +133,7 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         for (long refused : new long[] {blocked, unclaimed, missing}) {
             assertThat(inTransaction(() -> authorization.captureApp(refused, APP, null)))
                     .as("account %d", refused)
-                    .isEmpty();
+                    .isEqualTo(Capture.REFUSED);
         }
     }
 
@@ -142,10 +147,10 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
 
         assertThat(inTransaction(() -> authorization.captureApp(account, APP, suspended.getId())))
                 .as("a suspended workspace")
-                .isEmpty();
+                .isEqualTo(Capture.REFUSED);
         assertThat(inTransaction(() -> authorization.captureApp(account, APP, Long.MAX_VALUE - workspaceId())))
                 .as("no workspace")
-                .isEmpty();
+                .isEqualTo(Capture.REFUSED);
     }
 
     @Test
@@ -207,34 +212,82 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
 
         assertThat(inTransaction(() -> authorization.captureSlack(
                         new VerifiedActor("U1", account), new Binding(workspaceId(), 7, "T1"), slack)))
-                .isEmpty();
+                .isEqualTo(Capture.REFUSED);
         assertThat(current(stamp, slack)).isFalse();
     }
 
-    /** The narrowing writer holds its guard first: the recheck does not wait, fails, and the retry refuses. */
+    /** The narrowing writer holds its guard first: the recheck does not wait, answers busy, and the retry refuses. */
     @Test
-    void shouldFailTheRecheckWithoutWaitingWhileALeaveHoldsTheWorkspace() throws Exception {
+    void shouldAnswerBusyWithoutWaitingWhileALeaveHoldsTheWorkspace() throws Exception {
         ScopeStamp stamp = capture(workspaceId()).orElseThrow();
         var leaving = HeldTransaction.holdIn(transactions, jdbc, () -> memberships.leave(workspaceId(), account));
 
-        assertThatThrownBy(() -> current(stamp, APP)).isInstanceOf(PessimisticLockingFailureException.class);
-        assertThatThrownBy(() -> capture(workspaceId())).isInstanceOf(PessimisticLockingFailureException.class);
+        assertThat(recheck(stamp, APP)).isEqualTo(Recheck.BUSY);
+        assertThat(inTransaction(() -> authorization.captureApp(account, APP, workspaceId())))
+                .isEqualTo(Capture.BUSY);
         leaving.commitAfter(CompletableFuture.completedFuture(null));
 
-        assertThat(current(stamp, APP)).isFalse();
-        assertThat(capture(workspaceId())).isEmpty();
+        assertThat(recheck(stamp, APP)).isEqualTo(Recheck.STALE);
+        assertThat(inTransaction(() -> authorization.captureApp(account, APP, workspaceId())))
+                .isEqualTo(Capture.REFUSED);
     }
 
     @Test
-    void shouldFailTheRecheckWithoutWaitingWhileABlockHoldsTheAccount() throws Exception {
+    void shouldAnswerBusyWithoutWaitingWhileABlockHoldsTheAccount() throws Exception {
         ScopeStamp stamp = capture(null).orElseThrow();
         var blocking = HeldTransaction.holdIn(
                 transactions, jdbc, () -> accountService.adminSetStatus(account, Account.Status.BLOCKED, admin));
 
-        assertThatThrownBy(() -> current(stamp, APP)).isInstanceOf(PessimisticLockingFailureException.class);
+        assertThat(recheck(stamp, APP)).isEqualTo(Recheck.BUSY);
         blocking.commitAfter(CompletableFuture.completedFuture(null));
 
-        assertThat(current(stamp, APP)).isFalse();
+        assertThat(recheck(stamp, APP)).isEqualTo(Recheck.STALE);
+    }
+
+    /**
+     * An unrelated edit of the account row holds it as a status change does. The recheck reads the guard a bounded
+     * number of times, counts each retry, answers busy, and leaves its transaction usable. Busy is no refusal: once the
+     * edit commits, the same stamp is current.
+     */
+    @Test
+    void shouldReadAgainAndAnswerBusyWhileAnUnrelatedEditHoldsTheAccount() throws Exception {
+        ScopeStamp stamp = capture(workspaceId()).orElseThrow();
+        double retriedBefore = busyCount("account", "retried");
+        double busyBefore = busyCount("account", "busy");
+        var editing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList("SELECT id FROM account WHERE id = ? FOR NO KEY UPDATE", account));
+
+        Recheck held = inTransaction(() -> {
+            Recheck answer = authorization.recheck(stamp, APP);
+            assertThat(jdbc.queryForObject("SELECT 1", Integer.class))
+                    .as("a busy guard leaves the caller's transaction usable")
+                    .isEqualTo(1);
+            return answer;
+        });
+        editing.commitAfter(CompletableFuture.completedFuture(null));
+
+        assertThat(held).isEqualTo(Recheck.BUSY);
+        assertThat(busyCount("account", "retried") - retriedBefore).isEqualTo(LocalMentorAuthorization.READS - 1);
+        assertThat(busyCount("account", "busy") - busyBefore).isEqualTo(1);
+        assertThat(recheck(stamp, APP)).isEqualTo(Recheck.CURRENT);
+    }
+
+    @Test
+    void shouldAnswerBusyAtCaptureWhileAnUnrelatedEditHoldsTheWorkspace() throws Exception {
+        double busyBefore = busyCount("workspace", "busy");
+        var editing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspaceId()));
+
+        assertThat(inTransaction(() -> authorization.captureApp(account, APP, workspaceId())))
+                .isEqualTo(Capture.BUSY);
+        editing.commitAfter(CompletableFuture.completedFuture(null));
+
+        assertThat(busyCount("workspace", "busy") - busyBefore).isEqualTo(1);
+        assertThat(capture(workspaceId())).isPresent();
     }
 
     /** The recheck holds its guard first: the writer waits until the recheck commits, and the next recheck refuses. */
@@ -245,7 +298,7 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         var recheck = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(authorization.isCurrent(stamp, APP)).isTrue());
+                () -> assertThat(authorization.recheck(stamp, APP)).isEqualTo(Recheck.CURRENT));
 
         var leave = CompletableFuture.runAsync(() -> memberships.leave(workspaceId(), account));
         recheck.commitAfter(leave, () -> {
@@ -265,7 +318,7 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         var recheck = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(authorization.isCurrent(stamp, APP)).isTrue());
+                () -> assertThat(authorization.recheck(stamp, APP)).isEqualTo(Recheck.CURRENT));
 
         var suspend = CompletableFuture.runAsync(() -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug()));
         recheck.commitAfter(suspend, () -> assertThat(suspend).isNotDone());
@@ -282,8 +335,10 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         var capture = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> captured.complete(
-                        authorization.captureApp(account, APP, workspaceId()).orElseThrow()));
+                () -> captured.complete(authorization
+                        .captureApp(account, APP, workspaceId())
+                        .stamped()
+                        .orElseThrow()));
 
         var block =
                 CompletableFuture.runAsync(() -> accountService.adminSetStatus(account, Account.Status.BLOCKED, admin));
@@ -298,12 +353,30 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         assertThat(current(captured.join(), APP)).isFalse();
     }
 
+    /** The stamp, if any. A busy answer fails the test: no writer holds a guard here. */
     private Optional<ScopeStamp> capture(@Nullable Long workWorkspaceId) {
-        return inTransaction(() -> authorization.captureApp(account, APP, workWorkspaceId));
+        Capture captured = inTransaction(() -> authorization.captureApp(account, APP, workWorkspaceId));
+        assertThat(captured).as("no writer holds a guard").isNotInstanceOf(Capture.Busy.class);
+        return captured.stamped();
     }
 
+    /** Whether the stamp is current. A busy answer fails the test: no writer holds a guard here. */
     private boolean current(ScopeStamp stamp, Audience audience) {
-        return inTransaction(() -> authorization.isCurrent(stamp, audience));
+        Recheck answer = recheck(stamp, audience);
+        assertThat(answer).as("no writer holds a guard").isNotEqualTo(Recheck.BUSY);
+        return answer == Recheck.CURRENT;
+    }
+
+    private Recheck recheck(ScopeStamp stamp, Audience audience) {
+        return inTransaction(() -> authorization.recheck(stamp, audience));
+    }
+
+    private double busyCount(String guard, String outcome) {
+        return meters.get(MentorMetrics.AUTHORITY_BUSY)
+                .tag("guard", guard)
+                .tag("outcome", outcome)
+                .counter()
+                .count();
     }
 
     private <T> T inTransaction(Supplier<T> work) {

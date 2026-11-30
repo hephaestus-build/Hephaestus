@@ -237,6 +237,12 @@ These counters fence stale work.
 
 A contact change, such as Pause or quiet hours, bumps no counter. The contact policy checks it at send.
 
+The mentor reads the person, workspace and Slack binding guards with `FOR SHARE SKIP LOCKED`, so a read never waits and never aborts the transaction.
+Any write of the row holds it, also an unrelated edit such as a profile change.
+`LocalMentorAuthorization` reads a held guard again after a short pause, at most three times, and then answers busy.
+Busy is not a refusal: the caller rolls back and runs the work again later.
+`mentor_authority_busy_total` counts each retry and each busy answer.
+
 ## Trade-offs
 
 - **No fallback comment.** A template comment at the deadline would put text on the work that no composer checked. The design withholds the copy and gives the person "Request a new copy".

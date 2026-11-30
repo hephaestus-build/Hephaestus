@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.core.connection;
 
 import de.tum.cit.aet.hephaestus.core.authority.spi.BindingGenerations;
-import java.util.Optional;
+import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -16,8 +16,10 @@ class SlackBindingGenerations implements BindingGenerations {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<Held> holdActive(long workspaceId, long connectionId) {
-        return guards.lockActive(workspaceId, connectionId)
-                .map(binding -> new Held(binding.getTeamId(), binding.getGeneration()));
+    public Hold<ActiveBinding> holdActive(long workspaceId, long connectionId) {
+        return Hold.skipped(
+                guards.lockActive(workspaceId, connectionId)
+                        .map(binding -> new ActiveBinding(binding.getTeamId(), binding.getGeneration())),
+                () -> guards.isActive(workspaceId, connectionId));
     }
 }

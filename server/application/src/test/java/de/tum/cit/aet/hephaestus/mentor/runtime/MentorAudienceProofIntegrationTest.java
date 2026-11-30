@@ -221,11 +221,13 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
     }
 
     private Optional<ScopeStamp> capture(long who, long workspace) {
-        return inTransaction(() -> authorization.captureApp(who, APP, workspace));
+        MentorAuthorization.Capture captured = inTransaction(() -> authorization.captureApp(who, APP, workspace));
+        assertThat(captured).as("no writer holds a guard").isNotInstanceOf(MentorAuthorization.Capture.Busy.class);
+        return captured.stamped();
     }
 
     private boolean current(ScopeStamp stamp) {
-        return inTransaction(() -> authorization.isCurrent(stamp, APP));
+        return recheck(stamp, APP);
     }
 
     private <T> T inTransaction(Supplier<T> work) {
@@ -293,7 +295,14 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean currentIn(ScopeStamp stamp, long connection) {
-        return inTransaction(() -> authorization.isCurrent(stamp, dm(connection)));
+        return recheck(stamp, dm(connection));
+    }
+
+    /** Whether the stamp is current. A busy answer fails the test: no writer holds a guard here. */
+    private boolean recheck(ScopeStamp stamp, Audience audience) {
+        MentorAuthorization.Recheck answer = inTransaction(() -> authorization.recheck(stamp, audience));
+        assertThat(answer).as("no writer holds a guard").isNotEqualTo(MentorAuthorization.Recheck.BUSY);
+        return answer == MentorAuthorization.Recheck.CURRENT;
     }
 
     private Audience dm(long connection) {

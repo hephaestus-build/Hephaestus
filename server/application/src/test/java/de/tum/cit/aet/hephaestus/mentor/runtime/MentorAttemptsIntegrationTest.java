@@ -47,7 +47,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -63,6 +62,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -126,17 +126,17 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         account = linkedAccount();
         authorization = mock(MentorAuthorization.class);
         when(authorization.captureSlack(any(), any(), any())).thenAnswer(call -> {
-            if (!capturing) return Optional.empty();
+            if (!capturing) return MentorAuthorization.Capture.REFUSED;
             VerifiedActor actor = call.getArgument(0);
             Binding where = call.getArgument(1);
-            return Optional.of(new ScopeStamp(
+            return new MentorAuthorization.Capture.Stamped(new ScopeStamp(
                     Objects.requireNonNull(actor.linkedAccountId()),
                     3,
                     5,
                     7,
                     new AuthorityScope.Slack(where.workspaceId(), where.connectionId(), 13, actor.nativeActorId())));
         });
-        when(authorization.isCurrent(any(), any())).thenAnswer(call -> authorized);
+        when(authorization.recheck(any(), any())).thenAnswer(call -> recheck());
         intake = new MentorIntake(rows, fence, owners, authorization);
         attempts = wiring(authorization, store(), List.of());
     }
@@ -704,9 +704,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         observe(lease);
         var steps = new CopyOnWriteArrayList<String>();
         MentorAuthorization recording = mock(MentorAuthorization.class);
-        when(recording.isCurrent(any(), any())).thenAnswer(call -> {
+        when(recording.recheck(any(), any())).thenAnswer(call -> {
             steps.add("authority");
-            return authorized;
+            return recheck();
         });
         MentorSourceEvidence store = (workspaceId, containerId, messageId) -> {
             steps.add("store");
@@ -1091,6 +1091,29 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private boolean renew(AttemptLease lease, Duration duration) {
         return Objects.requireNonNull(
                 new TransactionTemplate(transactions).execute(status -> attempts.renew(lease, duration)));
+    }
+
+    /**
+     * A busy authority guard is no refusal: the fence fails the caller's transaction, and the same credential passes
+     * once the guard is free.
+     */
+    @Test
+    void shouldFailTheFenceWithoutRefusingWhileAnAuthorityGuardIsBusy() {
+        container = "C" + binding;
+        ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        MentorAuthorization busy = mock(MentorAuthorization.class);
+        when(busy.recheck(any(), any())).thenReturn(MentorAuthorization.Recheck.BUSY);
+        var wiring = new MentorAttempts(attemptRows, fence, owners, busy, sourceEvidence);
+
+        assertThatThrownBy(() -> current(wiring, credential(lease))).isInstanceOf(CannotAcquireLockException.class);
+        assertThat(current(credential(lease))).isTrue();
+    }
+
+    private MentorAuthorization.Recheck recheck() {
+        return authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE;
     }
 
     private boolean current(AttemptCredential credential) {

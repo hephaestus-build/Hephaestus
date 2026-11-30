@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
@@ -29,6 +28,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
@@ -54,7 +55,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -363,9 +363,11 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
     }
 
-    /** The revocation holds the guard first: neither capture nor recheck waits, and the retry refuses. */
+    /**
+     * The revocation holds the guard first: neither capture nor recheck waits, both answer busy, and the retry refuses.
+     */
     @Test
-    void shouldFailWithoutWaitingWhileARevocationHoldsTheGuard() throws Exception {
+    void shouldAnswerBusyWithoutWaitingWhileARevocationHoldsTheGuard() throws Exception {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
         var revoking = HeldTransaction.holdIn(
                 transactions,
@@ -373,8 +375,9 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                 () -> connectionService.transition(
                         connection(), request(IntegrationState.UNINSTALLED, "SLACK_APP_UNINSTALLED")));
 
-        assertThatThrownBy(() -> current(stamp, dm)).isInstanceOf(PessimisticLockingFailureException.class);
-        assertThatThrownBy(() -> capture(actor, binding, dm)).isInstanceOf(PessimisticLockingFailureException.class);
+        assertThat(inTransaction(() -> authorization.recheck(stamp, dm))).isEqualTo(Recheck.BUSY);
+        assertThat(inTransaction(() -> authorization.captureSlack(actor, binding, dm)))
+                .isEqualTo(Capture.BUSY);
         revoking.commitAfter(CompletableFuture.completedFuture(null));
 
         assertThat(current(stamp, dm)).isFalse();
@@ -389,7 +392,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         var recheck = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(authorization.isCurrent(stamp, dm)).isTrue());
+                () -> assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT));
 
         var revoke = CompletableFuture.runAsync(() -> connectionService.transition(
                 connection(), request(IntegrationState.UNINSTALLED, "SLACK_APP_UNINSTALLED")));
@@ -410,8 +413,10 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         var capture = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> captured.complete(
-                        authorization.captureSlack(actor, binding, dm).orElseThrow()));
+                () -> captured.complete(authorization
+                        .captureSlack(actor, binding, dm)
+                        .stamped()
+                        .orElseThrow()));
 
         var unlink = CompletableFuture.runAsync(() -> accountService.unlinkIdentity(account, identity));
         capture.commitAfter(
@@ -442,7 +447,7 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         var recheck = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(authorization.isCurrent(stamp, dm)).isTrue());
+                () -> assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT));
         try {
             assertThat(inTransaction(() -> jdbc.queryForList(
                             "SELECT id FROM connection WHERE id = ? FOR UPDATE NOWAIT", Long.class, connection)))
@@ -452,12 +457,18 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** The stamp, if any. A busy answer fails the test: no writer holds a guard here. */
     private Optional<ScopeStamp> capture(VerifiedActor who, Binding where, Audience audience) {
-        return inTransaction(() -> authorization.captureSlack(who, where, audience));
+        Capture captured = inTransaction(() -> authorization.captureSlack(who, where, audience));
+        assertThat(captured).as("no writer holds a guard").isNotInstanceOf(Capture.Busy.class);
+        return captured.stamped();
     }
 
+    /** Whether the stamp is current. A busy answer fails the test: no writer holds a guard here. */
     private boolean current(ScopeStamp stamp, Audience audience) {
-        return inTransaction(() -> authorization.isCurrent(stamp, audience));
+        Recheck answer = inTransaction(() -> authorization.recheck(stamp, audience));
+        assertThat(answer).as("no writer holds a guard").isNotEqualTo(Recheck.BUSY);
+        return answer == Recheck.CURRENT;
     }
 
     private <T> T inTransaction(Supplier<T> work) {

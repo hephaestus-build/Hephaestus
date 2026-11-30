@@ -3193,6 +3193,27 @@ tests:
               summary: At least three workspace MCP tool calls failed with a server error in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: ten busy answers of one mentor authority guard in 15 minutes fire, retries and fewer do not
+    interval: 1m
+    input_series:
+      - series: 'mentor_authority_busy_total{job="hephaestus",instance="server:9090",guard="account",outcome="busy"}'
+        values: "0 0 0 0 0 0+1x30"
+      - series: 'mentor_authority_busy_total{job="hephaestus",instance="server:9090",guard="workspace",outcome="retried"}'
+        values: "0+50x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusMentorAuthorityBusy
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusMentorAuthorityBusy
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              guard: account
+            exp_annotations:
+              summary: A writer held one mentor authority guard through every read at least ten times in 15 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: reviews whose first feedback mostly came after 30 minutes fire
     interval: 1m
     input_series:

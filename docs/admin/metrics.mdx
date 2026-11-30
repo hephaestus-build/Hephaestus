@@ -793,6 +793,15 @@ The mentoring runtime counts its events with `mentoring_events_total`.
 Its `kind` label uses the closed set of event names.
 Each replica counts its own events.
 
+## Mentor metrics
+
+The mentor checks the account, workspace and Slack binding of a request without waiting for a lock.
+A check that finds the row held by a write reads it again after a short pause, up to three times.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `mentor_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account`, `workspace` or `binding`. `retried`: the check read the row again. `busy`: the row stayed held through every read, and the work runs again later. A busy check refuses nothing. `HephaestusMentorAuthorityBusy` reads `busy` |
+
 ## Outbox metrics
 
 [Effect boundary](/contributor/outbox#effect-boundary) defines which provider writes use the outbox.

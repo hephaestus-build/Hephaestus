@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.core.auth;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.authority.spi.AccountGenerations;
+import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import java.util.OptionalLong;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -25,7 +25,7 @@ class AccountAuthorityGenerations implements AccountGenerations {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public OptionalLong holdActive(long accountId) {
+    public Hold<Long> holdActive(long accountId) {
         return lockActive(accountId);
     }
 
@@ -35,17 +35,13 @@ class AccountAuthorityGenerations implements AccountGenerations {
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public OptionalLong holdLinked(long accountId, long providerId, String subject, String teamKey) {
-        OptionalLong generation = lockActive(accountId);
-        if (generation.isEmpty() || !identities.isActiveLink(accountId, providerId, subject, teamKey)) {
-            return OptionalLong.empty();
-        }
-        return generation;
+    public Hold<Long> holdLinked(long accountId, long providerId, String subject, String teamKey) {
+        Hold<Long> generation = lockActive(accountId);
+        if (!(generation instanceof Hold.Held<Long>)) return generation;
+        return identities.isActiveLink(accountId, providerId, subject, teamKey) ? generation : Hold.missing();
     }
 
-    private OptionalLong lockActive(long accountId) {
-        return accounts.lockActiveAuthorityGeneration(accountId)
-                .map(OptionalLong::of)
-                .orElseGet(OptionalLong::empty);
+    private Hold<Long> lockActive(long accountId) {
+        return Hold.skipped(accounts.lockActiveAuthorityGeneration(accountId), () -> accounts.isActive(accountId));
     }
 }
