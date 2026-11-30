@@ -280,7 +280,7 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID bottles = rows.team(id(course), "Bottles", maker, blocked);
         UUID removed = rows.team(id(course), "Plates", maker);
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", removed);
-        jdbc.update("UPDATE account SET status = 'SUSPENDED' WHERE id = ?", blocked);
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", blocked);
         Workspace other = course("other");
         rows.team(id(other), "Cups", member(other, "Nia Neighbour", WorkspaceRole.MEMBER));
 
