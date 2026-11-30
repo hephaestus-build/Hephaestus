@@ -104,7 +104,10 @@ export const HighlightsMatches: Story = {
 
 export const NoResults: Story = {
 	play: async () => {
-		await userEvent.type(await search(), "quarterly bonus");
+		const input = await search();
+		// The status region exists before its message, so the message is announced when it appears.
+		await expect(within(screen.getByRole("dialog")).getByRole("status")).toBeEmptyDOMElement();
+		await userEvent.type(input, "quarterly bonus");
 		await expect(await screen.findByText("No commands match")).toBeVisible();
 		await expect(screen.queryAllByRole("option")).toHaveLength(0);
 	},

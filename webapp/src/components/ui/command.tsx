@@ -126,7 +126,9 @@ function CommandEmpty({
 	return (
 		<CommandEmptyPrimitive
 			className={cn(
-				"hidden py-6 text-center text-sm text-muted-foreground data-empty:block",
+				// The live region stays in the tree, so a screen reader hears the message when it appears
+				// (ARIA22); UI SDK renders the message only while nothing matches.
+				"text-center text-sm text-muted-foreground data-empty:py-6",
 				className,
 			)}
 			{...props}
