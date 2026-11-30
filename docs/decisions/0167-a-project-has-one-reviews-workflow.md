@@ -4,7 +4,7 @@
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
 
-**Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
+**Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
 **Builds on:** [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md), [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md)
 
@@ -47,7 +47,7 @@ Course staff support a team, so they read its work and feedback. Students are to
    - `version_kind` is `REPOSITORY_COMMIT`, `SUBMITTED_VERSION` or `ITEM_REVISION`.
    - `audience` is `OPERATIONAL`, `TEAM` or `PERSONAL`. `audience_team_id` is set only when the audience is `TEAM`.
    - The server writes `version_kind` and `audience` for every new review, and `setup_id` when a setup starts it. Nothing changes them later.
-   - The row also gains `sealed_at`, the time of the review's first seal. The seal writes it once, and nothing changes it later, like the audience columns. Since 2026-11-30, no reader rule reads it. One unit adds it:
+   - The row also has `sealed_at`, the time of the review's first seal (#5630). The seal writes it once, and nothing changes it later, like the audience columns. Since 2026-11-30, no reader rule reads it. #5630 added it:
      1. An expand-only nullable column.
      2. The seal writes it.
      3. A backfill from the earliest `result.recorded_at` of each existing review. It runs before retention can delete those rows (400 days by default). A review whose results are already gone gets its `completed_at`.
@@ -57,7 +57,7 @@ Course staff support a team, so they read its work and feedback. Students are to
    - `TEAM`: a person reads the content of a `TEAM` review only if both checks pass at the read:
      - The person is a current member of the team project now, or a workspace admin or owner (staff).
      - Each cited source still allows the read.
-     - A member who joins later reads the team's full history: each review, its observations and evidence, the discussion, the decisions and the guidance, as in any shared team tool. Joining says so. Rejoining counts as joining, and so does an account claim.
+     - A member who joins later reads the team's full history: each review, its observations and evidence, the discussion, the decisions and the guidance, as in any shared team tool. Joining says so.
      - A removed member who is not staff reads nothing.
      - **A review that the person cannot read:** a check at read time fails. The comparison rule and the decision rule below use this term.
      - The rule holds for every reader: a direct link, a list or search, evidence and citations, a comparison, the composer and an export. A comparison whose baseline is a review that the person cannot read shows no problem from that baseline. It reads not comparable.
@@ -67,7 +67,7 @@ Course staff support a team, so they read its work and feedback. Students are to
      - Decisions and guidance never replay the text, evidence or discussion of a review that the person cannot read.
      - The rules for new members and for staff are the maintainer's defaults of 2026-11-30, until the course owner answers. A stricter answer changes this ADR.
    - `PERSONAL`: the readers of the person's work, as today.
-   - Staff read a team's versions, reviews, feedback, decisions and the messages of its review discussions, as a member does. That is team space, and staff are there to support the team. A person's private conversations stay private: the personal mentor and Ask privately ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
+   - Staff read a team's versions, reviews, feedback, decisions and the messages of its review discussions, as a member does. That is team space, and staff are there to support the team. A team's space is not a person's private content. A person's private conversations keep the rule of ADR 0164: the personal mentor and Ask privately.
    - Anyone else gets the same answer as for a review that does not exist. This includes the observations, problems, evidence text, discussion and guidance, and the submitted version with its title and snapshots.
    - An export holds only what its reader may read, except the person's own export of what was addressed to them or written by them (above).
    - A `TEAM` review of a repository needs an admin to map the repository to the team project first (`project_team_repository`). When the mapping is removed, later reviews cannot be `TEAM` reviews. No earlier review changes.
@@ -101,7 +101,10 @@ Course staff support a team, so they read its work and feedback. Students are to
 - ADR 0085 decision 18: a scan that a setup starts can hold item-level practices beside its file practices. One active scan for each workspace stays.
 - ADR 0160: decision 1 gains the producer choice by audience of decision 7.
 - ADR 0165 decision 4: it no longer names a pinned repository commit as a route to a submitted version. A repository at a commit is its own kind of version.
+- ADR 0165 decision 3: receiving-team authority also lets the staff role read.
 - ADR 0165 decision 7: decision 3 names the staff view: staff read what a member reads of the team.
+- [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1: staff read a team's space (decision 3). It is the team's space, not a per-person path. Decision 4's sweep of staff routes excludes the team routes of decision 3. A team observation is about the team's work and names no person.
+- [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md) decision 8 and its decision drivers: staff also read the words of a team's members, and Hephaestus's words to the team, in that team's space (decision 3). A person's private conversations keep that ADR's rule.
 - ADR 0165, update of 2026-11-27, decision 12: decision 3 adds one exception for a person's own export. Since 2026-11-30, a new member reads the full history, and the composer has no cut at the latest join.
 - ADR 0165 decision 10: a setup can select practices for its item and for the members of the item.
 
@@ -132,6 +135,7 @@ Not enforced yet. Each step adds its check:
 - The parity proof of #5464: two reviews of one setup on one commit with other CI evidence, a partial review, item-level and member-level coverage, and the readers of a `TEAM` review.
 - The request: route tests. The same key returns the same review. The same key with another input is refused. A `requestedBy` in the body never sets the requester.
 - The read model: an authority table as tests. It covers each route for a member, a member who joined after an observation sealed, a removed member, staff, a non-member and a guessed id. One synthetic case: A and B are members, and the review of version 1 seals. C joins. C reads version 1's observations, evidence, discussion, title and guidance, and the current decisions, as A does. C leaves and gets the same answer as for a random id on each of those reads. A workspace admin outside the team reads them as A does. A version that is withdrawn reads as unavailable to every member.
+- The guard: no read compares a join time with a seal. The ceiling code of #5630 is removed.
 - The seal: a test for each audience and origin that the seal records the producer of decision 7.
 - The cutover: exactly one scheduled review for each due time, and a rollback.
 

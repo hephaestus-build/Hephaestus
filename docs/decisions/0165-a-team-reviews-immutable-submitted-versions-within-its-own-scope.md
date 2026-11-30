@@ -23,7 +23,7 @@ Practice Review already measures a pinned version of an item and verifies each c
 ## Decision drivers
 
 - Never turn a capture failure or an unverifiable criterion into a claim about work.
-- A team's work reaches only that team's current members.
+- A team's work reaches only that team's current members and the workspace's staff (ADR 0167 decision 3).
 - Every claim opens the exact evidence it rests on.
 - One review path for every tool.
 - No connector platform before two adapters show what they share.
@@ -42,7 +42,7 @@ Practice Review already measures a pinned version of an item and verifies each c
    - A snapshot is what the sender saw and then submitted. It is the evidence.
    - The server records a source revision only when it read the source with the submitting member's own access.
    - A live link is a pointer. A review never fetches it, and it is never evidence.
-3. **The server checks two authorities.** Source authority says what the member could supply. Either the member supplied the bytes, or the server read them as that member. Receiving-team authority is current team membership. The server checks it at submit, request, capture, admission, delivery and every read. A host identity or a share link grants neither.
+3. **The server checks two authorities.** Source authority says what the member could supply. Either the member supplied the bytes, or the server read them as that member. Receiving-team authority is current team membership. For a read, the staff role also passes (ADR 0167 decision 3). The server checks it at submit, request, capture, admission, delivery and every read. A host identity or a share link grants neither.
 4. **Every entry route uses this contract.** The routes are a capture inside a tool and an authenticated link import. They are also an explicit upload and a pinned repository commit. A host starts a review and shows an authorized view of the same record. It keeps no second review.
 5. **The server derives every anchor.** An anchor names a version, a snapshot and an element of it. The server derives the element from verified cited text. An observation can cite several anchors. The server verifies each citation on its own. Each citation stays within one element. An anchor resolves only in its own version. Nothing matches elements across versions.
 6. **Missing evidence stays missing.** The version records what the capture left out. A practice that cannot read a required source as it declares is withheld with that reason. It records no observation (ADR 0090 decision 6). A claim that something is absent needs that source captured whole. A criterion can need evidence that no source holds. It then ends as **Could not determine**. No gap ends as **Not met**. A claim about visual qualities needs verified visual evidence. Until such evidence exists, the review says that it cannot verify visual criteria.
@@ -128,10 +128,11 @@ Decisions 1 to 10 and 13 stay.
 
 **Decision 11: each team seal chooses once.** A sealed review of a team item chooses `TEAM` or `OBSERVATIONS` at seal, and the server stores the reason. Nothing chooses again. `WORK_PLACE` does not apply, because a team item has no work place at a provider.
 
-- `TEAM` applies to a requested review in an enabled workspace, when the conditions for a model run hold. These include the workspace's model assignment and payer, and the course rule for AI below.
+- `TEAM` applies to a requested review in an enabled workspace, when the conditions for a model run hold. These include the workspace's model assignment and payer.
+- Without the course rule for AI (below), the review never seals. It ends with `TEAM_AI_NOT_PERMITTED`.
 - Otherwise the seal records `OBSERVATIONS`. It starts no composer and writes no mailbox event.
 - The team then reads the observations and one fixed notice. No team view shows the reason.
-- The reason stays on the record (`team_feedback.stop_reason`) and in metrics. A workspace admin sees counts only.
+- The reason stays on the record (`team_feedback.stop_reason`) and in metrics.
 - Under both values, the observations stay available as evidence. A person reads them in the anchored view and in a host.
 - An answer that cites an observation also lists it under **What Hephaestus used**.
 - `TEAM` is a new producer value beside those of ADR 0160 decision 1. A review of a person's work keeps the values of that decision.
@@ -146,7 +147,7 @@ Decisions 1 to 10 and 13 stay.
 - Every current member reads the current decisions and guidance, whatever their join date.
 - It writes team guidance and the team place only. It writes no work comment, contact or Slack message.
 - Team guidance takes the `TEAM` audience that ADR 0160 reserves. Current members of that team read it (ADR 0162 decision 4). The workspace's staff also read it (ADR 0167 decision 3).
-- Each read, send and model load checks current team membership or the staff role. Anyone else gets the same refusal as for a missing record.
+- Each read checks current team membership or the staff role. Each send and model load checks current team membership. Anyone else gets the same refusal as for a missing record.
 - The reader sees what Hephaestus used ([ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) decision 8).
 
 ### The team place
@@ -176,7 +177,7 @@ These rows now apply in the table of decision 13:
 - The versions that the member submitted stay with the team, without their name or notes. The mentor's replies and guidance that quote the member's messages are redacted.
 - A message that another member wrote stays, also if it quotes the erased member.
 - A decision that an erased member recorded stays without their name.
-- A member who leaves a team loses access at once. Their messages stay under their name until an erasure empties them.
+- A member who leaves a team loses access at once. Their messages stay under their name until an erasure empties them. The versions that they submitted stay with the team.
 - Each new store ships in three releases: tables and deleters, then erasure registration, then the first writer.
 
 ### Open until the maintainer and the course owner decide
@@ -188,7 +189,7 @@ Until each is decided, the maintainer's default of 2026-11-30 applies. It is a s
 - **AI for team work: a course rule.** The team mentor is part of the course. A workspace admin turns on team AI for the course workspace. The team's work then goes to the course's approved AI option. Joining a team project says so in one line. There is no per-member gate and no extra prompt. A member's own AI choice still governs their personal conversations.
 - **Without the course rule.** No model reads a team's work, the review included. The review ends with `TEAM_AI_NOT_PERMITTED`.
 - **Erasure against team custody.** The erasure rule above applies.
-- **Retention.** Team work and its feedback stay until 6 months after the course ends. Any current member may delete a version, and the feedback made from it goes with it. Recorded decisions stay.
+- **Retention.** Team work and its feedback stay until 6 months after the course ends. Any current member may withdraw a version. The version and the feedback made from it are hidden at once, and the cleanup deletes them later. The team's recorded decisions stay, and their references to that version show as unavailable.
 
 ### Consequences of this update
 
@@ -207,4 +208,7 @@ Not enforced yet. Before the team mentor is enabled, tests must add these checks
 - A retried seal gives one team revision.
 - Withdrawal hides the guidance and replies that cite the version.
 - In a workspace without the course rule, a requested team review ends with `TEAM_AI_NOT_PERMITTED` and reaches no model.
+- After an erasure, the team reads the member's submitted versions without the member's name or notes.
+- After a member leaves, the team still reads the versions that the member submitted.
+- Another current member withdraws a version. The version and its feedback are hidden at once, and the cleanup deletes them. The decision stays.
 - No team step writes to Slack.
