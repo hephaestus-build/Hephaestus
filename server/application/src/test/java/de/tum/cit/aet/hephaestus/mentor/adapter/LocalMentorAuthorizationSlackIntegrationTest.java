@@ -191,6 +191,23 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    /** An account that is not active captures nothing on its Slack binding, and an unblock does not revive a stamp. */
+    @Test
+    void shouldRefuseAnAccountThatIsNotActive() {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        long admin = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Mentor admin")).getId());
+
+        accountService.adminSetStatus(account, Account.Status.BLOCKED, admin);
+
+        assertThat(capture(actor, binding, dm)).as("a blocked account").isEmpty();
+        assertThat(current(stamp, dm)).isFalse();
+
+        accountService.adminSetStatus(account, Account.Status.ACTIVE, admin);
+        assertThat(current(stamp, dm)).as("an unblock does not revive it").isFalse();
+        assertThat(current(capture(actor, binding, dm).orElseThrow(), dm)).isTrue();
+    }
+
     @Test
     void shouldMakeAnEarlierStampStaleWhenTheConnectionIsRevokedAndReconnected() {
         ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
