@@ -51,7 +51,7 @@ Course staff support a team, so they read its work and feedback. Students are to
      1. An expand-only nullable column.
      2. The seal writes it.
      3. A backfill from the earliest `result.recorded_at` of each existing review. It runs before retention can delete those rows (400 days by default). A review whose results are already gone gets its `completed_at`.
-   - A review created before this decision has no audience. It reads as `OPERATIONAL` if it is a scan or a trial, and as `PERSONAL` if not. No rule gives it a team.
+   - A review created before this decision got its audience from a backfill: `OPERATIONAL` if it is a scan or a trial, and `PERSONAL` if not. No rule gives it a team. Every review now stores its audience and its kind of version.
 3. **The audience decides the readers, at every read** (ADR 0127).
    - `OPERATIONAL`: the workspace admins and owners, as for a scan or a trial today.
    - `TEAM`: a person reads the content of a `TEAM` review only if both checks pass at the read:

@@ -19,11 +19,11 @@ import org.junit.jupiter.api.Test;
 /**
  * Each review from before the audience columns gets the audience and the kind of version that a review without a setup
  * is created with, never a team's, and from then on every review names both and keeps them (ADR 0167 decisions 2 and
- * 3).
+ * 3). A check requires them, so that the previous release, which writes both, still runs on the schema.
  */
 @Tag("database")
-class ReviewAudienceNotNullMigrationTest {
-    private static final String CHANGELOG = "-fix-review-audience-not-null.xml";
+class ReviewAudienceRequiredMigrationTest {
+    private static final String CHANGELOG = "-fix-review-audience-required.xml";
     private static final String SCAN = "00000000-0000-0000-0000-000000978101";
     private static final String TRIAL = "00000000-0000-0000-0000-000000978102";
     private static final String EVENT = "00000000-0000-0000-0000-000000978103";
@@ -33,7 +33,7 @@ class ReviewAudienceNotNullMigrationTest {
     @Test
     void shouldGiveEachOlderReviewItsAudienceRequireBothColumnsAndKeepThem() throws Exception {
         var database = PostgreSQLTestContainer.createDatabase(
-                "review_audience_not_null_" + UUID.randomUUID().toString().replace("-", ""));
+                "review_audience_required_" + UUID.randomUUID().toString().replace("-", ""));
         PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
         NativePracticeFixture.seedResultParent(database);
         PracticeMigrationFixture.execute(database, """
@@ -51,8 +51,13 @@ class ReviewAudienceNotNullMigrationTest {
 
         liquibase(database, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG));
         assertAudiences(database);
-        assertThat(nullable(database)).containsExactly("NO", "NO");
-        assertThat(pairingCheck(database)).containsExactly("0");
+        assertThat(constraint(database, "ck_review_audience_required")).containsExactly("validated");
+        assertThat(constraint(database, "ck_review_audience_version_kind")).isEmpty();
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, """
+                        INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, status, ordered_at)
+                        VALUES (gen_random_uuid(), 978001, 978006, 'ITEM', 'native-v5', 'EVENT', 'QUEUED', now())"""))
+                .as("a review without an audience")
+                .hasMessageContaining("ck_review_audience_required");
         for (String change : List.of(
                 "audience = 'TEAM', audience_team_id = '" + TEAM + "' WHERE id = '" + EVENT + "'",
                 "version_kind = 'SUBMITTED_VERSION' WHERE id = '" + EVENT + "'")) {
@@ -68,8 +73,8 @@ class ReviewAudienceNotNullMigrationTest {
         assertAudiences(database);
 
         liquibase(database, liquibase -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG));
-        assertThat(nullable(database)).containsExactly("YES", "YES");
-        assertThat(pairingCheck(database)).containsExactly("1");
+        assertThat(constraint(database, "ck_review_audience_required")).isEmpty();
+        assertThat(constraint(database, "ck_review_audience_version_kind")).containsExactly("validated");
         assertAudiences(database);
     }
 
@@ -85,18 +90,12 @@ class ReviewAudienceNotNullMigrationTest {
                 database, "SELECT version_kind || ' ' || audience FROM review WHERE id = '" + review + "'");
     }
 
-    private static List<@Nullable String> nullable(TestDatabase database) {
+    /** {@code validated} or {@code not valid} for a check of review that exists, and nothing for one that does not. */
+    private static List<@Nullable String> constraint(TestDatabase database, String name) {
         return PracticeMigrationFixture.column(
                 database,
-                "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public'"
-                        + " AND table_name = 'review' AND column_name IN ('version_kind', 'audience')");
-    }
-
-    private static List<@Nullable String> pairingCheck(TestDatabase database) {
-        return PracticeMigrationFixture.column(
-                database,
-                "SELECT count(*) FROM pg_constraint WHERE conname = 'ck_review_audience_version_kind'"
-                        + " AND conrelid = 'public.review'::regclass");
+                "SELECT CASE WHEN convalidated THEN 'validated' ELSE 'not valid' END FROM pg_constraint"
+                        + " WHERE conname = '" + name + "' AND conrelid = 'public.review'::regclass");
     }
 
     private interface Migration {

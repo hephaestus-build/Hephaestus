@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1796025711634-1" author="hephaestus">
-        <comment>Every review gets the kind of version and the audience that the server gives a review without a setup (ADR 0167 decision 2): a scan pins a repository commit and any other review an item revision, and a scan or a trial is for admins while any other review is about a person's work. No such review is a team's. The audience guard still lets a review without them get them once. A stopped upgrade runs this, so no older server writes a review without them afterwards.</comment>
+        <comment>Every review gets the kind of version and the audience that the server gives a review without a setup (ADR 0167 decision 2): a scan pins a repository commit and any other review an item revision, and a scan or a trial is for admins while any other review is about a person's work. No such review is a team's. The audience guard still lets a review without them get them once. The previous release writes both with every review it creates and never changes them, so it runs beside this schema.</comment>
         <sql>
 UPDATE public.review
 SET version_kind = CASE WHEN kind = 'SCAN' THEN 'REPOSITORY_COMMIT' ELSE 'ITEM_REVISION' END,
@@ -12,17 +12,23 @@ WHERE audience IS NULL;
         <rollback><sql>SELECT 1;</sql></rollback>
     </changeSet>
     <changeSet id="1796025711634-2" author="hephaestus">
-        <comment>Every review names what it pinned and who reads it. With both columns set, the check that they come together always holds, so it goes.</comment>
-        <addNotNullConstraint tableName="review" columnName="version_kind" columnDataType="VARCHAR(24)"/>
-        <addNotNullConstraint tableName="review" columnName="audience" columnDataType="VARCHAR(16)"/>
-        <sql>ALTER TABLE public.review DROP CONSTRAINT ck_review_audience_version_kind;</sql>
+        <comment>Every review names what it pinned and who reads it. A check, not SET NOT NULL, so that validation in the next change set reads the rows under a lock that lets writes run. With both values required, the check that paired their nulls always holds, so it goes.</comment>
+        <sql>
+ALTER TABLE public.review ADD CONSTRAINT ck_review_audience_required CHECK (audience IS NOT NULL AND version_kind IS NOT NULL) NOT VALID;
+ALTER TABLE public.review DROP CONSTRAINT ck_review_audience_version_kind;
+        </sql>
         <rollback>
-            <sql>ALTER TABLE public.review ADD CONSTRAINT ck_review_audience_version_kind CHECK ((audience IS NULL) = (version_kind IS NULL));</sql>
-            <dropNotNullConstraint tableName="review" columnName="audience" columnDataType="VARCHAR(16)"/>
-            <dropNotNullConstraint tableName="review" columnName="version_kind" columnDataType="VARCHAR(24)"/>
+ALTER TABLE public.review ADD CONSTRAINT ck_review_audience_version_kind CHECK ((audience IS NULL) = (version_kind IS NULL));
+ALTER TABLE public.review DROP CONSTRAINT ck_review_audience_required;
         </rollback>
     </changeSet>
     <changeSet id="1796025711634-3" author="hephaestus">
+        <comment>The backfill left no review without the values, so the check holds for every row.</comment>
+        <sql>ALTER TABLE public.review VALIDATE CONSTRAINT ck_review_audience_required;</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not drop. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1796025711634-4" author="hephaestus">
         <comment>A review keeps the audience and the kind of version it was created with. No review is without them, so none may get them later. Only the first seal is still set once, because a review is created before it seals.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION public.refuse_review_audience_change() RETURNS trigger LANGUAGE plpgsql AS $$

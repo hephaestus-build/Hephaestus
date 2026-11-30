@@ -100,7 +100,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                         team),
                 new Row(
                         "a team without an audience",
-                        "null value in column \"audience\"",
+                        "ck_review_audience_required",
                         repository,
                         "SCAN",
                         "REPOSITORY_COMMIT",
@@ -108,7 +108,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                         team),
                 new Row(
                         "an audience without a kind of version",
-                        "null value in column \"version_kind\"",
+                        "ck_review_audience_required",
                         repository,
                         "SCAN",
                         null,
@@ -168,7 +168,7 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
                 new Change(
                         teamReview,
                         "audience = NULL, version_kind = NULL, audience_team_id = NULL",
-                        "null value in column \"version_kind\""),
+                        "ck_review_audience_required"),
                 // No review is without an audience, so none gets one later: a person's review never becomes a team's.
                 new Change(
                         personal,
