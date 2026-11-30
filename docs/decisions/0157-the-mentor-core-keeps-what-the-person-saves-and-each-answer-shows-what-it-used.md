@@ -4,7 +4,7 @@
 **Date:** 2026-11-26
 **Authors:** Felix T.J. Dietrich
 
-**Amended by:** [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (admitted source refs for decision 8)
+**Amended by:** [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (admitted source refs for decision 8), [ADR 0173](0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) (proposed: later work on the goal line, and goal follow-ups out of view)
 
 **Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-the-persons-own-records-outlast-access-to-a-workspace) (accepted, Felix 12-05 call: the person's own records outlast access to a workspace).
 

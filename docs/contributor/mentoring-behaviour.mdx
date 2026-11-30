@@ -161,16 +161,40 @@ Everyone else keeps the digest. Turning the reflection off restores the digest, 
 | G5 | A goal can carry its own help preference. It overrides the computed help mode. | ADR 0130 |
 | G6 | A goal can travel with the person to another workspace, by transfer on a card. | ADR 0129 |
 | G7 | A goal follow-up is a check-in, so K10 applies to it. | ADR 0149 |
+| G8 | A goal follow-up with no later work in view still comes. Its notice asks one fixed question, and the answer is a self-report. | ADR 0173 (proposed) |
+| G9 | A goal meets a workspace through that workspace's practices. Hephaestus matches them on request and stores no match. | ADR 0173 (proposed) |
 
 ### Growth and fading
 
 Growth counts pieces of work, from sealed observations. Only Met and Not met count.
 An import never counts in a total, and a self-report never does either ([assessment records](./practice-review-glossary.mdx#assessment-records)).
-In software engineering, help fades after three independent reviewed pieces of work that meet the practice (ADR 0130, proposed in #4863).
+In software engineering, help fades after three reviewed pieces of later work that meet the practice (ADR 0130).
+Fading counts only later work with no help from Hephaestus recorded before its review ([ADR 0173](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md), proposed).
 Help on request never fades.
+
+A person whose later work is out of view can set the help mode themselves.
 
 When a practice holds, Hephaestus offers once, with the evidence, to step back.
 The person decides. An acceptance changes the help mode, with **Undo**, and a direct request for more help always wins. It names the change in the work, never the person: "Your last three pull requests each say how to verify them."
+
+## Forms of support
+
+An observation does not decide what Hephaestus does. Support takes one of six forms, and Hephaestus picks the smallest form that can help.
+The help mode and the person's help style narrow the choice.
+
+| Form | When it fits | Why it helps |
+| --- | --- | --- |
+| A grounded explanation | The person does not see the gap between their work and the criterion | Feedback helps when the learner sees the standard, their own work and how to close the gap ([Sadler 1989](https://doi.org/10.1007/BF00117714)) |
+| A contrasting example | The criterion is abstract, and a second example makes quality visible | Exemplars build the judgement of quality ([Tai et al. 2018](https://doi.org/10.1007/s10734-017-0220-3)) |
+| An experiment | A choice of strategy is open, and the next work can test it | Learners explore and reflect on real tasks, and help fades as they do ([Collins, Brown and Holum 1991](https://www.aft.org/ae/winter1991/collins_brown_holum)) |
+| A question | The person can judge the work, or the help mode is **Ask first** | It asks the person to use their own judgement first ([Tai et al. 2018](https://doi.org/10.1007/s10734-017-0220-3)) |
+| A handoff to a person | A person is the better help, such as for a course rule, a conflict or a career choice | Development comes from a network of people ([Higgins and Kram 2001](https://doi.org/10.5465/amr.2001.4378023)). ADR 0157 decision 12 owns **Prepare a question**. |
+| Silence | Nothing helps now, the outcome is Does not apply, or help stepped back | Help that fades leaves the work to the person ([Collins, Brown and Holum 1991](https://www.aft.org/ae/winter1991/collins_brown_holum)) |
+
+- Each form names the work and the practice, never the person.
+- An experiment and a question leave the decision to the person or the team. Hephaestus never records it.
+- A team gets the same forms in its team place. No form names one member.
+- These forms add to the normal review and to answers on request. They add no required step.
 
 ## Help settings and the help mode
 
