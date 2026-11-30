@@ -238,7 +238,8 @@ describe("WorkspaceGeneratedPathsSettings", () => {
 
 /** The listed row of a repository, found by its title whether or not it is hidden. */
 function rowOf(name: string): HTMLElement {
-	const title = screen.getAllByText(name, { selector: "span" })[0];
+	// A filtered-out row stays in the page with `hidden`, which this helper has to reach.
+	const title = screen.getAllByText(name, { selector: "span", ignore: "script, style" })[0];
 	const row = title?.closest<HTMLElement>('[role="listitem"]');
 	if (row === null || row === undefined) {
 		throw new Error(`No row for ${name}`);
