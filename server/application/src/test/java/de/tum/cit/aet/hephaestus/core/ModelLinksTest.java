@@ -127,7 +127,8 @@ class ModelLinksTest {
                 "` <!here>",
                 "[a ` https://evil.example/a](https://evil.example/b)",
                 "``` `https://evil.example/a",
-                "| a | b | c |\n| - | - | - |\n| ` | [x](https://evil.example/a) | ` |"
+                "| a | b | c |\n| - | - | - |\n| ` | [x](https://evil.example/a) | ` |",
+                "| a | b |\n|---|---|\n| ` | <https://evil.example/a> |"
             })
     void shouldShowTheWholeTextAsCodeWhenAnAddressCannotBeHeldAlone(String text) {
         Node result = Parser.builder().build().parse(ModelLinks.neutralize(text, HOSTS));

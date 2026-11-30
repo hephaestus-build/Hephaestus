@@ -37,9 +37,9 @@ import org.jspecify.annotations.Nullable;
  * <p>A renderer other than CommonMark, such as Slack's, may read a block differently. So only an inline code span is
  * taken as text: in raw HTML, link reference definitions and code blocks, each outside address becomes code too.
  *
- * <p>The rule fails closed. It reads its own result again, with tables as Slack reads them, and when an outside address
- * there is still more than code, the whole text is one code block. A table row splits at each pipe before it reads a
- * code span, so a span that one pass held can open in a cell.
+ * <p>The rule fails closed. It reads its own result again, once without tables and once with them, since Slack may
+ * read either. When an outside address is still more than code in either reading, the whole text is one code block. A
+ * table row splits at each pipe before it reads a code span, so the two readings can pair backticks differently.
  *
  * <p>The web app applies the same rule in {@code UntrustedMarkdown}.
  */
@@ -49,7 +49,7 @@ public final class ModelLinks {
             .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
             .build();
 
-    private static final Parser AS_SLACK_READS =
+    private static final Parser WITH_TABLES =
             Parser.builder().extensions(List.of(TablesExtension.create())).build();
 
     // Slack user, group, channel, broadcast and link syntax, and any angle-bracketed address.
@@ -76,10 +76,15 @@ public final class ModelLinks {
         return rewrite(fence + "\n" + text + "\n" + fence, allowedHosts);
     }
 
-    /** Whether an outside link, address or Slack syntax in {@code markdown} still reads as more than code. */
+    /** Whether an outside link, address or Slack syntax in {@code markdown} is more than code in either reading. */
     private static boolean holdsOpenAddress(String markdown, Set<String> allowedHosts) {
+        return holdsOpenAddress(MARKDOWN, markdown, allowedHosts)
+                || holdsOpenAddress(WITH_TABLES, markdown, allowedHosts);
+    }
+
+    private static boolean holdsOpenAddress(Parser reader, String markdown, Set<String> allowedHosts) {
         var open = new AtomicBoolean();
-        AS_SLACK_READS.parse(markdown).accept(new AbstractVisitor() {
+        reader.parse(markdown).accept(new AbstractVisitor() {
             @Override
             public void visit(Text node) {
                 String literal = node.getLiteral();
