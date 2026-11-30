@@ -63,6 +63,7 @@ Option 6.
    - `registerTools` gets the same `allow`. Hephaestus and a browser assistant reach the page through the same rules.
 2. **Authorization stays on the server.**
    - Every write goes through the generated client to a workspace-scoped endpoint, with the person's session. The server checks the role on each call, as for a click.
+   - That server check is the only write path. The page tools add no endpoint, no token and no grant row. So the token audience, scopes and audit grant of ADR 0110 and ADR 0136 have nothing to bind.
    - No permission check and no validation is only in a key or pointer handler. Put it in the change callback or on the server.
    - These break the rule:
      - a check that only a key or pointer handler makes
