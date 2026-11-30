@@ -143,11 +143,16 @@ export const AccountMenu: Story = {
 		const settings = menu.getByRole("menuitem", { name: "User settings" });
 		await expectSettledVisible(settings);
 		await expect(settings).toHaveAttribute("href", "/settings?chromeWorkspace=demo-workspace");
+		await expect(menu.getByRole("menuitem", { name: "Our work" })).toHaveAttribute(
+			"href",
+			"/our-work?chromeWorkspace=demo-workspace",
+		);
 		await expect(menu.getByRole("menuitem", { name: "Your reports" })).toHaveAttribute(
 			"href",
 			"/product-feedback?chromeWorkspace=demo-workspace",
 		);
 		await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+			"Our work",
 			"User settings",
 			"Your reports",
 			"Sign out",
@@ -171,6 +176,7 @@ export const GetStartedInMenu: Story = {
 		await expectSettledVisible(getStarted);
 		await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
 			"Get started",
+			"Our work",
 			"User settings",
 			"Your reports",
 			"Sign out",

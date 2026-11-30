@@ -1,0 +1,157 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
+import { Target } from "lucide-react";
+import { useState } from "react";
+
+import {
+	forgetPersonalGoalMutation,
+	getPersonalGoalOptions,
+	getPersonalGoalQueryKey,
+	savePersonalGoalMutation,
+} from "@/api/@tanstack/react-query.gen";
+import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { PageLayout } from "@/components/layout/PageLayout";
+import {
+	GoalEditor,
+	type GoalEditorState,
+	type GoalWriteFailure,
+} from "@/components/our-work/GoalEditor";
+import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { pageHead } from "@/lib/page-title";
+import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import { toast } from "@/lib/toast";
+import type { Route as RootRoute } from "@/routes/__root";
+
+export const Route = createFileRoute("/_authenticated/our-work")({
+	search: {
+		middlewares: [retainSearchParams<typeof RootRoute.types.fullSearchSchema>(["chromeWorkspace"])],
+	},
+	head: pageHead("Our work"),
+	component: OurWorkPage,
+});
+
+function OurWorkPage() {
+	const queryClient = useQueryClient();
+	// No refetch in the background: a goal that changed elsewhere would replace the words that the person is typing.
+	// A change elsewhere shows on the next write instead, as a 409 with the reloaded goal and its notice.
+	const goalQuery = useQuery({
+		...getPersonalGoalOptions(),
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+	});
+	const [stale, setStale] = useState(false);
+	const [challenge, setChallenge] = useState<StepUpChallenge>();
+	const confirmAccess = useConfirmAccess(challenge !== undefined);
+
+	// A 409 means the goal changed elsewhere: show the saved goal, and only then say so.
+	const reloadChanged = async () => {
+		await queryClient.refetchQueries({ queryKey: getPersonalGoalQueryKey() });
+		setStale(true);
+	};
+	const save = useMutation({
+		...savePersonalGoalMutation(),
+		onMutate: () => setStale(false),
+		onSuccess: (saved) => {
+			queryClient.setQueryData(getPersonalGoalQueryKey(), saved);
+			toast.success("Goal saved");
+		},
+		onError: (error) => {
+			if (problemStatusOf(error) === 409) {
+				void reloadChanged();
+			}
+		},
+	});
+	const forget = useMutation({
+		...forgetPersonalGoalMutation(),
+		onMutate: () => setStale(false),
+		onSuccess: (forgotten) => queryClient.setQueryData(getPersonalGoalQueryKey(), forgotten),
+		onError: (error) => {
+			const stepUp = stepUpChallengeOf(error);
+			if (stepUp !== undefined) {
+				setChallenge(stepUp);
+			} else if (problemStatusOf(error) === 409) {
+				void reloadChanged();
+			}
+		},
+	});
+
+	let state: GoalEditorState;
+	if (goalQuery.isPending) {
+		state = { status: "loading" };
+	} else if (goalQuery.isError) {
+		state = {
+			status: "error",
+			error: goalQuery.error,
+			onRetry: () => {
+				void goalQuery.refetch();
+			},
+		};
+	} else {
+		state = {
+			status: "ready",
+			goal: goalQuery.data,
+			pending: pendingWrite(save.isPending, forget.isPending),
+			stale,
+			failed: failedWrite(save.error, forget.error),
+		};
+	}
+
+	return (
+		<PageLayout>
+			<PageHeader
+				icon={<Target />}
+				title="Our work"
+				description="Only you can see this page. It stays with your account, with or without a workspace."
+			/>
+			<GoalEditor
+				state={state}
+				onSave={(revision, words) => {
+					forget.reset();
+					save.mutate({ body: { revision, words } });
+				}}
+				onForget={(revision) => {
+					save.reset();
+					forget.mutate({ query: { revision } });
+				}}
+			/>
+			<ConfirmAccessDialog
+				open={challenge !== undefined}
+				onOpenChange={(open) => {
+					if (!open) {
+						setChallenge(undefined);
+						forget.reset();
+					}
+				}}
+				maxAgeSeconds={challenge?.maxAgeSeconds}
+				providers={confirmAccess.providers}
+				loading={confirmAccess.loading}
+				error={confirmAccess.error}
+				onRetry={confirmAccess.retry}
+				onSignIn={confirmAccess.signIn}
+			/>
+		</PageLayout>
+	);
+}
+
+function pendingWrite(saving: boolean, forgetting: boolean): "save" | "forget" | undefined {
+	if (saving) {
+		return "save";
+	}
+	return forgetting ? "forget" : undefined;
+}
+
+/** A write that failed for a reason other than a changed goal or a sign-in that is too old. */
+function failedWrite(saveError: unknown, forgetError: unknown): GoalWriteFailure | undefined {
+	if (saveError !== null && problemStatusOf(saveError) !== 409) {
+		return { action: "save", error: saveError };
+	}
+	if (
+		forgetError !== null &&
+		problemStatusOf(forgetError) !== 409 &&
+		stepUpChallengeOf(forgetError) === undefined
+	) {
+		return { action: "forget", error: forgetError };
+	}
+	return undefined;
+}

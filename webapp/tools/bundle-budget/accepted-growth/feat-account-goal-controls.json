@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/our-work.tsx?tsr-split=component",
+			"gzipBytes": 15777,
+			"acceptedBy": "branch feat/account-goal-controls",
+			"reason": "Our work is a new page: a person sees, saves, edits and forgets their goal without a workspace (#4924)."
+		}
+	]
+}
