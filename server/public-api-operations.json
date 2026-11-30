@@ -68,6 +68,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/conversation/entries/{entryId}",
 		"access": "internal"
 	},
@@ -559,6 +563,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/work",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/admin/team-projects",
 		"access": "internal"
 	},
 	{
@@ -1423,6 +1431,10 @@
 	},
 	{
 		"operation": "POST /workspaces/gitlab/projects",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/admin/team-projects",
 		"access": "internal"
 	},
 	{
