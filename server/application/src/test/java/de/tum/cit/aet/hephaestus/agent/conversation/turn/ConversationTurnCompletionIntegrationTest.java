@@ -333,11 +333,13 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /**
-     * A person erasure, of anyone, that completes during the attempt fails its turn, because the stored answer could copy
-     * the erased data. The feedback the answer called may have been on screen, so it is unconfirmed, never not shown.
+     * #5238: an erasure step that completes during the attempt no longer decides the attempt's end. The step holds the
+     * context fence of the workspaces it selects and revokes their sandboxes, so an attempt there cannot end
+     * ({@code TurnSandboxRunKindIntegrationTest}). An end that arrives comes from a workspace the step did not fence: the
+     * turn ends done, and the feedback it showed is delivered. Before #5692, any erasure receipt failed this turn.
      */
     @Test
-    void shouldLeaveTheFeedbackUnconfirmedWhenAnErasureDuringTheAttemptFailsTheTurnThatCalledIt() {
+    void shouldDeliverTheFeedbackOfATurnThatEndsWhileAnErasureOfAnotherWorkspaceCompletes() {
         ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
         UUID called = claimed(turn);
         UUID erasure = UUID.randomUUID();
@@ -350,8 +352,8 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
             end(turn, ConversationTurn.Status.DONE, showing(called, "m4a1b2c3"));
 
             assertThat(turnRepository.findById(turn.getId()).orElseThrow().getStatus())
-                    .isEqualTo(ConversationTurn.Status.FAILED);
-            assertThat(settled(called)).isEqualTo("UNCONFIRMED/WRITE_STARTED/true/-");
+                    .isEqualTo(ConversationTurn.Status.DONE);
+            assertThat(settled(called)).isEqualTo("DELIVERED/POSTED/true/m4a1b2c3");
         } finally {
             schemaOwner.update("DELETE FROM person_data_request WHERE id = ?", erasure);
         }
