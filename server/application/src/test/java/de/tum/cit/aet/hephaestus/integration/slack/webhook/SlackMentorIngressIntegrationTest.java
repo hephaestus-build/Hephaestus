@@ -352,6 +352,26 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldAdmitAQuestionWhenTheConnectionOnlyStayedActive() throws Exception {
+        String beforeTheChange = SlackTs.ofInstant(Instant.now().minusSeconds(60));
+        audit.saveAndFlush(new ConnectionAudit(
+                connections.findById(connectionId).orElseThrow(),
+                "connection.state",
+                IntegrationState.ACTIVE,
+                IntegrationState.ACTIVE,
+                "SYSTEM",
+                null,
+                null,
+                null));
+
+        accept(delivery("EvKept", message(beforeTheChange)));
+
+        var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
+        verify(mentor).admit(admitted.capture());
+        assertThat(admitted.getValue().eventKey().nativeEventId()).isEqualTo("EvKept");
+    }
+
+    @Test
     void shouldRollBackWhenAWorkspacePurgeHoldsTheWorkspaceAndAdmitOnceOnTheRetry() throws Exception {
         String source = SlackTs.ofInstant(Instant.now());
         var question = delivery("EvPurgeRace", message(source));
