@@ -406,6 +406,6 @@ Three facts keep the grant away from instance administration:
 [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) amends § Data contract and answers the revisit trigger "Admins ask to read outcomes or feedback from a client".
 
 - The queue and the stage timing go out as operational facts under `practices:read`.
-- A new data class, shareable practice insights, counts results and feedback under `practices:read`, in cells of one practice and one closed week. A cell with results of fewer than 5 reviews or 3 people is suppressed, and every number is a sum of published cells.
+- A new data class, shareable practice insights, counts results and feedback under `practices:read`, in cells of one practice and one closed week. A cell whose results all come from one person other than the reading admin is suppressed, and every number is a sum of published cells.
 - One review's result and feedback codes go out only under a new consented scope, `reviews:explain`, with no text from the work.
-- The bullet "No tool returns … any count of results, outcomes or feedback for a review, an item or a person" stands. ADR 0172 owns the rules of both new reads.
+- The bullet "No tool returns … any count of results, outcomes or feedback for a review, an item or a person" stands, with one exception: `explain_review` under `reviews:explain` returns one review's result and feedback codes. ADR 0172 owns the rules of both new reads.

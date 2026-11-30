@@ -40,9 +40,10 @@ What is new is the recipient: the admin's client sends what it reads to the admi
 2. **Everything under `practices:read`, per review too.** Every existing grant gains the results of each person's work without consent. Rejected.
 3. **A second endpoint for insights.** A second resource, consent and revocation path. Rejected for the reason ADR 0169 gives.
 4. **The console's counts with small numbers suppressed.** The workspace total minus the shown practices, two calls around one finished review, a partial week, or one review with many practices each give one review's or one person's results. Rejected.
-5. **Count only the work of people who chose Cloud.** It needs the AI choice in every count, and it leaves the subtraction and timing paths open. ADR 0110's trial rule already treats codes as outside the AI choice. Rejected for the cells of decision 2.
-6. **A new scope for the counts.** Every connected admin approves again, and the insights wait for ADR 0169's guard, while the cells of decision 2 already keep one review's result out of reach. Rejected.
-7. **Operational facts and shareable insights under `practices:read`, and the explanation of one review under its own consented scope (chosen).**
+5. **Cells with at least 5 reviews and 3 people.** It suppressed every cell of the dogfood workspace, where one person authors almost every pull request, and, by estimate, many cells of a course team of 3 to 6 people, whose weekly reviews of one practice are often fewer than 5. Rejected as too strict: the insights would be empty where they are needed.
+6. **Count only the work of people who chose Cloud.** It needs the AI choice in every count, and it leaves the subtraction and timing paths open. ADR 0110's trial rule already treats codes as outside the AI choice. Rejected for the cells of decision 2.
+7. **A new scope for the counts.** Every connected admin approves again, and the insights wait for ADR 0169's guard, while the cells of decision 2 already keep one review's result out of reach. Rejected.
+8. **Operational facts and shareable insights under `practices:read`, and the explanation of one review under its own consented scope (chosen).**
 
 ## Decision
 
@@ -65,16 +66,17 @@ Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp
 
 2\. **A new data class, shareable practice insights**, joins ADR 0110 § Data contract. It counts results and feedback, and it holds these rules:
 
-- **Cells of one practice and one closed week.** A cell is one practice in one week from Monday 00:00 UTC to the next. The current week is never counted, so a cell does not change as reviews finish.
-- **A small cell does not go out.** A cell is suppressed whole, its results and its feedback, when it holds results of fewer than 5 reviews or of fewer than 3 people. The people are the ones that each review attributes its item to, as model routing reads them; work attributed to nobody counts as no person. One large review, or one person's work, therefore never fills a cell.
+- **Cells of one practice and one closed week.** A cell is one practice in one week from Monday 00:00 UTC to the next. A result falls in the week of its `recorded_at`, and a feedback in the week of its `created_at`. The current week is never counted, so a cell does not change as reviews finish.
+- **A cell about one other person does not go out.** A cell is suppressed whole, its results and its feedback, when all its results come from one person and that person is not the admin whose client reads it. The people are the ones that each review attributes its item to, as model routing reads them. A cell of work attributed to nobody is not about a person and goes out. An admin's own work is never hidden from that admin.
 - **Every number is a sum of published cells.** A practice's total, a week's total and the workspace total add only the cells that go out. Subtraction between two numbers, or between two calls, gives a sum of published cells, never one review.
 - **No breakdown** by review, item, person, repository or team. Reason and state values are codes from the server's known lists; a code outside them goes out as `UNKNOWN`.
 - **No filter.** The tool takes only the number of closed weeks. It accepts no practice, state, destination or reason filter, so no two filtered calls can be subtracted.
-- **The accepted residue.** A feedback's state can change after its week closed, for example from awaiting approval to delivered. Two calls can then show that one feedback of a practice in a past week changed state. It shows no result and no text.
+- **The accepted residue.** A closed cell can still change in three ways: a feedback's state changes (awaiting approval to delivered), a result is marked incorrect, or an erasure removes a person's results. Two calls can then show that one feedback or one result of a practice in a past week changed. They show no text, and an erasure is the person's own request.
+- **The accepted trade-off.** A cell of two or more people can still let an admin who knows one of them infer the other. Hephaestus accepts it: the same admin reads these counts per practice in the console, and a stricter threshold leaves a small team with no insight. On the dogfood workspace on 2026-11-30, one person authored 97% of the pull requests, so a threshold of 3 people would have suppressed every cell, while this rule suppresses none for that person and every one for another admin.
 
 **Why no new scope.** ADR 0110's revisit trigger asks for a scoped, consented read of outcomes or feedback, because the admin's client sends what it reads to the admin's model.
 Outcome and state codes are not a person's work: ADR 0110's trial rule sends a trial's outcome whatever the people's AI choice, and keeps only text from the work behind that choice (Update 2026-11-16).
-What `practices:read` must not reach is one review's or one person's result, and the cells make every number a figure of at least 5 reviews and 3 people in a closed week.
+What `practices:read` must not reach is one review's result or one other person's standing. A closed week holds every review of a practice in that week, no number can be narrowed by a filter or by the time of a call, and a cell about one other person does not go out.
 A new scope would make every connected admin approve again, and would hold the insights until ADR 0169's guard ships.
 
 3\. **`get_practice_insights`** maps to a new `GET /practices/reviews/insights` on `ReviewOverviewController`. `PracticeInsightService` reads one new query in `ReviewOverviewRepository`, which counts results by practice, week and outcome, and feedback by practice, week, state, destination and stop reason, under the rules of decision 2. It takes `weeks` (1, 4 or 13 closed weeks; 4 by default) and returns:
@@ -87,7 +89,7 @@ Each count's description says what it is not, in the review glossary's words. Ea
 - `doesNotApply`: the practice's condition is absent from the work. It is not a failure and not a finding.
 - `couldNotDetermine`: the practice ran and could not decide. It is not a finding about the work.
 - `withheld`: feedback was produced and held back for the stop reason given beside it. It is never missing evidence.
-- `suppressedWeeks`: weeks with too few reviews or people to show. They are not weeks without reviews.
+- `suppressedWeeks`: weeks whose results all come from one other person. They are not weeks without reviews.
 
 4\. **`get_review_health` names what an admin should act on.** It maps to a new `GET /practices/reviews/health` on `ReviewOverviewController`, which the workspace console reads too.
 `ReviewHealthService` reads the sources in the table below. It stores nothing and adds no query of its own.
@@ -110,7 +112,7 @@ A rule that needs a fact that no service computes, such as the runs of one pract
 
 5\. **A new scope, `reviews:explain`.** It follows ADR 0169 decisions 1–2a: the tool declares its scope, the guard compares it, and the consent page lists it with its own checkbox.
 It implies no other scope, and no other scope implies it.
-Its consent text says: "Read, for one review at a time, each practice's result and what became of its feedback." When a client asks for every scope, the consent page leaves `reviews:explain` unselected, as ADR 0169 decision 2a does for plan scopes.
+Its consent text says: "Read, for one review at a time, each practice's result and what became of its feedback." The consent text also says that these codes go out whatever each person's AI choice, as a trial's outcome does. When a client asks for every scope, the consent page leaves `reviews:explain` unselected, as ADR 0169 decision 2a does for plan scopes.
 **Order.** ADR 0169's guard changes every tool. If it has not shipped when `explain_review` is ready, the guard ships first in its own pull request, under ADR 0169, with its own panel. `explain_review` follows it.
 
 6\. **`explain_review`** stands for `ReviewSummaryController.get` (`@McpToolFor`). It also reads `FeedbackReadService.list` with the review id, the service of `FeedbackReviewController.list`, which has the same role and tenancy.
@@ -123,7 +125,7 @@ It projects them to a new record, as every tool does: no `startedBy`, `person`, 
 - A practice status `WITHHELD` (practice readiness, ADR 0069) is not withheld feedback. The description says so.
 - A hidden or unavailable review (`contentState`) returns no practices, as `get_review` does.
 
-7\. **`find_item`** resolves `owner/name#12` or `owner/name!12` to the item id that `list_reviews` takes (`itemId`, added by the list-tools pull request). It maps to `ItemController.list`, which gains two filters, `repository` (the name with owner) and `number`. It parses no URL (ADR 0110 § Surfaces). It needs `practices:read`.
+7\. **`find_item`** resolves `owner/name#12` or `owner/name!12` to the item id that `list_reviews` takes (`itemId`, added by #5762). It maps to `ItemController.list`, which gains two filters, `repository` (the name with owner) and `number`. It parses no URL (ADR 0110 § Surfaces). It needs `practices:read`.
 
 ### Prompts
 
@@ -160,18 +162,19 @@ It projects them to a new record, as every tool does: no `startedBy`, `person`, 
 - Good: the console and the client read the same health problems from one service.
 - Good: "why no feedback" has an answer, behind the admin's consent to `reviews:explain`, with no text from the work.
 - Bad: every existing `practices:read` grant gains shareable insights without new consent. No number reduces to one review or one person. The consent text and the admin guide, which say that `practices:read` never reads feedback, change with the first insight tool.
-- Bad: the insights differ from the console's counts: they leave out the current week and the weeks with too few reviews or people. A team of one or two people sees no counts. The description says so.
+- Bad: the insights differ from the console's counts: they leave out the current week and the weeks about one other person. The description says so.
+- Bad: in a cell of two or more people, an admin who knows one person's work can infer the other's (decision 2, the accepted trade-off).
 - Bad: one new query and one new handler, `GET /practices/reviews/insights`, which the console does not call.
 - Bad: `explain_review` waits for ADR 0169's guard.
 - Bad: the advisory eval calls a model nightly through the CI model endpoint, which depends on staging.
 
 ## Confirmation
 
-- `PracticeInsightServiceTest` fails when it counts the current week, when a cell of fewer than 5 reviews or 3 people goes out, or when a practice, week or workspace total adds a suppressed cell. It also fails when two calls, one before and one after a review finishes, differ.
+- `PracticeInsightServiceTest` fails when it counts the current week, when a cell whose results come from one person other than the reader goes out, when a cell of the reader's own work is suppressed, or when a practice, week or workspace total adds a suppressed cell. It also fails when two calls, one before and one after a review finishes, differ.
 - `McpInsightToolsIntegrationTest` fails when an insight tool returns an account id, accepts a review or item filter, returns `progress` in the queue head, or answers for another workspace. It also fails when a description of `doesNotApply`, `couldNotDetermine`, `withheld` or `suppressedWeeks` does not say what it is not.
 - `ReviewHealthServiceTest` fails when a rule fires below its threshold or stays silent above it, one test for each row of decision 4.
 - `McpExplainReviewIntegrationTest` fails when `explain_review` answers a grant without `reviews:explain`, or returns text, a person or an account id.
-- `McpListToolSizeTest` (added by the list-tools pull request) holds every insight tool's largest result under 16 KiB.
+- `McpListToolSizeTest` (added by #5762) holds every insight tool's largest result under 16 KiB.
 - `McpAdminTaskEvalIntegrationTest` fails when a task's answer is not in its path's results, or its path grows in calls or bytes past its recorded budget.
 
 ## Revisit trigger
