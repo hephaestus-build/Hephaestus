@@ -18,7 +18,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * An upgrade straight from 1.0.0-rc.18 or earlier ends each digest that such a release queued without a startBy
- * cutoff, as the reaper ends a digest that could not start. A digest with a cutoff stays queued.
+ * cutoff, as the reaper ends a digest that could not start. A digest with a cutoff, or with a redacted stimulus, stays
+ * queued.
  */
 @Tag("database")
 class StrandedDigestRunMigrationTest {
@@ -26,6 +27,7 @@ class StrandedDigestRunMigrationTest {
     private static final long WORKSPACE = 979_610;
     private static final long ACCOUNT = 979_611;
     private static final long OTHER_ACCOUNT = 979_612;
+    private static final long ERASED_ACCOUNT = 979_613;
 
     @Test
     void shouldEndADigestQueuedWithoutACutoffAndKeepOneWithACutoffQueued() throws Exception {
@@ -37,8 +39,9 @@ class StrandedDigestRunMigrationTest {
         PracticeMigrationFixture.execute(owner, """
                 INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
                 VALUES (%1$d, 'w%1$d', 'W%1$d', 'w%1$d', 'ORG', 'ACTIVE');
-                INSERT INTO account(id, display_name) VALUES (%2$d, 'Developer'), (%3$d, 'Other developer');
-                """.formatted(WORKSPACE, ACCOUNT, OTHER_ACCOUNT));
+                INSERT INTO account(id, display_name) VALUES (%2$d, 'Developer'), (%3$d, 'Other developer'),
+                    (%4$d, 'Erased developer');
+                """.formatted(WORKSPACE, ACCOUNT, OTHER_ACCOUNT, ERASED_ACCOUNT));
         var stranded =
                 queueDigest(owner, ACCOUNT, "{\"window\":{\"weekStart\":\"2026-11-16\",\"zone\":\"Europe/Berlin\"}}");
         var current = queueDigest(
@@ -46,6 +49,11 @@ class StrandedDigestRunMigrationTest {
                 OTHER_ACCOUNT,
                 "{\"window\":{\"weekStart\":\"2026-11-30\",\"zone\":\"Europe/Berlin\"},"
                         + "\"startBy\":\"2099-12-07T08:00:00Z\"}");
+        var redacted =
+                queueDigest(owner, ERASED_ACCOUNT, "{\"window\":{\"weekStart\":\"2026-11-16\",\"zone\":\"UTC\"}}");
+        PracticeMigrationFixture.execute(
+                owner,
+                "UPDATE conversation_entry SET redacted_at = now() WHERE turn_id = '%s'".formatted(redacted.turn()));
 
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = new Liquibase(
@@ -62,6 +70,9 @@ class StrandedDigestRunMigrationTest {
                 .containsExactly("ENDED NOT_STARTED FAILED start_wait_expired "
                         + "Hephaestus could not start. Try again in a moment.");
         assertThat(state(owner, current)).containsExactly("QUEUED null QUEUED null null");
+        assertThat(state(owner, redacted))
+                .as("the erased-digest cancellation ends a redacted one")
+                .containsExactly("QUEUED null QUEUED null null");
     }
 
     private record Digest(UUID run, UUID turn) {}
