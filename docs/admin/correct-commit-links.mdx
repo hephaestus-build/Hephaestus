@@ -34,6 +34,10 @@ The correction job runs by default.
      The job can read a shared repository through another active connection with no pause.
      If you replace a paused credential, the job can retry the deferred emails on its next run.
 
+   A GitLab credential can be replaced or removed while the job reads a batch.
+   The job then keeps the answers it has and asks for the other emails through another active connection.
+   Those emails spend no attempt in that run.
+
 ## Check that it worked
 
 1. `commit_identity_pending` falls to 0.

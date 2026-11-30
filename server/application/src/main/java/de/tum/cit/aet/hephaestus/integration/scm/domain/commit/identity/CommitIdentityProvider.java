@@ -14,15 +14,21 @@ public interface CommitIdentityProvider {
     /**
      * Asks the provider. It runs with no open transaction, and it returns an answer for each question it can answer.
      *
-     * @return the answers and any pause for the credential that made the request
+     * @return the answers, and why the provider stopped if it left questions unasked
      */
     Batch answer(String nameWithOwner, long providerId, long scopeId, ActiveScm credential, Set<Question> questions);
 
     record Question(String sha, String email) {}
 
-    record Batch(Map<Question, Answer> answers, @Nullable Pause pause) {}
+    record Batch(Map<Question, Answer> answers, @Nullable Stop stop) {}
 
-    record Pause(Instant until, CredentialGeneration credential, boolean alreadyStored) {
+    /** The batch ended early for a reason of its credential. A question that it left unanswered spends no attempt. */
+    sealed interface Stop {}
+
+    /** The scope's credential was replaced, removed or became unreadable. Another scope may still answer. */
+    record CredentialLost() implements Stop {}
+
+    record Pause(Instant until, CredentialGeneration credential, boolean alreadyStored) implements Stop {
         public Pause(Instant until, CredentialGeneration credential) {
             this(until, credential, false);
         }
@@ -37,9 +43,6 @@ public interface CommitIdentityProvider {
 
         /** The provider names an account that was erased here. Nothing may link to it. */
         record Erased() implements Answer {}
-
-        /** The credential changed during the read. Try again on the next run. */
-        record RetryAfterCredentialChange() implements Answer {}
     }
 
     record CredentialGeneration(long connectionId, long generation) {}

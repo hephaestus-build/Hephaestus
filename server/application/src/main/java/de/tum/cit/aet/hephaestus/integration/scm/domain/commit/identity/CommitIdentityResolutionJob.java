@@ -10,8 +10,9 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadabl
 import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Answer;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Batch;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.CredentialGeneration;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.CredentialLost;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Pause;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Question;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityResolutionRepository.PendingEmail;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityResolutionRepository.PendingRepository;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -40,7 +42,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Corrects commit links from the provider's own answer. Each run skips paused credentials and processes one batch that the
- * provider can read. The queue survives a restart. No transaction is open during a provider call.
+ * provider can read, through another scope when a credential is paused or lost. The queue survives a restart. No
+ * transaction is open during a provider call.
  */
 @Slf4j
 @Component
@@ -107,11 +110,19 @@ public class CommitIdentityResolutionJob {
         Map<CredentialGeneration, Instant> pausedThisRun = new HashMap<>();
         int remaining = MAX_READS_PER_RUN;
         for (var repository : resolutions.findPendingRepositories()) {
+            if (!repository.isDue() && everyScopePaused(repository)) continue;
             var turn = resolve(repository, remaining, pausedThisRun);
             remaining -= turn.reads();
             if (turn.complete() || remaining == 0) break;
         }
         pending.set(resolutions.countPending());
+    }
+
+    /** Deferred emails need a turn only after a new scope or a rotated credential can read them. */
+    private boolean everyScopePaused(PendingRepository repository) {
+        var scopeIds =
+                Set.copyOf(scopes.getActiveScopesForRepository(repository.getNativeId(), repository.getProviderId()));
+        return scopeIds.isEmpty() || pauses.countPausedScopes(scopeIds) == scopeIds.size();
     }
 
     private Turn resolve(PendingRepository repository, int budget, Map<CredentialGeneration, Instant> pausedThisRun) {
@@ -120,6 +131,7 @@ public class CommitIdentityResolutionJob {
                 .findFirst();
         var triedScopes = new HashSet<Long>();
         List<PendingEmail> unanswered = List.of();
+        boolean credentialLost = false;
         int reads = 0;
         while (true) {
             var candidates = provider.isEmpty()
@@ -152,8 +164,8 @@ public class CommitIdentityResolutionJob {
                             selected.scopeId(),
                             selected.credential(),
                             questions);
-            var pause = batch.pause();
-            if (pause != null) {
+            var stop = batch.stop();
+            if (stop instanceof Pause pause) {
                 var generation = pause.credential();
                 Instant until = pause.alreadyStored() ? pause.until() : bounded(pause.until());
                 if (pause.alreadyStored()
@@ -162,9 +174,13 @@ public class CommitIdentityResolutionJob {
                     pausedThisRun.put(generation, until);
                 }
             }
+            credentialLost |= stop instanceof CredentialLost;
             boolean hadDueWork = unanswered.stream().anyMatch(PendingEmail::isDue);
-            unanswered = applyAnswers(repository, unanswered, batch);
-            if (unanswered.isEmpty() || (pause == null && hadDueWork)) return new Turn(reads, pause == null);
+            // A lost credential never had its say, so no later read of this turn charges its emails an attempt.
+            unanswered = applyAnswers(repository, unanswered, batch.answers(), stop == null && !credentialLost);
+            if (unanswered.isEmpty() || (stop == null && hadDueWork)) {
+                return new Turn(reads, !(stop instanceof Pause));
+            }
         }
     }
 
@@ -189,20 +205,20 @@ public class CommitIdentityResolutionJob {
         return resolutions.findPendingEmails(repository.getRepositoryId(), properties.batchSize(), includeDeferred);
     }
 
-    private List<PendingEmail> applyAnswers(PendingRepository repository, List<PendingEmail> emails, Batch batch) {
+    private List<PendingEmail> applyAnswers(
+            PendingRepository repository,
+            List<PendingEmail> emails,
+            Map<Question, Answer> answers,
+            boolean chargeSilence) {
         List<PendingEmail> unanswered = new ArrayList<>();
         for (var email : emails) {
             if (email.getEmail() == null) {
                 count(service.miss(email.getId(), MAX_ATTEMPTS, MAX_ATTEMPTS));
                 continue;
             }
-            var answer = batch.answers().get(question(email));
-            if (answer == null && (!email.isDue() || batch.pause() != null)) {
+            var answer = answers.get(question(email));
+            if (answer == null && (!email.isDue() || !chargeSilence)) {
                 unanswered.add(email);
-                continue;
-            }
-            if (answer instanceof Answer.RetryAfterCredentialChange) {
-                count(new CommitIdentityResolutionService.Result("deferred", 0));
                 continue;
             }
             apply(repository, email, answer);

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.core.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Batch;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.CredentialGeneration;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.CredentialLost;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Pause;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.CommitIdentityProvider.Question;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.identity.ProviderCredentialPauseRepository;
@@ -170,7 +172,18 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     @Test
     void shouldDeferWithoutARequestWhenTheCircuitIsOpen() {
         doThrow(CircuitBreakerOpenException.class).when(clients).acquirePermission();
-        assertThat(ask(HttpStatus.OK, new HttpHeaders(), actor()).pause()).isNotNull();
+        assertThat(ask(HttpStatus.OK, new HttpHeaders(), actor()).stop()).isInstanceOf(Pause.class);
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    void shouldReportALostCredentialWhenItBecomesUnreadable() {
+        when(connections.withToken(9L)).thenThrow(new MissingCredentialKeyException("no key"));
+
+        var batch = ask(HttpStatus.OK, new HttpHeaders(), actor());
+
+        assertThat(batch.stop()).isEqualTo(new CredentialLost());
+        assertThat(batch.answers()).isEmpty();
         assertThat(calls).hasValue(0);
     }
 
@@ -183,7 +196,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
 
         var batch = ask(HttpStatus.TOO_MANY_REQUESTS, headers, "{\"message\":\"Retry later\"}");
         assertThat(batch.answers()).isEmpty();
-        assertThat(batch.pause()).isEqualTo(new Pause(reset, new CredentialGeneration(10L, 2L)));
+        assertThat(batch.stop()).isEqualTo(new Pause(reset, new CredentialGeneration(10L, 2L)));
         verifyNoInteractions(users);
     }
 }

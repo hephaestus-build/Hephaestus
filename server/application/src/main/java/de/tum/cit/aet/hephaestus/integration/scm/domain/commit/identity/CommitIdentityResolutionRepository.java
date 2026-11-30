@@ -27,6 +27,9 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         String getServerUrl();
 
         String getNameWithOwner();
+
+        /** Whether an email of this repository waits for no deadline. */
+        boolean isDue();
     }
 
     interface PendingEmail {
@@ -52,14 +55,17 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     @WorkspaceAgnostic("Instance-wide repair queue over shared commit rows")
     @Query(value = """
         WITH pending_repositories AS (
-            SELECT DISTINCT ON (q.repository_id) q.repository_id, q.attempts, q.id
+            SELECT DISTINCT ON (q.repository_id) q.repository_id, q.attempts, q.id,
+                   bool_or(
+        """ + DUE + """
+                   ) OVER (PARTITION BY q.repository_id) AS due
             FROM commit_identity_resolution q
             WHERE q.state = 'PENDING'
             ORDER BY q.repository_id, q.attempts, q.id
         )
         SELECT q.repository_id AS repositoryId, r.provider_id AS providerId, r.native_id AS nativeId,
                p.type AS providerType, p.server_url AS serverUrl,
-               r.name_with_owner AS nameWithOwner
+               r.name_with_owner AS nameWithOwner, q.due AS due
         FROM pending_repositories q
         JOIN repository r ON r.id = q.repository_id
         JOIN identity_provider p ON p.id = r.provider_id
