@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.slack.api.Slack;
 import com.slack.api.SlackConfig;
 import com.slack.api.methods.MethodsCompletionException;
+import com.slack.api.methods.request.chat.ChatDeleteRequest;
 import com.slack.api.methods.request.chat.ChatPostMessageRequest;
 import java.net.ProtocolException;
 import mockwebserver3.MockResponse;
@@ -25,6 +26,8 @@ class SlackSendFenceTest {
     private static final String TOKEN = "xoxb-test";
     private static final ChatPostMessageRequest POST =
             ChatPostMessageRequest.builder().channel("C123").text("message").build();
+    private static final ChatDeleteRequest DELETE =
+            ChatDeleteRequest.builder().channel("C123").ts("100.000001").build();
     private static final MockResponse OK = new MockResponse.Builder()
             .addHeader("Content-Type", "application/json")
             .body("{\"ok\":true}")
@@ -65,7 +68,7 @@ class SlackSendFenceTest {
     @Test
     void shouldRefuseAsyncPostWhenAdmissionIsOnTheCallingThread() throws InterruptedException {
         slackApi.enqueue(OK);
-        SlackSendFence.ADMISSION.set(new SlackSendFence.Admission(() -> true));
+        SlackSendFence.ADMISSION.set(new SlackSendFence.Admission(SlackSendFence.Write.POST, () -> true));
 
         assertThatThrownBy(() -> slack.methodsAsync(TOKEN).chatPostMessage(POST).get(5, SECONDS))
                 .cause()
@@ -91,7 +94,7 @@ class SlackSendFenceTest {
 
     @Test
     void shouldRefusePostWhenAdmissionIsDenied() {
-        SlackSendFence.ADMISSION.set(new SlackSendFence.Admission(() -> false));
+        SlackSendFence.ADMISSION.set(new SlackSendFence.Admission(SlackSendFence.Write.POST, () -> false));
 
         assertThatThrownBy(() -> slack.methods(TOKEN).chatPostMessage(POST))
                 .isInstanceOf(SlackSendFence.NotAdmitted.class);
@@ -100,10 +103,35 @@ class SlackSendFenceTest {
 
     @Test
     void shouldSendAtMostOnePostWithAnAdmission() throws Exception {
-        SlackSendFence.ADMISSION.set(new SlackSendFence.Admission(() -> true));
+        SlackSendFence.ADMISSION.set(new SlackSendFence.Admission(SlackSendFence.Write.POST, () -> true));
 
         assertThat(slack.methods(TOKEN).chatPostMessage(POST).isOk()).isTrue();
         assertThatThrownBy(() -> slack.methods(TOKEN).chatPostMessage(POST)).isInstanceOf(ProtocolException.class);
+        assertThat(slackApi.getRequestCount()).isOne();
+    }
+
+    @Test
+    void shouldRefuseSdkDeleteWithoutAdmission() {
+        assertThatThrownBy(() -> slack.methods(TOKEN).chatDelete(DELETE))
+                .isInstanceOf(SlackSendFence.NotAdmitted.class);
+        assertThat(slackApi.getRequestCount()).isZero();
+    }
+
+    @Test
+    void shouldRefuseADeleteUnderAnAdmissionForAPost() {
+        SlackSendFence.ADMISSION.set(new SlackSendFence.Admission(SlackSendFence.Write.POST, () -> true));
+
+        assertThatThrownBy(() -> slack.methods(TOKEN).chatDelete(DELETE))
+                .isInstanceOf(SlackSendFence.NotAdmitted.class);
+        assertThat(slackApi.getRequestCount()).isZero();
+    }
+
+    @Test
+    void shouldSendAtMostOneDeleteWithAnAdmission() throws Exception {
+        SlackSendFence.ADMISSION.set(new SlackSendFence.Admission(SlackSendFence.Write.DELETE, () -> true));
+
+        assertThat(slack.methods(TOKEN).chatDelete(DELETE).isOk()).isTrue();
+        assertThatThrownBy(() -> slack.methods(TOKEN).chatDelete(DELETE)).isInstanceOf(ProtocolException.class);
         assertThat(slackApi.getRequestCount()).isOne();
     }
 

@@ -5,6 +5,7 @@ import com.slack.api.SlackConfig;
 import com.slack.api.methods.MethodsClient;
 import com.slack.api.methods.SlackApiException;
 import com.slack.api.methods.SlackApiTextResponse;
+import com.slack.api.methods.request.chat.ChatDeleteRequest;
 import com.slack.api.methods.request.chat.ChatPostEphemeralRequest;
 import com.slack.api.methods.request.chat.ChatPostMessageRequest;
 import com.slack.api.methods.response.auth.AuthTestResponse;
@@ -180,8 +181,9 @@ public class SlackMessageService implements AutoCloseable {
         Objects.requireNonNull(admitAtSend);
         ChatPostMessageRequest built = BoundRoute.postRequest(post);
         String channelId = post.channelId();
+        var admission = new SlackSendFence.Admission(SlackSendFence.Write.POST, admitAtSend);
         ChatPostMessageResponse response = callWrite(
-                workspaceId, null, channelId, () -> true, admitAtSend, methods -> methods.chatPostMessage(built));
+                workspaceId, null, channelId, () -> true, admission, methods -> methods.chatPostMessage(built));
         String postedTo = response.getChannel();
         String ts = response.getTs();
         if (ts == null || ts.isBlank()) throw new SlackSendException(workspaceId, channelId, "invalid_receipt");
@@ -278,7 +280,7 @@ public class SlackMessageService implements AutoCloseable {
                     workspace,
                     channel,
                     () -> Optional.of(bot.credential().token()),
-                    admit,
+                    new SlackSendFence.Admission(SlackSendFence.Write.POST, admit),
                     methods -> methods.chatPostMessage(request));
             String ts = response.getTs();
             Message message = response.getMessage();
@@ -342,6 +344,18 @@ public class SlackMessageService implements AutoCloseable {
             String parent = message.getThreadTs();
             return Objects.equals(target.outboundParent(), Objects.equals(parent, message.getTs()) ? null : parent);
         }
+    }
+
+    /**
+     * Deletes one message of the app's bot with {@code chat.delete}, through the workspace's active connection for the
+     * team. Slack lets a bot token delete only the bot's own messages. The request is admitted at its send boundary and
+     * sent once; a 429 returns to the caller. Throws {@link SlackSendException} with Slack's error.
+     */
+    public void deleteOwnMessage(
+            long workspaceId, String teamId, String channelId, String ts, BooleanSupplier admitAtSend) {
+        var request = ChatDeleteRequest.builder().channel(channelId).ts(ts).build();
+        var admission = new SlackSendFence.Admission(SlackSendFence.Write.DELETE, admitAtSend);
+        callWrite(workspaceId, teamId, channelId, () -> true, admission, methods -> methods.chatDelete(request));
     }
 
     /**
@@ -445,15 +459,15 @@ public class SlackMessageService implements AutoCloseable {
     /**
      * Silent Mode refuses writes before credential lookup and after it returns. The outbox also checks under
      * admission after taking the source lock. Other writes check just before each attempt.
-     * A recorded throttle or a 429 returns a post to the outbox for a new attempt. Other writes can wait within the
-     * interactive budget.
+     * An admitted write is sent once, and a 429 returns it to its caller. A recorded post throttle holds back only
+     * posts. Writes without an admission can wait within the interactive budget.
      */
     private <T extends SlackApiTextResponse> T callWrite(
             long workspaceId,
             @Nullable String teamId,
             String channel,
             BooleanSupplier eligible,
-            @Nullable BooleanSupplier admitAtSend,
+            SlackSendFence.@Nullable Admission admission,
             WriteCall<T> call) {
         return callWriteWithCredential(
                 workspaceId,
@@ -463,7 +477,7 @@ public class SlackMessageService implements AutoCloseable {
                         : credentialProvider
                                 .resolveActiveTeam(workspaceId, teamId, eligible)
                                 .map(BearerToken::token),
-                admitAtSend,
+                admission,
                 call);
     }
 
@@ -471,7 +485,7 @@ public class SlackMessageService implements AutoCloseable {
             long workspaceId,
             String channel,
             Supplier<Optional<String>> credential,
-            @Nullable BooleanSupplier admitAtSend,
+            SlackSendFence.@Nullable Admission admission,
             WriteCall<T> call) {
         if (!egressGuard.deliveryAllowed("slack.write")) {
             throw new SlackSendException(workspaceId, channel, "silent_mode_engaged");
@@ -482,21 +496,23 @@ public class SlackMessageService implements AutoCloseable {
         try {
             MethodsClient methods = slack.methods(token);
             T response;
-            if (admitAtSend == null) {
+            if (admission == null) {
                 response = callHonoringRateLimit(SlackBackoff.interactive(time, rateLimitTracker, workspaceId), () -> {
                     egressGuard.requireDeliveryAllowed("slack.write");
                     return call.call(methods);
                 });
             } else {
                 egressGuard.requireDeliveryAllowed("slack.write");
-                Duration remaining = rateLimitTracker.remainingPostThrottle(workspaceId);
+                Duration remaining = admission.write() == SlackSendFence.Write.POST
+                        ? rateLimitTracker.remainingPostThrottle(workspaceId)
+                        : Duration.ZERO;
                 if (remaining.isPositive()) {
                     // The outbox stores retry delays in whole seconds. Round up to preserve the provider deadline.
                     long seconds = remaining.plusSeconds(1).minusNanos(1).toSeconds();
                     throw new SlackSendException(
                             workspaceId, channel, "ratelimited", TimeUnit.SECONDS.toMillis(seconds));
                 }
-                SlackSendFence.ADMISSION.set(new SlackSendFence.Admission(admitAtSend));
+                SlackSendFence.ADMISSION.set(admission);
                 try {
                     response = call.call(methods);
                 } finally {
@@ -513,7 +529,9 @@ public class SlackMessageService implements AutoCloseable {
         } catch (SlackApiException e) {
             long retryAfterMs = SlackBackoff.retryAfterMillis(e.getResponse());
             if (retryAfterMs != SlackSendException.NOT_RATE_LIMITED) {
-                if (admitAtSend != null) rateLimitTracker.recordPostThrottle(workspaceId, retryAfterMs);
+                if (admission != null && admission.write() == SlackSendFence.Write.POST) {
+                    rateLimitTracker.recordPostThrottle(workspaceId, retryAfterMs);
+                }
                 throw new SlackSendException(workspaceId, channel, "ratelimited", retryAfterMs, e);
             }
             throw new SlackSendException(workspaceId, channel, "transport_failure", e);
@@ -542,16 +560,11 @@ public class SlackMessageService implements AutoCloseable {
 
     /**
      * The messages posted at or after {@code oldest} that {@code match} accepts, read with their metadata: from the top
-     * level of the channel, or from the replies of {@code threadTs}. Reads one page.
+     * level of the channel, or from the replies of {@code threadTs}. Reads at most {@code maxPages} pages; an unfinished
+     * search never proves absence.
      *
      * @throws SlackSendException when Slack could not be read, so the caller cannot conclude the message is absent
      */
-    public Matches readWorkspaceMessages(
-            long workspaceId, String channel, @Nullable String threadTs, String oldest, Predicate<Message> match) {
-        return readWorkspaceMessages(workspaceId, channel, threadTs, oldest, match, 1);
-    }
-
-    /** Reads a bounded sequence of pages; an unfinished search never proves absence. */
     public Matches readWorkspaceMessages(
             long workspaceId,
             String channel,
