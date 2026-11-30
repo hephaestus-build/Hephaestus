@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.advice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -29,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -297,6 +299,31 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
                         .isFalse();
             });
         }
+        assertRedacted(guidance);
+    }
+
+    /**
+     * The pass holds the person-data copy fence, and a holder of the lock may wait for that fence: PostgreSQL sees no
+     * cycle, so the step gives up within the bound, the pass defers it, and a later pass redacts.
+     */
+    @Test
+    void shouldGiveUpOnAHeldLockWithinTheBoundAndRedactOnceItIsFree() throws Exception {
+        UUID guidance = sourced(teams.version(course, board, person));
+        try (var holder = dataSource.getConnection()) {
+            holder.setAutoCommit(false);
+            try (var statement = holder.createStatement()) {
+                statement.execute("SELECT public.lock_team_redaction()");
+            }
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+                        jdbc.execute("SET LOCAL lock_timeout = '200ms'");
+                        store().erase(store().select(scope(person)), scope(person));
+                    }))
+                    .isInstanceOf(CannotAcquireLockException.class);
+            assertThat(text(guidance)).as("a step that gave up changes nothing").isNotNull();
+            holder.rollback();
+        }
+
+        assertThat(erase(store().select(scope(person)), person)).isEqualTo(1L);
         assertRedacted(guidance);
     }
 

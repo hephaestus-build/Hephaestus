@@ -19,8 +19,8 @@ public class TeamRedactionLockStatement {
     private final JdbcTemplate jdbc;
 
     /**
-     * Takes {@code lock_team_redaction()} within the pool's lock bound, for a request: past it the request fails with a
-     * retryable conflict, and its transaction applies nothing.
+     * Takes {@code lock_team_redaction()} within the pool's lock bound. Past it the caller gets a retryable
+     * {@code CannotAcquireLockException}, and its transaction applies nothing.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void takeWithinTheBound() {
@@ -42,17 +42,5 @@ public class TeamRedactionLockStatement {
                 throw new CannotAcquireLockException("The team redaction lock is busy", failure);
             throw failure;
         }
-    }
-
-    /**
-     * Takes {@code lock_team_redaction()} however long its holder runs, for background work, as a copy and an erasure
-     * wait for each other. Only this wait: {@code DEFAULT} is the session's value, so the rest of the transaction keeps
-     * the bound.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void takeUnbounded() {
-        jdbc.execute("SET LOCAL lock_timeout = 0");
-        jdbc.query(TAKE, rs -> {});
-        jdbc.execute("SET LOCAL lock_timeout TO DEFAULT");
     }
 }

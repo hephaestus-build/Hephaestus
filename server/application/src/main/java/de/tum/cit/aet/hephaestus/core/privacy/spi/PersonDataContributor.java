@@ -13,8 +13,8 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>A step waits for a database lock within the session's {@code lock_timeout}: the erasure pass holds the
  * person-data copy fence, a lock's holder can wait for that fence, and PostgreSQL sees no cycle between them. A lock
- * timeout ends the pass without a failure, and a later pass continues from the step. The team guidance step is the
- * exception: it waits for the team redaction lock without a bound ({@code TeamRedactionLock}).
+ * timeout ends the pass without a failure, and a later pass continues from the step. This holds for the team
+ * redaction lock too ({@code TeamRedactionLock}).
  */
 public interface PersonDataContributor extends Ordered {
     String store();
