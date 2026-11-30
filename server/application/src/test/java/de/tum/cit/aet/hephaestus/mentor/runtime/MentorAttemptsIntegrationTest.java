@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -21,10 +24,12 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
@@ -736,6 +741,173 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         authorized = false;
         assertThat(current(traced, credential(lease))).as("a revoke").isFalse();
         assertThat(steps).containsExactly("authority");
+    }
+
+    /**
+     * B1: a Stop and an answer race on one held attempt. Exactly one settles the request: an answer that wins leaves the
+     * Stop only its delivery fence, and a Stop that wins ends the holder FENCED with nothing answered.
+     */
+    @Test
+    void shouldSettleExactlyOneOfStopAndAnswerWhenTheyRace() {
+        var basis = currentBasis(true);
+        var answering = wiring(authorizationProvider(), store(), List.of(messageRules(basis)));
+        int stopped = 0;
+        int answered = 0;
+        for (int race = 0; race < 6; race++) {
+            String message = message();
+            UUID request = ask(message);
+            AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+            prepare(lease);
+            observe(lease);
+            var barrier = new CyclicBarrier(2);
+
+            var commit = CompletableFuture.supplyAsync(() -> {
+                await(barrier);
+                return commit(answering, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+            });
+            var stop = CompletableFuture.runAsync(() -> {
+                await(barrier);
+                admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
+            });
+            CommitResult result = commit.join();
+            stop.join();
+
+            var row = owner.queryForMap(
+                    "SELECT state, end_reason, delivery_fence FROM mentor_request WHERE id = ?", request);
+            if ("STOPPED".equals(row.get("state"))) {
+                stopped++;
+                assertThat(result)
+                        .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
+                assertThat(row).containsEntry("end_reason", "STOPPED");
+                assertThat(attempt(request)).containsEntry("end_reason", "FENCED");
+            } else {
+                answered++;
+                assertThat(row).containsEntry("state", "ANSWERED").containsEntry("delivery_fence", "STOPPED");
+                assertThat(result)
+                        .isEqualTo(new CommitResult.Settled(
+                                MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+                assertThat(attempt(request)).containsEntry("end_reason", "ANSWERED");
+            }
+        }
+        assertThat(stopped + answered).isEqualTo(6);
+    }
+
+    /** B1: the holder of an attempt whose request a Stop settled first is fenced, and its answer is not recorded. */
+    @Test
+    void shouldFenceTheHolderWhoseRequestWasStoppedBeforeItCommitted() {
+        String message = message();
+        UUID request = ask(message);
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
+
+        var result = commit(
+                wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true)))),
+                lease,
+                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+
+        assertThat(result)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
+        assertThat(requestState(request)).isEqualTo("STOPPED");
+    }
+
+    /** B1: the basis check gets the held attempt, its lease epoch, and the audience and stamp that intake stored. */
+    @Test
+    void shouldCheckTheAnswersBasisForTheHeldAttemptAndItsEpoch() {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        var basis = currentBasis(true);
+        var ref = new BasisRef(UUID.randomUUID());
+
+        var result = commit(
+                wiring(authorizationProvider(), store(), List.of(messageRules(basis))), lease, new Outcome.Answered(ref));
+
+        assertThat(result)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        verify(basis)
+                .isCurrentForAttempt(
+                        eq(ref),
+                        eq(new Audience(Transport.SLACK, binding, container, null)),
+                        eq(new ScopeStamp(
+                                account, 3, 5, 7, new AuthorityScope.Slack(workspace, 11, binding, 13, "U" + account))),
+                        eq(lease.attemptId()),
+                        eq(lease.leaseEpoch()));
+        assertThat(requestState(request)).isEqualTo("ANSWERED");
+    }
+
+    /** B1: an answer without a basis, with a basis that is no longer current, or with no basis store, is not recorded. */
+    @Test
+    void shouldFailAnAnswerWhoseBasisIsMissingStaleOrUnchecked() {
+        var stale = wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(false))));
+        var unwired = wiring(
+                authorizationProvider(),
+                store(),
+                List.of(new MessageKindRules(
+                        authorizationProvider(),
+                        new StaticListableBeanFactory().getBeanProvider(MentorEvidenceBasis.class))));
+        var current = wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true))));
+        List<Map.Entry<MentorAttempts, Outcome>> cases = List.of(
+                Map.entry(current, new Outcome.Answered(null)),
+                Map.entry(stale, new Outcome.Answered(new BasisRef(UUID.randomUUID()))),
+                Map.entry(unwired, new Outcome.Answered(new BasisRef(UUID.randomUUID()))));
+        for (var each : cases) {
+            UUID request = ask(message());
+            AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+            prepare(lease);
+            observe(lease);
+
+            assertThat(commit(each.getKey(), lease, each.getValue()))
+                    .isEqualTo(new CommitResult.Settled(
+                            MentorAttempt.EndReason.BASIS_CHANGED, MentorRequest.State.FAILED));
+            assertThat(owner.queryForObject("SELECT end_reason FROM mentor_request WHERE id = ?", String.class, request))
+                    .isEqualTo("BASIS_CHANGED");
+        }
+    }
+
+    /** B1: a question whose asker lost the stamped authority fails its commit, whatever it read. */
+    @Test
+    void shouldFailAnAnswerWhoseAskerLostTheirAuthority() {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        authorized = false;
+
+        var result = commit(
+                wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true)))),
+                lease,
+                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+
+        assertThat(result)
+                .isEqualTo(new CommitResult.Settled(
+                        MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
+        assertThat(requestState(request)).isEqualTo("FAILED");
+    }
+
+    private MessageKindRules messageRules(MentorEvidenceBasis basis) {
+        return new MessageKindRules(
+                authorizationProvider(),
+                new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class));
+    }
+
+    private static MentorEvidenceBasis currentBasis(boolean current) {
+        var basis = mock(MentorEvidenceBasis.class);
+        when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(current);
+        return basis;
+    }
+
+    private ObjectProvider<MentorAuthorization> authorizationProvider() {
+        return new StaticListableBeanFactory(Map.of("authorization", authorization))
+                .getBeanProvider(MentorAuthorization.class);
+    }
+
+    /** A commit in its own transaction, as the runner's commit makes it. */
+    private CommitResult commit(MentorAttempts wiring, AttemptLease lease, Outcome outcome) {
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> wiring.commit(lease, outcome)));
     }
 
     private IngressEnvelope envelope(IngressKind kind, String event, String message, String revision) {
