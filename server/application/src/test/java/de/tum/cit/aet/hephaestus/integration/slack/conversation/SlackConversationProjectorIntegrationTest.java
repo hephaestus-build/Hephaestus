@@ -364,7 +364,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
         }));
         changed(running);
-        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), isNull(), anyString(), any()))
+        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), isNull(), anyString(), any(), eq(1)))
                 .thenAnswer(call -> new SlackMessageService.Matches(
                         SlackTs.compare(call.getArgument(3), replyTs) <= 0 ? List.of(replyTs) : List.of(), false));
         attempt(asked);
@@ -372,7 +372,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
         verify(slack)
                 .readWorkspaceMessages(
-                        anyLong(), eq("D9"), isNull(), eq(asked.question().getSlackTs()), any());
+                        anyLong(), eq("D9"), isNull(), eq(asked.question().getSlackTs()), any(), eq(1));
         verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
         assertThat(jdbc.queryForObject(
                         "SELECT slack_ts FROM conversation_entry WHERE turn_id=? AND kind='ANSWER' ORDER BY seq DESC LIMIT 1",
@@ -393,7 +393,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         .beginWrite())
                 .isTrue();
         expired(asked);
-        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any()))
+        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of("200.1"), false));
         attempt(asked);
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
@@ -469,13 +469,13 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .isTrue();
         expired(asked);
         conversations.bindSlackIdentity(workspace.getId(), main.getId(), "T1", "U2", "D10");
-        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), any(), anyString(), any()))
+        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), any(), anyString(), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of("200.1"), false));
 
         attempt(asked);
 
-        verify(slack).readWorkspaceMessages(anyLong(), eq("D9"), any(), anyString(), any());
-        verify(slack, never()).readWorkspaceMessages(anyLong(), eq("D10"), any(), anyString(), any());
+        verify(slack).readWorkspaceMessages(anyLong(), eq("D9"), any(), anyString(), any(), eq(1));
+        verify(slack, never()).readWorkspaceMessages(anyLong(), eq("D10"), any(), anyString(), any(), eq(1));
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
         assertThat(replies.delivery(workspace.getId(), key(asked)))
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
@@ -506,7 +506,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList());
-        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any()))
+        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of("200.1"), true));
 
         assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked))).isPresent();
@@ -564,16 +564,16 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         switch (history) {
             case SKIPPED -> posts();
             case FOUND ->
-                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any()))
+                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
                         .thenReturn(new SlackMessageService.Matches(List.of("200.1"), true));
             case EMPTY ->
-                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any()))
+                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
                         .thenReturn(new SlackMessageService.Matches(List.of(), false));
             case PARTIAL ->
-                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any()))
+                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
                         .thenReturn(new SlackMessageService.Matches(List.of(), true));
             case UNREADABLE ->
-                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any()))
+                when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
                         .thenThrow(new SlackSendException(workspace.getId(), "D9", "missing_scope"));
         }
 
@@ -587,7 +587,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             assertThat(result).isEqualTo(expected);
         }
 
-        verify(slack, times(marked ? 1 : 0)).readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any());
+        verify(slack, times(marked ? 1 : 0))
+                .readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1));
         verify(slack, times(!marked && !removed ? 1 : 0)).postAdmitted(anyLong(), any(), any());
         var stored = jdbc.queryForList(
                 "SELECT state, write_started_at IS NOT NULL AS marked FROM agent_action WHERE id=?", id);
@@ -671,10 +672,10 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         }));
         changed(running);
         if (more)
-            when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any()))
+            when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
                     .thenReturn(new SlackMessageService.Matches(List.of(), true));
         else
-            when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any()))
+            when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
                     .thenThrow(new SlackSendException(workspace.getId(), "D9", "missing_scope"));
         attempt(asked);
         attempt(asked);
@@ -1078,7 +1079,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         ConversationReceipts.awaitSettled(jdbc);
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
                 .isEqualTo("UNCONFIRMED");
-        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), isNull(), anyString(), any()))
+        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), isNull(), anyString(), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of("200.1"), false));
         attempt(asked);
         ConversationReceipts.awaitSettled(jdbc);

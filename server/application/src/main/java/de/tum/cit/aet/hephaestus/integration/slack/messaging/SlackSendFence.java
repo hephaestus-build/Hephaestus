@@ -14,7 +14,7 @@ import okhttp3.Response;
 import okio.BufferedSink;
 import org.jspecify.annotations.Nullable;
 
-/** Admits a Slack post after connection setup, just before OkHttp writes the request. */
+/** Admits a Slack post or delete after connection setup, just before OkHttp writes the request. */
 final class SlackSendFence implements Interceptor {
 
     /** The synchronous Slack SDK runs its network interceptor on the calling thread. */
@@ -27,16 +27,16 @@ final class SlackSendFence implements Interceptor {
     static Slack client(SlackConfig config) {
         var http = SlackHttpClient.buildOkHttpClient(config)
                 .newBuilder()
-                .addInterceptor(SlackSendFence::sendPostOnce)
+                .addInterceptor(SlackSendFence::sendFencedOnce)
                 .addNetworkInterceptor(INSTANCE)
                 .build();
         return Slack.getInstance(config, new SlackHttpClient(http));
     }
 
-    private static Response sendPostOnce(Interceptor.Chain chain) throws IOException {
+    private static Response sendFencedOnce(Interceptor.Chain chain) throws IOException {
         var request = chain.request();
         var body = request.body();
-        if (body == null || !isPostMessage(request)) {
+        if (body == null || Write.of(request) == null) {
             return chain.proceed(request);
         }
         // The SDK disables redirects. A one-shot body also stops HTTP follow-ups such as 503 with Retry-After: 0.
@@ -45,12 +45,36 @@ final class SlackSendFence implements Interceptor {
                 .proceed(request.newBuilder().post(oneShot(body)).build());
     }
 
+    /** A Slack method that this client sends only under an admission for that method. */
+    enum Write {
+        POST("chat.postMessage"),
+        DELETE("chat.delete");
+
+        private final String method;
+
+        Write(String method) {
+            this.method = method;
+        }
+
+        private static @Nullable Write of(Request request) {
+            String called = request.url().pathSegments().getLast();
+            for (Write write : values()) if (write.method.equals(called)) return write;
+            return null;
+        }
+    }
+
     static final class Admission {
+        private final Write write;
         private final BooleanSupplier admit;
         private boolean asked;
 
-        Admission(BooleanSupplier admit) {
+        Admission(Write write, BooleanSupplier admit) {
+            this.write = write;
             this.admit = admit;
+        }
+
+        Write write() {
+            return write;
         }
     }
 
@@ -58,26 +82,23 @@ final class SlackSendFence implements Interceptor {
         private static final long serialVersionUID = 1L;
 
         NotAdmitted() {
-            super("The post was not admitted at its send boundary");
+            super("The write was not admitted at its send boundary");
         }
     }
 
     @Override
     public Response intercept(Chain chain) throws IOException {
         var request = chain.request();
-        if (!isPostMessage(request)) {
+        Write write = Write.of(request);
+        if (write == null) {
             return chain.proceed(request);
         }
         Admission admission = ADMISSION.get();
-        if (admission == null) throw new NotAdmitted();
-        if (admission.asked) throw new ProtocolException("An admitted post is sent once");
+        if (admission == null || admission.write != write) throw new NotAdmitted();
+        if (admission.asked) throw new ProtocolException("An admitted write is sent once");
         admission.asked = true;
         if (!admission.admit.getAsBoolean()) throw new NotAdmitted();
         return chain.proceed(request);
-    }
-
-    private static boolean isPostMessage(Request request) {
-        return request.url().pathSegments().getLast().equals("chat.postMessage");
     }
 
     private static RequestBody oneShot(RequestBody body) {

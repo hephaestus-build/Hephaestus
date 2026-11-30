@@ -242,16 +242,13 @@ class SlackPostAdapter implements ActionAdapter {
             Predicate<Message> matches,
             int readbackPages) {
         try {
-            var found = readbackPages == 1
-                    ? client.readWorkspaceMessages(
-                            workspace, destination.channelId(), destination.threadTs(), destination.oldestTs(), matches)
-                    : client.readWorkspaceMessages(
-                            workspace,
-                            destination.channelId(),
-                            destination.threadTs(),
-                            destination.oldestTs(),
-                            matches,
-                            readbackPages);
+            var found = client.readWorkspaceMessages(
+                    workspace,
+                    destination.channelId(),
+                    destination.threadTs(),
+                    destination.oldestTs(),
+                    matches,
+                    readbackPages);
             if (!found.ts().isEmpty())
                 return done(new Receipt(destination.channelId(), found.ts().getFirst(), destination.recipient()));
             return found.more() ? new ActionResult.Reread(ConversationSlackReplies.REREAD) : null;
