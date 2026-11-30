@@ -417,7 +417,16 @@ Each layer updates the [threat model](../admin/threat-model.mdx) when it ships. 
 
 ### Glossary
 
-The [practice review glossary](../contributor/practice-review-glossary.mdx#runtime-terms) defines runtime attempt, review agent Pod, tools Pod, Hephaestus loop and tool protocol v1. This ADR does not repeat their definitions.
+The [practice review glossary](../contributor/practice-review-glossary.mdx#runtime-terms) defines the current runtime terms, such as runtime attempt, run, sandbox and gateway.
+
+Four terms of this ADR name parts that [ADR 0079](0079-one-agent-system.md) replaced. They mean this here:
+
+| Term | Meaning in this decision |
+|---|---|
+| Review agent Pod | The one Pod of a review attempt, with its init containers, the trusted loop and the tools sidecar |
+| Tools Pod | The Pod that runs the tools of one turn attempt, with no token and no egress |
+| Hephaestus loop | The one trusted Deployment that runs the Hephaestus turns |
+| Tool protocol v1 | The protocol between a trusted loop and its tools |
 
 ## Decisions
 
