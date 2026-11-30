@@ -588,6 +588,9 @@ import type {
 	GetReviewFeedbackData,
 	GetReviewFeedbackErrors,
 	GetReviewFeedbackResponses,
+	GetReviewFileCoverageData,
+	GetReviewFileCoverageErrors,
+	GetReviewFileCoverageResponses,
 	GetReviewLineageData,
 	GetReviewLineageErrors,
 	GetReviewLineageResponses,
@@ -7128,6 +7131,24 @@ export const cancelReview = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).post<CancelReviewResponses, CancelReviewErrors, ThrowOnError>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel",
+		...options,
+	});
+
+/**
+ * Get which files a review covered
+ *
+ * Each practice with its counts, and each file with what became of each of its practices, sorted by path. A team review reads only for the workspace's owner and admins; for every other reader it reads as an unknown review.
+ */
+export const getReviewFileCoverage = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewFileCoverageData, ThrowOnError>,
+): RequestResult<GetReviewFileCoverageResponses, GetReviewFileCoverageErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetReviewFileCoverageResponses,
+		GetReviewFileCoverageErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/coverage",
 		...options,
 	});
 

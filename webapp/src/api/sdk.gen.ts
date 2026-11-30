@@ -213,6 +213,7 @@ export { getPublicUsagePolicy } from "./sdk/getPublicUsagePolicy.gen.js";
 export { getRepositoriesToMonitor } from "./sdk/getRepositoriesToMonitor.gen.js";
 export { getReview } from "./sdk/getReview.gen.js";
 export { getReviewFeedback } from "./sdk/getReviewFeedback.gen.js";
+export { getReviewFileCoverage } from "./sdk/getReviewFileCoverage.gen.js";
 export { getReviewLineage } from "./sdk/getReviewLineage.gen.js";
 export { getReviewOverview } from "./sdk/getReviewOverview.gen.js";
 export { getReviewProblem } from "./sdk/getReviewProblem.gen.js";

@@ -558,6 +558,10 @@ export {
 	getReviewFeedbackQueryKey,
 } from "./react-query/getReviewFeedback.gen.js";
 export {
+	getReviewFileCoverageOptions,
+	getReviewFileCoverageQueryKey,
+} from "./react-query/getReviewFileCoverage.gen.js";
+export {
 	getReviewLineageOptions,
 	getReviewLineageQueryKey,
 } from "./react-query/getReviewLineage.gen.js";

@@ -52,6 +52,20 @@ public class ItemIndexService {
         return repository.existsWithKindPrefix(workspaceId, itemIds.toArray(Long[]::new), namespace + ".");
     }
 
+    /**
+     * The path of each of the workspace's items among {@code itemIds}, keyed by id, in one read that takes any number of
+     * ids. An item without a path has the empty path, and an unknown id is absent.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, String> paths(long workspaceId, Collection<Long> itemIds) {
+        if (itemIds.isEmpty()) return Map.of();
+        var paths = new HashMap<Long, String>();
+        repository
+                .paths(workspaceId, itemIds.toArray(Long[]::new))
+                .forEach(row -> paths.put(row.getId(), row.getPath()));
+        return paths;
+    }
+
     /** {@link #find} of many items in one read, keyed by id; an unknown id is absent. */
     @Transactional(readOnly = true)
     public Map<Long, IndexedItem> findAllIndexed(long workspaceId, Collection<Long> itemIds) {
@@ -82,7 +96,8 @@ public class ItemIndexService {
 
     /** Workspaces whose item of one of these sources, or any item below it, is live. */
     @WorkspaceAgnostic(
-            "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own lock")
+            "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own"
+                    + " lock")
     @Transactional(readOnly = true)
     public List<Long> workspacesHoldingSources(String kind, Collection<Long> sourceIds) {
         return sourceIds.isEmpty() ? List.of() : repository.findWorkspaceIdsHoldingSources(kind, sourceIds);

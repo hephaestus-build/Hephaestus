@@ -299,6 +299,8 @@ ReviewFeedbackCountsDTO.unconfirmed
 ReviewFeedbackCountsDTO.withheld
 ReviewFeedbackDTO.resultCount
 ReviewFeedbackDetailDTO.resultCount
+ReviewFileCoverageDTO.excludedCount
+ReviewFileCoverageDTO.fileCount
 ReviewItemCountsDTO.listed
 ReviewItemCountsDTO.notReviewed
 ReviewItemCountsDTO.reused

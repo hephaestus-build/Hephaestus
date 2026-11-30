@@ -3958,6 +3958,14 @@ export const zReviewEvidence = z.object({
 	state: zReviewEvidenceState,
 });
 
+/**
+ * A file that the inventory left out before planning. It has no pairs.
+ */
+export const zReviewExcludedFile = z.object({
+	path: z.string(),
+	reason: zItemExclusionReason,
+});
+
 export const zReviewFeedbackCounts = z.object({
 	awaitingApproval: z
 		.int()
@@ -4102,6 +4110,37 @@ export const zReviewOn = z.object({
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zReviewOrigin = z.string();
+
+export const zReviewPairStatus = z.enum(["LISTED", "JUDGED", "REUSED", "WITHHELD", "NOT_REVIEWED"]);
+
+/**
+ * One planned pair of a review: what became of one practice on one item.
+ */
+export const zReviewPair = z.object({
+	practiceSlug: z.string(),
+	reason: z.string().nullable(),
+	resultId: z.uuid().nullable(),
+	status: zReviewPairStatus,
+});
+
+/**
+ * One file of a review and its MEMBER-level pairs. It carries no file content.
+ */
+export const zReviewCoverageFile = z.object({
+	pairs: z.array(zReviewPair),
+	path: z.string(),
+});
+
+/**
+ * One practice of a review in its coverage by file. Its counts equal the review's coverage for this practice.
+ */
+export const zReviewCoveragePractice = z.object({
+	counts: zReviewItemCounts,
+	item: zReviewPair.nullable(),
+	level: zPracticeLevel,
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+});
 
 export const zReviewPerson = z.object({
 	accountId: z.string().regex(/^[1-9][0-9]*$/),
@@ -4372,6 +4411,32 @@ export const zPracticeProfileOverview = z.object({
 	reviewReadiness: zMemberReviewReadiness.nullable(),
 	reviewedItems: z.array(zItemRef),
 	window: zOverviewWindow,
+});
+
+/**
+ * Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>HIDDEN</code> and
+ * <code>UNAVAILABLE</code> carry empty lists and no counts. Files and excluded files each list at most 10,000 entries in path
+ * order.
+ */
+export const zReviewFileCoverage = z.object({
+	contentState: zReviewContentState,
+	excluded: z.array(zReviewExcludedFile),
+	excludedCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	excludedTruncated: z.boolean(),
+	fileCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	files: z.array(zReviewCoverageFile),
+	practices: z.array(zReviewCoveragePractice),
+	reviewId: z.uuid(),
+	status: zReviewStatus,
+	truncated: z.boolean(),
 });
 
 export const zReviewRef = z.object({

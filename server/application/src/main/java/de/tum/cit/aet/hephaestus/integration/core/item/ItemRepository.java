@@ -30,6 +30,19 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     boolean existsWithKindPrefix(
             @Param("workspaceId") long workspaceId, @Param("ids") Long[] ids, @Param("prefix") String prefix);
 
+    /** The path of each of the workspace's items among {@code ids}, in one read however many there are. */
+    @Query(
+            value = "SELECT id, COALESCE(path, '') AS path FROM item WHERE workspace_id = :workspaceId"
+                    + " AND id = ANY(CAST(:ids AS bigint[]))",
+            nativeQuery = true)
+    List<ItemPath> paths(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+
+    interface ItemPath {
+        long getId();
+
+        String getPath();
+    }
+
     @Query(
             value = "SELECT * FROM item WHERE workspace_id = :workspaceId AND kind = :kind AND source_id = :sourceId",
             nativeQuery = true)
@@ -39,24 +52,25 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     Optional<Item> findByWorkspaceIdAndParentIdAndPath(long workspaceId, long parentId, String path);
 
     @WorkspaceAgnostic(
-            "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own lock")
+            "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own"
+                    + " lock")
     @Query(value = """
-            WITH RECURSIVE tree(workspace_id, id, removed_at) AS (
-              SELECT s.workspace_id, s.id, s.removed_at FROM item s
-              WHERE s.kind = :kind AND s.source_id IN (:sourceIds)
-              UNION ALL
-              SELECT c.workspace_id, c.id, c.removed_at FROM item c
-              JOIN tree t ON c.workspace_id = t.workspace_id AND c.parent_id = t.id
-            )
-            SELECT DISTINCT workspace_id FROM tree WHERE removed_at IS NULL
-            """, nativeQuery = true)
+        WITH RECURSIVE tree(workspace_id, id, removed_at) AS (
+          SELECT s.workspace_id, s.id, s.removed_at FROM item s
+          WHERE s.kind = :kind AND s.source_id IN (:sourceIds)
+          UNION ALL
+          SELECT c.workspace_id, c.id, c.removed_at FROM item c
+          JOIN tree t ON c.workspace_id = t.workspace_id AND c.parent_id = t.id
+        )
+        SELECT DISTINCT workspace_id FROM tree WHERE removed_at IS NULL
+        """, nativeQuery = true)
     List<Long> findWorkspaceIdsHoldingSources(
             @Param("kind") String kind, @Param("sourceIds") Collection<Long> sourceIds);
 
     @Modifying
     @Query(
-            value =
-                    "INSERT INTO item(workspace_id, kind, source_id, parent_id, path, created_at) VALUES (:workspaceId, :kind, :sourceId, :parentId, :path, :at) ON CONFLICT DO NOTHING",
+            value = "INSERT INTO item(workspace_id, kind, source_id, parent_id, path, created_at) VALUES"
+                    + " (:workspaceId, :kind, :sourceId, :parentId, :path, :at) ON CONFLICT DO NOTHING",
             nativeQuery = true)
     int insertIfAbsent(
             @Param("workspaceId") long workspaceId,
@@ -70,12 +84,12 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     List<Item> findByWorkspaceIdAndParentId(long workspaceId, long parentId);
 
     @Modifying
-    @Query(
-            "UPDATE Item i SET i.removedAt = :at WHERE i.workspaceId = :workspaceId AND i.id = :itemId AND i.removedAt IS NULL")
+    @Query("UPDATE Item i SET i.removedAt = :at WHERE i.workspaceId = :workspaceId AND i.id = :itemId AND i.removedAt"
+            + " IS NULL")
     int remove(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("at") Instant at);
 
     @Modifying
-    @Query(
-            "UPDATE Item i SET i.removedAt = NULL WHERE i.workspaceId = :workspaceId AND i.id = :itemId AND i.removedAt IS NOT NULL")
+    @Query("UPDATE Item i SET i.removedAt = NULL WHERE i.workspaceId = :workspaceId AND i.id = :itemId AND"
+            + " i.removedAt IS NOT NULL")
     int restore(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 }

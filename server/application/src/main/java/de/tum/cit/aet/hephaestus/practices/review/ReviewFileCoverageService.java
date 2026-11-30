@@ -1,0 +1,223 @@
+package de.tum.cit.aet.hephaestus.practices.review;
+
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemExclusionReason;
+import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository.CoveragePair;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoverageFileDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoveragePracticeDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewExcludedFileDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewFileCoverageDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPairDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPairStatus;
+import de.tum.cit.aet.hephaestus.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Which files a review covered, practice by practice (REVIEWS-CONTRACT § Coverage by file). A projection of the planned
+ * pairs and of the inventory's exclusions; it stores nothing. The read costs the same number of statements for one file
+ * as for ten thousand: one for the pairs, one for their paths, and the exclusions come with the review row.
+ *
+ * <p>A team review reads only for a reader whom the content audience guard admits (ADR 0167 decision 3). Every other
+ * reader gets the answer of an unknown review, and a pair's observation stays null unless the guard admits it too.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ReviewFileCoverageService {
+    /** The most files, and separately the most excluded files, that one read lists, in path order. */
+    static final int CAP = 10_000;
+
+    private final ReviewRepository reviews;
+    private final ReviewPracticeRepository assignments;
+    private final PracticeRepository practices;
+    private final PracticeDrafts drafts;
+    private final PracticeVersionRepository versions;
+    private final ReviewItemRepository members;
+    private final ReviewContentStates contentStates;
+    private final ContentAudienceGuard audience;
+    private final ItemIndexService items;
+
+    public ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId) {
+        var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .filter(found -> readable(found, readerAccountId))
+                .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
+        var rows = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId);
+        var counts = members.practiceCounts(workspaceId, List.of(reviewId)).stream()
+                .collect(Collectors.toMap(ReviewItemRepository.PracticeCounts::getPracticeId, Function.identity()));
+        var pairs = members.coveragePairs(workspaceId, reviewId);
+        var paths = items.paths(
+                workspaceId,
+                pairs.stream()
+                        .filter(pair -> !pair.getOnReviewedItem())
+                        .map(CoveragePair::getItemId)
+                        .distinct()
+                        .toList());
+        // Read after the rows: a version that ended in between, and whose rows went, must not read as zero coverage.
+        if (!contentStates.unavailable(workspaceId, List.of(review)).isEmpty()) return unavailable(review);
+        var readable = review.getAudience() == ReviewAudience.TEAM
+                ? audience.readableObservations(
+                        workspaceId,
+                        pairs.stream()
+                                .map(CoveragePair::getResultId)
+                                .filter(Objects::nonNull)
+                                .toList(),
+                        readerAccountId)
+                : null;
+        var practicesById = practices(
+                workspaceId,
+                Stream.concat(
+                                rows.stream().map(ReviewPractice::getPracticeId),
+                                pairs.stream().map(CoveragePair::getPracticeId))
+                        .distinct()
+                        .toList());
+        Map<Long, ReviewPairDTO> itemPairs = new HashMap<>();
+        // Path order, the same on every read, so the cap always keeps the same files.
+        Map<String, List<ReviewPairDTO>> files = new TreeMap<>();
+        for (var row : pairs) {
+            var slug = Objects.requireNonNull(practicesById.get(row.getPracticeId()))
+                    .getSlug();
+            var pair = pair(review, row, slug, readable);
+            if (row.getOnReviewedItem()) itemPairs.put(row.getPracticeId(), pair);
+            else
+                files.computeIfAbsent(Objects.requireNonNull(paths.get(row.getItemId())), path -> new ArrayList<>())
+                        .add(pair);
+        }
+        var excluded = excluded(review);
+        return new ReviewFileCoverageDTO(
+                review.getId(),
+                review.getStatus(),
+                ReviewContentState.SHOWN,
+                practices(review, rows, practicesById, counts, itemPairs),
+                files.entrySet().stream()
+                        .limit(CAP)
+                        .map(file -> new ReviewCoverageFileDTO(
+                                file.getKey(),
+                                file.getValue().stream()
+                                        .sorted(Comparator.comparing(ReviewPairDTO::practiceSlug))
+                                        .toList()))
+                        .toList(),
+                files.size(),
+                files.size() > CAP,
+                excluded.stream().limit(CAP).toList(),
+                excluded.size(),
+                excluded.size() > CAP);
+    }
+
+    /** Whether the reader may read the review's coverage: a team review only through the guard. */
+    private boolean readable(Review review, long readerAccountId) {
+        return review.getAudience() != ReviewAudience.TEAM
+                || audience.mayReadReview(review.getWorkspaceId(), review.getId(), readerAccountId);
+    }
+
+    private static ReviewPairDTO pair(Review review, CoveragePair row, String slug, @Nullable Set<UUID> readable) {
+        var status = ReviewPairStatus.of(
+                ReviewItemState.valueOf(row.getState()), review.getStatus().isTerminal());
+        var stop = review.getStopReason();
+        var stopReason = stop == null ? null : stop.name();
+        var reason = switch (status) {
+            case JUDGED, REUSED -> null;
+            case WITHHELD -> row.getReason();
+            case LISTED, NOT_REVIEWED -> row.getReason() != null ? row.getReason() : stopReason;
+        };
+        var result = row.getResultId();
+        boolean shownResult = (status == ReviewPairStatus.JUDGED || status == ReviewPairStatus.REUSED)
+                && result != null
+                && (readable == null || readable.contains(result));
+        return new ReviewPairDTO(slug, status, reason, shownResult ? result : null);
+    }
+
+    /** The review's practices by id. A trial's draft practice is hidden from every query; its review keeps it here. */
+    private Map<Long, Practice> practices(long workspaceId, List<Long> practiceIds) {
+        if (practiceIds.isEmpty()) return Map.of();
+        return drafts.withDrafts(() -> practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds)).stream()
+                .collect(Collectors.toMap(Practice::getId, Function.identity()));
+    }
+
+    private List<ReviewCoveragePracticeDTO> practices(
+            Review review,
+            List<ReviewPractice> rows,
+            Map<Long, Practice> practicesById,
+            Map<Long, ReviewItemRepository.ReviewPracticeCounts> counts,
+            Map<Long, ReviewPairDTO> itemPairs) {
+        var level = PracticeLevel.ofOlder(review.getKind());
+        var versionIds = rows.stream()
+                .map(ReviewPractice::getPracticeVersionId)
+                .filter(Objects::nonNull)
+                .toList();
+        Map<Long, PracticeVersion> versionsById = versionIds.isEmpty()
+                ? Map.of()
+                : versions.findByWorkspaceIdAndIdIn(review.getWorkspaceId(), versionIds).stream()
+                        .collect(Collectors.toMap(PracticeVersion::getId, Function.identity()));
+        return rows.stream()
+                .map(row -> {
+                    var practice = Objects.requireNonNull(practicesById.get(row.getPracticeId()));
+                    var versionId = row.getPracticeVersionId();
+                    var version = versionId == null ? null : versionsById.get(versionId);
+                    return new ReviewCoveragePracticeDTO(
+                            practice.getSlug(),
+                            ReviewSummaryQueryService.practiceName(version),
+                            level,
+                            ReviewSummaryQueryService.itemCounts(review, counts.get(row.getPracticeId())),
+                            level == PracticeLevel.ITEM ? itemPairs.get(row.getPracticeId()) : null);
+                })
+                .sorted(Comparator.comparing(ReviewCoveragePracticeDTO::practiceSlug))
+                .toList();
+    }
+
+    /** The files that the inventory left out before planning, in path order; the review row carries them. */
+    private static List<ReviewExcludedFileDTO> excluded(Review review) {
+        var receipt = review.getInventoryReceipt();
+        if (receipt == null || !receipt.path("exclusions").isArray()) return List.of();
+        List<ReviewExcludedFileDTO> excluded = new ArrayList<>();
+        for (var file : receipt.path("exclusions"))
+            excluded.add(new ReviewExcludedFileDTO(
+                    file.path("path").asString(),
+                    ItemExclusionReason.valueOf(file.path("reason").asString())));
+        excluded.sort(Comparator.comparing(ReviewExcludedFileDTO::path));
+        return excluded;
+    }
+
+    /** A review whose submitted version ended: no rows and no counts, never zero coverage (W5). */
+    private static ReviewFileCoverageDTO unavailable(Review review) {
+        return new ReviewFileCoverageDTO(
+                review.getId(),
+                review.getStatus(),
+                ReviewContentState.UNAVAILABLE,
+                List.of(),
+                List.of(),
+                null,
+                false,
+                List.of(),
+                null,
+                false);
+    }
+}
