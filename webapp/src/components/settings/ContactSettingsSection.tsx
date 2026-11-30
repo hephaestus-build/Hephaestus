@@ -298,7 +298,11 @@ function SettingSwitch({
 			checked={checked}
 			disabled={disabled}
 			aria-busy={disabled}
-			onCheckedChange={onChange}
+			onCheckedChange={(next, details) => {
+				// The switch shows the saved value: it moves when the server has the change.
+				details.cancel();
+				onChange(next);
+			}}
 		/>
 	);
 }

@@ -90,7 +90,11 @@ export const TurnOnPause: Story = {
 export const Saving: Story = {
 	args: { state: { ...ready, settings: CHOSEN, isSaving: true } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("switch", { name: "Pause Hephaestus" })).toBeDisabled();
+		// The switch is not a native control, so it reports the wait with `aria-disabled`.
+		await expect(canvas.getByRole("switch", { name: "Pause Hephaestus" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		await expect(
 			canvas.getByRole("button", { name: "Use default for Where Hephaestus reaches you" }),
 		).toBeDisabled();
