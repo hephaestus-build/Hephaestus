@@ -10,6 +10,11 @@ import tools.jackson.databind.JsonNode;
  * Neither operation may resolve the subject again. A live-predicate store may additionally erase rows
  * matching the frozen scope at execution time; export always uses frozen row keys.
  * Contributors must be idempotent. Database writes and the step receipt commit together.
+ *
+ * <p>A step waits for a database lock within the session's {@code lock_timeout}: the erasure pass holds the
+ * person-data copy fence, a lock's holder can wait for that fence, and PostgreSQL sees no cycle between them. A lock
+ * timeout ends the pass without a failure, and a later pass continues from the step. The team guidance step is the
+ * exception: it waits for the team redaction lock without a bound ({@code TeamRedactionLock}).
  */
 public interface PersonDataContributor extends Ordered {
     String store();

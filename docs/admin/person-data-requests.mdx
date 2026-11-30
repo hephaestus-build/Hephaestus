@@ -105,6 +105,10 @@ After the first temporary database failure, the request stays in `ERASING` with 
 A repeated or permanent failure stops the request in `FAILED` with `STORE_ERASURE_FAILED`.
 The page shows **Erasure stopped**.
 
+A store that waits too long for a row that another transaction holds, for example during a workspace purge, does not stop the request.
+The request stays in `ERASING`, and a later pass continues from that store.
+If this continues for an hour, the `HephaestusPersonErasureDeferred` alert fires.
+
 An Outline erasure also stops if its saved selection misses a document or a relevant conversation copy has no source key.
 Keep the request open while you check the selection and the origin of the copies.
 
