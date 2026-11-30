@@ -64,8 +64,11 @@ public class ScanQueryService {
                         .toList());
         var recorded = page.stream().collect(Collectors.toMap(Function.identity(), reports::recorded));
         var counts = reports.currentCounts(workspaceId, recorded);
+        // A scan pins a commit, never a submitted version, so it is never unavailable: the state is SHOWN or HIDDEN.
+        var states = contentStates.forReader(workspaceId, page.getContent());
         return page.map(r -> summary(
                 r,
+                states.get(r.getId()) == ReviewContentState.SHOWN,
                 Objects.requireNonNull(refs.get(r.getItemId())),
                 r.getRequestedById() == null ? null : accounts.get(r.getRequestedById()),
                 Objects.requireNonNull(recorded.get(r)),
@@ -84,18 +87,26 @@ public class ScanQueryService {
                 : references
                         .accounts(review.getWorkspaceId(), List.of(review.getRequestedById()))
                         .get(review.getRequestedById());
-        return summary(review, Objects.requireNonNull(refs.get(review.getItemId())), account, frozen, counts);
+        return summary(
+                review,
+                contentStates.shows(review.getWorkspaceId(), review),
+                Objects.requireNonNull(refs.get(review.getItemId())),
+                account,
+                frozen,
+                counts);
     }
 
+    /**
+     * A reader whom the guard does not let read the team reads a team scan's metadata only (ADR 0167 decision 3), and
+     * not who asked for it.
+     */
     private ScanSummaryDTO summary(
             Review review,
+            boolean shown,
             ItemRefDTO repository,
             @Nullable AccountRefDTO account,
             FrozenScanReport frozen,
             ScanCountsDTO counts) {
-        // A reader whom the guard does not let read the team reads a team scan's metadata only (ADR 0167 decision 3).
-        // A scan pins a commit, never a submitted version, so it is never unavailable.
-        boolean shown = contentStates.shows(review.getWorkspaceId(), review);
         return new ScanSummaryDTO(
                 review.getId(),
                 shown ? ReviewContentState.SHOWN : ReviewContentState.HIDDEN,
@@ -104,7 +115,6 @@ public class ScanQueryService {
                 Objects.requireNonNull(review.getItemVersion()),
                 review.getOrigin(),
                 review.getStatus(),
-                // Decision 3 names no person: a team scan does not say who asked for it.
                 shown ? account : null,
                 review.getCreatedAt(),
                 review.getChecks().path("startedAt").isString()

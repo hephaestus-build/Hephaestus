@@ -7,7 +7,7 @@ import type { ReviewContentState } from "@/api/types.gen";
  * withdrawal, an expiry and an erasure read alike.
  */
 export const WITHHELD_CONTENT = {
-	HIDDEN: "Only the team and its staff see what this review found.",
+	HIDDEN: "What this team review found is not shown here.",
 	UNAVAILABLE: "Evidence no longer available",
 } as const;
 
