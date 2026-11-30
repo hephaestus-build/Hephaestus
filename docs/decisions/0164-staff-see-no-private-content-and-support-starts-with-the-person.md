@@ -6,6 +6,8 @@
 
 **Amends:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decisions 2, 3, 7 and 9. [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md) decision 8.
 
+**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow)
+
 **Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0128](0128-a-derived-record-keeps-its-basis-and-revocation-travels-by-generation.md)
 
 ## Context

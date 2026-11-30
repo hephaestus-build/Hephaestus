@@ -130,7 +130,7 @@ Decisions 1 to 10 and 13 stay.
 
 - `TEAM` applies to a requested review in an enabled workspace, when the conditions for a model run hold. These include the workspace's model assignment and payer.
 - Without the course rule for AI (below), the review never seals. It ends with `TEAM_AI_NOT_PERMITTED`.
-- Otherwise the seal records `OBSERVATIONS`. It starts no composer and writes no mailbox event.
+- With the course rule, the seal records `OBSERVATIONS` when another condition fails. It starts no composer and writes no mailbox event.
 - The team then reads the observations and one fixed notice. No team view shows the reason.
 - The reason stays on the record (`team_feedback.stop_reason`) and in metrics.
 - Under both values, the observations stay available as evidence. A person reads them in the anchored view and in a host.
