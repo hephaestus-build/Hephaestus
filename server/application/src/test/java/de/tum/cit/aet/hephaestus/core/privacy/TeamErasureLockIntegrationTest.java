@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
@@ -68,6 +70,9 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MembershipService memberships;
+
+    @Autowired
+    private MeterRegistry meters;
 
     private long workspace;
     private long student;
@@ -142,6 +147,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveAStoresLockTimeoutToALaterPassWithoutAFailure() throws Exception {
         UUID request = admitErasure();
+        double deferrals = deferrals();
         var holder = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
@@ -154,6 +160,7 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
         holder.commitAfter(pass, () -> assertThat(pass).succeedsWithin(Duration.ofSeconds(30)));
 
         assertWaiting(request);
+        assertThat(deferrals()).isGreaterThan(deferrals);
         personData.run(request);
         assertThat(requests.findById(request).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
@@ -210,6 +217,10 @@ class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
             jdbc.execute("SET LOCAL lock_timeout = '200ms'");
             return store.erase(store.select(person), person);
         });
+    }
+
+    private double deferrals() {
+        return meters.counter(CoreMetrics.PERSON_DATA_ERASURE_DEFERRALS).count();
     }
 
     private void assertWaiting(UUID request) {
