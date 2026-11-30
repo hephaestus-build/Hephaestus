@@ -2642,6 +2642,12 @@ export function evidenceChecks(
  */
 export const PROOF_WORKSPACE = { id: 987_100, slug: "lf-proof" } as const;
 export const REFUSED_WORKSPACE = { id: 987_101, slug: "lf-refused" } as const;
+/**
+ * The course staff of the proof: an owner of both workspaces without instance administration. An instance admin's
+ * workspace administration needs a passkey sign-in (`instanceAdminRequired`), which no synthetic account has; a
+ * workspace owner's does not.
+ */
+export const PROOF_STAFF = "capacity-bench-001";
 
 /** Row 9 means something only if every server calls the Slack fake: a silent fake proves nothing otherwise. */
 export function slackFakeChecks(pods: readonly unknown[]): RollCheck[] {
@@ -2725,6 +2731,8 @@ export async function teamProof(
 		extra,
 		profiles,
 		async ({ base, signIn, token }) => {
+			// The seed makes the staff an owner, so its account exists first.
+			const staff = await syntheticSession(base, PROOF_STAFF, false);
 			await psql(
 				await readFile(path.join(ROOT, "scripts", "team-proof", "seed-workspaces.sql"), "utf8"),
 			);
@@ -2885,6 +2893,7 @@ export async function teamProof(
 							TEAM_PROOF_API: `${release}/api`,
 							TEAM_PROOF_SIGN_IN_API: `${signInApi}/api`,
 							TEAM_PROOF_ADMIN_TOKEN: token,
+							TEAM_PROOF_STAFF_TOKEN: staff,
 							TEAM_PROOF_WORKSPACE: PROOF_WORKSPACE.slug,
 							TEAM_PROOF_REFUSED_WORKSPACE: REFUSED_WORKSPACE.slug,
 							TEAM_PROOF_MODEL: model,
