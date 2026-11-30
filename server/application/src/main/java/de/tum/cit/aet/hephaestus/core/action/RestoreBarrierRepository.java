@@ -44,10 +44,10 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Query(
             value = """
             UPDATE agent_action SET restore_barrier_at = :heldSince,
-                   restore_outcome = CASE WHEN NOT COALESCE(""" + AgentActionRepository.DECODABLE + """, false)
-                     THEN 'NOT_DECODED' WHEN kind IN (:repeat) THEN 'REPEATS' ELSE 'PENDING' END,
-                   check_after = CASE WHEN COALESCE(""" + AgentActionRepository.DECODABLE + """, false)
-                     AND kind NOT IN (:repeat) THEN clock_timestamp() END,
+                   restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
+                     , false) THEN 'NOT_DECODED' WHEN kind IN (:repeat) THEN 'REPEATS' ELSE 'PENDING' END,
+                   check_after = CASE WHEN COALESCE(\s""" + AgentActionRepository.DECODABLE + """
+                     , false) AND kind NOT IN (:repeat) THEN clock_timestamp() END,
                    check_leased_until = NULL, check_token = NULL, checks = 0
              WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
             """,

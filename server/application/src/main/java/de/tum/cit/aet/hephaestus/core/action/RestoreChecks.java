@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
@@ -44,6 +46,7 @@ public class RestoreChecks {
     private final MeterRegistry meters;
     private final Map<ActionKind, ActionAdapter> adapters = new EnumMap<>(ActionKind.class);
     private final ActionAdmission admission;
+    private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
     public RestoreChecks(
             RestoreCheckStore store,
@@ -80,8 +83,9 @@ public class RestoreChecks {
                 run(claim);
                 return null;
             });
-        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
-            // A check that outlives its lease is cancelled; its late result names a token that moved on.
+        try {
+            // A check that outlives its lease is cancelled, and this run does not wait for it to stop: a provider read
+            // can ignore the interrupt. Its late result names a token that moved on, so it records nothing.
             threads.invokeAll(checks, LEASE.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException stopping) {
             Thread.currentThread().interrupt();
@@ -134,6 +138,11 @@ public class RestoreChecks {
                 .increment();
     }
 
+    @PreDestroy
+    void stop() {
+        threads.shutdownNow();
+    }
+
     private void ended(ActionEnded ended) {
         Objects.requireNonNull(adapters.get(ended.kind())).ended(ended);
     }
@@ -148,6 +157,13 @@ public class RestoreChecks {
                 .tag("reason", reason.name())
                 .register(meters)
                 .increment();
+        if (settled.state() == ActionState.UNCERTAIN)
+            log.atWarn()
+                    .addKeyValue("event.name", "action.ended.uncertain")
+                    .addKeyValue("action.id", settled.id())
+                    .addKeyValue("action.kind", settled.kind().name())
+                    .addKeyValue("action.reason", reason.name())
+                    .log("Action ended uncertain");
     }
 
     /** One minute, then doubling per check, at most 15 minutes. A check spends no attempt of its action. */
