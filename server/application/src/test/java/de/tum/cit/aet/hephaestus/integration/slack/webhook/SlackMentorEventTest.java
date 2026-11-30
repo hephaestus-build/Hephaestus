@@ -24,8 +24,7 @@ class SlackMentorEventTest extends BaseUnitTest {
                         {"type":"event_callback","event_id":"Ev1","authorizations":[{"team_id":"T1"}],
                          "event":{"type":"message","channel":"D1","channel_type":"im","user":"U1",
                                   "ts":"1790000000.000100","thread_ts":"1790000000.000100"}}
-                        """), BINDING)
-                .orElseThrow();
+                        """), BINDING).orElseThrow();
 
         assertThat(event.kind()).isEqualTo(IngressKind.MESSAGE);
         assertThat(event.threadRoot()).isNull();
@@ -38,8 +37,7 @@ class SlackMentorEventTest extends BaseUnitTest {
                         {"type":"event_callback","event_id":"Ev1","team_id":"T1",
                          "event":{"type":"message","subtype":"message_deleted","channel":"D1",
                                   "deleted_ts":"1790000000.000100","event_ts":"1790000009.000100"}}
-                        """), BINDING)
-                .orElseThrow();
+                        """), BINDING).orElseThrow();
 
         assertThat(event.author()).isNull();
         assertThat(event.sourceTs()).isEqualTo("1790000000.000100");
@@ -52,8 +50,7 @@ class SlackMentorEventTest extends BaseUnitTest {
                         {"type":"event_callback","event_id":"Ev1","team_id":"T1",
                          "event":{"type":"message","channel":"D1","channel_type":"im","user":"UBOT",
                                   "ts":"1790000000.000100"}}
-                        """), BINDING)
-                .orElseThrow();
+                        """), BINDING).orElseThrow();
 
         assertThat(event.fromApp()).isTrue();
     }

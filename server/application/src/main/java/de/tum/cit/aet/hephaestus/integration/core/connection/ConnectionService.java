@@ -264,6 +264,12 @@ public class ConnectionService {
         return connectionRepository.findByIdAndWorkspaceId(connectionId, workspaceId);
     }
 
+    /** When the connection last became active, by its transition rows; empty when none records it. */
+    @Transactional(readOnly = true)
+    public Optional<Instant> latestActivation(long workspaceId, long connectionId) {
+        return auditRepository.latestActivation(workspaceId, connectionId);
+    }
+
     /** Resolves by connection id, then instance key, then active connection. */
     @Transactional(readOnly = true)
     public Optional<Connection> findReferenced(IntegrationRef ref) {

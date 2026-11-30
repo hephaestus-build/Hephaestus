@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.slack.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -12,6 +14,8 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
@@ -23,21 +27,34 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
+import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorIngress;
-import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
-import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
-import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAuditRepository;
-import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
-import org.jspecify.annotations.Nullable;
+import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.integration.core.consumer.EventTraceContext;
+import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventIntake;
+import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderEventSubscriptions;
+import de.tum.cit.aet.hephaestus.integration.core.webhook.ProviderEventReceiver;
+import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.dao.DataAccessException;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
@@ -48,6 +65,7 @@ import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -56,21 +74,23 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Signed DMs at the real webhook, with the mentor's intake stubbed: what it is told, and what the inbox keeps. */
+/**
+ * Signed DMs through the real inbox. The HTTP cases run the application's own intake, whose route is the queue's. The
+ * other cases run the real receiver and handoff with the mentor's port stubbed: what it is told, and what the inbox
+ * keeps.
+ */
 @TestPropertySource(
         properties = {
             "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=mentor-signed-fixture",
-            "hephaestus.integration.consumer.claimers=0"
+            "hephaestus.integration.slack.signing-secret=test-signing-secret",
         })
-class SlackMentorIngressIntegrationTest extends BaseIntegrationTest {
-    private static final String SECRET = "mentor-signed-fixture";
+class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String SECRET = "test-signing-secret";
     private static final String TEAM = "TMENTOR";
     private static final String ACTOR = "UASKER";
     private static final String CHANNEL = "DMENTOR";
@@ -97,6 +117,12 @@ class SlackMentorIngressIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
+    private ConnectionService connectionService;
+
+    @Autowired
+    private ConnectionAuditRepository audit;
+
+    @Autowired
     private AccountRepository accounts;
 
     @Autowired
@@ -106,18 +132,37 @@ class SlackMentorIngressIntegrationTest extends BaseIntegrationTest {
     private IdentityRepository identities;
 
     @Autowired
-    private ConnectionAuditRepository audit;
+    private SlackConversationIdentityResolver identityResolver;
 
-    @MockitoBean
-    private MentorIngress mentor;
+    @Autowired
+    private ProviderEventStore store;
 
+    @Autowired
+    private ProviderEventIntake intake;
+
+    @Autowired
+    private ProviderEventSubscriptions subscriptions;
+
+    @Autowired
+    private EventTraceContext traceContext;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    private final MentorIngress mentor = mock(MentorIngress.class);
+    private ProviderEventReceiver receiver;
     private long workspaceId;
     private long connectionId;
     private long accountId;
 
     @BeforeEach
     void install() {
-        databaseTestUtils.cleanDatabase();
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("signed-mentor-ingress"));
         workspaceId = Objects.requireNonNull(workspace.getId());
         var connection = new Connection(
@@ -139,6 +184,15 @@ class SlackMentorIngressIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
             return new Admission.Admitted(UUID.randomUUID(), null);
         });
+        var handoff = new SlackMentorHandoff(store, intake, connectionService, identityResolver, mentor, mapper);
+        receiver = new ProviderEventReceiver(
+                store, subscriptions, connections, meters, traceContext, transactions, List.of(handoff));
+        ReflectionTestUtils.setField(receiver, "entityManager", entityManager);
+    }
+
+    @AfterEach
+    void closeReceiver() {
+        ReflectionTestUtils.invokeMethod(receiver, "close");
     }
 
     private void link(String slackUserId, long account) {
@@ -158,8 +212,6 @@ class SlackMentorIngressIntegrationTest extends BaseIntegrationTest {
     void shouldAdmitASignedDmOnceAndHandItsChangesToBothAcrossARouteChange() throws Exception {
         String root = SlackTs.ofInstant(Instant.now());
         var question = delivery("EvQuestion", message(root));
-        send(question, "wrong-secret").expectStatus().isUnauthorized().expectBody(Void.class);
-        assertThat(deliveries("EvQuestion")).isZero();
 
         // The first receipt is lost, and Slack sends the same delivery again.
         accept(question);
@@ -207,6 +259,24 @@ class SlackMentorIngressIntegrationTest extends BaseIntegrationTest {
         assertThat(state("EvReply")).isEqualTo("DONE");
         assertThat(state("EvEdited")).isEqualTo("QUEUED");
         assertThat(state("EvDelete")).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldQueueASignedDmAndItsDeletionWhenTheApplicationsOwnIntakeProducesNoRoute() throws Exception {
+        String source = SlackTs.ofInstant(Instant.now());
+        var question = delivery("EvOwnQuestion", message(source));
+
+        send(question, "wrong-secret").expectStatus().isUnauthorized().expectBody(Void.class);
+        assertThat(deliveries("EvOwnQuestion")).isZero();
+        send(question, SECRET).expectStatus().isAccepted().expectBody(Void.class);
+        send(delivery("EvOwnDelete", deletion(source)), SECRET)
+                .expectStatus()
+                .isAccepted()
+                .expectBody(Void.class);
+
+        assertThat(state("EvOwnQuestion")).isEqualTo("QUEUED");
+        assertThat(producer("EvOwnQuestion")).isNull();
+        assertThat(state("EvOwnDelete")).isEqualTo("QUEUED");
     }
 
     @Test
@@ -305,7 +375,8 @@ class SlackMentorIngressIntegrationTest extends BaseIntegrationTest {
             replica.setAutoCommit(false);
             lock.setLong(1, workspaceId);
             lock.executeQuery();
-            send(event, SECRET).expectStatus().isEqualTo(503).expectBody(Void.class);
+            // The webhook answers 503 for a database failure, and Slack sends the delivery again.
+            assertThatThrownBy(() -> accept(event)).isInstanceOf(DataAccessException.class);
             assertThat(deliveries(eventId)).isZero();
             // The purge takes the connection next, so the failed receive must have released it.
             try (var connection =
@@ -391,8 +462,16 @@ class SlackMentorIngressIntegrationTest extends BaseIntegrationTest {
                 .exchange();
     }
 
-    private void accept(byte[] body) throws GeneralSecurityException {
-        send(body, SECRET).expectStatus().isAccepted().expectBody(Void.class);
+    /** The receiver as the webhook pipeline calls it after it verified the signature. */
+    private void accept(byte[] body) {
+        var subjects = new SlackSubjectKeyDeriver();
+        var payload = mapper.readTree(body);
+        receiver.receive(
+                IntegrationKind.SLACK,
+                subjects.deriveSubject(payload, Map.of()),
+                subjects.deriveDedupKey(body, Map.of()),
+                Map.of(),
+                body);
     }
 
     private long deliveries(String eventId) {

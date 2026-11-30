@@ -42,8 +42,7 @@ public class ProviderEventIntake {
     public Optional<Receipt> enqueue(long workspaceId, Arrival arrival) {
         requireWorkspace(workspaceId, arrival);
         if (queue.store(List.of(arrival)) == 0) return Optional.empty();
-        return events.findByWorkspaceIdAndProviderAndDeliveryKey(
-                        workspaceId, arrival.provider(), arrival.deliveryKey())
+        return events.findByWorkspaceIdAndProviderAndDeliveryKey(workspaceId, arrival.provider(), arrival.deliveryKey())
                 .map(ProviderEventIntake::receipt);
     }
 
