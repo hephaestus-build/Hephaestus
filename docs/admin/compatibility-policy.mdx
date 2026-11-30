@@ -9,9 +9,9 @@ This page defines what a version number promises to operators: the public contra
 The [CHANGELOG](https://github.com/hephaestus-build/Hephaestus/blob/main/CHANGELOG.md) and
 [GitHub Releases](https://github.com/hephaestus-build/Hephaestus/releases) describe release contents.
 
-From 1.0.0-rc.1 or later, you can upgrade to any later release in one step.
+From 1.0.0-rc.26 or later, you can upgrade to any later release in one step.
 An upgrade that skips a release stops every role.
-A release before 1.0.0-rc.1 must install 1.0.0-rc.1 first ([Database baseline prerequisites](#database-baseline-prerequisites)).
+An older release must upgrade to 1.0.0-rc.26 first ([Upgrade path](#upgrade-path)).
 
 ## The public contract
 
@@ -169,24 +169,25 @@ target release's Helm chart. Follow the [database migration instructions](#datab
 Only the previous release can run beside a new schema.
 Thus, an upgrade that skips a release stops every role before the migration.
 
-**A release before 1.0.0-rc.1 cannot upgrade directly.** Hephaestus 1.x starts from 1.0.0-rc.1.
+**A release before 1.0.0-rc.26 cannot upgrade directly.** It upgrades to 1.0.0-rc.26 first.
 Fresh databases initialize automatically.
 
 <a id="upgrade-paths-to-10"></a>
 
-### Database baseline prerequisites
+### Upgrade path
+
+An upgrade starts from the upgrade floor or a later release.
+The upgrade floor is 1.0.0-rc.26 until the 1.0.0 release.
+From the 1.0.0 release on, the upgrade floor is the last release candidate.
 
 | Installed release | Required path to the target release |
 | --- | --- |
-| Older than 1.0.0-rc.1 | Install 1.0.0-rc.1 with its [versioned upgrade instructions](https://github.com/hephaestus-build/Hephaestus/blob/v1.0.0-rc.1/docs/admin/upgrade-to-1-0.mdx), then upgrade to the target release. |
-| 1.0.0-rc.1 or later | Follow the target release migration procedure. |
+| Older than 1.0.0-rc.1 | Install 1.0.0-rc.1 with its [versioned upgrade instructions](https://github.com/hephaestus-build/Hephaestus/blob/v1.0.0-rc.1/docs/admin/upgrade-to-1-0.mdx). Then upgrade to 1.0.0-rc.26, and then to the target release. |
+| 1.0.0-rc.1 to 1.0.0-rc.25 | Upgrade to 1.0.0-rc.26. Then upgrade to the target release. |
+| 1.0.0-rc.26 or later | Follow the target release migration procedure. |
 
-The database history determines whether a database has reached 1.0.0-rc.1.
-The migration refuses an older history before it writes anything, and tells you which release to install.
-
-On a database at 1.0.0-rc.1, the first migration also checks the schema against a new install of that release.
-If they differ, it stops without a change and lists each difference. The current release can keep running. Contact the maintainers with the list.
-If a build later than 1.0.0-rc.1 ran on the database, the migration also stops without a change. Restore the backup from 1.0.0-rc.1, then upgrade from there.
+The database history shows whether a database has reached the upgrade floor.
+The migration refuses an older database before it writes anything, and names the release to install.
 
 Released migrations remain immutable. CI checks fresh initialization and selected upgrade fixtures.
 It does not prove that every migration is safe for every existing production dataset. Data-affecting
@@ -215,7 +216,7 @@ The chart values and signed joint release lock are part of the [public contract]
 GitHub's "Latest" release can be an older release without support, because GitHub marks only a stable release as "Latest".
 
 The 0.95 releases are unsupported from 2026-11-21, and no 0.95 release gets a fix ([GHSA-m2vx-xxgf-3p79](https://github.com/hephaestus-build/Hephaestus/security/advisories/GHSA-m2vx-xxgf-3p79)).
-Upgrade to the latest 1.0.0 release candidate, or to 1.0.0 when it is released. From a release before 1.0.0-rc.1, follow [Database baseline prerequisites](#database-baseline-prerequisites).
+Upgrade to the latest 1.0.0 release candidate, or to 1.0.0 when it is released. From a release before 1.0.0-rc.26, follow [Upgrade path](#upgrade-path).
 
 Fixes ship as new releases on top of the current version. There are no backport branches.
 If you find a bug on an older version, upgrade to the latest release before you report it.

@@ -14,8 +14,7 @@ import java.util.Set;
 
 /**
  * The objects that the changelog decides in a database, one sorted line each ({@code db/schema-fingerprint.sql}). Two
- * databases with the same fingerprint have the same schema, whatever history built them, so a baseline can replace a
- * chain of migrations only where the fingerprints match.
+ * databases with the same fingerprint have the same schema, whatever history built them.
  */
 final class SchemaFingerprint {
 

@@ -170,4 +170,4 @@ Amends the key-rotation consequence and corrects one path. The blob format, the 
   The current chain starts at
   `server/application/src/main/resources/db/changelog/0000000000000_baseline_v0_77_4.xml`.
   The test-only archive and `WorkspaceConnectionBackfillChange` are retired at 1.0
-  ([database prerequisites](../admin/compatibility-policy.mdx#database-baseline-prerequisites)).
+  ([upgrade path](../admin/compatibility-policy.mdx#upgrade-path)).

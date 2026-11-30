@@ -1,38 +1,22 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import {
-	appendFileSync,
-	mkdtempSync,
-	readFileSync,
-	readdirSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { readCutoverSeeds } from "./lib/cutover-seeds.ts";
 import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { waitForFinalServer } from "./lib/postgres-container.ts";
-import { BASELINE_RELEASE } from "./lib/previous-release.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import {
 	partialMigration,
 	preservationSql,
 	type PreservedPeopleIds,
 } from "./lib/release-upgrade-fingerprint.ts";
-import {
-	assertForwardReferenceRefused,
-	assertPrefixHistory,
-	firstMigration,
-	prefixChangelog,
-	prefixHistorySql,
-} from "./lib/release-upgrade-prefix.ts";
 import { writeProviderCertificates } from "./lib/release-upgrade-recorder.ts";
 import {
 	type AttributedCall,
@@ -83,8 +67,6 @@ const ADOPTION_WORKSPACE_SLUG = "upgrade-adoption-fixture";
 const PREVIOUS_RELEASE_WORKSPACE_SLUG = "upgrade-previous-fixture";
 // A copy of the seeded database that the partial migration runs on.
 const PARTIAL_DATABASE = "hephaestus_partial";
-const VALID_PREFIX_DATABASE = "hephaestus_valid_prefix";
-const BROKEN_PREFIX_DATABASE = "hephaestus_broken_prefix";
 const MIGRATION_STOP_MESSAGE = "the upgrade test stops the migration here";
 const HTTP_TIMEOUT_MS = 30_000;
 const READINESS_TIMEOUT_MS = 2000;
@@ -145,7 +127,7 @@ function databaseEnvironment(database: string, role: "owner" | "app"): string[] 
 /**
  * Both releases support the migrate run mode. Each runtime starts as the application role on the schema it prepared.
  */
-function migrate(image: string, database = "hephaestus", changelog?: string) {
+function migrate(image: string, database = "hephaestus") {
 	const name = `${runId}-migration`;
 	const result = spawnSync(
 		"docker",
@@ -165,14 +147,6 @@ function migrate(image: string, database = "hephaestus", changelog?: string) {
 			`HEPHAESTUS_SECURITY_ENCRYPTION_KEY=${SYSTEM_KEY}`,
 			"--env",
 			`HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY=${CREDENTIAL_KEY}`,
-			...(changelog === undefined
-				? []
-				: [
-						"--mount",
-						`type=bind,source=${changelog},target=/upgrade-prefix.xml,readonly`,
-						"--env",
-						"SPRING_LIQUIBASE_CHANGE_LOG=file:/upgrade-prefix.xml",
-					]),
 			image,
 		],
 		{ encoding: "utf8", maxBuffer: CAPTURE_LIMIT_BYTES, timeout: 600_000 },
@@ -864,39 +838,6 @@ function copyStoppedFixture(database: string): void {
 	docker("exec", postgres, "createdb", "--username=root", "--template=hephaestus", database);
 }
 
-function assertRc1MigrationPrefix(): void {
-	const next = new URL(`../${NEXT_CHANGELOG_DIRECTORY}/`, import.meta.url);
-	const files = readdirSync(next, { withFileTypes: true })
-		.filter((entry) => entry.isFile())
-		.map((entry) => entry.name);
-	const first = firstMigration(files, (file) => readFileSync(new URL(file, next), "utf8"));
-	const directory = mkdtempSync(nodePath.join(tmpdir(), "hephaestus-upgrade-prefix-"));
-	const changelog = nodePath.join(directory, "prefix.xml");
-	try {
-		for (const [database, broken] of [
-			[BROKEN_PREFIX_DATABASE, true],
-			[VALID_PREFIX_DATABASE, false],
-		] as const) {
-			writeFileSync(changelog, prefixChangelog(first, broken), { mode: 0o644 });
-			applyDatabaseRoles(postgres, database, credentials);
-			const result = migrate(candidateImage, database, changelog);
-			const output = `${result.stdout}${result.stderr}`;
-			if (broken) {
-				assertForwardReferenceRefused(first, result.status, output);
-			} else if (result.status !== 0) {
-				throw new Error(`The valid migration prefix failed:\n${output}`);
-			}
-			assertPrefixHistory(first, query(prefixHistorySql(first), database), broken);
-		}
-		console.log("Liquibase refused the broken prefix at upgrade-test-forward-reference.");
-		console.log(
-			`The candidate's first migration, ${first.resource}, applied on ${previousVersion}.`,
-		);
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
-}
-
 /** A check that passed without testing anything: a warning in the log and a line in the job summary. */
 /** One job can run the upgrade from more than one release, so each line names its starting release. */
 function summarize(line: string): void {
@@ -1042,9 +983,6 @@ async function bindReviewModel(api: string, alice: Session): Promise<void> {
  * without DDL can pass it. A trigger on the history insert would not do: Liquibase 5.0.x commits a change set before
  * its history row. The previous release must run on that prefix, and the migration must complete when it runs again.
  * `database` is a copy of the seeded database from before the upgrade.
- *
- * The trigger's function lives in its own schema. The 1.0 baseline synchronization refuses a database on 1.0.0-rc.1
- * whose application schema differs from the pinned fingerprint, and that fingerprint covers every function in `public`.
  */
 async function assertPartialMigration(
 	database: string,
@@ -1180,14 +1118,6 @@ try {
 		"postgres",
 	);
 	copyStoppedFixture(PARTIAL_DATABASE);
-	const qualifiesRc1Prefix = `v${previousVersion}` === BASELINE_RELEASE;
-	if (qualifiesRc1Prefix) {
-		copyStoppedFixture(BROKEN_PREFIX_DATABASE);
-		copyStoppedFixture(VALID_PREFIX_DATABASE);
-		assertRc1MigrationPrefix();
-	} else {
-		summarize(`Migration prefix qualification applies to ${BASELINE_RELEASE}.`);
-	}
 	migrateRelease(candidateImage);
 	application = `${runId}-candidate`;
 	port = startApplication(application, candidateImage);
@@ -1212,14 +1142,6 @@ try {
 		throw new Error(
 			`Liquibase history shrank during upgrade: before=${previousChanges}, after=${candidateChanges}`,
 		);
-	}
-	if (qualifiesRc1Prefix) {
-		migrateRelease(candidateImage, VALID_PREFIX_DATABASE);
-		const history = "SELECT filename, id, author FROM databasechangelog ORDER BY 1, 2, 3";
-		if (query(history, VALID_PREFIX_DATABASE) !== query(history)) {
-			throw new Error("The valid migration prefix did not resume to the full migration history");
-		}
-		console.log("The candidate completed the migration from the valid prefix.");
 	}
 	const candidateSession = await login(api, "alice");
 	await completeTransparencyNotice(api, candidateSession);
