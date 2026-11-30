@@ -120,7 +120,6 @@ export function FacetMultiSelect<TValue extends string | number>({
 					<>
 						<PlusCircleIcon aria-hidden />
 						{title}
-						{selectedOptions.length > 0 && <span className="sr-only">:</span>}
 						{selectedOptions.length > 0 && (
 							<>
 								<Separator
@@ -132,23 +131,17 @@ export function FacetMultiSelect<TValue extends string | number>({
 										{selectedOptions.length} selected
 									</Badge>
 								) : (
-									selectedOptions.map((option, index) => (
+									selectedOptions.map((option) => (
 										<Badge
 											key={option.value}
 											variant="secondary"
 											size="xs"
-											className="hidden max-w-36 sm:inline-flex"
+											className="max-w-36"
 										>
 											{option.icon && <option.icon aria-hidden className={option.iconClassName} />}
 											<span className="truncate">{option.label}</span>
-											{index < selectedOptions.length - 1 && <span className="sr-only">,</span>}
 										</Badge>
 									))
-								)}
-								{selectedOptions.length <= MAX_INLINE_CHIPS && (
-									<Badge variant="secondary" size="xs" className="sm:hidden">
-										{selectedOptions.length} selected
-									</Badge>
 								)}
 							</>
 						)}

@@ -1040,7 +1040,7 @@ async function openAdaInstead(
 
 /** The team picker's options, read with the picker open and closed again after. */
 async function teamOptions(user: ReturnType<typeof userEvent.setup>) {
-	await user.click(screen.getByRole("combobox", { name: /^Team: /u }));
+	await user.click(screen.getByRole("button", { name: /^Team: /u }));
 	const options = await screen.findAllByRole("option");
 	const names = options.map((option) => option.textContent);
 	await user.keyboard("{Escape}");
@@ -1285,7 +1285,7 @@ describe("Workspace activity", () => {
 		const { router } = renderRouteAtWithRouter("/w/acme/workspace-activity?view=timeline");
 
 		await user.click(
-			await screen.findByRole("combobox", { name: "Team: Everyone" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Team: Everyone" }, ROUTE_RENDER_WAIT),
 		);
 		await user.click(await screen.findByRole("option", { name: "Core / Backend" }));
 		await waitFor(() =>
@@ -1321,7 +1321,7 @@ describe("Workspace activity", () => {
 		);
 		await screen.findByText("We could not load activity filters", undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText("Pull request 1");
-		expect(screen.getByRole("combobox", { name: "Team: backend" })).not.toBeNull();
+		expect(screen.getByRole("button", { name: "Team: backend" })).not.toBeNull();
 		await user.click(screen.getByRole("button", { name: "Copy as Markdown" }));
 		await screen.findByText("Copied 1 item as Markdown");
 		await expect(navigator.clipboard.readText()).resolves.toContain("## backend,");
@@ -1337,9 +1337,9 @@ describe("Workspace activity", () => {
 		expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
 		expect(screen.getByText("Pull request 1")).not.toBeNull();
 		expect(screen.getByRole("button", { name: "Copy as Markdown" })).not.toBeNull();
-		expect(screen.getByRole("combobox", { name: "Team: backend" })).not.toBeNull();
+		expect(screen.getByRole("button", { name: "Team: backend" })).not.toBeNull();
 		response.resolve(HttpResponse.json({ teams: people.teams, repositories: people.repositories }));
-		await screen.findByRole("combobox", { name: "Team: Core / Backend" });
+		await screen.findByRole("button", { name: "Team: Core / Backend" });
 		expect(screen.queryByText("We could not load activity filters")).toBeNull();
 		expect(router.state.location.search.team).toBe("backend");
 		expect(readsOf("/activity/facets")).toHaveLength(2);
@@ -1374,7 +1374,7 @@ describe("Workspace activity", () => {
 				"/workspaces/other/activity/facets",
 			),
 		);
-		await user.click(await screen.findByRole("combobox", { name: "Team: Everyone" }));
+		await user.click(await screen.findByRole("button", { name: "Team: Everyone" }));
 		await expect(screen.findByRole("option", { name: "Other team" })).resolves.not.toBeNull();
 		expect(screen.queryByRole("option", { name: "Core" })).toBeNull();
 		expect(screen.queryByRole("option", { name: "Core / Backend" })).toBeNull();
@@ -1426,14 +1426,14 @@ describe("Workspace activity", () => {
 			const { router, queryClient } = renderRouteAtWithRouter(
 				"/w/acme/workspace-activity?view=timeline&team=backend",
 			);
-			await screen.findByRole("combobox", { name: "Team: Core / Backend" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("button", { name: "Team: Core / Backend" }, ROUTE_RENDER_WAIT);
 			await screen.findByText("Pull request 1");
 			await expect(teamOptions(user)).resolves.toStrictEqual([
 				"Everyone",
 				"Core",
 				"Core / Backend",
 			]);
-			screen.getByRole("combobox", { name: "Repository" });
+			screen.getByRole("button", { name: "Repository" });
 			const reread = async () => {
 				await act(async () => {
 					await queryClient.invalidateQueries({ queryKey: facetsKey, exact: true });
@@ -1444,19 +1444,19 @@ describe("Workspace activity", () => {
 			await screen.findByText("Ask a workspace admin or instance admin for access.");
 			expect(served).toStrictEqual([200, 403]);
 			await expect(teamOptions(user)).resolves.toStrictEqual(["Everyone"]);
-			expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
+			expect(screen.queryByRole("button", { name: "Repository" })).toBeNull();
 			// The chosen team stays as the address names it, so the filter can still be cleared.
-			screen.getByRole("combobox", { name: "Team: backend" });
+			screen.getByRole("button", { name: "Team: backend" });
 			expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
 
 			await reread();
 			await screen.findByRole("button", { name: /^Retry$/u });
 			expect(served).toStrictEqual([200, 403, 503]);
 			await expect(teamOptions(user)).resolves.toStrictEqual(["Everyone"]);
-			expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
+			expect(screen.queryByRole("button", { name: "Repository" })).toBeNull();
 
 			await user.click(screen.getByRole("button", { name: /^Retry$/u }));
-			await screen.findByRole("combobox", { name: "Repository" });
+			await screen.findByRole("button", { name: "Repository" });
 			expect(served).toStrictEqual([200, 403, 503, 200]);
 			await expect(teamOptions(user)).resolves.toStrictEqual(["Everyone", "Platform"]);
 			expect(screen.queryByText("We could not load activity filters")).toBeNull();
@@ -1474,7 +1474,7 @@ describe("Workspace activity", () => {
 			]);
 			const user = userEvent.setup();
 			const { queryClient } = renderRouteAtWithRouter("/w/acme/workspace-activity?view=timeline");
-			await screen.findByRole("combobox", { name: "Team: Everyone" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("button", { name: "Team: Everyone" }, ROUTE_RENDER_WAIT);
 			await screen.findByText("Pull request 1");
 			await act(async () => {
 				await queryClient.invalidateQueries({ queryKey: facetsKey, exact: true });
@@ -1487,7 +1487,7 @@ describe("Workspace activity", () => {
 				"Core",
 				"Core / Backend",
 			]);
-			screen.getByRole("combobox", { name: "Repository" });
+			screen.getByRole("button", { name: "Repository" });
 
 			const response = deferred<Response>();
 			server.use(
@@ -1525,7 +1525,7 @@ describe("Workspace activity", () => {
 			await expect(teamOptions(user)).resolves.toStrictEqual(["Everyone"]);
 			expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
 			// The chosen repository is only the address's own key, and can still be cleared.
-			expect(screen.queryByRole("combobox", { name: /^Repository/u })).toBeNull();
+			expect(screen.queryByRole("button", { name: /^Repository/u })).toBeNull();
 			screen.getByRole("button", { name: "Reset" });
 			expect(readsOf("/activity/people")).toHaveLength(0);
 		});
@@ -1600,7 +1600,7 @@ describe("Workspace activity", () => {
 		const { router } = renderRouteAtWithRouter("/w/acme/workspace-activity");
 
 		await user.click(
-			await screen.findByRole("combobox", { name: "Repository" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Repository" }, ROUTE_RENDER_WAIT),
 		);
 		await user.click(await screen.findByRole("option", { name: "acme/api" }));
 		await user.click(await screen.findByRole("option", { name: "acme/web" }));
@@ -1667,15 +1667,15 @@ describe("Workspace activity", () => {
 		renderRouteAtWithRouter("/w/acme/workspace-activity");
 
 		await user.click(
-			await screen.findByRole("combobox", { name: "Team: Everyone" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Team: Everyone" }, ROUTE_RENDER_WAIT),
 		);
 		await user.click(await screen.findByRole("option", { name: "Core" }));
 		await waitFor(() =>
 			expect(screen.getByRole("table", { name: "People" }).getAttribute("aria-busy")).toBe("true"),
 		);
 
-		screen.getByRole("combobox", { name: "Team: Core" });
-		await user.click(screen.getByRole("combobox", { name: "Repository" }));
+		screen.getByRole("button", { name: "Team: Core" });
+		await user.click(screen.getByRole("button", { name: "Repository" }));
 		const options = await screen.findAllByRole("option");
 		expect(options.map((option) => option.textContent)).toStrictEqual(["acme/api", "acme/web"]);
 		held.resolve();
@@ -1707,7 +1707,7 @@ describe("Workspace activity", () => {
 		const { router } = renderRouteAtWithRouter("/w/acme/workspace-activity");
 
 		await user.click(
-			await screen.findByRole("combobox", { name: "Team: Everyone" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: "Team: Everyone" }, ROUTE_RENDER_WAIT),
 		);
 		const options = await screen.findAllByRole("option");
 		expect(options.map((option) => option.textContent)).toStrictEqual([

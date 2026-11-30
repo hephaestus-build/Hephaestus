@@ -92,7 +92,7 @@ describe("weekly digest in User settings", () => {
 
 		await waitFor(() => expect(preferenceWrites).toHaveLength(1));
 		expect(settingsWrites).toStrictEqual([]);
-		expect(screen.getByRole("combobox", { name: "Time zone" }).textContent).toContain("Asia/Tokyo");
+		expect(screen.getByRole("button", { name: "Time zone" }).textContent).toContain("Asia/Tokyo");
 	});
 
 	it("takes the developer back to UTC after another zone was chosen", async () => {
@@ -103,7 +103,7 @@ describe("weekly digest in User settings", () => {
 		});
 		renderRouteAt("/settings");
 
-		await user.click(await screen.findByRole("combobox", { name: "Time zone" }, ROUTE_RENDER_WAIT));
+		await user.click(await screen.findByRole("button", { name: "Time zone" }, ROUTE_RENDER_WAIT));
 		await user.type(await screen.findByRole("combobox", { name: "Search time zones" }), "UTC");
 		await user.click(await screen.findByRole("option", { name: "UTC" }));
 
@@ -129,7 +129,7 @@ describe("weekly digest in User settings", () => {
 		await waitFor(() =>
 			expect(settingsWrites).toStrictEqual([{ practiceFeedbackDeliveryEnabled: false }]),
 		);
-		expect(screen.getByRole("combobox", { name: "Time zone" }).textContent).toContain("Asia/Tokyo");
+		expect(screen.getByRole("button", { name: "Time zone" }).textContent).toContain("Asia/Tokyo");
 	});
 
 	it("leaves the digest off when the server refuses the browser's time zone", async () => {

@@ -50,8 +50,8 @@ export const Default: Story = {
 export const ChangeTimeZone: Story = {
 	args: { state: { ...ready, enabled: true } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Time zone" }));
-		const body = within(canvas.getByRole("combobox", { name: "Time zone" }).ownerDocument.body);
+		await userEvent.click(canvas.getByRole("button", { name: "Time zone" }));
+		const body = within(canvas.getByRole("button", { name: "Time zone" }).ownerDocument.body);
 		await userEvent.click(await body.findByRole("option", { name: "Asia/Tokyo" }));
 		await expect(onChangeTimeZone).toHaveBeenCalledWith("Asia/Tokyo");
 		// Picking a zone closes the list. Base UI drops `aria-controls` as the close starts, so for
@@ -69,8 +69,8 @@ export const ChangeTimeZone: Story = {
 export const TimeZoneListOpen: Story = {
 	args: { state: { ...ready, enabled: true } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Time zone" }));
-		const body = within(canvas.getByRole("combobox", { name: "Time zone" }).ownerDocument.body);
+		await userEvent.click(canvas.getByRole("button", { name: "Time zone" }));
+		const body = within(canvas.getByRole("button", { name: "Time zone" }).ownerDocument.body);
 		const list = await body.findByRole("listbox", { name: "Time zones" });
 		const search = body.getByRole("combobox", { name: "Search time zones" });
 		await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
@@ -94,8 +94,8 @@ export const TimeZoneListOpen: Story = {
 export const ChooseUtc: Story = {
 	args: { state: { ...ready, enabled: true } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Time zone" }));
-		const body = within(canvas.getByRole("combobox", { name: "Time zone" }).ownerDocument.body);
+		await userEvent.click(canvas.getByRole("button", { name: "Time zone" }));
+		const body = within(canvas.getByRole("button", { name: "Time zone" }).ownerDocument.body);
 		await userEvent.type(await body.findByRole("combobox", { name: "Search time zones" }), "UTC");
 		await userEvent.click(await body.findByRole("option", { name: "UTC" }));
 		await expect(onChangeTimeZone).toHaveBeenCalledWith("UTC");

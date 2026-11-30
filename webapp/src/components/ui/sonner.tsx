@@ -1,3 +1,4 @@
+import { bindPersistentLayer } from "@ui-sdk/core";
 import {
 	CircleCheckIcon,
 	InfoIcon,
@@ -29,7 +30,12 @@ function Toaster({ ...props }: ToasterProps) {
 	const { theme } = useTheme();
 
 	return (
-		<div className="contents" onClickCapture={keepFocusAmongToasts}>
+		// A modal popup makes the rest of the page inert, and a toast's Undo has to stay pressable.
+		<div
+			className="contents"
+			onClickCapture={keepFocusAmongToasts}
+			ref={(element) => (element === null ? undefined : bindPersistentLayer(element))}
+		>
 			<Sonner
 				theme={theme}
 				closeButton
