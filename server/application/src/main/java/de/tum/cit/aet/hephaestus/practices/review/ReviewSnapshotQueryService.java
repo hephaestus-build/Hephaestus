@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
@@ -40,6 +41,14 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
     private final ProductItemQuery items;
     private final ProductItemRepository itemRows;
     private final JsonMapper json;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UUID> audienceTeamId(long workspaceId, UUID reviewId) {
+        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .filter(review -> review.getAudience() == ReviewAudience.TEAM)
+                .flatMap(review -> Optional.ofNullable(review.getAudienceTeamId()));
+    }
 
     @Override
     @Transactional(readOnly = true)

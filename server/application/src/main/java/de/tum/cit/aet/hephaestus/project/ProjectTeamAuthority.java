@@ -35,6 +35,12 @@ public class ProjectTeamAuthority implements ProjectTeams {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public boolean tryHoldKey(long workspaceId, UUID teamId) {
+        return !members.tryHoldTeamKey(workspaceId, teamId).isEmpty();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Hold> hold(long workspaceId, UUID teamId) {
         return members.holdTeam(workspaceId, teamId).map(ProjectTeamAuthority::held);
     }
