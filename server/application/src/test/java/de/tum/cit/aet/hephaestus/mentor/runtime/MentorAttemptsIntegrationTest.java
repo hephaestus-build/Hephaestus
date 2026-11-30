@@ -134,8 +134,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     3,
                     5,
                     7,
-                    new AuthorityScope.Slack(
-                            where.workspaceId(), 11, where.connectionId(), 13, actor.nativeActorId())));
+                    new AuthorityScope.Slack(where.workspaceId(), where.connectionId(), 13, actor.nativeActorId())));
         });
         when(authorization.isCurrent(any(), any())).thenAnswer(call -> authorized);
         intake = new MentorIntake(rows, fence, owners, authorization);

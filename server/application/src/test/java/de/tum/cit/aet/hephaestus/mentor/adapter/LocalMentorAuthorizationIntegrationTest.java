@@ -194,16 +194,16 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         assertThat(current(granted, APP)).isFalse();
     }
 
-    /** The Slack scope has no binding guard yet: it captures nothing and no Slack stamp is current. */
+    /** A Slack binding without a guard row captures nothing, and no stamp on it is current. */
     @Test
-    void shouldAdmitNoSlackScopeBeforeItsBindingGuardExists() {
+    void shouldAdmitNoSlackScopeWithoutItsBindingGuard() {
         var slack = new Audience(Transport.SLACK, 7L, "D1", null);
         var stamp = new ScopeStamp(
                 account,
                 accountGeneration(),
                 ScopeStamp.NO_READER_POLICY,
                 ScopeStamp.NO_GRANT,
-                new AuthorityScope.Slack(workspaceId(), workspaceGeneration(), 7, 0, "U1"));
+                new AuthorityScope.Slack(workspaceId(), 7, 0, "U1"));
 
         assertThat(inTransaction(() -> authorization.captureSlack(
                         new VerifiedActor("U1", account), new Binding(workspaceId(), 7, "T1"), slack)))

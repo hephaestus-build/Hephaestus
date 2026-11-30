@@ -90,7 +90,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
-    /** The server bean, whose {@link MentorAuthorization} captures no Slack stamp until the binding guard lands. */
+    /** The server bean: its {@link MentorAuthorization} finds no binding guard for this test's binding. */
     @Autowired
     private MentorIntake unauthorized;
 
@@ -117,7 +117,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                             5,
                             7,
                             new AuthorityScope.Slack(
-                                    where.workspaceId(), 11, where.connectionId(), 13, actor.nativeActorId())));
+                                    where.workspaceId(), where.connectionId(), 13, actor.nativeActorId())));
         });
         intake = new MentorIntake(rows, fence, owners, authorization);
     }

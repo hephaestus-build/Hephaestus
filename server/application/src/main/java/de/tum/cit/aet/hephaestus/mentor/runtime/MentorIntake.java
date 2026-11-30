@@ -263,7 +263,7 @@ public class MentorIntake implements MentorIngress {
                 new Authority(
                         "SLACK",
                         slack.workspaceId(),
-                        slack.workspaceGeneration(),
+                        null,
                         slack.bindingId(),
                         slack.bindingGeneration(),
                         slack.nativeActorId());

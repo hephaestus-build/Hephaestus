@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795999387240-1" author="hephaestus">
+        <comment>The authority of each Slack connection, as its own guard row: the exact team, whether the connection is active, and a generation. A reconnect, a credential replacement, a disconnect or another team raises the generation in the connection's own write, whoever writes it; a key rotation does not. The row holds no credential, message or person. A reader locks this row and never the connection, so a receive transaction that holds the connection cannot deadlock with it.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE TABLE slack_binding_guard (
+    connection_id bigint NOT NULL,
+    workspace_id bigint NOT NULL,
+    team_id varchar(64),
+    active boolean NOT NULL,
+    generation bigint DEFAULT 1 NOT NULL,
+    CONSTRAINT slack_binding_guardPK PRIMARY KEY (connection_id),
+    CONSTRAINT sfk_slack_binding_guard_connection
+        FOREIGN KEY (connection_id, workspace_id) REFERENCES connection (id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT ck_slack_binding_guard_generation CHECK (generation > 0)
+);
+CREATE INDEX idx_slack_binding_guard_workspace ON slack_binding_guard (workspace_id, connection_id);
+CREATE FUNCTION slack_binding_guard_follows_connection() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND ROW(NEW.state, NEW.lifecycle_generation, NEW.credentials_generation, NEW.config ->> 'teamId')
+            IS NOT DISTINCT FROM ROW(OLD.state, OLD.lifecycle_generation, OLD.credentials_generation, OLD.config ->> 'teamId') THEN
+        RETURN NULL;
+    END IF;
+    INSERT INTO public.slack_binding_guard (connection_id, workspace_id, team_id, active)
+        VALUES (NEW.id, NEW.workspace_id, NEW.config ->> 'teamId', NEW.state = 'ACTIVE')
+        ON CONFLICT (connection_id) DO UPDATE SET team_id = EXCLUDED.team_id, active = EXCLUDED.active,
+            generation = public.slack_binding_guard.generation + 1;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER slack_binding_guard_follows_connection AFTER INSERT OR UPDATE ON connection
+    FOR EACH ROW WHEN (NEW.kind = 'SLACK') EXECUTE FUNCTION slack_binding_guard_follows_connection();
+INSERT INTO slack_binding_guard (connection_id, workspace_id, team_id, active)
+    SELECT id, workspace_id, config ->> 'teamId', state = 'ACTIVE' FROM connection WHERE kind = 'SLACK';
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER slack_binding_guard_follows_connection ON connection;
+DROP FUNCTION slack_binding_guard_follows_connection();
+DROP TABLE slack_binding_guard;
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795999387240-2" author="hephaestus">
+        <comment>An identity link that is disabled, removed, moved to another account or pointed at another subject raises the authorization generation of the account it left, in the same write, whoever writes it. A relink of the same row then cannot revive work that was authorized under the old link. An account that is being deleted keeps its generation.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION identity_unlink_narrows_authority() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.disabled_at IS NULL AND (TG_OP = 'DELETE' OR NEW.disabled_at IS NOT NULL
+            OR ROW(NEW.account_id, NEW.provider_id, NEW.provider_user_key, NEW.team_key)
+                IS DISTINCT FROM ROW(OLD.account_id, OLD.provider_id, OLD.provider_user_key, OLD.team_key)) THEN
+        UPDATE public.account SET authority_generation = authority_generation + 1
+            WHERE id = OLD.account_id AND status NOT IN ('DELETING', 'DELETED');
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER identity_unlink_narrows_authority
+    AFTER DELETE OR UPDATE OF disabled_at, account_id, provider_id, provider_user_key, team_key ON identity
+    FOR EACH ROW EXECUTE FUNCTION identity_unlink_narrows_authority();
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER identity_unlink_narrows_authority ON identity;
+DROP FUNCTION identity_unlink_narrows_authority();
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795999387240-3" author="hephaestus">
+        <comment>A narrowing of one person's membership also raises that person's account generation, in the same write, whoever writes it: a membership that ends, is left, moves or loses a role. A Slack request then fails for that person alone, while the others on the same connection keep working, and a rejoin cannot revive it. The workspace generation still rises too, for the work of the whole workspace. An account that is being deleted keeps its generation.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION membership_narrows_person() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE'
+       OR ROW(NEW.workspace_id, NEW.account_id) IS DISTINCT FROM ROW(OLD.workspace_id, OLD.account_id)
+       OR (OLD.left_at IS NULL AND NEW.left_at IS NOT NULL)
+       OR array_position(ARRAY['OWNER', 'ADMIN', 'MEMBER'], NEW.role::text)
+          > array_position(ARRAY['OWNER', 'ADMIN', 'MEMBER'], OLD.role::text) THEN
+        UPDATE public.account SET authority_generation = authority_generation + 1
+            WHERE id = OLD.account_id AND status NOT IN ('DELETING', 'DELETED');
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER membership_narrows_person AFTER DELETE OR UPDATE OF workspace_id, account_id, role, left_at ON membership
+    FOR EACH ROW EXECUTE FUNCTION membership_narrows_person();
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER membership_narrows_person ON membership;
+DROP FUNCTION membership_narrows_person();
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1795999387240-4" author="hephaestus">
+        <comment>A workspace that leaves ACTIVE advances the binding generation of each of its Slack connections, in the same write, whoever writes it. A Slack stamp carries no workspace generation, so this keeps a resume from reviving it.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION workspace_status_narrows_bindings() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status = 'ACTIVE' AND NEW.status IS DISTINCT FROM 'ACTIVE' THEN
+        UPDATE public.slack_binding_guard SET generation = generation + 1 WHERE workspace_id = NEW.id;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER workspace_status_narrows_bindings AFTER UPDATE OF status ON workspace
+    FOR EACH ROW EXECUTE FUNCTION workspace_status_narrows_bindings();
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER workspace_status_narrows_bindings ON workspace;
+DROP FUNCTION workspace_status_narrows_bindings();
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

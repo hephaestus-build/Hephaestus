@@ -414,7 +414,6 @@ public class MentorAttempts {
             case "SLACK" ->
                 new AuthorityScope.Slack(
                         Objects.requireNonNull(request.getScopeWorkspaceId()),
-                        Objects.requireNonNull(request.getScopeWorkspaceGeneration()),
                         Objects.requireNonNull(request.getScopeBindingId()),
                         Objects.requireNonNull(request.getScopeBindingGeneration()),
                         Objects.requireNonNull(request.getScopeNativeActorId()));
