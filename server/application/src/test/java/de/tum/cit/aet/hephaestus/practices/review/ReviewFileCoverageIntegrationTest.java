@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -221,28 +222,43 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStopEachListAtTenThousandEntriesInPathOrderAndCountTheRest() {
         var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
-        listedFiles(scan, ReviewFileCoverageService.CAP);
+        int cap = ReviewFileCoverageService.CAP;
+        listedFiles(scan, cap - 1);
+        exclusions(scan, excludedPaths(cap), Collections.nCopies(cap, "BINARY_FILE"));
+
+        var atCap = read(scan, owner);
+
+        assertThat(atCap.fileCount()).isEqualTo(cap);
+        assertThat(atCap.truncated()).isFalse();
+        assertThat(atCap.files()).hasSize(cap);
+        assertThat(atCap.files().getLast().path()).isEqualTo("src/Main.java");
+        assertThat(atCap.excludedCount()).isEqualTo(cap);
+        assertThat(atCap.excludedTruncated()).isFalse();
+        assertThat(atCap.excluded()).hasSize(cap);
+
+        pair(scan, file("zzz/Last.java"));
+        exclusions(scan, excludedPaths(cap + 1), Collections.nCopies(cap + 1, "BINARY_FILE"));
+
+        var overCap = read(scan, owner);
+
+        assertThat(overCap.fileCount()).isEqualTo(cap + 1);
+        assertThat(overCap.truncated()).isTrue();
+        assertThat(overCap.files()).hasSize(cap);
+        assertThat(overCap.files().getFirst().path()).isEqualTo("gen/00000.java");
+        assertThat(overCap.files().getLast().path()).isEqualTo("src/Main.java");
+        assertThat(overCap.files()).extracting(ReviewCoverageFileDTO::path).doesNotContain("zzz/Last.java");
+        assertThat(overCap.excludedCount()).isEqualTo(cap + 1);
+        assertThat(overCap.excludedTruncated()).isTrue();
+        assertThat(overCap.excluded()).hasSize(cap);
+        assertThat(overCap.excluded().getFirst().path()).isEqualTo("ex/00000.bin");
+        assertThat(overCap.excluded().getLast().path()).isEqualTo("ex/09999.bin");
+    }
+
+    /** {@code count} excluded paths {@code ex/00000.bin} on, written in reverse, so the read must sort them. */
+    private static List<String> excludedPaths(int count) {
         var paths = new ArrayList<String>();
-        var reasons = new ArrayList<String>();
-        for (int index = 0; index <= ReviewFileCoverageService.CAP; index++) {
-            paths.add("ex/%05d.bin".formatted(ReviewFileCoverageService.CAP - index));
-            reasons.add("BINARY_FILE");
-        }
-        exclusions(scan, paths, reasons);
-
-        var read = read(scan, owner);
-
-        assertThat(read.fileCount()).isEqualTo(ReviewFileCoverageService.CAP + 1);
-        assertThat(read.truncated()).isTrue();
-        assertThat(read.files()).hasSize(ReviewFileCoverageService.CAP);
-        assertThat(read.files().getFirst().path()).isEqualTo("gen/00000.java");
-        assertThat(read.files().getLast().path()).isEqualTo("gen/09999.java");
-        assertThat(read.files()).extracting(ReviewCoverageFileDTO::path).doesNotContain("src/Main.java");
-        assertThat(read.excludedCount()).isEqualTo(ReviewFileCoverageService.CAP + 1);
-        assertThat(read.excludedTruncated()).isTrue();
-        assertThat(read.excluded()).hasSize(ReviewFileCoverageService.CAP);
-        assertThat(read.excluded().getFirst().path()).isEqualTo("ex/00000.bin");
-        assertThat(read.excluded().getLast().path()).isEqualTo("ex/09999.bin");
+        for (int index = count - 1; index >= 0; index--) paths.add("ex/%05d.bin".formatted(index));
+        return paths;
     }
 
     @Test

@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -84,7 +85,7 @@ public class ReviewFileCoverageService {
         // Read after the rows: a version that ended in between, and whose rows went, must not read as zero coverage.
         if (!contentStates.unavailable(workspaceId, List.of(review)).isEmpty()) return unavailable(review);
         var readable = review.getAudience() == ReviewAudience.TEAM
-                ? audience.readableObservations(
+                ? readableObservations(
                         workspaceId,
                         pairs.stream()
                                 .map(CoveragePair::getResultId)
@@ -130,6 +131,18 @@ public class ReviewFileCoverageService {
                 excluded.stream().limit(CAP).toList(),
                 excluded.size(),
                 excluded.size() > CAP);
+    }
+
+    /**
+     * The observations among {@code resultIds} that the guard lets the reader read. The guard binds one parameter for
+     * each id, so a scan with more judged pairs than a statement can bind asks it in parts of {@link #CAP}.
+     */
+    private Set<UUID> readableObservations(long workspaceId, List<UUID> resultIds, long readerAccountId) {
+        Set<UUID> readable = new HashSet<>();
+        for (int from = 0; from < resultIds.size(); from += CAP)
+            readable.addAll(audience.readableObservations(
+                    workspaceId, resultIds.subList(from, Math.min(from + CAP, resultIds.size())), readerAccountId));
+        return readable;
     }
 
     /** Whether the reader may read the review's coverage: a team review only through the guard. */
