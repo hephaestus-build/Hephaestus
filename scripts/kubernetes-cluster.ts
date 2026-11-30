@@ -2648,6 +2648,8 @@ export const REFUSED_WORKSPACE = { id: 987_101, slug: "lf-refused" } as const;
  * workspace owner's does not.
  */
 export const PROOF_STAFF = "capacity-bench-001";
+/** A and B of the proof's cast: current members of lf-proof whom the staff can add to a team project. */
+export const PROOF_MEMBERS = ["capacity-bench-002", "capacity-bench-003"] as const;
 
 /** Row 9 means something only if every server calls the Slack fake: a silent fake proves nothing otherwise. */
 export function slackFakeChecks(pods: readonly unknown[]): RollCheck[] {
@@ -2731,8 +2733,11 @@ export async function teamProof(
 		extra,
 		profiles,
 		async ({ base, signIn, token }) => {
-			// The seed makes the staff an owner, so its account exists first.
+			// The seed makes the staff an owner and the cast members, so their accounts exist first.
 			const staff = await syntheticSession(base, PROOF_STAFF, false);
+			for (const member of PROOF_MEMBERS) {
+				await syntheticSession(base, member, false);
+			}
 			await psql(
 				await readFile(path.join(ROOT, "scripts", "team-proof", "seed-workspaces.sql"), "utf8"),
 			);
