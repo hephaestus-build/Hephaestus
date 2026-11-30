@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.repository.Query;
@@ -354,7 +355,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(stored(written).getText()).isEqualTo("Nothing secret");
     }
 
-    @Test
+    @RepeatedTest(3)
     void shouldEraseEveryEntryAndTellEachConversationOnceWhenAnErasureNamesMoreEntriesThanABindLimit() {
         Conversation thread = conversations.openThread(
                 workspace.getId(),
@@ -385,7 +386,14 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 inThread.getId());
         events.clear();
 
-        redaction.redact(named);
+        long started = System.nanoTime();
+        StallWatchdog watchdog = StallWatchdog.start("bind-limit");
+        try {
+            redaction.redact(named);
+        } finally {
+            watchdog.close();
+        }
+        StallWatchdog.took("bind-limit redact", started);
 
         assertThat(named).hasSize(70_002);
         assertThat(jdbcTemplate.queryForObject(
