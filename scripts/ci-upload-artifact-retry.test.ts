@@ -19,6 +19,7 @@ const REPORTS = [
 	"ci-browser-tests.yml: Upload diagnostics (extension-e2e-results)",
 	"ci-browser-tests.yml: Upload diagnostics (webapp-e2e-results)",
 	`ci-build.yml: Retain full database test reports (database-test-reports-\${{ github.run_attempt }})`,
+	"ci-build.yml: Keep the regenerated API files (openapi-generated)",
 	`ci-quality-gates.yml: Retain application test reports (\${{ env.QUALITY_LEG == 'extension' && 'extension' || 'webapp' }}-unit-reports-\${{ github.run_attempt }})`,
 	`ci-quality-gates.yml: Retain full Storybook and visual test diagnostics (storybook-reports-\${{ github.run_attempt }})`,
 	`ci-quality-gates.yml: Retain the PMD report (server-pmd-report-\${{ github.run_attempt }})`,

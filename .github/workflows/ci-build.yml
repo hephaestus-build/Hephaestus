@@ -94,16 +94,15 @@ jobs:
       # docs/contributor/ci-cd.mdx § Generated API drift.
       - name: Keep the regenerated API files
         if: steps.openapi.outputs.drift == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-artifact-retry
         with:
           name: openapi-generated
           path: |
             server/openapi.yaml
             webapp/src/api/
             extension/src/api/
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
+          required: "false"
+          retention-days: "7"
       # Judges the spec generated above against the latest published release, which it fetches from
       # origin. docs/contributor/ci-cd.mdx § API compatibility.
       - uses: ./.github/actions/setup-ci-tool
