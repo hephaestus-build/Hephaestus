@@ -281,8 +281,17 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .header("X-User-View-Reason", "Support")
                 .exchange()
                 .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.title")
+                .isEqualTo("Removed request headers");
+        webTestClient
+                .get()
+                .uri("/workspaces/stale-user-view/practices/standings")
+                .header("X-User-View-Account", "99")
+                .exchange()
+                .expectStatus()
+                .isBadRequest();
 
         assertThat(authEventRepository.findByAccountSince(
                         persistedId(admin.getId()), Instant.now().minusSeconds(60)))
