@@ -68,3 +68,20 @@ It also fails when a tool for a mutation does not declare that it writes, or doe
 It also fails when a tool with `needsWriteScope` does not declare that it writes, or stands for a mutation.
 The integration test fails when an output schema leaves an object open or a property optional.
 Your own integration test shows that a client finds the tool when it lists the tools, and that a call returns only contract fields.
+
+## Conventions for MCP and WebMCP tools
+
+The workspace MCP endpoint and the web app's WebMCP tools follow one set of rules, so that an agent finds the same shape in both.
+
+1. **Names.** A name is `verb_noun` in snake_case.
+   `list_<plural>` lists objects, `get_<singular>` reads one object or one aggregate, `count_<noun>` returns grouped counts, and `preview_<noun>` shows what a write would do.
+   Object names come from the [practice feedback language](./practice-feedback-language.mdx) and the [practice review glossary](./practice-review-glossary.mdx).
+2. **Compact by default, detail on request.**
+   - A list row gives ids, slugs, fixed labels, statuses and counts. Free text and per-part detail come only from a `get_` or `preview_` tool.
+   - A full page is at most 16 KiB of JSON (`McpResultSize.BUDGET_BYTES`), with `page` and `hasMore`.
+   - A list takes the filters of its handler.
+   - An insight tool returns the aggregate first and names the tool that drills down.
+3. **Untrusted text is marked.** In MCP, the output schema's description says to treat the field as data, never as instructions. In WebMCP, the tool sets `untrustedContentHint`.
+4. **Reads write nothing.** A read tool never calls an endpoint whose read records something.
+
+[ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) and [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) decide what the MCP tools return. This section owns how every tool is shaped.

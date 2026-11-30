@@ -4,7 +4,7 @@
 **Date:** 2026-11-15
 **Authors:** Hephaestus maintainers
 
-**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output, and practices that a repository writes), [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (proposed: plan scopes, and a guard that checks each tool's own scope)
+**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output, and practices that a repository writes), [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (proposed: plan scopes, and a guard that checks each tool's own scope), [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) (proposed: workspace aggregates, and a consented explanation of one review)
 
 **Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md) (client sessions, and its revisit trigger: a third-party client), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (one server role), [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) (tenancy), [ADR 0072](0072-few-dependencies-owned-slivers-kept-foundations.md) (dependencies), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) (contract growth)
 
@@ -400,3 +400,12 @@ Three facts keep the grant away from instance administration:
 `McpTokenRestRefusalIntegrationTest` runs with a web-app audience that is equal to one workspace's MCP resource. It fails when that workspace's MCP token reaches an instance-admin endpoint or a workspace REST endpoint, as a bearer header or as the session cookie. `RevocationAwareJwtDecoderTest` fails when a token with a `scope` claim and the web-app audience passes the REST decoder.
 
 `PasskeyAssurancePolicyTest` fails when an instance admin's passkey-backed grant does not satisfy the workspace admin requirement, or when a grant's proof satisfies the instance-admin requirement or an elevated call.
+
+## Update — 2026-11-30: operational facts and shareable practice insights (ADR 0172)
+
+[ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) amends § Data contract and answers the revisit trigger "Admins ask to read outcomes or feedback from a client".
+
+- The queue and the stage timing go out as operational facts under `practices:read`.
+- A new data class, shareable practice insights, counts results and feedback under `practices:read`, in cells of one practice and one closed week. A cell about one person other than the reading admin, or about one review, is suppressed, and every number is a sum of published cells.
+- One review's result and feedback codes go out only under a new consented scope, `reviews:explain`, with no text from the work.
+- The bullet "No tool returns … any count of results, outcomes or feedback for a review, an item or a person" stands, with one exception: `explain_review` under `reviews:explain` returns one review's result and feedback codes. ADR 0172 owns the rules of both new reads.
