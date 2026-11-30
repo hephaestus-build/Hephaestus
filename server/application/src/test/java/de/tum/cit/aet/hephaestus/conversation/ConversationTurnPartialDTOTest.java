@@ -32,4 +32,18 @@ class ConversationTurnPartialDTOTest extends BaseUnitTest {
 
         assertThat(partial.stage()).isEqualTo("Thinking…");
     }
+
+    @Test
+    void shouldShowTheGenericLabelForAStageThatIsNotACatalogCode() {
+        for (String stage : new String[] {"conversation.stage.retired", "Reading the repository"}) {
+            ConversationTurnPartialDTO partial = ConversationTurnPartialDTO.from(mapper.readTree("""
+                {"activity":"thinking","stage":"%s","messages":[]}
+                """.formatted(stage)));
+
+            assertThat(partial.stageLabel()).isNotNull().satisfies(label -> {
+                assertThat(label.code()).isEqualTo("conversation.stage.unknown");
+                assertThat(label.text()).isEqualTo("Working…");
+            });
+        }
+    }
 }

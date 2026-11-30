@@ -59,8 +59,6 @@ import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
@@ -176,25 +174,11 @@ class EvaluationDigestIntegrationTest {
         COLLECTOR.close();
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldOfferAHistoricalSummerDigestUntilItsCutoffEvenIfAnOldReplicaWroteIt(boolean legacyStimulus) {
+    @Test
+    void shouldOfferAHistoricalSummerDigestUntilItsCutoff() {
         var digest = queueReplayDigest();
         var ref = digest.run();
         long workspaceId = ref.workspaceId();
-        if (legacyStimulus) {
-            // An old replica queues the digest after this test database has been migrated.
-            assertThat(jdbc.sql("""
-                    UPDATE conversation_entry e SET payload = payload - 'startBy'
-                      FROM conversation_turn t
-                     WHERE t.workspace_id = :workspace AND t.run_id = :run
-                       AND e.workspace_id = t.workspace_id AND e.turn_id = t.id AND e.kind = 'DIGEST'
-                    """)
-                            .param("workspace", workspaceId)
-                            .param("run", ref.id())
-                            .update())
-                    .isOne();
-        }
 
         reaper.reap();
         assertThat(runs.find(ref).orElseThrow().getState())

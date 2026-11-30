@@ -92,7 +92,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     String CONVERSATION_CLOCK = "COALESCE(CAST(:#{#time.replayNow()} AS timestamptz), clock_timestamp())";
 
-    /** Legacy digests use the same Java calendar rules as new writes. A cutoff always reaches SQL as a UTC instant. */
+    /** A digest stimulus carries its contact cutoff as a UTC instant in {@code startBy}. */
     String DIGEST_WINDOW = """
             SELECT CASE WHEN resolved.cutoff IS NULL THEN 'UNKNOWN'
                         WHEN resolved.cutoff <=\s""" + CONVERSATION_CLOCK + """
@@ -100,8 +100,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
               FROM turn_stimuli e
               CROSS JOIN LATERAL (
                   SELECT CASE WHEN e.redacted_at IS NOT NULL THEN NULL
-                              WHEN e.payload ->> 'startBy' IS NULL THEN CAST(
-                                  CAST(:#{#time.legacyDigestCutoffs()} AS jsonb) ->> CAST(e.id AS text) AS timestamptz)
                               WHEN e.payload ->> 'startBy' ~ '^[0-9T:.+-]+Z$' THEN
                                   CASE WHEN pg_input_is_valid(e.payload ->> 'startBy', 'timestamp with time zone')
                                        THEN CAST(e.payload ->> 'startBy' AS timestamptz) END

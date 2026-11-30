@@ -89,15 +89,11 @@ public class AgentRunReaper {
     public void reap() {
         for (AgentRunHandler handler : handlers.values()) {
             String kind = handler.kind().name();
-            drain(skipped -> runs.findExpired(kind, skipped, timing.read(false)), row -> takeBack(handler, row));
+            drain(skipped -> runs.findExpired(kind, skipped, timing.read()), row -> takeBack(handler, row));
             if (handler.kind() == AgentRunKind.DIGEST) {
                 transactions.executeWithoutResult(_ -> lifecycle.cancelErasedDigests());
             }
-            // A legacy write after this read remains eligible for the next tick's lookup.
-            var windows = timing.read(handler.kind() == AgentRunKind.DIGEST);
-            drain(
-                    skipped -> runs.findOverdueQueued(kind, skipped, timing.refresh(windows)),
-                    row -> endOverdue(handler, row, windows));
+            drain(skipped -> runs.findOverdueQueued(kind, skipped, timing.read()), row -> endOverdue(handler, row));
         }
     }
 
@@ -150,8 +146,7 @@ public class AgentRunReaper {
                     if (!taken(
                             status,
                             runs.requeueExpired(
-                                    lost.runId(), lost.workspaceId(), lost.epoch(), backoff, timing.read(false))))
-                        return;
+                                    lost.runId(), lost.workspaceId(), lost.epoch(), backoff, timing.read()))) return;
                     settle(lost);
                     observe(row, EvaluationObservations.RunState.REQUEUED, null);
                     runs.notifyQueued(AgentRunNotifications.CHANNEL, kind.name());
@@ -165,7 +160,7 @@ public class AgentRunReaper {
             }
             if (!taken(
                     status,
-                    runs.endExpired(lost.runId(), lost.workspaceId(), lost.epoch(), reason.name(), timing.read(false))))
+                    runs.endExpired(lost.runId(), lost.workspaceId(), lost.epoch(), reason.name(), timing.read())))
                 return;
             settle(lost);
             observe(row, EvaluationObservations.RunState.ENDED, reason);
@@ -176,8 +171,7 @@ public class AgentRunReaper {
         });
     }
 
-    private void endOverdue(
-            AgentRunHandler handler, AgentRunRepository.ExpiredRow row, AgentRunTiming.Reading windows) {
+    private void endOverdue(AgentRunHandler handler, AgentRunRepository.ExpiredRow row) {
         AgentRunKind kind = handler.kind();
         transactions.executeWithoutResult(status -> {
             var run = new AgentRunRef(row.getId(), row.getWorkspaceId());
@@ -187,11 +181,8 @@ public class AgentRunReaper {
             if (!taken(
                     status,
                     runs.endExpired(
-                            row.getId(),
-                            row.getWorkspaceId(),
-                            row.getLeaseEpoch(),
-                            reason.name(),
-                            timing.refresh(windows)))) return;
+                            row.getId(), row.getWorkspaceId(), row.getLeaseEpoch(), reason.name(), timing.read())))
+                return;
             observe(row, EvaluationObservations.RunState.ENDED, reason);
             count(kind, reason.name().toLowerCase(Locale.ROOT));
             event(log.atInfo(), "agent.run.ended", row)
