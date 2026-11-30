@@ -33,13 +33,10 @@ The first pruning run that sees a committed fact records when it saw the fact.
 The instance uses that observation time to prune because a transaction can commit after it writes the fact.
 With backups on, pruning keeps each fact that it saw less than 24 hours before the oldest recovery point.
 Each pruning run also records the boundary below which it deleted facts.
-A restore replays no journal object that was recorded before the boundary of the restored database.
-The backup holds the effect of each such fact.
+The backup holds the effect of every fact that was recorded before that boundary.
 Before a rollback through a backup restore, preserve the protected journal.
 A fact can commit after the recovery point even when its recorded time comes before that point.
 A schema rollback stops before it drops the journal.
-It also stops while a forgotten personal goal keeps its receipt, and names the number of receipts.
-Restore the database backup from before the upgrade instead.
 Follow [Erasure recovery](../erasure-recovery) before the restored instance serves requests.
 
 ## Check that it worked

@@ -141,7 +141,9 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldPruneByAgeWhenBackupsAreExplicitlyOff() {
-        var now = Instant.now();
+        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        // Only this class prunes; start from no boundary, so the assertion reads this sweep's.
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal_prune_floor WHERE id = 1");
         var old = journalFactAt(now.minus(Duration.ofDays(36)));
         var recent = journalFactAt(now.minus(Duration.ofDays(34)));
         var withoutBackups = new PrivacyJournalMaintenance(
@@ -157,8 +159,8 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         assertThat(count(old)).isZero();
         assertThat(count(recent)).isOne();
         assertThat(prunedBefore())
-                .as("a restore replays no object below the boundary")
-                .isAfterOrEqualTo(now.minus(Duration.ofDays(35)));
+                .as("a boundary above the cutoff would skip a fact that a restore lost")
+                .isEqualTo(now.minus(Duration.ofDays(35)));
     }
 
     @Test

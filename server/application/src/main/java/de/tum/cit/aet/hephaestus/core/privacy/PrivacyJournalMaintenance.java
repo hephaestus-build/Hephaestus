@@ -87,9 +87,9 @@ class PrivacyJournalMaintenance {
                         .toInstant()
                         .minus(PrivacyJournalProperties.MAX_COMMIT_DELAY)
                 : now.minus(properties.retention());
-        // A restore replays a journal object only from this boundary on: below it, every fact committed before the
-        // restored backup. A fact lost by the restore committed after the recovery point, so its recorded time is at
-        // most MAX_COMMIT_DELAY before that point, which the cutoff never passes.
+        // Every fact recorded below this boundary committed before the restored backup. A fact that a restore loses
+        // committed after the recovery point, so it was recorded at most MAX_COMMIT_DELAY before that point, and the
+        // cutoff never passes that time.
         jdbc.update("""
             INSERT INTO privacy_journal_prune_floor(id, pruned_before) VALUES (1, ?)
             ON CONFLICT (id) DO UPDATE

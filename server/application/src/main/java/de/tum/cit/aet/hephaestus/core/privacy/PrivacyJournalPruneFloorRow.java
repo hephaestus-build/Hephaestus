@@ -9,8 +9,8 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * The highest boundary below which journal retention deleted rows. Every fact recorded before it committed before a
- * backup that a restore keeps, so a restore replays no journal object recorded before the restored boundary.
+ * The highest boundary below which journal retention deleted rows. Every fact recorded before it committed before
+ * the oldest backup that a restore can use, so the backup holds its effect.
  */
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
