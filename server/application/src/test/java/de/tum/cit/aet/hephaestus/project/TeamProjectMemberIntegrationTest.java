@@ -105,8 +105,8 @@ class TeamProjectMemberIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long left = member("Lee Left", WorkspaceRole.MEMBER);
         workspaceMembershipService.leave(workspace, left);
         long stranger = id(persistAccount("Sam Stranger"));
-        long suspended = member("Sue Suspended", WorkspaceRole.MEMBER);
-        jdbc.update("UPDATE account SET status = 'SUSPENDED' WHERE id = ?", suspended);
+        long blocked = member("Bea Blocked", WorkspaceRole.MEMBER);
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", blocked);
         long deleting = member("Dee Deleting", WorkspaceRole.MEMBER);
         jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", deleting);
         long unclaimed =
@@ -115,7 +115,7 @@ class TeamProjectMemberIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long erased = member("Eve Erased", WorkspaceRole.MEMBER);
         restrictAsErased(erased);
 
-        var refusals = List.of(left, stranger, 987_654_321L, suspended, deleting, unclaimed, erased).stream()
+        var refusals = List.of(left, stranger, 987_654_321L, blocked, deleting, unclaimed, erased).stream()
                 .map(account -> refusal(add(team, account)))
                 .toList();
 
@@ -191,7 +191,7 @@ class TeamProjectMemberIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Test
     void shouldRemoveAMemberWhoseAccountWasBlockedAfterTheJoin() {
         add(team, student).expectStatus().isNoContent().expectBody(Void.class);
-        jdbc.update("UPDATE account SET status = 'SUSPENDED' WHERE id = ?", student);
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
 
         remove(team, student).expectStatus().isNoContent().expectBody(Void.class);
 
