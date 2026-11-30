@@ -139,6 +139,32 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.forTeam(id(course), team, review)).isEmpty();
     }
 
+    /** #5223: an erasure that froze a result deletes it later; until then, and while it waits to resume, none reads. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ERASING", "FAILED"})
+    void shouldReturnNothingWhileAnActiveErasureFrozeOneOfTheResults(String state) {
+        UUID review = review("TEAM");
+        UUID frozen = result(review, null, true, false);
+        link(frozen);
+        UUID request = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
+                        + " counts_json, completed_json) VALUES (?, ?, now(), now() + interval '1 day', 0, ?, '{}', '{}')",
+                request,
+                state,
+                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
+                        + "\"}}]}}");
+
+        assertThat(reads.forTeam(id(course), team, review)).isEmpty();
+
+        jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+        assertThat(reads.forTeam(id(course), team, review))
+                .as("the same review once no erasure holds the result")
+                .singleElement()
+                .extracting(AdmittedResultSnapshot::id)
+                .isEqualTo(frozen);
+    }
+
     @Test
     void shouldReturnNothingWhenTheVersionIsPastItsExpiryDate() {
         UUID review = review("TEAM");
