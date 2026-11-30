@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
@@ -44,11 +45,36 @@ class SqlStatementCounterTest extends BaseUnitTest {
                     .isEqualTo(new SqlStatementCounter.Measurement<>(
                             "read",
                             List.of(
-                                    new SqlStatementCounter.Prepared("SELECT 1", null, false, null),
-                                    new SqlStatementCounter.Prepared("SELECT 1", null, false, null))));
+                                    new SqlStatementCounter.Sent("SELECT 1", null, false, null),
+                                    new SqlStatementCounter.Sent("SELECT 1", null, false, null))));
             prepare(jdbc);
             assertThat(counter.measure(() -> "empty").statements()).isZero();
         }
+    }
+
+    @Test
+    void shouldCountEachSqlStringThatAPlainStatementRunsOrQueues() throws SQLException {
+        Statement plain = mock(Statement.class);
+        DataSource source = counted();
+        when(connection.createStatement()).thenReturn(plain);
+        try (Connection jdbc = source.getConnection();
+                Statement statement = jdbc.createStatement()) {
+            statement.execute("SET LOCAL statement_timeout = 1");
+            var measured = counter.measure(() -> {
+                try {
+                    statement.executeQuery("SELECT 2");
+                    statement.executeUpdate("DELETE FROM nothing");
+                    statement.addBatch("SELECT 3");
+                    statement.executeBatch();
+                } catch (SQLException failure) {
+                    throw new IllegalStateException(failure);
+                }
+                return "read";
+            });
+            assertThat(measured.sql()).containsExactly("SELECT 2", "DELETE FROM nothing", "SELECT 3");
+        }
+        verify(plain).executeQuery("SELECT 2");
+        verify(plain).executeBatch();
     }
 
     @Test
@@ -93,8 +119,7 @@ class SqlStatementCounterTest extends BaseUnitTest {
                 prepare(jdbc);
                 return "read";
             });
-            assertThat(measured.prepared())
-                    .containsExactly(new SqlStatementCounter.Prepared("SELECT 1", 7L, true, null));
+            assertThat(measured.sent()).containsExactly(new SqlStatementCounter.Sent("SELECT 1", 7L, true, null));
             CompletableFuture.runAsync(() -> prepare(jdbc), worker)
                     .orTimeout(30, TimeUnit.SECONDS)
                     .join();
