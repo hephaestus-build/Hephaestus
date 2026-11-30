@@ -37,6 +37,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -177,7 +178,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         int next = 1;
         for (var element : lines) {
             assertThat(element.get("first_line")).isEqualTo(next);
-            next += ((String) element.get("text")).split("\n", -1).length;
+            next += Objects.requireNonNull((String) element.get("text")).split("\n", -1).length;
             assertThat(element.get("last_line")).isEqualTo(next - 1);
         }
         assertThat(lines)
@@ -531,7 +532,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         var first = submit(student, null, "figma-v1.json");
         jdbc.update(
                 "UPDATE team_item_version SET expires_at = ? WHERE workspace_id = ? AND id = ?",
-                OffsetDateTime.now().minusMinutes(1),
+                OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1),
                 id(course),
                 first.versionId());
 
@@ -797,7 +798,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(workspace.getId());
     }
 
-    private Map<String, Object> row(String sql, Object argument) {
+    private Map<String, @Nullable Object> row(String sql, Object argument) {
         return jdbc.queryForMap(sql, argument);
     }
 
