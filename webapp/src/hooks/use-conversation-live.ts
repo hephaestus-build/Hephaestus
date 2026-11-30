@@ -56,7 +56,12 @@ export function useConversationLive(workspaceSlug: string): boolean {
 					break;
 				}
 				case "turn": {
-					observeScopeEpoch(queryClient, workspaceSlug, live.turn.scopeEpoch ?? 0);
+					// A turn of a newer scope: what the shown pages hold may be withdrawn.
+					if (observeScopeEpoch(queryClient, workspaceSlug, live.turn.scopeEpoch ?? 0)) {
+						rereadInOrder(queryClient, workspaceSlug, async () =>
+							rereadConversation(queryClient, workspaceSlug),
+						);
+					}
 					inOrder(queryClient, workspaceSlug, () =>
 						applyTurn(queryClient, workspaceSlug, live.turn),
 					);

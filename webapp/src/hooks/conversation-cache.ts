@@ -4,10 +4,10 @@ import {
 	infiniteQueryOptions,
 	type QueryClient,
 	type QueryKey,
-	replaceEqualDeep,
 } from "@tanstack/react-query";
 
 import {
+	createInfiniteParams,
 	getConversationOptions,
 	getConversationQueryKey,
 	getConversationThreadInfiniteOptions,
@@ -15,6 +15,7 @@ import {
 	listConversationEntriesInfiniteOptions,
 	listConversationEntriesInfiniteQueryKey,
 } from "@/api/@tanstack/react-query.gen";
+import { getConversation, getConversationThread, listConversationEntries } from "@/api/sdk.gen";
 import type {
 	Conversation,
 	CursorPageDtoConversationEntry,
@@ -26,6 +27,7 @@ import type {
 } from "@/api/types.gen";
 import { isRemovedEntry } from "@/lib/conversation-entry";
 import { isRecord } from "@/lib/is-record";
+import { queryOperationId } from "@/lib/query-operation-id";
 import {
 	invalidateWorkspaceReads,
 	resetWorkspaceReads,
@@ -46,10 +48,32 @@ export function conversationEntriesOptions(workspaceSlug: string) {
 	const read = listConversationEntriesInfiniteOptions(options);
 	return {
 		...read,
-		queryFn: orderedRead(workspaceSlug, read.queryFn),
+		queryFn: orderedRead(
+			workspaceSlug,
+			async ({ client, queryKey, pageParam, signal }: Parameters<ReadOf<typeof read>>[0]) =>
+				scopedRead(client, workspaceSlug, hashKey(queryKey), async () =>
+					listConversationEntries({
+						...queryKey[0],
+						...createInfiniteParams(queryKey, pageOf(pageParam)),
+						signal,
+						throwOnError: true,
+					}),
+				),
+		),
 		initialPageParam: options,
 		getNextPageParam: (older: CursorPageDtoConversationEntry) => older.nextCursor,
 	};
+}
+
+type ReadOf<Options> = Options extends { queryFn?: infer Read }
+	? Exclude<Read, undefined | symbol>
+	: never;
+
+/** A page to read: the first one's options, or the cursor of an older one. */
+function pageOf<Page extends object>(
+	pageParam: string | Page,
+): Page | { query: { cursor: string } } {
+	return typeof pageParam === "object" ? pageParam : { query: { cursor: pageParam } };
 }
 
 export function conversationThreadOptions(workspaceSlug: string, parentEntryId: string) {
@@ -63,7 +87,24 @@ export function conversationThreadOptions(workspaceSlug: string, parentEntryId: 
 		string | typeof options
 	>({
 		queryKey: read.queryKey,
-		queryFn: orderedRead(workspaceSlug, flatThread(read.queryFn)),
+		queryFn: orderedRead(
+			workspaceSlug,
+			async ({ client, queryKey, pageParam, signal }: Parameters<ReadOf<typeof read>>[0]) => {
+				const { replies, ...thread } = await scopedRead(
+					client,
+					workspaceSlug,
+					hashKey(queryKey),
+					async () =>
+						getConversationThread({
+							...queryKey[0],
+							...createInfiniteParams(queryKey, pageOf(pageParam)),
+							signal,
+							throwOnError: true,
+						}),
+				);
+				return { ...thread, ...replies };
+			},
+		),
 		initialPageParam: options,
 		getNextPageParam: (older: ConversationThreadPage) => older.nextCursor,
 	});
@@ -76,30 +117,59 @@ export function conversationThreadOptions(workspaceSlug: string, parentEntryId: 
 export type ConversationThreadPage = Omit<ConversationThread, "replies"> &
 	CursorPageDtoConversationEntry;
 
-function flatThread<Context>(
-	read:
-		| ((context: Context) => ConversationThread | Promise<ConversationThread>)
-		| undefined
-		| symbol,
-): (context: Context) => Promise<ConversationThreadPage> {
-	return async (context) => {
-		if (typeof read !== "function") {
-			throw new TypeError("The generated read has no query function");
-		}
-		const { replies, ...thread } = await read(context);
-		return { ...thread, ...replies };
-	};
-}
-
 /** The conversation's state: its active turns, threads and read marker. */
 export function conversationOptions(workspaceSlug: string) {
 	const read = getConversationOptions({ path: { workspaceSlug } });
 	return {
 		...read,
-		queryFn: orderedRead(workspaceSlug, read.queryFn),
-		structuralSharing: (previous: unknown, incoming: unknown) =>
-			readEpoch(incoming) < readEpoch(previous) ? previous : replaceEqualDeep(previous, incoming),
+		queryFn: orderedRead(
+			workspaceSlug,
+			async ({ client, queryKey, signal }: Parameters<ReadOf<typeof read>>[0]) =>
+				scopedRead(client, workspaceSlug, hashKey(queryKey), async () =>
+					getConversation({ ...queryKey[0], signal, throwOnError: true }),
+				),
+		),
 	};
+}
+
+const SCOPE_EPOCH_HEADER = "X-Conversation-Scope-Epoch";
+
+/** The generation of the conversation's scope that a read or a deletion answered in. Every one carries it. */
+export function scopeEpochOf(response: Response): number {
+	const header = response.headers.get(SCOPE_EPOCH_HEADER);
+	const epoch = Number(header);
+	if (header === null || !Number.isSafeInteger(epoch) || epoch < 0) {
+		throw new TypeError(`The conversation response carries no valid ${SCOPE_EPOCH_HEADER}`);
+	}
+	return epoch;
+}
+
+/** Reads of a scope older than one this client already saw, before the read fails. */
+const SCOPED_READ_ATTEMPTS = 3;
+
+/**
+ * A read answered in a scope older than one the client already saw would bring back what that scope
+ * withdrew, so it is read again. A read answered in a newer scope moves the client to it.
+ */
+async function scopedRead<Data>(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	queryHash: string,
+	read: () => Promise<{ data: Data; response: Response }>,
+	attempt = 1,
+): Promise<Data> {
+	const { data, response } = await read();
+	const epoch = scopeEpochOf(response);
+	if (epoch < readEpoch(queryClient.getQueryData(conversationKey(workspaceSlug)))) {
+		if (attempt >= SCOPED_READ_ATTEMPTS) {
+			throw new Error("The conversation changed while it was read.");
+		}
+		return scopedRead(queryClient, workspaceSlug, queryHash, read, attempt + 1);
+	}
+	if (observeScopeEpoch(queryClient, workspaceSlug, epoch)) {
+		void rereadPages(queryClient, workspaceSlug, queryHash);
+	}
+	return data;
 }
 
 /** The loaded entries in the order they were written: the oldest page first. */
@@ -124,6 +194,32 @@ const CONVERSATION_READS: ReadonlySet<string> = new Set([
 	conversationKey("")[0]._id,
 	...CONVERSATION_PAGES,
 ]);
+
+function isPageOf(workspaceSlug: string) {
+	return ({ queryKey }: { queryKey: QueryKey }) => {
+		const id = queryOperationId(queryKey);
+		const [key] = queryKey;
+		return (
+			id !== undefined &&
+			CONVERSATION_PAGES.has(id) &&
+			isRecord(key) &&
+			isRecord(key.path) &&
+			key.path.workspaceSlug === workspaceSlug
+		);
+	};
+}
+
+/**
+ * Reads every loaded page of the conversation and its threads again, except the read that is landing
+ * now. A page still on its first read holds nothing yet, and its own answer is checked when it lands.
+ */
+async function rereadPages(queryClient: QueryClient, workspaceSlug: string, except: string) {
+	const isPage = isPageOf(workspaceSlug);
+	await queryClient.invalidateQueries({
+		predicate: (query) =>
+			isPage(query) && query.queryHash !== except && query.state.data !== undefined,
+	});
+}
 
 /** Reads the whole conversation again: its state, its pages and every loaded thread. */
 export async function rereadConversation(queryClient: QueryClient, workspaceSlug: string) {
@@ -618,12 +714,22 @@ function readEpoch(value: unknown): number {
 	return isRecord(value) && typeof value.scopeEpoch === "number" ? value.scopeEpoch : 0;
 }
 
-/** Drops older partials as soon as an event shows that the conversation's scope advanced. */
-export function observeScopeEpoch(queryClient: QueryClient, workspaceSlug: string, epoch: number) {
+/**
+ * Moves the client to a newer scope as soon as a read, an event or a deletion shows it: partial
+ * answers are dropped, and the pages that no screen shows are forgotten, so opening one again reads
+ * it instead of showing what the scope withdrew. The caller reads the shown pages again. Returns
+ * whether the scope was newer.
+ */
+export function observeScopeEpoch(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	epoch: number,
+): boolean {
+	if (epoch <= readEpoch(queryClient.getQueryData(conversationKey(workspaceSlug)))) {
+		return false;
+	}
+	queryClient.removeQueries({ type: "inactive", predicate: isPageOf(workspaceSlug) });
 	queryClient.setQueryData<Conversation>(conversationKey(workspaceSlug), (current) => {
-		if (epoch <= readEpoch(current)) {
-			return;
-		}
 		const previous = current ?? { latestSeq: 0, threads: [], activeTurns: [] };
 		return {
 			...previous,
@@ -634,6 +740,7 @@ export function observeScopeEpoch(queryClient: QueryClient, workspaceSlug: strin
 			}),
 		};
 	});
+	return true;
 }
 
 /**

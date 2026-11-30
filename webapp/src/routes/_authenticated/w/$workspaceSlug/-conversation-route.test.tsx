@@ -248,7 +248,7 @@ it("says older messages are loading once Retry reads them again after they faile
 				"*/workspaces/acme/conversation/entries",
 				async () => {
 					await held.promise;
-					return HttpResponse.json({ content: fake.entries.slice(0, 1) });
+					return fake.read({ content: fake.entries.slice(0, 1) });
 				},
 				{ once: true },
 			),
@@ -508,7 +508,7 @@ it("keeps a successful send visible until an in-flight read lets its stored copy
 					const page = { content: [...fake.entries] };
 					pagesStarted.resolve();
 					await pagesAnswer.promise;
-					return HttpResponse.json(page);
+					return fake.read(page);
 				},
 				{ once: true },
 			),
@@ -794,13 +794,13 @@ it("clears a revoked partial on DELETE while an older read is still in flight", 
 			async () => {
 				oldStarted.resolve();
 				await releaseOld.promise;
-				return HttpResponse.json(stale);
+				return fake.read(stale, 0);
 			},
 			{ once: true },
 		),
 		http.get("*/workspaces/acme/conversation", async () => {
 			await releaseNew.promise;
-			return HttpResponse.json(fake.conversation());
+			return fake.read(fake.conversation());
 		}),
 	);
 	const options = conversationOptions("acme");
@@ -814,8 +814,10 @@ it("clears a revoked partial on DELETE while an older read is still in flight", 
 		expect(screen.queryByText("Private words in the partial")).toBeNull();
 		expect(queryClient.getQueryData(options.queryKey)).toMatchObject({ scopeEpoch: 1 });
 
+		// The older read lands after the deletion, so it is read again in the current scope.
 		await act(async () => {
 			releaseOld.resolve();
+			releaseNew.resolve();
 			await oldRead;
 		});
 		expect(queryClient.getQueryData(options.queryKey)).toMatchObject({ scopeEpoch: 1 });
@@ -824,6 +826,31 @@ it("clears a revoked partial on DELETE while an older read is still in flight", 
 		releaseOld.resolve();
 		releaseNew.resolve();
 	}
+});
+
+it("reads the conversation again when a live turn shows a newer scope, so withdrawn words leave the screen", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "USER", text: "Words a removal withdrew" });
+	fake.add({ kind: "USER", text: "A question that stays" });
+	serve(fake);
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText("Words a removal withdrew", {}, ROUTE_RENDER_WAIT);
+	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
+
+	// Somewhere else, a removal withdraws the first message and advances the scope.
+	fake.entries.splice(0, 1);
+	fake.scopeEpoch = 1;
+	const turn = fake.addTurn({ status: "DONE", scopeEpoch: 1 });
+	act(() => {
+		stream.emit("turn", turn);
+	});
+
+	await waitFor(() => expect(screen.queryByText("Words a removal withdrew")).toBeNull());
+	screen.getByText("A question that stays");
 });
 
 it("opens the thread named in the address and answers in it", async () => {
@@ -929,7 +956,7 @@ it("says the thread is loading in its panel while the conversation beside it sho
 			"*/workspaces/acme/conversation/entries/:entryId/thread",
 			async () => {
 				await held.promise;
-				return HttpResponse.json({
+				return fake.read({
 					parent,
 					conversationId: reply.conversationId,
 					replies: { content: [reply] },
@@ -1463,7 +1490,7 @@ it("keeps a message that arrives live while a reconnect's reread is still answer
 				};
 				readStarted.resolve();
 				await answer.promise;
-				return HttpResponse.json(page);
+				return fake.read(page);
 			},
 			{ once: true },
 		),
@@ -1536,7 +1563,7 @@ it("shows no phantom turn when a send's answer lands after Hephaestus already an
 				};
 				pagesStarted.resolve();
 				await pagesAnswer.promise;
-				return HttpResponse.json(page);
+				return fake.read(page);
 			},
 			{ once: true },
 		),
@@ -1609,9 +1636,7 @@ it("offers Retry in a linked thread when the conversation's state cannot be read
 	renderRouteAtWithRouter(`/w/acme/conversation?thread=${parent.id}`);
 	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
 	const retry = await within(panel).findByRole("button", { name: "Retry" });
-	server.use(
-		http.get("*/workspaces/acme/conversation", () => HttpResponse.json(fake.conversation())),
-	);
+	server.use(http.get("*/workspaces/acme/conversation", () => fake.read(fake.conversation())));
 	await userEvent.click(retry);
 	await within(panel).findByText("Share blockers earlier.");
 });
