@@ -90,10 +90,10 @@ public interface ProductItemRepository extends Repository<Review, UUID> {
     List<ItemRow> items(long ws, Collection<Long> ids);
 
     @Query(
-            value = "SELECT id FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR kind=:kind) ORDER"
-                    + " BY id DESC",
-            countQuery =
-                    "SELECT count(*) FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR kind=:kind)",
+            value = "SELECT id FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR kind=:kind)"
+                    + " AND kind NOT LIKE 'team.%' ORDER BY id DESC",
+            countQuery = "SELECT count(*) FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR"
+                    + " kind=:kind) AND kind NOT LIKE 'team.%'",
             nativeQuery = true)
     Page<Long> directory(long ws, @Nullable String kind, Pageable page);
 

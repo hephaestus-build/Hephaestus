@@ -46,6 +46,10 @@ class ReviewRecorder {
             ItemSnapshot pinned,
             ReviewPlanner.Plan plan,
             ReviewSourceReads.UnlockedRead unlocked) {
+        // A team's item is reviewed only for its team, through a setup that names it (ADR 0167 decision 1): without
+        // an audience it would be recorded as a person's review.
+        if (pinned.item().kind().isTeamWork() && request.audience() != ReviewAudience.TEAM)
+            throw new IllegalStateException("A review of a team's item needs the team as its audience.");
         var now = clock.instant();
         var ordered = plan.occurredAt() != null ? plan.occurredAt() : now;
         var planned = plan.planned();

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.research;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -12,14 +13,17 @@ import org.springframework.data.repository.Repository;
 /** Workspace-qualified metadata projections for one repeatable-read research snapshot. */
 interface ResearchDatasetRepository extends Repository<Result, UUID> {
     String RESULTS =
-            "SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(CAST(:accounts AS bigint[])) AND r.recorded_at >= :from AND r.recorded_at < :to";
+            "SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(CAST(:accounts AS bigint[])) AND r.recorded_at >= :from AND r.recorded_at < :to AND "
+                    + TeamAudience.RESULT;
 
     String FEEDBACK =
-            "SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id = ANY(CAST(:accounts AS bigint[])) AND f.created_at >= :from AND f.created_at < :to";
+            "SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id = ANY(CAST(:accounts AS bigint[])) AND f.created_at >= :from AND f.created_at < :to AND "
+                    + TeamAudience.FEEDBACK;
 
-    /** Reviews that are parents of a candidate result or feedback piece. */
-    String REVIEWS =
-            "SELECT r.review_id FROM result r WHERE r.workspace_id = :workspaceId AND r.id IN (SELECT r.id FROM result r WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(CAST(:accounts AS bigint[])) AND r.recorded_at >= :from AND r.recorded_at < :to) UNION SELECT f.review_id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id = ANY(CAST(:accounts AS bigint[])) AND f.created_at >= :from AND f.created_at < :to)";
+    /** Reviews that are parents of a candidate result or feedback piece: none of a team review (ADR 0167). */
+    String REVIEWS = "SELECT r.review_id FROM result r WHERE r.workspace_id = :workspaceId AND r.id IN (" + RESULTS
+            + ") UNION SELECT f.review_id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (" + FEEDBACK
+            + ")";
 
     @WorkspaceAgnostic("The current transaction time reads no workspace-owned table")
     @Query(value = "SELECT now()", nativeQuery = true)

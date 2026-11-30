@@ -130,9 +130,11 @@ public class ItemTraceQueryService {
                 trace);
     }
 
+    /** The item as today's item routes show it: a team's item reads as unknown (ADR 0167 decision 3). */
     public ItemRefDTO requireItem(long ws, long itemId) {
         var item = references.items(ws, List.of(itemId)).get(itemId);
-        if (item == null) throw new EntityNotFoundException("Item", Long.toString(itemId));
+        if (item == null || new ItemKind(item.kind()).isTeamWork())
+            throw new EntityNotFoundException("Item", Long.toString(itemId));
         return item;
     }
 

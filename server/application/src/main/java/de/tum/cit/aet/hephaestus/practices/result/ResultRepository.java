@@ -217,7 +217,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
      * practice version, item and developer, measured with the same model method. It is the comparability that reuse
      * requires, without its currentness: a push ends the earlier claim, and the comparison is about that version. A
      * result that a newer one outranked was never the previous decision, and a result with an active incorrect mark is
-     * no basis.
+     * no basis. A comparison never crosses a team boundary, as reuse does not (ADR 0167 decision 3).
      */
     @Query(value = """
         SELECT r.* FROM result r
@@ -232,6 +232,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           AND r.practice_version_id = n.practice_version_id AND r.id <> n.id
           AND r.person_account_id IS NOT DISTINCT FROM n.person_account_id
           AND prior_review.kind = 'ITEM' AND prior_review.origin <> 'TRIAL'
+          AND prior_review.audience_team_id IS NOT DISTINCT FROM requested_review.audience_team_id
           AND r.end_reason IS DISTINCT FROM 'OUTRANKED'
           AND (prior_review.ordered_at < requested_review.ordered_at
             OR (prior_review.ordered_at = requested_review.ordered_at AND r.recorded_at < n.recorded_at))
