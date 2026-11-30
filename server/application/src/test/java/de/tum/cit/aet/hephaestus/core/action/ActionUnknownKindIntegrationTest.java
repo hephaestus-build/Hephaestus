@@ -351,12 +351,17 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                             WORKSPACE_ID,
                             "unknown-kind-" + UUID.randomUUID(),
                             "unknown-kind-" + UUID.randomUUID());
-                    var repository = new JpaRepositoryFactory(session).getRepository(AgentActionRepository.class);
+                    var repositories = new JpaRepositoryFactory(session);
+                    var repository = repositories.getRepository(AgentActionRepository.class);
+                    var barrier = repositories.getRepository(RestoreBarrierRepository.class);
                     // The repository has no Spring proxy here, so nothing opens the scope that each of its
                     // WorkspaceAgnostic methods opens in production.
                     try (var ignored = TenancyBypass.open("outbox statements of an unknown kind")) {
                         body.accept(new Outbox(
-                                sql, repository, new ActionStore(repository, mapper), ActionAdmission.of(adapters)));
+                                sql,
+                                repository,
+                                new ActionStore(repository, barrier, mapper),
+                                ActionAdmission.of(adapters)));
                     }
                 } finally {
                     transaction.rollback();

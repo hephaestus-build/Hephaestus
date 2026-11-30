@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.core.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.exception.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.core.exception.SendingHeldException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import java.io.Serial;
 import java.time.Duration;
@@ -77,6 +78,7 @@ class ActionStore {
             .toList();
 
     private final AgentActionRepository actions;
+    private final RestoreBarrierRepository barrier;
     private final ObjectMapper mapper;
 
     private @Nullable EvaluationObservations evaluation;
@@ -125,7 +127,8 @@ class ActionStore {
                         request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
                         request.maxAttempts(),
                         request.expiresAt(),
-                        delay.toSeconds())
+                        delay.toSeconds(),
+                        RestoreBarrier.CHECK)
                 .map(id -> {
                     queued(request, id);
                     return id;
@@ -162,10 +165,14 @@ class ActionStore {
      * holds the outbox table cannot keep the refusal waiting. The insert then holds the same lock.
      *
      * @throws MaintenanceInProgressException while a database migration runs or waits ({@link MaintenanceBarrier})
+     * @throws SendingHeldException while the restore barrier holds every send ({@link RestoreBarrier}). A barrier that a
+     *     restore raises between the two statements makes the insert take nothing; a restore runs with every server
+     *     stopped, so this cannot happen in operation.
      */
     @Transactional
     public Optional<Claim> start(ActionRequest request, Duration lease) {
         if (!actions.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
+        if (barrier.isUp()) throw new SendingHeldException();
         return actions.insertExecuting(
                         TimeOrderedIds.next(),
                         request.workspaceId(),
@@ -320,7 +327,7 @@ class ActionStore {
         return actions.deleteEndedBefore((int) retention.toDays(), ActionKind.names());
     }
 
-    private static Settled settled(AgentActionRepository.SettledRow row) {
+    static Settled settled(AgentActionRepository.SettledRow row) {
         String reason = row.getStopReason();
         return new Settled(
                 row.getId(),

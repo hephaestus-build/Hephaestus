@@ -131,7 +131,7 @@ public class GitLabTokenLifecycleService {
             RotatedToken rotated = null;
             // A restore clone runs in silent mode with copies of the live tokens. Its rotation would revoke the
             // live installation's token, so silent mode holds rotation back and the token shows as expiring.
-            if (expiring && threshold > 0 && egress.deliveryAllowed("gitlab.rotate-token")) {
+            if (expiring && threshold > 0 && egress.maintenanceAllowed("gitlab.rotate-token")) {
                 // No retry: a lost response may have revoked the old token. Re-rotation revokes its whole family.
                 if (!Boolean.TRUE.equals(
                         reads.execute(status -> current(check, false).isPresent()))) return;

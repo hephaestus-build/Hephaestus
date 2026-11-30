@@ -26,5 +26,10 @@ public enum ActionStopReason {
     /** A write may have reached the provider, and the outcome is unknown. */
     WRITE_UNCONFIRMED,
     /** The lease expired after a write may have started, and no attempt may follow. */
-    LEASE_LOST_AFTER_WRITE
+    LEASE_LOST_AFTER_WRITE,
+    /**
+     * It was live when a restore engaged the restore barrier, and no provider can prove whether it exists: an at-most-once
+     * kind, or a check that an instance admin stopped. It is never sent again.
+     */
+    RESTORE_UNPROVEN
 }

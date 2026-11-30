@@ -26,8 +26,10 @@ public enum ActionState implements Lifecycle<ActionState> {
     CANCELLED;
 
     private static final Map<ActionState, Set<ActionState>> LEGAL = Map.of(
-            PROPOSED, Set.of(ADMITTED, CANCELLED),
-            ADMITTED, Set.of(EXECUTING, CANCELLED),
+            // A restore check ends an action that has not started: DONE when its effect exists, UNCERTAIN when no
+            // provider can prove it. The trigger allows these only for the restore barrier.
+            PROPOSED, Set.of(ADMITTED, CANCELLED, DONE, UNCERTAIN),
+            ADMITTED, Set.of(EXECUTING, CANCELLED, DONE, UNCERTAIN),
             // EXECUTING -> EXECUTING is a reclaim after the lease expired; it takes a new epoch.
             EXECUTING, Set.of(ADMITTED, EXECUTING, DONE, UNCERTAIN, FAILED, CANCELLED),
             UNCERTAIN, Set.of(),

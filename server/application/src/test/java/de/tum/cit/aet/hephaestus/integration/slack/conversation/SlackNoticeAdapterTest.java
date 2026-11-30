@@ -68,7 +68,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 mock(ModelLinkHosts.class),
                 mapper,
                 mock(WorkspaceSummaryQuery.class),
-                new OutboundEgressGuard(() -> false));
+                new OutboundEgressGuard(() -> false, () -> false));
         adapter =
                 new SlackNoticeAdapter(posts, beans.getBeanProvider(SlackOnboardingService.class), connections, mapper);
         when(connections.findSlackConfig(WORKSPACE))

@@ -51,7 +51,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         github.start();
         adapter = new GitHubProductFeedbackIssues(
                 tokens,
-                new OutboundEgressGuard(() -> false),
+                new OutboundEgressGuard(() -> false, () -> false),
                 RestClient.builder(),
                 github.url("/").toString());
     }

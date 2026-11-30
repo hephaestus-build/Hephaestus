@@ -33,6 +33,16 @@ public interface ActionAdapter {
     }
 
     /**
+     * Reads back the effect of an action that was live when a restore engaged the barrier, for a
+     * {@link RestoreTreatment#CHECK} kind. It runs with no transaction active, holds no fence and calls no provider write:
+     * the barrier refuses one. Only a complete read may return {@link CheckResult.Absent}. It may store where a target
+     * moved in its domain row, and returns {@link CheckResult.Located} then.
+     */
+    default CheckResult check(ActionCheck check) {
+        return new CheckResult.Unknown();
+    }
+
+    /**
      * Ends the domain row of an action that ended, in the same transaction, whoever ended it: an attempt, expiry or
      * the reaper. It writes to the database only, and never calls a provider.
      */

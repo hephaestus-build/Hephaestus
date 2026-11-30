@@ -75,7 +75,7 @@ class SlackMessageServiceLiveTest {
         SlackMessageService service = new SlackMessageService(
                 credentialProvider,
                 new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                new OutboundEgressGuard(() -> false),
+                new OutboundEgressGuard(() -> false, () -> false),
                 new SlackMetrics(new SimpleMeterRegistry()),
                 new SlackProperties(SlackProperties.SLACK));
 

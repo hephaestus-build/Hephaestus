@@ -73,7 +73,7 @@ class EmailAdapterTest extends BaseUnitTest {
         return new EmailAdapter(
                 transport,
                 properties,
-                new OutboundEgressGuard(() -> silentMode),
+                new OutboundEgressGuard(() -> silentMode, () -> false),
                 new EmailDeliveryMetrics(registry),
                 rateLimiter,
                 MAPPER,

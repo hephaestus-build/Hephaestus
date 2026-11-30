@@ -760,7 +760,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Every pair of states, so the trigger and {@link ActionState} cannot drift apart. A plain write never enters
-     * EXECUTING: only a claim does, because a claim takes the next epoch.
+     * EXECUTING: only a claim does, because a claim takes the next epoch. Nor does it end an action that has not
+     * started: only a restore check does ({@code RestoreReconcileIntegrationTest}).
      */
     @Test
     void shouldRefuseInDatabaseEveryTransitionThatTheStateTableRefuses() {
@@ -777,9 +778,14 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 }
                 assertThat(accepted)
                         .as("%s -> %s", from, to)
-                        .isEqualTo(from.canTransitionTo(to) && to != ActionState.EXECUTING);
+                        .isEqualTo(from.canTransitionTo(to) && to != ActionState.EXECUTING && !restoreOnly(from, to));
             }
         }
+    }
+
+    private static boolean restoreOnly(ActionState from, ActionState to) {
+        return (from == ActionState.PROPOSED || from == ActionState.ADMITTED)
+                && (to == ActionState.DONE || to == ActionState.UNCERTAIN);
     }
 
     @Test
