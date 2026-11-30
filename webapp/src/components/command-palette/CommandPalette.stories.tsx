@@ -20,7 +20,7 @@ const memberCommands = commandList({
 });
 
 /**
- * Opens on Cmd+K or Ctrl+K, or from the search button in the header. Typing filters by name and by
+ * Opens on Cmd+K on a Mac or Ctrl+K elsewhere, or from the search button in the header. Typing filters by name and by
  * other words, such as "people" for Members, and bolds the letters that matched. Arrow keys move the
  * highlight, Enter goes to the page or runs the action, and Escape closes the palette.
  *
