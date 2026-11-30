@@ -104,6 +104,7 @@ dependencies {
     implementation(libs.mcp.spring.webmvc)
     implementation(libs.bucket4j.jdk17.postgresql)
     implementation(libs.commonmark)
+    implementation(libs.commonmark.gfm.tables)
     annotationProcessor(libs.lombok)
     annotationProcessor("org.springframework.boot:spring-boot-configuration-processor")
     annotationProcessor(libs.therapi.scribe)

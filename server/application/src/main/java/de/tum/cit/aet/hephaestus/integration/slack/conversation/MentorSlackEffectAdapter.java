@@ -180,7 +180,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     private static Rendered withLink(String body, String fallback, String url, String label) {
-        var blocks = new ArrayList<>(SlackConversationPosts.markdown(body));
+        var blocks = new ArrayList<>(SlackConversationPosts.markdown(body, Set.of()));
         blocks.add(SectionBlock.builder()
                 .text(MarkdownTextObject.builder()
                         .text("<" + url + "|" + label + ">")

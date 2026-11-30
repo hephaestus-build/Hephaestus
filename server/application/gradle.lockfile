@@ -244,6 +244,7 @@ org.checkerframework:checker-qual:3.55.1=pmd,productionRuntimeClasspath,runtimeC
 org.checkerframework:checker-qual:4.3.1=annotationProcessor,compileClasspath,mainPmdAuxClasspath,testAnnotationProcessor,testCompileClasspath,testPmdAuxClasspath
 org.checkerframework:dataflow-nullaway:4.3.1=annotationProcessor,testAnnotationProcessor
 org.commonmark:commonmark-ext-gfm-tables:0.29.0=annotationProcessor,testAnnotationProcessor
+org.commonmark:commonmark-ext-gfm-tables:0.31.0=compileClasspath,mainPmdAuxClasspath,productionRuntimeClasspath,runtimeClasspath,testCompileClasspath,testPmdAuxClasspath,testRuntimeClasspath
 org.commonmark:commonmark:0.29.0=annotationProcessor,testAnnotationProcessor
 org.commonmark:commonmark:0.31.0=compileClasspath,mainPmdAuxClasspath,productionRuntimeClasspath,runtimeClasspath,testCompileClasspath,testPmdAuxClasspath,testRuntimeClasspath
 org.eclipse.angus:angus-activation:2.0.3=liquibaseTools,mainPmdAuxClasspath,productionRuntimeClasspath,runtimeClasspath,testPmdAuxClasspath,testRuntimeClasspath

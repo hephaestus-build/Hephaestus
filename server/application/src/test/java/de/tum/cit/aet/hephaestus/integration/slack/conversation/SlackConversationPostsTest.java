@@ -3,15 +3,23 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.slack.api.model.Message;
+import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLinkDTO;
+import de.tum.cit.aet.hephaestus.core.ModelLinks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.commonmark.ext.gfm.tables.TablesExtension;
+import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.Link;
+import org.commonmark.node.Text;
+import org.commonmark.parser.Parser;
 import org.junit.jupiter.api.Test;
 
 class SlackConversationPostsTest extends BaseUnitTest {
@@ -54,10 +62,42 @@ class SlackConversationPostsTest extends BaseUnitTest {
 
     @Test
     void shouldCutTheMarkdownWithANoteWhenTheAnswerIsLongerThanSlackShows() {
-        String shown =
-                SlackConversationPosts.markdown("a".repeat(20_000)).getFirst().toString();
+        String shown = SlackConversationPosts.markdown("a".repeat(20_000), Set.of())
+                .getFirst()
+                .toString();
 
         assertThat(shown).contains("The full answer is in Hephaestus.");
+    }
+
+    @Test
+    void shouldKeepAnAddressAsCodeWhenTheCutOpensItsCodeSpan() {
+        int room = 12_000 - SlackConversationPosts.CUT_NOTE.length();
+        String span = " `see https://evil.example/a and";
+        String text = ModelLinks.neutralize(
+                "a".repeat(room - span.length()) + span + " more` " + "b".repeat(1_000), Set.of("github.com"));
+
+        var block = (MarkdownBlock)
+                SlackConversationPosts.markdown(text, Set.of("github.com")).getFirst();
+        String shown = block.getText();
+
+        assertThat(shown).hasSizeLessThanOrEqualTo(12_000).endsWith("… The full answer is in Hephaestus.");
+        var outside = new ArrayList<String>();
+        Parser.builder()
+                .extensions(List.of(TablesExtension.create()))
+                .build()
+                .parse(shown)
+                .accept(new AbstractVisitor() {
+                    @Override
+                    public void visit(Text node) {
+                        if (node.getLiteral().contains("evil.example")) outside.add(node.getLiteral());
+                    }
+
+                    @Override
+                    public void visit(Link link) {
+                        outside.add(link.getDestination());
+                    }
+                });
+        assertThat(outside).isEmpty();
     }
 
     private static ConversationEntryDTO hephaestus(String text, ConversationLinkDTO... links) {

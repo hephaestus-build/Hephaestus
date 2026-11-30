@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Code;
 import org.commonmark.node.FencedCodeBlock;
@@ -36,8 +37,9 @@ import org.jspecify.annotations.Nullable;
  * <p>A renderer other than CommonMark, such as Slack's, may read a block differently. So only an inline code span is
  * taken as text: in raw HTML, link reference definitions and code blocks, each outside address becomes code too.
  *
- * <p>The rule fails closed. It reads its own result again, and when CommonMark still reads an outside address there as
- * more than code, the whole text is one code block.
+ * <p>The rule fails closed. It reads its own result again, with tables as Slack reads them, and when an outside address
+ * there is still more than code, the whole text is one code block. A table row splits at each pipe before it reads a
+ * code span, so a span that one pass held can open in a cell.
  *
  * <p>The web app applies the same rule in {@code UntrustedMarkdown}.
  */
@@ -46,6 +48,9 @@ public final class ModelLinks {
     private static final Parser MARKDOWN = Parser.builder()
             .includeSourceSpans(IncludeSourceSpans.BLOCKS_AND_INLINES)
             .build();
+
+    private static final Parser AS_SLACK_READS =
+            Parser.builder().extensions(List.of(TablesExtension.create())).build();
 
     // Slack user, group, channel, broadcast and link syntax, and any angle-bracketed address.
     private static final Pattern SLACK_SYNTAX = Pattern.compile("<[@#!][^<>\\s]*>|<[a-zA-Z][a-zA-Z0-9+.-]*:[^<>\\s]*>");
@@ -71,10 +76,10 @@ public final class ModelLinks {
         return rewrite(fence + "\n" + text + "\n" + fence, allowedHosts);
     }
 
-    /** Whether CommonMark still reads an outside link, address or Slack syntax in {@code markdown} as more than code. */
+    /** Whether an outside link, address or Slack syntax in {@code markdown} still reads as more than code. */
     private static boolean holdsOpenAddress(String markdown, Set<String> allowedHosts) {
         var open = new AtomicBoolean();
-        MARKDOWN.parse(markdown).accept(new AbstractVisitor() {
+        AS_SLACK_READS.parse(markdown).accept(new AbstractVisitor() {
             @Override
             public void visit(Text node) {
                 String literal = node.getLiteral();
