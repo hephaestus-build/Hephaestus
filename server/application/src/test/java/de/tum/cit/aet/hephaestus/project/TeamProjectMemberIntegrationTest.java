@@ -109,7 +109,8 @@ class TeamProjectMemberIntegrationTest extends AbstractWorkspaceIntegrationTest 
         jdbc.update("UPDATE account SET status = 'SUSPENDED' WHERE id = ?", suspended);
         long deleting = member("Dee Deleting", WorkspaceRole.MEMBER);
         jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", deleting);
-        long unclaimed = id(accountRepository.save(AccountFixtures.withStatus("Uma Unclaimed", Account.Status.UNCLAIMED)));
+        long unclaimed =
+                id(accountRepository.save(AccountFixtures.withStatus("Uma Unclaimed", Account.Status.UNCLAIMED)));
         workspaceMembershipService.createMembership(course, unclaimed, WorkspaceRole.MEMBER);
         long erased = member("Eve Erased", WorkspaceRole.MEMBER);
         restrictAsErased(erased);
@@ -154,10 +155,12 @@ class TeamProjectMemberIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(rows.members(cups)).containsExactly(classmate);
         assertThat(rows.versionStates(workspace, board)).containsExactly("WITHDRAWN", "AVAILABLE", "WITHDRAWN");
         assertThat(rows.versionStates(workspace, other)).containsExactly("AVAILABLE");
-        assertThat(rows.audit(cups)).singleElement().satisfies(row -> assertThat(row)
-                .containsEntry("action", "UPDATED")
-                .containsEntry("old_value", "{\"name\":\"Bottles\",\"memberCount\":2}")
-                .containsEntry("new_value", "{\"name\":\"Bottles\",\"memberCount\":1}"));
+        assertThat(rows.audit(cups))
+                .singleElement()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("action", "UPDATED")
+                        .containsEntry("old_value", "{\"name\":\"Bottles\",\"memberCount\":2}")
+                        .containsEntry("new_value", "{\"name\":\"Bottles\",\"memberCount\":1}"));
         assertThat(rows.memberRemovalFacts(workspace, cups, student)).isOne();
     }
 

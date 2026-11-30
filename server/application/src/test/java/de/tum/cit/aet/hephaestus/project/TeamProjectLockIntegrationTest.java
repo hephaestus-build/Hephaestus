@@ -287,8 +287,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
         held.commitAfter(removing, () -> {
             assertThat(removing).isNotDone();
-            transactions.executeWithoutResult(status ->
-                    jdbc.queryForList("SELECT id FROM project_team WHERE id = ? FOR SHARE NOWAIT", team));
+            transactions.executeWithoutResult(
+                    status -> jdbc.queryForList("SELECT id FROM project_team WHERE id = ? FOR SHARE NOWAIT", team));
         });
         removing.get(20, TimeUnit.SECONDS);
 
@@ -297,7 +297,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveAMemberAfterTheMembersWereLockedForTheTeam() throws Exception {
-        var held = hold(() -> assertThat(projectTeams.lockCurrentMembers(workspace, team)).hasSize(1));
+        var held = hold(() ->
+                assertThat(projectTeams.lockCurrentMembers(workspace, team)).hasSize(1));
 
         var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
         held.commitAfter(removing, () -> assertThat(removing).isNotDone());
@@ -420,8 +421,8 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     }
 
     private long classmate() {
-        long classmate = Objects.requireNonNull(
-                accounts.save(AccountFixtures.withStatus("Classmate", Account.Status.ACTIVE))
+        long classmate =
+                Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Classmate", Account.Status.ACTIVE))
                         .getId());
         memberships.createMembership(course, classmate, WorkspaceRole.MEMBER);
         return classmate;

@@ -135,8 +135,14 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isNotFound()
                 .expectBody(Void.class);
         // Before validation: a body that a team workspace would refuse gets the same answer.
-        create(personal, token(owner), "", UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
-        remove(personal, token(owner), UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
+        create(personal, token(owner), "", UUID.randomUUID())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        remove(personal, token(owner), UUID.randomUUID())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         for (var method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
             member(personal, token(owner), method, UUID.randomUUID(), owner)
                     .expectStatus()
@@ -158,7 +164,7 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectBody(Void.class);
         rows.teamMentoring(id(course), false);
         for (var method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
-            long target = method == HttpMethod.PUT ? joiner : member;
+            long target = method.equals(HttpMethod.PUT) ? joiner : member;
             member(course, token(admin), method, created.id(), target)
                     .expectStatus()
                     .isNotFound()
@@ -186,7 +192,7 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID elsewhere = rows.team(id(other), "Cups", member(other, "Nia Neighbour", WorkspaceRole.MEMBER));
 
         remove(course, token(admin), elsewhere).expectStatus().isNotFound().expectBody(Void.class);
-        List<Long> before = rows.members(elsewhere);
+        var before = rows.members(elsewhere);
         for (var method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
             member(course, token(admin), method, elsewhere, admin)
                     .expectStatus()

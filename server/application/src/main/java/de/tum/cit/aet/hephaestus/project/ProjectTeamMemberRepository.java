@@ -56,9 +56,7 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
      * withdraws it.
      */
     @Modifying
-    @Query(
-            value = "DELETE FROM project_team_member WHERE id = :id AND workspace_id = :workspaceId",
-            nativeQuery = true)
+    @Query(value = "DELETE FROM project_team_member WHERE id = :id AND workspace_id = :workspaceId", nativeQuery = true)
     void deleteRow(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
     /** Takes the account out of every team of the workspace, as its departure from the workspace does. */

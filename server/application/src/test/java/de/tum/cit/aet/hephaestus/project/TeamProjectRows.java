@@ -40,7 +40,7 @@ final class TeamProjectRows {
         return team;
     }
 
-    List<Long> members(UUID team) {
+    List<@Nullable Long> members(UUID team) {
         return jdbc.queryForList(
                 "SELECT account_id FROM project_team_member WHERE team_id = ? ORDER BY account_id", Long.class, team);
     }
