@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796047533533-1" author="hephaestus">
+        <comment>The mentor's review pass finds the project teams that have mentor work. Row-level security shows a team's mentor rows only to that team's binding, so only a definer function can list the teams. It returns workspace and team IDs, never a row, and changes no table.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.mentor_review_teams(after_workspace bigint, after_team uuid, lim integer)
+    RETURNS TABLE(workspace bigint, team uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT o.workspace_id, o.team_id FROM (
+            SELECT workspace_id, team_id FROM public.mentor_event
+                WHERE owner_kind = 'TEAM' AND kind = 'REVIEW_SEALED' AND disposition = 'PENDING'
+            UNION
+            SELECT workspace_id, team_id FROM public.mentor_request
+                WHERE owner_kind = 'TEAM' AND state IN ('OPEN', 'RUNNING')
+        ) o
+        WHERE (o.workspace_id, o.team_id) > ($1, $2)
+        ORDER BY 1, 2
+        LIMIT $3
+    $$;
+ALTER FUNCTION public.mentor_review_teams(bigint, uuid, integer) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_review_teams(bigint, uuid, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_review_teams(bigint, uuid, integer) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql>DROP FUNCTION public.mentor_review_teams(bigint, uuid, integer)</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

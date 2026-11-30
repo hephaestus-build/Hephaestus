@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,14 +14,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * Runs the mentor's review work on its own thread while {@link MentorReviewProperties#enabled()} is set: for each
- * account with review work, the intake of its sealed reviews, then the control pass over its review requests. Both
- * are database only and skip a row that another replica holds, so every replica can run them at once. A step that fails
- * for an account is passed over until the next run, and the other step still runs.
+ * account with review work, the intake of its sealed reviews, then the control pass over its review requests; then the
+ * control pass of each project team with mentor work. All are database only and skip a row that another transaction
+ * holds, so every replica can run them at once. A step that fails for an owner is passed over until the next run, and
+ * the account's other step still runs.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@WorkspaceAgnostic("It iterates accounts, not workspaces: each account's work runs bound to that account alone")
+@WorkspaceAgnostic("It iterates accounts and teams, not workspaces: each owner's work runs bound to that owner alone")
 public class MentorReviewPass {
     private static final Logger log = LoggerFactory.getLogger(MentorReviewPass.class);
 
@@ -29,10 +32,16 @@ public class MentorReviewPass {
     private final MentorReviewProperties properties;
     private final MentorReviewIntakePass intake;
     private final MentorAttempts attempts;
+    private final MentorTeamAttempts teamAttempts;
 
     @Scheduled(fixedDelay = 15, initialDelay = 30, timeUnit = TimeUnit.SECONDS)
     public void run() {
         if (!properties.enabled()) return;
+        accounts();
+        teams();
+    }
+
+    private void accounts() {
         long after = Long.MIN_VALUE;
         List<Long> page;
         do {
@@ -49,6 +58,24 @@ public class MentorReviewPass {
                 } catch (RuntimeException failed) {
                     log.warn(
                             "The mentor's review timeouts failed for one account; the next run tries it again", failed);
+                }
+            }
+            if (!page.isEmpty()) after = page.getLast();
+        } while (page.size() == OWNERS_PER_PAGE);
+    }
+
+    private void teams() {
+        ReviewScope.@Nullable Team after = null;
+        List<ReviewScope.Team> page;
+        do {
+            page = teamAttempts.teams(after, OWNERS_PER_PAGE);
+            for (var team : page) {
+                try {
+                    var _ = teamAttempts.control(team, MentorRequest.Kind.REVIEW, EVENTS_PER_ACCOUNT);
+                } catch (TeamReviewEndings.Busy _) {
+                    log.debug("A team's review ending found its rows held; the next run tries it again");
+                } catch (RuntimeException failed) {
+                    log.warn("The mentor's review pass failed for one team; the next run tries it again", failed);
                 }
             }
             if (!page.isEmpty()) after = page.getLast();

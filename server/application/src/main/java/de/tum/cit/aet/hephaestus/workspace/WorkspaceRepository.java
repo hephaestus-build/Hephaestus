@@ -244,6 +244,10 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(value = "SELECT id FROM workspace WHERE id IN (:ids) ORDER BY id FOR SHARE", nativeQuery = true)
     List<Long> lockIdsForShare(@Param("ids") Collection<Long> ids);
 
+    /** As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. */
+    @Query(value = "SELECT status FROM workspace WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)
+    Optional<String> lockStatusForShareOrSkip(@Param("id") long id);
+
     /** A personal space's id and address. */
     interface PersonalSpaceRow {
         long getId();

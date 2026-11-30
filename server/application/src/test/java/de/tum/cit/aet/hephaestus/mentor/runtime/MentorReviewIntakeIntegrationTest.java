@@ -52,6 +52,9 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
+    private MentorTeamAttempts teamAttempts;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -312,10 +315,10 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         Sealed review = seeds.sealed("MENTOR");
         UUID event = seeds.event(review, "now() - interval '3 hours'");
 
-        new MentorReviewPass(new MentorReviewProperties(false), intake, attempts).run();
+        new MentorReviewPass(new MentorReviewProperties(false), intake, attempts, teamAttempts).run();
         assertThat(row("mentor_event", event)).containsEntry("disposition", "PENDING");
 
-        new MentorReviewPass(new MentorReviewProperties(true), intake, attempts).run();
+        new MentorReviewPass(new MentorReviewProperties(true), intake, attempts, teamAttempts).run();
         assertThat(row("mentor_event", event))
                 .containsEntry("disposition", "RECORDED")
                 .containsEntry("reason", "EXPIRED");

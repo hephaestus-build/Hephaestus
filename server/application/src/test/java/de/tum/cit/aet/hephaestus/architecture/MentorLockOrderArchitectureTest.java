@@ -11,7 +11,11 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
+import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,7 +38,7 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final String REQUEST = "mentor_request";
     private static final String ATTEMPT = "mentor_attempt";
     private static final List<Class<?>> REPOSITORIES =
-            List.of(MentorSourceRepository.class, MentorAttemptRepository.class);
+            List.of(MentorSourceRepository.class, MentorAttemptRepository.class, MentorTeamAttemptRepository.class);
     private static final Pattern ROW_LOCK = Pattern.compile(
             "\\bFOR\\s+(?:NO\\s+KEY\\s+UPDATE|KEY\\s+SHARE|UPDATE|SHARE)\\b(?:\\s+OF\\s+(\\w+))?",
             Pattern.CASE_INSENSITIVE);
@@ -72,8 +76,9 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                     .isLessThan(attempt.getAsInt());
         });
         // The rule is not vacuous: the claim, the renew, the control pass, prepare, the commit and the dispatch fence
-        // lock both.
+        // lock both, and so do the team's claim, renew and control pass.
         var attempts = classes.get(MentorAttempts.class);
+        var teamAttempts = classes.get(MentorTeamAttempts.class);
         assertThat(both)
                 .contains(
                         attempts.getMethod("claim", long.class, WorkClass.class, int.class, Duration.class)
@@ -85,7 +90,16 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                         attempts.getMethod("prepare", AttemptLease.class).getFullName(),
                         attempts.getMethod("commit", AttemptLease.class, Outcome.class)
                                 .getFullName(),
-                        attempts.getMethod("current", AttemptCredential.class).getFullName());
+                        attempts.getMethod("current", AttemptCredential.class).getFullName(),
+                        teamAttempts
+                                .getMethod("claim", ReviewScope.Team.class, WorkClass.class, int.class, Duration.class)
+                                .getFullName(),
+                        teamAttempts
+                                .getMethod("renew", TeamAttemptLease.class, Duration.class)
+                                .getFullName(),
+                        teamAttempts
+                                .getMethod("control", ReviewScope.Team.class, MentorRequest.Kind.class, int.class)
+                                .getFullName());
     }
 
     @Test

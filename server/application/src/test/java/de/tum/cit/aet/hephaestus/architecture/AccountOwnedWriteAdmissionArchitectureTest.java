@@ -25,10 +25,15 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewIntakePass;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
+import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import jakarta.persistence.Table;
 import jakarta.persistence.criteria.CriteriaDelete;
 import jakarta.persistence.criteria.CriteriaUpdate;
@@ -135,11 +140,12 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     /**
-     * Mentor DML lives in five repositories, and only each one's own writer calls it, after the account's write fence
-     * and with the owner bound: a provider event through {@link MentorIntake}, a sealed review's event through
-     * {@link MentorReviewSealedIntake}, its request through {@link MentorReviewIntakePass}, the attempt leases, their
-     * prepare, commit and control through {@link MentorAttempts}, and what an attempt read through the basis recorder,
-     * inside a read that holds them.
+     * Mentor DML lives in six repositories, and only each one's own writer calls it, with the owner bound: a provider
+     * event through {@link MentorIntake}, a sealed review's event through {@link MentorReviewSealedIntake}, its request
+     * through {@link MentorReviewIntakePass}, the attempt leases, their prepare, commit and control through
+     * {@link MentorAttempts}, each after the account's write fence; what an attempt read through the basis recorder,
+     * inside a read that holds them; and a project team's leases and control through {@link MentorTeamAttempts}, after
+     * its workspace and with the team bound in place of an account.
      */
     @Test
     void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {
@@ -148,7 +154,10 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 Path.of("src/main/java", MentorAttemptRepository.class.getName().replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_EVENT_REPOSITORY.replace('.', '/') + ".java"),
                 Path.of("src/main/java", MENTOR_REVIEW_REPOSITORY.replace('.', '/') + ".java"),
-                Path.of("src/main/java", MENTOR_BASIS_REPOSITORY.replace('.', '/') + ".java"));
+                Path.of("src/main/java", MENTOR_BASIS_REPOSITORY.replace('.', '/') + ".java"),
+                Path.of(
+                        "src/main/java",
+                        MentorTeamAttemptRepository.class.getName().replace('.', '/') + ".java"));
         try (var files = Files.walk(PRODUCTION_SOURCES)) {
             for (Path file :
                     files.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -198,6 +207,24 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .map(call -> call.getDescription()))
                 .as("Record what an attempt read through the basis recorder")
                 .isEmpty();
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(MentorTeamAttemptRepository.class))
+                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorTeamAttempts.class))
+                        .map(call -> call.getDescription()))
+                .as("Lease a team's attempts through MentorTeamAttempts")
+                .isEmpty();
+        var teamAttempts = classes.get(MentorTeamAttempts.class);
+        teamBound(teamAttempts.getMethod("held", ReviewScope.Team.class));
+        teamBound(teamAttempts.getMethod("renew", TeamAttemptLease.class, Duration.class));
+        for (var method : List.of(
+                teamAttempts.getMethod("claim", ReviewScope.Team.class, WorkClass.class, int.class, Duration.class),
+                teamAttempts.getMethod("control", ReviewScope.Team.class, MentorRequest.Kind.class, int.class))) {
+            assertThat(method.getMethodCallsFromSelf())
+                    .as(method.getFullName())
+                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(MentorTeamAttempts.class)
+                            && call.getName().equals("held"));
+        }
         var attempts = classes.get(MentorAttempts.class);
         fenced(attempts.getMethod("prepare", AttemptLease.class));
         fenced(attempts.getMethod("commit", AttemptLease.class, Outcome.class));
@@ -207,6 +234,18 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         fenced(classes.get(MentorReviewIntakePass.class).getMethod("admit", long.class, int.class));
         fenced(classes.get(MentorIntake.class).getMethod("admit", IngressEnvelope.class, Producer.class));
         fenced(classes.get(MentorReviewSealedIntake.class).getMethod("admit", MentorReviewIntake.SealedReview.class));
+    }
+
+    /** A team's transaction holds its workspace before it binds the team, and it never binds an account. */
+    private static void teamBound(JavaMethod method) {
+        assertThat(method.getMethodCallsFromSelf())
+                .as(method.getFullName())
+                .anyMatch(call -> call.getTargetOwner().isAssignableTo(WorkspaceLocks.class)
+                        && call.getName().matches("(try)?[hH]oldActive"))
+                .anyMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)
+                        && call.getName().equals("ofTeamJob"))
+                .noneMatch(call -> call.getTargetOwner().isAssignableTo(OwnerScope.class)
+                        && call.getName().equals("ofJob"));
     }
 
     private static void fenced(JavaMethod admit) {

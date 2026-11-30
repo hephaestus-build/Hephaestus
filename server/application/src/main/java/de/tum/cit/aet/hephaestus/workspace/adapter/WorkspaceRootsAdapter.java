@@ -93,6 +93,14 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
+    public boolean tryHoldActive(long workspaceId) {
+        return workspaces
+                .lockStatusForShareOrSkip(workspaceId)
+                .map(Workspace.WorkspaceStatus.ACTIVE.name()::equals)
+                .orElse(false);
+    }
+
+    @Override
     public Optional<Workspace> lockByInstallation(long installationId) {
         return workspaces.findByInstallationIdForUpdate(installationId);
     }
