@@ -25,10 +25,14 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
         var copy = summary(parent, FeedbackCopyState.WRITE_STARTED);
         assertThatThrownBy(() -> custody.requireAcknowledged(workspace.getId(), List.of(parent.getId())))
                 .isInstanceOf(ResponseStatusException.class);
+        assertThat(feedback.expiredIds(workspace.getId(), AT, 100))
+                .as("retention reads the same rule")
+                .doesNotContain(parent.getId());
         assertThat(copies.findById(copy.getId())).isPresent();
         copies.recordAbsent(workspace.getId(), parent.getId(), copy.getId(), "Exact provider readback");
         assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(parent.getId())))
                 .doesNotThrowAnyException();
+        assertThat(feedback.expiredIds(workspace.getId(), AT, 100)).contains(parent.getId());
     }
 
     @Test
@@ -43,9 +47,9 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
         assertThat(feedback.expiredIds(workspace.getId(), AT, 100)).contains(parent.getId());
     }
 
-    /** Only a conversation copy that a receipt settled passes a person's erasure; a provider write still needs custody. */
+    /** Only a conversation copy that a receipt settled passes with an error; a provider write still needs custody. */
     @Test
-    void shouldRetainAnUnknownProviderWriteForAPersonsErasureAlsoWhenItRecordedAnError() {
+    void shouldRetainAnUnknownProviderWriteAlsoWhenItRecordedAnError() {
         var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
         var id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0);
         copies.saveAndFlush(FeedbackCopy.builder()
@@ -62,8 +66,8 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
                 .createdAt(AT)
                 .build());
 
-        assertThatThrownBy(
-                        () -> custody.requireAcknowledgedForPersonErasure(workspace.getId(), List.of(parent.getId())))
+        assertThatThrownBy(() -> custody.requireAcknowledged(workspace.getId(), List.of(parent.getId())))
                 .isInstanceOf(ResponseStatusException.class);
+        assertThat(feedback.expiredIds(workspace.getId(), AT, 100)).doesNotContain(parent.getId());
     }
 }

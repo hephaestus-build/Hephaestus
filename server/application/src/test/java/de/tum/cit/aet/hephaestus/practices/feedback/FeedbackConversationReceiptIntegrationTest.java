@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.practices.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.practices.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.result.ResultRetentionService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -63,6 +65,15 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
 
     @Autowired
     ConversationRedaction redaction;
+
+    @Autowired
+    ResultRetentionService retention;
+
+    @Autowired
+    PracticesWorkspacePurgeAdapter purge;
+
+    /** A retention cutoff after every row of the test. */
+    private static final Instant LATER = Instant.parse("2100-01-01T00:00:00Z");
 
     UUID conversationId, copyId, ledgerConversationId, turnId;
 
@@ -552,8 +563,9 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                         workspace.getId(), turnId, fence.writeStartedAt(), fence.writeStartedAt()))
                 .as("a settled claim is not settled again")
                 .isEmpty();
-        assertThatThrownBy(() -> custody.requireAcknowledged(workspace.getId(), List.of(conversationId)))
-                .isInstanceOf(ResponseStatusException.class);
+        assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(conversationId)))
+                .as("a settled conversation copy is resolved, as a posted one is (#5449)")
+                .doesNotThrowAnyException();
         conversationClaims.recordConversationReceipt(
                 workspace.getId(),
                 fence,
@@ -605,11 +617,11 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
 
     /**
      * A person's erasure passes a conversation copy that a receipt settled unconfirmed: the step redacts the answers of
-     * its turn, and the erasure's admission decides on a Slack reply (#5440). A claim that no receipt settled still
-     * refuses the step, and retention and purge still refuse the unconfirmed copy.
+     * its turn, and the erasure's admission decides on a Slack reply (#5440). Retention and purge pass it too (#5449). A
+     * claim that no receipt settled still refuses all of them.
      */
     @Test
-    void shouldLetAPersonsErasurePassASettledUnconfirmedCopyButNotARunningClaim() {
+    void shouldLetEveryCleanupPassASettledUnconfirmedCopyButNotARunningClaim() {
         var person = new PersonScope(developerId, List.of(), List.of());
         PersonDataContributor copiesStep = practicesStores.contributors().stream()
                 .filter(contributor -> contributor.store().equals("feedback_copy"))
@@ -620,6 +632,9 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         assertThat(running.rows()).hasSize(1);
         assertThatThrownBy(() -> copiesStep.prepareErasure(running, person))
                 .as("a claim that no receipt settled")
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> custody.requireAcknowledged(workspace.getId(), List.of(conversationId)))
+                .as("retention and purge refuse a claim that no receipt settled")
                 .isInstanceOf(ResponseStatusException.class);
 
         conversationClaims.recordConversationReceipt(
@@ -634,9 +649,110 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         var settled = copiesStep.select(person);
         assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
         assertThatCode(() -> copiesStep.prepareErasure(settled, person)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> custody.requireAcknowledged(workspace.getId(), List.of(conversationId)))
-                .as("retention and purge keep the custody")
+        assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(conversationId)))
+                .as("retention and purge pass the settled copy")
+                .doesNotThrowAnyException();
+    }
+
+    /**
+     * Feedback retention erases a feedback whose conversation copy a receipt settled unconfirmed, as it erases one with a
+     * posted copy (#5449). Before the receipt, the claim keeps it.
+     */
+    @Test
+    void shouldLetRetentionEraseAFeedbackWhoseConversationCopyASettledReceiptLeftUnconfirmed() {
+        var fence = claim();
+        retention.purgeWorkspace(workspace.getId(), LATER);
+        assertThat(feedback.findById(conversationId)).as("a claim that no receipt settled").isPresent();
+
+        conversationClaims.recordConversationReceipt(
+                workspace.getId(),
+                fence,
+                receipt(
+                        ConversationCopyOutcome.UNCONFIRMED,
+                        null,
+                        fence.writeStartedAt().plusSeconds(1),
+                        "No transport confirmation"));
+        retention.purgeWorkspace(workspace.getId(), LATER);
+
+        assertThat(feedback.findById(conversationId)).isEmpty();
+        assertThat(copies.findById(copyId)).isEmpty();
+    }
+
+    /** A workspace purge finishes with a conversation copy that a receipt settled unconfirmed (#5449). */
+    @Test
+    void shouldLetAWorkspacePurgeFinishWithASettledUnconfirmedConversationCopy() {
+        var fence = claim();
+        var transaction = new TransactionTemplate(transactionManager);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId())))
+                .as("a claim that no receipt settled")
                 .isInstanceOf(ResponseStatusException.class);
+
+        conversationClaims.recordConversationReceipt(
+                workspace.getId(),
+                fence,
+                receipt(
+                        ConversationCopyOutcome.UNCONFIRMED,
+                        null,
+                        fence.writeStartedAt().plusSeconds(1),
+                        "No transport confirmation"));
+        transaction.executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
+
+        assertThat(feedback.findById(conversationId)).isEmpty();
+    }
+
+    /**
+     * A recipient blocked while the answer ran gets no answer link, but the turn's receipt still settles the claim. So
+     * the recipient's later erasure resolves the copy instead of refusing it as a running write for good (#5449).
+     */
+    @Test
+    void shouldSettleTheClaimOfARecipientWhoseProcessingStoppedWithoutLinkingTheAnswer() {
+        var fence = claim();
+        UUID entry = answer();
+        endTurn();
+        jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", developerId);
+
+        assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
+                        workspace.getId(),
+                        fence,
+                        receipt(ConversationCopyOutcome.DELIVERED, entry, fence.writeStartedAt().plusSeconds(1), null)))
+                .as("a delivered receipt would link the answer")
+                .isInstanceOf(ResponseStatusException.class);
+        conversationClaims.recordConversationReceipt(
+                workspace.getId(),
+                fence,
+                receipt(
+                        ConversationCopyOutcome.UNCONFIRMED,
+                        null,
+                        fence.writeStartedAt().plusSeconds(1),
+                        "The delivery could not be verified"));
+
+        assertThat(chatCopy().getLastError()).isEqualTo("The delivery could not be verified");
+        assertThat(chatCopy().getPostedAt()).isNull();
+        assertThat(chatCopy().getConversationEntryId()).isNull();
+        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        var person = new PersonScope(developerId, List.of(), List.of());
+        PersonDataContributor copiesStep = practicesStores.contributors().stream()
+                .filter(contributor -> contributor.store().equals("feedback_copy"))
+                .findFirst()
+                .orElseThrow();
+        var selected = copiesStep.select(person);
+        assertThatCode(() -> copiesStep.prepareErasure(selected, person)).doesNotThrowAnyException();
+    }
+
+    /** A failed receipt settles a blocked recipient's claim too: the copy is absent (#5449). */
+    @Test
+    void shouldSettleAFailedReceiptOfARecipientWhoseProcessingStopped() {
+        var fence = claim();
+        jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", developerId);
+
+        conversationClaims.recordConversationReceipt(
+                workspace.getId(),
+                fence,
+                receipt(ConversationCopyOutcome.FAILED, null, fence.writeStartedAt().plusSeconds(1), "Transport failed"));
+
+        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.FAILED);
+        assertThat(chatCopy().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        assertThat(conversation().getState()).isEqualTo(FeedbackState.FAILED);
     }
 
     /** A provider send's error never marks a running claim as settled, which a person's erasure would admit (#5440). */

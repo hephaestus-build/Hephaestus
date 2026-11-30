@@ -39,13 +39,16 @@ public class ConversationHistoryRemoval {
         List<ConversationTurn> affected = turns.lockForHistoryRemoval(workspaceId, accountId, entryIds);
         affected.forEach(turn -> turn.stopIfActive(now));
         turns.flush();
+        // The receipt of a taken-back attempt settles the claims written up to this time, by the database's clock,
+        // which wrote them. A host clock that trails it would leave a claim outside the window for good (#5449).
+        Instant lostAt = turns.databaseClock();
         for (ConversationTurn turn : affected) {
             runs.cancel(workspaceId, turn.getRunId());
             events.publishEvent(ConversationLedgerEvents.TurnChanged.of(turn));
             Instant startedAt = turn.getStartedAt();
             if (startedAt != null) {
                 events.publishEvent(new ConversationLedgerEvents.AttemptTakenBack(
-                        workspaceId, turn.getId(), turn.getAttempt(), turn.getAdmission(), startedAt, now));
+                        workspaceId, turn.getId(), turn.getAttempt(), turn.getAdmission(), startedAt, lostAt));
             }
         }
         conversations.advanceScopeEpoch(workspaceId, accountId);

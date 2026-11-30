@@ -98,7 +98,10 @@ class FeedbackConversationClaims implements ConversationClaims {
             throw new IllegalArgumentException("Only a delivered receipt names the answer that showed the copy.");
         var existing =
                 feedback.findByIdAndWorkspaceId(fence.feedbackId(), workspaceId).orElseThrow();
-        if (!privacy.holdForAccountWrite(existing.getDeveloperId()))
+        // Only a delivered receipt links the answer that showed the words. An unconfirmed or failed one records why and
+        // nothing of the recipient, and it is what lets the recipient's own erasure resolve the copy (#5449). The hold
+        // locks the recipient's identities and account before the feedback and its copies, as a delivered receipt did.
+        if (receipt.outcome() == ConversationCopyOutcome.DELIVERED && !privacy.holdForAccountWrite(existing.getDeveloperId()))
             throw conflict("Recipient processing is suppressed.");
         var row = store.lock(workspaceId, fence.feedbackId());
         var copy = copies.lockByFeedbackId(workspaceId, fence.feedbackId()).stream()

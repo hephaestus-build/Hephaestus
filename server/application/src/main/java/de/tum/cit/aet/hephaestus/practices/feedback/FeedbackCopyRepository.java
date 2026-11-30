@@ -30,6 +30,16 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     record CopyCount(UUID feedbackId, FeedbackCopyState state, long count, long bodyCount) {}
 
     /**
+     * Whether copy {@code c} may still be written: {@link FeedbackCopyCleanupCustody#requireAcknowledged} in SQL. A
+     * settled conversation copy is resolved, as a posted one is (#5449).
+     */
+    String UNRESOLVED = " " + """
+        (c.posted_at IS NULL AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
+         AND NOT (c.state IN ('FAILED','WITHHELD') AND c.readback = 'ABSENT')
+         AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL))
+        """;
+
+    /**
      * Whether copy {@code c} rests on a result marked incorrect. The composition trace names each copy's exact support.
      * A copy that it does not name rests on every basis of its feedback.
      */

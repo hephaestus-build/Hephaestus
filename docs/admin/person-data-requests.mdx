@@ -59,6 +59,8 @@ The [EDPB right-of-access guidelines](https://www.edpb.europa.eu/documents/guide
    The erasure removes them from Hephaestus.
 2. If the preview shows **Feedback is still posted on providers**, remove each listed copy.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
+   A Slack locator `slack:conversation/<id>` names no channel, because a Slack disconnect cleared it.
+   Record it as `not found`, as step 10 of that page says, and confirm the removal in step 4.
 3. Select **Erase data…**.
 4. If the preview lists copies, select in the dialog what happened to them:
    - **I removed all N listed copies**: Hephaestus records that each copy is gone.
@@ -139,6 +141,7 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
 
 1. Inspect the named send or review, and the provider locators.
 2. Select **Preview data** again.
+   For an answer without a receipt, wait until its turn ends. The turn's receipt then settles the answer.
 
 **Check:** The erasure accepts the new preview.
 
