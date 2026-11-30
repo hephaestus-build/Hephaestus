@@ -41,7 +41,7 @@ export const VersionUnavailable: Story = {
 		await expect(canvas.getByRole("heading", { name: "Version 1" })).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"Evidence no longer available. The reviewed version’s content is deleted, and messages that cited it are hidden.",
+				"Evidence no longer available. The reviewed version can no longer be opened, and messages that cited it are hidden.",
 			),
 		).toBeVisible();
 		await expect(canvas.queryByRole("link")).toBeNull();
