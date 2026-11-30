@@ -434,6 +434,24 @@ groups:
         annotations:
           summary: A sandbox gateway holds more than 80 percent of the connections it allows
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The server's own disk gauge reads the node's file system: an emptyDir and the container layer share it. The
+      # kubelet evicts every Pod on the node below 15 percent free on that file system, its default hard threshold.
+      - alert: HephaestusNodeDiskLow
+        expr: min(disk_free_bytes{job="hephaestus"} / disk_total_bytes{job="hephaestus"}) < 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The node's disk has less than 20 percent free; below 15 percent the kubelet evicts the server
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusNodeDiskEvictionNear
+        expr: min(disk_free_bytes{job="hephaestus"} / disk_total_bytes{job="hephaestus"}) < 0.17
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The node's disk has less than 17 percent free; at 15 percent the kubelet evicts every Pod on the node
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusGitCacheNearlyFull
         expr: git_cache_bytes{job="hephaestus"} / git_cache_limit_bytes{job="hephaestus"} > 0.9
         for: 10m
