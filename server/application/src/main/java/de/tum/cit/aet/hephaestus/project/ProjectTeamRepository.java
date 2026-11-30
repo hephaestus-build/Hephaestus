@@ -76,6 +76,8 @@ public interface ProjectTeamRepository extends JpaRepository<ProjectTeam, UUID> 
             nativeQuery = true)
     void removeIfStanding(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
+    boolean existsByIdAndWorkspaceIdAndRemovedAtIsNull(UUID id, long workspaceId);
+
     /** The database deletes each team's members with it. */
     @Modifying
     @Query("DELETE FROM ProjectTeam t WHERE t.workspaceId = :workspaceId")

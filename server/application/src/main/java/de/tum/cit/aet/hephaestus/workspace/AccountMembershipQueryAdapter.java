@@ -61,4 +61,9 @@ public class AccountMembershipQueryAdapter implements AccountMembershipQuery {
     public boolean isAdministrator(long workspaceId, long accountId) {
         return memberships.isAdministrator(workspaceId, accountId);
     }
+
+    @Override
+    public boolean isActiveMember(long workspaceId, long accountId) {
+        return memberships.isActiveMember(workspaceId, accountId);
+    }
 }
