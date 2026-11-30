@@ -100,6 +100,17 @@ class SlackConversationPostsTest extends BaseUnitTest {
         assertThat(outside).isEmpty();
     }
 
+    @Test
+    void shouldCutAReplyWhoseShownStartGrowsMoreThanTwiceWhenTheRuleReadsItAgain() {
+        String text = ModelLinks.neutralize(
+                "<!" + "`".repeat(5_000) + ">\n\n" + "Ordinary words follow here. ".repeat(300), Set.of());
+
+        var block =
+                (MarkdownBlock) SlackConversationPosts.markdown(text, Set.of()).getFirst();
+
+        assertThat(block.getText()).hasSizeLessThanOrEqualTo(12_000).endsWith("… The full answer is in Hephaestus.");
+    }
+
     private static ConversationEntryDTO hephaestus(String text, ConversationLinkDTO... links) {
         return new ConversationEntryDTO(
                 UUID.randomUUID(),

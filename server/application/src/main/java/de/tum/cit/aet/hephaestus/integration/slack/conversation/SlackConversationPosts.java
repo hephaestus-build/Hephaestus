@@ -99,7 +99,8 @@ public final class SlackConversationPosts {
 
     /**
      * What one Markdown block shows of {@code text}, without the cut note. A cut can open a code span that held an
-     * address, so the link rule reads the start again; that can lengthen it, so the start shrinks until it fits.
+     * address, so the link rule reads the start again; that can lengthen it, even more than twice, so the start shrinks
+     * in proportion until it fits.
      */
     static String shownText(String text, Set<String> linkHosts) {
         if (text.length() <= MAX_MARKDOWN_CHARS) return text;
@@ -108,7 +109,7 @@ public final class SlackConversationPosts {
         while (true) {
             String shown = ModelLinks.neutralize(text.substring(0, keep), linkHosts);
             if (shown.length() <= room) return shown;
-            keep -= shown.length() - room;
+            keep = (int) ((long) keep * room / shown.length());
         }
     }
 
