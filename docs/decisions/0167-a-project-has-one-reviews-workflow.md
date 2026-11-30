@@ -62,7 +62,7 @@ An admin who configures reviews must not read a team's content because of that r
        - A review that closed with no seal of its own, because all its observations are reused or it has none, uses its close (`review.completed_at`).
        - Until a review has a seal or a close, the read time stands in. That never widens a ceiling, because the seal comes after any earlier read.
      - The second runs at every read: the person is a current member now, and each cited source still allows the read.
-     - A member who joins after an observation sealed does not read it, its evidence or the discussion of it. Rejoining counts as joining.
+     - A member who joins after an observation sealed does not read it, its evidence or the discussion of it. Rejoining counts as joining. So does an account claim: a membership that the claim moves to the claiming account begins at the claim.
      - The discussion of a review follows the review. A member who joined after the review's ceiling reads none of it. This includes entries posted after they joined.
      - A reused observation (decision 5) comes only from a review of the same team. It keeps the seal of the review that sealed it, because no later review seals it again. A member who joined after that seal does not read it, also inside a later review whose own observations they read.
      - A removed member reads nothing.

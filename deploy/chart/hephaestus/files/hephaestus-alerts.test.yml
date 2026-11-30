@@ -132,7 +132,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Person erasure keeps waiting for a replica that knows its stores
+              summary: Person erasure keeps waiting for a later pass
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a rollout that defers an erasure for a few minutes stays silent

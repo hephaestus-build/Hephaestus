@@ -1,0 +1,214 @@
+package de.tum.cit.aet.hephaestus.core.privacy;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureStoreBusyException;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.awaitility.Awaitility;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The erasure of a person's part in a project team takes the workspace rows before any row of the workspace, and gives
+ * up on a row that another transaction keeps, such as a workspace purge, without failing the request. The rows are
+ * written with SQL, because nothing writes them yet.
+ */
+class TeamErasureLockIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private List<PersonDataCatalog> catalogs;
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private PersonDataRequestRepository requests;
+
+    @Autowired
+    private PersonDataCopyFence copies;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
+
+    private long workspace;
+    private long student;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        var scenario = data.scenario();
+        Workspace course = scenario.workspace();
+        workspace = Objects.requireNonNull(course.getId());
+        student = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
+                .getId());
+        memberships.createMembership(course, student, WorkspaceRole.MEMBER);
+        UUID team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
+                team,
+                workspace);
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                workspace,
+                team,
+                student);
+        long item = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
+                        + " RETURNING id",
+                Long.class,
+                workspace,
+                team));
+        UUID version = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
+                        + " 'AVAILABLE', now() + interval '30 days')",
+                version,
+                workspace,
+                item,
+                student);
+        UUID decision = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_decision(id, workspace_id, team_id, version_id, practice_id, problem_identity,"
+                        + " root_id, state, note, decided_by, decided_at)"
+                        + " VALUES (?, ?, ?, ?, ?, 'p', ?, 'OPEN', 'We keep it', ?, now())",
+                decision,
+                workspace,
+                team,
+                version,
+                Objects.requireNonNull(scenario.practice().getId()),
+                decision,
+                student);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"team_item_version", "project_team_member", "team_decision", "membership"})
+    void shouldReportABusyWorkspaceRowAndEraseOnceItIsFree(String name) throws Exception {
+        PersonDataContributor store = catalogs.stream()
+                .flatMap(catalog -> catalog.contributors().stream())
+                .filter(contributor -> contributor.store().equals(name))
+                .findFirst()
+                .orElseThrow();
+        var person = new PersonScope(student, List.of(), List.of());
+        var purge = HeldTransaction.holdIn(transactions, jdbc, this::lockWorkspace);
+        var erasing = CompletableFuture.supplyAsync(() -> transactions.execute(status -> {
+            jdbc.execute("SET LOCAL lock_timeout = '200ms'");
+            return store.erase(store.select(person), person);
+        }));
+
+        purge.commitAfter(
+                erasing,
+                () -> assertThatThrownBy(() -> erasing.get(20, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasCauseInstanceOf(ErasureStoreBusyException.class));
+
+        assertThat(transactions.<Long>execute(status -> store.erase(store.select(person), person)))
+                .isEqualTo(1L);
+    }
+
+    /**
+     * A provider connection holds the workspace row and then takes the copy fence, which the erasure pass holds.
+     * PostgreSQL sees no cycle, so only a pass that gives up on the row lets both finish.
+     */
+    @Test
+    void shouldEndThePassWithoutAFailureWhenTheRowsHolderWaitsForTheCopyFence() throws Exception {
+        UUID request = admitErasure();
+        var locked = new CountDownLatch(1);
+        var takeFence = new CountDownLatch(1);
+        var holderPid = new AtomicInteger();
+        var holder = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            lockWorkspace();
+            holderPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+            locked.countDown();
+            await(takeFence);
+            copies.holdForCapture();
+        }));
+        await(locked);
+        var pass = CompletableFuture.runAsync(() -> personData.run(request));
+        Awaitility.await().atMost(Duration.ofSeconds(20)).until(() -> blocksAnother(holderPid.get()));
+        takeFence.countDown();
+
+        holder.get(30, TimeUnit.SECONDS);
+        pass.get(30, TimeUnit.SECONDS);
+
+        var waiting = requests.findById(request).orElseThrow();
+        assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(waiting.getFailureCode()).isNull();
+        personData.run(request);
+        assertThat(requests.findById(request).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    private void lockWorkspace() {
+        jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspace);
+    }
+
+    private boolean blocksAnother(int pid) {
+        jdbc.execute("SELECT pg_stat_clear_snapshot()");
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                Boolean.class,
+                pid));
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(20, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
+    }
+
+    private UUID admitErasure() {
+        var administrator = AccountFixtures.withStatus("Operator", Account.Status.ACTIVE);
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        UUID id = personData
+                .preview(administratorId, student, List.of())
+                .request()
+                .getId();
+        personData.requestErasure(id, administratorId, true, false);
+        return id;
+    }
+}

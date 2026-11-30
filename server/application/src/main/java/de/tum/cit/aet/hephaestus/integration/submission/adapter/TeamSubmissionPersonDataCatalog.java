@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,7 @@ public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final WorkspaceLocks workspaces;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -76,14 +78,19 @@ public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
         }
 
         /**
-         * Locks the versions in id order before the update, the order in which a writer that holds several takes them.
-         * A path that ends several in another order can deadlock with it.
+         * Takes the workspace rows first, then the versions in id order, the order of every path that holds several, so
+         * neither a workspace purge nor a removal can deadlock with the update.
          */
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            var person = JdbcPersonDataStore.parameters(frozenScope, mapper);
+            workspaces.holdForErasure(jdbc.query(
+                    "SELECT DISTINCT workspace_id FROM team_item_version WHERE submitted_by=:account",
+                    person,
+                    (rs, row) -> rs.getLong(1)));
             jdbc.queryForList(
                     "SELECT id FROM team_item_version WHERE submitted_by=:account ORDER BY id FOR UPDATE",
-                    JdbcPersonDataStore.parameters(frozenScope, mapper),
+                    person,
                     UUID.class);
             return super.erase(selection, frozenScope);
         }

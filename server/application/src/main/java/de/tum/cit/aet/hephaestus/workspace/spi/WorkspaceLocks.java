@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspace.spi;
 
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.util.Collection;
 import java.util.Optional;
 
 /**
@@ -17,6 +18,13 @@ public interface WorkspaceLocks {
      * Callers of one workspace do not wait for each other.
      */
     boolean holdActive(long workspaceId);
+
+    /**
+     * Share-locks these workspaces in id order until the caller's transaction ends, before any row of them. When
+     * another transaction, such as a workspace purge, holds one past the lock bound, throws
+     * {@code ErasureStoreBusyException}, so the erasure pass ends without a failure and a later one continues.
+     */
+    void holdForErasure(Collection<Long> workspaceIds);
 
     /** The workspace that holds or last held the GitHub App installation, locked. */
     Optional<Workspace> lockByInstallation(long installationId);
