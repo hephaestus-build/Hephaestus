@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * {@code list_practices}: the workspace's practices, as {@code PracticeCatalogController.list} reads them, in pages
- * of 50, so that a workspace with many practices still fits a client's tool output (ADR 0110, Update 2026-11-30).
+ * of 40, so that a workspace with many practices still fits a client's tool output (ADR 0110, Update 2026-11-30).
  */
 @Component
 @McpToolFor(controller = PracticeCatalogController.class, method = "list")
@@ -30,11 +30,11 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ListPracticesTool implements McpTool {
 
-    static final int PAGE_SIZE = 50;
+    static final int PAGE_SIZE = 40;
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "properties": {"page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 50 practices, in their order on the page"}}}
+             "properties": {"page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 40 practices, in their order on the page"}}}
             """;
 
     private static final String OUTPUT_SCHEMA = """
@@ -89,7 +89,7 @@ class ListPracticesTool implements McpTool {
                 .title("List workspace practices")
                 .description(
                         "Lists the practices of this workspace with their version, group, reviewer and feedback mode,"
-                                + " 50 to a page.")
+                                + " 40 to a page.")
                 .outputSchema(mapper, OUTPUT_SCHEMA)
                 .annotations(new McpSchema.ToolAnnotations("List workspace practices", true, false, true, false, null))
                 .build();

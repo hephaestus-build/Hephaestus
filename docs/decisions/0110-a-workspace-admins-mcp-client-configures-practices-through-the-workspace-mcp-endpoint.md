@@ -134,7 +134,7 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 
 | Tool | Maps to | Returns |
 |---|---|---|
-| `list_practices` | `PracticeCatalogController.list` | each workspace practice: slug, name, kind, group slug, position, version number and id, reviewed by, feedback mode (override, effective, source), catalog state and locally edited fields, in pages of 50 (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
+| `list_practices` | `PracticeCatalogController.list` | each workspace practice: slug, name, kind, group slug, position, version number and id, reviewed by, feedback mode (override, effective, source), catalog state and locally edited fields, in pages of 40 (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `get_practice` | `PracticeCatalogController.get` | one practice with its full definition and the `expectedVersionId` for an update |
 | `list_practice_groups` | `PracticeGroupController.list` | slug, name, position, feedback mode |
 | `list_catalog_practices` | `CatalogAdoptionController.list` | slug, name, kind, ~~why it matters,~~ group, availability, reviewed by. `preview_catalog_practice` returns the text (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
@@ -409,7 +409,7 @@ Three facts keep the grant away from instance administration:
 
 1. **`list_reviews`** gives each review `practiceCounts`: how many of its practices have each status. `get_review` keeps the list of practices, with each status and reason code. A hidden or unavailable review counts no practices, as it listed none.
 2. **`list_catalog_practices`** no longer returns why a practice matters. `preview_catalog_practice` returns the definition that holds it. The 52 practices of the curated catalog then fit one answer.
-3. **`list_practices`** takes `page` and returns pages of 50 practices with `page` and `hasMore`, as `list_reviews` does.
+3. **`list_practices`** takes `page` and returns pages of 40 practices with `page` and `hasMore`, as `list_reviews` does.
 4. **`list_members`** returns pages of 50 members, not 100. A member can have a login on each provider.
 5. **`list_reviews` takes the filters of its handler**, except the review id, which `get_review` reads: `status`, `queueState`, `itemId`, `practiceSlug`, `groupSlug`, `kind`, `from`, `to` and `sort`. A client finds the failed reviews, the reviews that wait now, or the reviews of one item in one call instead of paging through every review.
 6. **An item reference names the repository.** The label of a source control item is `owner/name#12`, `group/name!12` or `Review of owner/name#12`. The repository part is the item's container, which `ScmItemAccess` reads from the repository's stored name with owner. It goes out only when it matches the repository name pattern. Before, the label was `#12`, and a client could not tell two repositories apart. A label of an item outside source control goes out as null, also when it looks like a number: a Slack channel can be named `#2024`.

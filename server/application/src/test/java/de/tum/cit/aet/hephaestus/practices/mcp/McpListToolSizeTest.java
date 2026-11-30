@@ -39,6 +39,9 @@ class McpListToolSizeTest {
     /** The curated catalog offers 52 practices, so a workspace that adopts all of them reviews 52 per item. */
     private static final int PRACTICES = 52;
 
+    /** GitHub's longest name with owner: an owner of 39 characters and a repository of 100. */
+    private static final String LONGEST_REPOSITORY = "o".repeat(39) + "/" + "r".repeat(100);
+
     private static final String SLUG = "a-practice-slug-of-sixty-characters-which-is-long-for-a-slug";
 
     @Test
@@ -159,7 +162,7 @@ class McpListToolSizeTest {
                         "#5747",
                         "A title that the list never sends",
                         null,
-                        null,
+                        LONGEST_REPOSITORY,
                         null,
                         null),
                 null,
