@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.action;
 
+import de.tum.cit.aet.hephaestus.core.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Collection;
@@ -35,16 +36,17 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Gives every live action the barrier and its first outcome, replacing an older barrier's. A row that this build
-     * cannot decode is left to a release that can, and does not hold the lift.
+     * cannot decode is left to a release that can, and does not hold the lift. For a kind that this build lacks, the
+     * decoding test is NULL, not false, so it counts as undecodable explicitly.
      */
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
     @Modifying
     @Query(
             value = """
             UPDATE agent_action SET restore_barrier_at = :heldSince,
-                   restore_outcome = CASE WHEN NOT\s""" + AgentActionRepository.DECODABLE + """
+                   restore_outcome = CASE WHEN NOT COALESCE(""" + AgentActionRepository.DECODABLE + """, false)
                      THEN 'NOT_DECODED' WHEN kind IN (:repeat) THEN 'REPEATS' ELSE 'PENDING' END,
-                   check_after = CASE WHEN\s""" + AgentActionRepository.DECODABLE + """
+                   check_after = CASE WHEN COALESCE(""" + AgentActionRepository.DECODABLE + """, false)
                      AND kind NOT IN (:repeat) THEN clock_timestamp() END,
                    check_leased_until = NULL, check_token = NULL, checks = 0
              WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
@@ -117,7 +119,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Takes up to {@code limit} due checks under a check lease. A check reads only, so it ignores lanes: two actions of
-     * one lane can be checked at once, and an action that holds its lane holds no check.
+     * one lane can be checked at once, and an action that holds its lane holds no check. It starts no check while a
+     * migration runs, as no claim does ({@link MaintenanceBarrier}).
      */
     @WorkspaceAgnostic("The barrier checks the actions of every workspace")
     @Query(value = """
@@ -125,6 +128,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
               SELECT d.id FROM agent_action d
                WHERE d.restore_outcome = 'PENDING' AND d.kind IN (:check) AND d.check_after <= clock_timestamp()
                  AND (d.check_leased_until IS NULL OR d.check_leased_until <= clock_timestamp())
+                 AND\s""" + MaintenanceBarrier.LIFTED + """
                  AND\s""" + AgentActionRepository.DECODABLE + """
                ORDER BY d.check_after, d.id
                LIMIT :limit

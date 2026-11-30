@@ -67,7 +67,9 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 | `ADMITTED` | `CANCELLED` | The action expired before it started. |
 | `EXECUTING` | `EXECUTING` | A claim takes the action again after its lease expired, before the action expires or to read back a write that may have started. The epoch and the attempt rise by one. |
 | `EXECUTING` | `ADMITTED` | A proven retry or a deferral. |
-| `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. |
+| `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. A restore check that found the effect ends it `DONE` after its lease expired. |
+| `PROPOSED`, `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
+| `PROPOSED`, `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it with `RESTORE_UNPROVEN`. |
 
 An ended action never changes, and it keeps no payload.
 Every ended action has a `stop_reason`.
@@ -128,7 +130,7 @@ After the fence, it counts as `Reread` for a kind that reads back, and as `Uncer
 ## End the domain row
 
 `ActionAdapter.ended` gets each action of its kind that ended, in the transaction that ended it.
-An attempt, an expiry or the reaper can end an action, and each one calls it.
+An attempt, an expiry, the reaper, a restore check or a restore suppression can end an action, and each one calls it.
 Use it to move the domain row on, such as a filing to `FILED` or `STOPPED`.
 It writes to the database only and never calls a provider.
 
@@ -221,7 +223,7 @@ While the barrier is up:
 
 - No claim, `claimById` or `start` takes an action. `start` throws `SendingHeldException` (503).
 - `OutboundEgressGuard` refuses every delivery write. A maintenance write that repeats no effect, such as a GitLab token rotation, asks `maintenanceAllowed` and passes.
-- The reaper and `cancelPending` leave a row whose `restore_outcome` is `PENDING`. The lane's owner reads it as executing.
+- The reaper ends nothing, and `cancelPending` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
 - An action of a `CHECK` kind that is admitted while the barrier is up waits for its check too. Other kinds wait for the lift.
 
 Each kind has one `RestoreTreatment`:
@@ -241,6 +243,9 @@ So closed egress or a provider outage only delays the lift.
 
 A row that this build cannot decode gets `NOT_DECODED` and does not hold the lift.
 The barrier lifts when no row is `PENDING`, and it stores the count of each outcome in `lift_counts`.
+A row that its caller enqueued while the lift ran can commit `PENDING` after it.
+Checks therefore run after the lift too, and claims skip a `PENDING` row until its check ends.
+After the lift, main's rules apply to every row: an action at its last attempt ends as the reaper ends it.
 
 ## Observe it
 

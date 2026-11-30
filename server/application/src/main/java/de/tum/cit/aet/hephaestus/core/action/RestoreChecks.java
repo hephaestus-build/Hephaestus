@@ -12,6 +12,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -39,7 +40,6 @@ public class RestoreChecks {
     static final Duration LEASE = Duration.ofMinutes(2);
 
     private final RestoreCheckStore store;
-    private final RestoreBarrier barrier;
     private final ObjectMapper mapper;
     private final MeterRegistry meters;
     private final Map<ActionKind, ActionAdapter> adapters = new EnumMap<>(ActionKind.class);
@@ -47,26 +47,31 @@ public class RestoreChecks {
 
     public RestoreChecks(
             RestoreCheckStore store,
-            RestoreBarrier barrier,
             ObjectMapper mapper,
             List<ActionAdapter> adapters,
             MeterRegistry meters) {
         this.store = store;
-        this.barrier = barrier;
         this.mapper = mapper;
         this.meters = meters;
         for (ActionAdapter adapter : adapters) this.adapters.put(adapter.kind(), adapter);
         admission = ActionAdmission.of(adapters);
     }
 
-    /** Lifts first, so that a run that finds nothing to check still lifts. The next run starts a second later. */
+    /**
+     * Lifts first, so that a run that finds nothing to check still lifts. Checks run also after the lift: an action that
+     * its caller enqueued while the lift ran commits pending after it. The next run starts a second later.
+     */
     @Scheduled(fixedDelayString = "PT1S", initialDelayString = "PT10S")
     public void runDue() {
-        if (store.lift())
-            log.atInfo().addKeyValue("event.name", "restore.barrier.lifted").log("Restore barrier lifted");
-        if (!barrier.isUp()) return;
-        for (var id : store.findSuppressible(SLOTS * 4))
-            store.suppress(id, this::ended).ifPresent(this::recordEnd);
+        if (store.lift()) log.atInfo().addKeyValue("event.name", "restore.barrier.lifted").log("Restore barrier lifted");
+        for (var id : store.findSuppressible(SLOTS * 4)) {
+            try {
+                store.suppress(id, this::ended).ifPresent(this::recordEnd);
+            } catch (RuntimeException failed) {
+                // The action stays pending and is ended on the next run; the others go on.
+                recordFailed(id, "suppress", failed);
+            }
+        }
         var claims = store.claim(SLOTS, LEASE, admission);
         if (claims.isEmpty()) return;
         var checks = new ArrayList<Callable<Void>>();
@@ -107,7 +112,26 @@ public class RestoreChecks {
                     .log("Restore check failed");
             result = new CheckResult.Unknown();
         }
-        store.settle(claim, result, this::ended).ifPresent(this::recordEnd);
+        try {
+            store.settle(claim, result, this::ended).ifPresent(this::recordEnd);
+        } catch (RuntimeException failed) {
+            // Nothing recorded: the check lease runs out, and the action is checked again.
+            recordFailed(claim.id(), "check", failed);
+        }
+    }
+
+    private void recordFailed(UUID id, String step, RuntimeException failed) {
+        log.atWarn()
+                .addKeyValue("event.name", "action.record.failed")
+                .addKeyValue("action.id", id)
+                .addKeyValue("action.step", step)
+                .addKeyValue("error.type", failed.getClass().getName())
+                .log("Restore check result could not be recorded");
+        Counter.builder(CoreMetrics.ACTION_RECORD_FAILED)
+                .description("Outbox results and ends that could not be recorded, by step")
+                .tag("step", step)
+                .register(meters)
+                .increment();
     }
 
     private void ended(ActionEnded ended) {

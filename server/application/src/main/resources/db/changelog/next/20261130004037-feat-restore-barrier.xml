@@ -29,7 +29,7 @@ ALTER TABLE agent_action
   DROP CONSTRAINT ck_agent_action_stop_reason,
   ADD CONSTRAINT ck_agent_action_stop_reason CHECK (stop_reason IS NULL OR stop_reason IN ('COMPLETED','REJECTED','RECIPIENT_UNAVAILABLE','NOT_CONFIGURED','WITHDRAWN','SILENCED','ATTEMPTS_EXHAUSTED','EXPIRED','ABSENT','WRITE_UNCONFIRMED','LEASE_LOST_AFTER_WRITE','RESTORE_UNPROVEN')),
   ADD CONSTRAINT ck_agent_action_restore_unproven CHECK (stop_reason IS DISTINCT FROM 'RESTORE_UNPROVEN'
-    OR (state = 'UNCERTAIN' AND restore_outcome IN ('SUPPRESSED','UNPROVEN')));
+    OR (state = 'UNCERTAIN' AND COALESCE(restore_outcome IN ('SUPPRESSED','UNPROVEN'), false)));
 CREATE INDEX ix_agent_action_restore_pending ON agent_action (check_after, id) WHERE restore_outcome = 'PENDING';
 CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
 BEGIN

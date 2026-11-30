@@ -125,7 +125,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     private RestoreChecks restoreChecks() {
-        return new RestoreChecks(checks, barrier, mapper, adapters(), new SimpleMeterRegistry());
+        return new RestoreChecks(checks, mapper, adapters(), new SimpleMeterRegistry());
     }
 
     private ActionExecutor executor() {
@@ -269,6 +269,25 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
     }
 
+    /** An action that its caller enqueued while the lift ran commits pending after it, and is still checked. */
+    @Test
+    void shouldCheckAnActionThatCommitsPendingAfterTheLift() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        raise(List.of());
+        restoreChecks().runDue();
+        assertThat(barrier.isUp()).isFalse();
+        jdbc.update(
+                "UPDATE agent_action SET restore_outcome = 'PENDING', check_after = now(),"
+                        + " restore_barrier_at = (SELECT held_since FROM restore_barrier) WHERE id = ?",
+                id);
+        script.put("found", new CheckResult.Found(null));
+
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        restoreChecks().runDue();
+
+        assertThat(row(id)).containsEntry("state", "DONE").containsEntry("restore_outcome", "FOUND");
+    }
+
     @Test
     void shouldRepeatARepeatableActionOnlyAfterTheLift() {
         UUID id = enqueueIn(workspace(), ActionKind.EDIT_FEEDBACK, "lane:" + UUID.randomUUID(), "edit");
@@ -340,6 +359,11 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> jdbc.update(
                         "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'WRITE_UNCONFIRMED', payload = NULL,"
+                                + " ended_at = now() WHERE id = ?",
+                        id))
+                .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
                                 + " ended_at = now() WHERE id = ?",
                         id))
                 .isInstanceOf(DataAccessException.class);

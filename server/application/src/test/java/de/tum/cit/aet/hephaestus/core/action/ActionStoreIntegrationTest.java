@@ -761,7 +761,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     /**
      * Every pair of states, so the trigger and {@link ActionState} cannot drift apart. A plain write never enters
      * EXECUTING: only a claim does, because a claim takes the next epoch. Nor does it end an action that has not
-     * started: only a restore check does ({@code RestoreReconcileIntegrationTest}).
+     * started: only a restore check does ({@code RestoreReconcileTest}).
      */
     @Test
     void shouldRefuseInDatabaseEveryTransitionThatTheStateTableRefuses() {
