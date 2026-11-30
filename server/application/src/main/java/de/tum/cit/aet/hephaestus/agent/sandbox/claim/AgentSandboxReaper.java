@@ -16,9 +16,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Takes back the sandboxes that no subject needs, on the database clock, on every replica that holds the Kubernetes
  * client. One rule decides it ({@link AgentSandboxRepository#retire}). A ready sandbox whose claim is gone, as after a
- * stopped window deleted the claims, is taken back too, so its subject gets a new sandbox. Then every claim that no row
- * names goes, as after a workspace was deleted, and so do the claims of the taken-back sandboxes. No leader: each
- * statement changes a row once, and each claim call is idempotent.
+ * stopped window deleted the claims, is taken back too, so its subject gets a new sandbox. So is a live sandbox whose
+ * claim finished. Then every claim that no row names goes, as after a workspace was deleted, and so do the claims of the
+ * taken-back sandboxes. No leader: each statement changes a row once, and each claim call is idempotent.
  */
 public class AgentSandboxReaper {
 
@@ -27,7 +27,7 @@ public class AgentSandboxReaper {
     /** The most sandboxes one tick takes back or deletes, so a backlog cannot hold the scheduler thread for long. */
     static final int BATCH = 100;
 
-    static final List<String> REASONS = List.of("expired", "start_limit", "held", "idle", "lost", "orphan");
+    static final List<String> REASONS = List.of("expired", "start_limit", "held", "idle", "lost", "finished", "orphan");
 
     private final AgentSandboxRepository sandboxes;
     private final AgentSandboxes owner;
@@ -60,8 +60,10 @@ public class AgentSandboxReaper {
             // Read before the claims: a row that was ready then had its claim, so a claim missing from the later list
             // is gone, not still being created.
             var ready = sandboxes.findReady();
-            var names = claims.names();
+            var listed = claims.list();
+            var names = listed.stream().map(SandboxClaims.ListedClaim::name).toList();
             var lost = takeBackLost(ready, names);
+            takeBackFinished(listed);
             deleteOrphans(names);
             deleteClaims(lost);
         } catch (RuntimeException e) {
@@ -111,6 +113,29 @@ public class AgentSandboxReaper {
                     .log("Ready sandbox without a claim taken back; its subject can start a new one");
         }
         return taken;
+    }
+
+    /**
+     * A sandbox whose Pod exited, as at a rollout, keeps its claim with {@code Finished=True}. Its row is then neither
+     * lost nor idle while its subject's run waits, so it would stay live until its shutdown. Meanwhile the subject gets
+     * no new sandbox, and a review's row holds its model pool's starting place, so no review of that pool starts. The
+     * finished sandbox never calls the gateway again, so its row goes in either live state. Its claim is deleted next,
+     * with the end that its Pod shows. At most {@link #BATCH} per tick.
+     */
+    private void takeBackFinished(List<SandboxClaims.ListedClaim> listed) {
+        var finished = listed.stream()
+                .filter(SandboxClaims.ListedClaim::finished)
+                .map(SandboxClaims.ListedClaim::name)
+                .toList();
+        if (finished.isEmpty()) return;
+        var taken = Objects.requireNonNull(transactions.execute(status -> sandboxes.takeBackFinished(finished, BATCH)));
+        for (var row : taken) {
+            meters.counter(AgentMetrics.AGENT_SANDBOX_REAPED, "reason", "finished")
+                    .increment();
+            SandboxEvents.event(log.atInfo(), "agent.sandbox.taken_back", row)
+                    .addKeyValue("sandbox.reason", "finished")
+                    .log("Sandbox whose claim finished taken back; its subject can start a new one");
+        }
     }
 
     /** Each claim on its own: one that the API refuses stays for the next tick, and the rest go on. */

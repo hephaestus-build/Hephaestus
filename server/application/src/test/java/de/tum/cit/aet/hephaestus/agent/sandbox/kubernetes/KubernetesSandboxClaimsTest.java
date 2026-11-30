@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxClaims;
 import io.fabric8.kubernetes.api.model.DeleteOptions;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResourceBuilder;
+import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.PodStatus;
@@ -102,7 +103,7 @@ class KubernetesSandboxClaimsTest {
                 .isNull();
         claims().delete("agent-two");
 
-        assertThat(claims().names()).doesNotContain("agent-two");
+        assertThat(claims().list()).extracting(SandboxClaims.ListedClaim::name).doesNotContain("agent-two");
     }
 
     @Test
@@ -122,7 +123,64 @@ class KubernetesSandboxClaimsTest {
                         .build())
                 .create();
 
-        assertThat(claims().names()).contains("agent-three").doesNotContain("isolation-gate-a");
+        assertThat(claims().list())
+                .extracting(SandboxClaims.ListedClaim::name)
+                .contains("agent-three")
+                .doesNotContain("isolation-gate-a");
+    }
+
+    @Test
+    void shouldMarkOnlyAClaimWhoseFinishedConditionIsTrueAndLeaveOutAClaimThatIsBeingDeleted() {
+        // As the controller reported the three claims whose Pods exited at a rollout.
+        store("agent-exited", List.of(condition("Finished", "True"), condition("Ready", "False")), false);
+        store("agent-running", List.of(condition("Ready", "True")), false);
+        store("agent-unfinished", List.of(condition("Finished", "False")), false);
+        store("agent-new", null, false);
+        store("agent-going", List.of(condition("Finished", "True")), true);
+        Objects.requireNonNull(client)
+                .genericKubernetesResources(KubernetesSandboxClaims.CLAIMS)
+                .inNamespace(NAMESPACE)
+                .withName("agent-going")
+                .delete();
+
+        var listed = claims().list();
+
+        assertThat(listed)
+                .contains(
+                        new SandboxClaims.ListedClaim("agent-exited", true),
+                        new SandboxClaims.ListedClaim("agent-running", false),
+                        new SandboxClaims.ListedClaim("agent-unfinished", false),
+                        new SandboxClaims.ListedClaim("agent-new", false));
+        assertThat(listed)
+                .as("a claim that is being deleted is gone for its owner, finished or not")
+                .extracting(SandboxClaims.ListedClaim::name)
+                .doesNotContain("agent-going");
+    }
+
+    /** A claim of this owner with these status conditions; a finalizer keeps it while it is being deleted. */
+    private void store(String name, @Nullable List<Map<String, String>> conditions, boolean finalizer) {
+        var metadata = new ObjectMetaBuilder()
+                .withName(name)
+                .withNamespace(NAMESPACE)
+                .addToLabels(
+                        KubernetesSandboxClaims.SANDBOX_LABEL, UUID.randomUUID().toString());
+        if (finalizer) metadata.addToFinalizers("hephaestus.build/test-hold");
+        var claim = new GenericKubernetesResourceBuilder()
+                .withApiVersion(KubernetesSandboxClaims.API_VERSION)
+                .withKind(KubernetesSandboxClaims.KIND)
+                .withMetadata(metadata.build())
+                .build();
+        claim.setAdditionalProperty("spec", Map.of("warmPoolRef", Map.of("name", "rel-sandbox-review")));
+        if (conditions != null) claim.setAdditionalProperty("status", Map.of("conditions", conditions));
+        Objects.requireNonNull(client)
+                .genericKubernetesResources(KubernetesSandboxClaims.CLAIMS)
+                .inNamespace(NAMESPACE)
+                .resource(claim)
+                .create();
+    }
+
+    private static Map<String, String> condition(String type, String status) {
+        return Map.of("type", type, "status", status, "lastTransitionTime", "2026-11-30T11:09:46Z");
     }
 
     @Test

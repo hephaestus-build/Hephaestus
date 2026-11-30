@@ -154,8 +154,10 @@ final class ReviewSandboxStub implements SandboxClaims {
     }
 
     @Override
-    public List<String> names() {
-        return List.copyOf(claims.keySet());
+    public List<ListedClaim> list() {
+        return claims.keySet().stream()
+                .map(name -> new ListedClaim(name, false))
+                .toList();
     }
 
     @Override

@@ -102,6 +102,7 @@ de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.limitClaimT
 de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.maintenanceBarrierLifted()
 de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.retire(long, long, long, int)
 de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.retireIdleConversation()
+de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.takeBackFinished(java.util.Collection, int)
 de.tum.cit.aet.hephaestus.agent.scan.ScanDriver.tick()
 de.tum.cit.aet.hephaestus.agent.usage.InstanceCallRecovery
 de.tum.cit.aet.hephaestus.agent.usage.LlmUsageAdminService.getReport(java.time.YearMonth)

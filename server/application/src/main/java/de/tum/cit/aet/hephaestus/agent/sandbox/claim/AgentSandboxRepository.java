@@ -313,6 +313,24 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
     Optional<SandboxRow> takeBackLost(
             @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("claimName") String claimName);
 
+    /**
+     * Takes back the live sandboxes of these finished claims, in either live state. A claim name belongs to one sandbox,
+     * so a newer sandbox of the same subject, with its own claim, stays. A row that another replica holds or takes back
+     * at the same moment is skipped.
+     */
+    @WorkspaceAgnostic("The reaper compares the claims of the namespace with the rows of every workspace")
+    @Query(value = """
+            WITH picked AS (
+              SELECT id FROM agent_sandbox
+               WHERE claim_name IN (:claimNames) AND state IN ('REQUESTED', 'READY')
+               LIMIT :batch FOR UPDATE SKIP LOCKED)
+            UPDATE agent_sandbox s SET state = 'DELETING' FROM picked
+             WHERE s.id = picked.id AND s.state IN ('REQUESTED', 'READY')
+            RETURNING s.id, COALESCE(s.workspace_id, 0) AS "workspaceId", s.subject_key AS "subjectKey", s.kind,
+                      s.claim_name AS "claimName", s.state, s.shutdown_at AS "shutdownAt"
+            """, nativeQuery = true)
+    List<SandboxRow> takeBackFinished(@Param("claimNames") Collection<String> claimNames, @Param("batch") int batch);
+
     /** The sandboxes whose claims are being deleted, oldest first, including the ones whose earlier delete failed. */
     @WorkspaceAgnostic("The reaper deletes the claims of every workspace; each row carries its workspace")
     @Query(value = "SELECT" + COLUMNS + """

@@ -520,7 +520,11 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         }
 
         @Override
-        public List<String> names() {
+        public List<ListedClaim> list() {
+            return names().stream().map(name -> new ListedClaim(name, false)).toList();
+        }
+
+        List<String> names() {
             try (var files = Files.list(root)) {
                 return files.map(file -> file.getFileName().toString()).toList();
             } catch (IOException failure) {

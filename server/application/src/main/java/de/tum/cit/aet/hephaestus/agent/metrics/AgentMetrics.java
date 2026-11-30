@@ -41,7 +41,8 @@ public final class AgentMetrics {
     public static final String AGENT_RUN_REAPER_FAILURE = "agent.run.reaper.failure";
     /**
      * Sandboxes taken back, by reason: {@code expired}, {@code start_limit}, {@code held} for a review sandbox whose
-     * subject's runs are all held, {@code idle}, {@code lost} for a ready sandbox whose claim is gone, or {@code orphan}.
+     * subject's runs are all held, {@code idle}, {@code lost} for a ready sandbox whose claim is gone, {@code finished}
+     * for a live sandbox whose claim reports that its Pod exited, or {@code orphan}.
      */
     public static final String AGENT_SANDBOX_REAPED = "agent.sandbox.reaped";
     /** Ticks or claim deletes of the sandbox reaper that failed; each is tried again on the next tick. */

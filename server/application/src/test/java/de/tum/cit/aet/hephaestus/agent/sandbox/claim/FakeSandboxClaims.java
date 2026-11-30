@@ -13,6 +13,8 @@ final class FakeSandboxClaims implements SandboxClaims {
     final List<String> creates = new CopyOnWriteArrayList<>();
     volatile boolean failCreates;
     volatile boolean failDeletes;
+    /** The claims that report {@code Finished=True}: their Pods reached a terminal phase. */
+    final Set<String> finished = ConcurrentHashMap.newKeySet();
     /** Each claim's Pod status; a claim without one has no Pod. */
     final Map<String, PodEnd> pods = new ConcurrentHashMap<>();
 
@@ -36,8 +38,10 @@ final class FakeSandboxClaims implements SandboxClaims {
     }
 
     @Override
-    public List<String> names() {
-        return List.copyOf(Set.copyOf(created.keySet()));
+    public List<ListedClaim> list() {
+        return Set.copyOf(created.keySet()).stream()
+                .map(name -> new ListedClaim(name, finished.contains(name)))
+                .toList();
     }
 
     @Override

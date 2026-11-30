@@ -73,12 +73,25 @@ public final class KubernetesSandboxClaims implements SandboxClaims {
     }
 
     @Override
-    public List<String> names() {
+    public List<ListedClaim> list() {
         // A claim that is being deleted is gone for its owner; listing it again would delete it again.
         return claims().withLabel(SANDBOX_LABEL).list().getItems().stream()
                 .filter(claim -> claim.getMetadata().getDeletionTimestamp() == null)
-                .map(claim -> claim.getMetadata().getName())
+                .map(claim -> new ListedClaim(claim.getMetadata().getName(), finished(claim)))
                 .toList();
+    }
+
+    /**
+     * The claim's {@code Finished} condition is true. The controller sets it only while the sandbox's Pod is in a
+     * terminal phase, and a terminal Pod never runs again. Only a well-formed true condition counts.
+     */
+    static boolean finished(GenericKubernetesResource claim) {
+        if (!(claim.getAdditionalProperties().get("status") instanceof Map<?, ?> status)) return false;
+        if (!(status.get("conditions") instanceof List<?> conditions)) return false;
+        return conditions.stream()
+                .anyMatch(condition -> condition instanceof Map<?, ?> fields
+                        && "Finished".equals(fields.get("type"))
+                        && "True".equals(fields.get("status")));
     }
 
     @Override
