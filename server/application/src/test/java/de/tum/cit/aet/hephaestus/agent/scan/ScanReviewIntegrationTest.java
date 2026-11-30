@@ -92,11 +92,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
     @Test
     void serialFileJobsUseTheSameQueueAndWaitForTerminalProcessing() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("serial-scan-runtime"));
-        var first = RuntimeJobTestData.persistParent(jdbc, job(workspace.getId(), UUID.randomUUID()));
-        jdbc.update(
-                "UPDATE review SET kind='SCAN',budget_usd=10 WHERE id=? AND workspace_id=?",
-                first.getReviewId(),
-                workspace.getId());
+        var first = RuntimeJobTestData.persistParent(jdbc, job(workspace.getId(), UUID.randomUUID()), ReviewKind.SCAN);
         jobs.saveAndFlush(first);
         var second = job(workspace.getId(), first.getReviewId());
         second.setInput(first.getInput());
@@ -169,10 +165,10 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         cancelled.setCancellationReason(ReviewJobCancellationReason.NO_SANDBOX_ROOM);
         cancelled.setCompletedAt(Instant.now());
         cancelled.setProcessingStatus(ProcessingStatus.FAILED);
-        RuntimeJobTestData.persistParent(jdbc, cancelled);
+        RuntimeJobTestData.persistParent(jdbc, cancelled, ReviewKind.SCAN);
         jobs.saveAndFlush(cancelled);
         jdbc.update(
-                "UPDATE review SET kind='SCAN',budget_usd=10,status='RUNNING' WHERE id=? AND workspace_id=?",
+                "UPDATE review SET status='RUNNING' WHERE id=? AND workspace_id=?",
                 cancelled.getReviewId(),
                 workspace.getId());
         var file = RuntimeReviewTestData.assignment(null, null);
@@ -236,10 +232,10 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         refused.setCompletedAt(Instant.now());
         refused.setProcessingStatus(ProcessingStatus.DONE);
         refused.setOutput(new JsonMapper().createObjectNode().put("outcome", "AUTHORITY_CHANGED"));
-        RuntimeJobTestData.persistParent(jdbc, refused);
+        RuntimeJobTestData.persistParent(jdbc, refused, ReviewKind.SCAN);
         jobs.saveAndFlush(refused);
         jdbc.update(
-                "UPDATE review SET kind='SCAN',budget_usd=10,status='RUNNING' WHERE id=? AND workspace_id=?",
+                "UPDATE review SET status='RUNNING' WHERE id=? AND workspace_id=?",
                 refused.getReviewId(),
                 workspace.getId());
         var file = RuntimeReviewTestData.assignment(null, null);
