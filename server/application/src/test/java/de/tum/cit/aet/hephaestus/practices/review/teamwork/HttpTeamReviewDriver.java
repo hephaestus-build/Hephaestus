@@ -16,11 +16,14 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     private final WebTestClient http;
     private final String workspace;
     private final String staffToken;
+    private final List<Long> people;
 
-    HttpTeamReviewDriver(WebTestClient http, String workspaceSlug, String staffToken) {
+    /** {@code people} are the account ids of two current members of the workspace, who join the team. */
+    HttpTeamReviewDriver(WebTestClient http, String workspaceSlug, String staffToken, List<Long> people) {
         this.http = http;
         this.workspace = "/workspaces/" + workspaceSlug;
         this.staffToken = staffToken;
+        this.people = List.copyOf(people);
     }
 
     private record Created(UUID id) {}
@@ -52,8 +55,17 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     }
 
     @Override
-    public List<UUID> twoMembers(UUID team) {
-        throw unwritten();
+    public List<Long> twoMembers(UUID team) {
+        for (long person : people) {
+            http.put()
+                    .uri(workspace + "/admin/team-projects/{team}/members/{account}", team, person)
+                    .headers(h -> h.setBearerAuth(staffToken))
+                    .exchange()
+                    .expectStatus()
+                    .isNoContent()
+                    .expectBody(Void.class);
+        }
+        return people;
     }
 
     @Override
@@ -63,12 +75,12 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public UUID submit(
-            UUID member, UUID setup, Captures.Capture capture, String snapshot, URI liveLink, UUID requestKey) {
+            long member, UUID setup, Captures.Capture capture, String snapshot, URI liveLink, UUID requestKey) {
         throw unwritten();
     }
 
     @Override
-    public UUID requestReview(UUID member, UUID version) {
+    public UUID requestReview(long member, UUID version) {
         throw unwritten();
     }
 
@@ -78,12 +90,12 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     }
 
     @Override
-    public Read readInApp(UUID member, UUID review) {
+    public Read readInApp(long member, UUID review) {
         throw unwritten();
     }
 
     @Override
-    public Read readInEditor(UUID member, UUID review) {
+    public Read readInEditor(long member, UUID review) {
         throw unwritten();
     }
 
@@ -93,32 +105,32 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     }
 
     @Override
-    public void leave(UUID team, UUID member) {
+    public void leave(UUID team, long member) {
         throw unwritten();
     }
 
     @Override
-    public UUID outsider() {
+    public long outsider() {
         throw unwritten();
     }
 
     @Override
-    public int statusFor(UUID person, UUID review) {
+    public int statusFor(long person, UUID review) {
         throw unwritten();
     }
 
     @Override
-    public String capturedSnapshot(UUID member, UUID version) {
+    public String capturedSnapshot(long member, UUID version) {
         throw unwritten();
     }
 
     @Override
-    public void withdraw(UUID member, UUID version) {
+    public void withdraw(long member, UUID version) {
         throw unwritten();
     }
 
     @Override
-    public Served served(UUID person, UUID version) {
+    public Served served(long person, UUID version) {
         throw unwritten();
     }
 

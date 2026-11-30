@@ -32,38 +32,39 @@ interface TeamReviewDriver {
     /** Staff create a team project and answer its id. */
     UUID createTeamProject(String name);
 
-    List<UUID> twoMembers(UUID team);
+    /** Staff add two people of the workspace to the team and answer their account ids. */
+    List<Long> twoMembers(UUID team);
 
     /** Staff offer the practice to the team as a review setup. */
     UUID offer(UUID team, long practice);
 
     /** Submits a snapshot with the link to its live source, which is for navigation and is never fetched. */
-    UUID submit(UUID member, UUID setup, Captures.Capture capture, String snapshot, URI liveLink, UUID requestKey);
+    UUID submit(long member, UUID setup, Captures.Capture capture, String snapshot, URI liveLink, UUID requestKey);
 
-    UUID requestReview(UUID member, UUID version);
+    UUID requestReview(long member, UUID version);
 
     /** Runs the existing review for this request, with a candidate that cites these lines. */
     void runReview(UUID review, List<Captures.Cited> cited);
 
-    Read readInApp(UUID member, UUID review);
+    Read readInApp(long member, UUID review);
 
-    Read readInEditor(UUID member, UUID review);
+    Read readInEditor(long member, UUID review);
 
     long composerRuns(UUID review);
 
-    void leave(UUID team, UUID member);
+    void leave(UUID team, long member);
 
     /** A member of another workspace. */
-    UUID outsider();
+    long outsider();
 
-    int statusFor(UUID person, UUID review);
+    int statusFor(long person, UUID review);
 
     /** The captured snapshot of the version, as the member downloads it. */
-    String capturedSnapshot(UUID member, UUID version);
+    String capturedSnapshot(long member, UUID version);
 
-    void withdraw(UUID member, UUID version);
+    void withdraw(long member, UUID version);
 
-    Served served(UUID person, UUID version);
+    Served served(long person, UUID version);
 
     /** The reviews that the staff result list names. */
     List<UUID> staffList();
