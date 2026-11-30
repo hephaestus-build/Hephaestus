@@ -1,4 +1,3 @@
-import { focusManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -69,34 +68,37 @@ it("reloads the goal and says so when an edit names a stale revision", async () 
 	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(elsewhere);
 });
 
-it("keeps the words being typed when the window gets focus again", async () => {
-	let reads = 0;
-	server.use(
-		http.get(GOAL, () => {
-			reads += 1;
-			return HttpResponse.json({ revision: 1, words: WORDS });
-		}),
-	);
+it("says so when the goal changed elsewhere while the person types, and shows the saved goal", async () => {
+	const elsewhere = "Ask one question before I suggest a change.";
+	let current = { revision: 1, words: WORDS };
+	server.use(http.get(GOAL, () => HttpResponse.json(current)));
 	const queryClient = testQueryClient();
 	const user = userEvent.setup();
 	renderRouteAt("/our-work", queryClient);
 	await user.type(await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT), " Today.");
 
-	try {
-		// A focus refetch starts synchronously, so a fetch would show here at once.
-		act(() => {
-			focusManager.setFocused(false);
-			focusManager.setFocused(true);
-		});
-		expect(queryClient.isFetching({ queryKey: getPersonalGoalQueryKey() })).toBe(0);
-	} finally {
-		focusManager.setFocused(undefined);
-	}
+	// A window focus or a recovered session refetches the goal; another tab saved it meanwhile.
+	current = { revision: 2, words: elsewhere };
+	await act(async () => queryClient.invalidateQueries({ queryKey: getPersonalGoalQueryKey() }));
 
-	expect(reads).toBe(1);
-	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(
-		`${WORDS} Today.`,
-	);
+	const alert = await screen.findByRole("alert");
+	expect(alert.textContent).toContain("Your goal changed elsewhere");
+	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(elsewhere);
+});
+
+it("shows a goal that changed elsewhere without a notice when nothing was being typed", async () => {
+	const elsewhere = "Ask one question before I suggest a change.";
+	let current = { revision: 1, words: WORDS };
+	server.use(http.get(GOAL, () => HttpResponse.json(current)));
+	const queryClient = testQueryClient();
+	renderRouteAt("/our-work", queryClient);
+	await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT);
+
+	current = { revision: 2, words: elsewhere };
+	await act(async () => queryClient.invalidateQueries({ queryKey: getPersonalGoalQueryKey() }));
+
+	await screen.findByDisplayValue(elsewhere);
+	expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("forgets the goal at its revision, and a new goal saves after the forget", async () => {

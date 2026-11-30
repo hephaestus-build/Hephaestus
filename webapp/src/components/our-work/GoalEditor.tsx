@@ -77,10 +77,7 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 					onRetry={state.onRetry}
 				/>
 			)}
-			{state.status === "ready" && (
-				// A new revision is a new subject: remount so the field shows the saved words.
-				<GoalForm key={state.goal.revision} state={state} onSave={onSave} onForget={onForget} />
-			)}
+			{state.status === "ready" && <GoalForm state={state} onSave={onSave} onForget={onForget} />}
 		</section>
 	);
 }
@@ -94,7 +91,18 @@ function GoalForm({
 	const { goal, pending, stale, failed } = state;
 	const savedWords = goal.words ?? "";
 	const [words, setWords] = useState(savedWords);
+	const [shown, setShown] = useState({ revision: goal.revision, words: savedWords });
+	const [changedElsewhere, setChangedElsewhere] = useState(false);
 	const [confirmingForget, setConfirmingForget] = useState(false);
+	if (goal.revision !== shown.revision) {
+		// A new revision replaces the field. An edit that neither the old nor the new goal holds was not saved, so the
+		// page says so: a refetch, from focus or from a recovered session, must not drop it without a word.
+		const edit = words.trim();
+		setChangedElsewhere(edit !== shown.words && edit !== savedWords);
+		setShown({ revision: goal.revision, words: savedWords });
+		setWords(savedWords);
+	}
+	const changed = stale === true || changedElsewhere;
 	const trimmed = words.trim();
 	const canSave = trimmed !== "" && trimmed !== savedWords;
 	// The wire sends a forgotten goal's words as null.
@@ -110,11 +118,12 @@ function GoalForm({
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (canSave && pending === undefined) {
+					setChangedElsewhere(false);
 					onSave(goal.revision, trimmed);
 				}
 			}}
 		>
-			{stale === true && (
+			{changed && (
 				<Alert variant="warning" role="alert">
 					<InfoIcon />
 					<AlertTitle>Your goal changed elsewhere</AlertTitle>
@@ -124,7 +133,7 @@ function GoalForm({
 					</AlertDescription>
 				</Alert>
 			)}
-			{forgotten && stale !== true && (
+			{forgotten && !changed && (
 				<Alert>
 					<InfoIcon />
 					<AlertTitle>You forgot your goal</AlertTitle>
@@ -189,6 +198,7 @@ function GoalForm({
 									variant="destructive"
 									onClick={() => {
 										setConfirmingForget(false);
+										setChangedElsewhere(false);
 										onForget(goal.revision);
 									}}
 								>
