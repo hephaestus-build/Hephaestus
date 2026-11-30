@@ -58,7 +58,7 @@ Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | running, waiting and held-for-budget counts, the oldest wait, reviews finished in the last hour and day, and the rate per hour, as they stand now. The head of the queue as review id, job status, held for budget, item reference and since |
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | median and 90th percentile of each stage, and the share of each stage, over the last 7, 30 or 90 days; reviews waiting long, as they stand now; reviews finished after merge |
 
-- The queue head is what `list_reviews` already returns for those reviews. It leaves out `progress`: an attempt's ended practices stay private until the review's last attempt admits them (ADR 0063).
+- The queue head is what `list_reviews` already returns for those reviews. It leaves out `progress`: an attempt's ended practices stay private until the review's last attempt admits them ([ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), which supersedes ADR 0063).
 - `get_review_timing` leaves out `feedbackWithheldAsMerged`, which counts feedback. Withheld feedback by stop reason in `get_practice_insights` covers it, under the rules of decision 2.
 - A stage time or a failed review is about Hephaestus's operation, never about anyone's work. Each description says so.
 
@@ -73,6 +73,7 @@ Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp
 
   The people are the ones that each review attributes its item to, as model routing reads them. An admin's own work is never hidden from that admin.
 - **Every number is a sum of published cells.** A practice's total, a week's total and the workspace total add only the cells that go out. Subtraction between two numbers, or between two calls, gives a sum of published cells, and no published cell holds one review alone.
+- **Team reviews stay out.** A result or a feedback of a review with the team audience never counts, as `TeamAudience.RESULT` and `TeamAudience.FEEDBACK` already keep it out of every overview query ([ADR 0167](0167-a-project-has-one-reviews-workflow.md) decision 3). Only the team reads a team review.
 - **No breakdown** by review, item, person, repository or team. Reason and state values are codes from the server's known lists; a code outside them goes out as `UNKNOWN`.
 - **No filter.** The tool takes only the number of closed weeks. It accepts no practice, state, destination or reason filter, so no two filtered calls can be subtracted.
 - **The accepted residue.** A closed cell can still change in three ways: a feedback's state changes (awaiting approval to delivered), a result is marked incorrect, or an erasure removes a person's results. Two calls can then show that one feedback or one result of a practice in a past week changed. They show no text, and an erasure is the person's own request.
@@ -127,7 +128,7 @@ It projects them to a new record, as every tool does: no `startedBy`, `person`, 
 - It returns no claim, quote, citation, title or feedback body.
 - **It follows the trial rule of ADR 0110 (Update 2026-11-16) for codes:** a result and a feedback state are codes, and they go out whatever the people's AI choice. No text from the work goes out, so the AI choice has nothing more to hold back.
 - A practice status `WITHHELD` (practice readiness, ADR 0069) is not withheld feedback. The description says so.
-- A hidden or unavailable review (`contentState`) returns no practices, as `get_review` does.
+- A hidden or unavailable review (`contentState`) returns no practices and no feedback, as `get_review` returns no practices.
 
 7\. **`find_item`** resolves `owner/name#12` or `owner/name!12` to the item id that `list_reviews` takes (`itemId`, added by #5762). It maps to `ItemController.list`, which gains two filters, `repository` (the name with owner) and `number`. It parses no URL (ADR 0110 § Surfaces). It needs `practices:read`.
 
@@ -175,10 +176,10 @@ Each tool pull request reports its before and after numbers in its body.
 
 ## Confirmation
 
-- `PracticeInsightServiceTest` fails when it counts the current week, when a cell whose attributed results come from one person other than the reader goes out (also beside work attributed to nobody), when a cell of one review goes out, when a cell of the reader's own work is suppressed, or when a practice, week or workspace total adds a suppressed cell. It also fails when two calls, one before and one after a review finishes, differ.
+- `PracticeInsightServiceTest` fails when it counts the current week, when a cell whose attributed results come from one person other than the reader goes out (also beside work attributed to nobody), when a cell of one review goes out, when a cell of the reader's own work is suppressed, or when a practice, week or workspace total adds a suppressed cell. It also fails when two calls, one before and one after a review finishes, differ, or when a result or a feedback of a team review counts.
 - `McpInsightToolsIntegrationTest` fails when an insight tool returns an account id, accepts a review or item filter, returns `progress` in the queue head, or answers for another workspace. It also fails when a description of `doesNotApply`, `couldNotDetermine`, `withheld` or `suppressedWeeks` does not say what it is not.
 - `ReviewHealthServiceTest` fails when a rule fires below its threshold or stays silent above it, one test for each row of decision 4.
-- `McpExplainReviewIntegrationTest` fails when `explain_review` answers a grant without `reviews:explain`, or returns text, a person or an account id.
+- `McpExplainReviewIntegrationTest` fails when `explain_review` answers a grant without `reviews:explain`, returns text, a person or an account id, or returns a practice or a feedback of a hidden review.
 - `McpListToolSizeTest` (added by #5762) holds every insight tool's largest result under 16 KiB.
 
 ## Revisit trigger
