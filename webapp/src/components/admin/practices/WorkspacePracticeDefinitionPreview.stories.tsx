@@ -55,13 +55,21 @@ export const Complete: Story = {
 		await expect(row("Scan support")).toHaveTextContent("Not included in scans");
 		await expect(row("Version")).toHaveTextContent("Version 4");
 		await expect(canvas.queryByText(/definePracticeScript/u)).not.toBeInTheDocument();
-		await userEvent.click(canvas.getByRole("button", { name: "Practice script" }));
+		// What a screen reader announces: a collapsed button in an `h3`, in Safari's Tab order.
+		const decides = canvas.getByRole("button", { name: "How it decides" });
+		const scriptFold = canvas.getByRole("button", { name: "Practice script" });
+		for (const fold of [decides, scriptFold]) {
+			await expect(fold.closest("h3")).not.toBeNull();
+			await expect(fold).toHaveAttribute("aria-expanded", "false");
+			await expect(fold).toHaveAttribute("tabindex", "0");
+		}
+		await userEvent.click(scriptFold);
+		await expect(scriptFold).toHaveAttribute("aria-expanded", "true");
 		// Each source line is separate; both the import and the call name the helper.
 		await waitFor(async () => {
 			await expect(canvas.getAllByText(/definePracticeScript/u)[0]).toBeVisible();
 		});
 		await expect(canvas.getByRole("button", { name: "Copy practice script" })).toBeEnabled();
-		const decides = canvas.getByRole("button", { name: "How it decides" });
 		await expect(precedes(settings, decides)).toBe(true);
 	},
 };
