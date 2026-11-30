@@ -174,6 +174,10 @@ public class ConversationLedgerNotifications implements DisposableBean {
         if (change instanceof ConversationLedgerEvents.ScopeChanged scope) {
             progress.scopeChanged(scope);
         }
+        // Before any listener, so a stream's snapshot after the change reads no partial answer from before it.
+        if (change instanceof ConversationLedgerEvents.ContextChanged context) {
+            progress.contextChanged(context);
+        }
         for (Listener listener : listeners) {
             switch (change) {
                 case ConversationLedgerEvents.TurnChanged turn -> deliver(() -> listener.turnChanged(turn));

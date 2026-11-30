@@ -62,6 +62,15 @@ public class ConversationSandboxRevocations {
         }
     }
 
+    /**
+     * Whether a conversation turn's model request may go to its provider now. No erasure of what the workspace's turns
+     * read holds the context fence, and the run's sandbox is not revoked, though the attempt's lease still runs. The
+     * caller's transaction keeps the fence shared through the handoff, so an erasure waits for it.
+     */
+    public boolean admitsModelCall(long workspaceId, UUID runId) {
+        return conversations.tryShareContext(workspaceId) && sandboxes.servesRunLive(workspaceId, runId);
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void historyRemoved(ConversationLedgerEvents.ScopeChanged change) {
         String[] subjects = conversations.treeIds(change.workspaceId(), change.accountId()).stream()

@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
@@ -469,30 +470,81 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(ConversationTurn.Status.RUNNING);
     }
 
+    /** An erasure of what the workspace's turns read commits while the context is built: no answer leaves. */
     @Test
-    void shouldAnswerNoContextThatAPersonErasureOvertook() {
+    void shouldAnswerNoContextThatAContextChangeOvertook() {
         ask("Question");
         SandboxRun run = claim();
-        var copyFence = mock(PersonDataCopyFence.class);
-        when(copyFence.tryHoldForCapture()).thenReturn(true);
-        var observed = new ConversationTurns(
-                turnAccess,
-                beans.getBean(ConversationAccess.class),
-                beans.getBean(PersonDataWriteFence.class),
-                copyFence,
-                runs,
-                turns,
-                sandboxes,
-                transactions);
-        var read = new AtomicBoolean();
-        doAnswer(call -> read.get()).when(copyFence).erasedSince(any(), any());
-        assertThatThrownBy(() -> observed.read(run, turn -> {
-                    // The erasure completes while the context is built.
-                    read.set(true);
+
+        assertThatThrownBy(() -> held.read(run, turn -> {
+                    transactions.executeWithoutResult(
+                            status -> beans.publishEvent(new AgentContextChangedEvent(workspace.getId())));
                     return turn.turnId();
                 }))
                 .isInstanceOf(StaleRunException.class);
-        assertThat(runs.find(run.fence().run()).orElseThrow().getState()).isEqualTo(AgentRunState.LEASED);
+    }
+
+    /**
+     * While an erasure holds the workspace's context fence, a write of a turn there waits for nothing and asks the host
+     * to try again; a turn of another workspace writes. After the erasure ends, the write passes.
+     */
+    @Test
+    void shouldAnswerBusyWhileAnErasureHoldsTheWorkspacesContextFence() throws Exception {
+        ConversationTurn asked = ask("Question");
+        SandboxRun run = claim();
+        var fence = beans.getBean(ConversationContextFence.class);
+        var holding = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var eraser = Executors.newSingleThreadExecutor()) {
+            var erasure = eraser.submit(() -> transactions.executeWithoutResult(status -> {
+                fence.exclude(List.of(workspace.getId()));
+                holding.countDown();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            assertThat(holding.await(30, TimeUnit.SECONDS)).isTrue();
+            try {
+                assertThatThrownBy(() -> held.write(run, false, turn -> turn.turnId()))
+                        .isInstanceOfSatisfying(ErrorResponseException.class, busy -> {
+                            assertThat(busy.getStatusCode().value()).isEqualTo(503);
+                            assertThat(busy.getHeaders().getFirst(HttpHeaders.RETRY_AFTER))
+                                    .isEqualTo("1");
+                        });
+                Boolean otherFree = transactions.execute(status -> fence.tryShare(workspace.getId() + 1_000_000));
+                assertThat(otherFree).as("another workspace's fence is free").isTrue();
+            } finally {
+                release.countDown();
+            }
+            erasure.get(30, TimeUnit.SECONDS);
+        }
+
+        UUID written = held.write(run, false, turn -> turn.turnId());
+        assertThat(written).isEqualTo(asked.getId());
+    }
+
+    /** A model call of the attempt is refused once the change revoked its sandbox, though its lease still runs. */
+    @Test
+    void shouldAdmitNoModelCallAfterAContextChangeRevokedTheSandbox() {
+        ConversationTurn turn = ask("Question");
+        SandboxRun run = claim();
+        UUID runId = run.fence().runId();
+        int epoch = run.fence().epoch();
+        Boolean before = transactions.execute(status ->
+                beans.getBean(ConversationSandboxRevocations.class).admitsModelCall(workspace.getId(), runId));
+        assertThat(before).isTrue();
+
+        transactions.executeWithoutResult(
+                status -> beans.publishEvent(new AgentContextChangedEvent(workspace.getId())));
+
+        assertThat(turnAccess.hasLiveLease(workspace.getId(), turn.getId(), epoch, runId))
+                .as("the lease runs until it expires")
+                .isTrue();
+        Boolean after = transactions.execute(status ->
+                beans.getBean(ConversationSandboxRevocations.class).admitsModelCall(workspace.getId(), runId));
+        assertThat(after).isFalse();
     }
 
     @Test

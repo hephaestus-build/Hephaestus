@@ -259,6 +259,17 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
             """, nativeQuery = true)
     int revokeConversations(@Param("workspaceId") long workspaceId);
 
+    /** Whether a conversation sandbox of the run's subject is still live: a revocation has not taken it back. */
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM agent_run r
+                JOIN agent_sandbox s ON s.workspace_id = r.workspace_id AND s.subject_key = r.concurrency_key
+                                    AND s.kind = 'CONVERSATION' AND s.state IN ('REQUESTED', 'READY')
+                WHERE r.id = :runId AND r.workspace_id = :workspaceId
+            )
+            """, nativeQuery = true)
+    boolean servesRunLive(@Param("workspaceId") long workspaceId, @Param("runId") UUID runId);
+
     /**
      * The reaper's one rule. A live sandbox is taken back when its shutdown time passed, when it did not call the
      * gateway within the start limit, or when its subject has no queued or leased run and it leased no run for its

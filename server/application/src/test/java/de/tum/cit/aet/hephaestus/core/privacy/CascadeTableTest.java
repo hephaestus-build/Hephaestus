@@ -156,10 +156,15 @@ class CascadeTableTest extends BaseUnitTest {
             + " monitor left no monitoring change follows. An SCM disconnect erases its mirror, which announces the"
             + " change.";
 
-    /** A partial answer is Hephaestus's own words, which a revoked turn keeps until it ends. */
-    private static final String PARTIAL_REVOKED = "A partial answer holds Hephaestus's own words, as an answer does."
-            + " The revocation refuses the attempt's next write, but does not end the turn. Gap, owned by #5141: a"
-            + " server serves the last partial answer until the turn ends.";
+    /** Every server drops the partial answers of a workspace whose context changed, and so does every stream. */
+    private static final List<String> PARTIAL_DROPPED = List.of(
+            "conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspaceAndKeepOnlyTheFeedbackTheyCalled",
+            "agent.conversation.web.ConversationLiveHubTest#shouldSendNoPartialAnswerReadBeforeAContextChangeAfterIt",
+            SANDBOX_RUNS + "shouldAnswerBusyWhileAnErasureHoldsTheWorkspacesContextFence",
+            SANDBOX_RUNS + "shouldAdmitNoModelCallAfterAContextChangeRevokedTheSandbox");
+
+    private static final String PARTIAL_REVOKED = "The context change revokes the sandboxes, so the attempt writes no"
+            + " later frame, and its feedback calls stay for the settlement of its end.";
 
     /** The gap of every stored dependent under a narrowing: #4907 owns the authorization generations of ADR 0134. */
     private static final String NARROWING_GAP =
@@ -269,18 +274,22 @@ class CascadeTableTest extends BaseUnitTest {
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.PARTIAL_ANSWER,
-                    Action.KEEP,
-                    List.of(),
+                    Action.EVICT,
+                    PARTIAL_DROPPED,
                     PARTIAL_REVOKED),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.PARTIAL_ANSWER,
-                    Action.KEEP,
-                    List.of(),
-                    "A partial frame is refused once the erasure holds the copy fence. Gap, owned by #5141: a frame"
-                            + " written between the erasure's admission and the fence, and the last frame, are served"
-                            + " until the turn ends."),
-            new Cell(CascadeCause.NARROWING, CascadeDependent.PARTIAL_ANSWER, Action.KEEP, List.of(), PARTIAL_REVOKED),
+                    Action.EVICT,
+                    PARTIAL_DROPPED,
+                    "The erasure step holds the context fence of each workspace it selects, so a frame there is"
+                            + " refused while it runs. " + PARTIAL_REVOKED),
+            new Cell(
+                    CascadeCause.NARROWING,
+                    CascadeDependent.PARTIAL_ANSWER,
+                    Action.EVICT,
+                    PARTIAL_DROPPED,
+                    PARTIAL_REVOKED),
             // DERIVED_ANSWER
             new Cell(
                     CascadeCause.REMOVAL,

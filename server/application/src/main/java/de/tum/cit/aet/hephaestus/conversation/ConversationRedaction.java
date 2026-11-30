@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TurnRuns;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -51,7 +50,6 @@ public class ConversationRedaction {
 
     private static final String SEARCH_CONVERSATION = "search_conversation";
 
-    private final PersonDataCopyFence copies;
     private final ConversationEntryRepository entries;
     private final ConversationHistoryRemoval historyRemoval;
     private final ConversationTurnRepository turns;
@@ -60,12 +58,6 @@ public class ConversationRedaction {
     private final ApplicationEventPublisher events;
     private final ObjectMapper mapper;
     private final ConversationBasis basis;
-
-    /** An attempt may have retained copied context even when it made no new tool call. */
-    @Transactional(readOnly = true)
-    public boolean personErasedSince(Instant startedAt) {
-        return copies.erasedSince(ConversationEntryRepository.COPIES_PERSON_DATA_STORE, startedAt);
-    }
 
     /**
      * Redacts history whose retention ended and fences the running turns that can read it in one transaction. What
@@ -179,16 +171,16 @@ public class ConversationRedaction {
      * question when the attempt read words that were erased since. The caller holds the main conversation row of the
      * attempt's tree.
      *
+     * <p>A person erasure needs no check here: its step holds the context fence of each workspace it erases in and revokes
+     * their sandboxes ({@link ConversationContextFence}), so an attempt there either ended before the step selected, or
+     * cannot end after it.
+     *
      * @param attempt the turn whose attempt appended the entries, with its start and its basis
-     * @param personErased whether the person-erasure step that redacts the tool results that copy anyone's data
-     *     ({@link ConversationEntryRepository#COPIES_PERSON_DATA}) ran since the attempt started. That step runs after every
-     *     step that erases a source, so the attempt may have read the person's data. The step records no workspace, so a
-     *     step for a person in any workspace counts.
      * @return whether a source of the attempt's basis was erased after the attempt read it: an entry, or an advice
      *     revision that lost its text ({@link ConversationBasis#lostSource})
      */
     @Transactional
-    public boolean eraseStaleCopies(ConversationTurn attempt, List<ConversationEntry> appended, boolean personErased) {
+    public boolean eraseStaleCopies(ConversationTurn attempt, List<ConversationEntry> appended) {
         Instant attemptStart = Objects.requireNonNull(attempt.getStartedAt(), "A held turn has started");
         UUID attemptBasis = attempt.getBasisId();
         boolean basisLost = attemptBasis != null && basis.lostSource(attempt.getWorkspaceId(), attemptBasis);
@@ -198,7 +190,7 @@ public class ConversationRedaction {
                 stale.add(entry.getId());
             }
         }
-        if (personErased || basisLost) {
+        if (basisLost) {
             // System prompt snapshots and context edits can hold copied words too.
             appended.stream()
                     .filter(entry -> entry.getKind() != ConversationEntry.Kind.USER)

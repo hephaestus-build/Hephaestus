@@ -24,10 +24,15 @@ public class ConversationContextChanges {
         this.conversations = conversations;
     }
 
-    /** The choice is the account's, so every workspace it is a member of is told. */
+    /**
+     * The choice is the account's, so every workspace it is a member of is told, in id order: the revocation locks each
+     * workspace's sandbox rows, as an erasure over the same workspaces does.
+     */
     @EventListener
     public void aiChoiceChanged(AiChoiceChangedEvent change) {
-        conversations.findMemberWorkspaceIds(change.accountId()).forEach(this::changed);
+        conversations.findMemberWorkspaceIds(change.accountId()).stream()
+                .sorted()
+                .forEach(this::changed);
     }
 
     @EventListener

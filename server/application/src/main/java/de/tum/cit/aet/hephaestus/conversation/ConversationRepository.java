@@ -107,6 +107,11 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             nativeQuery = true)
     int shareHistory(@Param("key") String key);
 
+    /** {@link #shareHistory} without waiting: {@code false} while another transaction holds the lock exclusively. */
+    @WorkspaceAgnostic("Takes an advisory lock and reads no table")
+    @Query(value = "SELECT pg_try_advisory_xact_lock_shared(hashtextextended(:key, 0))", nativeQuery = true)
+    boolean tryShare(@Param("key") String key);
+
     @Modifying(flushAutomatically = true)
     @Query("""
             UPDATE Conversation c SET c.slackTeamId = NULL, c.slackUserId = NULL, c.slackChannelId = NULL

@@ -352,9 +352,7 @@ public class PersonDataService {
                             long count = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                     .call(() ->
                                             store.erase(Objects.requireNonNull(frozen.get(store.store())), scope(r)));
-                            // The database clock, which every runtime shares: PersonDataCopyFence.erasedSince
-                            // compares
-                            // it with the start of a Hephaestus turn, which is on the database clock too.
+                            // The database clock, which every runtime shares.
                             Instant erasedAt = Objects.requireNonNull(
                                             jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
                                     .toInstant();

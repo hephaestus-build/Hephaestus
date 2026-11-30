@@ -26,6 +26,8 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerNotifications;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurnDTO;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurnPartialDTO;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -168,6 +170,57 @@ class ConversationLiveHubTest extends BaseUnitTest {
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).hasSize(2));
         assertThat(emitter.names()).containsExactly("snapshot", "snapshot");
         assertThat(emitter.frames()).noneMatch(frame -> frame.contains(stale.toString()));
+    }
+
+    /**
+     * A context change of the workspace: the stream drops the partial answer it read before the change and has not sent,
+     * and starts over with a snapshot.
+     */
+    @Test
+    void shouldSendNoPartialAnswerReadBeforeAContextChangeAfterIt() throws InterruptedException {
+        UUID turnId = UUID.randomUUID();
+        var kept = new AtomicBoolean(true);
+        var turn = new ConversationTurnDTO(
+                turnId,
+                UUID.randomUUID(),
+                null,
+                "request",
+                ConversationTurn.Status.RUNNING,
+                null,
+                1,
+                0,
+                ConversationTurn.Surface.APP,
+                ConversationTurn.Phase.WORKING,
+                ConversationTurn.MAX_ATTEMPTS,
+                new ConversationTurnPartialDTO(
+                        ConversationTurnPartialDTO.Activity.WRITING, null, "Writing", null, "Alex reviews it."),
+                null,
+                null,
+                Instant.parse("2026-11-30T07:00:00Z"),
+                null);
+        when(timeline.liveTurn(WORKSPACE, ACCOUNT, turnId)).thenReturn(Optional.of(turn));
+        when(timeline.keepsPartial(turn, WORKSPACE, ACCOUNT)).thenAnswer(call -> kept.get());
+        emitter.holdSends();
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        assertThat(emitter.awaitHeld()).isTrue();
+
+        hub.turnChanged(new ConversationLedgerEvents.TurnChanged(
+                WORKSPACE,
+                turn.conversationId(),
+                ACCOUNT,
+                turnId,
+                ConversationTurn.Status.RUNNING,
+                ConversationTurn.Surface.APP,
+                1));
+        verify(timeline, timeout(WAIT.toMillis())).liveTurn(WORKSPACE, ACCOUNT, turnId);
+        // The notifications dropped the partial answer before the hub hears of the change.
+        kept.set(false);
+        hub.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE));
+        emitter.release();
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).hasSize(2));
+        assertThat(emitter.names()).containsExactly("snapshot", "snapshot");
+        assertThat(emitter.frames()).noneMatch(frame -> frame.contains("Alex reviews it."));
     }
 
     @Test

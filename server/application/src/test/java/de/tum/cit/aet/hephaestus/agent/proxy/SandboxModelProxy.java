@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.agent.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
@@ -87,7 +88,8 @@ public final class SandboxModelProxy {
                         context.getBean(AgentRuns.class),
                         mock(ProductFeedbackDraftCalls.class),
                         context.getBean(LlmModelResolver.class),
-                        context.getBean(AgentRunAuthority.class)),
+                        context.getBean(AgentRunAuthority.class),
+                        context.getBean(ConversationSandboxRevocations.class)),
                 new ProxyCallsInFlight(12),
                 new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()),
                 permits,

@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.springframework.dao.CannotAcquireLockException;
@@ -102,17 +100,6 @@ public class PostgresPersonDataCopyFence implements PersonDataCopyFence {
         jdbc.execute("SET LOCAL lock_timeout = 0");
         jdbc.query(lock, rs -> {});
         jdbc.execute("SET LOCAL lock_timeout TO DEFAULT");
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean erasedSince(String store, Instant since) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM person_data_request r
-                    CROSS JOIN LATERAL jsonb_each(CAST(r.completed_json AS jsonb)) step
-                    WHERE step.key = ? AND CAST(step.value ->> 'completedAt' AS timestamptz) >= ?)
-                """, Boolean.class, store, Timestamp.from(since)));
     }
 
     private Lease acquire(boolean shared) {

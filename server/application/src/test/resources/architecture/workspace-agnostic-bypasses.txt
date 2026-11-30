@@ -127,6 +127,7 @@ de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.redactWithCop
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.findMemberWorkspaceIds(long)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.lockScope(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.shareHistory(java.lang.String)
+de.tum.cit.aet.hephaestus.conversation.ConversationRepository.tryShare(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper
 de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.commitWithoutFlushWait()
 de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.countByStatusAndSurfaceNot(de.tum.cit.aet.hephaestus.conversation.ConversationTurn$Status, de.tum.cit.aet.hephaestus.conversation.ConversationTurn$Surface)

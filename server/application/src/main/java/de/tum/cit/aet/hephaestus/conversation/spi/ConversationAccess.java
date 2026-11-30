@@ -13,6 +13,12 @@ public interface ConversationAccess {
     /** Serializes a sandbox claim or write with removal from the history it can read. */
     void shareHistory(long workspaceId, long accountId);
 
+    /**
+     * Shares the workspace's context fence ({@code ConversationContextFence}) until the transaction ends, without
+     * waiting; {@code false} while an erasure of what its turns read holds it.
+     */
+    boolean tryShareContext(long workspaceId);
+
     /** The main conversation and all forks whose history this owner can search. */
     List<UUID> treeIds(long workspaceId, long accountId);
 

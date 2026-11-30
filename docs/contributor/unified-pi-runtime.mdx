@@ -986,7 +986,9 @@ After the erasure is requested, the fence refuses each later write:
 The erasure of a person (`ConversationPersonDataCatalog`) exports and deletes the person's own conversations.
 In the conversations of other people, it redacts the Hephaestus messages that showed feedback about the person, and the answers that read them (`ConversationFeedbackCopyPersonDataStore`).
 As its last step, it redacts the tool results that can copy the person's data (`ConversationToolResultCopyPersonDataStore`).
-A turn that ran during that step erases the same copies when it ends (`ConversationRedaction.eraseStaleCopies`).
+
+That step holds the context fence of each workspace that it selects and revokes the turn sandboxes there (`ConversationContextFence`).
+So a turn there either ended before the step selected, or cannot end after it and starts again on the erased data.
 A `show_feedback` result copies no one's data, so it stays.
 The [data map](/admin/dsms/personal-data-map) owns the inventory of person data.
 

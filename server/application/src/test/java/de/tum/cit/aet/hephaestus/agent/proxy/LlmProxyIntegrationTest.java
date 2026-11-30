@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetBlockReason;
@@ -198,6 +199,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private AgentRunAuthority runAuthority;
+
+    @Autowired
+    private ConversationSandboxRevocations sandboxRevocations;
 
     @Autowired
     private ConversationTurnAccess turnAccess;
@@ -1801,7 +1805,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         agentRuns,
                         draftCalls,
                         modelResolver,
-                        runAuthority),
+                        runAuthority,
+                        sandboxRevocations),
                 new ProxyCallsInFlight(12),
                 health,
                 capacity,
@@ -1879,7 +1884,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         agentRuns,
                         draftCalls,
                         modelResolver,
-                        runAuthority)
+                        runAuthority,
+                        sandboxRevocations)
                 .resolve((ProxyIdentity) Objects.requireNonNull(authentication.getPrincipal()));
     }
 
