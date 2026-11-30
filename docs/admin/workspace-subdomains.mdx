@@ -118,6 +118,23 @@ Infrastructure and application names are reserved, such as `www`, `api`, `docs`,
 The [RFC 2142 mailbox names](https://www.rfc-editor.org/rfc/rfc2142.html) are reserved too.
 Reserve each label that another service uses before you turn on public workspace hosts.
 
+A workspace display name has 1 to 120 characters.
+A team project name has 1 to 100 characters, without the spaces around it.
+Each of these names must contain at least one visible character.
+Hephaestus refuses a display name or a team project name that contains one of these characters:
+
+- A control character or a line break.
+- A direction override, such as U+202E, or a direction isolate, U+2066 to U+2069.
+- A different hidden format character, such as the zero-width space U+200B or the byte order mark U+FEFF.
+- A letter that shows as a blank space, such as U+3164 or U+2800.
+
+Hephaestus permits a zero-width joiner (U+200D) between two emoji, because it joins them into one emoji.
+It also permits a zero-width joiner or a zero-width non-joiner (U+200C) between two letters of one script.
+This applies only to a script that uses these characters to change the shape of letters.
+These scripts are Arabic (also for Persian), Syriac, N'Ko, Mongolian, Adlam and the Indic scripts, such as Devanagari.
+Latin, Greek, Cyrillic, Han and all other scripts do not use them, so Hephaestus refuses them there.
+These rules prevent two different names that look the same in a list.
+
 A renamed workspace keeps its old slug, which redirects to the new one.
 A used slug cannot name another workspace, also after the workspace is deleted.
 [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) explains the design.

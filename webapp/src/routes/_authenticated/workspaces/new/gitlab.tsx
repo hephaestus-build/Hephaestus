@@ -408,7 +408,7 @@ function GitLabWizard({ serverUrl }: { serverUrl: string }) {
 		createWorkspace.mutate({
 			body: {
 				workspaceSlug: details.data.workspaceSlug,
-				displayName: state.displayName,
+				displayName: details.data.displayName,
 				accountLogin: state.selectedGroup.fullPath,
 				accountType: "ORG",
 				kind: "GITLAB",

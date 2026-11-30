@@ -144,6 +144,40 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
+    @WithAdminUser
+    void shouldRefuseADisplayNameWithADirectionOverrideAndStoreNoWorkspace() {
+        var request = new CreateWorkspaceRequestDTO(
+                "override-name",
+                "Cups\u202E",
+                "override-org",
+                AccountType.ORG,
+                IntegrationKind.GITHUB,
+                "ghp_dummy_token_for_test",
+                null,
+                null,
+                null);
+
+        ProblemDetail problem = webTestClient
+                .post()
+                .uri("/workspaces")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(Objects.requireNonNull(problem).getProperties())
+                .extractingByKey("errors")
+                .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
+                .containsOnlyKeys("displayName");
+        assertThat(workspaceRepository.findByWorkspaceSlug("override-name")).isEmpty();
+    }
+
+    @Test
     void createWorkspaceRequiresAuthentication() {
         persistUser("unauthenticated-owner");
 
