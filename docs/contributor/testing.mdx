@@ -110,6 +110,9 @@ A test that receives over HTTP and needs claimer threads starts them with `Store
 A bean that starts background work carries `@ConditionalOnBackgroundWork`.
 `BackgroundWorkArchTest` finds each such start and fails without the condition.
 
+An integration test that runs longer than 5 minutes fails under its own name.
+A stalled test would otherwise use up the shard's task timeout, and the shard would fail with no test named.
+
 The integration tier fails when a virtual thread is pinned to its carrier for 20 ms or more.
 Since JDK 24, a monitor no longer pins a virtual thread ([JEP 491](https://openjdk.org/jeps/491)).
 A virtual thread that blocks in a native frame or a class initializer still keeps its carrier.
