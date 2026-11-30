@@ -31,6 +31,9 @@ public interface SubmittedVersions {
      */
     void holdAll(long workspaceId, UUID teamId, Collection<UUID> versionIds);
 
+    /** The team item of each of {@code versionIds} that the workspace stores, in any state. */
+    Map<UUID, Long> itemsOf(long workspaceId, Collection<UUID> versionIds);
+
     /**
      * Locks every version of the workspace for update, in id order, until the caller's transaction ends. A workspace
      * purge calls it before it locks results or redacts, so a job that ends a version of the workspace waits for the

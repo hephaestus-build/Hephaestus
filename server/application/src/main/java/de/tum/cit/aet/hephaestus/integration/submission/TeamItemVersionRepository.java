@@ -51,6 +51,20 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             nativeQuery = true)
     List<VersionEnd> findEnds(@Param("workspaceId") long workspaceId, @Param("versionIds") Collection<UUID> versionIds);
 
+    /** The team item of the workspace's versions among {@code versionIds}, in any state. */
+    @Query(
+            value = "SELECT id AS \"versionId\", item_id AS \"itemId\" FROM team_item_version"
+                    + " WHERE workspace_id = :workspaceId AND id IN (:versionIds)",
+            nativeQuery = true)
+    List<VersionItem> findItems(
+            @Param("workspaceId") long workspaceId, @Param("versionIds") Collection<UUID> versionIds);
+
+    interface VersionItem {
+        UUID getVersionId();
+
+        long getItemId();
+    }
+
     interface VersionEnd {
         UUID getVersionId();
 
