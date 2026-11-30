@@ -12,7 +12,6 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { PopupScope, usePopupContainer } from "@/components/ui/popup-container";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -33,7 +32,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  *    keyboard appears. A caller's own `initialFocus` wins.
  */
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive>) {
-	return <DialogPrimitive container={usePopupContainer()} {...props} />;
+	return <DialogPrimitive {...props} />;
 }
 
 function DialogTrigger(props: React.ComponentProps<typeof DialogTriggerPrimitive>) {
@@ -79,7 +78,7 @@ function DialogContent({
 				)}
 				{...props}
 			>
-				<PopupScope>{children}</PopupScope>
+				{children}
 				{showCloseButton && (
 					<DialogClosePrimitive
 						render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}

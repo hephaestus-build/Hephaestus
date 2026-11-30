@@ -127,6 +127,16 @@ export function GroupVisualPicker({
 							<InputGroupInput
 								value={query}
 								onChange={(e) => setQuery(e.target.value)}
+								onKeyDown={(event) => {
+									// The popup renders inside the editor's form, so Enter would submit it.
+									if (event.key === "Enter") {
+										event.preventDefault();
+										const [firstMatch] = filteredIcons;
+										if (firstMatch !== undefined) {
+											onChange({ icon: firstMatch });
+										}
+									}
+								}}
 								placeholder="Search icons…"
 								aria-label="Search icons"
 								autoComplete="off"

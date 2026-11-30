@@ -12,7 +12,6 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { type ComponentProps, createContext, type ReactNode, useContext, useState } from "react";
 
 import { cn } from "cn";
-import { PopupScope, usePopupContainer } from "@/components/ui/popup-container";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -63,13 +62,7 @@ function Drawer({
 }) {
 	return (
 		<DrawerContext value={{ modal, showSwipeHandle }}>
-			<DrawerPrimitive
-				container={usePopupContainer()}
-				modal={modal}
-				side={SIDES[swipeDirection]}
-				physics={PHYSICS}
-				{...props}
-			/>
+			<DrawerPrimitive modal={modal} side={SIDES[swipeDirection]} physics={PHYSICS} {...props} />
 		</DrawerContext>
 	);
 }
@@ -152,7 +145,6 @@ function DrawerContent({
 					"group/drawer-popup flex max-h-dvh min-h-0 flex-col overflow-hidden overscroll-contain bg-background text-popover-foreground surface-raised select-text",
 					// A covered level steps back by its peek and dims a little. `transform`, not Tailwind's
 					// `translate-x-*`: UI SDK moves the panel with an inline `translate`, which would win.
-					// oxlint-disable-next-line shadcn/no-arbitrary-values -- A transform off the level's own `--peek`.
 					"transition-[transform,filter] duration-(--drawer-enter) ease-enter [--drawer-enter:280ms] data-covered:[transform:translateX(calc(var(--peek)*-1))] data-covered:brightness-95 motion-reduce:[--peek:0px]",
 					"data-[side=bottom]:max-h-[calc(100dvh-6rem)] data-[side=bottom]:rounded-t-xl data-[side=bottom]:border-t data-[side=top]:rounded-b-xl data-[side=top]:border-b",
 					"data-[side=left]:h-dvh data-[side=left]:rounded-r-xl data-[side=left]:border-r data-[side=right]:h-dvh data-[side=right]:rounded-l-xl data-[side=right]:border-l",
@@ -170,9 +162,7 @@ function DrawerContent({
 						dimWhenNested && covered && "opacity-0",
 					)}
 				>
-					<PopupScope>
-						<DrawerTitleContext value={{ titleId, setTitleId }}>{children}</DrawerTitleContext>
-					</PopupScope>
+					<DrawerTitleContext value={{ titleId, setTitleId }}>{children}</DrawerTitleContext>
 				</div>
 			</DrawerContentPrimitive>
 		</>

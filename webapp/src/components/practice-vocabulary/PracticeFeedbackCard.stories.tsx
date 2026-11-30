@@ -148,7 +148,7 @@ export const New: Story = {
 		await expect(meter).toHaveAttribute("aria-valuetext", "None clean yet · 3 in a row resolve it");
 		await expect(
 			canvas.queryByText("Resolves on its own once three pieces of work in a row come back clean", {
-				ignore: ".sr-only, .sr-only *",
+				ignore: ".sr-only, .sr-only *, [hidden], [hidden] *",
 			}),
 		).toBeNull();
 		// The rule waits behind the (i) beside the zone's title, with the card's own number.

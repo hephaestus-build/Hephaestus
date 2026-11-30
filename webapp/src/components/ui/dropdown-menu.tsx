@@ -18,13 +18,12 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "cn";
-import { usePopupContainer } from "@/components/ui/popup-container";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
 function DropdownMenu(props: React.ComponentProps<typeof MenuPrimitive>) {
-	return <MenuPrimitive container={usePopupContainer()} {...props} />;
+	return <MenuPrimitive {...props} />;
 }
 
 function DropdownMenuTrigger(props: React.ComponentProps<typeof MenuTrigger>) {

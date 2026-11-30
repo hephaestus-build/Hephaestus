@@ -7,7 +7,6 @@ import {
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
-import { usePopupContainer } from "@/components/ui/popup-container";
 
 /**
  * ⚠️ Diverges from the shadcn registry, whose provider sets `delay={0}` and whose `Tooltip` wraps
@@ -15,7 +14,7 @@ import { usePopupContainer } from "@/components/ui/popup-container";
  * adjacent one opens at once with `data-instant` and no animation (`webapp/DESIGN.md` § Motion).
  */
 function Tooltip(props: ComponentProps<typeof TooltipPrimitive>) {
-	return <TooltipPrimitive container={usePopupContainer()} {...props} />;
+	return <TooltipPrimitive {...props} />;
 }
 
 function TooltipTrigger(props: ComponentProps<typeof TooltipTriggerPrimitive>) {

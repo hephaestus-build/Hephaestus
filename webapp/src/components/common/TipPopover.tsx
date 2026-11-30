@@ -7,7 +7,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 
 /** How long after a tip closed the next one still opens at once, as a toolbar's tooltips do. */
 const SKIP_DELAY_MS = 500;
@@ -59,8 +59,8 @@ export interface TipPopoverProps {
 	children?: ReactNode;
 	/** The sentence, or the panel of an (i) button. */
 	content: ReactNode;
-	/** Names the panel for a screen reader. */
-	label: string;
+	/** Names the panel for a screen reader. Leave it out when `content` holds a `PopoverTitle`. */
+	label?: string;
 	/**
 	 * A panel of a few paragraphs, as an (i) button opens: about 38 characters a line and roomy.
 	 * Without it the panel fits one sentence, at most 20rem wide.
@@ -151,7 +151,6 @@ export function TipPopover({
 				{children}
 			</PopoverTrigger>
 			<PopoverContent
-				aria-label={label}
 				initialFocus="none"
 				finalFocus="none"
 				align={align}
@@ -164,6 +163,7 @@ export function TipPopover({
 						: "w-max max-w-xs"
 				}
 			>
+				{label !== undefined && <PopoverTitle className="sr-only">{label}</PopoverTitle>}
 				{content}
 			</PopoverContent>
 		</Popover>

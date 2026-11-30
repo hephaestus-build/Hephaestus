@@ -92,11 +92,6 @@ export function FacetMultiSelect<TValue extends string | number>({
 	footer,
 }: FacetMultiSelectProps<TValue>) {
 	const selectedOptions = options.filter((option) => selected.includes(option.value));
-	const accessibleName =
-		selectedOptions.length === 0
-			? title
-			: `${title}: ${selectedOptions.map((option) => option.label).join(", ")}`;
-
 	return (
 		<Combobox
 			multiple
@@ -114,7 +109,6 @@ export function FacetMultiSelect<TValue extends string | number>({
 				id={id}
 				type="button"
 				disabled={disabled}
-				aria-label={variant === "toolbar" ? accessibleName : title}
 				className={cn(
 					variant === "toolbar"
 						? "h-8 max-w-full border-dashed font-normal"
@@ -126,6 +120,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 					<>
 						<PlusCircleIcon aria-hidden />
 						{title}
+						{selectedOptions.length > 0 && <span className="sr-only">:</span>}
 						{selectedOptions.length > 0 && (
 							<>
 								<Separator
@@ -137,7 +132,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 										{selectedOptions.length} selected
 									</Badge>
 								) : (
-									selectedOptions.map((option) => (
+									selectedOptions.map((option, index) => (
 										<Badge
 											key={option.value}
 											variant="secondary"
@@ -146,6 +141,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 										>
 											{option.icon && <option.icon aria-hidden className={option.iconClassName} />}
 											<span className="truncate">{option.label}</span>
+											{index < selectedOptions.length - 1 && <span className="sr-only">,</span>}
 										</Badge>
 									))
 								)}

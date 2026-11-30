@@ -367,9 +367,9 @@ export function PracticeTableRow({
 			onClick={
 				link &&
 				((event) => {
-					// A press inside a dialog a row's control opened arrives here too, because React passes a
-					// portal's events to its React parents; it is not a press on the row.
-					if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+					// A popup that a row's control opened renders inside the row, and a press in it is the popup's.
+					const popup = event.target instanceof Element ? event.target.closest("[popover]") : null;
+					if (popup !== null && event.currentTarget.contains(popup)) {
 						return;
 					}
 					// The actions column is the row's controls' own, gaps between them included.

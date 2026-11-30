@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 import { FOCUS_RING } from "@/components/common/focus";
 import { TipPopover } from "@/components/common/TipPopover";
+import { PopoverTitle } from "@/components/ui/popover";
 
 export interface InfoTipProps {
 	/** Names the button and the explanation it opens, and heads the panel: "About your figures". */
@@ -75,7 +76,7 @@ export function InfoLines({ lines }: { lines: readonly InfoLine[] }) {
 export function InfoTip({ label, nameContext, lead, children, className }: InfoTipProps) {
 	return (
 		<TipPopover
-			label={label}
+			label={lead === undefined ? undefined : label}
 			align="start"
 			trigger={
 				<button
@@ -84,7 +85,7 @@ export function InfoTip({ label, nameContext, lead, children, className }: InfoT
 					className={cn(
 						// 24 px drawn, as WCAG 2.2 SC 2.5.8 asks, and not widened by a pseudo-element: the
 						// legend's (i) ends its row, where a wider target would push the page sideways.
-						"-my-1.5 inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-full align-middle text-muted-foreground hover:text-foreground data-popup-open:text-foreground",
+						"-my-1.5 inline-flex size-6 shrink-0 cursor-help items-center justify-center rounded-full align-middle text-muted-foreground hover:text-foreground data-open:text-foreground",
 						FOCUS_RING,
 						className,
 					)}
@@ -95,7 +96,13 @@ export function InfoTip({ label, nameContext, lead, children, className }: InfoT
 			content={
 				<div className="flex flex-col gap-2 leading-relaxed text-muted-foreground">
 					{/* The answer first; a panel without one keeps its label as the heading. */}
-					<p className="font-semibold text-foreground">{lead ?? label}</p>
+					{lead === undefined ? (
+						<PopoverTitle render={<p />} className="font-semibold text-foreground">
+							{label}
+						</PopoverTitle>
+					) : (
+						<p className="font-semibold text-foreground">{lead}</p>
+					)}
 					{children}
 				</div>
 			}

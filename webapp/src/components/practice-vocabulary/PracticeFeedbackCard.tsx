@@ -379,7 +379,7 @@ export function PracticeFeedbackCard({
 								aria-label={`${seenIn.label}: ${headline}`}
 								data-work-seen-in=""
 								className={cn(
-									"inline-flex cursor-help items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground data-popup-open:text-foreground",
+									"inline-flex cursor-help items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground data-open:text-foreground",
 									FOCUS_RING,
 								)}
 							/>

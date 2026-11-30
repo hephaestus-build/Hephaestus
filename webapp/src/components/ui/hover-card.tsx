@@ -6,10 +6,9 @@ import {
 import type { ComponentProps } from "react";
 
 import { cn } from "cn";
-import { PopupScope, usePopupContainer } from "@/components/ui/popup-container";
 
 function HoverCard(props: ComponentProps<typeof HoverCardPrimitive>) {
-	return <HoverCardPrimitive container={usePopupContainer()} {...props} />;
+	return <HoverCardPrimitive {...props} />;
 }
 
 function HoverCardTrigger(props: ComponentProps<typeof HoverCardTriggerPrimitive>) {

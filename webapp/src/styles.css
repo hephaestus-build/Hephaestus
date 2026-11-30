@@ -10,15 +10,19 @@
 @import "./styles/theme-tokens.css";
 @plugin "@tailwindcss/typography";
 
-/* § Motion in DESIGN.md owns both variants. Tailwind's own `hover:` checks only `(hover: hover)`. */
+/* § Motion in DESIGN.md owns both variants. Tailwind's own `hover:` checks only `(hover: hover)`. A
+   popup renders inside its trigger's row or card, so hovering the popup does not hover them. */
 @custom-variant hover {
 	@media (hover: hover) and (pointer: fine) {
-		&:hover {
+		&:hover:not(:has([popover]:hover)) {
 			@slot;
 		}
 	}
 }
+<<<<<<< HEAD
 @custom-variant no-hover (@media not ((hover: hover) and (pointer: fine)));
+=======
+>>>>>>> 2a5438b196 (refactor(webapp): popups render in place, as UI SDK renders them)
 
 body {
 	@apply m-0;
@@ -293,6 +297,16 @@ code {
 	}
 	* {
 		@apply border-border outline-ring/50;
+	}
+	/* A popup renders in place, inside its trigger's row or card, so it would inherit their text. */
+	[data-slot][popover] {
+		cursor: auto;
+		font-style: normal;
+		font-weight: normal;
+		letter-spacing: normal;
+		text-align: start;
+		text-transform: none;
+		white-space: normal;
 	}
 	body {
 		@apply bg-background text-foreground;
