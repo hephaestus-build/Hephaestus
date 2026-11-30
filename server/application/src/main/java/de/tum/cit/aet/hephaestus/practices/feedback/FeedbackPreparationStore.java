@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedReviewOnWork;
@@ -343,11 +344,17 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 && !prepared.withheldCopies().isEmpty())
             throw conflict("Some entries are no longer publishable: " + prepared.withheldCopies());
         ledger.record(row, edges, planned, draft.model(), preparedAt);
-        policy.prepared(row);
+        policy.prepared(row, repair ? null : copyDeadline(review, preparedAt));
         preparation.recorded(
                 prepared,
                 feedback.findByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow());
         return preparedReceipt(row, preparedAt);
+    }
+
+    /** Counted from the review's seal; a review prepares only after it sealed, so its preparation time bounds it. */
+    private static Instant copyDeadline(Review review, Instant preparedAt) {
+        Instant sealedAt = review.getSealedAt();
+        return OnWorkCopyDeadline.of(sealedAt != null && sealedAt.isBefore(preparedAt) ? sealedAt : preparedAt);
     }
 
     private PreparedFeedback preparedReceipt(Feedback row, Instant preparedAt) {

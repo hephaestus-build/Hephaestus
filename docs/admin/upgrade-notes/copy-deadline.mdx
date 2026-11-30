@@ -1,0 +1,35 @@
+---
+title: Stop every role before the copy deadline
+description: Old and new servers cannot run together once a copy on the work can be withheld at its deadline.
+page_type: how-to
+---
+
+From this release on, a copy on the work that a review sends on its own must start posting within two hours of the review.
+If it does not start in time, it is withheld with the stop reason `DEADLINE_PASSED`, and nothing is posted in its place.
+A server of an earlier release cannot read that stop reason.
+So old and new servers cannot run together.
+
+1. Do the [stopped upgrade procedure](../upgrade#stopped-schema-upgrades).
+   Keep every runtime role stopped until the migration completes.
+2. Start only servers of the new release.
+
+## What changes
+
+- The upgrade adds `DEADLINE_PASSED` to the stop reasons that feedback and its copies accept. No row changes.
+- A copy that a review sends on its own has its deadline two hours after the review's seal.
+  A copy that an admin approves, repairs or retries has no deadline.
+- A copy whose posting started before the deadline still settles. Hephaestus reads it back as before.
+- A copy that the earlier release queued before the upgrade has no deadline. It posts or settles as before.
+- The alert `HephaestusFeedbackDeliveryStalled` fires after one hour instead of two.
+  The new alert `HephaestusFeedbackCopyDeadlinePassed` fires when a copy is withheld at its deadline.
+  See the [runbook](../production-operations-runbook#alert-response).
+
+## Check that it worked
+
+After the first reviews of the new release, count the copies on the work that were withheld at their deadline:
+
+```sql
+SELECT count(*) FROM feedback WHERE destination = 'ON_WORK' AND stop_reason = 'DEADLINE_PASSED';
+```
+
+The query runs. A count above zero is not an error. Each such copy has a runbook row.

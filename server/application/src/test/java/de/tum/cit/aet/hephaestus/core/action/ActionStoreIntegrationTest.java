@@ -472,6 +472,65 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("attempts", 0);
     }
 
+    /** The first write starts before the action's expiry or never, even when the attempt was claimed in time. */
+    @Test
+    void shouldRefuseTheWriteFenceOfAnExpiredUnstartedAction() {
+        var claim = startedBy(Instant.now().minusSeconds(1));
+        var proved = new ArrayList<String>();
+
+        assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> proved.add("proof")))
+                .isFalse();
+        assertThat(proved).isEmpty();
+        assertThat(row(claim.id())).containsEntry("write_started_at", null);
+    }
+
+    /** An action whose write may have started still fences its readback after its expiry. */
+    @Test
+    void shouldAcceptTheWriteFenceOfAStartedActionAfterItsExpiry() {
+        var claim = startedBy(Instant.now().plusSeconds(3600));
+        assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
+        Object startedAt = row(claim.id()).get("write_started_at");
+        jdbc.update("UPDATE agent_action SET expires_at = now() - interval '1 second' WHERE id = ?", claim.id());
+
+        assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> true)).isTrue();
+        assertThat(row(claim.id())).containsEntry("write_started_at", startedAt);
+    }
+
+    /** What the proof wrote commits with the action's start or not at all. */
+    @Test
+    void shouldRollBackTheProofWhenTheActionCannotStartAfterIt() {
+        var claim = startedBy(Instant.now().plusSeconds(3600));
+
+        assertThat(store.beginWrite(claim, MARGIN, () -> true, () -> {
+                    jdbc.update("UPDATE agent_action SET leased_until = clock_timestamp() WHERE id = ?", claim.id());
+                    return true;
+                }))
+                .isFalse();
+        assertThat(row(claim.id())).containsEntry("write_started_at", null);
+        assertThat(jdbc.queryForObject(
+                        "SELECT leased_until > now() FROM agent_action WHERE id = ?", Boolean.class, claim.id()))
+                .as("the proof's own write is rolled back")
+                .isTrue();
+    }
+
+    /** A product-feedback issue, which reads back, claimed now with the given expiry. */
+    private ActionStore.Claim startedBy(Instant expiresAt) {
+        String key = "expiry:" + UUID.randomUUID();
+        return store.start(
+                        new ActionRequest(
+                                ActionKind.FILE_ISSUE,
+                                null,
+                                key,
+                                key,
+                                JsonNodeFactory.instance.objectNode().put("n", 1),
+                                null,
+                                3,
+                                expiresAt,
+                                null),
+                        LEASE)
+                .orElseThrow();
+    }
+
     @Test
     void shouldCancelAnActionThatExpiredBeforeItStarted() {
         String key = "key:" + UUID.randomUUID();

@@ -41,7 +41,8 @@ public class FeedbackOwnCopyEditor {
     private final FeedbackSendTransactions transactions;
     private final Clock clock;
 
-    public void edit(FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner) {
+    public void edit(
+            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
         var row = attempt.feedback();
         long workspace = row.getWorkspaceId();
         UUID feedbackId = row.getId();
@@ -92,8 +93,8 @@ public class FeedbackOwnCopyEditor {
                         workspace, feedbackId, owner, List.of(copy.getId()), FeedbackStopReason.DELIVERY_UNCONFIRMED);
                 continue;
             }
-            if (!owner.fence().beginWrite()
-                    || !transactions.fence(workspace, feedbackId, owner, List.of(copy.getId()), List.of())) continue;
+            if (!writes.begin(() -> transactions.fence(workspace, feedbackId, owner, List.of(copy.getId()), List.of())))
+                continue;
             var update = update(attempt, target, copy, prior);
             if (!copy.getId().equals(update.copyId())
                     || (update.externalRef() != null && !prior.getExternalRef().equals(update.externalRef())))

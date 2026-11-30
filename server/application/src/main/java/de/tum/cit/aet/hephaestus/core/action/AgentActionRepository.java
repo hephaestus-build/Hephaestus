@@ -322,12 +322,16 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("atMostOnce") Collection<String> atMostOnceKinds,
             @Param("decodable") String decodable);
 
-    /** Locks the claim in its workspace before taking any source locks. Instance actions have a null workspace. */
+    /**
+     * Locks the claim in its workspace before taking any source locks. Instance actions have a null workspace. An action
+     * past its expiry that has not started is refused: its first write starts before {@code expires_at} or never.
+     */
     @Query(value = """
             SELECT id FROM agent_action
              WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
                AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint)
                AND leased_until > clock_timestamp() + make_interval(secs => :margin)
+               AND (write_started_at IS NOT NULL OR expires_at IS NULL OR expires_at > clock_timestamp())
              FOR UPDATE
             """, nativeQuery = true)
     Optional<UUID> lockForWrite(
@@ -338,7 +342,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Records that the provider call starts now. Refused when another claim took the action, when an erasure deleted
-     * it, or when less than {@code margin} of the lease is left: a reclaim must never overlap a call.
+     * it, when less than {@code margin} of the lease is left: a reclaim must never overlap a call, or when the first
+     * write would start after the action's expiry.
      */
     @WorkspaceAgnostic("Fences one claimed action by its id and epoch")
     @Modifying
@@ -347,6 +352,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                    updated_at = clock_timestamp()
              WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
                AND leased_until > clock_timestamp() + make_interval(secs => :margin)
+               AND (write_started_at IS NOT NULL OR expires_at IS NULL OR expires_at > clock_timestamp())
             """, nativeQuery = true)
     int beginWrite(@Param("id") UUID id, @Param("epoch") long epoch, @Param("margin") long marginSeconds);
 

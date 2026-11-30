@@ -99,6 +99,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	DELIVERY_UNCONFIRMED: "HOUSEKEEPING",
 	NOT_COMPOSED: "HOUSEKEEPING",
 	STEP_LIMIT: "HOUSEKEEPING",
+	DEADLINE_PASSED: "HOUSEKEEPING",
 };
 
 /**
@@ -156,6 +157,8 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	NOT_COMPOSED:
 		"The feedback could not be written, for example because time or budget ran out, so nothing was sent.",
 	STEP_LIMIT: "The review reached its correction limit. Copies already posted stay on the work.",
+	DEADLINE_PASSED:
+		"It could not start posting within two hours of the review, so it was never posted.",
 };
 
 export function withholdingFamily(reason: WithholdingReason): WithholdingFamily {

@@ -12,9 +12,11 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -64,14 +66,25 @@ public class FeedbackSendQueue {
             actions.cancelPending(row.getWorkspaceId(), lane(row.getId()));
             return;
         }
-        enqueue(
-                row,
-                action == FeedbackSendAction.POST && row.getComposition().hasNonNull("editOf")
-                        ? FeedbackSendAction.EDIT
-                        : action);
+        enqueue(row, posting(row, action), null);
     }
 
-    private void enqueue(Feedback row, FeedbackSendAction action) {
+    /**
+     * Queues the send that a review's seal makes on its own. Its first write starts by {@code deadline} or never: the
+     * outbox ends the action {@code EXPIRED}, and its end withholds the copies {@code DEADLINE_PASSED}.
+     */
+    @Transactional
+    public void queueBySeal(Feedback row, Instant deadline) {
+        enqueue(row, posting(row, FeedbackSendAction.POST), deadline);
+    }
+
+    private static FeedbackSendAction posting(Feedback row, FeedbackSendAction action) {
+        return action == FeedbackSendAction.POST && row.getComposition().hasNonNull("editOf")
+                ? FeedbackSendAction.EDIT
+                : action;
+    }
+
+    private void enqueue(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
         var prior = actions.newestInLane(row.getWorkspaceId(), lane(row.getId()));
         var send = prior.map(p -> FeedbackSend.of(row.getId(), row.getWorkspaceId(), p));
         if (send.filter(s -> s.getState() == FeedbackSendState.SENDING
@@ -80,16 +93,16 @@ public class FeedbackSendQueue {
                                 && s.getState() != FeedbackSendState.DONE))
                 .isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The existing send must settle first.");
-        next(row, action, prior);
+        next(row, action, prior, deadline);
     }
 
     /** Queues the send that follows one that ends now; the end of that send calls it, in its transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void follow(Feedback row, FeedbackSendAction action) {
-        next(row, action, actions.newestInLane(row.getWorkspaceId(), lane(row.getId())));
+        next(row, action, actions.newestInLane(row.getWorkspaceId(), lane(row.getId())), null);
     }
 
-    private void next(Feedback row, FeedbackSendAction action, Optional<LaneAction> prior) {
+    private void next(Feedback row, FeedbackSendAction action, Optional<LaneAction> prior, @Nullable Instant deadline) {
         actions.cancelPending(row.getWorkspaceId(), lane(row.getId()));
         int generation = prior.map(p -> generationOf(p.idempotencyKey()) + 1).orElse(1);
         actions.enqueue(new ActionRequest(
@@ -100,7 +113,7 @@ public class FeedbackSendQueue {
                 mapper.createObjectNode().put("feedbackId", row.getId().toString()),
                 row.getDeveloperId(),
                 MAX_ATTEMPTS,
-                null,
+                deadline,
                 null));
     }
 
@@ -162,7 +175,7 @@ public class FeedbackSendQueue {
         boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
         var prior = send.map(FeedbackSend::getAction).orElse(FeedbackSendAction.POST);
         int attempts = send.map(FeedbackSend::getAttempts).orElse(0);
-        enqueue(row, FeedbackSendAction.POST);
+        enqueue(row, FeedbackSendAction.POST, null);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.FEEDBACK_DELIVERY_RECHECK,
                 feedbackId,

@@ -21313,6 +21313,7 @@ components:
       - STEP_LIMIT
       - NOT_COMPOSED
       - NOT_SENT_AGAIN
+      - DEADLINE_PASSED
     FeedbackTriage:
       type: object
       properties:
