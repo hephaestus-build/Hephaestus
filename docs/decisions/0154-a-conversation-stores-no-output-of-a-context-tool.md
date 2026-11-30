@@ -94,7 +94,7 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
    - The person erasure keeps its step for copying tool results (`ConversationToolResultCopyPersonDataStore`) unchanged.
      It selects the notes, and from them the answers and digests of their turn and after them.
      It searches the note's conversation and its threads, and also takes the summaries that cover those answers.
-     Its receipt also fences running turns, and its preparation removes the sandbox copies.
+     It holds the context fence of the workspaces it selects and revokes their running turns' sandboxes, and its preparation removes the sandbox copies.
    - An entry written in a Slack channel belongs to the channel. A Slack disconnect or a channel erasure redacts it with the summaries that cover it (ADR 0128 decision 7).
    - A `search_conversation` result quotes the developer's own entries and goes with them.
 

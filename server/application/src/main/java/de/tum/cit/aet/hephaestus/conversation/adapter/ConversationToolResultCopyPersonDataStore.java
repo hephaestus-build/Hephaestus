@@ -35,8 +35,9 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Outline copies are selected by the exact instance and team recorded before a turn receives its context.
  * The selection freezes scope, not entries, so tool results written after the preview are redacted too.
  * This step runs last, after every step that erases a source that a context folder result ({@code read},
- * {@code bash}, {@code load_context}) reads. A turn that started before it stores its results when it ends; that end finds this step's receipt and erases them
- * ({@link ConversationRedaction#eraseStaleCopies}). A turn that starts after it reads erased sources. They are Hephaestus's runtime
+ * {@code bash}, {@code load_context}) reads. It holds the context fence of each workspace it selects and revokes their
+ * turn sandboxes ({@link ConversationContextFence}), so a turn there either ended before the step selected, or cannot end
+ * after it and starts again. A turn that starts after it reads erased sources. They are Hephaestus's runtime
  * memory, not anyone's record, and Hephaestus reads current data again when it needs it. They are never exported.
  */
 final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStore {

@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationErasureInterleavings.O
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -46,7 +48,7 @@ class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
     void shouldRefuseAHandoffDuringAnErasureAndLetAnErasureWaitForAHandoffInFlight() {
         long workspaceId = ThreadLocalRandom.current().nextLong(1_000_000, 2_000_000);
         var handedOff = new AtomicBoolean();
-        var handoffCommitted = new AtomicBoolean();
+        var handoffXid = new AtomicLong();
         var erasedAfterHandoff = new AtomicBoolean();
 
         ConversationErasureInterleavings.inBothOrders(
@@ -54,18 +56,17 @@ class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
                 ROUNDS,
                 hold -> transactions.executeWithoutResult(status -> {
                     fence.exclude(List.of(workspaceId));
-                    erasedAfterHandoff.set(handoffCommitted.get());
+                    erasedAfterHandoff.set(committed(handoffXid.get()));
                     hold.run();
                     changes.changed(workspaceId);
                 }),
-                hold -> {
-                    transactions.executeWithoutResult(status -> {
-                        boolean shared = conversations.tryShareContext(workspaceId);
-                        handedOff.set(shared);
-                        if (shared) hold.run();
-                    });
-                    handoffCommitted.set(handedOff.get());
-                },
+                hold -> transactions.executeWithoutResult(status -> {
+                    boolean shared = conversations.tryShareContext(workspaceId);
+                    handedOff.set(shared);
+                    if (!shared) return;
+                    handoffXid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT txid_current()", Long.class)));
+                    hold.run();
+                }),
                 order -> {
                     if (order == Order.ERASER_FIRST) {
                         assertThat(handedOff)
@@ -78,8 +79,13 @@ class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
                                 .isTrue();
                     }
                     handedOff.set(false);
-                    handoffCommitted.set(false);
+                    handoffXid.set(0);
                     erasedAfterHandoff.set(false);
                 });
+    }
+
+    /** Whether the transaction committed, as PostgreSQL records it: the eraser reads it right after it holds the fence. */
+    private boolean committed(long xid) {
+        return xid != 0 && "committed".equals(jdbc.queryForObject("SELECT txid_status(?)", String.class, xid));
     }
 }
