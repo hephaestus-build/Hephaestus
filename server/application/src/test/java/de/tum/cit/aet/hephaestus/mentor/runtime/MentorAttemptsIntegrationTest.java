@@ -64,6 +64,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -885,6 +886,31 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(
                         MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
         assertThat(requestState(request)).isEqualTo("FAILED");
+    }
+
+    /** B1: a busy erasure fence inside the basis check rolls the whole commit back; the holder commits again later. */
+    @Test
+    void shouldRollTheCommitBackWhenTheBasisCheckFindsAnErasureFenceBusy() {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        var busy = mock(MentorEvidenceBasis.class);
+        when(busy.isCurrentForAttempt(any(), any(), any(), any(), anyLong()))
+                .thenThrow(new PessimisticLockingFailureException("The conversation context fence is busy"));
+        var wiring = wiring(authorizationProvider(), store(), List.of(messageRules(busy)));
+
+        assertThatThrownBy(() -> commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
+                .isInstanceOf(PessimisticLockingFailureException.class);
+        assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("end_reason", null);
+        assertThat(requestState(request)).isEqualTo("RUNNING");
+
+        var retried = commit(
+                wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true)))),
+                lease,
+                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+        assertThat(retried)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
 
     private MessageKindRules messageRules(MentorEvidenceBasis basis) {
