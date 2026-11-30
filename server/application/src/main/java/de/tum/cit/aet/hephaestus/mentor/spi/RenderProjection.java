@@ -6,8 +6,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
-/** The typed input a transport renders from: the fixed copy of a kind, or an answer's text. */
+/** The typed input a transport renders from: the fixed copy of a kind, an answer's text, or the removal of a post. */
 public sealed interface RenderProjection {
     /** The effect kind this projection renders. It equals the intent's kind. */
     EffectKind kind();
@@ -19,7 +20,9 @@ public sealed interface RenderProjection {
     record FixedText(EffectKind kind) implements RenderProjection {
         public FixedText {
             Objects.requireNonNull(kind, "kind");
-            if (kind == EffectKind.ANSWER) throw new IllegalArgumentException("An answer renders its own text");
+            if (kind == EffectKind.ANSWER || kind == EffectKind.RETRACT) {
+                throw new IllegalArgumentException(kind + " has its own shape");
+            }
         }
     }
 
@@ -75,6 +78,33 @@ public sealed interface RenderProjection {
                 }
             }
             return true;
+        }
+    }
+
+    /**
+     * The removal of the original effect's post, by ids only. The transport deletes the post that the original's marker
+     * confirms, at {@code originalProviderRef} when the original was delivered with a receipt, else at the post that
+     * readback by {@code originalMarker} finds. The transport owns the age limit of a deleted question's reply, and ends
+     * one too old to delete without a provider call. An erasure has no age limit.
+     */
+    record Retract(
+            EffectRef original,
+            String originalMarker,
+            @Nullable String originalProviderRef,
+            RetractReason reason) implements RenderProjection {
+        public Retract {
+            Objects.requireNonNull(original, "original");
+            Objects.requireNonNull(originalMarker, "originalMarker");
+            Objects.requireNonNull(reason, "reason");
+            if (originalMarker.isBlank()) throw new IllegalArgumentException("A retract finds its post by the marker");
+            if (originalProviderRef != null && originalProviderRef.isBlank()) {
+                throw new IllegalArgumentException("A receipt is absent or names the post");
+            }
+        }
+
+        @Override
+        public EffectKind kind() {
+            return EffectKind.RETRACT;
         }
     }
 }

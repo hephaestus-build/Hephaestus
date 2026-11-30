@@ -6,7 +6,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * An admitted effect, immutable once written. Its key is stable across retries, leases and restores, and its marker is
  * derived from the key, so a restore never mints a new one. Every effect but the retention notice belongs to a request,
- * whose id the app continuation links to. An answer always has its basis.
+ * whose id the app continuation links to, and a retract belongs to the request of the effect it removes. An answer
+ * always has its basis.
  */
 public record EffectIntent(
         EffectRef ref,

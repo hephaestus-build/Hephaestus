@@ -115,8 +115,40 @@ class RenderProjectionTest {
         assertThat(new RenderProjection.FixedText(kind).kind()).isEqualTo(kind);
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = EffectKind.class,
+            names = {"ANSWER", "RETRACT"})
+    void shouldRefuseFixedCopyForAKindWithItsOwnShape(EffectKind kind) {
+        assertThatIllegalArgumentException().isThrownBy(() -> new RenderProjection.FixedText(kind));
+    }
+
     @Test
-    void shouldRefuseFixedCopyForAnAnswer() {
-        assertThatIllegalArgumentException().isThrownBy(() -> new RenderProjection.FixedText(EffectKind.ANSWER));
+    void shouldRetractByTheOriginalsIdsWithOrWithoutItsReceipt() {
+        var original = new EffectRef(UUID.randomUUID());
+        var delivered =
+                new RenderProjection.Retract(original, "marker", "1700000000.000200", RetractReason.QUESTION_DELETED);
+        var readBack = new RenderProjection.Retract(original, "marker", null, RetractReason.QUESTION_DELETED);
+        var erased = new RenderProjection.Retract(original, "marker", null, RetractReason.ERASURE);
+
+        assertThat(delivered.kind()).isEqualTo(EffectKind.RETRACT);
+        assertThat(readBack.originalProviderRef()).isNull();
+        assertThat(List.of(delivered, readBack, erased)).doesNotHaveDuplicates();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " "})
+    void shouldRefuseARetractThatCannotFindItsPost(String blank) {
+        var original = new EffectRef(UUID.randomUUID());
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new RenderProjection.Retract(original, blank, null, RetractReason.ERASURE));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new RenderProjection.Retract(original, "marker", blank, RetractReason.ERASURE));
+    }
+
+    @Test
+    void shouldEndNoRequestWithARetract() {
+        assertThat(EffectKind.RETRACT.terminal()).isFalse();
     }
 }

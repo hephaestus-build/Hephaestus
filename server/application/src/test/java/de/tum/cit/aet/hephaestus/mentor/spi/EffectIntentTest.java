@@ -20,7 +20,7 @@ class EffectIntentTest {
     @ParameterizedTest
     @EnumSource(
             value = EffectKind.class,
-            names = {"RECEIPT", "ANSWER", "CONTINUATION", "TERMINAL_FAILURE"})
+            names = {"RECEIPT", "ANSWER", "CONTINUATION", "TERMINAL_FAILURE", "RETRACT"})
     void shouldRefuseARequestEffectWithoutItsRequest(EffectKind kind) {
         assertThatIllegalArgumentException().isThrownBy(() -> intent(kind, null, BASIS));
         assertThat(intent(kind, REQUEST, BASIS).request()).isEqualTo(REQUEST);
@@ -39,8 +39,8 @@ class EffectIntentTest {
     @ParameterizedTest
     @EnumSource(
             value = EffectKind.class,
-            names = {"RECEIPT", "CONTINUATION", "TERMINAL_FAILURE"})
-    void shouldAdmitFixedCopyWithoutABasis(EffectKind kind) {
+            names = {"RECEIPT", "CONTINUATION", "TERMINAL_FAILURE", "RETRACT"})
+    void shouldAdmitEveryKindButAnAnswerWithoutABasis(EffectKind kind) {
         assertThat(intent(kind, REQUEST, null).basis()).isNull();
     }
 
