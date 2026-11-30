@@ -342,6 +342,41 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                 .isFalse();
     }
 
+    /**
+     * #5649: an erasure that completed between the custody read and the frozen-selection check cleared its selection. A
+     * history row whose custody still names its job is read again by id too, and a deleted one is not served.
+     */
+    @Test
+    void shouldNotServeHistoryWhoseCustodyNamesAJobWhenAnErasureDeletedItAfterTheRead() {
+        var history = resultBuilder(result)
+                .evidence(json.readTree("{\"citations\":[{\"sourceKind\":\"hephaestus.observation-history\"}]}"))
+                .evidenceVersion((short) 0)
+                .developerId(7L)
+                .reviewId(job)
+                .build();
+        when(results.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
+        when(accounts.find(7))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        7, Account.Status.ACTIVE, "Person", AiChoice.CLOUD, null, true)));
+        when(source.permits(item, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)).thenReturn(true);
+        when(assignments.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(1, job, history.getPracticeId(), 2))
+                .thenReturn(Optional.of(ReviewItem.builder()
+                        .resultId(history.getId())
+                        .jobId(job)
+                        .build()));
+        when(custody.find(1, List.of(job))).thenReturn(receipt(List.of()));
+        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                .isTrue();
+
+        when(results.findStoredIds(anyLong(), any())).thenReturn(List.of());
+
+        assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                .isFalse();
+        assertThat(authorization.permitsAllHistory(
+                        1, List.of(history.facts()), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
+                .isEmpty();
+    }
+
     @Test
     void shouldReadEachRepositoryOncePerReadAndRefuseARemovedOne() {
         var history =

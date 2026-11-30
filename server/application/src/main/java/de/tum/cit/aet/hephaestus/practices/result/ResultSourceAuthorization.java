@@ -153,8 +153,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     workspaceId,
                     owned.stream()
                             .filter(result -> ResultProofAccess.readsAsHistory(result, purpose))
-                            .toList(),
-                    custody);
+                            .toList());
         Set<UUID> permitted = new HashSet<>();
         for (var result : owned) {
             var facts = Objects.requireNonNull(custody.get(result.id()));
@@ -510,10 +509,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         }
 
         /**
-         * Reads, after the rows' custody, which history rows an active erasure froze for deletion, and which rows with
-         * no recorded custody are gone: an erasure that completed between the two reads cleared its selection.
+         * Reads, after the rows' custody, which history rows an active erasure froze for deletion, and then which rows
+         * are gone: an erasure that completed between the two reads cleared its selection (#5649).
          */
-        void prefetchErasedHistory(long workspaceId, List<ResultFacts> history, Map<UUID, HistoryCustody> custody) {
+        void prefetchErasedHistory(long workspaceId, List<ResultFacts> history) {
             var ids = history.stream()
                     .map(ResultFacts::id)
                     .filter(id -> !erasedHistory.containsKey(id))
@@ -521,28 +520,15 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .toList();
             if (ids.isEmpty()) return;
             var frozen = suppression.suppressedResults(ids);
-            var unnamed = Set.copyOf(ids.stream()
-                    .filter(id -> !frozen.contains(id) && unnamedCustody(custody.get(id)))
-                    .toList());
-            var stored = unnamed.isEmpty() ? Set.<UUID>of() : Set.copyOf(results.findStoredIds(workspaceId, unnamed));
-            for (var id : ids)
-                erasedHistory.put(id, frozen.contains(id) || (unnamed.contains(id) && !stored.contains(id)));
-        }
-
-        /**
-         * Custody that names no copied person and no producing job: what a row is left with once its review item is
-         * gone. A nested helper, so the bean stays within its business-method limit.
-         */
-        private static boolean unnamedCustody(@Nullable HistoryCustody custody) {
-            return custody == null
-                    || (!custody.complete()
-                            && custody.copiedIdentities().isEmpty()
-                            && custody.sourceJobIds().isEmpty());
+            var live = ids.stream().filter(id -> !frozen.contains(id)).toList();
+            var stored = new HashSet<UUID>();
+            for (var chunk : chunks(live)) stored.addAll(results.findStoredIds(workspaceId, chunk));
+            for (var id : ids) erasedHistory.put(id, frozen.contains(id) || !stored.contains(id));
         }
 
         /** Whether an erasure froze or already deleted the history row; read alone for a row no batch saw. */
-        boolean erasedHistory(ResultFacts result, HistoryCustody custody) {
-            prefetchErasedHistory(result.workspaceId(), List.of(result), Map.of(result.id(), custody));
+        boolean erasedHistory(ResultFacts result) {
+            prefetchErasedHistory(result.workspaceId(), List.of(result));
             return Boolean.TRUE.equals(erasedHistory.get(result.id()));
         }
 
@@ -662,7 +648,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         if (lookups.jobSuppressed(result.reviewId())) return false;
         // A partial erasure deletes the review items that name copied people before their results (#5223): a result it
         // froze stays closed until the erasure completes, and one it deleted since the rows were read is not served.
-        if (lookups.erasedHistory(result, facts)) return false;
+        if (lookups.erasedHistory(result)) return false;
         var developerId = result.developerId();
         if (developerId != null) {
             var developer = lookups.account(developerId);

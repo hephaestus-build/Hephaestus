@@ -1,0 +1,156 @@
+package de.tum.cit.aet.hephaestus.practices.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Feedback composed after a person's erasure was admitted, from a result that the erasure froze, is not in the frozen
+ * feedback selection (#5350). The result step deletes it with the result when it stayed in Hephaestus, and refuses when
+ * a copy of it may be outside.
+ */
+class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
+    private static final String BODY = "late-feedback-canary";
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private PracticesPersonDataCatalog practices;
+
+    private Scenario scenario;
+    private PersonScope person;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        scenario = data.scenario(DefinitionTestFixtures.definition());
+        person = new PersonScope(scenario.account().getId(), List.of(), List.of());
+    }
+
+    @Test
+    void shouldDeleteFeedbackComposedAfterTheAdmissionFromAFrozenResult() {
+        UUID result = result();
+        var frozen = preview();
+        UUID late = feedback(result);
+        copy(late, "PLANNED", null);
+
+        eraseInOrder(frozen);
+
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", late)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback_copy WHERE feedback_id=?", late))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE body=?", BODY))
+                .as("no body of the late feedback remains")
+                .isZero();
+    }
+
+    @Test
+    void shouldRefuseTheResultStepWhenACopyOfTheLateFeedbackMayBeOutsideHephaestus() {
+        UUID result = result();
+        var frozen = preview();
+        UUID late = feedback(result);
+        copy(late, "WRITE_STARTED", Instant.now());
+
+        assertThatThrownBy(() -> eraseInOrder(frozen))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("outside Hephaestus");
+
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", result))
+                .as("the result step rolled back")
+                .isOne();
+        assertThat(count("SELECT count(*) FROM feedback_copy WHERE feedback_id=?", late))
+                .as("the copy keeps its locator for its removal")
+                .isOne();
+    }
+
+    private UUID result() {
+        return data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
+                .getId();
+    }
+
+    /** Feedback that cites the result, inserted after the preview as a composer would. */
+    private UUID feedback(UUID resultId) {
+        UUID id = UUID.randomUUID();
+        var result =
+                jdbc.queryForMap("SELECT review_id, item_id, person_account_id FROM result WHERE id = ?", resultId);
+        jdbc.update(
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
+                        + "created_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE','READY',?,?)",
+                id,
+                scenario.workspace().getId(),
+                result.get("review_id"),
+                result.get("item_id"),
+                result.get("person_account_id"),
+                BODY,
+                Timestamp.from(Instant.now()));
+        jdbc.update(
+                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                        + " VALUES(?,?,?,?,?,0)",
+                UUID.randomUUID(),
+                scenario.workspace().getId(),
+                id,
+                resultId,
+                result.get("person_account_id"));
+        return id;
+    }
+
+    private void copy(UUID feedback, String state, @Nullable Instant writeStartedAt) {
+        jdbc.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at)"
+                        + " VALUES(?,?,?,'SUMMARY',0,?,?)",
+                UUID.randomUUID(),
+                scenario.workspace().getId(),
+                feedback,
+                state,
+                writeStartedAt == null ? null : Timestamp.from(writeStartedAt));
+    }
+
+    /** Freezes each store's selection, as the request's admission does. */
+    private Map<String, PersonDataSelection> preview() {
+        return practices.contributors().stream()
+                .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(person)));
+    }
+
+    /** Erases each store in its order and in its own transaction, as the request's steps do. */
+    private void eraseInOrder(Map<String, PersonDataSelection> frozen) {
+        practices.contributors().stream()
+                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                .forEach(store -> transactions.executeWithoutResult(
+                        status -> store.erase(Objects.requireNonNull(frozen.get(store.store())), person)));
+    }
+
+    private long count(String sql, Object argument) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, argument));
+    }
+}
