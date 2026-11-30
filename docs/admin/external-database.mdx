@@ -106,6 +106,35 @@ Helm does not check the connection limit of your server.
 A connection pooler between the release and the database must use session pooling.
 The server holds `LISTEN` sessions, session advisory locks and server-side prepared statements, and transaction pooling cannot keep them.
 
+## Supported topology
+
+Hephaestus supports one primary with one synchronous standby.
+Set `synchronous_commit = on` and name the standby in `synchronous_standby_names`.
+Then a commit that the server saw is also on the standby, and survives a failover.
+
+The server writes a record before each provider write, such as a comment or a Slack message.
+After a failover to a synchronous standby, the server finds that record and reads the provider back.
+Thus, no write repeats and no receipt is lost.
+
+While the database is unavailable, the server fails closed:
+
+- A provider event that the server cannot store gets HTTP 503, so the provider can deliver it again.
+  GitHub does not deliver it again by itself: see [Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again).
+- No provider write starts, because its record cannot commit.
+- Every lease is on the database clock. A server that lost its connection loses its lease, and its late writes change nothing.
+- When the connection comes back, each server looks at the queued work again. A lost notification does not delay it.
+
+These limits apply:
+
+- Do not set a statement timeout or `idle_in_transaction_session_timeout` that can cancel a commit while it waits for the standby.
+  PostgreSQL then keeps the commit on the primary only and reports success.
+- While the standby is down, commits wait. Nothing is written to a provider until the standby is back or you change the configuration.
+- An asynchronous replica can lose commits in a failover. If you promote one, follow [Recover the live installation](./backup-restore#recover-the-live-installation) from step 1.
+  Skip the volume restore and the WAL replay. The server cannot detect this case.
+  Provider writes between the promotion and the stop can repeat.
+
+The bundled PostgreSQL of the chart runs one server without a standby.
+
 ## Check that it worked
 
 1. Read the log of the migration Job of the revision. It logs `Database migration completed`.

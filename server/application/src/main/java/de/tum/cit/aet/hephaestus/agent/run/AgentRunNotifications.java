@@ -15,13 +15,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * Wakes a claimer when a run is queued. PostgreSQL delivers {@link #CHANNEL} after the queuing transaction commits. A
- * dedicated connection listens, so no connection of the application pool waits. A hint can be lost on reconnect, so a
- * claimer also polls.
+ * dedicated connection listens, so no connection of the application pool waits. A hint sent while the connection is
+ * down is lost, as after a database failover: so after every (re)connect each subscriber hears every kind once and
+ * claims what is due. A claimer also polls.
  */
 @Component
 public class AgentRunNotifications implements DisposableBean {
 
     static final String CHANNEL = "agent_run";
+    static final String APPLICATION_NAME = "hephaestus-agent-run-listener";
     private static final Logger log = LoggerFactory.getLogger(AgentRunNotifications.class);
     private static final int WAIT_MILLIS = 10_000;
 
@@ -68,9 +70,12 @@ public class AgentRunNotifications implements DisposableBean {
             try (var connection = DriverManager.getConnection(
                             dataSource.determineUrl(), dataSource.determineUsername(), dataSource.determinePassword());
                     var statement = connection.createStatement()) {
+                connection.setClientInfo("ApplicationName", APPLICATION_NAME);
                 statement.execute("LISTEN " + CHANNEL);
                 PGConnection notifications = connection.unwrap(PGConnection.class);
                 backoffMillis = 1000;
+                // Hints of the time without a connection are lost; each claimer looks at the committed rows again.
+                for (AgentRunKind kind : AgentRunKind.values()) publish(subscribers, kind);
                 while (running) {
                     var received = notifications.getNotifications(WAIT_MILLIS);
                     if (received != null) {
