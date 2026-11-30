@@ -130,7 +130,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                     3,
                     5,
                     7,
-                    new AuthorityScope.Slack(where.workspaceId(), 11, where.connectionId(), 13, actor.nativeActorId())));
+                    new AuthorityScope.Slack(
+                            where.workspaceId(), 11, where.connectionId(), 13, actor.nativeActorId())));
         });
         when(authorization.isCurrent(any(), any())).thenAnswer(call -> authorized);
         var authority = new StaticListableBeanFactory(Map.of("authorization", authorization))
@@ -169,7 +170,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("id", notice.get("action_id"))
                 .containsEntry("kind", "MENTOR_EFFECT")
                 .containsEntry("state", "ADMITTED")
-                .containsEntry("effect_id", Objects.requireNonNull(notice.get("id")).toString());
+                .containsEntry(
+                        "effect_id", Objects.requireNonNull(notice.get("id")).toString());
 
         var receipt = effect("request:" + request + ":receipt");
         assertThat(receipt)
@@ -233,7 +235,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(action(key))
                 .containsEntry("id", notice.get("action_id"))
                 .containsEntry("state", "ADMITTED")
-                .containsEntry("effect_id", Objects.requireNonNull(notice.get("id")).toString());
+                .containsEntry(
+                        "effect_id", Objects.requireNonNull(notice.get("id")).toString());
     }
 
     @Test
@@ -269,7 +272,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("id", terminal.get("action_id"))
                 .containsEntry("kind", "MENTOR_EFFECT")
                 .containsEntry("lane_key", "mentor-effect:" + binding + ":" + account)
-                .containsEntry("effect_id", Objects.requireNonNull(terminal.get("id")).toString());
+                .containsEntry(
+                        "effect_id", Objects.requireNonNull(terminal.get("id")).toString());
         assertThat(actionCount(key)).isEqualTo(1);
     }
 
@@ -310,7 +314,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(commit(lease, answered)).isEqualTo(new CommitResult.Lost());
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             owners.ofJob(account);
-            var row = attemptRows.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow();
+            var row =
+                    attemptRows.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow();
             effects.settled(row, MentorRequest.State.ANSWERED, null);
         });
 

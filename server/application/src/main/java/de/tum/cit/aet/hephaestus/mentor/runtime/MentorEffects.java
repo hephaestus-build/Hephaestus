@@ -93,8 +93,7 @@ class MentorEffects {
                     Duration.ZERO);
         }
         String receiptKey = receiptKey(request.id());
-        NewEffect receipt =
-                draft.effect(receiptKey, EffectKind.RECEIPT, null, request.deadline(), marker(receiptKey));
+        NewEffect receipt = draft.effect(receiptKey, EffectKind.RECEIPT, null, request.deadline(), marker(receiptKey));
         if (!first) {
             write(receipt, receipt.key(), RECEIPT_DELAY);
         } else if (effects.insert(receipt) == 1) {
@@ -110,7 +109,8 @@ class MentorEffects {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     void settled(MentorRequest request, MentorRequest.State state, @Nullable UUID basis) {
-        @Nullable EffectKind kind = switch (state) {
+        @Nullable
+        EffectKind kind = switch (state) {
             case ANSWERED -> EffectKind.ANSWER;
             case CONTINUED -> EffectKind.CONTINUATION;
             case FAILED -> EffectKind.TERMINAL_FAILURE;
@@ -159,16 +159,19 @@ class MentorEffects {
                 effect.workspace(),
                 lane,
                 effect.key(),
-                JsonNodeFactory.instance.objectNode().put("effectId", effect.id().toString()),
+                JsonNodeFactory.instance
+                        .objectNode()
+                        .put("effectId", effect.id().toString()),
                 effect.account(),
                 MAX_ATTEMPTS,
                 effect.deadline(),
                 null);
         Optional<UUID> enqueued = actions.enqueueNew(request, delay);
         if (enqueued.isEmpty()) {
-            // Only a notice's key repeats: an erasure deleted the person's notice, and its ended action outlived it. That
-            // action's lock is taken after the runtime rows, but its proof needs the erased notice, so no executor that
-            // holds it waits on this transaction. A live action keeps the key, and the intake fails for a retry.
+            // Only a notice's key repeats: an erasure deleted the person's notice, and its ended action outlived it.
+            // That action's lock is taken after the runtime rows, but its proof needs the erased notice, so no
+            // executor that holds it waits on this transaction. A live action keeps the key; the intake fails for a
+            // retry.
             actions.forgetEnded(effect.workspace(), List.of(effect.key()));
             enqueued = actions.enqueueNew(request, delay);
         }

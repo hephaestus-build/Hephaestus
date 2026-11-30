@@ -68,7 +68,8 @@ class MessageKindRules implements MentorRequestKindRules {
     /** A settled question gets its one terminal effect. The answer's words stay out of it: it holds the basis only. */
     @Override
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
-        @Nullable UUID basis = outcome instanceof Outcome.Answered(@Nullable BasisRef ref) && ref != null ? ref.id() : null;
+        @Nullable
+        UUID basis = outcome instanceof Outcome.Answered(@Nullable BasisRef ref) && ref != null ? ref.id() : null;
         effects.settled(request, state, basis);
     }
 }
