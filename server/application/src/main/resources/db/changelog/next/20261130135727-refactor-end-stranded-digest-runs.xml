@@ -23,7 +23,8 @@ UPDATE conversation_turn t
   FROM stranded s
  WHERE t.id = s.turn_id AND t.workspace_id = s.workspace_id;
         </sql>
-        <!-- An ended digest stays ended: its contact cutoff passed before this release. -->
-        <rollback/>
+        <rollback>
+            <stop>An ended digest stays ended, because its contact cutoff passed before this release. To undo this change set, restore the database backup taken before the upgrade.</stop>
+        </rollback>
     </changeSet>
 </databaseChangeLog>

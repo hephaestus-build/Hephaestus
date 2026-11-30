@@ -238,6 +238,7 @@ class EvaluationDigestIntegrationTest {
         reaper.reap();
         assertThat(runs.find(ref).orElseThrow().getState()).isEqualTo(AgentRunState.QUEUED);
     }
+
     @Test
     void shouldKeepAStartedHistoricalDigestLeasedUntilItsScenarioDeadline() throws Exception {
         var digest = queueReplayDigest();

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.database;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -24,6 +25,7 @@ class StrandedDigestRunMigrationTest {
     private static final String CHANGELOG = "-refactor-end-stranded-digest-runs.xml";
     private static final long WORKSPACE = 979_610;
     private static final long ACCOUNT = 979_611;
+    private static final long OTHER_ACCOUNT = 979_612;
 
     @Test
     void shouldEndADigestQueuedWithoutACutoffAndKeepOneWithACutoffQueued() throws Exception {
@@ -35,11 +37,13 @@ class StrandedDigestRunMigrationTest {
         PracticeMigrationFixture.execute(owner, """
                 INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
                 VALUES (%1$d, 'w%1$d', 'W%1$d', 'w%1$d', 'ORG', 'ACTIVE');
-                INSERT INTO account(id, display_name) VALUES (%2$d, 'Developer');
-                """.formatted(WORKSPACE, ACCOUNT));
-        var stranded = queueDigest(owner, "{\"window\":{\"weekStart\":\"2026-11-16\",\"zone\":\"Europe/Berlin\"}}");
+                INSERT INTO account(id, display_name) VALUES (%2$d, 'Developer'), (%3$d, 'Other developer');
+                """.formatted(WORKSPACE, ACCOUNT, OTHER_ACCOUNT));
+        var stranded =
+                queueDigest(owner, ACCOUNT, "{\"window\":{\"weekStart\":\"2026-11-16\",\"zone\":\"Europe/Berlin\"}}");
         var current = queueDigest(
                 owner,
+                OTHER_ACCOUNT,
                 "{\"window\":{\"weekStart\":\"2026-11-30\",\"zone\":\"Europe/Berlin\"},"
                         + "\"startBy\":\"2099-12-07T08:00:00Z\"}");
 
@@ -50,6 +54,8 @@ class StrandedDigestRunMigrationTest {
                         DatabaseFactory.getInstance()
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+            assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG))
+                    .hasMessageContaining("restore the database backup taken before the upgrade");
         }
 
         assertThat(state(owner, stranded))
@@ -60,10 +66,11 @@ class StrandedDigestRunMigrationTest {
 
     private record Digest(UUID run, UUID turn) {}
 
-    private static Digest queueDigest(TestDatabase database, String payload) {
+    private static Digest queueDigest(TestDatabase database, long account, String payload) {
         var conversation = UUID.randomUUID();
         var digest = new Digest(UUID.randomUUID(), UUID.randomUUID());
-        PracticeMigrationFixture.execute(database, """
+        PracticeMigrationFixture.execute(
+                database, """
                 BEGIN;
                 INSERT INTO conversation(id, workspace_id, account_id, created_at, last_activity_at)
                 VALUES ('%3$s', %1$d, %2$d, now(), now());
@@ -78,7 +85,7 @@ class StrandedDigestRunMigrationTest {
                 VALUES (gen_random_uuid(), %1$d, '%3$s', %2$d, 1, 'DIGEST', 'SYSTEM', 'Weekly digest',
                     '%6$s', '%5$s', now());
                 COMMIT;
-                """.formatted(WORKSPACE, ACCOUNT, conversation, digest.run(), digest.turn(), payload));
+                """.formatted(WORKSPACE, account, conversation, digest.run(), digest.turn(), payload));
         return digest;
     }
 
