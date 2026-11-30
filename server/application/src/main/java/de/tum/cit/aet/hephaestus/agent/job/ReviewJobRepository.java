@@ -269,6 +269,23 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         """, nativeQuery = true)
     List<StartingModel> findStartingModels();
 
+    /**
+     * The models of the workspace's due measurements that have no live sandbox: the reviews that the dispatch asks the
+     * pools about. The same due rule as {@link #findStartingModels}; the caller checks that the workspace is active.
+     */
+    @Query(value = QUEUED_MODEL + """
+        JOIN agent_run r ON r.id=j.run_id AND r.workspace_id=j.workspace_id
+        WHERE j.workspace_id=:workspaceId AND j.status='QUEUED' AND r.kind='REVIEW' AND r.state='QUEUED'
+          AND r.available_at <= clock_timestamp()
+          AND (r.hold_reason IS DISTINCT FROM 'MODEL_POOL' OR r.deferred_until IS NULL
+               OR r.deferred_until <= clock_timestamp())
+          AND (r.deadline IS NULL OR r.deadline > clock_timestamp())
+          AND NOT EXISTS (SELECT 1 FROM agent_sandbox s
+                           WHERE s.workspace_id=r.workspace_id AND s.subject_key=r.concurrency_key
+                             AND s.state IN ('REQUESTED','READY'))
+        """, nativeQuery = true)
+    List<QueuedModel> findDueModels(@Param("workspaceId") long workspaceId);
+
     /** The models of the queued jobs of these runs, read in one statement before the runs are claimed. */
     @WorkspaceAgnostic(
             "The dispatch reads a page of due runs of every workspace for their shared model pools; model references only")

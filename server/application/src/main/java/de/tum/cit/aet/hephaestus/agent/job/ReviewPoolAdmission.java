@@ -12,11 +12,14 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -51,29 +54,11 @@ public class ReviewPoolAdmission implements RunAdmission {
     private final Map<Held, AtomicLong> held = new ConcurrentHashMap<>();
     private final Map<String, AtomicLong> startingAge = new ConcurrentHashMap<>();
 
-    /** Why a pool held a due review in a dispatch pass. */
-    enum Refusal {
-        /** A started sandbox of a review in the pool has not claimed its run yet, so it keeps the pool's place. */
-        STARTING,
-        /** The pool admitted a review in this pass; the next waits until the first shows its load. */
-        ADMITTED,
-        /** The pool has no free session for another measurement. */
-        FULL,
-        /** The pool's calls are congested. */
-        CONGESTED,
-        /** The pool's newest measurement started within the admission spacing. */
-        SPACING;
-
-        String value() {
-            return name().toLowerCase(Locale.ROOT);
-        }
-    }
-
     /** A held count's series: the pool's label and the reason. */
-    private record Held(String pool, Refusal reason) {}
+    private record Held(String pool, ReviewHoldReason reason) {}
 
     /** A pool that a pass asked, by its id, and why it held a review. */
-    private record PoolRefusal(long pool, Refusal reason) {}
+    private record PoolRefusal(long pool, ReviewHoldReason reason) {}
 
     public ReviewPoolAdmission(
             ReviewJobRepository jobs,
@@ -99,7 +84,7 @@ public class ReviewPoolAdmission implements RunAdmission {
     private final class ReviewPass implements Pass {
         private final Set<AgentRunKind> kinds;
         /** Each pool that this pass asked, and why it refuses, or empty while it can still admit one. */
-        private final Map<Long, Optional<Refusal>> decided = new HashMap<>();
+        private final Map<Long, Optional<ReviewHoldReason>> decided = new HashMap<>();
 
         private final Map<PoolRefusal, Long> holding = new HashMap<>();
         private final Map<Long, Long> reservedSeconds = new HashMap<>();
@@ -114,7 +99,7 @@ public class ReviewPoolAdmission implements RunAdmission {
             for (var model : jobs.findStartingModels()) {
                 Long pool = poolOf(model);
                 if (pool == null) continue;
-                decided.put(pool, Optional.of(Refusal.STARTING));
+                decided.put(pool, Optional.of(ReviewHoldReason.STARTING));
                 reservedSeconds.merge(pool, model.getReservedSeconds(), Math::max);
             }
         }
@@ -151,7 +136,7 @@ public class ReviewPoolAdmission implements RunAdmission {
             var refusal = decided.computeIfAbsent(
                     pool, key -> Optional.ofNullable(ReviewPoolAdmission.this.refusal(key, practices)));
             if (refusal.isEmpty()) {
-                decided.put(pool, Optional.of(Refusal.ADMITTED));
+                decided.put(pool, Optional.of(ReviewHoldReason.ADMITTED));
                 return true;
             }
             holding.merge(new PoolRefusal(pool, refusal.get()), 1L, Long::sum);
@@ -176,23 +161,92 @@ public class ReviewPoolAdmission implements RunAdmission {
         }
 
         private @Nullable Long poolOf(ReviewJobRepository.QueuedModel frozen) {
-            if (!Objects.equals(frozen.getSchemaVersion(), ConfigSnapshot.SCHEMA_VERSION)) return null;
-            try {
-                String scope = frozen.getConnectionScope();
-                var model = new LlmModelResolver.ConnectionRef(
-                        scope == null ? null : UsageFundingSource.valueOf(scope),
-                        frozen.getConnectionId(),
-                        frozen.getModelId(),
-                        frozen.getWorkspaceId());
-                Long known = poolOfModel.get(model);
-                if (known != null) return known;
-                long pool = pools.poolFor(model);
-                poolOfModel.put(model, pool);
-                return pool;
-            } catch (RuntimeException unreadable) {
-                return null;
-            }
+            return frozenPool(frozen, poolOfModel);
         }
+    }
+
+    /** The pool of the model that a job froze, or null when the snapshot cannot name one. */
+    private @Nullable Long frozenPool(
+            ReviewJobRepository.QueuedModel frozen, Map<LlmModelResolver.ConnectionRef, Long> poolOfModel) {
+        if (!Objects.equals(frozen.getSchemaVersion(), ConfigSnapshot.SCHEMA_VERSION)) return null;
+        try {
+            String scope = frozen.getConnectionScope();
+            var model = new LlmModelResolver.ConnectionRef(
+                    scope == null ? null : UsageFundingSource.valueOf(scope),
+                    frozen.getConnectionId(),
+                    frozen.getModelId(),
+                    frozen.getWorkspaceId());
+            Long known = poolOfModel.get(model);
+            if (known != null) return known;
+            long pool = pools.poolFor(model);
+            poolOfModel.put(model, pool);
+            return pool;
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    /** {@link ReviewDispatchHoldsAdapter#heldByReason}. */
+    Map<ReviewHoldReason, Long> heldByReason(long workspaceId) {
+        return Map.copyOf(holds(workspaceId).held());
+    }
+
+    /** {@link ReviewDispatchHoldsAdapter#oldestStartingHold}. */
+    Optional<Duration> oldestStartingHold(long workspaceId) {
+        Long seconds = holds(workspaceId).oldestStartingSeconds();
+        return seconds == null ? Optional.empty() : Optional.of(Duration.ofSeconds(seconds));
+    }
+
+    private record WorkspaceHolds(
+            Map<ReviewHoldReason, Long> held, @Nullable Long oldestStartingSeconds) {}
+
+    /**
+     * A dispatch pass's rule for one workspace's due reviews, read from the rows now, without the pass's order. A pool
+     * that would admit a review takes one in each pass, so its reviews count as {@code ADMITTED}: they wait for their
+     * turn. A review whose own sandbox started is not held, and a snapshot without a pool is the claim's to refuse.
+     */
+    private WorkspaceHolds holds(long workspaceId) {
+        Map<ReviewHoldReason, Long> held = new EnumMap<>(ReviewHoldReason.class);
+        // The dispatch serves active workspaces only; the workspace module owns that state.
+        if (!workspaces.activeWorkspaceIds().contains(workspaceId)) return new WorkspaceHolds(held, null);
+        var due = jobs.findDueModels(workspaceId);
+        if (due.isEmpty()) return new WorkspaceHolds(held, null);
+        Map<LlmModelResolver.ConnectionRef, Long> poolOfModel = new HashMap<>();
+        Map<Long, Long> starting = new HashMap<>();
+        for (var model : jobs.findStartingModels()) {
+            Long pool = frozenPool(model, poolOfModel);
+            if (pool != null) starting.merge(pool, model.getReservedSeconds(), Math::max);
+        }
+        var ended = progress.endedPracticeCounts(
+                due.stream().map(ReviewJobRepository.QueuedModel::getJobId).toList());
+        Map<Long, PoolState> states = new HashMap<>();
+        Long oldest = null;
+        for (var model : due) {
+            Long pool = frozenPool(model, poolOfModel);
+            if (pool == null) continue;
+            Long reserved = starting.get(pool);
+            ReviewHoldReason reason;
+            if (reserved != null) {
+                reason = ReviewHoldReason.STARTING;
+                oldest = oldest == null ? reserved : Math.max(oldest, reserved);
+            } else {
+                var state = states.computeIfAbsent(pool, this::poolState);
+                int practices = remaining(model.getPractices(), ended.getOrDefault(model.getJobId(), 0));
+                var refusal = refusal(pool, state.load(), practices, state.free());
+                reason = refusal == null ? ReviewHoldReason.ADMITTED : refusal;
+            }
+            held.merge(reason, 1L, Long::sum);
+        }
+        return new WorkspaceHolds(held, oldest);
+    }
+
+    /** A pool's running measurements and the sessions they leave free. */
+    private record PoolState(List<ReviewJobRepository.PoolLoad> load, long free) {}
+
+    private PoolState poolState(long poolId) {
+        var load = jobs.poolLoad(poolId);
+        var ended = progress.endedPracticeCounts(runningIds(load));
+        return new PoolState(load, room(load) - reserved(load, ended, null));
     }
 
     record Claim(long poolId, int sessionLimit) {
@@ -240,24 +294,24 @@ public class ReviewPoolAdmission implements RunAdmission {
     }
 
     /** The same rule serves dispatch and the claim that holds the pool lock: null when the pool admits the review. */
-    private @Nullable Refusal refusal(long poolId, int practices) {
-        var load = jobs.poolLoad(poolId);
-        var ended = progress.endedPracticeCounts(runningIds(load));
-        return refusal(poolId, load, practices, room(load) - reserved(load, ended, null));
+    private @Nullable ReviewHoldReason refusal(long poolId, int practices) {
+        var state = poolState(poolId);
+        return refusal(poolId, state.load(), practices, state.free());
     }
 
     private int reservation(long poolId, List<ReviewJobRepository.PoolLoad> load, int practices, long free) {
         return refusal(poolId, load, practices, free) == null ? sessionLimit(practices, free) : 0;
     }
 
-    private @Nullable Refusal refusal(long poolId, List<ReviewJobRepository.PoolLoad> load, int practices, long free) {
+    private @Nullable ReviewHoldReason refusal(
+            long poolId, List<ReviewJobRepository.PoolLoad> load, int practices, long free) {
         if (load.isEmpty() || load.getFirst().getJobId() == null) return null;
-        if (free < 0 || (free == 0 && practices > 0)) return Refusal.FULL;
-        if (pools.congested(poolId)) return Refusal.CONGESTED;
+        if (free < 0 || (free == 0 && practices > 0)) return ReviewHoldReason.FULL;
+        if (pools.congested(poolId)) return ReviewHoldReason.CONGESTED;
         Instant startAllowedBy = Instant.now().minus(pools.admissionSpacing());
         for (var measurement : load) {
             Instant started = measurement.getStartedAt();
-            if (started != null && !started.isBefore(startAllowedBy)) return Refusal.SPACING;
+            if (started != null && !started.isBefore(startAllowedBy)) return ReviewHoldReason.SPACING;
         }
         return null;
     }
@@ -329,7 +383,7 @@ public class ReviewPoolAdmission implements RunAdmission {
                     AgentMetrics.AGENT_REVIEW_POOL_HELD,
                     List.of(
                             Tag.of("pool", key.pool()),
-                            Tag.of("reason", key.reason().value())),
+                            Tag.of("reason", key.reason().name().toLowerCase(Locale.ROOT))),
                     count);
             return count;
         });
