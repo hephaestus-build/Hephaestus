@@ -127,7 +127,7 @@ export const Stale: Story = {
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
 		await expect(alert).toHaveTextContent("Your goal changed elsewhere");
-		await expect(alert).toHaveTextContent("Your change was not saved.");
+		await expect(alert).toHaveTextContent("Hephaestus did not apply your change.");
 		await expect(canvas.getByRole("textbox", { name: FIELD })).toHaveValue(
 			"Ask one question before I suggest a change.",
 		);

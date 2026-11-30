@@ -1,11 +1,18 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 
+import { getPersonalGoalQueryKey } from "@/api/@tanstack/react-query.gen";
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
-import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import {
+	loadRouteCode,
+	ROUTE_RENDER_WAIT,
+	renderRouteAt,
+	testQueryClient,
+} from "@/test/router-harness";
 
 const GOAL = "*/user/personal-goal";
 const FIELD = "What do you want to get better at?";
@@ -60,6 +67,36 @@ it("reloads the goal and says so when an edit names a stale revision", async () 
 	expect(alert.textContent).toContain("Your goal changed elsewhere");
 	expect(writes).toStrictEqual([{ revision: 1, words: `${WORDS} Today.` }]);
 	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(elsewhere);
+});
+
+it("keeps the words being typed when the window gets focus again", async () => {
+	let reads = 0;
+	server.use(
+		http.get(GOAL, () => {
+			reads += 1;
+			return HttpResponse.json({ revision: 1, words: WORDS });
+		}),
+	);
+	const queryClient = testQueryClient();
+	const user = userEvent.setup();
+	renderRouteAt("/our-work", queryClient);
+	await user.type(await screen.findByDisplayValue(WORDS, undefined, ROUTE_RENDER_WAIT), " Today.");
+
+	try {
+		// A focus refetch starts synchronously, so a fetch would show here at once.
+		act(() => {
+			focusManager.setFocused(false);
+			focusManager.setFocused(true);
+		});
+		expect(queryClient.isFetching({ queryKey: getPersonalGoalQueryKey() })).toBe(0);
+	} finally {
+		focusManager.setFocused(undefined);
+	}
+
+	expect(reads).toBe(1);
+	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(
+		`${WORDS} Today.`,
+	);
 });
 
 it("forgets the goal at its revision, and a new goal saves after the forget", async () => {

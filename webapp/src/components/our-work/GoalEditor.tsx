@@ -119,8 +119,8 @@ function GoalForm({
 					<InfoIcon />
 					<AlertTitle>Your goal changed elsewhere</AlertTitle>
 					<AlertDescription>
-						Your change was not saved. This is your saved goal now. Edit it again if you still want
-						the change.
+						Hephaestus did not apply your change. This is your saved goal now. Check it, then try
+						again if you still want the change.
 					</AlertDescription>
 				</Alert>
 			)}
