@@ -19,10 +19,7 @@
 		}
 	}
 }
-<<<<<<< HEAD
 @custom-variant no-hover (@media not ((hover: hover) and (pointer: fine)));
-=======
->>>>>>> 2a5438b196 (refactor(webapp): popups render in place, as UI SDK renders them)
 
 body {
 	@apply m-0;

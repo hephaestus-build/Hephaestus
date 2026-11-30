@@ -310,8 +310,8 @@ A button scales to 0.97 while it is pressed (`:active`).
 `no-hover:` is its exact complement, for what a hover would otherwise reveal.
 
 **The first tooltip waits 600ms before it opens. An adjacent tooltip opens at once, with no animation.**
-One `TooltipProvider` at the root of the app groups all tooltips and sets the delay.
-Do not add a second provider, and do not change the delay at a call site.
+UI SDK groups every tooltip without a provider, and 600ms is its default first delay.
+Do not change the delay at a call site.
 
 Under `prefers-reduced-motion`, remove what triggers symptoms and keep what carries meaning.
 Do not scale or travel the width of the viewport. Keep the fade so the arrival is still legible. Scope it
