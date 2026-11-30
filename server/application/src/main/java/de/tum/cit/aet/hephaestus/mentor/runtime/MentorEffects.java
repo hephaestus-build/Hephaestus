@@ -72,7 +72,7 @@ class MentorEffects {
      * intake of the person, so no other transaction can hold the notice key.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    void opened(OpenedRequest request, Binding binding, String nativeAsker, String sourceTs) {
+    public void opened(OpenedRequest request, Binding binding, String nativeAsker, String sourceTs) {
         Route route = new Route(
                 Transport.SLACK,
                 binding.teamId(),
@@ -108,7 +108,7 @@ class MentorEffects {
      * action has not started; one that runs is refused by the wire proof against the settled request.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    void settled(MentorRequest request, MentorRequest.State state, @Nullable UUID basis) {
+    public void settled(MentorRequest request, MentorRequest.State state, @Nullable UUID basis) {
         @Nullable
         EffectKind kind = switch (state) {
             case ANSWERED -> EffectKind.ANSWER;

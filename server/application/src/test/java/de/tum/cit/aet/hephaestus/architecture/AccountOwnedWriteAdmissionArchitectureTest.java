@@ -279,6 +279,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EFFECTS))
+                        .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_EFFECTS))
                         .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorIntake.class)
                                 && !call.getOriginOwner()
                                         .getName()
