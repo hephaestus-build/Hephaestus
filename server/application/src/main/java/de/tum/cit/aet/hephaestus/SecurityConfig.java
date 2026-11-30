@@ -409,7 +409,7 @@ public class SecurityConfig {
 
     /**
      * An anonymous read gets no cookie, so neither the public read nor a file of the web app publishes a per-client SPA
-     * CSRF cookie. The web app asks for its token through the API.
+     * CSRF cookie. The web app gets it from its first API response that passes the CSRF filter.
      */
     private static final class PublicActivityReadFilter extends OncePerRequestFilter {
         @Override

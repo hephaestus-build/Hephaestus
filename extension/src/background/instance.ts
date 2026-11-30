@@ -37,7 +37,7 @@ export async function discoverInstance(
 	if (!(await answersAsApi(`${origin}/api`))) {
 		throw new WorkerError(
 			"invalid",
-			"No Hephaestus instance answered at that address. Check the address and that you allowed access in Chrome.",
+			"No Hephaestus instance answered at that address. Enter the address you sign in at, not a workspace address, and check that you allowed access in Chrome.",
 		);
 	}
 	const apiBase = `${origin}/api`;

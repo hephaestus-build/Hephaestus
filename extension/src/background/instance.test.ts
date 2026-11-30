@@ -1,10 +1,5 @@
 import { once } from "node:events";
-import {
-	createServer,
-	type IncomingHttpHeaders,
-	type RequestListener,
-	type Server,
-} from "node:http";
+import { createServer, type RequestListener, type Server } from "node:http";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -33,15 +28,16 @@ afterEach(() => {
 
 describe("discoverInstance", () => {
 	// A public workspace host answers every read with a redirect to the instance (ADR 0155).
-	it("refuses an address that redirects, follows nothing and sends no credential", async () => {
+	// Its calls omit credentials, which `api.test.ts` asserts; Node's fetch has no cookie store to prove it here.
+	it("refuses an address that redirects and follows nothing", async () => {
 		const atInstance: string[] = [];
 		const instance = await listen((request, response) => {
 			atInstance.push(String(request.url));
 			response.end("[]");
 		});
-		const atWorkspaceHost: IncomingHttpHeaders[] = [];
+		let atWorkspaceHost = 0;
 		const workspaceHost = await listen((request, response) => {
-			atWorkspaceHost.push(request.headers);
+			atWorkspaceHost += 1;
 			response.writeHead(308, { location: `${instance}/w/acme${String(request.url)}` }).end();
 		});
 
@@ -50,8 +46,6 @@ describe("discoverInstance", () => {
 		);
 
 		expect(atInstance).toStrictEqual([]);
-		expect(atWorkspaceHost).toHaveLength(1);
-		expect(atWorkspaceHost[0]).not.toHaveProperty("cookie");
-		expect(atWorkspaceHost[0]).not.toHaveProperty("authorization");
+		expect(atWorkspaceHost).toBe(1);
 	});
 });

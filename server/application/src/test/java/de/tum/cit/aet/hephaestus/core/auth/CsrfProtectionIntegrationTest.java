@@ -34,7 +34,7 @@ class CsrfProtectionIntegrationTest extends BaseIntegrationTest {
     private WebTestClient webTestClient;
 
     @Test
-    void shouldIssueAHostOnlyCookieThatTheBrowserEchoes() {
+    void shouldIssueAHostOnlyCookieThatThePageCanRead() {
         var cookie = webTestClient
                 .get()
                 .uri("/identity-providers")

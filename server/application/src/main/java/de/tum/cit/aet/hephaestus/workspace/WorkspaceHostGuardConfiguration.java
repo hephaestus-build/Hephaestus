@@ -10,6 +10,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.URI;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -43,9 +44,10 @@ class WorkspaceHostGuardConfiguration {
     FilterRegistrationBean<OncePerRequestFilter> workspaceHostGuardFilter(
             PublicWorkspaceHostProperties properties,
             @Value("${hephaestus.webapp.url}") String webappUrl,
+            @Value("${hephaestus.auth.issuer}") URI issuer,
             SecurityHeaders securityHeaders) {
         var registration = new FilterRegistrationBean<OncePerRequestFilter>(
-                new Filter(properties.baseDomain(), webappUrl, securityHeaders));
+                new Filter(properties.baseDomain(), webappUrl, issuer, securityHeaders));
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
         return registration;
     }
@@ -56,11 +58,18 @@ class WorkspaceHostGuardConfiguration {
         private final String webappUrl;
         private final SecurityHeaders securityHeaders;
 
-        Filter(String baseDomain, String webappUrl, SecurityHeaders securityHeaders) {
-            // Another web app host could be a workspace host itself, and its redirect would loop.
+        Filter(String baseDomain, String webappUrl, URI issuer, SecurityHeaders securityHeaders) {
+            // Another web app or API host could be a workspace host itself: its reads would move away and its writes
+            // would be not found.
             if (!webappUrl.equals("https://" + baseDomain)) {
                 throw new IllegalArgumentException(
                         "The webapp URL must be https://<base domain> when public workspace hosts are on.");
+            }
+            if (!("https".equals(issuer.getScheme())
+                    && baseDomain.equals(issuer.getHost())
+                    && (issuer.getPort() == -1 || issuer.getPort() == 443))) {
+                throw new IllegalArgumentException(
+                        "The auth issuer must be https://<base domain> when public workspace hosts are on.");
             }
             this.baseDomain = baseDomain;
             this.webappUrl = webappUrl;
@@ -70,7 +79,8 @@ class WorkspaceHostGuardConfiguration {
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws ServletException, IOException {
-            String host = request.getServerName().toLowerCase(Locale.ROOT);
+            // A fully qualified name with its root dot names the same host.
+            String host = request.getServerName().toLowerCase(Locale.ROOT).replaceFirst("\\.$", "");
             if (!host.endsWith("." + baseDomain)) {
                 chain.doFilter(request, response);
                 return;

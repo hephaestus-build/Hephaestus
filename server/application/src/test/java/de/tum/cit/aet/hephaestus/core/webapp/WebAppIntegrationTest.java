@@ -311,12 +311,21 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldMoveAWorkspaceHostWrittenWithItsRootDot() throws Exception {
+        mvc().perform(onHost(get("/practices"), "acme.hephaestus.build."))
+                .andExpect(status().isPermanentRedirect())
+                .andExpect(header().string("Location", "https://hephaestus.build/w/acme/practices"));
+    }
+
+    @Test
     void shouldSendTheHeaderSetWhenTheHostRulesAnswerThemselves() {
         // A real server, so the 404 also passes the container's error dispatch.
         assertHeaderSet(rootRequest(HttpMethod.GET, "www.hephaestus.build", "/")
                         .exchange()
                         .expectStatus()
                         .isNotFound())
+                .expectHeader()
+                .doesNotExist("Set-Cookie")
                 .expectBody(Void.class);
         assertHeaderSet(rootRequest(HttpMethod.GET, "acme.hephaestus.build", "/api/identity-providers")
                         .exchange()
@@ -343,6 +352,8 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
                     .isNotFound()
                     .expectHeader()
                     .doesNotExist("Location")
+                    .expectHeader()
+                    .doesNotExist("Set-Cookie")
                     .expectBody(Void.class);
         }
     }

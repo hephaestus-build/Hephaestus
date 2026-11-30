@@ -990,21 +990,3 @@ describe("a member", () => {
 		expect(screen.queryByRole("region", { name: /has a public activity page$/u })).toBeNull();
 	});
 });
-
-describe("one app origin", () => {
-	it("moves between workspaces and to instance pages in the same document", async () => {
-		server.use(unauthenticatedUser);
-		publish(publicActivity(), []);
-		const router = createRouter({
-			...ROUTER_SEARCH,
-			routeTree,
-			history: createMemoryHistory({ initialEntries: ["/w/acme"] }),
-			context: { queryClient: testQueryClient(), auth: undefined },
-		});
-		await router.load();
-		for (const href of ["/w/other", "/usage"]) {
-			await router.navigate({ href });
-			expect(router.state.location.pathname).toBe(href);
-		}
-	});
-});

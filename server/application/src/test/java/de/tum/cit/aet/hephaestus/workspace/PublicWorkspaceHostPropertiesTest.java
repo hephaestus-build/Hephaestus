@@ -43,8 +43,25 @@ class PublicWorkspaceHostPropertiesTest extends BaseUnitTest {
     @ValueSource(strings = {"http://localhost:4200", "https://app.hephaestus.build", "https://hephaestus.build/"})
     void shouldRefuseToStartWhenTheWebAppIsNotOnTheBaseDomain(String webappUrl) {
         var headers = new SecurityHeaders(URI.create("https://hephaestus.build"));
-        assertThatThrownBy(() -> new WorkspaceHostGuardConfiguration.Filter("hephaestus.build", webappUrl, headers))
+        assertThatThrownBy(() -> new WorkspaceHostGuardConfiguration.Filter(
+                        "hephaestus.build", webappUrl, URI.create("https://hephaestus.build"), headers))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("webapp URL");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://api.hephaestus.build",
+                "http://hephaestus.build",
+                "https://hephaestus.build:8443",
+                "https://example.com"
+            })
+    void shouldRefuseToStartWhenTheIssuerIsNotOnTheBaseDomain(String issuer) {
+        var headers = new SecurityHeaders(URI.create("https://hephaestus.build"));
+        assertThatThrownBy(() -> new WorkspaceHostGuardConfiguration.Filter(
+                        "hephaestus.build", "https://hephaestus.build", URI.create(issuer), headers))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("auth issuer");
     }
 }

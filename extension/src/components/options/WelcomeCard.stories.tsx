@@ -95,7 +95,7 @@ export const SelfHostedFailed: Story = {
 			status: "error",
 			target: "custom",
 			message:
-				"No Hephaestus instance answered at that address. Check the address and that you allowed access in Chrome.",
+				"No Hephaestus instance answered at that address. Enter the address you sign in at, not a workspace address, and check that you allowed access in Chrome.",
 		},
 	},
 	play: async ({ canvas }) => {

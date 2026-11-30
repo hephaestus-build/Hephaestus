@@ -161,8 +161,10 @@ These tests confirm the one app origin and the redirect of a workspace host:
   A reserved or invalid label answers `404`, and so does another method.
   A workspace host origin gets no cross-origin access.
 - `CsrfProtectionIntegrationTest`. `GET /auth/csrf` answers `404`.
-- `-workspace-root-route.test.tsx`. A workspace switch and a move to an instance page are route changes.
 - The tests of rendered links assert `/w/<slug>`.
+
+No test enforces that a workspace switch is a route change.
+The code that loaded a new document is removed, and no setting can turn it on again.
 
 Not enforced, because the public page is not on the workspace host yet:
 
