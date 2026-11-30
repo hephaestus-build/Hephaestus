@@ -308,14 +308,15 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWithdrawASubmissionThatCameBeforeTheMembersRemoval() throws Exception {
+    void shouldRemoveAMemberAfterASubmissionThatCameBefore() throws Exception {
         var held = hold(() -> rows.version(workspace, board, 1, student, "30 days"));
 
         var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
         held.commitAfter(removing, () -> assertThat(removing).isNotDone());
         removing.get(20, TimeUnit.SECONDS);
 
-        assertThat(rows.versionStates(workspace, board)).containsExactly("WITHDRAWN");
+        assertThat(rows.members(team)).isEmpty();
+        assertThat(rows.versionStates(workspace, board)).hasSize(1);
     }
 
     @Test
@@ -346,19 +347,6 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         assertRefusedAfter(held, () -> teamProjects.removeMember(workspace, team, student));
 
         assertThat(rows.members(team)).containsExactly(student);
-    }
-
-    @Test
-    void shouldWithdrawWhatTheExpiryLeftWhenAMemberRemovalWaitsForIt() throws Exception {
-        rows.version(workspace, board, 1, student, "-1 minute");
-        rows.version(workspace, board, 2, student, "30 days");
-        var held = hold(() -> assertThat(versions.expireDue(10)).isOne());
-
-        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
-        held.commitAfter(removing, () -> assertThat(removing).isNotDone());
-        removing.get(20, TimeUnit.SECONDS);
-
-        assertThat(rows.versionStates(workspace, board)).containsExactly("EXPIRED", "WITHDRAWN");
     }
 
     @ParameterizedTest

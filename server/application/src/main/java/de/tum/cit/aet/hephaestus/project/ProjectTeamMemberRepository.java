@@ -51,10 +51,7 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
     List<UUID> lockMember(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
 
-    /**
-     * Deletes this one membership row. The database locks what the account submitted to the team, in id order, and
-     * withdraws it.
-     */
+    /** Deletes this one membership row. */
     @Modifying
     @Query(value = "DELETE FROM project_team_member WHERE id = :id AND workspace_id = :workspaceId", nativeQuery = true)
     void deleteRow(@Param("workspaceId") long workspaceId, @Param("id") UUID id);

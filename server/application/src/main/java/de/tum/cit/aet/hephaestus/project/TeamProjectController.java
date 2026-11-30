@@ -139,8 +139,7 @@ public class TeamProjectController {
     @Operation(
             operationId = "removeTeamProjectMember",
             summary = "Remove a member from a team project",
-            description = "The person loses access at once, and every version that they submitted to the team is"
-                    + " withdrawn. Adding them again restores nothing.")
+            description = "The person loses access at once. Adding them again restores nothing.")
     @ApiResponse(responseCode = "204", description = "The account is not a member of the team project")
     @ApiResponse(
             responseCode = "404",

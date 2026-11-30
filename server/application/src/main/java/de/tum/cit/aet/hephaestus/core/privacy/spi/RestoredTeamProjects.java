@@ -5,7 +5,7 @@ import java.util.UUID;
 /**
  * Removes again, after a database restore, the project teams and team memberships that the erasure recovery manifest
  * lists, and the team memberships of each person whom it lists as having left a workspace. The database withdraws the
- * submitted work that each removal ends. A team or a member that the restore lacks, or that is removed already, changes
+ * submitted work of each removed team. A team or a member that the restore lacks, or that is removed already, changes
  * nothing.
  */
 public interface RestoredTeamProjects {

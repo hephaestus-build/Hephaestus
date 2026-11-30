@@ -139,22 +139,15 @@ class TeamProjectMemberIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     @Test
-    void shouldWithdrawWhatARemovedMemberSubmittedToThatTeamOnly() {
+    void shouldTakeAMemberOutOfThatTeamOnly() {
         long classmate = member("Cleo Classmate", WorkspaceRole.MEMBER);
         UUID cups = rows.team(workspace, "Bottles", student, classmate);
         UUID mugs = rows.team(workspace, "Mugs", student);
-        long board = rows.item(workspace, cups);
-        long other = rows.item(workspace, mugs);
-        rows.version(workspace, board, 1, student, "30 days");
-        rows.version(workspace, board, 2, classmate, "30 days");
-        rows.version(workspace, board, 3, student, "30 days");
-        rows.version(workspace, other, 1, student, "30 days");
 
         remove(cups, student).expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(rows.members(cups)).containsExactly(classmate);
-        assertThat(rows.versionStates(workspace, board)).containsExactly("WITHDRAWN", "AVAILABLE", "WITHDRAWN");
-        assertThat(rows.versionStates(workspace, other)).containsExactly("AVAILABLE");
+        assertThat(rows.members(mugs)).containsExactly(student);
         assertThat(rows.audit(cups))
                 .singleElement()
                 .satisfies(row -> assertThat(row)
@@ -175,17 +168,14 @@ class TeamProjectMemberIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     @Test
-    void shouldBeginANewMembershipAfterARejoinAndRestoreNothing() {
+    void shouldBeginANewMembershipAfterARejoin() {
         add(team, student).expectStatus().isNoContent().expectBody(Void.class);
         Instant first = rows.joinedAt(team, student);
-        long board = rows.item(workspace, team);
-        rows.version(workspace, board, 1, student, "30 days");
         remove(team, student).expectStatus().isNoContent().expectBody(Void.class);
 
         add(team, student).expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(rows.joinedAt(team, student)).isAfter(first);
-        assertThat(rows.versionStates(workspace, board)).containsExactly("WITHDRAWN");
     }
 
     @Test

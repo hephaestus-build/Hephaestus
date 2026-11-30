@@ -113,8 +113,7 @@ public class TeamProjectService {
     }
 
     /**
-     * Takes the account out of the team. The database withdraws what the account submitted there. An account that is not
-     * in the team stays out of it.
+     * Takes the account out of the team. An account that is not in the team stays out of it.
      */
     public void removeMember(long workspaceId, UUID teamId, long accountId) {
         holdForChange(workspaceId);
