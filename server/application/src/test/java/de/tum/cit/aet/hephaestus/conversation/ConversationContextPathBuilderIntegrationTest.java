@@ -358,6 +358,106 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
         assertThat(text(path.get(1))).isEqualTo(ConversationRedaction.ERASED);
     }
 
+    /** ADR 0154: whatever an agent of any release sends, the ledger and the next path hold the note, not the output. */
+    @Test
+    void shouldStoreAndReplayTheNoteOfAContextToolResultWhenTheAgentSentItsOutput() {
+        ask(main, "Who reviews this?");
+        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ObjectNode result = ConversationLedgerFixtures.toolResult(
+                ConversationLedgerFixtures.piId(), "read-1", "read", "Alex is on leave until May.", false);
+        ((ObjectNode) result.path("message"))
+                .set("details", JsonNodeFactory.instance.objectNode().put("truncation", "Alex is on leave until May."));
+        turns.end(
+                turn.getWorkspaceId(),
+                turn.getId(),
+                turn.getAttempt(),
+                Objects.requireNonNull(turn.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "rendered prompt"),
+                                ConversationLedgerFixtures.toolCall(
+                                        ConversationLedgerFixtures.piId(),
+                                        "read-1",
+                                        "read",
+                                        JsonNodeFactory.instance.objectNode().put("path", "team/alex.md")),
+                                result,
+                                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Sam does.")),
+                        null,
+                        null));
+
+        ConversationEntry stored = entryRepository
+                .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
+                        workspace.getId(), turn.getId(), ConversationEntry.Kind.TOOL_RESULT)
+                .getFirst();
+        JsonNode payload = Objects.requireNonNull(stored.getPayload());
+        assertThat(payload.toString()).doesNotContain("Alex is on leave").contains(READ_NOTE);
+        assertThat(payload.path("message").has("details")).isFalse();
+        assertThat(stored.getText()).doesNotContain("Alex is on leave");
+        List<ObjectNode> path = mainPath();
+        assertThat(path.toString()).doesNotContain("Alex is on leave");
+        assertThat(texts(path)).contains(READ_NOTE);
+    }
+
+    /** A row that a server stored before ADR 0154 holds the output; no model reads that output again. */
+    @Test
+    void shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote() {
+        ConversationTurn turn = run(ask(main, "Who reviews this?"), ConversationTurn.Status.DONE, "Let me look.");
+        ObjectNode result = ConversationLedgerFixtures.toolResult(
+                ConversationLedgerFixtures.piId(), "read-1", "read", "Alex is on leave until May.", false);
+        entries.append(
+                workspace.getId(),
+                main.getId(),
+                stored(
+                        ConversationLedgerFixtures.toolCall(
+                                ConversationLedgerFixtures.piId(),
+                                "read-1",
+                                "read",
+                                JsonNodeFactory.instance.objectNode().put("path", "team/alex.md")),
+                        turn.getId()));
+        entries.append(workspace.getId(), main.getId(), stored(result, turn.getId()));
+        ObjectNode edit = JsonNodeFactory.instance
+                .objectNode()
+                .put("type", "context_edit")
+                .put("id", ConversationLedgerFixtures.piId())
+                .put("parentId", "host-parent")
+                .put("timestamp", "2026-10-08T07:00:00Z")
+                .put("targetId", result.path("id").asString());
+        edit.putObject("replacement")
+                .putArray("content")
+                .addObject()
+                .put("type", "text")
+                .put("text", "[read team/alex.md, an agent's own note]");
+        entries.append(workspace.getId(), main.getId(), stored(edit, turn.getId()));
+
+        List<ObjectNode> path = mainPath();
+
+        assertThat(path.toString()).doesNotContain("Alex is on leave", "an agent's own note");
+        assertThat(texts(path)).contains(READ_NOTE);
+        assertThat(path)
+                .filteredOn(entry -> entry.path("type").asString("").equals("context_edit"))
+                .singleElement()
+                .satisfies(rendered ->
+                        assertThat(rendered.path("replacement").toString()).contains(READ_NOTE));
+    }
+
+    private static final String READ_NOTE =
+            "[read team/alex.md, read at Thu 2026-10-08 07:00 UTC. This result is from an"
+                    + " earlier turn and may be out of date; read it again for current data.]";
+
+    /** A row as a server before ADR 0154 stored it: the Pi entry as the agent sent it. */
+    private static ConversationEntryDraft stored(ObjectNode piEntry, UUID turnId) {
+        return new ConversationEntryDraft(
+                        ConversationPiEntries.kind(piEntry),
+                        ConversationEntry.Surface.APP,
+                        ConversationPiEntries.text(piEntry),
+                        piEntry,
+                        turnId,
+                        null,
+                        null)
+                .withBasis(UUID.randomUUID());
+    }
+
     /** A summary that a turn's attempt wrote, with a basis that read nothing. */
     private static ConversationEntryDraft summary(String text, String firstKeptEntryId, UUID turnId) {
         return new ConversationEntryDraft(

@@ -431,7 +431,8 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(toolResultOf(erasure.workspace(), later)).satisfies(result -> {
             assertThat(result.isRedacted()).isFalse();
-            assertThat(String.valueOf(result.getPayload())).contains("Target's open review");
+            // The kept result holds its note, never the words it read (ADR 0154).
+            assertThat(String.valueOf(result.getPayload())).contains("[fetch_context, run at ");
         });
     }
 

@@ -6,11 +6,13 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -257,6 +259,7 @@ public class ConversationContextPathBuilder {
         Map<UUID, UUID> answers = lastAnswers(selected);
 
         List<ObjectNode> path = new ArrayList<>(selected.size());
+        Set<String> redacted = new HashSet<>();
         String parentId = null;
         for (Head head : selected) {
             ConversationEntry entry = Objects.requireNonNull(rows.get(head.id()));
@@ -281,11 +284,12 @@ public class ConversationContextPathBuilder {
                         (path.isEmpty() ? rendered : path.getFirst()).path("id").asString());
             }
             rendered.put("parentId", parentId);
+            if (entry.isRedacted()) redacted.add(rendered.path("id").asString());
             path.add(rendered);
             released.add(entry.getId());
             parentId = rendered.path("id").asString();
         }
-        return path;
+        return ContextToolNotes.rendered(path, redacted);
     }
 
     /** The last answer entry of each turn in the path. */

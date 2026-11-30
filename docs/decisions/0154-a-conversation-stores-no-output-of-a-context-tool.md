@@ -3,6 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-11-25
 **Authors:** Felix T.J. Dietrich
+**Amended:** 2026-11-29: decisions 2, 3 and 5 hold during a rolling upgrade ([#5158](https://github.com/hephaestus-build/Hephaestus/issues/5158))
 
 **Amended by:** [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (exact coverage and freshness for mentor place summaries)
 
@@ -45,16 +46,17 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
 1. A stored context-tool result holds no output.
    Its message is exactly `{role, toolCallId, toolName, content, isError, timestamp}` and an optional numeric `durationMs`, with no `details`.
    Its `content` is one text block, which the server writes.
-2. At `turn/end` the agent sends each context-tool result with empty `content` and no `details`.
-   The server refuses an end that holds any other content or `details` for such a result, with a clear error.
-   It also refuses an end with a `context_edit` whose `replacement` is not null, because Pi replays a replacement as the result's content.
-   After `staleContextResults` goes, Pi writes only null replacements.
-   It never truncates or rewrites output into a note.
+2. At `turn/end` the server stores each context-tool result as its note, whatever the agent sent.
+   It keeps only the fields of decision 1 and drops `details` and every other field.
+   A `context_edit` replacement keeps no text of the agent's, because Pi replays a replacement as the result's content.
+   The path renders the note of its target in its place. A null replacement stays null.
+   During a rolling upgrade, a sandbox of one release can end its turn on a server of the other release.
+   A refusal would fail each such turn, and the stored row is the same either way.
 3. The server derives the note from one call: the call with the result's `toolCallId`.
    It looks for that call in the nearest assistant message before the result.
    Pi pairs a result with its call in that message.
    A provider can use the same call id again in a later response.
-   An end whose result has no such call there, or two, is refused.
+   A result with no such call there, or with two, gets the note with `an earlier path` or an empty command, as in decision 5.
    The note forms:
    - ``[read <path>, read at <time>. This result is from an earlier turn and may be out of date; read it again for current data.]``
    - ``[bash `<command>`, run at <time>. This result is from an earlier turn and may be out of date; run it again for current data.]``
@@ -64,7 +66,10 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
    `<path>` and `<command>` are the call's string arguments, cut at 200 Unicode code points with `…`.
    A missing argument gives `an earlier path` or an empty command.
    `<time>` is the result's timestamp, formatted as `Ddd YYYY-MM-DD HH:MM UTC` with an English weekday.
-   Only the server derives notes, so the agent's `staleContextResults` and `withContextNotes` go.
+   Only the server's notes reach a model. The path renders each stored context-tool result as its note, also a row that an earlier server stored with its output.
+   A server of the earlier release still replays such a row while a rolling upgrade runs.
+   The path also renders a zero usage for each answer after a context-tool result in its turn, because that usage counted the outputs.
+   The agent's `staleContextResults` and `withContextNotes` go in the release after.
 4. A summary that the attempt appends after its question is an overflow summary, and can quote an output.
    The server does not store it.
    The path builder links the stored entries itself, so a dropped summary leaves no gap in the replay path.
@@ -80,7 +85,7 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
      A thread reads its main conversation up to its parent entry.
      So a thread summary can quote any result of its main conversation.
      This matches the rule of `ConversationRedaction`.
-   - It runs in the stopped cutover of ADR 0096, so no old writer stores output after it.
+   - It ships in the release after the one whose server stores notes, so no live server stores output after it.
    - A restored database runs it again before the server serves, because the migrator applies every changeset that the database lacks.
    - It cannot be undone: the old outputs are the copies that this decision removes.
 6. This ADR covers the output of context tools only. Other stored words keep their rules:
@@ -97,8 +102,8 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
 
 - Good: a source erasure has no stored tool output to erase. The context change revokes the sandboxes, which hold the only live output.
 - Good: no stored row holds the output of a context tool after the migration.
-  So #5158 removes the redaction of copying tool results from two paths: the Slack copy retention and the Slack disconnect.
-  Both select rows by tool name (`COPIES_PERSON_DATA`) and redact only those rows and their summaries. If they stay, they redact each note.
+  The Slack copy retention and the Slack disconnect still select rows by tool name (`COPIES_PERSON_DATA`).
+  They stay: the redaction time of those rows bounds the answers that a disconnect or channel erasure erases, and redacting a note costs nothing (#5158).
   The person erasure keeps its step (decision 6).
   The notes lead it to the answers that can repeat the person's data.
 - Good: an answer that needs a file reads its current version.
@@ -111,8 +116,9 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
 
 Not enforced yet: the #5158 pull request adds these checks, and its review confirms each one.
 
-- A server test: `turn/end` refuses a context-tool result with output, one with `details`, and one with a note that carries extra text.
-  It also refuses a `context_edit` with a replacement, and it accepts a result with `durationMs`.
+- A server test: `turn/end` stores the note for a context-tool result with output, with `details` and with unknown fields, and keeps `durationMs`.
+  It stores a `context_edit` replacement without the agent's text and keeps a null replacement.
+  The next turn's path renders a result that an earlier server stored with its output as its note.
 - A server test: `turn/end` drops an overflow summary and keeps a pre-prompt summary. The next turn's context holds the question, and a turn forced over its threshold compacts again.
 - A server test: `turn/end` takes each note from the call in the nearest assistant message.
   It does so also when an earlier message used the same call id.

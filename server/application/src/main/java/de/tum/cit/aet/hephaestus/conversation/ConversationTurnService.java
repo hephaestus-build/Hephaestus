@@ -279,7 +279,8 @@ public class ConversationTurnService {
     @Transactional
     public EndedTurn end(long workspaceId, UUID turnId, int epoch, UUID runId, Ending ending) {
         ConversationTurn.Status outcome = ending.outcome();
-        List<JsonNode> appended = ending.appended();
+        // Whatever the agent sent, a context tool's output is not stored (ADR 0154).
+        List<JsonNode> appended = ContextToolNotes.stored(ending.appended());
         // Before any row lock: a person erasure holds this fence while it deletes the ledger.
         boolean writable = turns.findAccountIdByIdAndWorkspaceId(turnId, workspaceId)
                 .map(writeFence::holdForAccountWrite)
