@@ -96,8 +96,7 @@ public class ItemIndexService {
 
     /** Workspaces whose item of one of these sources, or any item below it, is live. */
     @WorkspaceAgnostic(
-            "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own"
-                    + " lock")
+            "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own lock")
     @Transactional(readOnly = true)
     public List<Long> workspacesHoldingSources(String kind, Collection<Long> sourceIds) {
         return sourceIds.isEmpty() ? List.of() : repository.findWorkspaceIdsHoldingSources(kind, sourceIds);

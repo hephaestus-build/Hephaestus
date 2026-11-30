@@ -173,10 +173,13 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(shown.fileCount()).isZero();
         var row = shown.practices().getFirst();
         assertThat(row.level()).isEqualTo(PracticeLevel.ITEM);
+        assertThat(review.getStatus().isTerminal())
+                .as("the fixture's review is closed")
+                .isTrue();
         assertThat(row.item())
                 .isEqualTo(new ReviewPairDTO(
-                        row.practiceSlug(),
-                        review.getStatus().isTerminal() ? ReviewPairStatus.NOT_REVIEWED : ReviewPairStatus.LISTED,
+                        submitted.practiceSlug(),
+                        ReviewPairStatus.NOT_REVIEWED,
                         stop == null ? null : stop.name(),
                         null));
     }
@@ -274,6 +277,18 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         assertUnknown(() -> coverage.coverage(id(), UUID.randomUUID(), owner));
         assertUnknown(() -> coverage.coverage(otherWorkspace, scan.getId(), otherAdmin));
         assertUnknown(() -> coverage.coverage(otherWorkspace, scan.getId(), member));
+    }
+
+    @Test
+    void shouldAnswerTheMembersAndTheStaffOfARemovedTeamAsForAnUnknownReview() {
+        long member = account(WorkspaceRole.MEMBER);
+        var scan = teamScan(member);
+        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
+                .param("team", Objects.requireNonNull(scan.getAudienceTeamId()))
+                .update();
+
+        for (long reader : List.of(member, owner, account(WorkspaceRole.ADMIN)))
+            assertUnknown(() -> coverage.coverage(id(), scan.getId(), reader));
     }
 
     @Test
@@ -507,10 +522,14 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                 .query(UUID.class)
                 .single();
         return new SubmittedReview(
-                workspaceId, reviews.findByIdAndWorkspaceId(review, workspaceId).orElseThrow(), member, version);
+                workspaceId,
+                reviews.findByIdAndWorkspaceId(review, workspaceId).orElseThrow(),
+                member,
+                version,
+                own.practice().getSlug());
     }
 
-    private record SubmittedReview(long workspaceId, Review review, long member, UUID version) {}
+    private record SubmittedReview(long workspaceId, Review review, long member, UUID version, String practiceSlug) {}
 
     private long account(WorkspaceRole role) {
         return account(role, Account.Status.ACTIVE);
