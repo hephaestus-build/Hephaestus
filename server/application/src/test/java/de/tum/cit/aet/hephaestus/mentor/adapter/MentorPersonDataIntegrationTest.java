@@ -539,7 +539,8 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
     /** The selected keys: an id, a basis's or edge's attempt, or an ordering row's account. */
     private static List<String> keys(PersonDataSelection selection) {
         return selection.rows().stream()
-                .map(row -> Objects.requireNonNull(row.columns().get(keyColumn(row.columns().keySet()))))
+                .map(row -> Objects.requireNonNull(
+                        row.columns().get(keyColumn(row.columns().keySet()))))
                 .toList();
     }
 

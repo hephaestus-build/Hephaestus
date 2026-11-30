@@ -175,8 +175,9 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
         }
 
         private PersonDataSelection.RowKey key(JsonNode row) {
-            return new PersonDataSelection.RowKey(
-                    keys.stream().collect(Collectors.toMap(column -> column, column -> row.path(column).asString())));
+            return new PersonDataSelection.RowKey(keys.stream()
+                    .collect(Collectors.toMap(
+                            column -> column, column -> row.path(column).asString())));
         }
 
         private List<JsonNode> teamQuestions(PersonScope scope) {
