@@ -3155,6 +3155,24 @@ export const CreateReviewRequestSchema = {
 	required: ["itemId"],
 } as const;
 
+export const CreateTeamProjectRequestSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+			description:
+				"A label for the team, at most 100 characters. Spaces around it are removed. Do not put personal data in it.",
+		},
+		requestKey: {
+			type: "string",
+			format: "uuid",
+			description:
+				"A new id for each team to create. The same id and name again answers with the same team.",
+		},
+	},
+	required: ["name", "requestKey"],
+} as const;
+
 export const CreateWorkspaceLlmConnectionRequestSchema = {
 	type: "object",
 	description: "Connect your own AI provider",
@@ -7633,6 +7651,40 @@ export const OffsetPageDTOSyncJobSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/SyncJob",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
+export const OffsetPageDTOTeamProjectSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamProject",
 			},
 		},
 		page: {
@@ -17545,6 +17597,50 @@ export const TeamInfoSchema = {
 export const TeamPrivacySchema = {
 	type: "string",
 	enum: ["SECRET", "VISIBLE"],
+} as const;
+
+export const TeamProjectSchema = {
+	type: "object",
+	description:
+		"A team project as a workspace admin sees it: that it exists and who is in it, never its work",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		members: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamProjectMember",
+			},
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["id", "members", "name"],
+} as const;
+
+export const TeamProjectMemberSchema = {
+	type: "object",
+	description: "A current member of a team project",
+	properties: {
+		accountId: {
+			type: "integer",
+			format: "int64",
+		},
+		avatarUrl: {
+			type: "string",
+		},
+		displayName: {
+			type: "string",
+		},
+		login: {
+			type: "string",
+			description: "A login at one of the workspace's providers",
+		},
+	},
+	required: ["accountId", "displayName"],
 } as const;
 
 export const TeamRefSchema = {

@@ -6,10 +6,17 @@
         displayName = "Project Teams",
         allowedDependencies = {
             "core",
+            "core::auth-dto",
+            "core::auth-reference",
             "core::auth-spi",
+            "core::config-audit-spi",
+            "core::exception",
             "core::person-data",
             "core::runtime",
+            "core::web",
             "integration.core::spi",
+            "workspace::authorization",
+            "workspace::context",
             "workspace::spi"
         })
 @org.jspecify.annotations.NullMarked

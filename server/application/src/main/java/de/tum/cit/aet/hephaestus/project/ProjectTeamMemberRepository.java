@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +14,18 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMember, UUID> {
+
+    record TeamAccount(UUID teamId, long accountId) {}
+
+    /** The members of these teams. A row exists only while the membership holds. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository$TeamAccount(m.teamId, m.accountId)
+        FROM ProjectTeamMember m WHERE m.workspaceId = :workspaceId AND m.teamId IN :teamIds
+        """)
+    List<TeamAccount> findOfTeams(@Param("workspaceId") long workspaceId, @Param("teamIds") Collection<UUID> teamIds);
+
+    @Query("SELECT COUNT(m) FROM ProjectTeamMember m WHERE m.workspaceId = :workspaceId AND m.teamId = :teamId")
+    long countOfTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
     @Query("""
         SELECT m.joinedAt FROM ProjectTeamMember m

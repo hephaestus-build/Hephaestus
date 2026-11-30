@@ -755,6 +755,11 @@ export const zCreateReviewRequest = z.object({
 	itemId: z.string().regex(/^[1-9][0-9]*$/),
 });
 
+export const zCreateTeamProjectRequest = z.object({
+	name: z.string(),
+	requestKey: z.uuid(),
+});
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -5583,6 +5588,45 @@ export const zSyncResourceState = z.object({
 });
 
 export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
+
+/**
+ * A current member of a team project
+ */
+export const zTeamProjectMember = z.object({
+	accountId: z.int(),
+	avatarUrl: z.string().optional(),
+	displayName: z.string(),
+	login: z.string().optional(),
+});
+
+/**
+ * A team project as a workspace admin sees it: that it exists and who is in it, never its work
+ */
+export const zTeamProject = z.object({
+	id: z.uuid(),
+	members: z.array(zTeamProjectMember),
+	name: z.string(),
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoTeamProject = z.object({
+	content: z.array(zTeamProject),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
 
 /**
  * A team, by name

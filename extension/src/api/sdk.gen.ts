@@ -283,6 +283,9 @@ import type {
 	CreateSupportShareData,
 	CreateSupportShareErrors,
 	CreateSupportShareResponses,
+	CreateTeamProjectData,
+	CreateTeamProjectErrors,
+	CreateTeamProjectResponses,
 	CreateWorkspaceData,
 	CreateWorkspaceErrors,
 	CreateWorkspaceResponses,
@@ -802,6 +805,9 @@ import type {
 	ListSlackChannelsData,
 	ListSlackChannelsErrors,
 	ListSlackChannelsResponses,
+	ListTeamProjectsData,
+	ListTeamProjectsErrors,
+	ListTeamProjectsResponses,
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
@@ -904,6 +910,9 @@ import type {
 	RemoveStoppedGitLabProjectData,
 	RemoveStoppedGitLabProjectErrors,
 	RemoveStoppedGitLabProjectResponses,
+	RemoveTeamProjectData,
+	RemoveTeamProjectErrors,
+	RemoveTeamProjectResponses,
 	ReorderCatalogGroupsData,
 	ReorderCatalogGroupsErrors,
 	ReorderCatalogGroupsResponses,
@@ -4452,6 +4461,56 @@ export const getActivityWork = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).get<GetActivityWorkResponses, GetActivityWorkErrors, ThrowOnError>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/activity/work",
+		...options,
+	});
+
+/**
+ * List the workspace's team projects by name
+ */
+export const listTeamProjects = <ThrowOnError extends boolean = false>(
+	options: Options<ListTeamProjectsData, ThrowOnError>,
+): RequestResult<ListTeamProjectsResponses, ListTeamProjectsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListTeamProjectsResponses, ListTeamProjectsErrors, ThrowOnError>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects",
+		...options,
+	});
+
+/**
+ * Create a team project
+ */
+export const createTeamProject = <ThrowOnError extends boolean = false>(
+	options: Options<CreateTeamProjectData, ThrowOnError>,
+): RequestResult<CreateTeamProjectResponses, CreateTeamProjectErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		CreateTeamProjectResponses,
+		CreateTeamProjectErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Remove a team project
+ *
+ * Its members lose access, and every version the team submitted is withdrawn. A removed team cannot be restored.
+ */
+export const removeTeamProject = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveTeamProjectData, ThrowOnError>,
+): RequestResult<RemoveTeamProjectResponses, RemoveTeamProjectErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemoveTeamProjectResponses,
+		RemoveTeamProjectErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}",
 		...options,
 	});
 

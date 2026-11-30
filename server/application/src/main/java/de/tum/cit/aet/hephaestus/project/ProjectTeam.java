@@ -42,4 +42,8 @@ public class ProjectTeam {
     /** A removed team reaches nobody, and its members read nothing of it. */
     @Column(name = "removed_at")
     private @Nullable Instant removedAt;
+
+    /** What the create call that made the team sent, so that a repeat of it makes no second team. */
+    @Column(name = "request_key", columnDefinition = "UUID")
+    private @Nullable UUID requestKey;
 }
