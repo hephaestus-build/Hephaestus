@@ -91,8 +91,10 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
         REFUSED_BY_SLACK
     }
 
+    /** Each kind that posts; a retraction deletes a post instead. */
     static Stream<Arguments> kindsAndEndings() {
         return Arrays.stream(EffectKind.values())
+                .filter(kind -> kind != EffectKind.RETRACT)
                 .flatMap(kind -> Arrays.stream(Ending.values()).map(ending -> Arguments.of(kind, ending)));
     }
 

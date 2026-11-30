@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -332,6 +333,23 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).post(anyList(), anyString(), anyString(), any());
     }
 
+    @Test
+    void shouldPostNothingForARetraction() {
+        var adapter = ready();
+        allow(effect(
+                EffectKind.RETRACT,
+                new RenderProjection.Retract(
+                        new EffectRef(UUID.randomUUID()),
+                        "mentor-effect-1",
+                        "101.000001",
+                        RetractReason.QUESTION_DELETED)));
+        noPostYet();
+
+        assertThat(adapter.execute(attempt(false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
+        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+    }
+
     @ParameterizedTest
     @CsvSource({
         "The retry path has a test now., false, VERSION_STALE",
@@ -596,7 +614,6 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(app.userSettingsUrl()).thenReturn("https://app.example.test/settings");
     }
 
-    /** Everything a notice post needs, so that only the projection guard can stop the send. */
     private ActionAttempt attempt(boolean started) {
         return new ActionAttempt(
                 UUID.randomUUID(),
