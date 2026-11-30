@@ -157,7 +157,7 @@ export function ModelPicker({
 				aria-describedby={ariaDescribedBy}
 			>
 				<SelectValue>
-					{(current: unknown) => <TriggerValue current={current} models={availableModels} />}
+					{({ value }) => <TriggerValue current={value} models={availableModels} />}
 				</SelectValue>
 			</SelectTrigger>
 			<SelectContent aria-labelledby={ariaLabelledBy}>

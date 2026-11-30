@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { settle } from "@ui-sdk/core/testing";
 import { describe, expect, it, vi } from "vitest";
 
 import type { LlmModel } from "@/api/types.gen";
@@ -61,7 +62,8 @@ describe("AdminLlmModelAccessDialog", () => {
 			/>,
 		);
 
-		fireEvent.click(screen.getByRole("combobox", { name: "Workspaces" }));
+		await act(settle);
+		fireEvent.click(screen.getByRole("button", { name: /^Workspaces/u }));
 		fireEvent.click(await screen.findByRole("option", { name: /beta/iu }));
 
 		expect(screen.getByRole("option", { name: /alpha/iu }).getAttribute("aria-selected")).toBe(
@@ -70,7 +72,7 @@ describe("AdminLlmModelAccessDialog", () => {
 		expect(screen.getByRole("option", { name: /beta/iu }).getAttribute("aria-selected")).toBe(
 			"true",
 		);
-		expect(screen.getByRole("combobox", { name: "Workspaces" }).textContent).toContain(
+		expect(screen.getByRole("button", { name: /^Workspaces/u }).textContent).toContain(
 			"2 selected",
 		);
 
@@ -90,7 +92,8 @@ describe("AdminLlmModelAccessDialog", () => {
 		};
 		const { rerender } = render(<AdminLlmModelAccessDialog {...props} model={granted} />);
 
-		fireEvent.click(screen.getByRole("combobox", { name: "Workspaces" }));
+		await act(settle);
+		fireEvent.click(screen.getByRole("button", { name: /^Workspaces/u }));
 		fireEvent.click(await screen.findByRole("option", { name: /beta/iu }));
 		expect(screen.getByRole("option", { name: /beta/iu }).getAttribute("aria-selected")).toBe(
 			"false",
@@ -106,7 +109,7 @@ describe("AdminLlmModelAccessDialog", () => {
 		expect(screen.getByRole("option", { name: /beta/iu }).getAttribute("aria-selected")).toBe(
 			"false",
 		);
-		expect(screen.getByRole("combobox", { name: "Workspaces" }).textContent).toContain("Alpha");
+		expect(screen.getByRole("button", { name: /^Workspaces/u }).textContent).toContain("Alpha");
 	});
 
 	it("distinguishes future restrictions from removing current workspace access", async () => {
@@ -122,7 +125,8 @@ describe("AdminLlmModelAccessDialog", () => {
 		);
 
 		fireEvent.click(screen.getByRole("radio", { name: /^Selected workspaces/iu }));
-		fireEvent.click(screen.getByRole("combobox", { name: "Workspaces" }));
+		await act(settle);
+		fireEvent.click(screen.getByRole("button", { name: /^Workspaces/u }));
 		fireEvent.click(await screen.findByRole("option", { name: /alpha/iu }));
 		fireEvent.click(await screen.findByRole("option", { name: /beta/iu }));
 
