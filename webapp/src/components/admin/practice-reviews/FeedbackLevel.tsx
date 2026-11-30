@@ -28,10 +28,6 @@ import {
 	partialDeliveryDescription,
 	withdrawalMark,
 } from "@/components/practice-vocabulary/delivery-state-defs";
-import {
-	DEVELOPER_ANSWER_DEFS,
-	developerAnswer,
-} from "@/components/practice-vocabulary/developer-answer-defs";
 import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
 import {
 	copyCountsSentence,
@@ -45,7 +41,6 @@ import {
 	feedbackDecisionReasonLabel,
 } from "@/components/practice-vocabulary/feedback-decision-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/components/practice-vocabulary/feedback-location-defs";
-import { FEEDBACK_RESOLUTION_DEFS } from "@/components/practice-vocabulary/feedback-resolution-defs";
 import {
 	copiesStillOnWork,
 	type DeliveryCheck,
@@ -165,8 +160,6 @@ export function FeedbackLevel({
 	let flag: ReactNode;
 	if (withdrawal !== undefined) {
 		flag = <StatusBadge def={withdrawal} />;
-	} else if (feedback !== undefined && feedback.disagreedAt !== null) {
-		flag = <StatusBadge def={DEVELOPER_ANSWER_DEFS.DISAGREED} />;
 	}
 	const header = (
 		<ReviewLevelHeader
@@ -512,10 +505,6 @@ function feedbackHistory(feedback: FeedbackRecord): SheetEvent[] {
 	events.push(
 		...feedback.sends.flatMap((send) => sendEvent(send, failed, correction, check) ?? []),
 	);
-	const response = responseEvent(feedback);
-	if (response !== undefined) {
-		events.push(response);
-	}
 	return events;
 }
 
@@ -680,36 +669,6 @@ function attemptsLabel(count: number): string {
 	return count === 1 ? "1 attempt" : `${count} attempts`;
 }
 
-function responseEvent(feedback: FeedbackRecord): SheetEvent | undefined {
-	const { answer: response } = feedback;
-	const answer = developerAnswer(response);
-	if (answer === undefined || response === null) {
-		return undefined;
-	}
-	const { resolution, comment } = response;
-	const facts = [
-		resolution === "DISAGREE"
-			? undefined
-			: definitionFor(FEEDBACK_RESOLUTION_DEFS, resolution).label,
-	].filter(hasText);
-	return {
-		key: "response",
-		at: response.createdAt,
-		title: DEVELOPER_ANSWER_DEFS[answer].label,
-		by: feedback.person === null ? "The developer" : developerLabel(feedback.person),
-		detail: (
-			<>
-				{facts.length > 0 && <span className="block">{facts.join(" · ")}</span>}
-				{hasText(comment) && (
-					<blockquote className="mt-1 border-l-2 pl-3 break-words whitespace-pre-wrap text-foreground">
-						{comment}
-					</blockquote>
-				)}
-			</>
-		),
-	};
-}
-
 export const WITHDRAWN_NOW = {
 	ON_WORK:
 		"It is withdrawn. Copies it posted on the work are retracted there, and their receipts stay in this history. The observations behind it are unchanged.",
@@ -759,11 +718,6 @@ function feedbackNow(feedback: FeedbackRecord): ReactNode {
 					feedback.destination,
 					"It is withdrawn. The observations behind it are unchanged.",
 				);
-	}
-	if (feedback.disagreedAt !== null) {
-		return feedback.destination === "ON_WORK"
-			? "While the developer’s disagreement stands, a later review of the same work does not raise the same point again."
-			: "While the developer’s disagreement stands, later private feedback does not raise the same point again about the work behind this feedback. Feedback on that work still can.";
 	}
 	switch (feedback.state) {
 		case "AWAITING_APPROVAL": {

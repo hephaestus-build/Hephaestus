@@ -118,7 +118,6 @@ export const feedbackSearchSchema = z
 		withheldFamily: enumValues(statusValues(WITHHOLDING_FAMILY_DEFS)),
 		location: z.enum(statusValues(FEEDBACK_LOCATION_DEFS)).optional().catch(undefined),
 		withdrawn: flag,
-		disagreed: flag,
 		partlyDelivered: flag,
 	})
 	.transform(canonicalDateRange);
@@ -243,7 +242,6 @@ export function feedbackQuery(
 				: undefined,
 		location: search.location,
 		withdrawn: search.withdrawn,
-		disagreed: search.disagreed,
 		partlyDelivered: search.partlyDelivered,
 		sort: search.order,
 	};

@@ -5,13 +5,12 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.dto.FeedbackDecisionDTO;
-import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackAnswerDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCheckDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCheckFactsDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackSendDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDetailDTO;
-import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackAnswerRead;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
@@ -24,7 +23,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -41,7 +39,6 @@ public class FeedbackReadService {
     private final FeedbackCopyRepository copies;
     private final FeedbackSendQueue sends;
     private final FeedbackDecisionRepository decisions;
-    private final FeedbackAnswerRead answers;
     private final FeedbackContentDigest digests;
     private final ProductReferenceQuery references;
     private final ReviewRepository reviews;
@@ -80,7 +77,7 @@ public class FeedbackReadService {
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
         var actualCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id).stream()
-                .map(copy -> redactedCopy(copy, readable))
+                .map(copy -> staffCopy(copy, readable))
                 .toList();
         var activeSend = sends.current(workspaceId, id).map(FeedbackSendDTO::from).stream()
                 .toList();
@@ -109,13 +106,10 @@ public class FeedbackReadService {
                 actualCopies,
                 activeSend,
                 decisionHistory(workspaceId, id),
-                answer(workspaceId, id),
+                // As disagreedAt: the developer's answer is theirs, and the field stays for one release.
+                null,
                 checks(row),
                 readable ? digests.current(workspaceId, id) : null);
-    }
-
-    private @Nullable FeedbackAnswerDTO answer(long workspaceId, UUID id) {
-        return answers.current(workspaceId, id);
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {
@@ -153,7 +147,12 @@ public class FeedbackReadService {
         return row.getChecks().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .flatMap(entry -> entry.getValue().checks().stream())
-                .map(FeedbackCheckDTO::from)
+                .map(check -> new FeedbackCheckDTO(
+                        check.stage(),
+                        check.allowed(),
+                        StaffStopReasons.shown(check.reason()),
+                        check.checkedAt(),
+                        FeedbackCheckFactsDTO.from(check.facts())))
                 .toList();
     }
 
@@ -168,24 +167,24 @@ public class FeedbackReadService {
                 .orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
     }
 
-    private static FeedbackCopyDTO redactedCopy(FeedbackCopy copy, boolean readable) {
-        if (readable) return FeedbackCopyDTO.from(copy);
+    /** One copy as staff read it, without its text and place unless the work shows them. */
+    private static FeedbackCopyDTO staffCopy(FeedbackCopy copy, boolean readable) {
         return new FeedbackCopyDTO(
                 copy.getId(),
                 copy.getKind(),
                 copy.getPosition(),
-                null,
-                null,
-                null,
-                null,
-                null,
+                readable ? copy.getBody() : null,
+                readable ? copy.getPath() : null,
+                readable ? copy.getStartLine() : null,
+                readable ? copy.getEndLine() : null,
+                readable ? copy.getSide() : null,
                 copy.getState(),
                 copy.getWriteStartedAt(),
                 copy.getExternalUrl(),
                 copy.getExternalRef(),
                 copy.getConversationEntryId(),
                 copy.getPostedAt(),
-                copy.getStopReason(),
+                StaffStopReasons.shown(copy.getStopReason()),
                 copy.getLastError(),
                 copy.getReadback());
     }

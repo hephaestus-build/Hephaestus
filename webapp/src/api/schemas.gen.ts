@@ -3963,8 +3963,7 @@ export const FeedbackAccountRefSchema = {
 
 export const FeedbackAnswerSchema = {
 	type: "object",
-	description:
-		"A developer's answer to feedback: the resolution, and the explanation only for a disagreement that the developer gave in the last 30 days",
+	description: "Not sent: a staff feedback read says nothing of the developer's answer",
 	properties: {
 		comment: {
 			type: ["string", "null"],
@@ -4753,6 +4752,7 @@ export const FeedbackStopReasonSchema = {
 		"PUBLIC_DELIVERY_UNRESOLVED",
 		"STEP_LIMIT",
 		"NOT_COMPOSED",
+		"NOT_SENT_AGAIN",
 	],
 } as const;
 
@@ -13335,6 +13335,8 @@ export const ReviewFeedbackSchema = {
 		disagreedAt: {
 			type: ["string", "null"],
 			format: "date-time",
+			description:
+				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
 		},
 		id: {
 			type: "string",
@@ -13481,13 +13483,14 @@ export const ReviewFeedbackDetailSchema = {
 				{
 					$ref: "#/components/schemas/FeedbackAnswer",
 					description:
-						"The developer's current answer; absent when there is none, or only a rating",
+						"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "The developer's current answer; absent when there is none, or only a rating",
+			description:
+				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
 		},
 		basis: {
 			type: "array",
@@ -13542,6 +13545,8 @@ export const ReviewFeedbackDetailSchema = {
 		disagreedAt: {
 			type: ["string", "null"],
 			format: "date-time",
+			description:
+				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
 		},
 		id: {
 			type: "string",

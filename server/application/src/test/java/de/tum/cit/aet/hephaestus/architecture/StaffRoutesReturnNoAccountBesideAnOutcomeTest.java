@@ -11,14 +11,21 @@ import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackQueryFilter;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewPersonDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewResultCountsDTO;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.PracticeReviewOutputController;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewProblemFilterParams;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.ReviewResultFilterParams;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultSort;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.lang.reflect.Method;
+import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -68,15 +75,15 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
     private static final Set<String> REQUESTED_BY = Set.of("ScanSummaryDTO.requestedBy");
 
     /**
-     * Open against decision 4: feedback on the work names its developer, as the work does (decision 12), and the list
-     * shows beside that name when the developer disagreed. The approval view of #5014 holds only the copy and its
-     * problems.
+     * The list names the developer of feedback on the work. Its {@code disagreedAt} is always null until the next release
+     * removes the field, which {@code FeedbackReviewControllerIntegrationTest} holds.
      */
     private static final Set<String> FEEDBACK_LIST = Set.of("ReviewFeedbackDTO.person");
 
     /**
-     * Open against decision 4: the detail of that feedback names its developer beside the results that the feedback
-     * rests on. {@code actor} is the staff member who decided.
+     * Open against decision 4: the detail of feedback on the work names its developer (decision 12) beside the results
+     * that the feedback rests on. The approval view of #5014 holds only the copy and its problems. {@code actor} is
+     * the staff member who decided.
      */
     private static final Set<String> FEEDBACK_DETAIL =
             Set.of("FeedbackDecisionDTO.actor", "ReviewFeedbackDetailDTO.person");
@@ -123,6 +130,95 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
         assertThat(found(outputs))
                 .as("tool outputs that name a person beside an outcome")
                 .isEmpty();
+    }
+
+    /** A filter selects people as surely as a field names them, so the staff filters are pinned. */
+    @Test
+    void shouldGiveStaffNoFeedbackFilterThatSelectsAPersonOrTheirAnswer() {
+        assertThat(parameters(FeedbackQueryFilter.class))
+                .containsExactly(
+                        "reviewId",
+                        "itemId",
+                        "itemKind",
+                        "practiceSlug",
+                        "groupSlug",
+                        "destination",
+                        "state",
+                        "location",
+                        "stopReason",
+                        "withdrawn",
+                        "partlyDelivered",
+                        "sort",
+                        "from",
+                        "to");
+    }
+
+    /**
+     * The correction of one result keeps its {@code disagreed} filter (ADR 0125 decision 3, ADR 0164 decision 4). It is
+     * about a finding. A filter or an order by the author, or by a field that names the author, would turn it into a
+     * list of the people who disagreed.
+     */
+    @Test
+    void shouldGiveStaffNoWayToListOrGroupCorrectionsByAuthor() {
+        assertThat(parameters(ReviewResultFilterParams.class))
+                .containsExactly(
+                        "reviewId",
+                        "itemId",
+                        "itemKind",
+                        "practiceSlug",
+                        "groupSlug",
+                        "outcome",
+                        "severity",
+                        "currentness",
+                        "markedIncorrect",
+                        "accepted",
+                        "disagreed",
+                        "from",
+                        "to");
+        assertThat(parameters(ReviewProblemFilterParams.class))
+                .containsExactly(
+                        "reviewId",
+                        "itemId",
+                        "itemKind",
+                        "practiceSlug",
+                        "groupSlug",
+                        "outcome",
+                        "severity",
+                        "currentness",
+                        "markedIncorrect",
+                        "accepted",
+                        "disagreed",
+                        "from",
+                        "to",
+                        "resultId",
+                        "path",
+                        "openOnly",
+                        "sort");
+        assertThat(handlerParameters("list"))
+                .containsExactly(
+                        "WorkspaceContext ws",
+                        "ReviewResultFilterParams filter",
+                        "ResultSort sort",
+                        "int page",
+                        "int size");
+        assertThat(handlerParameters("problems"))
+                .containsExactly("WorkspaceContext ws", "ReviewProblemFilterParams filter", "int page", "int size");
+        assertThat(ResultSort.values()).extracting(Enum::name).containsExactly("NEWEST", "OLDEST", "ACTIONABILITY");
+        assertThat(ReviewListSort.values()).extracting(Enum::name).containsExactly("NEWEST", "OLDEST");
+    }
+
+    private static List<String> handlerParameters(String handler) {
+        return Arrays.stream(PracticeReviewOutputController.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals(handler))
+                .flatMap(method -> Arrays.stream(method.getParameters()))
+                .map(parameter -> parameter.getType().getSimpleName() + " " + parameter.getName())
+                .toList();
+    }
+
+    private static List<String> parameters(Class<?> filter) {
+        return Arrays.stream(filter.getRecordComponents())
+                .map(RecordComponent::getName)
+                .toList();
     }
 
     /** A staff route that tries to hand over each developer's outcome. */

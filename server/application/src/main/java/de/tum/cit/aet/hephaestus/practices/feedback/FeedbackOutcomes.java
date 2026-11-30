@@ -79,8 +79,12 @@ public class FeedbackOutcomes {
             for (FeedbackState state : SETTLED) {
                 if (state != FeedbackState.WITHHELD) settled(destination, state, null);
             }
-            for (FeedbackStopReason reason : FeedbackStopReason.values())
-                settled(destination, FeedbackState.WITHHELD, reason);
+            for (FeedbackStopReason reason : FeedbackStopReason.values()) {
+                // No row stores it, so it has no count.
+                if (reason != FeedbackStopReason.NOT_SENT_AGAIN) {
+                    settled(destination, FeedbackState.WITHHELD, reason);
+                }
+            }
         }
         for (ReviewOrigin trigger : ReviewOrigin.values()) {
             firstDelivery(trigger, false);

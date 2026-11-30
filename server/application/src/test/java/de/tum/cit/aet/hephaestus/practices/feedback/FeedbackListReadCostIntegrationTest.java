@@ -28,8 +28,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
-    private static final FeedbackQueryFilter ALL = new FeedbackQueryFilter(
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    private static final FeedbackQueryFilter ALL =
+            new FeedbackQueryFilter(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     @Autowired
     private ReviewIntegrationData data;
@@ -150,47 +150,6 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(page.getContent()).isEmpty();
         assertThat(page.getTotalElements()).isEqualTo(2);
         assertThat(page.getNumber()).isEqualTo(99);
-    }
-
-    @Test
-    void shouldUseTheLatestResponseIncludingUuidTiesAndNullResolution() {
-        var id = ids.getFirst();
-        var at = AT.plusSeconds(10);
-        for (var response : List.of(
-                UUID.fromString("7fffffff-ffff-ffff-ffff-ffffffffffff"),
-                UUID.fromString("80000000-0000-0000-0000-000000000000"))) {
-            jdbc.sql("""
-                INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)
-                VALUES(:id,:ws,:feedback,:resolution,'Recorded response.',:at)
-                """)
-                    .param("id", response)
-                    .param("ws", scenario.workspace().getId())
-                    .param("feedback", id)
-                    .param("resolution", response.toString().startsWith("7") ? "DISAGREE" : "ADDRESSED")
-                    .param("at", Timestamp.from(at))
-                    .update();
-        }
-        var first = feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32));
-        assertThat(row(first, id).disagreedAt()).isNull();
-        jdbc.sql("""
-            INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)
-            VALUES(:id,:ws,:feedback,'DISAGREE','Recorded disagreement.',:at)
-            """)
-                .param("id", UUID.randomUUID())
-                .param("ws", scenario.workspace().getId())
-                .param("feedback", id)
-                .param("at", Timestamp.from(at.plusSeconds(1)))
-                .update();
-        var disagreed = feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32));
-        assertThat(row(disagreed, id).disagreedAt()).isEqualTo(at.plusSeconds(1));
-        jdbc.sql("INSERT INTO feedback_response(id,workspace_id,feedback_id,created_at) VALUES(:id,:ws,:feedback,:at)")
-                .param("id", UUID.randomUUID())
-                .param("ws", scenario.workspace().getId())
-                .param("feedback", id)
-                .param("at", Timestamp.from(at.plusSeconds(2)))
-                .update();
-        var cleared = feedback.list(scenario.workspace().getId(), ALL, PageRequest.of(0, 32));
-        assertThat(row(cleared, id).disagreedAt()).isNull();
     }
 
     @Test

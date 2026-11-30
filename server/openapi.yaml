@@ -13718,11 +13718,6 @@ paths:
         schema:
           type: boolean
       - in: query
-        name: disagreed
-        required: false
-        schema:
-          type: boolean
-      - in: query
         name: partlyDelivered
         required: false
         schema:
@@ -13855,11 +13850,6 @@ paths:
         schema:
           type: boolean
       - in: query
-        name: disagreed
-        required: false
-        schema:
-          type: boolean
-      - in: query
         name: partlyDelivered
         required: false
         schema:
@@ -13973,11 +13963,6 @@ paths:
             $ref: "#/components/schemas/FeedbackStopReason"
       - in: query
         name: withdrawn
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: disagreed
         required: false
         schema:
           type: boolean
@@ -20691,8 +20676,8 @@ components:
       - id
     FeedbackAnswer:
       type: object
-      description: "A developer's answer to feedback: the resolution, and the explanation\
-        \ only for a disagreement that the developer gave in the last 30 days"
+      description: "Not sent: a staff feedback read says nothing of the developer's\
+        \ answer"
       properties:
         comment:
           type:
@@ -21367,6 +21352,7 @@ components:
       - PUBLIC_DELIVERY_UNRESOLVED
       - STEP_LIMIT
       - NOT_COMPOSED
+      - NOT_SENT_AGAIN
     FeedbackTriage:
       type: object
       properties:
@@ -28411,6 +28397,8 @@ components:
           - string
           - "null"
           format: date-time
+          description: "Always null: a staff feedback read says nothing of the developer's\
+            \ answer (ADR 0125)"
         id:
           type: string
           format: uuid
@@ -28515,11 +28503,11 @@ components:
         answer:
           anyOf:
           - $ref: "#/components/schemas/FeedbackAnswer"
-            description: "The developer's current answer; absent when there is none,\
-              \ or only a rating"
+            description: "Always null: a staff feedback read says nothing of the developer's\
+              \ answer (ADR 0125)"
           - type: "null"
-          description: "The developer's current answer; absent when there is none,\
-            \ or only a rating"
+          description: "Always null: a staff feedback read says nothing of the developer's\
+            \ answer (ADR 0125)"
         basis:
           type: array
           items:
@@ -28567,6 +28555,8 @@ components:
           - string
           - "null"
           format: date-time
+          description: "Always null: a staff feedback read says nothing of the developer's\
+            \ answer (ADR 0125)"
         id:
           type: string
           format: uuid

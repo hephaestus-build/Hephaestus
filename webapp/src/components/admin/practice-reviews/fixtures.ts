@@ -2,7 +2,6 @@ import { addDays } from "date-fns";
 import type {
 	AccountRef,
 	EvidenceCitation,
-	FeedbackAnswer,
 	FeedbackBasis,
 	FeedbackCheck,
 	FeedbackCheckFacts,
@@ -485,7 +484,7 @@ interface DecisionSpec {
 
 /** The developer's answer as an admin reads it: no rating, and an explanation only for a disagreement. */
 interface ResponseSpec {
-	resolution: FeedbackAnswer["resolution"];
+	resolution: "ADDRESSED" | "DISAGREE" | "NOT_APPLICABLE";
 	comment?: string;
 	at: string;
 }
@@ -2141,16 +2140,6 @@ function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
 	return checks;
 }
 
-function answerOf(spec: FeedbackSpec): FeedbackAnswer | null {
-	return spec.response === undefined
-		? null
-		: {
-				resolution: spec.response.resolution,
-				comment: spec.response.resolution === "DISAGREE" ? (spec.response.comment ?? null) : null,
-				createdAt: new Date(spec.response.at),
-			};
-}
-
 function developerOfFeedback(review: ReviewSpec): ReviewPerson {
 	if (review.person === null) {
 		throw new Error(`Review ${review.id} has no developer, so it cannot write feedback`);
@@ -2176,7 +2165,7 @@ function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 		resultCount: spec.from.length,
 		copyCounts: copyCountsOf(copiesOf(review, spec)),
 		withdrawn: spec.withdrawn === true,
-		disagreedAt: spec.response?.resolution === "DISAGREE" ? new Date(spec.response.at) : null,
+		disagreedAt: null,
 	};
 }
 
@@ -2216,7 +2205,7 @@ export function feedbackDetail(
 		copies,
 		sends: sendsOf(item, copies),
 		decisions: decisionsOf(item),
-		answer: answerOf(item),
+		answer: null,
 		checks: checksOf(item),
 		contentDigest: contentDigestOf(item),
 		...(typeof input === "string" ? {} : input),

@@ -1071,7 +1071,7 @@ export const zFeedbackModeAssignment = z.object({
 export const zFeedbackResolution = z.string();
 
 /**
- * A developer's answer to feedback: the resolution, and the explanation only for a disagreement that the developer gave in the last 30 days
+ * Not sent: a staff feedback read says nothing of the developer's answer
  */
 export const zFeedbackAnswer = z.object({
 	comment: z.string().nullable(),
@@ -1149,6 +1149,7 @@ export const zFeedbackStopReason = z.enum([
 	"PUBLIC_DELIVERY_UNRESOLVED",
 	"STEP_LIMIT",
 	"NOT_COMPOSED",
+	"NOT_SENT_AGAIN",
 ]);
 
 export const zFeedbackCheck = z.object({

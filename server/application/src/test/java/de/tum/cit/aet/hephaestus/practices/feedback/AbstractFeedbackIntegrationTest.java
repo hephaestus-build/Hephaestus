@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -133,6 +134,10 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     }
 
     protected FeedbackCopy summary(Feedback parent, FeedbackCopyState state) {
+        return summary(parent, state, null);
+    }
+
+    protected FeedbackCopy summary(Feedback parent, FeedbackCopyState state, @Nullable FeedbackStopReason reason) {
         UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.SUMMARY, 0);
         boolean fenced = state == FeedbackCopyState.WRITE_STARTED
                 || state == FeedbackCopyState.POSTED
@@ -145,6 +150,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .kind(FeedbackCopyKind.SUMMARY)
                 .position(0)
                 .state(state)
+                .stopReason(reason)
                 .writeKey(id.toString())
                 .writeMarker(FeedbackIds.writeMarker(id))
                 .writeStartedAt(fenced ? AT : null)
