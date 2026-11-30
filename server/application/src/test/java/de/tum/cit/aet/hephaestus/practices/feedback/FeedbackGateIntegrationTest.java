@@ -359,7 +359,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         jdbc.update(
                 "INSERT INTO"
                         + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
-                        + "completed_at,stop_reason) VALUES (?,?,?,'ITEM','v1','REQUEST','CANCELLED',?,?,?,'CANCELLED_BY_ADMIN')",
+                        + "completed_at,stop_reason,version_kind,audience) VALUES (?,?,?,'ITEM','v1','REQUEST','CANCELLED',?,?,?,"
+                        + "'CANCELLED_BY_ADMIN','ITEM_REVISION','PERSONAL')",
                 cancelledReview,
                 workspace.getId(),
                 itemId,
@@ -384,8 +385,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var foreignReview = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?)",
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 foreignReview,
                 elsewhere.getId(),
                 foreignItem,

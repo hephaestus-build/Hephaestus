@@ -117,8 +117,8 @@ public final class ScmReviewFixtures {
             UUID problem = UUID.randomUUID();
             jdbc.update(
                     "INSERT INTO"
-                            + " review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,rollout_revision,ordered_at,created_at,admitted_at,completed_at,checks)"
-                            + " VALUES (?,?,?,'ITEM',?,'REQUEST',?,'COMPLETE',0,?,?,?,?, '{}'::jsonb)",
+                            + " review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,rollout_revision,ordered_at,created_at,admitted_at,completed_at,checks,version_kind,audience)"
+                            + " VALUES (?,?,?,'ITEM',?,'REQUEST',?,'COMPLETE',0,?,?,?,?, '{}'::jsonb,'ITEM_REVISION','PERSONAL')",
                     review,
                     workspaceId,
                     item.itemId(),

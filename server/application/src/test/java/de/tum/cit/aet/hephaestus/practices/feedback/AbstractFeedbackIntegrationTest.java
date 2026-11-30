@@ -109,8 +109,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         reviewId = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?)",
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 reviewId,
                 workspace.getId(),
                 itemId,

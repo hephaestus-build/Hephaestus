@@ -1221,8 +1221,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                     job.getReviewId(),
                     workspace.getId(),
                     item,
-                    teamAudience ? "ITEM_REVISION" : null,
-                    teamAudience ? "TEAM" : null,
+                    "ITEM_REVISION",
+                    teamAudience ? "TEAM" : "PERSONAL",
                     team);
             job.setInput(new ReviewJobInput(
                     Objects.requireNonNull(item),

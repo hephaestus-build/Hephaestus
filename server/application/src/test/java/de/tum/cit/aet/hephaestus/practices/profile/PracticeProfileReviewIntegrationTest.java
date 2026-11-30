@@ -340,14 +340,21 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void shouldNotGrantARepositoryScanThroughAnOwnItemRequestReceipt() {
         var repository = index.upsert(new ItemRegistration(
                 scenario.workspace().getId(), new ItemKind("scm.repository"), 987_654_321L, null, null));
-        var review = requestedReview(
-                scenario,
-                ReviewStatus.QUEUED,
-                Objects.requireNonNull(scenario.account().getId()));
-        review.setItemId(repository.itemId());
-        review.setKind(ReviewKind.SCAN);
-        review.setBudgetUsd(new BigDecimal("1.0000"));
-        reviews.saveAndFlush(review);
+        var at = Instant.now();
+        var review = reviews.saveAndFlush(Review.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(scenario.workspace().getId())
+                .itemId(repository.itemId())
+                .kind(ReviewKind.SCAN)
+                .origin(ReviewOrigin.REQUEST)
+                .versionKind(ReviewVersionKind.REPOSITORY_COMMIT)
+                .audience(ReviewAudience.OPERATIONAL)
+                .requestedById(Objects.requireNonNull(scenario.account().getId()))
+                .status(ReviewStatus.QUEUED)
+                .budgetUsd(new BigDecimal("1.0000"))
+                .orderedAt(at)
+                .createdAt(at)
+                .build());
 
         get("/practice-profile/reviews/" + review.getId())
                 .expectStatus()
