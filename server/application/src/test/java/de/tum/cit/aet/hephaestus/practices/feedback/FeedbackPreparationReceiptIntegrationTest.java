@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -61,10 +62,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
@@ -78,6 +82,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     ProvenanceVerifier provenance;
+
+    @Autowired
+    FeedbackPreparationStore preparations;
 
     @MockitoBean
     CurrentDeveloperLookup currentDeveloper;
@@ -281,7 +288,68 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldWithholdOnlyTheCopyWhoseExactProblemWasSuppressed() {
+    void shouldRefuseAPieceThatWouldHoldBackOnlyTheNoteOnAnAnsweredProblem() {
+        var concerns = twoProblems();
+        disagreeWith(concerns.getFirst());
+        var draft = twoNotes(feedbackId, concerns);
+
+        assertConflict(() -> store.checkPackage(workspace.getId(), reviewId, List.of(draft)));
+        assertConflict(() -> store.prepareAll(workspace.getId(), reviewId, List.of(draft)));
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+        assertThat(children()).isEmpty();
+        assertThat(provider.noteCreates).isZero();
+    }
+
+    @Test
+    void shouldHoldBackTheWholePieceWhenEveryNoteRestsOnAnAnsweredProblem() {
+        var concerns = twoProblems();
+        disagreeWith(concerns.toArray(Problem[]::new));
+        var draft = twoNotes(feedbackId, concerns);
+
+        var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(draft));
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
+        assertThat(children()).hasSize(2).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
+        });
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft)))
+                .isEqualTo(receipt);
+        assertThat(provider.noteCreates).isZero();
+    }
+
+    @Test
+    void shouldRefuseARepairThatWouldHoldBackOnlyTheNoteOnAProblemAnsweredSincePublication() {
+        var concerns = twoProblems();
+        store.prepareAll(workspace.getId(), reviewId, List.of(twoNotes(feedbackId, concerns)));
+        disagreeWith(concerns.getFirst());
+        UUID revisionId = UUID.randomUUID();
+
+        assertConflict(() -> preparations.prepareRepair(workspace.getId(), reviewId, twoNotes(revisionId, concerns)));
+        assertThat(feedback.findById(revisionId)).isEmpty();
+        assertThat(reviews.findById(reviewId)
+                        .orElseThrow()
+                        .getChecks()
+                        .path("feedbackComposition")
+                        .has(revisionId.toString()))
+                .isFalse();
+        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
+        assertThat(children())
+                .extracting(FeedbackCopy::getBody, FeedbackCopy::getState)
+                .containsExactly(
+                        tuple("Independent note 0", FeedbackCopyState.PLANNED),
+                        tuple("Independent note 1", FeedbackCopyState.PLANNED));
+    }
+
+    private static void assertConflict(ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(refused.getReason()).startsWith("Some entries are no longer publishable");
+        });
+    }
+
+    /** Two problems of the supporting result with their own keys, so an answer to one does not reach the other. */
+    private List<Problem> twoProblems() {
         var first = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
                         workspace.getId(), List.of(supportingResult.getId()))
                 .getFirst();
@@ -298,16 +366,22 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .citations(first.getCitations())
                 .basis(first.getBasis())
                 .build());
+        return List.of(first, second);
+    }
+
+    /** The developer disagrees with an earlier delivered piece that cited these problems. */
+    private void disagreeWith(Problem... answered) {
         var prior = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        basis.saveAndFlush(FeedbackBasis.builder()
-                .id(FeedbackIds.basis(prior.getId(), supportingResult.getId(), first.getId()))
-                .workspaceId(workspace.getId())
-                .feedbackId(prior.getId())
-                .resultId(supportingResult.getId())
-                .problemId(first.getId())
-                .developerId(developerId)
-                .ordinal(0)
-                .build());
+        for (int ordinal = 0; ordinal < answered.length; ordinal++)
+            basis.saveAndFlush(FeedbackBasis.builder()
+                    .id(FeedbackIds.basis(prior.getId(), supportingResult.getId(), answered[ordinal].getId()))
+                    .workspaceId(workspace.getId())
+                    .feedbackId(prior.getId())
+                    .resultId(supportingResult.getId())
+                    .problemId(answered[ordinal].getId())
+                    .developerId(developerId)
+                    .ordinal(ordinal)
+                    .build());
         responses.saveAndFlush(FeedbackResponse.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
@@ -316,20 +390,27 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .comment("This concern does not apply to the captured behavior.")
                 .createdAt(AT)
                 .build());
-        var supportA = new FeedbackCompositionTrace.Support(supportingResult.getId(), first.getId());
-        var supportB = new FeedbackCompositionTrace.Support(supportingResult.getId(), second.getId());
+    }
+
+    /** One line note on each problem, each traced to exactly its own problem. */
+    private FeedbackDraft twoNotes(UUID id, List<Problem> concerns) {
         var trace = new FeedbackCompositionTrace(
-                List.of(
-                        new FeedbackCompositionTrace.CopySupport(FeedbackCopyKind.LINE_NOTE, 0, List.of(supportA)),
-                        new FeedbackCompositionTrace.CopySupport(FeedbackCopyKind.LINE_NOTE, 1, List.of(supportB))),
+                IntStream.range(0, 2)
+                        .mapToObj(position -> new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.LINE_NOTE,
+                                position,
+                                List.of(new FeedbackCompositionTrace.Support(
+                                        supportingResult.getId(),
+                                        concerns.get(position).getId()))))
+                        .toList(),
                 List.of(),
                 null,
                 null);
         var notes = IntStream.range(0, 2)
                 .mapToObj(position -> {
-                    UUID id = FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, position);
+                    UUID copyId = FeedbackIds.copy(id, FeedbackCopyKind.LINE_NOTE, position);
                     return new FeedbackCopyInput(
-                            id,
+                            copyId,
                             FeedbackCopyKind.LINE_NOTE,
                             position,
                             "Independent note " + position,
@@ -337,12 +418,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                             10 + position,
                             10 + position,
                             CitationSide.NEW,
-                            id.toString(),
-                            FeedbackIds.writeMarker(id));
+                            copyId.toString(),
+                            FeedbackIds.writeMarker(copyId));
                 })
                 .toList();
-        var draft = new FeedbackDraft(
-                feedbackId,
+        return new FeedbackDraft(
+                id,
                 workspace.getId(),
                 reviewId,
                 itemId,
@@ -351,24 +432,14 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 FeedbackState.READY,
                 null,
                 null,
-                List.of(
-                        new FeedbackBasisInput(supportingResult.getId(), first.getId(), 0),
-                        new FeedbackBasisInput(supportingResult.getId(), second.getId(), 1)),
+                IntStream.range(0, 2)
+                        .mapToObj(position -> new FeedbackBasisInput(
+                                supportingResult.getId(), concerns.get(position).getId(), position))
+                        .toList(),
                 notes,
                 Map.of(),
                 trace,
                 null);
-        var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(draft));
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-        var prepared = children();
-        assertThat(prepared).hasSize(2);
-        assertThat(prepared.get(0).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-        assertThat(prepared.get(0).getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
-        assertThat(prepared.get(1).getState()).isEqualTo(FeedbackCopyState.PLANNED);
-        assertThat(prepared.get(1).getStopReason()).isNull();
-        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft)))
-                .isEqualTo(receipt);
-        assertThat(provider.noteCreates).isZero();
     }
 
     @Test
