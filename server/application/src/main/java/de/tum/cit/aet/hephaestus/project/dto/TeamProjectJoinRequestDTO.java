@@ -7,5 +7,8 @@ import org.jspecify.annotations.NonNull;
 
 @Schema(description = "The token of a team project's join link")
 public record TeamProjectJoinRequestDTO(
-        @Schema(description = "The secret part of the join link") @NonNull @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{43}")
+        @Schema(description = "The secret part of the join link")
+        @NonNull
+        @NotNull
+        @Pattern(regexp = "[A-Za-z0-9_-]{43}")
         String token) {}

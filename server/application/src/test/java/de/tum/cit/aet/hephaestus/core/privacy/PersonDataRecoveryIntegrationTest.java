@@ -263,7 +263,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM project_team_join_link WHERE token LIKE ?", Long.class, "T".repeat(42) + "%"))
+                        "SELECT count(*) FROM project_team_join_link WHERE token LIKE ?",
+                        Long.class,
+                        "T".repeat(42) + "%"))
                 .isZero();
     }
 

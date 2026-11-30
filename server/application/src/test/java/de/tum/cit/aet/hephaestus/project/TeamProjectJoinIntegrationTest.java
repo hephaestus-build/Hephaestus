@@ -213,7 +213,8 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(shown).isEqualTo(new TeamProjectJoinPreviewDTO(team, "Cups", List.of(TeamProjectDisclosure.values())));
+        assertThat(shown)
+                .isEqualTo(new TeamProjectJoinPreviewDTO(team, "Cups", List.of(TeamProjectDisclosure.values())));
         assertThat(rows.members(team)).isEmpty();
         assertThat(rows.audit(team)).hasSize(audited);
     }
@@ -223,7 +224,8 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String revoked = madeLink();
         teamProjects.revokeJoinLink(workspace, team);
         UUID removed = rows.team(workspace, "Plates");
-        String ofRemoved = teamProjects.createJoinLink(workspace, removed).link().token();
+        String ofRemoved =
+                teamProjects.createJoinLink(workspace, removed).link().token();
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", removed);
         Workspace neighbour = course("neighbour");
         long neighbourWorkspace = Objects.requireNonNull(neighbour.getId());
@@ -403,8 +405,8 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Workspace course(String name) {
-        Workspace unsaved =
-                WorkspaceTestFixtures.activeWorkspace(name + "-" + UUID.randomUUID().toString().substring(0, 8));
+        Workspace unsaved = WorkspaceTestFixtures.activeWorkspace(
+                name + "-" + UUID.randomUUID().toString().substring(0, 8));
         unsaved.setPublicActivityEnabled(false);
         Workspace saved = workspaces.save(unsaved);
         rows.teamMentoring(Objects.requireNonNull(saved.getId()), true);

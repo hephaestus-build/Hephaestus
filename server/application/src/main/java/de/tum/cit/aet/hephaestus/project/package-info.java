@@ -10,6 +10,7 @@
             "core::auth-reference",
             "core::auth-spi",
             "core::config-audit-spi",
+            "core::current-account",
             "core::exception",
             "core::person-data",
             "core::runtime",

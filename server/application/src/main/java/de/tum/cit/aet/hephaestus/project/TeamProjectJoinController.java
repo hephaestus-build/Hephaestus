@@ -85,7 +85,8 @@ public class TeamProjectJoinController {
     @Operation(
             operationId = "leaveTeamProject",
             summary = "Leave a team project",
-            description = "The caller loses access to the team at once. Joining again is a new act and restores nothing.")
+            description =
+                    "The caller loses access to the team at once. Joining again is a new act and restores nothing.")
     @ApiResponse(responseCode = "204", description = "The caller is not a member of the team project")
     @ApiResponse(
             responseCode = "404",

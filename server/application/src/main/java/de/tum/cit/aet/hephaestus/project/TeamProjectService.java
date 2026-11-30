@@ -234,7 +234,8 @@ public class TeamProjectService {
                 .orElseThrow(TeamProjectService::joinRefused);
         if (links.holdLink(workspaceId, teamId, token).isEmpty()) throw joinRefused();
         members.insertIfAbsent(UUID.randomUUID(), workspaceId, teamId, accountId);
-        Instant joinedAt = members.findStandingTeamJoin(workspaceId, teamId, accountId).orElseThrow();
+        Instant joinedAt =
+                members.findStandingTeamJoin(workspaceId, teamId, accountId).orElseThrow();
         return new TeamProjectJoinDTO(teamId, team.getName(), joinedAt, DISCLOSURES);
     }
 

@@ -199,7 +199,8 @@ public class TeamProjectController {
             description = "Another change got in the way (problem type concurrent-modification)",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_PROJECT")
-    public ResponseEntity<TeamProjectJoinLinkDTO> createJoinLink(WorkspaceContext workspace, @PathVariable UUID teamId) {
+    public ResponseEntity<TeamProjectJoinLinkDTO> createJoinLink(
+            WorkspaceContext workspace, @PathVariable UUID teamId) {
         var made = teamProjects.createJoinLink(workspace.id(), teamId);
         return ResponseEntity.status(made.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(made.link());

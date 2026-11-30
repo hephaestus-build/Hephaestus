@@ -13,8 +13,7 @@ import org.jspecify.annotations.Nullable;
 record TeamProjectAuditSnapshot(
         String name,
         int memberCount,
-        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Instant joinLinkCreatedAt)
-        implements ConfigAuditSnapshot {
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Instant joinLinkCreatedAt) implements ConfigAuditSnapshot {
 
     TeamProjectAuditSnapshot(String name, int memberCount) {
         this(name, memberCount, null);

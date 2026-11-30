@@ -9,4 +9,5 @@ public record TeamProjectJoinLinkDTO(
         @Schema(description = "The secret part of the link. Put it in the link's fragment, never in its path or query")
         @NonNull
         String token,
+
         @NonNull Instant createdAt) {}
