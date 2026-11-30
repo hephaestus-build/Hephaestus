@@ -146,7 +146,7 @@ Another request changed the record first. Repeat the request.
 
 ### csrf-token-rejected
 
-The CSRF filter refused the request before the endpoint ran. Both workspace address modes use this problem response. Fetch a new token once, then retry the request once.
+The CSRF filter refused the request before the endpoint ran. The web app does not retry it. A script that calls the API reads the CSRF cookie again and sends its value in the header.
 
 ### feedback-withheld
 

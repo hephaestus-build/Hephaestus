@@ -85,19 +85,6 @@ function Setup({ developmentBuild }: { developmentBuild: boolean }) {
 					return;
 				}
 				removePermission = !alreadyGranted;
-				const resolved = await ask({ type: "resolve-instance-origin", origin: parsed.origin });
-				if (resolved.origin !== parsed.origin) {
-					if (removePermission) {
-						removePermission = false;
-						await browser.permissions.remove(permission);
-					}
-					setState({
-						status: "confirm-apex",
-						origin: resolved.origin,
-						webAppOrigin: input.webAppOrigin,
-					});
-					return;
-				}
 				await ask({
 					type: "configure-instance",
 					origin: parsed.origin,
@@ -127,7 +114,6 @@ function Setup({ developmentBuild }: { developmentBuild: boolean }) {
 			hostedHost={HOSTED_HOST}
 			developmentBuild={developmentBuild}
 			state={state}
-			onConnectApex={(input) => connect("custom", input)}
 			onConnectHosted={() => connect("hosted", { origin: HOSTED_INSTANCE_ORIGIN })}
 			onConnectCustom={(input) => connect("custom", input)}
 			privacyUrl={EXTENSION_PRIVACY_URL}

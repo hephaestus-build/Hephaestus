@@ -12,7 +12,6 @@ const meta = {
 		developmentBuild: false,
 		state: { status: "idle" },
 		onConnectHosted: fn(),
-		onConnectApex: fn(),
 		onConnectCustom: fn(),
 		privacyUrl: "https://docs.hephaestus.build/user/browser-extension-privacy",
 		docsOrigin: "https://docs.hephaestus.build",
@@ -96,7 +95,7 @@ export const SelfHostedFailed: Story = {
 			status: "error",
 			target: "custom",
 			message:
-				"No Hephaestus instance answered at that address. Check the address and that you allowed access in Chrome.",
+				"No Hephaestus instance answered at that address. Enter the address you sign in at, not a workspace address, and check that you allowed access in Chrome.",
 		},
 	},
 	play: async ({ canvas }) => {
@@ -117,17 +116,5 @@ export const Dark: Story = {
 	play: async ({ canvas }) => {
 		await expect(document.documentElement).toHaveClass("dark");
 		await expect(canvas.getByRole("button", { name: "Connect to Hephaestus" })).toBeVisible();
-	},
-};
-
-export const WorkspaceAddress: Story = {
-	args: { state: { status: "confirm-apex", origin: "https://hephaestus.example.test" } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("status")).toHaveTextContent(
-			"This workspace uses hephaestus.example.test for sign-in and the API.",
-		);
-		await expect(
-			canvas.getByRole("button", { name: "Connect to hephaestus.example.test" }),
-		).toBeVisible();
 	},
 };

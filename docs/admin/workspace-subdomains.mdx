@@ -1,18 +1,27 @@
 ---
-title: Turn on workspace subdomains
+title: Turn on public workspace hosts
 description: Give each workspace its own host name under the host of your instance. Prepare DNS and a wildcard certificate, then turn on the Helm value.
 page_type: how-to
 ---
 
-Workspace subdomains give each workspace its own address, such as `https://acme.hephaestus.example.com` for the workspace `acme`.
-Sign-in, the API and webhooks stay on the host of the instance, `https://hephaestus.example.com`.
+A public workspace host gives each workspace its own host name, such as `acme.hephaestus.example.com` for the workspace `acme`.
+The signed-in web app, sign-in, the API and webhooks stay on the host of the instance, `hephaestus.example.com`.
+A workspace host redirects each `GET` or `HEAD` request to the same path of the workspace on the instance host with `308`:
+
+| Request on the workspace host | Answer on the instance host |
+| --- | --- |
+| `https://acme.<host>/` | `https://<host>/w/acme` |
+| `https://acme.<host>/activity?range=1y` | `https://<host>/w/acme/activity?range=1y` |
+
+A workspace host sets no cookie and serves no page of its own.
+A private workspace and an unknown name get the same answer.
+Reserved or invalid names, and any other method, answer `404`.
 The feature is off by default.
+Without it, `https://<host>/w/<short name>` is the address of a workspace.
 
 ## Before you start
 
 - A DNS name as `host`, not an IP address.
-  The host must not be a [public suffix](https://publicsuffix.org/list/).
-  Otherwise, the workspace hosts cannot use the session of the apex.
 - A DNS provider that cert-manager can use for a [DNS-01 challenge](https://cert-manager.io/docs/configuration/acme/dns01/).
 - A cert-manager ClusterIssuer with a DNS-01 solver for your zone.
   Keep its credential in a Secret in the namespace of cert-manager, never in `site.yaml`.
@@ -34,7 +43,7 @@ On another cluster, issue it on the Gateway as you issue the certificate of the 
 1. Add the value to `site.yaml`:
 
    ```yaml title="values.yaml"
-   workspaceSubdomains:
+   publicWorkspaceHosts:
      enabled: true
    ```
 
@@ -45,20 +54,18 @@ On another cluster, issue it on the Gateway as you issue the certificate of the 
    On one host, run the installer again with the issuer of the wildcard certificate:
 
    ```bash
-   sh k3s-install.sh --workspace-subdomains --dns01-issuer <issuer-name>
+   sh k3s-install.sh --public-workspace-hosts --dns01-issuer <issuer-name>
    ```
 
    Add the options of your first install.
    On a repeat run, the installer keeps `site.yaml`, so set the value in the file yourself.
-   Without `--workspace-subdomains`, a repeat run stops instead of replacing the wildcard certificate, as [Run the installer](./k3s#2-run-the-installer) describes.
+   Without `--public-workspace-hosts`, a repeat run stops instead of replacing the wildcard certificate, as [Run the installer](./k3s#2-run-the-installer) describes.
 
 The chart adds a wildcard route to the server.
-On a workspace host, the server serves only the web app: it refuses reserved or invalid labels and the API, sign-in and webhook paths.
-On the apex, a `GET` or `HEAD` of a workspace path, such as `/w/acme/activity`, redirects to the workspace host with `308`.
 
-## Register exact OAuth callbacks
+## OAuth callbacks stay on the instance host [#register-exact-oauth-callbacks]
 
-Each login provider uses one callback on the apex, also with workspace subdomains.
+Each login provider uses one callback on the instance host.
 A workspace host never receives a callback.
 
 1. Open **Instance administration → Login providers**.
@@ -78,30 +85,28 @@ The callbacks have this form, without a final slash or a wildcard:
 | GitHub App | `https://<host>/api/oauth/callback/github` |
 
 A provider that an instance admin added can have another registration ID in place of the provider name.
-If the registered callbacks already use the apex, change nothing.
+If the registered callbacks already use the instance host, change nothing.
 
 ## Check that it worked
 
-1. Open `https://<host>`.
-   It serves the web app over HTTPS.
-2. Ask the apex for a workspace path:
+1. Ask a workspace host for a page:
 
    ```bash
-   curl -sI https://<host>/w/<workspace slug>/activity
+   curl -sI https://<workspace slug>.<host>/activity
    ```
 
-   The answer is `308`, with `location: https://<workspace slug>.<host>/activity`.
+   The answer is `308`, with `location: https://<host>/w/<workspace slug>/activity`.
 
-3. Open `https://<workspace slug>.<host>`.
-   It serves the web app over HTTPS, and you are signed in.
+2. Open `https://<workspace slug>.<host>`.
+   The browser trusts the certificate and shows the workspace on `<host>`.
 
 ## Undo
 
-1. Set `workspaceSubdomains.enabled` to `false` in `site.yaml`.
+1. Set `publicWorkspaceHosts.enabled` to `false` in `site.yaml`.
 2. Apply `site.yaml`.
 3. Keep the DNS records and the certificate while other services use them.
 
-Workspace links on the apex then open the web app without a redirect.
+Links to a workspace host then no longer reach Hephaestus.
 
 ## Workspace names
 
@@ -109,12 +114,8 @@ A workspace slug is a DNS label of 3 to 51 lowercase ASCII letters, digits and s
 It cannot start or end with a hyphen.
 Infrastructure and application names are reserved, such as `www`, `api`, `docs`, `admin`, `auth`, `login`, `mail`, `status`, `staging`, `preview` and `pr` followed by digits.
 The [RFC 2142 mailbox names](https://www.rfc-editor.org/rfc/rfc2142.html) are reserved too.
-Reserve each label that another service uses before you turn on subdomains.
-
-Serve only Hephaestus on workspace hosts.
-A page on a workspace host can use the session of the apex.
-Thus, never host uploaded HTML, another application, or scripts that a workspace controls there.
+Reserve each label that another service uses before you turn on public workspace hosts.
 
 A renamed workspace keeps its old slug, which redirects to the new one.
 A used slug cannot name another workspace, also after the workspace is deleted.
-[ADR 0053](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0053-workspace-addresses-are-a-presentation-origin.md) explains the design, with the session and CSRF rules of the web app.
+[ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) explains the design.

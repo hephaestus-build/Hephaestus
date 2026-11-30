@@ -147,7 +147,6 @@ export { getConnectionSyncStatus } from "./sdk/getConnectionSyncStatus.gen.js";
 export { getConsentStatus } from "./sdk/getConsentStatus.gen.js";
 export { getConversation } from "./sdk/getConversation.gen.js";
 export { getConversationThread } from "./sdk/getConversationThread.gen.js";
-export { getCsrfToken } from "./sdk/getCsrfToken.gen.js";
 export { getCurrentUser } from "./sdk/getCurrentUser.gen.js";
 export { getDataExportStatus } from "./sdk/getDataExportStatus.gen.js";
 export { getEmailStatus } from "./sdk/getEmailStatus.gen.js";

@@ -2,16 +2,10 @@ import { QueryClient } from "@tanstack/react-query";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
-import environment from "@/environment";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
-import { workspaceAddressConfig } from "@/runtime/workspace-address";
 
-import {
-	redirectToLogin,
-	__resetSessionRecoveryForTests,
-	handlePossibleSessionExpiry,
-} from "./session-expiry";
+import { __resetSessionRecoveryForTests, handlePossibleSessionExpiry } from "./session-expiry";
 import { SESSION_COOLDOWN_MS, refreshAccessToken } from "./session-refresh";
 
 import { hasText } from "@/lib/text";
@@ -297,27 +291,4 @@ describe("handlePossibleSessionExpiry", () => {
 		expect(handled).toBe(false);
 		expect(assigned).toHaveLength(0);
 	});
-});
-
-it("returns tenant sign-in through a relative apex workspace path", () => {
-	const { assigned } = stubLocation("/activity", "?range=1y", "https://acme.hephaestus.build");
-	const previous = {
-		enabled: workspaceAddressConfig.enabled,
-		baseDomain: workspaceAddressConfig.baseDomain,
-	};
-	const { clientUrl } = environment;
-	try {
-		Object.assign(workspaceAddressConfig, {
-			enabled: true,
-			baseDomain: "hephaestus.build",
-		});
-		environment.clientUrl = "https://hephaestus.build";
-		redirectToLogin();
-		expect(assigned).toStrictEqual([
-			"https://hephaestus.build/login?returnTo=%2Fw%2Facme%2Factivity%3Frange%3D1y",
-		]);
-	} finally {
-		Object.assign(workspaceAddressConfig, previous);
-		environment.clientUrl = clientUrl;
-	}
 });

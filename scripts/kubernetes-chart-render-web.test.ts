@@ -30,7 +30,7 @@ import { isRecord } from "./lib/json.ts";
 await test("the server serves the web app, so the chart runs no web app workload", () => {
 	for (const layers of [
 		layersFor("small"),
-		[...layersFor("small"), { workspaceSubdomains: { enabled: true } }],
+		[...layersFor("small"), { publicWorkspaceHosts: { enabled: true } }],
 	]) {
 		assert.deepEqual(
 			rendered(layers)
@@ -240,7 +240,7 @@ await test("Slack callbacks use the canonical API origin in either workspace-hos
 			...layersFor("small"),
 			{
 				host: "callbacks.example.test",
-				workspaceSubdomains: { enabled },
+				publicWorkspaceHosts: { enabled },
 				config: { slack: { enabled: true, clientId: "slack-client" } },
 			},
 		]);
@@ -285,25 +285,25 @@ await test("with MCP on, OAuth discovery on the host root reaches the server wit
 	assert.deepEqual(filters(root), []);
 });
 
-await test("workspace hosts reach the server and share the apex origin settings", () => {
+await test("public workspace hosts reach the server, which gets the apex as their base domain", () => {
 	const layers = [profile("small"), prepared, operator, reviews];
 	const off = rendered(layers);
 	assert.equal(off.filter((resource) => kindOf(resource) === "HTTPRoute").length, 1);
-	const resources = rendered([...layers, { workspaceSubdomains: { enabled: true } }]);
+	const resources = rendered([...layers, { publicWorkspaceHosts: { enabled: true } }]);
 	const routes = resources.filter((resource) => kindOf(resource) === "HTTPRoute");
 	const tenant = routes.find(
 		(resource) => get(resource, "spec", "hostnames", 0) === "*.hephaestus.example.com",
 	);
 	assert.ok(tenant);
-	// The server refuses the API and sign-in on a workspace host and sends its own HSTS there.
+	// The server redirects a workspace host to the apex and sends its own HSTS there.
 	for (const rule of list(get(tenant, "spec", "rules"))) {
 		assert.deepEqual(filters(rule), []);
 		assert.deepEqual(backends(rule), [{ name: "heph-server", port: 8080 }]);
 	}
 	const server = workload(resources, "server");
-	assert.equal(envValue(server, "HEPHAESTUS_WORKSPACE_SUBDOMAINS_ENABLED"), "true");
+	assert.equal(envValue(server, "HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_ENABLED"), "true");
 	assert.equal(
-		envValue(server, "HEPHAESTUS_WORKSPACE_SUBDOMAINS_BASE_DOMAIN"),
+		envValue(server, "HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_BASE_DOMAIN"),
 		"hephaestus.example.com",
 	);
 });
@@ -316,7 +316,7 @@ await test("an apex host with a double hyphen still serves its workspace hosts",
 			prepared,
 			operator,
 			reviews,
-			{ host, workspaceSubdomains: { enabled: true } },
+			{ host, publicWorkspaceHosts: { enabled: true } },
 		]);
 		assert.ok(
 			resources.some(
@@ -326,7 +326,7 @@ await test("an apex host with a double hyphen still serves its workspace hosts",
 			host,
 		);
 		assert.equal(
-			envValue(workload(resources, "server"), "HEPHAESTUS_WORKSPACE_SUBDOMAINS_BASE_DOMAIN"),
+			envValue(workload(resources, "server"), "HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_BASE_DOMAIN"),
 			host,
 		);
 	}

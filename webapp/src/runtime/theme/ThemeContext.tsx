@@ -8,7 +8,7 @@ function writeThemeCookie(theme: Theme) {
 	const scope = {
 		hostname: window.location.hostname,
 		secure: window.location.protocol === "https:",
-		workspaceSubdomains: environment.workspaceSubdomains,
+		instanceHost: new URL(environment.clientUrl).hostname,
 	};
 	for (const cookie of themeCookies(theme, scope)) {
 		// oxlint-disable-next-line unicorn/no-document-cookie -- `theme-init.js` must read it synchronously before paint; the async Cookie Store cannot serve that read.

@@ -1,5 +1,4 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { currentTenantSlug } from "@/runtime/workspace-address";
 
 import { PageSkeleton } from "@/components/layout/PageSkeleton";
 import { consentIsPending, resolveCurrentUser, startGateReads } from "@/runtime/auth/guard";
@@ -17,10 +16,7 @@ export const Route = createFileRoute("/_authenticated")({
 			throw redirect({
 				to: "/consent",
 				search: { returnTo: location.href },
-				mask:
-					currentTenantSlug() === undefined
-						? { to: location.pathname, search: location.search, hash: location.hash }
-						: undefined,
+				mask: { to: location.pathname, search: location.search, hash: location.hash },
 			});
 		}
 		const workspaceSlug = matches.find(

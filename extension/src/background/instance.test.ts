@@ -1,46 +1,51 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { once } from "node:events";
+import { createServer, type RequestListener, type Server } from "node:http";
 
-import { publicApi } from "~/background/api";
-import { resolveInstanceOrigin } from "./instance";
+import { afterEach, describe, expect, it } from "vitest";
 
-vi.mock("~/background/api", () => ({ publicApi: { runtimeConfig: vi.fn() } }));
-afterEach(() => vi.resetAllMocks());
+import { discoverInstance } from "~/background/instance";
 
-const config = {
-	apexOrigin: "https://hephaestus.example.com",
-	baseDomain: "hephaestus.example.com",
-	workspaceSubdomainsEnabled: true,
-};
+const servers: Server[] = [];
 
-describe("workspace address discovery", () => {
-	it("maps a pasted tenant address to the configured apex, not the public suffix", async () => {
-		vi.mocked(publicApi.runtimeConfig).mockResolvedValue(config);
-		await expect(
-			resolveInstanceOrigin("https://acme.hephaestus.example.com/activity?range=1y", false),
-		).resolves.toBe("https://hephaestus.example.com");
-		expect(publicApi.runtimeConfig).toHaveBeenCalledWith("https://acme.hephaestus.example.com");
-	});
-	it.each([
-		{ ...config, workspaceSubdomainsEnabled: false },
-		{ ...config, apexOrigin: "https://evil.test" },
-		{ ...config, apexOrigin: "https://hephaestus.example.com/path" },
-		{ ...config, baseDomain: "example.com" },
-	])("does not accept inconsistent runtime configuration %j", async (metadata) => {
-		vi.mocked(publicApi.runtimeConfig).mockResolvedValue(metadata);
-		await expect(resolveInstanceOrigin("https://acme.hephaestus.example.com", false)).resolves.toBe(
-			"https://acme.hephaestus.example.com",
+async function listen(listener: RequestListener): Promise<string> {
+	const server = createServer(listener);
+	servers.push(server);
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	const address = server.address();
+	if (address === null || typeof address === "string") {
+		throw new TypeError("The server has no port");
+	}
+	return `http://127.0.0.1:${String(address.port)}`;
+}
+
+afterEach(() => {
+	for (const server of servers.splice(0)) {
+		server.closeAllConnections();
+		server.close();
+	}
+});
+
+describe("discoverInstance", () => {
+	// A public workspace host answers every read with a redirect to the instance (ADR 0155).
+	// Its calls omit credentials, which `api.test.ts` asserts; Node's fetch has no cookie store to prove it here.
+	it("refuses an address that redirects and follows nothing", async () => {
+		const atInstance: string[] = [];
+		const instance = await listen((request, response) => {
+			atInstance.push(String(request.url));
+			response.end("[]");
+		});
+		let atWorkspaceHost = 0;
+		const workspaceHost = await listen((request, response) => {
+			atWorkspaceHost += 1;
+			response.writeHead(308, { location: `${instance}/w/acme${String(request.url)}` }).end();
+		});
+
+		await expect(discoverInstance({ origin: workspaceHost }, true)).rejects.toThrow(
+			"No Hephaestus instance answered at that address",
 		);
-	});
-	it("preserves an apex with no discovery document", async () => {
-		vi.mocked(publicApi.runtimeConfig).mockRejectedValue(new Error("not found"));
-		await expect(resolveInstanceOrigin("https://hephaestus.example.com", false)).resolves.toBe(
-			"https://hephaestus.example.com",
-		);
-	});
-	it("rejects an insecure pasted address before discovery", async () => {
-		await expect(
-			resolveInstanceOrigin("http://acme.hephaestus.example.com", false),
-		).rejects.toThrow("https://");
-		expect(publicApi.runtimeConfig).not.toHaveBeenCalled();
+
+		expect(atInstance).toStrictEqual([]);
+		expect(atWorkspaceHost).toBe(1);
 	});
 });

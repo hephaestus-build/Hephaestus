@@ -65,8 +65,8 @@ class SecurityHeadersIntegrationTest extends RealAuthIntegrationTest {
                                         containsString("script-src 'self';"),
                                         containsString("img-src 'self' data: blob: https:"),
                                         containsString("object-src 'none'"),
-                                        // A page on a workspace host calls the API on the apex.
-                                        containsString("connect-src 'self' https://hephaestus.build;"),
+                                        // One app origin (ADR 0155): the page calls only its own API.
+                                        containsString("connect-src 'self';"),
                                         containsString("form-action 'self'"),
                                         containsString("frame-ancestors 'none'"),
                                         containsString("base-uri 'self'"),

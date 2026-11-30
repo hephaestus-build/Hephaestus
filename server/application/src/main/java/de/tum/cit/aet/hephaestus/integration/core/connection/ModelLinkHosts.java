@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.core.connection;
 
 import de.tum.cit.aet.hephaestus.core.ModelLinks;
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
+import de.tum.cit.aet.hephaestus.core.PublicWorkspaceHostProperties;
 import java.net.URI;
 import java.util.Collection;
 import java.util.HashMap;
@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The hosts that a model-written link may point to in a workspace ({@link ModelLinks}): Hephaestus itself, with its
- * workspace subdomains, and the hosts of the workspace's active connections. A Slack workspace links through its
+ * public workspace hosts, and the hosts of the workspace's active connections. A Slack workspace links through its
  * team subdomain, so a Slack connection allows every subdomain of {@code slack.com}.
  */
 @Service
@@ -32,14 +32,14 @@ public class ModelLinkHosts {
     public ModelLinkHosts(
             ConnectionRepository connections,
             @Value("${hephaestus.webapp.url:}") String webappUrl,
-            WorkspaceSubdomainProperties subdomains) {
+            PublicWorkspaceHostProperties publicHosts) {
         this.connections = connections;
         var own = new HashSet<String>();
         var webapp = host(webappUrl);
         if (webapp != null) own.add(webapp);
-        if (subdomains.enabled()) {
-            own.add(subdomains.baseDomain());
-            own.add("." + subdomains.baseDomain());
+        if (publicHosts.enabled()) {
+            own.add(publicHosts.baseDomain());
+            own.add("." + publicHosts.baseDomain());
         }
         this.hephaestus = Set.copyOf(own);
     }

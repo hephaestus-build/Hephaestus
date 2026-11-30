@@ -64,12 +64,9 @@ type Handler = (request: RpcRequest) => unknown;
 let container: HTMLDivElement;
 let root: Root;
 
-function answer(handler: Handler, resolvedOrigin?: string): void {
+function answer(handler: Handler): void {
 	platform.sendMessage.mockImplementation(async (request) => {
-		const data =
-			request.type === "resolve-instance-origin"
-				? { origin: resolvedOrigin ?? request.origin }
-				: await handler(request);
+		const data = await handler(request);
 		if (data instanceof Error) {
 			const code = "code" in data && typeof data.code === "string" ? data.code : "server";
 			return { ok: false, generation: 0, error: { code, message: data.message } };
@@ -267,48 +264,6 @@ it("connects to a self-hosted address typed into the disclosure instead", async 
 		]),
 	);
 });
-
-it.each([
-	{ alreadyGranted: false, removed: [[{ origins: ["https://acme.hephaestus.example.test/*"] }]] },
-	{ alreadyGranted: true, removed: [] },
-])(
-	"asks for the apex on a fresh click and preserves existing access: $alreadyGranted",
-	async ({ alreadyGranted, removed }) => {
-		platform.contains.mockResolvedValue(alreadyGranted);
-		answer(() => ({ ...SIGNED_OUT, developmentBuild: true }), "https://hephaestus.example.test");
-		platform.request.mockResolvedValue(true);
-		await render();
-		await until(() => expect(container.textContent).toContain("Use a self-hosted instance"));
-		await act(async () => {
-			required(container.querySelector("details"), "the self-hosted disclosure").open = true;
-		});
-		await fill("Hephaestus address", "https://acme.hephaestus.example.test");
-		await fill("Web app address", "http://localhost:14280");
-		await click(button("Connect instance"));
-		await until(() =>
-			expect(container.textContent).toContain("This workspace uses hephaestus.example.test"),
-		);
-		expect(requests("configure-instance")).toStrictEqual([]);
-		expect(platform.remove.mock.calls).toStrictEqual(removed);
-		expect(platform.request.mock.calls).toStrictEqual([
-			[{ origins: ["https://acme.hephaestus.example.test/*"] }],
-		]);
-		await click(button("Connect to hephaestus.example.test"));
-		await until(() =>
-			expect(requests("configure-instance")).toStrictEqual([
-				{
-					type: "configure-instance",
-					origin: "https://hephaestus.example.test",
-					webAppOrigin: "http://localhost:14280",
-				},
-			]),
-		);
-		expect(platform.request.mock.calls).toStrictEqual([
-			[{ origins: ["https://acme.hephaestus.example.test/*"] }],
-			[{ origins: ["https://hephaestus.example.test/*"] }],
-		]);
-	},
-);
 
 it("removes newly granted access when connection fails", async () => {
 	answer(

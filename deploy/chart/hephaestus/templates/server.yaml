@@ -122,9 +122,9 @@ spec:
           image: {{ include "hephaestus.image" (dict "root" . "name" "server") | quote }}
           imagePullPolicy: IfNotPresent
           env:
-            - name: HEPHAESTUS_WORKSPACE_SUBDOMAINS_ENABLED
-              value: {{ .Values.workspaceSubdomains.enabled | quote }}
-            - name: HEPHAESTUS_WORKSPACE_SUBDOMAINS_BASE_DOMAIN
+            - name: HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_ENABLED
+              value: {{ .Values.publicWorkspaceHosts.enabled | quote }}
+            - name: HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_BASE_DOMAIN
               value: {{ .Values.host | quote }}
             {{- include "hephaestus.env.databasePool" (dict "maximumPoolSize" $connections.serverPool "minimumIdle" .Values.server.databasePool.minimumIdle) | nindent 12 }}
             - name: HEPHAESTUS_INTEGRATION_CONSUMER_CLAIMERS

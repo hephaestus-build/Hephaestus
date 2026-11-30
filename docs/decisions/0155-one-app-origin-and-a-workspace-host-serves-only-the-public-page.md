@@ -155,20 +155,29 @@ These tests already confirm the slug rules of decision 7:
 - `WorkspaceSubdomainDatabaseTest` rejects a used slug for another workspace, also after a rename or a deletion.
 - `WorkspaceSlugRenameIntegrationTest` redirects an old slug to the current one, and rejects a slug in another workspace's history.
 
-Not enforced. The two cutover pull requests add a test for each other decision, and each test fails when the code breaks it:
+These tests confirm the one app origin and the redirect of a workspace host:
 
-- A server test of the host guard, with the switch on:
-  - `/` of a public workspace serves the public page.
-  - `/` of a private workspace and of an unknown slug answer the same `308`.
-  - Every other path answers `308` to `<instance>/w/<slug>/<path>?<query>`.
-  - A reserved or invalid label answers `404`.
-  - No response on a workspace host sets a cookie other than the theme cookie.
-- A server test of CORS. No response allows credentials for an origin other than the instance host. The anonymous public routes answer `*` without credentials.
-- A server test of `GET /auth/csrf`. It answers `404`.
-- A web app route test. A workspace switch and a move to `/admin` commit in the same document.
-- The tests of rendered links assert `/w/<slug>`, and the workspace host for the public page only with the switch on.
+- `WebAppIntegrationTest`, with the switch on. Every read of a workspace host answers `308` to `<instance>/w/<slug>/<path>?<query>` and sets no cookie.
+  A reserved or invalid label answers `404`, and so does another method.
+  A workspace host origin gets no cross-origin access.
+- `CsrfProtectionIntegrationTest`. `GET /auth/csrf` answers `404`.
+- The tests of rendered links assert `/w/<slug>`.
 
-Each cutover pull request names its tests here when it adds them.
+No test enforces that a workspace switch is a route change.
+The code that loaded a new document is removed, and no setting can turn it on again.
+
+Not enforced, because the public page is not on the workspace host yet:
+
+- With the switch on, `/` of a public workspace serves the public page, and a workspace host serves its static files.
+- The anonymous public routes answer `Access-Control-Allow-Origin: *` without credentials.
+- A link to the public page uses the workspace host only with the switch on.
+
+## Amendment of 2026-11-30: only a read moves, and the public page follows
+
+Only a `GET` or `HEAD` request of a workspace host answers `308`. Another method answers `404`, because a `308` keeps the method and body and would replay a write on another origin.
+
+The cutover removes the signed-in app from the workspace hosts first.
+Until the host serves the public page (decisions 2, 3 and 6), `/` of a public workspace also answers `308`, and the public page is at `<instance>/w/<slug>`.
 
 ## Revisit trigger
 

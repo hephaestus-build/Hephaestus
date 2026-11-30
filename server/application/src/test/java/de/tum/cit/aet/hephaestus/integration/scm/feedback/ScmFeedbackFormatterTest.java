@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.config.ApplicationProperties;
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
@@ -217,18 +216,6 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
     }
 
     @Test
-    void linksProviderCommentsToTheWorkspaceAddressButKeepsPreferencesOnTheApex() {
-        var formatter = new ScmFeedbackFormatter(
-                new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
-                teamWorkspace(),
-                new WorkspaceSubdomainProperties(true, "hephaestus.example"));
-        assertThat(formatter.footer(item()).summary(ScmFeedbackFixtures.summary("Body", null)))
-                .contains("https://team.hephaestus.example/feedback/42")
-                .contains("https://hephaestus.example/settings#practice-feedback")
-                .doesNotContain("/w/team");
-    }
-
-    @Test
     void shouldKeepTrustedDisclosureBeforeBothPhysicalCopyMarkers() {
         String markers = "<!-- hephaestus-feedback-copy:abc -->\n\n<!-- hephaestus-diff-note-ck=abc -->";
         var content = new SummaryContent(
@@ -254,8 +241,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
                 .thenAnswer(call -> Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, slug.get(), "Team")));
         var formatter = new ScmFeedbackFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
-                workspaces,
-                new WorkspaceSubdomainProperties(false, ""));
+                workspaces);
         var footer = formatter.footer(item());
         slug.set("renamed");
         assertThat(footer.summary(ScmFeedbackFixtures.summary("Words", null))).contains("/w/team/feedback/42");
@@ -267,9 +253,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
 
     private static ScmFeedbackFormatter formatter(String webappUrl) {
         return new ScmFeedbackFormatter(
-                new ApplicationProperties(null, new ApplicationProperties.Webapp(webappUrl)),
-                teamWorkspace(),
-                new WorkspaceSubdomainProperties(false, ""));
+                new ApplicationProperties(null, new ApplicationProperties.Webapp(webappUrl)), teamWorkspace());
     }
 
     @Test

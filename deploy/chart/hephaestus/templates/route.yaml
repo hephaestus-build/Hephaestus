@@ -3,8 +3,8 @@ The platform owns the Gateway API resources, the controller, the Gateway, its TL
 the HTTP to HTTPS redirect. The server answers every path and sends every security header, HSTS
 included (SecurityHeaders, ADR 0100), so no rule adds a filter or rewrites a path.
 */}}
-{{- if and .Values.workspaceSubdomains.enabled (gt (len .Values.host) 189) }}
-{{- fail "workspace subdomains need a host of at most 189 characters" }}
+{{- if and .Values.publicWorkspaceHosts.enabled (gt (len .Values.host) 189) }}
+{{- fail "public workspace hosts need a host of at most 189 characters" }}
 {{- end }}
 {{- $parentRefs := .Values.route.parentRefs }}
 {{- if eq (len $parentRefs) 0 }}
@@ -45,9 +45,9 @@ spec:
         - name: {{ include "hephaestus.name" (dict "root" . "component" "server") }}
           port: 8080
 
-{{- if .Values.workspaceSubdomains.enabled }}
+{{- if .Values.publicWorkspaceHosts.enabled }}
 ---
-# A workspace host serves only the web app. The server refuses the API and sign-in there (WorkspaceHostGuard).
+# The server redirects every read of a workspace host to the app on the instance host (WorkspaceHostGuard).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

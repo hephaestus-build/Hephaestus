@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.core.webapp.WebAppRequests;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceOriginPolicy;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -78,7 +77,6 @@ public class SecurityConfig {
 
     private final CorsProperties corsProperties;
     private final ObjectProvider<InstalledClientRegistry> installedClients;
-    private final ObjectProvider<WorkspaceOriginPolicy> workspaceOrigins;
     private final boolean devLoginEnabled;
     private final boolean cookieSecure;
     private final String authCookieName;
@@ -87,7 +85,6 @@ public class SecurityConfig {
     public SecurityConfig(
             CorsProperties corsProperties,
             ObjectProvider<InstalledClientRegistry> installedClients,
-            ObjectProvider<WorkspaceOriginPolicy> workspaceOrigins,
             Environment environment,
             @Value("${hephaestus.auth.dev-login-enabled:false}") boolean devLoginEnabled,
             @Value("${hephaestus.auth.cookie-secure:true}") boolean cookieSecure,
@@ -99,7 +96,6 @@ public class SecurityConfig {
         }
         this.corsProperties = corsProperties;
         this.installedClients = installedClients;
-        this.workspaceOrigins = workspaceOrigins;
         this.devLoginEnabled = devLoginEnabled;
         this.cookieSecure = cookieSecure;
         this.authCookieName = authCookieName;
@@ -371,9 +367,7 @@ public class SecurityConfig {
             // login UI plus OIDC issuer metadata + JWKS. The OAuth login kickoff/callback paths
             // (/auth/login, /auth/error and OAuthLoginPaths) are owned
             // by AuthSecurityConfig's higher-precedence chain and never reach this one.
-            requests.requestMatchers(
-                            api.matcher(HttpMethod.GET, "/identity-providers"),
-                            api.matcher(HttpMethod.GET, "/auth/csrf"))
+            requests.requestMatchers(api.matcher(HttpMethod.GET, "/identity-providers"))
                     .permitAll();
             requests.requestMatchers(api.matcher(HttpMethod.GET, "/.well-known/**"))
                     .permitAll();
@@ -415,7 +409,7 @@ public class SecurityConfig {
 
     /**
      * An anonymous read gets no cookie, so neither the public read nor a file of the web app publishes a per-client SPA
-     * CSRF cookie. The web app asks for its token through the API.
+     * CSRF cookie. The web app gets it from its first API response that passes the CSRF filter.
      */
     private static final class PublicActivityReadFilter extends OncePerRequestFilter {
         @Override
@@ -553,16 +547,6 @@ public class SecurityConfig {
         configuration.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
-        return request -> {
-            CorsConfiguration selected = source.getCorsConfiguration(request);
-            String origin = request.getHeader(HttpHeaders.ORIGIN);
-            WorkspaceOriginPolicy policy = workspaceOrigins.getIfAvailable();
-            if (selected != null && origin != null && policy != null && policy.isTenantOrigin(origin)) {
-                CorsConfiguration tenant = new CorsConfiguration(selected);
-                tenant.setAllowedOrigins(policy.allows(origin) ? List.of(origin) : List.of());
-                return tenant;
-            }
-            return selected;
-        };
+        return source;
     }
 }

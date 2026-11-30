@@ -419,7 +419,7 @@ await test("each extra host gets an HTTPS listener and an HTTP-01 certificate, a
 
 	for (const certificates of [
 		rendered(...args, ...extra),
-		rendered(...args, ...extra, "--workspace-subdomains", "--dns01-issuer", "zone-dns"),
+		rendered(...args, ...extra, "--public-workspace-hosts", "--dns01-issuer", "zone-dns"),
 	]) {
 		assert.equal(certificates.status, 0, certificates.stderr);
 		for (const host of ["old.example.org", "alias.example.org"]) {
@@ -447,7 +447,7 @@ await test("each extra host gets an HTTPS listener and an HTTP-01 certificate, a
 				[
 					"--extra-host",
 					"acme.heph.example.org",
-					"--workspace-subdomains",
+					"--public-workspace-hosts",
 					"--dns01-issuer",
 					"zone",
 				],
@@ -506,7 +506,7 @@ await test("workspace certificates use DNS-01, and backup Jobs get their own cli
 		"heph.example.org",
 		"--email",
 		"ops@example.org",
-		"--workspace-subdomains",
+		"--public-workspace-hosts",
 		"--dns01-issuer",
 		"zone-dns",
 	);
@@ -527,7 +527,7 @@ await test("workspace certificates use DNS-01, and backup Jobs get their own cli
 	assert.equal(backup.spec.issuerRef.name, "hephaestus-postgresql-ca");
 	assert.ok(backup.spec.usages.includes("client auth"));
 	assert.notEqual(
-		rendered("--host", "heph.example.org", "--email", "ops@example.org", "--workspace-subdomains")
+		rendered("--host", "heph.example.org", "--email", "ops@example.org", "--public-workspace-hosts")
 			.status,
 		0,
 	);
@@ -580,7 +580,7 @@ function checkKubelet(
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-kubelet-"));
 	try {
 		cpSync(PLATFORM, directory, { recursive: true });
-		writeFileSync(path.join(directory, "site.yaml"), "workspaceSubdomains:\n  enabled: true\n");
+		writeFileSync(path.join(directory, "site.yaml"), "publicWorkspaceHosts:\n  enabled: true\n");
 		writeFileSync(path.join(directory, "configz.json"), JSON.stringify({ kubeletconfig: live }));
 		writeFileSync(
 			path.join(directory, "nodes.json"),
@@ -1462,7 +1462,7 @@ await test("repeat installs require an explicit certificate choice before changi
 		for (const enabled of [true, false]) {
 			writeFileSync(
 				path.join(directory, "site.yaml"),
-				`workspaceSubdomains:\n  enabled: ${String(enabled)}\n`,
+				`publicWorkspaceHosts:\n  enabled: ${String(enabled)}\n`,
 			);
 			const args = ["--host", "heph.example.org", "--email", "ops@example.org"];
 			const implicit = installerAt(directory, ...args);
@@ -1472,7 +1472,7 @@ await test("repeat installs require an explicit certificate choice before changi
 			const wildcard = renderedAt(
 				directory,
 				...args,
-				"--workspace-subdomains",
+				"--public-workspace-hosts",
 				"--dns01-issuer",
 				"zone-dns",
 			);
@@ -1480,7 +1480,7 @@ await test("repeat installs require an explicit certificate choice before changi
 			assert.deepEqual(
 				named(wildcard.resources, "Certificate", "hephaestus-tls")?.spec,
 				named(
-					rendered(...args, "--workspace-subdomains", "--dns01-issuer", "zone-dns").resources,
+					rendered(...args, "--public-workspace-hosts", "--dns01-issuer", "zone-dns").resources,
 					"Certificate",
 					"hephaestus-tls",
 				)?.spec,

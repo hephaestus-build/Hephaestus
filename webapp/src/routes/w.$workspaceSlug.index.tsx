@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
-import { currentTenantSlug } from "@/runtime/workspace-address";
 
 import { getPublicActivityOptions, listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
 import type { PublicActivity } from "@/api/types.gen";
@@ -72,10 +71,7 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 			throw redirect({
 				to: "/consent",
 				search: { returnTo: location.href },
-				mask:
-					currentTenantSlug() === undefined
-						? { to: location.pathname, search: location.search, hash: location.hash }
-						: undefined,
+				mask: { to: location.pathname, search: location.search, hash: location.hash },
 			});
 		}
 		const workspaces = await context.queryClient

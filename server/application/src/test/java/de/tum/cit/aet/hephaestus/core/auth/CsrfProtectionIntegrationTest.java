@@ -2,11 +2,10 @@ package de.tum.cit.aet.hephaestus.core.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
-import de.tum.cit.aet.hephaestus.core.auth.web.CsrfController;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -34,48 +33,34 @@ class CsrfProtectionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WebTestClient webTestClient;
 
-    @Autowired
-    private WorkspaceSubdomainProperties subdomains;
-
     @Test
-    void shouldReturnRawCookieTokenWhenAnonymousBrowserFetchesCsrf() {
-        var result = webTestClient
+    void shouldIssueAHostOnlyCookieThatThePageCanRead() {
+        var cookie = webTestClient
                 .get()
-                .uri("/auth/csrf")
+                .uri("/identity-providers")
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectHeader()
-                .valueEquals(HttpHeaders.CACHE_CONTROL, "no-store")
-                .expectBody(CsrfController.CsrfTokenDTO.class)
-                .returnResult();
-        var body = result.getResponseBody();
-        assertThat(body).isNotNull();
-        var cookie = result.getResponseCookies().getFirst(XSRF_COOKIE);
+                .returnResult(Void.class)
+                .getResponseCookies()
+                .getFirst(XSRF_COOKIE);
         assertThat(cookie).isNotNull();
-        assertThat(body.token()).isEqualTo(cookie.getValue());
-        assertThat(body.headerName()).isEqualTo(XSRF_HEADER);
         assertThat(cookie.isSecure()).isTrue();
+        assertThat(cookie.isHttpOnly()).isFalse();
         assertThat(cookie.getPath()).isEqualTo("/");
         assertThat(cookie.getDomain()).isNull();
-        webTestClient
-                .post()
-                .uri("/auth/logout")
-                .cookie(XSRF_COOKIE, body.token())
-                .header(body.headerName(), body.token())
-                .exchange()
-                .expectStatus()
-                .isUnauthorized()
-                .expectBody(Void.class);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldServeNoRawTokenEndpoint() {
         webTestClient
                 .get()
                 .uri("/auth/csrf")
-                .cookie(XSRF_COOKIE, body.token())
+                .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
-                .isOk()
-                .expectBody(CsrfController.CsrfTokenDTO.class)
-                .value(next -> assertThat(next.token()).isEqualTo(body.token()));
+                .isNotFound();
     }
 
     @Test
@@ -85,7 +70,6 @@ class CsrfProtectionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void cookieStylePostWithoutCsrfTokenIsRejected() {
-        assertThat(subdomains.enabled()).isFalse();
         // No Authorization: Bearer header → treated as a cookie-style browser POST, so CSRF applies.
         // No token → 403 from the CSRF filter (before authentication; the SecurityContext has no
         // authentication yet, so AccessDenied resolves to 403, not the entry-point 401).

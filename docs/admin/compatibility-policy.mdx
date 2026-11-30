@@ -57,18 +57,12 @@ Other surfaces can change in any release without notice:
 
 `GET /.well-known/hephaestus.json` is part of the public contract.
 The web app host serves this document.
-All four fields are present:
+Both fields are present:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `apexOrigin` | String | Configured instance origin. It can be empty when unset. |
-| `baseDomain` | String | Domain for workspace hosts. It can be empty when workspace subdomains are off. |
-| `workspaceSubdomainsEnabled` | Boolean | Whether workspace hosts are enabled. |
 | `version` | String | Application version. |
-
-The extension uses it to resolve a workspace host to the instance origin.
-This requires an HTTPS `apexOrigin` without a port, a matching `baseDomain`, and `workspaceSubdomainsEnabled: true`.
-Otherwise, the extension keeps the origin that the person entered.
 
 These browser routes are also part of the contract, although OpenAPI does not list all of them:
 
@@ -111,8 +105,7 @@ The public contract covers these destinations for provider comments, Slack messa
 | Email unsubscribe confirmation | `/unsubscribe?token=<token>` |
 | One-click email unsubscribe | `POST /api/notifications/unsubscribe/<token>` |
 
-With workspace subdomains, the four workspace paths start at the workspace host and omit `/w/<short name>`.
-The other destinations use the instance host.
+Each destination uses the instance host.
 The conversation path also works without `entry`.
 The `entry`, `token`, `itemId`, and `detail` query parameters retain their meaning.
 One-click unsubscribe requests send `List-Unsubscribe=One-Click` as form data.

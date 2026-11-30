@@ -14,8 +14,9 @@ host: ""
 # Lowercase letters, digits, ".", "_" or "-". The server refuses to start with another value.
 deploymentEnvironment: local
 
-# Workspace hosts use the public host as their base domain. Prepare wildcard DNS and TLS first.
-workspaceSubdomains:
+# Gives each workspace the host name <short name>.<host>, which redirects to the app on `host`. Prepare
+# wildcard DNS and TLS first.
+publicWorkspaceHosts:
   enabled: false
 # Tomcat internal-proxies regular expression (not a CIDR) that matches only the addresses of the
 # Gateway data plane. The server refuses to start in production when it is blank.

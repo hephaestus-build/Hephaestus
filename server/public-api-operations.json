@@ -363,14 +363,6 @@
 		]
 	},
 	{
-		"operation": "GET /auth/csrf",
-		"access": "public",
-		"callers": [
-			"webapp",
-			"operator"
-		]
-	},
-	{
 		"operation": "GET /contributors",
 		"access": "internal"
 	},

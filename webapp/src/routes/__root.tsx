@@ -2,7 +2,6 @@ import { type QueryClient, useQuery } from "@tanstack/react-query";
 import {
 	CatchBoundary,
 	createRootRouteWithContext,
-	redirect,
 	HeadContent,
 	Outlet,
 	useLocation,
@@ -58,7 +57,6 @@ import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
 import { useProviderColors } from "@/runtime/theme/provider-colors";
-import { workspaceAddressConfig, publicHref } from "@/runtime/workspace-address";
 import { isConversationPanelExcludedRoute } from "./-conversation-panel-route";
 import { showConversationUnavailable } from "./-conversation-unavailable";
 
@@ -390,15 +388,6 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 				: undefined,
 		login: search.login === true || search.login === "true" ? true : undefined,
 	}),
-	beforeLoad: ({ location }) => {
-		if (!workspaceAddressConfig.enabled) {
-			return;
-		}
-		const target = new URL(publicHref(location.href), window.location.origin);
-		if (target.origin !== window.location.origin) {
-			throw redirect({ href: target.href, reloadDocument: true });
-		}
-	},
 	// Fallback tab title; the deepest match that sets its own `head` wins.
 	head: () => ({ meta: [{ title: "Hephaestus" }] }),
 	component: RootRoute,

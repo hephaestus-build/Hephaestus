@@ -43,6 +43,9 @@ describe("safeReturnTo", () => {
 			["bare relative (no leading slash)", "dashboard"],
 			["javascript scheme", "javascript:alert(1)"],
 			["data scheme", "data:text/html,evil"],
+			["dot segments that resolve to //evil", "/x/..//evil.com"],
+			["encoded dot segments that resolve to //evil", "/%2e%2e//evil.com"],
+			["twice encoded dot segments", "/x/%252e%252e//evil.com"],
 		])("%s -> /", (_label, input) => {
 			expect(safeReturnTo(input)).toBe("/");
 		});

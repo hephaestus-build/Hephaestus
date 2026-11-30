@@ -6,17 +6,11 @@ import { client } from "@/api/client.gen";
 import { PageSkeleton } from "@/components/layout/PageSkeleton";
 import environment from "@/environment";
 import { ROUTER_SEARCH } from "@/lib/router-search";
-import { csrfFetch } from "@/runtime/auth/csrf";
 import { RouteError } from "@/runtime/errors/RouteError";
 import { installPageIdle } from "@/runtime/page-idle";
 import { installPreloadErrorReload } from "@/runtime/preload-error";
 import { installEarlyRouteCode } from "@/runtime/route-code";
 import { useUpdateNotice } from "@/runtime/use-update-notice";
-import {
-	installWorkspaceNavigation,
-	workspaceAddressConfig,
-	workspaceRewrite,
-} from "@/runtime/workspace-address";
 
 import "./styles.css";
 
@@ -40,16 +34,14 @@ import * as TanstackQuery from "./runtime/tanstack-query/root-provider";
 // No global timeout: aborting a request does not cancel a server-side mutation.
 client.setConfig({
 	baseUrl: environment.serverUrl,
-	// A workspace address serves the SPA on its own origin and calls the API on the apex.
+	// A development run can serve the web app on another origin than the API.
 	credentials: "include",
-	fetch: csrfFetch,
 });
 
 client.interceptors.request.use(applyStateChangingHeaders);
 
 const router = createRouter({
 	...ROUTER_SEARCH,
-	rewrite: workspaceRewrite(workspaceAddressConfig, window.location.origin),
 	routeTree,
 	context: {
 		...TanstackQuery.getContext(),
@@ -81,8 +73,6 @@ client.interceptors.response.use((response) => {
 	void handlePossibleSessionExpiry(response, TanstackQuery.getContext().queryClient);
 	return response;
 });
-
-installWorkspaceNavigation(router, workspaceAddressConfig);
 
 declare module "@tanstack/react-router" {
 	interface Register {

@@ -341,8 +341,8 @@ If the host has no such path, stop the installer, and run it again with your own
 On a repeat run, select certificates explicitly:
 
 - For standard apex certificates, pass `--standard-certificates`. Omit `--staging` to use the production issuer.
-- For standard workspace certificates, repeat `--workspace-subdomains --dns01-issuer NAME`.
-  `NAME` is a ClusterIssuer that you own and install first, with your DNS provider and its credential. [Workspace subdomains](./workspace-subdomains#helm-chart-and-k3s) describes it.
+- For standard wildcard certificates, repeat `--public-workspace-hosts --dns01-issuer NAME`.
+  `NAME` is a ClusterIssuer that you own and install first, with your DNS provider and its credential. [Public workspace hosts](./workspace-subdomains#helm-chart-and-k3s) describes it.
 - For custom certificates, including workspace hosts, pass the intended manifest with `--certificates FILE`.
   Keep its issuer and every required apex and wildcard name.
 
@@ -403,7 +403,7 @@ The installer waits up to 10 minutes for each certificate.
 The route of the chart serves only `host`.
 To serve an extra name, attach your own HTTPRoute to its listener.
 `--extra-host` does not work with `--certificates`. Put the certificates of extra names in that file yourself.
-With `--workspace-subdomains`, an extra name cannot be a workspace host of `host`.
+With `--public-workspace-hosts`, an extra name cannot be a workspace host of `host`.
 
 1. Point a DNS record of the name to this host. The installer stops when the name does not resolve.
 2. Give `--extra-host NAME` on each run of the installer, also with `--platform-only` and `--check-platform`.

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
+import de.tum.cit.aet.hephaestus.core.WorkspaceAddresses;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.settings.spi.PublicActivityPolicy;
@@ -41,7 +41,6 @@ public class WorkspaceQueryService {
     private final Map<IntegrationKind, WorkspaceProviderAvailability> providerAvailability;
 
     private final WorkspaceProperties workspaceProperties;
-    private final WorkspaceSubdomainProperties subdomains;
     private final String webappUrl;
 
     public WorkspaceQueryService(
@@ -52,7 +51,6 @@ public class WorkspaceQueryService {
             ModelLinkHosts modelLinkHosts,
             PublicActivityPolicy publicActivityPolicy,
             WorkspaceProperties workspaceProperties,
-            WorkspaceSubdomainProperties subdomains,
             @Value("${hephaestus.webapp.url}") String webappUrl,
             List<WorkspaceProviderAvailability> providerAvailabilityList) {
         this.workspaceRepository = workspaceRepository;
@@ -62,7 +60,6 @@ public class WorkspaceQueryService {
         this.modelLinkHosts = modelLinkHosts;
         this.publicActivityPolicy = publicActivityPolicy;
         this.workspaceProperties = workspaceProperties;
-        this.subdomains = subdomains;
         this.webappUrl = webappUrl;
         Map<IntegrationKind, WorkspaceProviderAvailability> map = new EnumMap<>(IntegrationKind.class);
         for (WorkspaceProviderAvailability a : providerAvailabilityList) {
@@ -79,7 +76,7 @@ public class WorkspaceQueryService {
     }
 
     private String workspaceAddress(String slug) {
-        return subdomains.address(slug, webappUrl);
+        return WorkspaceAddresses.of(webappUrl, slug);
     }
 
     /**

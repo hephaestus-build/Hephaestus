@@ -18,6 +18,9 @@ function fullyDecode(value: string): string {
 	return current;
 }
 
+/** Any origin resolves the dot segments of a path alike. */
+const LOCAL_BASE = "https://return.invalid";
+
 /** Accept only local absolute paths, preserving valid percent-encoded segments. */
 export function safeReturnTo(value: string | undefined): string {
 	if (!hasText(value)) {
@@ -32,6 +35,10 @@ export function safeReturnTo(value: string | undefined): string {
 	}
 	// Browsers normalize backslashes into slashes; reject scheme and authority-like prefixes too.
 	if (/^\/[\\]/u.test(decoded) || /^\/+[a-z]+:/iu.test(decoded) || decoded.startsWith("/@")) {
+		return "/";
+	}
+	// Dot segments can resolve to a path that starts with `//`, which a later navigation reads as another origin.
+	if ([value, decoded].some((path) => new URL(path, LOCAL_BASE).pathname.startsWith("//"))) {
 		return "/";
 	}
 	// Return the original so encoded query delimiters remain encoded.

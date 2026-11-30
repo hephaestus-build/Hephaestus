@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.notification.email;
 
 import de.tum.cit.aet.hephaestus.config.ApplicationProperties;
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
+import de.tum.cit.aet.hephaestus.core.WorkspaceAddresses;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -19,17 +19,12 @@ public class EmailRenderer {
     private final ITemplateEngine templateEngine;
     private final MessageSource messages;
     private final ApplicationProperties applicationProperties;
-    private final WorkspaceSubdomainProperties subdomains;
 
     public EmailRenderer(
-            ITemplateEngine templateEngine,
-            MessageSource messages,
-            ApplicationProperties applicationProperties,
-            WorkspaceSubdomainProperties subdomains) {
+            ITemplateEngine templateEngine, MessageSource messages, ApplicationProperties applicationProperties) {
         this.templateEngine = templateEngine;
         this.messages = messages;
         this.applicationProperties = applicationProperties;
-        this.subdomains = subdomains;
     }
 
     public RenderedEmail render(EmailKind kind, Map<String, Object> model) {
@@ -38,7 +33,7 @@ public class EmailRenderer {
         if (model.get("workspaceSlug") instanceof String slug) {
             variables.put(
                     "workspaceAddress",
-                    subdomains.address(slug, applicationProperties.webapp().url()));
+                    WorkspaceAddresses.of(applicationProperties.webapp().url(), slug));
         }
         String subjectKey = "email." + kind.templateName() + ".subject";
         if (kind == EmailKind.PRODUCT_FEEDBACK) {

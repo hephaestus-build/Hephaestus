@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -43,9 +42,6 @@ import tools.jackson.databind.node.ObjectNode;
 class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     AuthProperties authProperties;
-
-    @Autowired
-    WorkspaceSubdomainProperties subdomains;
 
     @Autowired
     WebTestClient client;
@@ -230,7 +226,6 @@ class CatalogAdminControllerIntegrationTest extends AbstractWorkspaceIntegration
     @WithAdminUser
     void shouldRequireAValidInstanceCatalogDefinition() {
         persistUser("admin");
-        assertThat(subdomains.enabled()).isFalse();
         String slug = "instance-" + UUID.randomUUID();
         var response = client.post()
                 .uri("/admin/practice-catalog/practices")

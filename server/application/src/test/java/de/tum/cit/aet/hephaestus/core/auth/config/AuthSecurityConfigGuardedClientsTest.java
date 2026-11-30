@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.WorkspaceSubdomainProperties;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.security.ScmEgressProperties;
@@ -51,8 +50,7 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 WebClient.builder(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                new SecurityHeaders(
-                        URI.create("https://hephaestus.build"), new WorkspaceSubdomainProperties(false, "")));
+                new SecurityHeaders(URI.create("https://hephaestus.build")));
     }
 
     private static ClientRegistration registration() {
@@ -113,8 +111,7 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 WebClient.builder(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                new SecurityHeaders(
-                        URI.create("https://hephaestus.build"), new WorkspaceSubdomainProperties(false, "")));
+                new SecurityHeaders(URI.create("https://hephaestus.build")));
         var registration = ClientRegistration.withClientRegistration(registration())
                 .registrationId("github")
                 .userInfoUri("https://api.github.com/user")
@@ -141,8 +138,7 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 WebClient.builder(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                new SecurityHeaders(
-                        URI.create("https://hephaestus.build"), new WorkspaceSubdomainProperties(false, "")));
+                new SecurityHeaders(URI.create("https://hephaestus.build")));
         var registration = ClientRegistration.withClientRegistration(registration())
                 .userInfoUri("https://api.github.com.signin-rebound.corp.example/user")
                 .build();

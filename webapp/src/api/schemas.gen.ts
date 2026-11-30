@@ -3363,19 +3363,6 @@ export const CreateWorkspaceRequestSchema = {
 	required: ["accountLogin", "accountType", "displayName", "kind", "workspaceSlug"],
 } as const;
 
-export const CsrfTokenSchema = {
-	type: "object",
-	properties: {
-		headerName: {
-			type: "string",
-		},
-		token: {
-			type: "string",
-		},
-	},
-	required: ["headerName", "token"],
-} as const;
-
 export const CurrentUserViewSchema = {
 	type: "object",
 	properties: {
@@ -19246,7 +19233,7 @@ export const WorkspaceSchema = {
 		},
 		workspaceAddress: {
 			type: "string",
-			description: "Canonical workspace address. Uses the apex path when subdomains are off.",
+			description: "Address of the workspace in the web app, a path on the instance host",
 		},
 		workspaceSlug: {
 			type: "string",
@@ -19441,7 +19428,7 @@ export const WorkspaceListItemSchema = {
 		},
 		workspaceAddress: {
 			type: "string",
-			description: "Canonical workspace address. Uses the apex path when subdomains are off.",
+			description: "Address of the workspace in the web app, a path on the instance host",
 		},
 		workspaceSlug: {
 			type: "string",
