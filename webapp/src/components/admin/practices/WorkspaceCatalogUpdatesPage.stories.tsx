@@ -41,7 +41,7 @@ type Story = StoryObj<typeof meta>;
 /** Every state keeps the page's name, which its tab and the Practice setup button also carry. */
 async function expectHeaderAndWayBack(canvas: StoryContext["canvas"]) {
 	await expect(canvas.getByRole("heading", { name: "Catalog updates", level: 1 })).toBeVisible();
-	await expect(canvas.getByRole("button", { name: "Back to practice setup" })).toHaveAttribute(
+	await expect(canvas.getByRole("link", { name: "Back to practice setup" })).toHaveAttribute(
 		"href",
 		"/w/acme/admin/practices",
 	);

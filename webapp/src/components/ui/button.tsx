@@ -1,5 +1,6 @@
-import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
+import type { ComponentProps, MouseEvent, MouseEventHandler, ReactNode } from "react";
 
 import { cn } from "cn";
 import { Spinner } from "@/components/ui/spinner";
@@ -27,7 +28,9 @@ import { usePendingSpinner } from "@/lib/use-pending-spinner";
  * 9. `outline` compounds `dark:focus-visible:border-ring`. Its `dark:border-input` comes later than
  *    the base `focus-visible:border-ring` at the same specificity, so the focused edge lost the ring
  *    colour in the dark theme (WCAG 2.2 SC 2.4.7).
- * 10. The press scales the button to 0.97 (`webapp/DESIGN.md` § Motion), except under reduced motion.
+ * 10. `tabIndex={0}`, which a caller can override. Safari's default Tab order skips a `<button>`
+ *    or a link without it (only Option-Tab reaches them).
+ * 11. The press scales the button to 0.97 (`webapp/DESIGN.md` § Motion), except under reduced motion.
  */
 const buttonVariants = cva(
 	"group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,text-decoration-color,box-shadow,scale] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 motion-safe:active:scale-[0.97] dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -88,11 +91,16 @@ const buttonVariants = cva(
 
 /**
  * `pending` acts at once and shows itself late. At once, the button ignores activation, so a second
- * press cannot send the action twice. It stays focusable through Base UI's `focusableWhenDisabled`
- * (https://base-ui.com/react/components/button#loading-states): a native `disabled` would drop the
- * focus of the reader who just pressed it. The caller's label confirms the press at once ("Saving…").
- * The `<Spinner />` takes the place of the leading icon only after a second, then stays for at least
- * half a second (`usePendingSpinner`), because a spinner that appears and vanishes reads as a fault.
+ * press cannot send the action twice. It stays focusable through `focusableWhenDisabled`: a native
+ * `disabled` would drop the focus of the reader who just pressed it. The caller's label confirms the
+ * press at once ("Saving…"). The `<Spinner />` takes the place of the leading icon only after a
+ * second, then stays for at least half a second (`usePendingSpinner`), because a spinner that appears
+ * and vanishes reads as a fault.
+ *
+ * `pending` is the only source of the pending state. UI SDK would also hold a button pending while a
+ * Promise that `onClick` returns runs, so the wrapper drops that return value: an `async` handler
+ * that opens a dialog and waits would otherwise leave its button busy behind the dialog.
+ * UI SDK has no way to opt out yet (https://github.com/vercel-labs/ui/issues/1184).
  */
 function Button({
 	className,
@@ -102,13 +110,20 @@ function Button({
 	pending = false,
 	disabled = false,
 	focusableWhenDisabled = false,
+	tabIndex = 0,
+	onClick,
 	children,
 	...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { pending?: boolean }) {
+}: Omit<ComponentProps<typeof ButtonPrimitive>, "onClick" | "className" | "children"> &
+	VariantProps<typeof buttonVariants> & {
+		className?: string;
+		children?: ReactNode;
+		pending?: boolean;
+		onClick?: MouseEventHandler<HTMLButtonElement>;
+	}) {
 	const showSpinner = usePendingSpinner(pending);
 	return (
 		<ButtonPrimitive
-			data-slot="button"
 			className={cn(
 				buttonVariants({ variant, size, shape }),
 				"[&>[data-slot=spinner]+svg]:hidden",
@@ -116,6 +131,14 @@ function Button({
 			)}
 			disabled={disabled || pending}
 			focusableWhenDisabled={focusableWhenDisabled || pending}
+			tabIndex={tabIndex}
+			onClick={
+				onClick &&
+				((event) => {
+					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The element is a `<button>` unless a caller's `render` swaps it, and the callers' handlers take a button's event.
+					onClick(event as MouseEvent<HTMLButtonElement>);
+				})
+			}
 			{...props}
 		>
 			{showSpinner && <Spinner data-slot="spinner" data-icon="inline-start" />}

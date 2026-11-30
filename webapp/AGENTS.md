@@ -1,7 +1,7 @@
 # Webapp
 
-React 19 SPA on TanStack Router/Query, Tailwind 4, shadcn primitives over **Base UI**
-(`@base-ui/react`) — not Radix. Vitest + Storybook for tests, oxlint for lint and oxfmt for format,
+React 19 SPA on TanStack Router/Query, Tailwind 4, shadcn primitives over **UI SDK**
+(`@ui-sdk/react`, ADR 0171). Vitest + Storybook for tests, oxlint for lint and oxfmt for format,
 Vite for the build. React Compiler runs at build time.
 
 [DESIGN.md](DESIGN.md) owns the visual intent and the surface rules.
@@ -27,10 +27,10 @@ Ask before you add a dependency, add a global style, or change `src/components/u
 Each is easy to add and expensive to reverse.
 A new dependency meets the bar in `docs/contributor/dependencies.mdx`.
 
-## `src/components/ui/` is a registry install, not a directory you own
+## `src/components/ui/` is our primitive layer
 
-`components.json` pins the shadcn style `base-nova` over Base UI.
-Running the registry again **overwrites** the file, so an edit is a fork that you reapply at every re-vendor.
+`components.json` pins the shadcn style `base-nova`, and UI SDK supplies the behavior.
+Running the registry **overwrites** a file with Base UI code, so never re-vendor over our files.
 Check a change against upstream first, and never make an incidental change while you work on something else.
 
 A deliberate divergence is recorded in the file it lives in, so the next re-vendor restores it instead

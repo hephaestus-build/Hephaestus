@@ -417,31 +417,21 @@ Engineering, accessibility and verification requirements remain in `AGENTS.md` a
 
 ### Behavior layer
 
-A primitive gets its behavior (keyboard, focus, ARIA and open state) from one of three sources.
-Hephaestus always owns the markup, the classes, the tokens and the props.
-Choose the first source that meets the bar:
+UI SDK (`@ui-sdk/react`) supplies the behavior of the primitives in `src/components/ui/`: keyboard, focus, ARIA and open state ([ADR 0171](../docs/decisions/0171-ui-sdk-replaces-base-ui.md)).
+Hephaestus owns the markup, the classes, the tokens and the props.
+Each file in `ui/` imports the UI SDK parts directly, and keeps its exports and props, so a caller never sees the library.
+The overlays (dialog, alert dialog, sheet, drawer, popover, hover card, tooltip, menu, select and combobox) still use Base UI until they move together.
 
-1. **Native HTML.** Use the element when it gives the same roles, names, states and heading levels as the pattern it replaces.
-   Compare the accessibility tree in Chromium. A story assertion that must change is a behavior change.
-2. **UI SDK** (`@ui-sdk/react`), for a primitive that is not an overlay.
-   Use it for a new primitive, or for one that a change touches and that gains from it.
-   - Its parts map onto the props of our wrapper, so no caller changes.
-   - No open [UI SDK issue](https://github.com/vercel-labs/ui/issues) breaks a behavior that our stories assert. Search for the component name before each adoption and each update.
-   - The growth lands on lazy loads, and an accepted-growth file records it. The first primitive pays for the shared core.
-3. **Base UI**, for every other primitive and for all overlays: dialog, drawer, popover, menu, select and tooltip.
-   Overlays move later as one family, because two focus managers in one stack can disagree.
-
-Where the files go:
-
-- `src/components/ui/` stays the shadcn `base-nova` install over Base UI. Do not re-vendor it to UI SDK.
-- `src/components/ui-sdk/` holds our wrappers over UI SDK.
-  A file there has the name, the exports and the props of its counterpart in `ui/`.
-  Thus, a caller moves by its import path.
-  The file says that it is not a registry install.
+- Use native HTML when it gives the same roles, names, states and heading levels as the pattern.
+- In new UI, use a UI SDK primitive instead of hand-rolled code. Examples are date input, number input, field and toast.
+- Read the docs that the installed version ships, in `node_modules/@ui-sdk/react/docs/`. Before you use a component, search the [UI SDK issues](https://github.com/vercel-labs/ui/issues) for its name.
+- A part keeps its own `role`, `data-slot` and state attributes over a prop. To give the element another role, pass it on the element in `render`. Never select on a slot name that a part overwrites.
+- A selected tab carries `data-selected` with no value. Write `data-[selected]:`. shadcn's `data-selected:` matches only `data-selected="true"`.
+- `src/styles.css` declares `@layer ui-sdk;` first, so our styles win over the CSS that UI SDK adds.
 
 Never import these:
 
-- `@ui-sdk/*/agent`. Its WebMCP tools would be a second MCP surface without consent, scopes or audit (ADR 0110, ADR 0136).
+- `@ui-sdk/*/agent`. ADR 0170 decides the agent bridge and the `data-agent-*` marks.
 - `@ui-sdk/core/web.css`. Its default focus ring has about 1.3:1 contrast, and our tokens style the parts.
 - `@ui-sdk/web`. Its web components have no JSX types.
 

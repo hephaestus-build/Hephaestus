@@ -29,14 +29,7 @@ function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function ItemSeparator({ className, ...props }: React.ComponentProps<typeof Separator>) {
-	return (
-		<Separator
-			data-slot="item-separator"
-			orientation="horizontal"
-			className={cn("my-2", className)}
-			{...props}
-		/>
-	);
+	return <Separator orientation="horizontal" className={cn("my-2", className)} {...props} />;
 }
 
 const itemVariants = cva(

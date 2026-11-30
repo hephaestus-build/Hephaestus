@@ -211,7 +211,7 @@ export function ConsentPage({ state, onSignOut, onReload }: ConsentPageProps) {
 
 									<RadioGroup
 										value={answer ?? null}
-										onValueChange={(value) => setAnswer(value ?? undefined)}
+										onValueChange={setAnswer}
 										disabled={submitting}
 										aria-labelledby={`${id}-research-title`}
 										aria-describedby={`${id}-research-description ${id}-research-summary`}

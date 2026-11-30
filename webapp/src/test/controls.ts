@@ -29,12 +29,12 @@ export async function expectGenuinelyDisabled(control: HTMLElement) {
 }
 
 /**
- * The same, for a Base UI `<span role="switch">`: no native `disabled`, so `aria-disabled` plus
- * removal from the tab order is the whole contract. Neither says the press is ignored.
+ * The same, for a switch or a checkbox: a native `disabled` `<button>` with a role, which also says
+ * `aria-disabled`.
  */
 export async function expectUnavailable(control: HTMLElement) {
 	await expect(control).toHaveAttribute("aria-disabled", "true");
-	await expect(control).toHaveAttribute("tabindex", "-1");
+	await expectGenuinelyDisabled(control);
 }
 
 const MINIMUM_TOUCH_TARGET_PX = 24;

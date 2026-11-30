@@ -39,7 +39,7 @@ export function WorkspaceActiveJobProgress({ job }: WorkspaceActiveJobProgressPr
 							value={Math.min(100, Math.round((processed / total) * 100))}
 							className="w-32 shrink-0"
 							aria-label="Sync progress"
-							getAriaValueText={() =>
+							getValueLabel={() =>
 								`${formatNumber(processed)} of ${formatNumber(total)} records${
 									hasText(currentStep) ? `, ${currentStep}` : ""
 								}`

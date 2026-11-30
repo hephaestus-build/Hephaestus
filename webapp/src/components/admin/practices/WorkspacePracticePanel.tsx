@@ -128,7 +128,6 @@ export function WorkspacePracticePanel({
 										<Button
 											size="sm"
 											variant="outline"
-											nativeButton={false}
 											render={
 												<Link
 													to="/w/$workspaceSlug/admin/practices/releases"

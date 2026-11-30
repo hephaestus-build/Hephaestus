@@ -264,7 +264,6 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
 	return (
 		<Button
 			data-sidebar="trigger"
-			data-slot="sidebar-trigger"
 			variant="ghost"
 			size="icon-sm"
 			className={cn(className)}
@@ -327,7 +326,6 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"div">) {
 function SidebarInput({ className, ...props }: React.ComponentProps<typeof Input>) {
 	return (
 		<Input
-			data-slot="sidebar-input"
 			data-sidebar="input"
 			className={cn("h-8 w-full bg-background shadow-none", className)}
 			{...props}
@@ -360,7 +358,6 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
 function SidebarSeparator({ className, ...props }: React.ComponentProps<typeof Separator>) {
 	return (
 		<Separator
-			data-slot="sidebar-separator"
 			data-sidebar="separator"
 			className={cn("mx-2 w-auto bg-sidebar-border", className)}
 			{...props}

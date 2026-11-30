@@ -20,7 +20,7 @@ export interface ReviewPageProps {
 	/** The way out of the banner, from the route that knows the reader's role. */
 	readinessAction?: ReactNode;
 	/**
-	 * The three tab bodies, as elements. Passing an element does not run it — Base UI mounts only the
+	 * The three tab bodies, as elements. Passing an element does not run it — the tabs mount only the
 	 * open panel — so the sections a reader has not opened cost nothing, which is the whole reason
 	 * this page hands its bodies down instead of composing them here.
 	 */

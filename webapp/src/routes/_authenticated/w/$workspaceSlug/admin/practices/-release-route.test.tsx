@@ -51,16 +51,12 @@ beforeEach(() => {
 
 it("names Catalog updates the same from Practice setup, on its page, and on the way back", async () => {
 	renderRouteAt("/w/acme/admin/practices");
-	const open = await screen.findByRole(
-		"button",
-		{ name: "Catalog updates (1)" },
-		ROUTE_RENDER_WAIT,
-	);
+	const open = await screen.findByRole("link", { name: "Catalog updates (1)" }, ROUTE_RENDER_WAIT);
 	expect(open.getAttribute("href")).toBe("/w/acme/admin/practices/releases");
 
 	fireEvent.click(open);
 	await screen.findByRole("heading", { name: "Catalog updates", level: 1 }, ROUTE_RENDER_WAIT);
-	const back = screen.getByRole("button", { name: "Back to practice setup" });
+	const back = screen.getByRole("link", { name: "Back to practice setup" });
 	expect(back.getAttribute("href")).toBe("/w/acme/admin/practices");
 });
 

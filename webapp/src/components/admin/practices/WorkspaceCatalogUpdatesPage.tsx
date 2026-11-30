@@ -55,7 +55,6 @@ export function WorkspaceCatalogUpdatesPage({
 				actions={
 					<Button
 						variant="outline"
-						nativeButton={false}
 						render={<Link to="/w/$workspaceSlug/admin/practices" params={{ workspaceSlug }} />}
 					>
 						Back to practice setup

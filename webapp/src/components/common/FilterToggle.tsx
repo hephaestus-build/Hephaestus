@@ -30,7 +30,7 @@ export interface FilterToggleProps<TValue extends string> {
 /**
  * One filter, as a select on a narrow viewport and a toggle row on a wide one.
  *
- * `role="toolbar"` rather than Base UI's default `group`: the group ships a roving tabindex, and
+ * `role="toolbar"` rather than the toggle group's default `group`: the group ships a roving tabindex, and
  * `toolbar` is the role that contract belongs to. `radiogroup` would be worse — the items are
  * `aria-pressed`, not radios.
  */

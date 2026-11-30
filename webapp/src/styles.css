@@ -1,3 +1,6 @@
+/* UI SDK adds a little CSS in this layer when a part mounts. Declared first, so every layer and rule below wins over it. */
+@layer ui-sdk;
+
 @import "tailwindcss";
 
 @source "../node_modules/streamdown/dist";

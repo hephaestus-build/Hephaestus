@@ -103,9 +103,9 @@ if (typeof Element.prototype.scrollIntoView !== "function") {
 	};
 }
 
-// jsdom implements no Web Animations API; Base UI's ScrollArea viewport asks its element for
-// running animations on a timer, which would otherwise throw *after* a test finished and surface
-// as an unhandled error. No assertions depend on animations.
+// jsdom implements no Web Animations API. UI SDK asks a closing part for its running animations
+// before it unmounts the part, and Base UI asks on a timer, which would otherwise throw *after* a
+// test finished and surface as an unhandled error. No assertions depend on animations.
 if (typeof Element.prototype.getAnimations !== "function") {
 	Element.prototype.getAnimations = () => [];
 }

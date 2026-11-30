@@ -48,12 +48,7 @@ export function CapMeter({ spendUsd, capUsd, percent, paused, label }: CapMeterP
 	}
 
 	return (
-		<Progress
-			value={value}
-			aria-label={label}
-			getAriaValueText={() => valueText}
-			className="w-full"
-		>
+		<Progress value={value} aria-label={label} getValueLabel={() => valueText} className="w-full">
 			<ProgressTrack className="h-1.5">
 				<ProgressIndicator className={tone} />
 			</ProgressTrack>

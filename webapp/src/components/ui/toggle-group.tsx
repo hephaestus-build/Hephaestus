@@ -1,9 +1,9 @@
-"use client";
-
-import { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
-import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group";
+import {
+	Toggle as TogglePrimitive,
+	ToggleGroup as ToggleGroupPrimitive,
+} from "@ui-sdk/react/toggle";
 import type { VariantProps } from "class-variance-authority";
-import { createContext, useContext } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext } from "react";
 
 import { cn } from "cn";
 import { toggleVariants } from "@/components/ui/toggle";
@@ -26,20 +26,24 @@ function ToggleGroup<Value extends string>({
 	size,
 	spacing = 0,
 	orientation = "horizontal",
+	role,
 	children,
 	...props
-}: ToggleGroupPrimitive.Props<Value> &
+}: Omit<ComponentProps<typeof ToggleGroupPrimitive<Value>>, "className" | "children"> &
 	VariantProps<typeof toggleVariants> & {
+		className?: string;
+		children?: ReactNode;
 		spacing?: number;
 		orientation?: "horizontal" | "vertical";
 	}) {
 	return (
 		<ToggleGroupPrimitive
-			data-slot="toggle-group"
+			// UI SDK keeps its own `role="group"` over a prop. A caller's role, such as `toolbar`, reaches the
+			// element only through `render`.
+			render={role === undefined ? undefined : <div role={role} />}
 			data-variant={variant}
 			data-size={size}
 			data-spacing={spacing}
-			data-orientation={orientation}
 			orientation={orientation}
 			style={{ "--gap": spacing }}
 			className={cn(
@@ -62,12 +66,12 @@ function ToggleGroupItem({
 	variant = "default",
 	size = "default",
 	...props
-}: TogglePrimitive.Props & VariantProps<typeof toggleVariants>) {
+}: Omit<ComponentProps<typeof TogglePrimitive>, "className"> &
+	VariantProps<typeof toggleVariants> & { className?: string }) {
 	const context = useContext(ToggleGroupContext);
 
 	return (
 		<TogglePrimitive
-			data-slot="toggle-group-item"
 			data-variant={context.variant ?? variant}
 			data-size={context.size ?? size}
 			data-spacing={context.spacing}

@@ -315,7 +315,7 @@
 									"@ui-sdk/web/**",
 									"@ui-sdk/core/web.css"
 								],
-								"message": "UI SDK supplies component behavior only. Its agent bridge (WebMCP) would be a second, ungoverned MCP surface (ADR 0110, ADR 0136), and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"message": "UI SDK supplies component behavior only. ADR 0170 decides its agent bridge, and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
 							}
 						]
 					}
@@ -349,7 +349,7 @@
 									"@ui-sdk/web/**",
 									"@ui-sdk/core/web.css"
 								],
-								"message": "UI SDK supplies component behavior only. Its agent bridge (WebMCP) would be a second, ungoverned MCP surface (ADR 0110, ADR 0136), and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"message": "UI SDK supplies component behavior only. ADR 0170 decides its agent bridge, and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
 							},
 							{
 								"group": ["@/components/**"],
@@ -393,7 +393,7 @@
 									"@ui-sdk/web/**",
 									"@ui-sdk/core/web.css"
 								],
-								"message": "UI SDK supplies component behavior only. Its agent bridge (WebMCP) would be a second, ungoverned MCP surface (ADR 0110, ADR 0136), and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"message": "UI SDK supplies component behavior only. ADR 0170 decides its agent bridge, and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
 							},
 							{
 								"group": ["@/routes/**"],
@@ -437,7 +437,7 @@
 									"@ui-sdk/web/**",
 									"@ui-sdk/core/web.css"
 								],
-								"message": "UI SDK supplies component behavior only. Its agent bridge (WebMCP) would be a second, ungoverned MCP surface (ADR 0110, ADR 0136), and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"message": "UI SDK supplies component behavior only. ADR 0170 decides its agent bridge, and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
 							},
 							{
 								"group": ["@/routes/**"],

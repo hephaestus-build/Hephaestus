@@ -1,5 +1,12 @@
-import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
-import type { Ref } from "react";
+import {
+	ScrollAreaContent,
+	ScrollAreaCorner,
+	ScrollArea as ScrollAreaPrimitive,
+	ScrollAreaScrollbar,
+	ScrollAreaThumb,
+	ScrollAreaViewport,
+} from "@ui-sdk/react/scroll-area";
+import type { ComponentProps, Ref } from "react";
 
 import { cn } from "cn";
 
@@ -9,7 +16,8 @@ function ScrollArea({
 	children,
 	viewportRef,
 	...props
-}: ScrollAreaPrimitive.Root.Props & {
+}: Omit<ComponentProps<typeof ScrollAreaPrimitive>, "className"> & {
+	className?: string;
 	/** Ref to the scrolling Viewport (the element that actually overflows) — needed for scroll-position
 	 * logic like auto-scroll/scroll-to-bottom. A ref on Root would never observe scroll events. */
 	viewportRef?: Ref<HTMLDivElement>;
@@ -23,14 +31,9 @@ function ScrollArea({
 	viewportClassName?: string;
 }) {
 	return (
-		<ScrollAreaPrimitive.Root
-			data-slot="scroll-area"
-			className={cn("relative", className)}
-			{...props}
-		>
-			<ScrollAreaPrimitive.Viewport
+		<ScrollAreaPrimitive className={cn("relative", className)} {...props}>
+			<ScrollAreaViewport
 				ref={viewportRef}
-				data-slot="scroll-area-viewport"
 				// ⚠️ Diverges from the shadcn registry: no `outline-none`, and `focus-visible:outline-ring`.
 				// Upstream's `outline-none` sets the outline style to `none`, which voids its own
 				// `focus-visible:outline-1`, so the half-transparent ring was the only sign of focus.
@@ -39,34 +42,31 @@ function ScrollArea({
 					viewportClassName,
 				)}
 			>
-				{children}
-			</ScrollAreaPrimitive.Viewport>
+				<ScrollAreaContent>{children}</ScrollAreaContent>
+			</ScrollAreaViewport>
 			<ScrollBar />
-			<ScrollAreaPrimitive.Corner />
-		</ScrollAreaPrimitive.Root>
+			<ScrollAreaCorner />
+		</ScrollAreaPrimitive>
 	);
 }
 
+/** UI SDK positions the bar along its edge, so it takes only its thickness here. */
 function ScrollBar({
 	className,
 	orientation = "vertical",
 	...props
-}: ScrollAreaPrimitive.Scrollbar.Props) {
+}: Omit<ComponentProps<typeof ScrollAreaScrollbar>, "className"> & { className?: string }) {
 	return (
-		<ScrollAreaPrimitive.Scrollbar
-			data-slot="scroll-area-scrollbar"
+		<ScrollAreaScrollbar
 			orientation={orientation}
 			className={cn(
-				"flex touch-none p-px transition-colors select-none data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:h-full data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent",
+				"flex p-px transition-colors data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent",
 				className,
 			)}
 			{...props}
 		>
-			<ScrollAreaPrimitive.Thumb
-				data-slot="scroll-area-thumb"
-				className="relative flex-1 rounded-full bg-border"
-			/>
-		</ScrollAreaPrimitive.Scrollbar>
+			<ScrollAreaThumb className="relative flex-1 rounded-full bg-border" />
+		</ScrollAreaScrollbar>
 	);
 }
 
