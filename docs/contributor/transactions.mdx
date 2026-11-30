@@ -132,6 +132,22 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The fence is the developer's identity advisory locks and account row (`PersonDataWriteFence`).
   Sort advisory lock keys before you take them.
   PostgreSQL: "The best defense against deadlocks is generally to avoid them by being certain that all applications using a database acquire locks on multiple objects in a consistent order."
+- An erasure and a conversation turn's writes lock in this order:
+  1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).
+  2. The owner's history scope (`ConversationScopeFence`).
+  3. The erasure's account and request rows, then its integration rows: workspace, connection, channel, collection, document, repository, item.
+  4. The workspace's context fence (`ConversationContextFence`).
+  5. Outbox actions, the sandbox, the turn, then its run.
+  6. Feedback, then feedback copies.
+  7. The main conversation rows of every tree, in one `lockTreesOf` call.
+  8. Basis edges and advice revisions, then entries.
+
+  An eraser that changes what a workspace's turns read takes the context fence exclusively before it selects.
+  A turn's claims and writes try to share it before they lock the sandbox (`ConversationTurns.beforeWrite`).
+  A busy fence answers `503`, so they never wait on it while they hold a row.
+  The erasure's revocation of the sandboxes commits with it, so a later write of a turn there is refused.
+  An exclusive holder of the context fence may take the rows of steps 5 to 8 in its own order, because no turn writes beside it.
+  No turn locks a row of step 3, also not through a foreign key, so an eraser locks those rows before the fence.
 - Use `pg_advisory_xact_lock`. It is "automatically released at the end of the transaction".
   Use a session lock only on a dedicated connection that you release in `finally`.
 - Work that calls a network service and must run one at a time takes a `ClusterLock`, not `synchronized`.

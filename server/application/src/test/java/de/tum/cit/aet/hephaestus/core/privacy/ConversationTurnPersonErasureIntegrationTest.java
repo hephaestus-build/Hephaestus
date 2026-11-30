@@ -218,6 +218,11 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
+    /**
+     * The turns ended while the erasure was stopped: the resumed step redacts what they stored. A turn that is still
+     * running when the step commits cannot end after it, because the step revokes its sandbox
+     * ({@code TurnSandboxRunKindIntegrationTest}).
+     */
     @Test
     void shouldEraseTheToolResultsOfTurnsThatRanWhileTheErasureFailedAndResumed() {
         assertThat(registry.stores().getLast().store()).isEqualTo(ConversationEntryRepository.COPIES_PERSON_DATA_STORE);
@@ -227,8 +232,8 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         ConversationTurn whileFailed = ask(erasure.workspace(), erasure.main(), "Who reviews the API?");
         end(whileFailed, "Alex does.");
         ConversationTurn acrossResume = ask(erasure.workspace(), erasure.main(), "And who merges?");
-        run(erasure);
         end(acrossResume, "Alex merges.");
+        run(erasure);
 
         assertThat(requests.findById(erasure.requestId()).orElseThrow().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -347,22 +352,22 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
         Erasure erasure = requestErasure(sourceThatFailsOnce());
         ConversationTurn earlier = ask(erasure.workspace(), erasure.main(), "Who reviews?");
         end(earlier, "Alex reviews.");
-        ConversationTurn running = ask(erasure.workspace(), erasure.main(), "And who merges?");
-        run(erasure);
+        ConversationTurn later = ask(erasure.workspace(), erasure.main(), "And who merges?");
         turns.end(
-                running.getWorkspaceId(),
-                running.getId(),
-                running.getAttempt(),
-                Objects.requireNonNull(running.getRunId()),
+                later.getWorkspaceId(),
+                later.getId(),
+                later.getAttempt(),
+                Objects.requireNonNull(later.getRunId()),
                 new ConversationTurnService.Ending(
                         ConversationTurn.Status.DONE,
                         List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Alex merges.")),
                         null,
                         null));
-        assertThat(turns.require(running.getWorkspaceId(), running.getId()).getStatus())
-                .isEqualTo(ConversationTurn.Status.FAILED);
+
+        run(erasure);
+
         assertThat(ConversationLedgerFixtures.turnEntries(
-                        entityManager, erasure.workspace().getId(), running.getId()))
+                        entityManager, erasure.workspace().getId(), later.getId()))
                 .filteredOn(entry -> entry.getKind() == ConversationEntry.Kind.ANSWER)
                 .singleElement()
                 .satisfies(entry -> {
@@ -370,6 +375,34 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                     assertThat(entry.getText()).isEmpty();
                     assertThat(String.valueOf(entry.getPayload())).doesNotContain("Alex");
                 });
+    }
+
+    /**
+     * #5238: the erasure selects only the workspaces where the person's data is. A turn of another workspace that runs
+     * across it ends and keeps what it wrote.
+     */
+    @Test
+    void shouldKeepTheEntriesOfATurnInAnotherWorkspaceThatRanAcrossTheErasure() {
+        Erasure erasure = requestErasure(sourceThatFailsOnce());
+        // The only provider: the erasure's fixture cleaned the database first.
+        User elsewhere = users.saveAndFlush(TestUserFactory.createUser(
+                168L, "elsewhere", providers.findAll().getFirst()));
+        Workspace other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ask-erasure-other"));
+        membership(other, elsewhere);
+        Conversation otherMain = conversations.findOrCreateMain(other.getId(), accountFor(elsewhere));
+        ConversationTurn running = ask(other, otherMain, "Who reviews the API?");
+
+        run(erasure);
+        end(running, "Sam does.");
+
+        assertThat(requests.findById(erasure.requestId()).orElseThrow().getState())
+                .isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(turns.require(other.getId(), running.getId()).getStatus()).isEqualTo(ConversationTurn.Status.DONE);
+        assertThat(ConversationLedgerFixtures.turnEntries(entityManager, other.getId(), running.getId()))
+                .filteredOn(entry -> entry.getKind() == ConversationEntry.Kind.ANSWER)
+                .isNotEmpty()
+                .allSatisfy(entry -> assertThat(entry.isRedacted()).isFalse())
+                .anySatisfy(entry -> assertThat(entry.getText()).contains("Sam does."));
     }
 
     @Test

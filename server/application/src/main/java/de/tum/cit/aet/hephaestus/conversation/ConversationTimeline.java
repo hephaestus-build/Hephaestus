@@ -218,6 +218,11 @@ public class ConversationTimeline {
         return dto.deleted() || ConversationEntryViews.shows(dto) ? Optional.of(dto) : Optional.empty();
     }
 
+    /** Whether this process still keeps the words of a live turn's partial answer ({@link ConversationTurnProgress}). */
+    public boolean keepsPartial(ConversationTurnDTO turn, long workspaceId, long accountId) {
+        return progress.keepsPartial(workspaceId, accountId, turn.id(), turn.attempt());
+    }
+
     public long scopeEpoch(long workspaceId, long accountId) {
         return conversations.readScopeEpoch(workspaceId, accountId).orElse(0L);
     }

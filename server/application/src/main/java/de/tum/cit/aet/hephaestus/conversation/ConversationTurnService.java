@@ -248,8 +248,6 @@ public class ConversationTurnService {
         if (!copies.tryHoldForCapture()) return false;
         ConversationTurnRepository.RunningAttempt running = turns.findRunningAttempt(workspaceId, turnId, epoch, runId)
                 .orElseThrow(() -> new ConversationLeaseLostException(turnId, attempt));
-        if (redaction.personErasedSince(running.getStartedAt()))
-            throw new ConversationLeaseLostException(turnId, attempt);
         if (ConversationTurn.Surface.SYSTEM.name().equals(running.getSurface())) return false;
         var frames = progress.frames(
                 workspaceId,
@@ -301,15 +299,11 @@ public class ConversationTurnService {
         }
         ConversationTurn turn = held(workspaceId, turnId, epoch, runId);
         Set<UUID> feedbackCalled = ConversationPiEntries.feedbackCalled(appended, ending.lastPartial());
-        boolean contextErased =
-                hasAppendedContext && redaction.personErasedSince(Objects.requireNonNull(turn.getStartedAt()));
         boolean contextLost = append(
-                        turn,
-                        turn.getSurface() == ConversationTurn.Surface.SYSTEM && outcome != ConversationTurn.Status.DONE
-                                ? List.of()
-                                : stored,
-                        contextErased)
-                || contextErased;
+                turn,
+                turn.getSurface() == ConversationTurn.Surface.SYSTEM && outcome != ConversationTurn.Status.DONE
+                        ? List.of()
+                        : stored);
         Instant endedAt = clock.instant();
         turn.end(
                 contextLost ? ConversationTurn.Status.FAILED : outcome,
@@ -548,10 +542,9 @@ public class ConversationTurnService {
      * read data erased while it ran ({@link ConversationRedaction#eraseStaleCopies}). An attempt that started before
      * attempts recorded their basis stores entries without one ({@link ConversationEntryRepository#UNPROVEN}).
      *
-     * @param personErased whether an erasure ran since the attempt started, read under the copy fence
      * @return whether a source of the attempt's basis was erased after the attempt read it
      */
-    private boolean append(ConversationTurn turn, List<JsonNode> appended, boolean personErased) {
+    private boolean append(ConversationTurn turn, List<JsonNode> appended) {
         if (appended.isEmpty()) {
             return false;
         }
@@ -587,7 +580,7 @@ public class ConversationTurnService {
         }
         entryService.appended(conversation, inserted);
         // Under the tree's lock, a redaction commits before this check, or after these rows and finds them.
-        return redaction.eraseStaleCopies(turn, inserted, personErased);
+        return redaction.eraseStaleCopies(turn, inserted);
     }
 
     /**

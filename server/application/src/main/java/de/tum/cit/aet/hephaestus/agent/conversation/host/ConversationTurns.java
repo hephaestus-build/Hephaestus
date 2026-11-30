@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationAccess;
@@ -64,14 +63,14 @@ public class ConversationTurns {
     private final AgentSandboxes sandboxes;
     private final TransactionTemplate transactions;
 
-    /** An erasure holds this fence exclusively while it changes the account and revokes the sandbox. */
+    /**
+     * Takes the fences of a claim or a gateway write, before any row lock: a person erasure holds the copy fence
+     * exclusively while it changes the account and revokes the sandbox, and an erasure of what the workspace's turns read
+     * holds the context fence from before it selects until its revocation commits. A busy fence answers {@code 503}: the
+     * host asks again, and after the erasure commits it finds its sandbox revoked.
+     */
     public void beforeWrite(AgentSandboxes.LiveSandbox sandbox) {
-        if (!copyFence.tryHoldForCapture()) {
-            var busy = new ErrorResponseException(HttpStatus.SERVICE_UNAVAILABLE);
-            busy.setDetail("Conversation context is being erased");
-            busy.getHeaders().set("Retry-After", "1");
-            throw busy;
-        }
+        if (!copyFence.tryHoldForCapture()) throw busy();
         if (sandbox.kind() != AgentSandboxKind.CONVERSATION
                 || !sandbox.subjectKey().startsWith("conversation:"))
             throw new IllegalArgumentException("A turn belongs to a conversation sandbox");
@@ -82,6 +81,14 @@ public class ConversationTurns {
             var _ = writeFence.holdForAccountWrite(accountId);
             conversations.shareHistory(sandbox.workspaceId(), accountId);
         });
+        if (!conversations.tryShareContext(sandbox.workspaceId())) throw busy();
+    }
+
+    private static ErrorResponseException busy() {
+        var busy = new ErrorResponseException(HttpStatus.SERVICE_UNAVAILABLE);
+        busy.setDetail("Conversation context is being erased");
+        busy.getHeaders().set("Retry-After", "1");
+        return busy;
     }
 
     /**
@@ -107,8 +114,10 @@ public class ConversationTurns {
      * …/context} requires ({@link de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunKind#context}). A context build can
      * take longer than the run's lease, and the renewal and the reaper lock the run's row. The fences and the lease are
      * checked in a short transaction before the read and again after it. The read runs outside any transaction, so each
-     * part opens its own and holds its locks only as long as that part reads. A person erasure that completed after the attempt started fails the attempt, as its next partial answer
-     * would ({@code ConversationTurnService#updatePartial}), so no read that an erasure overtook is answered.
+     * part opens its own and holds its locks only as long as that part reads. An erasure of what the workspace's turns
+     * read that commits during the read revokes the sandbox, so the second check refuses it, and one that runs during the
+     * second check holds the context fence, so that check answers {@code 503} ({@link #beforeWrite}). No read that an
+     * erasure overtook is answered.
      */
     public <T> T read(SandboxRun run, Function<TurnAttempt, T> reader) {
         return read(run, reader, (turn, value) -> {});
@@ -118,11 +127,7 @@ public class ConversationTurns {
         TurnAttempt turn = write(run, false, held -> held);
         T value = reader.apply(turn);
         write(run, false, held -> {
-            // write() holds capture admission in this transaction, so the answer holds until it commits.
-            Instant startedAt = attemptOf(run).startedAt();
-            if (startedAt == null
-                    || copyFence.erasedSince(ConversationEntryRepository.COPIES_PERSON_DATA_STORE, startedAt))
-                throw new StaleRunException(run.fence());
+            if (attemptOf(run).startedAt() == null) throw new StaleRunException(run.fence());
             admit.accept(held, value);
             return held;
         });

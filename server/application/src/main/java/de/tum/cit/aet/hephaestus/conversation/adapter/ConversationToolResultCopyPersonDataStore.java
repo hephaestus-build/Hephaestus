@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextChanges;
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationSandboxCopies;
@@ -56,6 +57,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     private final ObjectMapper mapper;
     private final ConversationRedaction redaction;
     private final ConversationContextChanges contextChanges;
+    private final ConversationContextFence contextFence;
     private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
     private final Optional<OutlinePersonCopyScope> outline;
@@ -65,6 +67,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             ObjectMapper mapper,
             ConversationRedaction redaction,
             ConversationContextChanges contextChanges,
+            ConversationContextFence contextFence,
             ConversationSandboxCopies sandboxCopies,
             WorkspaceMemberships memberships,
             Optional<OutlinePersonCopyScope> outline) {
@@ -82,6 +85,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         this.mapper = mapper;
         this.redaction = redaction;
         this.contextChanges = contextChanges;
+        this.contextFence = contextFence;
         this.sandboxCopies = sandboxCopies;
         this.memberships = memberships;
         this.outline = outline;
@@ -202,9 +206,16 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             throw new IllegalStateException("Outline conversation copies have no recorded source");
     }
 
-    /** Counts workspaces, matching the preview. */
+    /**
+     * Counts workspaces, matching the preview. It holds the context fence of every selected workspace before it selects a
+     * row, so a turn's write in flight there commits first and is found, and its revocation commits with the redaction, so
+     * no turn there stores anything after it. A turn of another workspace keeps what it writes.
+     */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+        contextFence.exclude(selection.rows().stream()
+                .map(ConversationToolResultCopyPersonDataStore::workspace)
+                .toList());
         for (var row : selection.rows()) {
             long workspaceId = workspace(row);
             var sources = outlineSources(row);

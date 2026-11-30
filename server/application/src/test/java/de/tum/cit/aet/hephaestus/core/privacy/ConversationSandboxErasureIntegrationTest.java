@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxClaims;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextChanges;
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog;
@@ -456,6 +457,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                         .orderedStream()
                         .toList(),
                 beans.getBean(ConversationContextChanges.class),
+                beans.getBean(ConversationContextFence.class),
                 copies,
                 beans.getBean(WorkspaceMemberships.class),
                 Optional.empty());

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
@@ -74,7 +75,8 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
             runs,
             Mockito.mock(ProductFeedbackDraftCalls.class),
             Mockito.mock(LlmModelResolver.class),
-            authority);
+            authority,
+            mock(ConversationSandboxRevocations.class));
     private final ReviewJob job = new ReviewJob();
     private final Instant workDeadline = Instant.now().plusSeconds(30);
     private ProxyIdentity identity;

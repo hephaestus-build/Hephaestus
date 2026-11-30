@@ -31,6 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -137,7 +138,13 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         this.transactions = transactions;
         this.mapper = mapper;
         this.queueCapacity = queueCapacity;
-        Gauge.builder(AgentMetrics.CONVERSATION_LIVE_STREAMS, streams, ConversationLiveHub::count)
+        Gauge.builder(
+                        AgentMetrics.CONVERSATION_LIVE_STREAMS,
+                        streams,
+                        open -> open.values().stream()
+                                .flatMap(Set::stream)
+                                .distinct()
+                                .count())
                 .description("Live Hephaestus streams open on this server")
                 .register(meters);
     }
@@ -150,10 +157,15 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private record Developer(long workspaceId, long accountId) {}
 
-    /** One server-sent event, already written. */
+    /**
+     * One server-sent event, already written.
+     *
+     * @param current whether the event may still be sent: {@code null} for an event that holds no partial answer
+     */
     private record Event(
             Set<ResponseBodyEmitter.DataWithMediaType> data,
-            @Nullable Long scopeEpoch) {}
+            @Nullable Long scopeEpoch,
+            @Nullable BooleanSupplier current) {}
 
     /**
      * Opens a stream of the account's conversation in a workspace.
@@ -194,7 +206,15 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         long accountId = change.accountId();
         if (isWatched(workspaceId, accountId)) {
             read(() -> owned(accountId, () -> timeline.liveTurn(workspaceId, accountId, change.turnId()))
-                    .ifPresent(turn -> fanOut(workspaceId, accountId, event(TURN, turn, turn.scopeEpoch()))));
+                    .ifPresent(turn -> fanOut(
+                            workspaceId,
+                            accountId,
+                            new Event(
+                                    event(TURN, turn, turn.scopeEpoch()).data(),
+                                    turn.scopeEpoch(),
+                                    turn.partial() == null
+                                            ? null
+                                            : () -> timeline.keepsPartial(turn, workspaceId, accountId)))));
         }
     }
 
@@ -232,6 +252,24 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         }
     }
 
+    /**
+     * What the workspace's turns may read changed: each stream of the workspace drops what it has not sent and starts
+     * over, so no partial answer from before the change reaches a reader after it. The notifications dropped the
+     * partial answers before this runs.
+     */
+    @Override
+    public void contextChanged(ConversationLedgerEvents.ContextChanged change) {
+        streams.forEach((developer, watching) -> {
+            if (developer.workspaceId() != change.workspaceId()) return;
+            watching.forEach(stream -> {
+                synchronized (stream.queue) {
+                    stream.queue.clear();
+                }
+                read(() -> snapshot(stream));
+            });
+        });
+    }
+
     /** Changes made while the notification connection was down were missed: every stream starts over. */
     @Override
     public void resync() {
@@ -242,7 +280,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     @Scheduled(fixedRate = HEARTBEAT_INTERVAL_MS, initialDelay = HEARTBEAT_INTERVAL_MS)
     @WorkspaceAgnostic("Writes transport heartbeats to streams whose account is still a member")
     void heartbeat() {
-        Event ping = new Event(SseEmitter.event().comment("ping").build(), null);
+        Event ping = new Event(SseEmitter.event().comment("ping").build(), null, null);
         allStreams()
                 .forEach(stream -> read(() -> {
                     if (admitted(stream)) {
@@ -266,10 +304,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private List<Stream> allStreams() {
         return streams.values().stream().flatMap(Set::stream).distinct().toList();
-    }
-
-    private static double count(Map<Developer, Set<Stream>> streams) {
-        return streams.values().stream().flatMap(Set::stream).distinct().count();
     }
 
     private void read(Runnable read) {
@@ -331,7 +365,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                         .name(name)
                         .data(mapper.writeValueAsString(value))
                         .build(),
-                scopeEpoch);
+                scopeEpoch,
+                null);
     }
 
     private void send(Stream stream, Event event) {
@@ -375,6 +410,11 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                     return;
                 }
                 Long epoch = event.scopeEpoch();
+                BooleanSupplier current = event.current();
+                if (current != null && !current.getAsBoolean()) {
+                    // Read before a context change, which dropped its partial answer; the stream's snapshot follows.
+                    continue;
+                }
                 if (epoch == null) {
                     stream.emitter.send(event.data());
                 } else if (!scopeFence.admit(

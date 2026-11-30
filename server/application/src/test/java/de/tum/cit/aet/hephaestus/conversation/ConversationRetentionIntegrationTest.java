@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.core.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
@@ -100,9 +99,6 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private ErasedDigestTurns digestTurns;
-
-    @Autowired
-    private PersonDataCopyFence copies;
 
     @Autowired
     private ObjectMapper mapper;
@@ -355,7 +351,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
     /** Redaction that counts, after commit, the entries each erasure reported as changed. */
     private ConversationRedaction reportingRedaction() {
         return new ConversationRedaction(
-                copies, entryRepository, historyRemoval, turnRows, digestTurns, turnRuns, reporting(), mapper, basis);
+                entryRepository, historyRemoval, turnRows, digestTurns, turnRuns, reporting(), mapper, basis);
     }
 
     private ApplicationEventPublisher reporting() {
@@ -472,15 +468,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
         AtomicInteger calls = new AtomicInteger();
         ConversationRedaction dying =
                 new ConversationRedaction(
-                        copies,
-                        entryRepository,
-                        historyRemoval,
-                        turnRows,
-                        digestTurns,
-                        turnRuns,
-                        reporting(),
-                        mapper,
-                        basis) {
+                        entryRepository, historyRemoval, turnRows, digestTurns, turnRuns, reporting(), mapper, basis) {
                     @Override
                     public boolean removeHistory(long workspaceId, long accountId, List<UUID> entryIds) {
                         boolean removed = super.removeHistory(workspaceId, accountId, entryIds);
@@ -585,7 +573,6 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
             List<Future<ConversationRetentionSweeper.Run>> runs = List.of("a", "b").stream()
                     .map(replica -> replicas.submit(() -> sweeper(
                                     new ConversationRedaction(
-                                            copies,
                                             entryRepository,
                                             historyRemoval,
                                             turnRows,

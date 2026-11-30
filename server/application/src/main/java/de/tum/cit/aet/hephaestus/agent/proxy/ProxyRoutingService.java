@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
@@ -25,6 +26,7 @@ import java.io.Serial;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,6 +45,7 @@ class ProxyRoutingService {
     private final ProductFeedbackDraftCalls drafts;
     private final LlmModelResolver models;
     private final AgentRunAuthority authority;
+    private final ConversationSandboxRevocations revocations;
 
     ProxyRoutingService(
             ReviewJobRepository jobs,
@@ -53,8 +56,10 @@ class ProxyRoutingService {
             AgentRuns runs,
             ProductFeedbackDraftCalls drafts,
             LlmModelResolver models,
-            AgentRunAuthority authority) {
+            AgentRunAuthority authority,
+            ConversationSandboxRevocations revocations) {
         this.models = models;
+        this.revocations = revocations;
         this.authority = authority;
         this.drafts = drafts;
         this.agentJobRepository = jobs;
@@ -140,7 +145,8 @@ class ProxyRoutingService {
         var scope = conversationTurns
                 .runningScope(workspaceId, attempt.sourceId(), attempt.epoch(), runId)
                 .orElseThrow(ModelRequestRefused::new);
-        if (!scopeFence.admit(scope, () -> ownsAttempt(routing), handoff)) throw new ModelRequestRefused();
+        BooleanSupplier current = () -> revocations.admitsModelCall(workspaceId, runId) && ownsAttempt(routing);
+        if (!scopeFence.admit(scope, current, handoff)) throw new ModelRequestRefused();
     }
 
     static final class ModelRequestRefused extends RuntimeException {

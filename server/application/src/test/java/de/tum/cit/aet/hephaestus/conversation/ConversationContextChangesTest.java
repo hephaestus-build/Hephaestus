@@ -32,10 +32,10 @@ class ConversationContextChangesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldTellEveryWorkspaceOfTheAccountWhenItsAiChoiceChanges() {
+    void shouldTellEveryWorkspaceOfTheAccountInIdOrderWhenItsAiChoiceChanges() {
         List<Object> published = new ArrayList<>();
         ConversationRepository conversations = mock(ConversationRepository.class);
-        when(conversations.findMemberWorkspaceIds(9L)).thenReturn(List.of(4L, 5L));
+        when(conversations.findMemberWorkspaceIds(9L)).thenReturn(List.of(5L, 4L));
 
         new ConversationContextChanges(published::add, conversations).aiChoiceChanged(new AiChoiceChangedEvent(9));
 
