@@ -1588,6 +1588,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var pool = poolScenario();
         jdbc.update("UPDATE llm_call_pool SET learned_limit=2 WHERE id=?", pool.poolId());
         var retry = queueRetry(pool);
+        jdbc.update("UPDATE review_job SET submitted_at=now() - interval '1 hour' WHERE id=?", retry.getId());
         var first = LongStream.range(0, 5)
                 .mapToObj(offset -> {
                     var job = queued(pool.selected());
@@ -1596,6 +1597,11 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                                     + " + make_interval(mins => ?) WHERE id=?",
                             (int) offset,
                             job.getRunId());
+                    // Event reviews go newest job first: the first of these was submitted last.
+                    jdbc.update(
+                            "UPDATE review_job SET submitted_at=now() - make_interval(mins => ?) WHERE id=?",
+                            (int) offset,
+                            job.getId());
                     return job;
                 })
                 .toList();
@@ -1645,6 +1651,62 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         } finally {
             dispatcher.destroy();
         }
+    }
+
+    /**
+     * A person's request goes first. Event reviews follow, newest job first, whatever their ready time. A backfill that
+     * aged into the batch band waits behind them.
+     */
+    @Test
+    void shouldOfferARequestThenTheNewestEventReviewThenAnAgedBackfill() {
+        var pool = poolScenario();
+        var request = queued(pool.selected(), AgentRunBand.INTERACTIVE);
+        var olderEvent = queued(pool.selected(), AgentRunBand.BATCH);
+        var newerEvent = queued(pool.selected(), AgentRunBand.BATCH);
+        var backfill = queued(pool.selected(), AgentRunBand.BACKGROUND);
+        // The ready times alone would offer the backfill first and the request last.
+        submitted(backfill, "4 hours", "4 hours");
+        submitted(newerEvent, "5 minutes", "3 hours");
+        submitted(olderEvent, "2 hours", "2 hours");
+        submitted(request, "1 minute", "1 minute");
+
+        assertThat(agentRuns.due(EnumSet.of(AgentRunKind.REVIEW), 0, 500).stream()
+                        .map(run -> run.run().id()))
+                .containsSubsequence(
+                        request.getRunId(), newerEvent.getRunId(), olderEvent.getRunId(), backfill.getRunId());
+    }
+
+    /** Sets when the job was submitted and when its run became ready. */
+    private void submitted(ReviewJob job, String submittedAgo, String readyAgo) {
+        jdbc.update(
+                "UPDATE review_job SET submitted_at=now()-CAST(? AS interval) WHERE id=?", submittedAgo, job.getId());
+        jdbc.update(
+                "UPDATE agent_run SET available_at=clock_timestamp()-CAST(? AS interval) WHERE id=?",
+                readyAgo,
+                job.getRunId());
+    }
+
+    /** A queued job whose run is in {@code band}. A run's band is part of its identity, so it is inserted with it. */
+    private ReviewJob queued(WorkspaceModelAssignment binding, AgentRunBand band) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var currentBinding = bindings.findByWorkspaceIdAndPurposeAndDataHandlingTier(
+                            workspace.getId(), ModelPurpose.PRACTICE_REVIEW, binding.getDataHandlingTier())
+                    .orElseThrow();
+            var job = new ReviewJob();
+            RuntimeJobTestData.initialize(job, workspace.getId());
+            jdbc.update(
+                    "INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,"
+                            + " available_at, created_at) VALUES (?, ?, 'REVIEW', ?, ?, 'QUEUED', 0, 0,"
+                            + " clock_timestamp(), clock_timestamp())",
+                    job.getRunId(),
+                    workspace.getId(),
+                    band.name(),
+                    ReviewRunKind.subject(job.getReviewId()) + ":" + job.getId());
+            job.setConfigSnapshot(ConfigSnapshot.from(currentBinding, resolver)
+                    .withPriceSnapshot(admission.admit(currentBinding).price())
+                    .toJson(mapper));
+            return jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job));
+        }));
     }
 
     @Test

@@ -90,9 +90,18 @@ A retry's backoff is a later `available_at` with no hold, and no release brings 
 ## Claim
 
 `AgentRuns.claim` leases the next run that is due, with `FOR UPDATE SKIP LOCKED`.
-The order is: band (`INTERACTIVE`, then `BATCH`, then `BACKGROUND`), then the workspace with the fewest leased runs, then age.
+The order is: band (`INTERACTIVE`, then `BATCH`, then `BACKGROUND`), then the workspace with the fewest leased runs, then the source of the work, then age.
+A person waits for a requested review or a trial, so its run is in the `INTERACTIVE` band (`ReviewJobService.runBand`). Its model calls keep the `BATCH` band.
+In the `BATCH` band, the source orders the runs in three groups (`AgentRunOrder.REVIEW_SOURCE`):
+
+1. Every run that is not a review measurement, oldest first.
+2. Event reviews, newest job first (`EVENT_FRESHNESS`). The work of an older one has more likely moved while it waited. A newer occasion of its item also replaces it before it starts.
+3. A scheduled or backfilled review that aged into the band, oldest first.
+
+The other bands order their runs by age only.
 A run that waited `hephaestus.agent.capacity.band-aging` (10 minutes) since it was due orders one band higher, and one more for each further wait.
-It never rises into `INTERACTIVE`. Thus scheduled work waits a bounded time behind steady requested work, and no review overtakes a person.
+It never rises into `INTERACTIVE`, so no review overtakes a person.
+A scheduled or backfilled review that aged into the `BATCH` band still waits behind event reviews. While fresh work keeps arriving, its wait has no bound: fresh work goes first.
 A run of a workspace that is not active is not offered.
 
 A queued run sends a PostgreSQL notification on the channel `agent_run`, which wakes an idle claimer.
@@ -380,8 +389,7 @@ After a backlog refusal, the same poll scans other endpoint pools before it slee
 The job retains its original readiness time.
 Claims prefer started work, then workspaces with fewer running reviews.
 Each batch also counts the positions already offered to a workspace.
-Within that order, requested reviews precede event, scheduled, and backfill reviews.
-Each ten minutes of waiting offsets one origin priority step, so old backfill can pass new requests.
+Within that order, the claim order of [Claim](#claim) applies: requested reviews first, then event reviews newest first, then aged scheduled and backfill reviews.
 
 The pool also accounts for request and token rates across servers.
 Each physical request, including a protocol retry, consumes a rate debit.

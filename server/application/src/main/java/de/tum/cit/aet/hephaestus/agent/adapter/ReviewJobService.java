@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
@@ -72,7 +74,7 @@ public class ReviewJobService implements ReviewQueue {
         job.setRunId(runs.enqueue(
                         review.workspaceId(),
                         AgentRunKind.REVIEW,
-                        ReviewRunKind.band(review.origin()),
+                        runBand(review.origin()),
                         ReviewRunKind.subject(review.id()),
                         null)
                 .id());
@@ -107,5 +109,17 @@ public class ReviewJobService implements ReviewQueue {
     public ReviewJob getJob(long workspaceId, UUID jobId) {
         return jobs.findByIdAndWorkspaceId(jobId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("ReviewJob", jobId.toString()));
+    }
+
+    /**
+     * The claim band of a review's run. A person waits for a requested review or a trial, so it goes first. Scheduled and
+     * backfilled reviews wait behind event reviews. The model calls of a review keep their {@link ReviewRunKind#band}.
+     */
+    private static AgentRunBand runBand(ReviewOrigin origin) {
+        return switch (origin) {
+            case REQUEST, TRIAL -> AgentRunBand.INTERACTIVE;
+            case EVENT -> AgentRunBand.BATCH;
+            case SCHEDULE, BACKFILL -> AgentRunBand.BACKGROUND;
+        };
     }
 }
