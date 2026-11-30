@@ -82,6 +82,8 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("agent_sandbox_reaper_failure_total", "worker role"),
             Map.entry("agent_sandbox_revoked_total", "worker role"),
             Map.entry("agent_sandbox_dispatch_failure_total", "worker role"),
+            Map.entry("agent_sandbox_sandboxes", "worker role"),
+            Map.entry("agent_review_pool_held", "the first held review creates it, with its pool and reason"),
             Map.entry("llm_pool_limit", "worker role"),
             Map.entry("llm_pool_lease_renewal_failures_total", "worker role"),
             Map.entry("llm_pool_permit_wait_seconds_bucket", "worker role"),

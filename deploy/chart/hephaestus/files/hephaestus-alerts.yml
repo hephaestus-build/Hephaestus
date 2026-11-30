@@ -647,6 +647,19 @@ groups:
         annotations:
           summary: An agent run that can start has waited for more than one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A starting sandbox keeps its model pool's place until it claims its run. While no review sandbox runs, nothing can
+      # claim, so the pool holds its reviews for a sandbox that is gone. Each server samples its own gauges: take the max.
+      - alert: HephaestusReviewPoolHeldWithoutSandbox
+        expr: >-
+          max by (pool) (agent_review_pool_held{job="hephaestus",reason="starting"}) > 0
+          unless on ()
+          max(sum by (instance) (agent_sandbox_sandboxes{job="hephaestus",kind="review",claim="running"})) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: A model pool holds its reviews for a starting sandbox while no review sandbox runs
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The run gauges keep their last values while the sampler fails, so the two alerts above see an old queue.
       - alert: HephaestusAgentRunsUnsampled
         expr: sum(increase(agent_run_sampler_failure_total{job="hephaestus"}[15m])) > 10

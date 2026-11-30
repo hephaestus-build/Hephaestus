@@ -231,15 +231,22 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         int getPractices();
     }
 
-    String QUEUED_MODEL = "SELECT " + PRACTICES + " AS practices," + """
+    String QUEUED_COLUMNS = PRACTICES + " AS practices," + """
                j.id AS "jobId",
                j.run_id AS "runId", (j.config_snapshot->>'schemaVersion')::int AS "schemaVersion",
                j.config_snapshot->'model'->>'connectionScope' AS "connectionScope",
                (j.config_snapshot->'model'->>'connectionId')::bigint AS "connectionId",
                (j.config_snapshot->'model'->>'modelId')::bigint AS "modelId",
                (j.config_snapshot->'model'->>'workspaceId')::bigint AS "workspaceId"
-          FROM review_job j
         """;
+
+    String QUEUED_MODEL = "SELECT " + QUEUED_COLUMNS + " FROM review_job j\n";
+
+    /** A queued measurement whose sandbox started, and how long it has reserved its pool's place. */
+    interface StartingModel extends QueuedModel {
+        /** Seconds on the database clock since its sandbox existed and its run was due, whichever came later. */
+        long getReservedSeconds();
+    }
 
     /**
      * The models of due measurements whose sandbox has started but has not claimed the run yet. Each still takes its
@@ -248,7 +255,10 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
      */
     @WorkspaceAgnostic(
             "A model pool is shared by the workspaces whose models it serves; the read returns model references only")
-    @Query(value = QUEUED_MODEL + """
+    @Query(value = "SELECT " + QUEUED_COLUMNS + """
+             , GREATEST(0, CAST(EXTRACT(EPOCH FROM clock_timestamp() - GREATEST(s.created_at, r.available_at))
+                                AS bigint)) AS "reservedSeconds"
+          FROM review_job j
         JOIN agent_run r ON r.id=j.run_id AND r.workspace_id=j.workspace_id
         JOIN workspace w ON w.id=r.workspace_id AND w.status='ACTIVE'
         JOIN agent_sandbox s ON s.workspace_id=r.workspace_id AND s.subject_key=r.concurrency_key
@@ -257,7 +267,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                OR r.deferred_until <= clock_timestamp())
           AND (r.deadline IS NULL OR r.deadline > clock_timestamp()) AND s.state IN ('REQUESTED','READY')
         """, nativeQuery = true)
-    List<QueuedModel> findStartingModels();
+    List<StartingModel> findStartingModels();
 
     /** The models of the queued jobs of these runs, read in one statement before the runs are claimed. */
     @WorkspaceAgnostic(

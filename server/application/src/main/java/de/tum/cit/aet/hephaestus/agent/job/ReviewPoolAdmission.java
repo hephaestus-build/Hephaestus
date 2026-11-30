@@ -19,8 +19,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,7 +48,32 @@ public class ReviewPoolAdmission implements RunAdmission {
     private final AgentRuns runs;
     private final ActiveWorkspaceIds workspaces;
     private final MeterRegistry meters;
-    private final Map<String, AtomicLong> held = new ConcurrentHashMap<>();
+    private final Map<Held, AtomicLong> held = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> startingAge = new ConcurrentHashMap<>();
+
+    /** Why a pool held a due review in a dispatch pass. */
+    enum Refusal {
+        /** A started sandbox of a review in the pool has not claimed its run yet, so it keeps the pool's place. */
+        STARTING,
+        /** The pool admitted a review in this pass; the next waits until the first shows its load. */
+        ADMITTED,
+        /** The pool has no free session for another measurement. */
+        FULL,
+        /** The pool's calls are congested. */
+        CONGESTED,
+        /** The pool's newest measurement started within the admission spacing. */
+        SPACING;
+
+        String value() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** A held count's series: the pool's label and the reason. */
+    private record Held(String pool, Refusal reason) {}
+
+    /** A pool that a pass asked, by its id, and why it held a review. */
+    private record PoolRefusal(long pool, Refusal reason) {}
 
     public ReviewPoolAdmission(
             ReviewJobRepository jobs,
@@ -71,8 +98,11 @@ public class ReviewPoolAdmission implements RunAdmission {
     /** One dispatch pass: what it has read, and the place it gave or held for each pool. */
     private final class ReviewPass implements Pass {
         private final Set<AgentRunKind> kinds;
-        private final Map<Long, Boolean> admitting = new HashMap<>();
-        private final Map<Long, Long> holding = new HashMap<>();
+        /** Each pool that this pass asked, and why it refuses, or empty while it can still admit one. */
+        private final Map<Long, Optional<Refusal>> decided = new HashMap<>();
+
+        private final Map<PoolRefusal, Long> holding = new HashMap<>();
+        private final Map<Long, Long> reservedSeconds = new HashMap<>();
         private final Map<UUID, @Nullable Long> poolOfRun = new HashMap<>();
         private final Map<UUID, Integer> practicesOfRun = new HashMap<>();
         private final Map<LlmModelResolver.ConnectionRef, Long> poolOfModel = new HashMap<>();
@@ -83,7 +113,9 @@ public class ReviewPoolAdmission implements RunAdmission {
             // A review whose sandbox started but has not claimed its run yet already took its pool's place.
             for (var model : jobs.findStartingModels()) {
                 Long pool = poolOf(model);
-                if (pool != null) admitting.put(pool, false);
+                if (pool == null) continue;
+                decided.put(pool, Optional.of(Refusal.STARTING));
+                reservedSeconds.merge(pool, model.getReservedSeconds(), Math::max);
             }
         }
 
@@ -116,20 +148,31 @@ public class ReviewPoolAdmission implements RunAdmission {
             if (pool == null) return true;
             // One admission for each pool in a pass: the next one waits until the first shows its load.
             int practices = practicesOfRun.getOrDefault(due.run().id(), 1);
-            boolean admitted = admitting.computeIfAbsent(pool, key -> ReviewPoolAdmission.this.admits(key, practices));
-            if (admitted) admitting.put(pool, false);
-            else holding.merge(pool, 1L, Long::sum);
-            return admitted;
+            var refusal = decided.computeIfAbsent(
+                    pool, key -> Optional.ofNullable(ReviewPoolAdmission.this.refusal(key, practices)));
+            if (refusal.isEmpty()) {
+                decided.put(pool, Optional.of(Refusal.ADMITTED));
+                return true;
+            }
+            holding.merge(new PoolRefusal(pool, refusal.get()), 1L, Long::sum);
+            return false;
         }
 
         @Override
         public void ended() {
             if (!kinds.contains(AgentRunKind.REVIEW)) return;
-            // The pools of workspace models share one label, so their counts add up.
-            Map<String, Long> labelled = new HashMap<>();
-            holding.forEach((pool, count) -> labelled.merge(pools.poolLabel(pool), count, Long::sum));
-            held.forEach((label, gauge) -> gauge.set(labelled.getOrDefault(label, 0L)));
-            labelled.forEach((label, count) -> gauge(label).set(count));
+            // The pools of workspace models share one label, so their counts add up and their oldest age counts.
+            Map<Long, String> labels = new HashMap<>();
+            Map<Held, Long> counts = new HashMap<>();
+            holding.forEach((key, count) -> counts.merge(
+                    new Held(labels.computeIfAbsent(key.pool(), pools::poolLabel), key.reason()), count, Long::sum));
+            held.forEach((key, gauge) -> gauge.set(counts.getOrDefault(key, 0L)));
+            counts.forEach((key, count) -> heldGauge(key).set(count));
+            Map<String, Long> ages = new HashMap<>();
+            reservedSeconds.forEach(
+                    (pool, age) -> ages.merge(labels.computeIfAbsent(pool, pools::poolLabel), age, Math::max));
+            startingAge.forEach((label, gauge) -> gauge.set(ages.getOrDefault(label, 0L)));
+            ages.forEach((label, age) -> ageGauge(label).set(age));
         }
 
         private @Nullable Long poolOf(ReviewJobRepository.QueuedModel frozen) {
@@ -196,22 +239,27 @@ public class ReviewPoolAdmission implements RunAdmission {
         return pools.poolLabel(poolId);
     }
 
-    /** The same rule serves dispatch and the claim that holds the pool lock. */
-    private boolean admits(long poolId, int practices) {
+    /** The same rule serves dispatch and the claim that holds the pool lock: null when the pool admits the review. */
+    private @Nullable Refusal refusal(long poolId, int practices) {
         var load = jobs.poolLoad(poolId);
         var ended = progress.endedPracticeCounts(runningIds(load));
-        return reservation(poolId, load, practices, room(load) - reserved(load, ended, null)) > 0;
+        return refusal(poolId, load, practices, room(load) - reserved(load, ended, null));
     }
 
     private int reservation(long poolId, List<ReviewJobRepository.PoolLoad> load, int practices, long free) {
-        if (load.isEmpty() || load.getFirst().getJobId() == null) return sessionLimit(practices, free);
-        if (free < 0 || (free == 0 && practices > 0) || pools.congested(poolId)) return 0;
+        return refusal(poolId, load, practices, free) == null ? sessionLimit(practices, free) : 0;
+    }
+
+    private @Nullable Refusal refusal(long poolId, List<ReviewJobRepository.PoolLoad> load, int practices, long free) {
+        if (load.isEmpty() || load.getFirst().getJobId() == null) return null;
+        if (free < 0 || (free == 0 && practices > 0)) return Refusal.FULL;
+        if (pools.congested(poolId)) return Refusal.CONGESTED;
         Instant startAllowedBy = Instant.now().minus(pools.admissionSpacing());
         for (var measurement : load) {
             Instant started = measurement.getStartedAt();
-            if (started != null && !started.isBefore(startAllowedBy)) return 0;
+            if (started != null && !started.isBefore(startAllowedBy)) return Refusal.SPACING;
         }
-        return sessionLimit(practices, free);
+        return null;
     }
 
     private static int remaining(int practices, int ended) {
@@ -274,11 +322,24 @@ public class ReviewPoolAdmission implements RunAdmission {
         return (int) Math.max(1, Math.min(practices, free));
     }
 
-    private AtomicLong gauge(String label) {
-        return held.computeIfAbsent(label, key -> {
+    private AtomicLong heldGauge(Held key) {
+        return held.computeIfAbsent(key, ignored -> {
             var count = new AtomicLong();
-            meters.gauge(AgentMetrics.AGENT_REVIEW_POOL_HELD, List.of(Tag.of("pool", key)), count);
+            meters.gauge(
+                    AgentMetrics.AGENT_REVIEW_POOL_HELD,
+                    List.of(
+                            Tag.of("pool", key.pool()),
+                            Tag.of("reason", key.reason().value())),
+                    count);
             return count;
+        });
+    }
+
+    private AtomicLong ageGauge(String label) {
+        return startingAge.computeIfAbsent(label, key -> {
+            var age = new AtomicLong();
+            meters.gauge(AgentMetrics.AGENT_REVIEW_POOL_STARTING_AGE_SECONDS, List.of(Tag.of("pool", key)), age);
+            return age;
         });
     }
 }

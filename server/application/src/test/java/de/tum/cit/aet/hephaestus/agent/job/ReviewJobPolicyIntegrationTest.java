@@ -105,6 +105,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.sql.Timestamp;
@@ -1892,6 +1893,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         pass.ended();
         assertThat(held(meters, pool)).isEqualTo(1);
+        assertThat(held(meters, pool, "admitted")).isEqualTo(1);
 
         // The first review's sandbox starts but has not claimed its run yet: it still holds the pool's place.
         startSandbox(first);
@@ -1900,6 +1902,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(next.admits(due(third))).isFalse();
         next.ended();
         assertThat(held(meters, pool)).isEqualTo(2);
+        assertThat(held(meters, pool, "starting"))
+                .as("the reason names the starting sandbox")
+                .isEqualTo(2);
+        assertThat(held(meters, pool, "admitted")).isZero();
+        assertThat(startingAge(meters, pool))
+                .as("the starting sandbox's place has an age")
+                .isNotNull();
 
         var empty = admission.pass(reviews);
         empty.ended();
@@ -2024,11 +2033,26 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "review:" + job.getId());
     }
 
+    /** The held reviews of the pool, over every reason. */
     private static double held(SimpleMeterRegistry meters, PoolScenario pool) {
+        return meters.find(AgentMetrics.AGENT_REVIEW_POOL_HELD).tag("pool", pool.slug()).gauges().stream()
+                .mapToDouble(Gauge::value)
+                .sum();
+    }
+
+    private static double held(SimpleMeterRegistry meters, PoolScenario pool, String reason) {
         var gauge = meters.find(AgentMetrics.AGENT_REVIEW_POOL_HELD)
                 .tag("pool", pool.slug())
+                .tag("reason", reason)
                 .gauge();
         return gauge == null ? 0 : gauge.value();
+    }
+
+    private static @Nullable Double startingAge(SimpleMeterRegistry meters, PoolScenario pool) {
+        var gauge = meters.find(AgentMetrics.AGENT_REVIEW_POOL_STARTING_AGE_SECONDS)
+                .tag("pool", pool.slug())
+                .gauge();
+        return gauge == null ? null : gauge.value();
     }
 
     @Test

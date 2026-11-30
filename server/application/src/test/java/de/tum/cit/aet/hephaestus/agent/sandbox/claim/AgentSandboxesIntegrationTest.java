@@ -1123,8 +1123,8 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
 
     /** The reaper reads every workspace: ready sandboxes that earlier tests left keep their claims here. */
     private void keepClaimsOfOtherReadySandboxes(Set<UUID> lost) {
-        for (var other : repository.findReady()) {
-            if (lost.contains(other.getId())) continue;
+        for (var other : repository.findRows()) {
+            if (lost.contains(other.getId()) || !"READY".equals(other.getState())) continue;
             claims.created.putIfAbsent(
                     other.getClaimName(),
                     new SandboxClaims.Claim(
