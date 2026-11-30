@@ -336,7 +336,7 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
      * #5238: an erasure step that completes during the attempt no longer decides the attempt's end. The step holds the
      * context fence of the workspaces it selects and revokes their sandboxes, so an attempt there cannot end
      * ({@code TurnSandboxRunKindIntegrationTest}). An end that arrives comes from a workspace the step did not fence: the
-     * turn ends done, and the feedback it showed is delivered. Before #5692, any erasure receipt failed this turn.
+     * turn ends done, and the feedback it showed is delivered. An erasure receipt alone never fails a turn.
      */
     @Test
     void shouldDeliverTheFeedbackOfATurnThatEndsWhileAnErasureOfAnotherWorkspaceCompletes() {

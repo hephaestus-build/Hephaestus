@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.slack.events;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.core.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
@@ -19,6 +21,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +31,10 @@ import org.springframework.transaction.annotation.Transactional;
  * derived from them. Live erasure redacts tool results that could have copied the stored channel content.
  * Replay uses the recorded cutoff for copying tool results and the recorded decision on the answers, and reads no Slack
  * API.
+ *
+ * <p>Both lock the channel row, then hold the context fence of the workspace before they select. So a turn's write in
+ * flight commits first and its tool results fall under the cutoff, and a later write finds its sandbox revoked
+ * ({@code docs/contributor/transactions.mdx} § Lock in one order).
  */
 @Component
 @ConditionalOnServerRole
@@ -42,6 +49,8 @@ public class SlackChannelErasure {
     private final SlackMessageRepository messages;
 
     private final ConversationEntryService conversationEntries;
+    private final ConversationContextFence contextFence;
+    private final ApplicationEventPublisher events;
     private final PrivacyJournal journal;
 
     public SlackChannelErasure(
@@ -52,8 +61,12 @@ public class SlackChannelErasure {
             ConversationFeedbackErasure conversationFeedback,
             SlackMessageRepository messages,
             ConversationEntryService conversationEntries,
+            ConversationContextFence contextFence,
+            ApplicationEventPublisher events,
             PrivacyJournal journal) {
         this.journal = journal;
+        this.contextFence = contextFence;
+        this.events = events;
         this.providerEvents = providerEvents;
         this.threads = threads;
         this.channels = channels;
@@ -65,6 +78,8 @@ public class SlackChannelErasure {
 
     @Transactional
     public void erase(long workspaceId, String channelId, Instant erasedAt) {
+        channels.findForUpdate(workspaceId, channelId);
+        fence(workspaceId);
         // Slack's deletion time can precede an activation that Hephaestus recorded before the event arrived.
         boolean collected = collected(workspaceId, channelId, null);
         eraseChannelRows(workspaceId, channelId);
@@ -104,6 +119,7 @@ public class SlackChannelErasure {
             Instant copiesErasedThrough,
             @Nullable Boolean collected) {
         var channel = channels.findForUpdate(workspaceId, channelId);
+        fence(workspaceId);
         // A registration after the cutoff starts a new period. The prior revoke or disconnect erased the old rows.
         boolean registeredAgain = channel.isPresent()
                 && (channel.get().getCreatedAt().isAfter(erasedAt)
@@ -114,6 +130,12 @@ public class SlackChannelErasure {
                 workspaceId,
                 copiesErasedThrough,
                 collected != null ? collected : collected(workspaceId, channelId, erasedAt));
+    }
+
+    /** Orders the erasure after the turn writes in flight and revokes the workspace's turns when it commits. */
+    private void fence(long workspaceId) {
+        contextFence.exclude(List.of(workspaceId));
+        events.publishEvent(new AgentContextChangedEvent(workspaceId));
     }
 
     /**

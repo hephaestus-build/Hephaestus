@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
@@ -148,6 +149,8 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                         conversationFeedbackErasure,
                         messages,
                         mock(ConversationEntryService.class),
+                        mock(ConversationContextFence.class),
+                        event -> {},
                         (kind, refs) -> {}),
                 true,
                 new TransactionTemplate(transactionManager),

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEventRepository;
@@ -123,6 +124,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         feedbackErasure,
                         messages,
                         mock(ConversationEntryService.class),
+                        mock(ConversationContextFence.class),
+                        event -> {},
                         (kind, refs) -> {}),
                 true,
                 new TransactionTemplate(transactionManager),

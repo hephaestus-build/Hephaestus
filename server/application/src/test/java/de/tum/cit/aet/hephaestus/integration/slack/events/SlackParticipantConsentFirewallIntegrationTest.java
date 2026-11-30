@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -176,6 +177,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         conversationFeedbackErasure,
                         messages,
                         mock(ConversationEntryService.class),
+                        mock(ConversationContextFence.class),
+                        event -> {},
                         (kind, refs) -> {}),
                 /* conversationIngestEnabled */ true,
                 new TransactionTemplate(transactionManager),

@@ -745,6 +745,50 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .isEmpty();
     }
 
+    /**
+     * #5248: an erasure redacts the answer after the adapter read it and before the send is admitted. The admission
+     * shares the tree and finds the answer gone, so this attempt sends nothing. The retry reads the turn again, finds
+     * only the redacted answer, and withdraws the reply. Slack receives nothing.
+     */
+    @Test
+    void shouldSendNoAnswerThatAnErasureRedactedAfterTheReplyReadIt() throws Exception {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete reply that an erasure removes");
+        List<UUID> answers = jdbc
+                .queryForList(
+                        "SELECT id FROM conversation_entry WHERE turn_id=? AND kind='ANSWER'",
+                        UUID.class,
+                        running.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+        var credentials = mock(SlackCredentialProvider.class);
+        var redacted = new AtomicBoolean();
+        when(credentials.resolve(any())).thenAnswer(invocation -> {
+            // The adapter has built the reply. Commit the redaction before the gateway admits its write.
+            if (redacted.compareAndSet(false, true))
+                transactions.executeWithoutResult(status -> redaction.redact(answers));
+            return Optional.of(new BearerToken("xoxb-test", null));
+        });
+
+        try (var slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(acceptedPost());
+            try (var gateway = gateway(slackApi, credentials)) {
+                var outbox = executorFor(gateway);
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
+                        .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
+
+                expired(asked);
+                assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
+                        .contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+            }
+            assertThat(redacted).isTrue();
+            assertThat(slackApi.getRequestCount()).isZero();
+        }
+    }
+
     @Test
     void shouldSuppressTheReplyBeforeMarkingItsWriteWhenSilentModeEngagesDuringAdmission() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
