@@ -79,6 +79,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     boolean isActiveVisibleMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
+    /** Whether the account is a current member in any role; a hidden contributor is one too. */
+    @Query(
+            value = "SELECT EXISTS (SELECT FROM membership WHERE workspace_id = :workspaceId"
+                    + " AND account_id = :accountId AND left_at IS NULL)",
+            nativeQuery = true)
+    boolean isCurrentMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
     /** The current, visible membership row, share-locked: a leave or a hide waits for the caller's commit. */
     @Query(value = """
         SELECT m.account_id FROM membership m

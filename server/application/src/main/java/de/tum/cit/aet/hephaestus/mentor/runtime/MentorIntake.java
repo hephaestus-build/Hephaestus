@@ -28,7 +28,6 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,7 +57,7 @@ public class MentorIntake implements MentorIngress {
     private final MentorSourceRepository rows;
     private final PersonDataWriteFence fence;
     private final OwnerScope owners;
-    private final ObjectProvider<MentorAuthorization> authorization;
+    private final MentorAuthorization authorization;
 
     /**
      * Every route stays legacy, so intake stays dark. No route cuts over before the transport fence and the live ports
@@ -245,11 +244,11 @@ public class MentorIntake implements MentorIngress {
         }
     }
 
-    /** An absent authorization port, another transport or a stamp for another account opens no request. */
+    /** Another transport or a stamp for another account opens no request. */
     private Optional<ScopeStamp> stamp(IngressEnvelope envelope, long account) {
-        @Nullable MentorAuthorization port = authorization.getIfAvailable();
-        if (port == null || envelope.audience().transport() != Transport.SLACK) return Optional.empty();
-        return port.captureSlack(envelope.actor(), envelope.binding(), envelope.audience())
+        if (envelope.audience().transport() != Transport.SLACK) return Optional.empty();
+        return authorization
+                .captureSlack(envelope.actor(), envelope.binding(), envelope.audience())
                 .filter(stamp -> stamp.accountId() == account);
     }
 

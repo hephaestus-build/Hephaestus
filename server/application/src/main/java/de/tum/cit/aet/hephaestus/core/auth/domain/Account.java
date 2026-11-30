@@ -124,6 +124,16 @@ public class Account {
     @Nullable
     private String timeZone;
 
+    /**
+     * The person's authorization generation (ADR 0134). Only the database writes it, when the status leaves
+     * {@link Status#ACTIVE}; a flush never writes it, so it cannot put back an older value. A boundary reads it fresh
+     * through {@code AccountGenerations}.
+     */
+    @Column(name = "authority_generation", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("0")
+    @Setter(AccessLevel.NONE)
+    private long authorityGeneration;
+
     @Version
     @Column(nullable = false)
     @ColumnDefault("0")

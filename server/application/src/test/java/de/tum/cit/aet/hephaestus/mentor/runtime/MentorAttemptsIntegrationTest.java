@@ -61,7 +61,6 @@ import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -139,24 +138,19 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                             where.workspaceId(), 11, where.connectionId(), 13, actor.nativeActorId())));
         });
         when(authorization.isCurrent(any(), any())).thenAnswer(call -> authorized);
-        var provider = new StaticListableBeanFactory(Map.of("authorization", authorization))
-                .getBeanProvider(MentorAuthorization.class);
-        intake = new MentorIntake(rows, fence, owners, provider);
-        attempts = wiring(provider, store(), List.of());
+        intake = new MentorIntake(rows, fence, owners, authorization);
+        attempts = wiring(authorization, store(), List.of());
     }
 
     /** The runtime with this test's ports and request kind rules, on the server's own repositories and fences. */
     private MentorAttempts wiring(
-            ObjectProvider<MentorAuthorization> authority,
-            ObjectProvider<MentorSourceEvidence> evidence,
-            List<MentorRequestKindRules> kinds) {
+            MentorAuthorization authority, MentorSourceEvidence evidence, List<MentorRequestKindRules> kinds) {
         return new MentorAttempts(attemptRows, copies, fence, owners, authority, evidence, kinds);
     }
 
     /** The Slack store's evidence port as the server wires it, for this test's own fence. */
-    private ObjectProvider<MentorSourceEvidence> store() {
-        return new StaticListableBeanFactory(Map.of("evidence", sourceEvidence))
-                .getBeanProvider(MentorSourceEvidence.class);
+    private MentorSourceEvidence store() {
+        return sourceEvidence;
     }
 
     /** T11: after a crash that followed intake, the queued attempt is leased once, however many replicas try. */
@@ -415,9 +409,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 "UPDATE mentor_attempt SET leased_until = clock_timestamp() + interval '2 minutes' WHERE id = ?",
                 lease.attemptId());
         assertThat(current(held)).isTrue();
-        var unwired = wiring(
-                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorAuthorization.class), store(), List.of());
-        assertThat(current(unwired, held)).as("no authorization port").isFalse();
 
         admit(IngressKind.MESSAGE_EDITED, "e9", message, "1700000009.000100");
         assertThat(current(held)).as("the version moved").isFalse();
@@ -426,7 +417,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A delete that intake never admitted, because its retries ran out while the request was held, still refuses: the
-     * Slack store's tombstone is read before each dispatch, and an unwired store port refuses too.
+     * Slack store's tombstone is read before each dispatch.
      */
     @Test
     void shouldRefuseADispatchWhenTheSlackStoreShowsTheQuestionDeleted() throws SQLException {
@@ -440,13 +431,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(current(held))
                 .as("the store has no row: no tombstone to refuse on")
                 .isTrue();
-
-        var storeless = wiring(
-                new StaticListableBeanFactory(Map.of("authorization", authorization))
-                        .getBeanProvider(MentorAuthorization.class),
-                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorSourceEvidence.class),
-                List.of());
-        assertThat(current(storeless, held)).as("no store port").isFalse();
 
         tombstoneInSlackStore(message);
         assertThat(current(held)).as("the Slack store tombstoned the question").isFalse();
@@ -729,11 +713,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             steps.add("store");
             return sourceEvidence.deleted(workspaceId, containerId, messageId);
         };
-        var traced = wiring(
-                new StaticListableBeanFactory(Map.of("authorization", recording))
-                        .getBeanProvider(MentorAuthorization.class),
-                new StaticListableBeanFactory(Map.of("evidence", store)).getBeanProvider(MentorSourceEvidence.class),
-                List.of());
+        var traced = wiring(recording, store, List.of());
 
         assertThat(current(traced, credential(lease))).isTrue();
         assertThat(steps).containsExactly("authority", "store");
@@ -752,7 +732,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSettleExactlyOneOfStopAndAnswerWhenTheyRace() {
         var basis = currentBasis(true);
-        var answering = wiring(authorizationProvider(), store(), List.of(messageRules(basis)));
+        var answering = wiring(authorization, store(), List.of(messageRules(basis)));
         int stopped = 0;
         int answered = 0;
         for (int race = 0; race < 6; race++) {
@@ -806,7 +786,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
 
         var result = commit(
-                wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true)))),
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
                 lease,
                 new Outcome.Answered(new BasisRef(UUID.randomUUID())));
 
@@ -825,7 +805,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         observe(lease);
 
         var result = commit(
-                wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true)))),
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
                 lease,
                 new Outcome.Answered(new BasisRef(UUID.randomUUID())));
         admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
@@ -850,7 +830,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var ref = new BasisRef(UUID.randomUUID());
 
         var result = commit(
-                wiring(authorizationProvider(), store(), List.of(messageRules(basis))),
+                wiring(authorization, store(), List.of(messageRules(basis))),
                 lease,
                 new Outcome.Answered(ref));
 
@@ -870,14 +850,14 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     /** B1: an answer without a basis, with a basis that is no longer current, or with no basis store, is not recorded. */
     @Test
     void shouldFailAnAnswerWhoseBasisIsMissingStaleOrUnchecked() {
-        var stale = wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(false))));
+        var stale = wiring(authorization, store(), List.of(messageRules(currentBasis(false))));
         var unwired = wiring(
-                authorizationProvider(),
+                authorization,
                 store(),
                 List.of(new MessageKindRules(
-                        authorizationProvider(),
+                        authorization,
                         new StaticListableBeanFactory().getBeanProvider(MentorEvidenceBasis.class))));
-        var current = wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true))));
+        var current = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
         List<Map.Entry<MentorAttempts, Outcome>> cases = List.of(
                 Map.entry(current, new Outcome.Answered(null)),
                 Map.entry(stale, new Outcome.Answered(new BasisRef(UUID.randomUUID()))),
@@ -907,7 +887,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         authorized = false;
 
         var result = commit(
-                wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true)))),
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
                 lease,
                 new Outcome.Answered(new BasisRef(UUID.randomUUID())));
 
@@ -927,7 +907,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         var busy = mock(MentorEvidenceBasis.class);
         when(busy.isCurrentForAttempt(any(), any(), any(), any(), anyLong()))
                 .thenThrow(new PessimisticLockingFailureException("The conversation context fence is busy"));
-        var wiring = wiring(authorizationProvider(), store(), List.of(messageRules(busy)));
+        var wiring = wiring(authorization, store(), List.of(messageRules(busy)));
 
         assertThatThrownBy(() -> commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
                 .isInstanceOf(PessimisticLockingFailureException.class);
@@ -935,7 +915,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(requestState(request)).isEqualTo("RUNNING");
 
         var retried = commit(
-                wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true)))),
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
                 lease,
                 new Outcome.Answered(new BasisRef(UUID.randomUUID())));
         assertThat(retried)
@@ -944,7 +924,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     private MessageKindRules messageRules(MentorEvidenceBasis basis) {
         return new MessageKindRules(
-                authorizationProvider(),
+                authorization,
                 new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class));
     }
 
@@ -954,10 +934,6 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         return basis;
     }
 
-    private ObjectProvider<MentorAuthorization> authorizationProvider() {
-        return new StaticListableBeanFactory(Map.of("authorization", authorization))
-                .getBeanProvider(MentorAuthorization.class);
-    }
 
     /** A commit in its own transaction, as the runner's commit makes it. */
     private CommitResult commit(MentorAttempts wiring, AttemptLease lease, Outcome outcome) {

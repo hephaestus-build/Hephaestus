@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.spi;
 
 /**
  * The provider store's own record of a question, read before each dispatch. Intake can miss a delete that its retries
- * never admitted, so the store's tombstone is the second witness. An unwired port refuses every dispatch.
+ * never admitted, so the store's tombstone is the second witness.
  */
 public interface MentorSourceEvidence {
     /**

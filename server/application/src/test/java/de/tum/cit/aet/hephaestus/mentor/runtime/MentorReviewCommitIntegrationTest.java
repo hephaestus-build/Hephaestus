@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -124,8 +125,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 copies,
                 fence,
                 owners,
-                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorAuthorization.class),
-                new StaticListableBeanFactory(Map.of()).getBeanProvider(MentorSourceEvidence.class),
+                mock(MentorAuthorization.class),
+                mock(MentorSourceEvidence.class),
                 kinds);
     }
 
