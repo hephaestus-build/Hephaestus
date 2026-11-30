@@ -69,7 +69,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
     }
 
     /** A problem of a team result, with its result, practice, review and submitted version. */
-    record Chosen(UUID problem, UUID result, long practice, UUID review, UUID version) {}
+    record Chosen(UUID problem, UUID result, long practice, UUID review, UUID version, String identity) {}
 
     Place place;
     long author;
@@ -157,6 +157,11 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
      * personal result with its review and problem, without a person, linked to the team.
      */
     Chosen teamProblem(Place in, UUID teamId, long member) {
+        return teamProblem(in, teamId, member, IDENTITY);
+    }
+
+    /** As {@link #teamProblem(Place, UUID, long)}, with this problem identity. */
+    Chosen teamProblem(Place in, UUID teamId, long member, String identity) {
         long teamItem = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
                         + " VALUES (?, ?, 'team.repository', now()) RETURNING id",
@@ -210,11 +215,11 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
                     INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
                       'id', ?::text, 'result_id', ?::text, 'identity', ?::text))).*
                     FROM problem p WHERE p.result_id = ?
-                    """, problem.toString(), result.toString(), IDENTITY, base.getId());
+                    """, problem.toString(), result.toString(), identity, base.getId());
         });
         jdbc.update(
                 "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)", result, teamId, in.id());
-        return new Chosen(problem, result, base.getPracticeId(), review, version);
+        return new Chosen(problem, result, base.getPracticeId(), review, version, identity);
     }
 
     UUID thread(Place in, UUID teamId, UUID review) {
@@ -261,7 +266,8 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
 
     static Map<String, @Nullable Object> withChoice(Map<String, @Nullable Object> row, Chosen problem) {
         var chosen = with(row, "choice_problem_id", problem.problem());
-        chosen = with(with(chosen, "choice_practice_id", problem.practice()), "choice_problem_identity", IDENTITY);
+        chosen = with(chosen, "choice_practice_id", problem.practice());
+        chosen = with(chosen, "choice_problem_identity", problem.identity());
         return with(chosen, "choice", TWO_OPTIONS);
     }
 
