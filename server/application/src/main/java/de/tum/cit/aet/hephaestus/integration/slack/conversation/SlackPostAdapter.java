@@ -117,8 +117,11 @@ class SlackPostAdapter implements ActionAdapter {
         if (turn.turn().getStatus() == ConversationTurn.Status.STOPPED)
             return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         var reply = reply(turn);
-        boolean answered = turn.turn().getStatus() == ConversationTurn.Status.DONE
-                && !reply.text().isBlank();
+        boolean done = turn.turn().getStatus() == ConversationTurn.Status.DONE;
+        // An erasure took the answer back. The turn did not fail, so no failure is posted.
+        if (done && reply.text().isBlank() && turn.answerRedacted())
+            return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        boolean answered = done && !reply.text().isBlank();
         String text = answered
                 ? reply.text()
                 : SlackConversationPosts.failedReply(turn.turn().getError());

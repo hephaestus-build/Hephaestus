@@ -124,12 +124,20 @@ public class ConversationSlackReplies {
         forget(workspaceId, ids);
     }
 
+    /**
+     * A reply is keyed by its question, so a redacted answer forgets the reply of its question once no answer of the
+     * turn is left. An older redacted answer beside a live one keeps the reply.
+     */
     private void forget(long workspaceId, Collection<UUID> ids) {
         if (ids.isEmpty()) return;
         var kept = entries.findUnredactedIds(workspaceId, ids);
-        var keys = ids.stream()
-                .filter(id -> !kept.contains(id))
-                .flatMap(id -> Stream.of(replyKey(id), digestKey(id)))
+        var takenBack = entries.findQuestionsWithEveryAnswerRedacted(workspaceId, ids.toArray(UUID[]::new));
+        var keys = Stream.concat(
+                        ids.stream()
+                                .filter(id -> !kept.contains(id))
+                                .flatMap(id -> Stream.of(replyKey(id), digestKey(id))),
+                        takenBack.stream().map(ConversationSlackReplies::replyKey))
+                .distinct()
                 .toList();
         actions.forgetEnded(workspaceId, keys);
     }

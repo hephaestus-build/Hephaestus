@@ -932,6 +932,25 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             "SELECT e.id FROM ConversationEntry e WHERE e.workspaceId=:workspaceId AND e.id IN (:ids) AND e.redactedAt IS NULL")
     List<UUID> findUnredactedIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
+    /**
+     * The questions, named by these entries or through one of their answers, whose turn has answers and none left
+     * unredacted: a redaction took back everything its Slack reply could carry.
+     */
+    @Query(value = """
+            SELECT q.id FROM conversation_entry q
+            WHERE q.workspace_id = :workspaceId AND q.kind = 'USER'
+              AND q.turn_id IN (
+                  SELECT e.turn_id FROM conversation_entry e
+                  WHERE e.workspace_id = :workspaceId AND e.id = ANY(CAST(:ids AS uuid[]))
+                    AND e.kind IN ('USER', 'ANSWER'))
+              AND EXISTS (SELECT 1 FROM conversation_entry a
+                  WHERE a.workspace_id = q.workspace_id AND a.turn_id = q.turn_id AND a.kind = 'ANSWER')
+              AND NOT EXISTS (SELECT 1 FROM conversation_entry a
+                  WHERE a.workspace_id = q.workspace_id AND a.turn_id = q.turn_id AND a.kind = 'ANSWER'
+                    AND a.redacted_at IS NULL)
+            """, nativeQuery = true)
+    List<UUID> findQuestionsWithEveryAnswerRedacted(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
     /** Whether a confirmed Slack answer preceded this question in the conversation. */
     @Query("""
         SELECT COUNT(e) > 0 FROM ConversationEntry e
