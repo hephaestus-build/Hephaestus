@@ -16,7 +16,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -25,6 +24,11 @@ import org.springframework.transaction.annotation.Transactional;
  * the time, where the question was asked, how long the conversation was quiet, and what it cannot see in its own
  * path: for a thread, the parent and what the main conversation said since; for the main conversation, its open
  * threads.
+ *
+ * <p>A quoted excerpt is a source of the turn's attempt: {@link #render} binds each quoted entry to the attempt's
+ * basis ({@link ConversationBasis}) in the transaction that reads it, under the shared lock of the main conversation
+ * row. An erasure of the entry that commits after the render finds the attempt; one that commits before it leaves the
+ * entry unquoted.
  */
 @Component
 @RequiredArgsConstructor
@@ -40,13 +44,11 @@ public class ConversationSituation {
     private final ConversationRepository conversations;
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
+    private final ConversationBasis basis;
     private final Clock clock;
 
-    /** The situation text and the entries whose text it quotes. */
-    public record Rendered(String text, List<UUID> quotedEntries) {}
-
     @Transactional
-    public Rendered render(long workspaceId, UUID turnId, ZoneId zone) {
+    public String render(long workspaceId, UUID turnId, ZoneId zone) {
         ConversationTurn turn = turns.findByIdAndWorkspaceId(turnId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
         Conversation conversation = conversations
@@ -91,17 +93,11 @@ public class ConversationSituation {
         } else {
             openThreads(workspaceId, conversation, zone, text, quoted);
         }
-        return new Rendered(text.append("</situation>").toString(), List.copyOf(quoted));
-    }
-
-    /** Records quoted entries before the gateway releases its turn and history locks. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void recordInputs(long workspaceId, UUID turnId, List<UUID> quotedEntries) {
-        if (!quotedEntries.isEmpty()) {
-            turns.findByIdAndWorkspaceId(turnId, workspaceId)
-                    .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()))
-                    .recordSituationInputs(quotedEntries);
+        UUID attemptBasis = turn.getBasisId();
+        if (attemptBasis != null) {
+            basis.bind(workspaceId, attemptBasis, quoted);
         }
+        return text.append("</situation>").toString();
     }
 
     /** The message before the question; a thread's first question follows the message it replies to. */

@@ -50,16 +50,10 @@ public class TurnSituation {
     private final Clock clock;
 
     @Transactional
-    public ConversationSituation.Rendered render(TurnAttempt turn, ZoneId zone) {
-        var rendered = situations.render(turn.workspaceId(), turn.turnId(), zone);
-        String situation = rendered.text();
+    public String render(TurnAttempt turn, ZoneId zone) {
+        String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
         int close = situation.lastIndexOf(CLOSE);
-        return new ConversationSituation.Rendered(
-                situation.substring(0, close)
-                        + identity(turn.accountId())
-                        + calendar(zone)
-                        + situation.substring(close),
-                rendered.quotedEntries());
+        return situation.substring(0, close) + identity(turn.accountId()) + calendar(zone) + situation.substring(close);
     }
 
     private String identity(long accountId) {
