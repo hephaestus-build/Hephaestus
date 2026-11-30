@@ -249,6 +249,12 @@
 			"groupName": "pnpm toolchain"
 		},
 		{
+			"description": "Every package pins one @types/node version, which gate:dependency-baseline requires, so the file-based groups above must not split an update",
+			"matchDepNames": ["@types/node"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "Node.js types"
+		},
+		{
 			"description": "The SDK and the overrides that hold its own packages at its version move together",
 			"matchPackageNames": ["@earendil-works/**"],
 			"groupName": "Pi SDK"

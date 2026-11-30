@@ -74,7 +74,11 @@ if (!nodeBase) {
 	problems.push("docker/agents/pi/Dockerfile: Node base must be pinned by a 64-character digest.");
 }
 
-for (const file of ["scripts/capacity-fixture.ts", "scripts/capacity-bench/post-render.ts"]) {
+for (const file of [
+	"scripts/capacity-fixture.ts",
+	"scripts/capacity-bench/post-render.ts",
+	"scripts/release-upgrade-test.ts",
+]) {
 	const image = /"node:(?<version>[\d.]+)-trixie-slim@(?<digest>sha256:[a-f0-9]{64})"/u.exec(
 		readFileSync(file, "utf8"),
 	)?.groups;
@@ -100,5 +104,5 @@ if (problems.length > 0) {
 }
 
 console.log(
-	`Agent runtime pins agree: Node ${nodeVersion} (base and capacity pins agree); Pi ${piVersion} (image, TypeScript, and live tests).`,
+	`Agent runtime pins agree: Node ${nodeVersion} (base, capacity and upgrade-test pins agree); Pi ${piVersion} (image, TypeScript, and live tests).`,
 );
