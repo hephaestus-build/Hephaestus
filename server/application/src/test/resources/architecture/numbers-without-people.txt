@@ -405,6 +405,7 @@ SyncResourceStateDTO.upstreamCount
 TeamInfoDTO.id  # identifier
 TeamInfoDTO.parentId  # identifier
 TeamInfoDTO.repoPermissionCount  # repositories
+TeamProjectMemberDTO.accountId  # identifier
 TeamRefDTO.id  # identifier
 TeamSummaryDTO.id  # identifier
 TeamSummaryDTO.parentId  # identifier
