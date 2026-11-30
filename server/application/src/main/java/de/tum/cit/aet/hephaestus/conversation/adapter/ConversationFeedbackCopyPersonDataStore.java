@@ -35,7 +35,8 @@ final class ConversationFeedbackCopyPersonDataStore extends ConversationEntryPer
                 mapper,
                 "conversation_entry_feedback_copy",
                 "FALSE",
-                "id,conversation_id,kind,text,created_at",
+                // The conversation is another person's, so a person export names each message without its words.
+                "id,conversation_id,kind,created_at",
                 -240);
         this.jdbc = jdbc;
         this.mapper = mapper;

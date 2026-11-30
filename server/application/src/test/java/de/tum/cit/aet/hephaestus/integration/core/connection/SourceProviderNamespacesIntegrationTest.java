@@ -229,11 +229,15 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
         var preview = persons.preview(adminId, null, List.of(exact));
+        // A document that the person created is their own work: the export carries its title and body.
         assertThat(PersonDataBundles.of(persons, transactions, preview.request().getId())
                         .path("stores")
-                        .path("outline_document")
-                        .size())
-                .isEqualTo(1);
+                        .path("outline_document"))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("title").asString()).isEqualTo("Source document");
+                    assertThat(row.path("body_markdown").asString()).isEqualTo("Source-private-canary");
+                });
         persons.requestErasure(preview.request().getId(), adminId, true, false);
         persons.run(preview.request().getId());
         assertThat(persons.get(preview.request().getId()).request().getState())

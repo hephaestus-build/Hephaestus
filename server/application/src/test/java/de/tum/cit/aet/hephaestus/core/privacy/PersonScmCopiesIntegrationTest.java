@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -177,9 +178,11 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("Target milestone content");
         assertThat(export.path("commit_file_change").size()).isEqualTo(2);
         assertThat(export.path("git_commit_authored_content").size()).isEqualTo(2);
+        // The message of a commit that the person only co-authored is its author's text.
         assertThat(export.path("git_commit_authored_content").toString())
-                .contains("Target co-author copy")
-                .doesNotContain("other@example.test", "Other author", "author_id");
+                .contains("Target commit")
+                .doesNotContain(
+                        "Co-authored work", "Target co-author copy", "other@example.test", "Other author", "author_id");
         assertThat(export.path("commit_file_change").get(0).path("filename").asString())
                 .isEqualTo("target-path");
         assertThat(export.toString()).doesNotContain("Other milestone content", "other-path", "Other commit");
@@ -245,8 +248,9 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                             "d".repeat(40),
                             "author_id",
                             target.getId(),
+                            // GitHub compares logins without case, so the signature still names the person.
                             "signature_signer_login",
-                            "signing-target"));
+                            "Signing-Target"));
             rows.insert(
                     "git_commit",
                     Map.of(
@@ -278,6 +282,21 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                             "signature_signer_login",
                             "signing-other"));
             rows.insert(
+                    "git_commit",
+                    Map.of(
+                            "id",
+                            996606L,
+                            "repository_id",
+                            996601L,
+                            "sha",
+                            "9".repeat(40),
+                            "author_id",
+                            target.getId(),
+                            "committer_id",
+                            other.getId(),
+                            "signature_signer_login",
+                            "signing-other"));
+            rows.insert(
                     "pull_request_review_comment",
                     Map.of(
                             "id",
@@ -300,10 +319,14 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(transactions.getTransactionManager()),
                         preview.request().getId())
                 .path("stores");
+        // The person's own signature exports. Another person who signed the person's commit is named by key only.
         assertThat(export.path("git_commit"))
-                .singleElement()
-                .satisfies(row -> assertThat(row.path("signature_signer_login").asString())
-                        .isEqualTo("signing-target"));
+                .extracting(
+                        row -> row.path("id").asLong(),
+                        row -> row.path("signature_signer_login").isNull()
+                                ? null
+                                : row.path("signature_signer_login").asString())
+                .containsExactly(tuple(996602L, "Signing-Target"), tuple(996606L, null));
         assertThat(export.path("git_commit_committer"))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("signature_signer_login").asString())

@@ -438,9 +438,20 @@ their content transaction commits and check the permanent control after acquirin
 serialize team variants or hash collisions, but it never makes them the same person.
 
 Shared Outline documents and co-authored commits can contain the person's work even when another
-person is the primary author. Export includes those exact source-content copies without the other
-author's profile. Erasure clears the inseparable local content copy and keeps the other author's
-stable attribution and operational facts. Names and email addresses are not used to split content.
+person is the primary author. The person export names those copies without their content, because
+the content is also the other author's work. Erasure clears the inseparable local content copy and
+keeps the other author's stable attribution and operational facts. Names and email addresses are not
+used to split content.
+
+A person export holds only the person's own data. Where a store also holds another person's content,
+the export names the row by its keys:
+
+- A message of Hephaestus in another person's conversation that showed feedback about the person.
+- The report of a trial, which holds the outcome of every developer.
+- The address and browser of a security event that another person caused, such as an admin who blocked the person.
+- The payer of a model call.
+- The resolution of a review thread of another developer's feedback.
+- The signer of a commit that the person authored, when another person signed it.
 
 Conversation exports contain visible message text and numeric usage facts. Tool input/output,
 error text, Pi payloads and hidden reasoning are excluded: they can contain credentials or copied

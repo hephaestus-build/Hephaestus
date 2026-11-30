@@ -25,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Additional rows of one person, linked to the integration scenario's real account, workspace and review. */
 final class PersonErasureAllStoresFixture {
     static final String CANARY = "person-all-stores-canary";
+    static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -1419,6 +1420,20 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "ordinal",
                 0);
+        // A commit of another author that the person only co-authored: its message is the author's text.
+        row(
+                "git_commit",
+                "id",
+                base + 20,
+                "repository_id",
+                base + 2,
+                "sha",
+                Long.toHexString(base + 20).repeat(8).substring(0, 40),
+                "message",
+                OTHER_AUTHORS_MESSAGE,
+                "message_body",
+                OTHER_AUTHORS_MESSAGE);
+        row("commit_contributor", "commit_id", base + 20, "user_id", user, "role", "CO_AUTHOR", "ordinal", 1);
         row(
                 "commit_identity_change",
                 "target",

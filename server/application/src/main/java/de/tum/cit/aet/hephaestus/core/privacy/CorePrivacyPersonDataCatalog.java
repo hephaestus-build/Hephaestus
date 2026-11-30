@@ -9,9 +9,11 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ResearchRecoverySubjects;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -297,7 +299,28 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                                 + " viewed_account_id=:account OR viewed_actor_id=ANY(:users) THEN NULL"
                                 + " ELSE viewed_actor_id END,viewed_account_id=CASE WHEN"
                                 + " viewed_account_id=:account THEN NULL ELSE viewed_account_id END",
-                        850),
+                        850) {
+                    // The address and browser of an event belong to whoever made the request: an admin who blocked
+                    // the person, or a viewer of their page. A person export shows them only for the person's own
+                    // requests.
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                        long account = Objects.requireNonNullElse(frozenScope.accountId(), -1L);
+                        String own = "COALESCE(t.acting_account_id,t.account_id)=" + account;
+                        return querySelected(
+                                        "jsonb_build_object('id',t.id,'occurred_at',t.occurred_at,'event_type',"
+                                                + "t.event_type,'result',t.result,'failure_reason',t.failure_reason,"
+                                                + "'provider_id',t.provider_id,'workspace_id',t.workspace_id,"
+                                                + "'ip_inet',CASE WHEN " + own + " THEN t.ip_inet END,"
+                                                + "'user_agent',CASE WHEN " + own + " THEN t.user_agent END)::text",
+                                        "auth_event t",
+                                        selection)
+                                .stream()
+                                .sorted(Comparator.comparing(
+                                        row -> row.path("id").asString()))
+                                .toList();
+                    }
+                },
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,

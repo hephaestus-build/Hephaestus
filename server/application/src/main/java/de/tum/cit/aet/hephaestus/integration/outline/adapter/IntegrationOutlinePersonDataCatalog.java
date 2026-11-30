@@ -63,10 +63,12 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog {
                         "id,workspace_id,connection_id,document_id,updated_by_subject,updated_by_name,outline_updated_at",
                         "updated_by_subject=NULL,updated_by_name=NULL,version=version+1",
                         280),
+                // A document that the person edited or collaborated on is also other people's work: a person export
+                // names it without its title or body. The outline_document store exports the person's own documents.
                 documentStore(
                         "outline_document_content",
                         "t.id = ANY(:documents)",
-                        "id,workspace_id,connection_id,document_id,title,slug,body_markdown,content_hash,outline_updated_at,outline_created_at",
+                        "id,workspace_id,connection_id,document_id,outline_updated_at,outline_created_at",
                         "title=NULL,slug=NULL,body_markdown=NULL,content_hash=NULL,version=version+1",
                         270),
                 new OutlineCollaboratorPersonDataContributor(jdbc, mapper));
