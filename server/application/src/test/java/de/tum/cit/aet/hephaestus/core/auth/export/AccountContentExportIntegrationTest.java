@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -101,6 +102,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                 .assemble(account)
                 .withErasableSources(
                         conversations.messages(account),
+                        List.of(),
                         feedbackExport.received(account),
                         feedbackExport.responses(account),
                         null);
