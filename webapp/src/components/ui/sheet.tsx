@@ -12,13 +12,13 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { POPUP_CONTAINER } from "@/components/ui/popup-container";
+import { PopupScope, usePopupContainer } from "@/components/ui/popup-container";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
 function Sheet(props: React.ComponentProps<typeof DialogPrimitive>) {
-	return <DialogPrimitive container={POPUP_CONTAINER} {...props} />;
+	return <DialogPrimitive container={usePopupContainer()} {...props} />;
 }
 
 function SheetTrigger(props: React.ComponentProps<typeof DialogTrigger>) {
@@ -59,7 +59,7 @@ function SheetContent({
 				)}
 				{...props}
 			>
-				{children}
+				<PopupScope>{children}</PopupScope>
 				{showCloseButton && (
 					<DialogClose
 						render={<Button variant="ghost" className="absolute top-3 right-3" size="icon-sm" />}

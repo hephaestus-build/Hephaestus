@@ -22,7 +22,7 @@ import {
 import { cn } from "cn";
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
-import { POPUP_CONTAINER } from "@/components/ui/popup-container";
+import { usePopupContainer } from "@/components/ui/popup-container";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -83,7 +83,7 @@ function Combobox<Item>(props: SingleComboboxProps<Item> | MultipleComboboxProps
 		return index === -1 ? itemToStringLabel(item) : String(index);
 	};
 	const shared = {
-		container: POPUP_CONTAINER,
+		container: usePopupContainer(),
 		items: items.map((item) => ({
 			value: item,
 			label: itemToStringLabel(item),

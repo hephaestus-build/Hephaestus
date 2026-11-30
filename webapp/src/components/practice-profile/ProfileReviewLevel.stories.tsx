@@ -42,7 +42,7 @@ const practiceTable = () => screen.getByRole("table", { name: "Every practice in
 async function settledReviewPanel() {
 	const panel = await waitFor(() => {
 		const level = document.querySelector<HTMLElement>(
-			'[data-slot="drawer-popup"][data-detail-depth="1"]',
+			'[data-slot="drawer-content"][data-detail-depth="1"]',
 		);
 		if (level === null) {
 			throw new Error("The review drawer has not opened.");

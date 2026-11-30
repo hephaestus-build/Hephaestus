@@ -11,7 +11,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { POPUP_CONTAINER } from "@/components/ui/popup-container";
+import { PopupScope, usePopupContainer } from "@/components/ui/popup-container";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -25,7 +25,7 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * 2. `AlertDialogClose` is exported, for callers needing a dismiss outside the Cancel/Action pair.
  */
 function AlertDialog(props: React.ComponentProps<typeof AlertDialogPrimitive>) {
-	return <AlertDialogPrimitive container={POPUP_CONTAINER} {...props} />;
+	return <AlertDialogPrimitive container={usePopupContainer()} {...props} />;
 }
 
 function AlertDialogTrigger(props: React.ComponentProps<typeof AlertDialogTriggerPrimitive>) {
@@ -35,6 +35,7 @@ function AlertDialogTrigger(props: React.ComponentProps<typeof AlertDialogTrigge
 function AlertDialogContent({
 	className,
 	size = "default",
+	children,
 	...props
 }: Styled<React.ComponentProps<typeof AlertDialogContentPrimitive>> & {
 	size?: "default" | "sm";
@@ -50,7 +51,9 @@ function AlertDialogContent({
 					className,
 				)}
 				{...props}
-			/>
+			>
+				<PopupScope>{children}</PopupScope>
+			</AlertDialogContentPrimitive>
 		</>
 	);
 }

@@ -973,7 +973,7 @@ export const MobileReflow: Story = {
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
 		// The frontmost panel: the group level behind it is a placeholder with no body to measure.
-		const panels = document.querySelectorAll<HTMLElement>('[data-slot="drawer-popup"]');
+		const panels = document.querySelectorAll<HTMLElement>('[data-slot="drawer-content"]');
 		const frontmost = [...panels].at(-1);
 		if (!frontmost) {
 			throw new Error("Expected the practice level to be open.");
@@ -1098,7 +1098,7 @@ export const CompleteObservationPhone: Story = {
 		await expect(
 			screen.getByText("Say in the description that the loader now caches per workspace."),
 		).toBeVisible();
-		const panel = heading.closest<HTMLElement>('[data-slot="drawer-popup"]');
+		const panel = heading.closest<HTMLElement>('[data-slot="drawer-content"]');
 		if (panel === null) {
 			throw new Error("The observation belongs to a drawer");
 		}

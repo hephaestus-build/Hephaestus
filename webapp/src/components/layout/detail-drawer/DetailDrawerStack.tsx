@@ -176,6 +176,7 @@ function DetailDrawerLevelView<TKind extends string>({
 			<DrawerContent
 				size="detail"
 				dimWhenNested={false}
+				covered={child !== undefined && (closingDepth === null || depth + 1 < closingDepth)}
 				data-detail-depth={depth}
 				inert={inert}
 				initialFocus={inert ? "none" : undefined}

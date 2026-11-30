@@ -12,7 +12,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { type ComponentProps, createContext, type ReactNode, useContext, useState } from "react";
 
 import { cn } from "cn";
-import { POPUP_CONTAINER } from "@/components/ui/popup-container";
+import { PopupScope, usePopupContainer } from "@/components/ui/popup-container";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -29,8 +29,8 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * 4. The motion of `webapp/DESIGN.md` § Motion: UI SDK moves the panel on a spring, tuned here to
  *    never overshoot and to settle in about the 280 ms a side panel takes. Under reduced motion it
  *    fades instead of travelling.
- * 5. A covered level steps back by its `--peek`, so a column of it stays readable beside the level
- *    over it. UI SDK's `--drawer-stack` counts the levels over it.
+ * 5. `covered`: a level with another level over it steps back by its `--peek`, so a column of it
+ *    stays readable beside the level over it, and dims a little.
  * 6. The backdrop dims (`bg-scrim`: 25% black in light mode, 50% in dark) and never blurs.
  * 7. The panel is `surface-raised bg-background`, not `bg-popover`: the utility repaints the page and
  *    card colours inside the panel, so dark mode lifts the whole level, and a covered level recedes.
@@ -64,7 +64,7 @@ function Drawer({
 	return (
 		<DrawerContext value={{ modal, showSwipeHandle }}>
 			<DrawerPrimitive
-				container={POPUP_CONTAINER}
+				container={usePopupContainer()}
 				modal={modal}
 				side={SIDES[swipeDirection]}
 				physics={PHYSICS}
@@ -126,10 +126,16 @@ function DrawerContent({
 	className,
 	children,
 	dimWhenNested = true,
+	covered = false,
 	size,
 	...props
 }: Omit<Styled<ComponentProps<typeof DrawerContentPrimitive>>, "children"> &
-	VariantProps<typeof drawerContentVariants> & { dimWhenNested?: boolean; children?: ReactNode }) {
+	VariantProps<typeof drawerContentVariants> & {
+		dimWhenNested?: boolean;
+		/** Whether another level is open over this one. */
+		covered?: boolean;
+		children?: ReactNode;
+	}) {
 	const { modal, showSwipeHandle } = useContext(DrawerContext);
 	const [titleId, setTitleId] = useState<string>();
 
@@ -141,11 +147,13 @@ function DrawerContent({
 				<DrawerBackdrop className="min-h-dvh bg-scrim select-none" />
 			)}
 			<DrawerContentPrimitive
+				data-covered={covered ? "" : undefined}
 				className={cn(
 					"group/drawer-popup flex max-h-dvh min-h-0 flex-col overflow-hidden overscroll-contain bg-background text-popover-foreground surface-raised select-text",
-					// A covered level steps back by its peek and dims a little, as the levels over it open.
-					// oxlint-disable-next-line shadcn/no-arbitrary-values -- Driven by UI SDK's `--drawer-stack`, a runtime count, not a token.
-					"[transform:translateX(calc(var(--drawer-stack,0)*var(--peek)*-1))] [filter:brightness(calc(1-min(var(--drawer-stack,0),1)*0.05))] motion-reduce:[transform:none]",
+					// A covered level steps back by its peek and dims a little. `transform`, not Tailwind's
+					// `translate-x-*`: UI SDK moves the panel with an inline `translate`, which would win.
+					// oxlint-disable-next-line shadcn/no-arbitrary-values -- A transform off the level's own `--peek`.
+					"transition-[transform,filter] duration-(--drawer-enter) ease-enter [--drawer-enter:280ms] data-covered:[transform:translateX(calc(var(--peek)*-1))] data-covered:brightness-95 motion-reduce:[--peek:0px]",
 					"data-[side=bottom]:max-h-[calc(100dvh-6rem)] data-[side=bottom]:rounded-t-xl data-[side=bottom]:border-t data-[side=top]:rounded-b-xl data-[side=top]:border-b",
 					"data-[side=left]:h-dvh data-[side=left]:rounded-r-xl data-[side=left]:border-r data-[side=right]:h-dvh data-[side=right]:rounded-l-xl data-[side=right]:border-l",
 					drawerContentVariants({ size }),
@@ -158,12 +166,13 @@ function DrawerContent({
 				)}
 				<div
 					className={cn(
-						"flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]",
-						// oxlint-disable-next-line shadcn/no-arbitrary-values -- Driven by UI SDK's `--drawer-stack`, a runtime count, not a token.
-						dimWhenNested && "opacity-[calc(1-min(var(--drawer-stack,0),1))]",
+						"flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit] transition-opacity",
+						dimWhenNested && covered && "opacity-0",
 					)}
 				>
-					<DrawerTitleContext value={{ titleId, setTitleId }}>{children}</DrawerTitleContext>
+					<PopupScope>
+						<DrawerTitleContext value={{ titleId, setTitleId }}>{children}</DrawerTitleContext>
+					</PopupScope>
 				</div>
 			</DrawerContentPrimitive>
 		</>

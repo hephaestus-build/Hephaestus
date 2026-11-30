@@ -23,7 +23,7 @@ import { nextFrame } from "@/test/async";
 import type { DetailStackEntry } from "./detail-stack";
 import { DetailDrawerStack } from "./DetailDrawerStack";
 
-const popups = () => [...document.querySelectorAll<HTMLElement>('[data-slot="drawer-popup"]')];
+const popups = () => [...document.querySelectorAll<HTMLElement>('[data-slot="drawer-content"]')];
 
 /** The level at `depth`, so a story that has fewer open than it expects says which. */
 const popupAt = (depth: number): HTMLElement => {
@@ -288,8 +288,8 @@ export const ArrivesWithAnEnterTransition: Story = {
 	play: async () => {
 		// Observed rather than polled: the starting style lasts one frame, which `waitFor` steps over.
 		// It is also what has to be asserted — a level mounts when its entry appears, so it mounts
-		// already open, and Base UI seeds `mounted` from `open`, which means the branch that sets
-		// `starting` never runs and the panel is simply *there*, at rest, with no transition at all.
+		// already open, and a panel that mounts open is simply *there*, at rest, with no transition at
+		// all, unless it mounts shut and opens a commit later (`useArrived`).
 		let started = false;
 		const observer = new MutationObserver((records) => {
 			for (const record of records) {
@@ -297,9 +297,9 @@ export const ArrivesWithAnEnterTransition: Story = {
 					if (!(node instanceof HTMLElement)) {
 						continue;
 					}
-					const popup = node.matches('[data-slot="drawer-popup"]')
+					const popup = node.matches('[data-slot="drawer-content"]')
 						? node
-						: node.querySelector<HTMLElement>('[data-slot="drawer-popup"]');
+						: node.querySelector<HTMLElement>('[data-slot="drawer-content"]');
 					if (popup?.dataset.startingStyle !== undefined) {
 						started = true;
 					}
@@ -401,13 +401,14 @@ export const DismissedLevelDoesNotComeBack: Story = {
 		// Watch every frame until the level is gone. Clearing the closing depth on the completion
 		// frame re-opened it while the navigation was still in flight: it popped back in, and this
 		// level snapped to its stepped-back position and animated forward a second time.
-		const nested: string[] = [];
+		const covered: boolean[] = [];
 		for (let frame = 0; frame < 40 && popups().length > 1; frame += 1) {
 			await nextFrame();
-			nested.push(getComputedStyle(parent).getPropertyValue("--nested-drawers").trim());
+			covered.push(parent.dataset.covered !== undefined);
 		}
 		await waitFor(async () => expect(popups()).toHaveLength(1));
-		await expect(nested.indexOf("1")).toBe(-1);
+		// The level behind only ever comes forward: a re-opened level would push it back again.
+		await expect(covered.slice(covered.indexOf(false)).includes(true)).toBe(false);
 	},
 };
 
@@ -504,7 +505,7 @@ export const PressingALayerBringsItToTheFront: Story = {
 		(Story) => (
 			<>
 				{/* oxlint-disable-next-line shadcn/no-inline-styles -- The popup is portaled and its peek is a utility the suite's reduced motion zeroes; only an unlayered rule outranks it, and only this story needs it. */}
-				<style>{`[data-slot="drawer-popup"] { --peek: 6rem; }`}</style>
+				<style>{`[data-slot="drawer-content"] { --peek: 6rem; }`}</style>
 				<Story />
 			</>
 		),
@@ -670,9 +671,8 @@ export const TwoLevels: Story = {
 		const parent = popupAt(0);
 		const frontmost = popupAt(1);
 		// The level behind knows it is behind, which is what drives the step-back and dim.
-		await expect(parent).toHaveAttribute("data-nested-drawer-open");
-		await expect(getComputedStyle(parent).getPropertyValue("--nested-drawers").trim()).toBe("1");
-		await expect(getComputedStyle(frontmost).getPropertyValue("--nested-drawers").trim()).toBe("0");
+		await expect(parent).toHaveAttribute("data-covered");
+		await expect(frontmost).not.toHaveAttribute("data-covered");
 		const back = screen.getByRole("button", { name: "Back" });
 		await userEvent.click(back);
 		await waitFor(async () => expect(args.onClose).toHaveBeenCalledWith(1));

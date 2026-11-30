@@ -17,7 +17,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
-import { POPUP_CONTAINER } from "@/components/ui/popup-container";
+import { usePopupContainer } from "@/components/ui/popup-container";
 import { Spinner } from "@/components/ui/spinner";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
@@ -60,10 +60,11 @@ function Select<Value extends string>({
 	defaultValue?: Value | null;
 	onValueChange?: (value: Value) => void;
 }) {
+	const container = usePopupContainer();
 	return (
 		<SelectId value={id}>
 			<SelectPrimitive<Value>
-				container={POPUP_CONTAINER}
+				container={container}
 				items={[...items]}
 				value={value}
 				defaultValue={defaultValue}

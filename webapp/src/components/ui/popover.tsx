@@ -13,13 +13,13 @@ import {
 import type * as React from "react";
 
 import { cn } from "cn";
-import { POPUP_CONTAINER } from "@/components/ui/popup-container";
+import { PopupScope, usePopupContainer } from "@/components/ui/popup-container";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
 function Popover(props: React.ComponentProps<typeof PopoverPrimitive>) {
-	return <PopoverPrimitive container={POPUP_CONTAINER} {...props} />;
+	return <PopoverPrimitive container={usePopupContainer()} {...props} />;
 }
 
 function PopoverTrigger(props: React.ComponentProps<typeof PopoverTriggerPrimitive>) {

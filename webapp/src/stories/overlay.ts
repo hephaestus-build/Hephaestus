@@ -91,7 +91,7 @@ export async function settledPopup(): Promise<HTMLElement> {
  */
 export async function settledDrawerPanel(): Promise<HTMLElement> {
 	const panel = await waitFor(() => {
-		const open = document.querySelector<HTMLElement>('[data-slot="drawer-popup"]');
+		const open = document.querySelector<HTMLElement>('[data-slot="drawer-content"]');
 		if (open == null) {
 			throw new Error("No drawer level is open, so there is no panel to measure.");
 		}
