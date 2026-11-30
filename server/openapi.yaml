@@ -11,7 +11,7 @@ info:
   license:
     name: MIT License
     url: https://github.com/hephaestus-build/Hephaestus/blob/main/LICENSE
-  title: Hephaestus API
+  title: Hephaestus API DRIFT-PROBE
   version: 0.0.0-development
 servers:
 - description: Public API
