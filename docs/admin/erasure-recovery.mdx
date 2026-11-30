@@ -49,8 +49,12 @@ Restrict access to the recovery log and keep it while the oldest retained backup
    Cross-check it with `privacy.journal.target.ids` or the fact's object in the journal bucket. Use an empty list when there are no forgotten goals.
 6. List each Slack channel that an admin revoked, or that Slack deleted, under `slackChannelErasures`.
    Give its workspace ID, Slack channel ID, original erasure time as `erasedAt` and the copy cutoff as `copiesErasedThrough`.
-   The log event `slack.channel_erased` carries these fields as `workspace.id`, `slack.channel.id`, `slack.channel.erased_at` and `slack.channel.copies_erased_through`.
+   Also give `collected`: whether the erasure also erased the answers that used the channel's messages.
+   The log event `slack.channel_erased` carries these fields as `workspace.id`, `slack.channel.id`, `slack.channel.erased_at`, `slack.channel.copies_erased_through` and `slack.channel.collected`.
    Recovery erases copying tool results through `copiesErasedThrough`, including copies made while the Slack deletion event was in transit.
+   If `collected` is `true`, recovery also erases the answers that used those tool results.
+   Without `collected`, recovery decides from the channel's consent history up to `erasedAt`.
+   A release that does not know `collected` refuses a manifest that holds it and stops at startup. Leave the field out when you recover with such a release.
    If an admin registered the channel again after `erasedAt`, recovery preserves its new consent and channel data.
    Older manifests use `erasedAt` as the copy cutoff or the recovery point if both times are absent.
 7. List each stored Slack message that its author edited or deleted in Slack under `slackMessageChanges`.
@@ -108,7 +112,8 @@ The manifest has this structure:
       "workspaceId": 3,
       "channelId": "C0123456789",
       "erasedAt": "2026-11-01T03:15:00Z",
-      "copiesErasedThrough": "2026-11-01T03:17:00Z"
+      "copiesErasedThrough": "2026-11-01T03:17:00Z",
+      "collected": true
     }
   ],
   "slackMessageChanges": [

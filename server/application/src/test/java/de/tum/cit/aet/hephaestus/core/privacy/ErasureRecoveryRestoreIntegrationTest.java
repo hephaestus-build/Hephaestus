@@ -504,6 +504,49 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(words(later)).contains("Work after the recorded copy cutoff");
     }
 
+    /**
+     * #5543: Hephaestus recorded the channel's activation after Slack's deletion time and before the deletion event
+     * arrived. The erasure takes the answers that used the copied words, and the replay of its journal entry does too,
+     * although the restored consent history up to the deletion time shows no activation.
+     */
+    @Test
+    void shouldEraseAgainTheAnswersOfAChannelThatActivatedAfterSlackDeletedIt() throws Exception {
+        long workspaceId = workspace.getId();
+        jdbc.update("""
+                INSERT INTO slack_monitored_channel
+                    (workspace_id, slack_team_id, slack_channel_id, consent_state, created_at)
+                VALUES (?, 'T-restore', 'C-late', 'ACTIVE', '2025-12-31T00:00:00Z')
+                """, workspaceId);
+        jdbc.update("""
+                INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)
+                VALUES (?, 'C-late', 'ACTIVE', '2026-01-02T00:05:00Z')
+                """, workspaceId);
+        UUID copy = copyingToolResult("2026-01-02T00:10:00Z", "Channel words copied after the activation");
+        UUID answer = answer("2026-01-02T00:11:00Z", "An answer that used the copied channel words");
+        var backup = Backup.of(jdbc, workspaceId);
+
+        channelErasure.erase(workspaceId, "C-late", Instant.parse("2026-01-02T00:00:00Z"));
+
+        assertThat(redacted(copy)).isTrue();
+        assertThat(redacted(answer)).isTrue();
+        String references = Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT refs::text FROM privacy_journal
+                WHERE kind = 'SLACK_CHANNEL_ERASED' AND refs->>'workspaceId' = ? AND refs->>'channelId' = 'C-late'
+                """, String.class, Long.toString(workspaceId)));
+        assertThat(references).contains("\"collected\": true");
+
+        backup.restore();
+        assertThat(redacted(answer)).isFalse();
+        recover("""
+                {"version":5,"recordDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
+                 "workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],
+                 "slackMessageChanges":[],"slackChannelErasures":[%s]}
+                """.formatted(references));
+
+        assertThat(redacted(copy)).isTrue();
+        assertThat(redacted(answer)).isTrue();
+    }
+
     @Test
     void shouldPreserveTheNewConsentPeriodWhenTheSameChannelErasureReplays() throws Exception {
         jdbc.update("""
@@ -591,6 +634,30 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update(
                 "UPDATE conversation_entry SET created_at = CAST(? AS timestamptz) WHERE id = ?", time, entry.getId());
         return entry.getId();
+    }
+
+    /** Hephaestus's answer after the tool results before it, in the owner's main conversation. */
+    private UUID answer(String time, String text) {
+        var main = conversations.findOrCreateMain(workspace.getId(), ownerAccount);
+        var entry = entries.append(
+                workspace.getId(),
+                main.getId(),
+                new ConversationEntryDraft(
+                        ConversationEntry.Kind.ANSWER,
+                        ConversationEntry.Surface.APP,
+                        text,
+                        ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), text),
+                        null,
+                        null,
+                        null));
+        jdbc.update(
+                "UPDATE conversation_entry SET created_at = CAST(? AS timestamptz) WHERE id = ?", time, entry.getId());
+        return entry.getId();
+    }
+
+    private boolean redacted(UUID entryId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT redacted_at IS NOT NULL FROM conversation_entry WHERE id = ?", Boolean.class, entryId));
     }
 
     private long slackThreads(String channelId) {

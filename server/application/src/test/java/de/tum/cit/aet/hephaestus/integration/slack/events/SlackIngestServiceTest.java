@@ -373,7 +373,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
                                 "workspace.id=7",
                                 "slack.channel.id=C1",
                                 "slack.channel.erased_at=" + erasedAt,
-                                "slack.channel.copies_erased_through=" + erasedAt));
+                                "slack.channel.copies_erased_through=" + erasedAt,
+                                "slack.channel.collected=false"));
 
         // Consent flip stops future ingestion + drops threads out of the ACTIVE-consent projectors…
         verify(monitoredChannelRepository).revokeConsent(7L, "C1");
@@ -394,7 +395,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
                                 "erasedAt",
                                 erasedAt,
                                 "copiesErasedThrough",
-                                erasedAt)));
+                                erasedAt,
+                                "collected",
+                                false)));
     }
 
     @Test
