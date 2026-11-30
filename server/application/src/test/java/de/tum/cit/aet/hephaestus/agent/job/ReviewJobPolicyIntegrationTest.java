@@ -75,7 +75,11 @@ import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.agent.usage.ModelCallFailure;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -141,6 +145,12 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AgentRuns agentRuns;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private PersonDataService personData;
 
     @Autowired
     private ReviewRunKind reviewRuns;
@@ -1014,6 +1024,43 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
             agentRuns.retireAll(ended);
         });
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_run WHERE id=?", Integer.class, measuring))
+                .isZero();
+    }
+
+    /**
+     * #5381: a person's erasure completes when one of their review jobs handed its measuring run on. The deferred
+     * trigger review_job_deletes_handed_off_run refuses a commit that deletes the job and keeps that run.
+     */
+    @Test
+    void shouldCompleteThePersonsErasureWhenTheirReviewJobHandedOff() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var started = claimLeased(job).orElseThrow();
+        UUID measuring = started.fence().runId();
+        var composing = Objects.requireNonNull(
+                        transactions.execute(status -> reviewRuns.continueToCompose(job.getId(), started.fence())))
+                .orElseThrow();
+        long developer = Objects.requireNonNull(accounts.saveAndFlush(new Account("Developer of a handed-off review"))
+                .getId());
+        jdbc.update(
+                "UPDATE review SET requested_by_id=? WHERE id=? AND workspace_id=?",
+                developer,
+                job.getReviewId(),
+                workspace.getId());
+        var admin = new Account("Handed-off review erasure operator");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+        UUID request =
+                personData.preview(adminId, developer, List.of()).request().getId();
+
+        personData.requestErasure(request, adminId, true, false);
+        personData.run(request);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE id=?", Integer.class, job.getId()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_run WHERE id IN (?,?)", Integer.class, measuring, composing.id()))
+                .as("the job's run and the measuring run that handed it on")
                 .isZero();
     }
 
