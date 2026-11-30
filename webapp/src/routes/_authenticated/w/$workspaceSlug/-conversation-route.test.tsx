@@ -833,13 +833,15 @@ it("reads the conversation again when a live turn shows a newer scope, so withdr
 	fake.add({ kind: "USER", text: "Words a removal withdrew" });
 	fake.add({ kind: "USER", text: "A question that stays" });
 	serve(fake);
-	renderRouteAtWithRouter("/w/acme/conversation");
+	const { queryClient } = renderRouteAtWithRouter("/w/acme/conversation");
 	await screen.findByText("Words a removal withdrew", {}, ROUTE_RENDER_WAIT);
 	const stream = await liveStream();
 	act(() => {
 		stream.open();
 		stream.emit("snapshot", fake.conversation());
 	});
+	// The snapshot's own reread lands first, so only the turn can remove the words below.
+	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
 	// Somewhere else, a removal withdraws the first message and advances the scope.
 	fake.entries.splice(0, 1);
@@ -1626,6 +1628,8 @@ it("offers Retry in a linked thread when the conversation's state cannot be read
 	const fake = new ConversationFake();
 	const parent = fake.add({ kind: "USER", text: "How did my week go?" });
 	fake.add({ kind: "ANSWER", text: "Share blockers earlier.", parentEntryId: parent.id });
+	// A conversation past its first scope: the thread's read shows that scope while the state's fails.
+	fake.scopeEpoch = 2;
 	serve(fake);
 	server.use(
 		http.get("*/workspaces/acme/conversation", () =>

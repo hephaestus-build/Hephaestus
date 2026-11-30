@@ -547,8 +547,13 @@ export const handlers = (role: WorkspaceMembership["role"]) => [
 	http.get(`${ws}/practice-groups/standings`, () => HttpResponse.json(groupStandings)),
 	http.get(`${ws}/practice-profile/overview`, () => HttpResponse.json(overview)),
 	http.get(`${ws}/practices/feedback/practice-page`, () => HttpResponse.json(practiceFeedback)),
-	http.get(`${ws}/conversation`, () => HttpResponse.json(conversation)),
-	http.get(`${ws}/conversation/entries`, () => HttpResponse.json(entries)),
+	// Every conversation read names the scope it answered in.
+	http.get(`${ws}/conversation`, () =>
+		HttpResponse.json(conversation, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
+	),
+	http.get(`${ws}/conversation/entries`, () =>
+		HttpResponse.json(entries, { headers: { "X-Conversation-Scope-Epoch": "0" } }),
+	),
 	// Open streams with no events: each screen shows one moment. The long retry keeps the browser
 	// from reconnecting, and from showing that live updates paused, while it captures.
 	...[`${ws}/conversation/events`, `${ws}/sync/events`].map((stream) =>

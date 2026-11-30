@@ -160,14 +160,14 @@ async function scopedRead<Data>(
 ): Promise<Data> {
 	const { data, response } = await read();
 	const epoch = scopeEpochOf(response);
-	if (epoch < readEpoch(queryClient.getQueryData(conversationKey(workspaceSlug)))) {
+	if (epoch < currentEpoch(queryClient, workspaceSlug)) {
 		if (attempt >= SCOPED_READ_ATTEMPTS) {
 			throw new Error("The conversation changed while it was read.");
 		}
 		return scopedRead(queryClient, workspaceSlug, queryHash, read, attempt + 1);
 	}
 	if (observeScopeEpoch(queryClient, workspaceSlug, epoch)) {
-		void rereadPages(queryClient, workspaceSlug, queryHash);
+		void rereadScope(queryClient, workspaceSlug, queryHash);
 	}
 	return data;
 }
@@ -195,13 +195,13 @@ const CONVERSATION_READS: ReadonlySet<string> = new Set([
 	...CONVERSATION_PAGES,
 ]);
 
-function isPageOf(workspaceSlug: string) {
+function isPageOf(workspaceSlug: string, reads = CONVERSATION_PAGES) {
 	return ({ queryKey }: { queryKey: QueryKey }) => {
 		const id = queryOperationId(queryKey);
 		const [key] = queryKey;
 		return (
 			id !== undefined &&
-			CONVERSATION_PAGES.has(id) &&
+			reads.has(id) &&
 			isRecord(key) &&
 			isRecord(key.path) &&
 			key.path.workspaceSlug === workspaceSlug
@@ -210,14 +210,32 @@ function isPageOf(workspaceSlug: string) {
 }
 
 /**
- * Reads every loaded page of the conversation and its threads again, except the read that is landing
- * now. A page still on its first read holds nothing yet, and its own answer is checked when it lands.
+ * Reads the conversation's state and every loaded page of it and its threads again. The query that is landing now
+ * is read again once its fetch lands: its other pages, cached or read earlier in the same fetch, can
+ * be from the older scope. A page still on its first read holds nothing yet, and its own answer is
+ * checked when it lands.
  */
-async function rereadPages(queryClient: QueryClient, workspaceSlug: string, except: string) {
+async function rereadScope(queryClient: QueryClient, workspaceSlug: string, landing: string) {
 	const isPage = isPageOf(workspaceSlug);
+	const cache = queryClient.getQueryCache();
+	const landingQuery = cache.get(landing);
+	if (landingQuery !== undefined && isPage(landingQuery) && landingQuery.state.data !== undefined) {
+		const stop = cache.subscribe(({ type, query }) => {
+			if (query.queryHash !== landing) {
+				return;
+			}
+			if (type === "removed") {
+				stop();
+			} else if (query.state.fetchStatus !== "fetching") {
+				stop();
+				void queryClient.invalidateQueries({ predicate: ({ queryHash }) => queryHash === landing });
+			}
+		});
+	}
+	const isRead = isPageOf(workspaceSlug, CONVERSATION_READS);
 	await queryClient.invalidateQueries({
 		predicate: (query) =>
-			isPage(query) && query.queryHash !== except && query.state.data !== undefined,
+			isRead(query) && query.queryHash !== landing && query.state.data !== undefined,
 	});
 }
 
@@ -715,6 +733,20 @@ function readEpoch(value: unknown): number {
 }
 
 /**
+ * The newest scope each workspace's conversation was seen in. A page or an event can show it before
+ * the conversation's state is read, or while that read failed; inventing a state to hold it would hide
+ * that failure.
+ */
+const seenEpochs = new WeakMap<QueryClient, Map<string, number>>();
+
+function currentEpoch(queryClient: QueryClient, workspaceSlug: string): number {
+	return Math.max(
+		readEpoch(queryClient.getQueryData(conversationKey(workspaceSlug))),
+		seenEpochs.get(queryClient)?.get(workspaceSlug) ?? 0,
+	);
+}
+
+/**
  * Moves the client to a newer scope as soon as a read, an event or a deletion shows it: partial
  * answers are dropped, and the pages that no screen shows are forgotten, so opening one again reads
  * it instead of showing what the scope withdrew. The caller reads the shown pages again. Returns
@@ -725,21 +757,29 @@ export function observeScopeEpoch(
 	workspaceSlug: string,
 	epoch: number,
 ): boolean {
-	if (epoch <= readEpoch(queryClient.getQueryData(conversationKey(workspaceSlug)))) {
+	if (epoch <= currentEpoch(queryClient, workspaceSlug)) {
 		return false;
 	}
-	queryClient.removeQueries({ type: "inactive", predicate: isPageOf(workspaceSlug) });
-	queryClient.setQueryData<Conversation>(conversationKey(workspaceSlug), (current) => {
-		const previous = current ?? { latestSeq: 0, threads: [], activeTurns: [] };
-		return {
-			...previous,
-			scopeEpoch: epoch,
-			activeTurns: previous.activeTurns.map((turn) => {
-				const { partial: _partial, ...rest } = turn;
-				return rest;
-			}),
-		};
+	const seen = seenEpochs.get(queryClient) ?? new Map<string, number>();
+	seenEpochs.set(queryClient, seen.set(workspaceSlug, epoch));
+	const isPage = isPageOf(workspaceSlug);
+	// A read in flight, such as a loader's before its screen mounts, is checked when it lands.
+	queryClient.removeQueries({
+		type: "inactive",
+		predicate: (query) => isPage(query) && query.state.fetchStatus !== "fetching",
 	});
+	queryClient.setQueryData<Conversation>(
+		conversationKey(workspaceSlug),
+		(current) =>
+			current && {
+				...current,
+				scopeEpoch: epoch,
+				activeTurns: current.activeTurns.map((turn) => {
+					const { partial: _partial, ...rest } = turn;
+					return rest;
+				}),
+			},
+	);
 	return true;
 }
 
@@ -748,7 +788,7 @@ export function observeScopeEpoch(
  * send's answer that arrives after the turn started or ended.
  */
 function isStale(queryClient: QueryClient, workspaceSlug: string, turn: ConversationTurn): boolean {
-	if (readEpoch(turn) < readEpoch(queryClient.getQueryData(conversationKey(workspaceSlug)))) {
+	if (readEpoch(turn) < currentEpoch(queryClient, workspaceSlug)) {
 		return true;
 	}
 	const { order } = cachedTurn(queryClient, workspaceSlug, turn);
@@ -790,7 +830,7 @@ export function applySubmission(
 	workspaceSlug: string,
 	{ question, turn }: { question: ConversationEntry; turn: ConversationTurn },
 ) {
-	if (readEpoch(turn) < readEpoch(queryClient.getQueryData(conversationKey(workspaceSlug)))) {
+	if (readEpoch(turn) < currentEpoch(queryClient, workspaceSlug)) {
 		return;
 	}
 	if (isStale(queryClient, workspaceSlug, turn)) {
@@ -812,7 +852,7 @@ export async function applySnapshot(
 	workspaceSlug: string,
 	snapshot: Conversation,
 ): Promise<void> {
-	if (readEpoch(snapshot) < readEpoch(queryClient.getQueryData(conversationKey(workspaceSlug)))) {
+	if (readEpoch(snapshot) < currentEpoch(queryClient, workspaceSlug)) {
 		return;
 	}
 	queryClient.setQueryData<Conversation>(conversationKey(workspaceSlug), snapshot);
