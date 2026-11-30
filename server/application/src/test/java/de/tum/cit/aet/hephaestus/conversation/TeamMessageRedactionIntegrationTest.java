@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
@@ -191,10 +192,10 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
     @Test
     void shouldRedactWhenAReviewGoesAlsoThroughAMessageOfItsThread() {
         var seen = teamProblem(place, team, classmate);
-        UUID review = commitReview(seen);
+        UUID review = earlierReview(seen);
         UUID earlier = thread(place, team, review);
         UUID inItsThread = insert(with(composed("ANSWER", ++position), "thread_id", earlier));
-        UUID onReview = answerOn("REVIEW", review);
+        UUID onReview = answerResting(seen, "REVIEW", review);
         UUID onItsMessage = answerOn("MESSAGE", inItsThread);
 
         jdbc.update("DELETE FROM review WHERE id = ?", review);
@@ -432,7 +433,7 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         var resultGoes = teamProblem(place, team, classmate);
         var problemGoes = teamProblem(place, team, classmate);
         var reviewGoes = teamProblem(place, team, classmate);
-        UUID commit = commitReview(reviewGoes);
+        UUID earlier = earlierReview(reviewGoes);
         var versionEnds = teamProblem(place, team, classmate);
         return List.of(
                 new Cause(tombstoned, "MESSAGE", question, () -> tombstone(question)),
@@ -447,8 +448,7 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
                         "PROBLEM",
                         problemGoes.problem(),
                         () -> jdbc.update("DELETE FROM result WHERE id = ?", problemGoes.result())),
-                // A review of a repository commit needs no version.
-                new Cause(reviewGoes, "REVIEW", commit, () -> jdbc.update("DELETE FROM review WHERE id = ?", commit)),
+                new Cause(reviewGoes, "REVIEW", earlier, () -> jdbc.update("DELETE FROM review WHERE id = ?", earlier)),
                 new Cause(
                         versionEnds,
                         "VERSION",
@@ -469,12 +469,9 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         }));
     }
 
-    /** An answer that rests on the target, with the version that a result, problem or review of team work needs. */
+    /** An answer that rests on the target, with the version that a result, problem or review needs beside it. */
     private UUID answerResting(Chosen seen, String kind, UUID target) {
-        boolean needsVersion = kind.equals("RESULT")
-                || kind.equals("PROBLEM")
-                || (kind.equals("REVIEW") && target.equals(seen.review()));
-        if (!needsVersion) {
+        if (!Set.of("RESULT", "PROBLEM", "REVIEW").contains(kind)) {
             return answerOn(kind, target);
         }
         return Objects.requireNonNull(transactions.execute(status -> {

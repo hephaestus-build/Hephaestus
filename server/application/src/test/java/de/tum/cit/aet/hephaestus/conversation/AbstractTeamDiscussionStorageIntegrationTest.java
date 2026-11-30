@@ -406,17 +406,9 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
         return id;
     }
 
-    /** A review of a commit of a repository, for the team of the problem's review. */
-    UUID commitReview(Chosen seen) {
-        long repository = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'scm.repository', ?) RETURNING id",
-                Long.class,
-                place.id(),
-                System.nanoTime()));
-        return changedReview(
-                seen.review(),
-                "{\"version_kind\": \"REPOSITORY_COMMIT\", \"kind\": \"SCAN\", \"budget_usd\": 1, \"item_id\": "
-                        + repository + "}");
+    /** Another review of the problem's submitted version, without results. */
+    UUID earlierReview(Chosen seen) {
+        return changedReview(seen.review(), "{}");
     }
 
     /** Inserts the sources of one message in one transaction, as a writer does. */

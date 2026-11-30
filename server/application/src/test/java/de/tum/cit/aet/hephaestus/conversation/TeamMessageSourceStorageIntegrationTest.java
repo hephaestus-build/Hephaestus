@@ -222,21 +222,28 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
     }
 
     @Test
-    void shouldAdmitAReviewWithoutAVersionOnlyForARepositoryCommit() {
+    void shouldRefuseAReviewThatIsNotOfASubmittedVersion() {
         var seen = teamProblem(place, team, author);
         UUID answer = insert(composed("ANSWER", 1));
         var version = source(answer, 1, "VERSION", seen.version());
         UUID unnamed = changedReview(seen.review(), "{\"item_version\": null}");
         UUID revision = changedReview(seen.review(), "{\"version_kind\": \"ITEM_REVISION\"}");
-        // A commit label does not exempt a review of a team item.
+        // A review of a commit label, of a team item or of a repository. A source erasure keeps such a review, so a
+        // message that rested only on it would keep its content.
         UUID labelled = changedReview(
                 seen.review(), "{\"version_kind\": \"REPOSITORY_COMMIT\", \"kind\": \"SCAN\", \"budget_usd\": 1}");
+        long repository = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'scm.repository', ?) RETURNING id",
+                Long.class,
+                place.id(),
+                System.nanoTime()));
+        UUID commit = changedReview(labelled, "{\"item_id\": " + repository + "}");
 
-        for (UUID refused : new UUID[] {unnamed, revision, labelled}) {
+        for (UUID refused : new UUID[] {unnamed, revision, labelled, commit}) {
             assertRefused(() -> rest(source(answer, 0, "REVIEW", refused)));
             assertRefused(() -> rest(source(answer, 0, "REVIEW", refused), version));
         }
-        rest(source(answer, 0, "REVIEW", commitReview(seen)));
+        rest(source(answer, 0, "REVIEW", earlierReview(seen)), version);
     }
 
     @Test
@@ -364,15 +371,17 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
     void shouldRefuseASourceThatWaitsForItsTargetToEndOrGo() throws Exception {
         var seen = teamProblem(place, team, author);
         UUID question = insert(member(1));
-        UUID commit = commitReview(seen);
+        UUID earlier = earlierReview(seen);
         UUID answer = insert(composed("ANSWER", 2));
 
         assertWaitsAndIsRefused(
                 () -> set(question, "author_account_id = NULL, body = NULL, redacted_at = now()"),
                 source(answer, 0, "MESSAGE", question));
-        // A review of a repository commit needs no version, so only the wait can refuse its source.
+        // The version stays beside each source below, so the commit would accept it: only the wait can refuse it.
         assertWaitsAndIsRefused(
-                () -> jdbc.update("DELETE FROM review WHERE id = ?", commit), source(answer, 0, "REVIEW", commit));
+                () -> jdbc.update("DELETE FROM review WHERE id = ?", earlier),
+                source(answer, 0, "VERSION", seen.version()),
+                source(answer, 1, "REVIEW", earlier));
         // The problem goes with its result. Each source has its version beside it, so the commit would accept both.
         assertWaitsAndIsRefused(
                 () -> jdbc.update("DELETE FROM result WHERE id = ?", seen.result()),
