@@ -137,7 +137,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     new AuthorityScope.Slack(where.workspaceId(), where.connectionId(), 13, actor.nativeActorId())));
         });
         when(authorization.recheck(any(), any())).thenAnswer(call -> recheck());
-        intake = new MentorIntake(rows, fence, owners, authorization);
+        intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
         attempts = wiring(authorization, store(), List.of());
     }
 
@@ -852,7 +852,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 authorization,
                 store(),
                 List.of(new MessageKindRules(
-                        authorization, new StaticListableBeanFactory().getBeanProvider(MentorEvidenceBasis.class))));
+                        authorization,
+                        new StaticListableBeanFactory().getBeanProvider(MentorEvidenceBasis.class),
+                        mock(MentorEffects.class))));
         var current = wiring(authorization, store(), List.of(messageRules(currentBasis(true))));
         List<Map.Entry<MentorAttempts, Outcome>> cases = List.of(
                 Map.entry(current, new Outcome.Answered(null)),
@@ -952,7 +954,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private MessageKindRules messageRules(MentorEvidenceBasis basis) {
         return new MessageKindRules(
                 authorization,
-                new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class));
+                new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class),
+                mock(MentorEffects.class));
     }
 
     private static MentorEvidenceBasis currentBasis(boolean current) {

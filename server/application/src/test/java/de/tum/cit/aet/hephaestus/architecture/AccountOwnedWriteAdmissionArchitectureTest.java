@@ -83,6 +83,9 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository";
     private static final String MENTOR_BASIS_REPOSITORY =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository";
+    private static final String MENTOR_EFFECT_REPOSITORY =
+            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository";
+    private static final String MENTOR_EFFECTS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffects";
     private static final String MENTOR_BASIS_RECORDER =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRecorder";
     private static final String ERASURE_REPOSITORY = "de.tum.cit.aet.hephaestus.core.auth.AccountErasureRepository";
@@ -178,12 +181,13 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     /**
-     * Mentor DML lives in six repositories, and only each one's own writer calls it, with the owner bound: a provider
+     * Mentor DML lives in seven repositories, and only each one's own writer calls it, with the owner bound: a provider
      * event through {@link MentorIntake}, a sealed review's event through {@link MentorReviewSealedIntake}, its request
      * through {@link MentorReviewIntakePass}, the attempt leases, their prepare, commit and control through
      * {@link MentorAttempts}, each after the account's write fence; what an attempt read through the basis recorder,
-     * inside a read that holds them; and a project team's leases and control through {@link MentorTeamAttempts}, after
-     * its workspace and with the team bound in place of an account.
+     * inside a read that holds them; a project team's leases and control through {@link MentorTeamAttempts}, after
+     * its workspace and with the team bound in place of an account; and effect intents through {@code MentorEffects},
+     * inside intake and the commit.
      */
     @Test
     void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {
@@ -195,7 +199,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 Path.of("src/main/java", MENTOR_BASIS_REPOSITORY.replace('.', '/') + ".java"),
                 Path.of(
                         "src/main/java",
-                        MentorTeamAttemptRepository.class.getName().replace('.', '/') + ".java"));
+                        MentorTeamAttemptRepository.class.getName().replace('.', '/') + ".java"),
+                Path.of("src/main/java", MENTOR_EFFECT_REPOSITORY.replace('.', '/') + ".java"));
         try (var files = Files.walk(PRODUCTION_SOURCES)) {
             for (Path file :
                     files.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -263,6 +268,24 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                     .anyMatch(call -> call.getTargetOwner().isEquivalentTo(MentorTeamAttempts.class)
                             && call.getName().equals("held"));
         }
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EFFECT_REPOSITORY))
+                        .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_EFFECTS))
+                        .map(call -> call.getDescription()))
+                .as("Write the mentor's effects through MentorEffects")
+                .isEmpty();
+        // Intake writes a question's receipt and notice; the commit, through the question's rules, its terminal effect.
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EFFECTS))
+                        .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorIntake.class)
+                                && !call.getOriginOwner()
+                                        .getName()
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MessageKindRules"))
+                        .map(call -> call.getDescription()))
+                .as("Write effect intents only inside intake's and the commit's fenced transactions")
+                .isEmpty();
         var attempts = classes.get(MentorAttempts.class);
         fenced(attempts.getMethod("prepare", AttemptLease.class));
         fenced(attempts.getMethod("commit", AttemptLease.class, Outcome.class));

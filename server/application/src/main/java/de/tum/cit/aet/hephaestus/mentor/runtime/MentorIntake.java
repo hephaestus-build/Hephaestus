@@ -59,6 +59,7 @@ public class MentorIntake implements MentorIngress {
     private final PersonDataWriteFence fence;
     private final OwnerScope owners;
     private final MentorAuthorization authorization;
+    private final MentorEffects effects;
 
     /**
      * Every route stays legacy, so intake stays dark. No route cuts over before the transport fence and the live ports
@@ -211,10 +212,15 @@ public class MentorIntake implements MentorIngress {
         if (id == null) return null;
         return switch (change.disposition()) {
             case OPENED -> {
-                var _ = rows.openRequest(
-                        opened(id, account, source.id(), envelope, Objects.requireNonNull(change.stamp())));
+                var opened = opened(id, account, source.id(), envelope, Objects.requireNonNull(change.stamp()));
+                var _ = rows.openRequest(opened);
                 var _ = rows.linkRequest(eventId, account, id);
                 queueAttempt(account, id);
+                effects.opened(
+                        opened,
+                        envelope.binding(),
+                        envelope.actor().nativeActorId(),
+                        envelope.message().nativeMessageId());
                 yield new RequestRef(id, 1);
             }
             case REVISED -> {
