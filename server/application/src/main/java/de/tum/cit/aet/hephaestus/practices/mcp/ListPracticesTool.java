@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.mcp;
 
 import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
+import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.PracticeCatalogController;
@@ -19,23 +20,31 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** {@code list_practices}: the workspace's practices, as {@code PracticeCatalogController.list} reads them. */
+/**
+ * {@code list_practices}: the workspace's practices, as {@code PracticeCatalogController.list} reads them, in pages
+ * of 50, so that a workspace with many practices still fits a client's tool output (ADR 0110, Update 2026-11-30).
+ */
 @Component
 @McpToolFor(controller = PracticeCatalogController.class, method = "list")
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ListPracticesTool implements McpTool {
 
+    static final int PAGE_SIZE = 50;
+
     private static final String INPUT_SCHEMA = """
-            {"type": "object", "properties": {}, "additionalProperties": false}
+            {"type": "object", "additionalProperties": false,
+             "properties": {"page": {"type": "integer", "minimum": 0, "description": "Zero-based page of 50 practices, in their order on the page"}}}
             """;
 
     private static final String OUTPUT_SCHEMA = """
             {
               "type": "object",
-              "required": ["practices"],
+              "required": ["practices", "page", "hasMore"],
               "additionalProperties": false,
               "properties": {
+                "page": {"type": "integer"},
+                "hasMore": {"type": "boolean"},
                 "practices": {
                   "type": "array",
                   "items": {
@@ -79,7 +88,8 @@ class ListPracticesTool implements McpTool {
         this.definition = McpSchema.Tool.builder("list_practices", mapper, INPUT_SCHEMA)
                 .title("List workspace practices")
                 .description(
-                        "Lists the practices of this workspace with their version, group, reviewer and feedback mode.")
+                        "Lists the practices of this workspace with their version, group, reviewer and feedback mode,"
+                                + " 50 to a page.")
                 .outputSchema(mapper, OUTPUT_SCHEMA)
                 .annotations(new McpSchema.ToolAnnotations(null, true, false, true, false, null))
                 .build();
@@ -94,12 +104,20 @@ class ListPracticesTool implements McpTool {
     @RequireAtLeastWorkspaceAdmin
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         WorkspaceContext context = WorkspaceContextHolder.getContext();
+        int page = Math.max(0, McpTools.optionalInt(arguments, "page", 0));
         List<Practice> rows = presenter.presentPractices(context.id(), practices.listPractices(context, null)).stream()
                 .map(ListPracticesTool::row)
                 .toList();
         return McpSchema.CallToolResult.builder()
-                .structuredContent(new Result(rows))
+                .structuredContent(page(rows, page))
                 .build();
+    }
+
+    /** One page of the practices. A page past the end is empty and has no more. */
+    static Result page(List<Practice> rows, int page) {
+        int from = (int) Math.min((long) page * PAGE_SIZE, rows.size());
+        int to = Math.min(from + PAGE_SIZE, rows.size());
+        return new Result(rows.subList(from, to), page, to < rows.size());
     }
 
     private static Practice row(PracticeDTO practice) {
@@ -121,7 +139,7 @@ class ListPracticesTool implements McpTool {
                         mode.source().name()));
     }
 
-    record Result(List<Practice> practices) {}
+    record Result(List<Practice> practices, int page, boolean hasMore) {}
 
     record Practice(
             String slug,
