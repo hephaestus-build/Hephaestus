@@ -5,5 +5,7 @@ public enum ResultEndReason {
     OUTRANKED,
     WORK_CHANGED,
     REPAIRED,
-    REMOVED;
+    REMOVED,
+    /** The review setup whose lineage held the result was deleted. */
+    SETUP_REMOVED;
 }

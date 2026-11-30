@@ -84,9 +84,23 @@ public class ReviewAdmissionData {
             @Nullable Long developerId,
             String itemVersion,
             ReviewOrigin origin) {
+        return pending(scenario, orderedAt, developerId, itemVersion, origin, null);
+    }
+
+    /** A pending review that {@code setup} started, or no setup when it is null. */
+    @Transactional
+    public Pending pending(
+            ReviewIntegrationData.Scenario scenario,
+            Instant orderedAt,
+            @Nullable Long developerId,
+            String itemVersion,
+            ReviewOrigin origin,
+            @Nullable UUID setup) {
         var now = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
+                .setupId(setup)
+                .lineageSetupId(setup)
                 .workspaceId(scenario.workspace().getId())
                 .itemId(scenario.item().getId())
                 .origin(origin)

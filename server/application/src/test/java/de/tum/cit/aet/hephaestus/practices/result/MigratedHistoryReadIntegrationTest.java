@@ -178,6 +178,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 List.of(Objects.requireNonNull(result.getDeveloperId())),
                 Instant.EPOCH,
+                false,
                 false);
 
         assertThat(full.migratedHistory()).isTrue();

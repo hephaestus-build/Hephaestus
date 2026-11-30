@@ -5959,7 +5959,13 @@ export type ResultDetail = {
 	unverifiableReason: UnverifiableReason | null;
 };
 
-export type ResultEndReason = "REPLACED" | "OUTRANKED" | "WORK_CHANGED" | "REPAIRED" | "REMOVED";
+export type ResultEndReason =
+	| "REPLACED"
+	| "OUTRANKED"
+	| "WORK_CHANGED"
+	| "REPAIRED"
+	| "REMOVED"
+	| "SETUP_REMOVED";
 
 export type ResultEvidence = {
 	citations: Array<EvidenceCitation>;

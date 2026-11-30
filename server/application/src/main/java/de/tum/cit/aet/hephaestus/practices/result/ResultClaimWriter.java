@@ -57,6 +57,7 @@ public class ResultClaimWriter {
                 .itemId(c.itemId())
                 .itemVersion(c.itemVersion())
                 .developerId(c.developerId())
+                .lineageSetupId(review.getLineageSetupId())
                 .outcome(c.outcome())
                 .summary(c.summary())
                 .explanation(c.explanation())
@@ -72,7 +73,7 @@ public class ResultClaimWriter {
         var stale = currentness.prepareClaim(ws, result, at);
         if (stale != null) result.end(stale, at);
         var current = stale == null
-                ? results.findCurrentClaim(ws, c.practiceId(), c.itemId(), c.developerId())
+                ? results.findCurrentClaim(ws, c.practiceId(), c.itemId(), c.developerId(), review.getLineageSetupId())
                 : Optional.<Result>empty();
         if (current.isPresent()) {
             var old = results.lockByIdAndWorkspaceId(current.orElseThrow().getId(), ws)

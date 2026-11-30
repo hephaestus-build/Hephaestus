@@ -77,8 +77,9 @@ public class PracticeProfileReviewService {
         var since = filter.since();
         var account = developer.currentDeveloperId();
         if (account.isEmpty()) return Page.empty(page);
+        // A list of reviews, so each setup review is listed too.
         var rows = results.forDevelopersSince(
-                ws.id(), List.of(account.get()), since == null ? Instant.EPOCH : since, false);
+                ws.id(), List.of(account.get()), since == null ? Instant.EPOCH : since, false, true);
         boolean includeReviewChildren = itemId != null
                 && items.items(ws.id(), List.of(itemId)).stream()
                         .anyMatch(item -> item.getKind().equals("scm.pull_request"));

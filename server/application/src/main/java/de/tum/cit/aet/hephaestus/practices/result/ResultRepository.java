@@ -100,8 +100,8 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     List<Result> findByWorkspaceIdAndItemIdAndEndedAtIsNull(long workspaceId, long itemId);
 
     /**
-     * The current results without a person of {@code itemIds} that {@code reviewId} may show beside its own: those of a
-     * review with the same team, or of a review without a team when it has none.
+     * The current results without a person of {@code itemIds} that {@code reviewId} may show beside its own: those of
+     * its own lineage, of a review with the same team, or of a review without a team when it has none.
      */
     @Query(value = """
         SELECT r.* FROM result r
@@ -109,6 +109,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         JOIN review reader ON reader.id=:reviewId AND reader.workspace_id=r.workspace_id
         WHERE r.workspace_id=:workspaceId AND r.item_id IN (:itemIds) AND r.ended_at IS NULL
           AND r.person_account_id IS NULL AND source.audience_team_id IS NOT DISTINCT FROM reader.audience_team_id
+          AND r.lineage_setup_id IS NOT DISTINCT FROM reader.lineage_setup_id
         """, nativeQuery = true)
     List<Result> findCurrentWithoutPersonFor(
             @Param("workspaceId") long workspaceId,
@@ -186,17 +187,20 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             nativeQuery = true)
     List<UUID> withoutFeedbackBasis(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
+    /** The open result of the pair in {@code lineageSetupId}'s lineage: each lineage holds its own current claim. */
     @Query("""
         SELECT r FROM Result r
         WHERE r.workspaceId = :workspaceId AND r.practiceId = :practiceId
           AND r.itemId = :itemId AND r.endedAt IS NULL
           AND (r.developerId = :developerId OR (r.developerId IS NULL AND :developerId IS NULL))
+          AND (r.lineageSetupId = :lineageSetupId OR (r.lineageSetupId IS NULL AND :lineageSetupId IS NULL))
         """)
     Optional<Result> findCurrentClaim(
             @Param("workspaceId") long workspaceId,
             @Param("practiceId") long practiceId,
             @Param("itemId") long itemId,
-            @Param("developerId") @Nullable Long developerId);
+            @Param("developerId") @Nullable Long developerId,
+            @Param("lineageSetupId") @Nullable UUID lineageSetupId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -214,7 +218,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     /**
      * The result that a newer item review's result compares its problems with: the newest earlier result of the same
-     * practice version, item and developer, measured with the same model method. It is the comparability that reuse
+     * practice version, item, developer and lineage, measured with the same model method. It is the comparability that reuse
      * requires, without its currentness: a push ends the earlier claim, and the comparison is about that version. A
      * result that a newer one outranked was never the previous decision, and a result with an active incorrect mark is
      * no basis. A comparison never crosses a team boundary, as reuse does not (ADR 0167 decision 3).
@@ -231,6 +235,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         WHERE r.workspace_id = :workspaceId AND r.practice_id = n.practice_id AND r.item_id = n.item_id
           AND r.practice_version_id = n.practice_version_id AND r.id <> n.id
           AND r.person_account_id IS NOT DISTINCT FROM n.person_account_id
+          AND r.lineage_setup_id IS NOT DISTINCT FROM n.lineage_setup_id
           AND prior_review.kind = 'ITEM' AND prior_review.origin <> 'TRIAL'
           AND prior_review.audience_team_id IS NOT DISTINCT FROM requested_review.audience_team_id
           AND r.end_reason IS DISTINCT FROM 'OUTRANKED'
@@ -257,6 +262,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         WHERE r.workspace_id = :workspaceId AND r.practice_id = :practiceId AND r.item_id = :itemId
           AND r.practice_version_id = :practiceVersionId
           AND prior_review.audience_team_id IS NOT DISTINCT FROM requested_review.audience_team_id
+          AND r.lineage_setup_id IS NOT DISTINCT FROM requested_review.lineage_setup_id
           AND ((prior_review.kind='ITEM' AND requested_review.kind='ITEM'
               AND prior_review.version_kind IS DISTINCT FROM 'SUBMITTED_VERSION'
               AND requested_review.version_kind IS DISTINCT FROM 'SUBMITTED_VERSION')

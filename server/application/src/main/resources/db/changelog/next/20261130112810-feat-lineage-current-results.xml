@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796002289559-1" author="hephaestus">
+        <comment>The setup lineage of a result: the setup that started its review, kept after the setup is deleted. NULL is the lineage of reviews without a setup. It has no key, so it outlives its setup.</comment>
+        <addColumn tableName="result">
+            <column name="lineage_setup_id" type="UUID"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796002289559-2" author="hephaestus">
+        <comment>The setup lineage of a review, written once with the row. Unlike setup_id, a setup's deletion leaves it.</comment>
+        <addColumn tableName="review">
+            <column name="lineage_setup_id" type="UUID"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796002289559-3" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="review" columnName="lineage_setup_id"/>
+            <columnExists tableName="result" columnName="lineage_setup_id"/>
+            <columnExists tableName="review" columnName="setup_id"/>
+        </preConditions>
+        <comment>Each review takes the lineage of the setup that started it, and each result the lineage of its review. A review whose setup was deleted already reads as a review without a setup, so it and its results stay in the no-setup lineage. The update changes no other column. The guard that keeps a result's facts is off for the one update, because the new column is a fact that it would refuse to change. The deferred check of each updated result runs before the guard is on again, because a table with pending trigger events cannot be altered. A second run changes nothing.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE public.review SET lineage_setup_id = setup_id
+ WHERE setup_id IS NOT NULL AND lineage_setup_id IS NULL;
+ALTER TABLE public.result DISABLE TRIGGER result_facts;
+UPDATE public.result r SET lineage_setup_id = v.lineage_setup_id
+  FROM public.review v
+ WHERE v.id = r.review_id AND v.workspace_id = r.workspace_id
+   AND v.lineage_setup_id IS NOT NULL AND r.lineage_setup_id IS NULL;
+SET CONSTRAINTS ALL IMMEDIATE;
+ALTER TABLE public.result ENABLE TRIGGER result_facts;
+        ]]></sql>
+        <!-- The rollback of the columns drops what this writes. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1796002289559-4" author="hephaestus">
+        <comment>A review keeps its lineage. It is written with the row and never changes, also after its setup is deleted.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.refuse_review_audience_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (OLD.audience IS NOT NULL
+            AND (NEW.audience IS DISTINCT FROM OLD.audience OR NEW.audience_team_id IS DISTINCT FROM OLD.audience_team_id))
+        OR (OLD.version_kind IS NOT NULL AND NEW.version_kind IS DISTINCT FROM OLD.version_kind)
+        OR (NEW.setup_id IS NOT NULL AND NEW.setup_id IS DISTINCT FROM OLD.setup_id)
+        OR NEW.lineage_setup_id IS DISTINCT FROM OLD.lineage_setup_id
+        OR (OLD.sealed_at IS NOT NULL AND NEW.sealed_at IS DISTINCT FROM OLD.sealed_at) THEN
+        RAISE EXCEPTION 'a review keeps the audience, the kind of version, the setup it was created with, its lineage and its first seal' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+DROP TRIGGER review_audience_fixed ON public.review;
+CREATE TRIGGER review_audience_fixed AFTER UPDATE OF audience, audience_team_id, version_kind, setup_id, lineage_setup_id, sealed_at ON public.review
+    FOR EACH ROW EXECUTE FUNCTION public.refuse_review_audience_change();
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER review_audience_fixed ON public.review;
+CREATE TRIGGER review_audience_fixed AFTER UPDATE OF audience, audience_team_id, version_kind, setup_id, sealed_at ON public.review
+    FOR EACH ROW EXECUTE FUNCTION public.refuse_review_audience_change();
+CREATE OR REPLACE FUNCTION public.refuse_review_audience_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (OLD.audience IS NOT NULL
+            AND (NEW.audience IS DISTINCT FROM OLD.audience OR NEW.audience_team_id IS DISTINCT FROM OLD.audience_team_id))
+        OR (OLD.version_kind IS NOT NULL AND NEW.version_kind IS DISTINCT FROM OLD.version_kind)
+        OR (NEW.setup_id IS NOT NULL AND NEW.setup_id IS DISTINCT FROM OLD.setup_id)
+        OR (OLD.sealed_at IS NOT NULL AND NEW.sealed_at IS DISTINCT FROM OLD.sealed_at) THEN
+        RAISE EXCEPTION 'a review keeps the audience, the kind of version, the setup it was created with and its first seal' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796002289559-5" author="hephaestus">
+        <comment>A result takes its review's lineage. The guard of its facts keeps the lineage after the insert.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.check_result_lineage() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.lineage_setup_id IS DISTINCT FROM (SELECT v.lineage_setup_id FROM public.review v
+            WHERE v.id = NEW.review_id AND v.workspace_id = NEW.workspace_id) THEN
+        RAISE EXCEPTION 'a result takes the lineage of its review' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER result_lineage BEFORE INSERT ON public.result
+    FOR EACH ROW EXECUTE FUNCTION public.check_result_lineage();
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER result_lineage ON public.result;
+DROP FUNCTION public.check_result_lineage();
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796002289559-6" author="hephaestus">
+        <comment>A result can end because the setup of its lineage was deleted.</comment>
+        <sql><![CDATA[
+ALTER TABLE public.result DROP CONSTRAINT ck_result_end_reason;
+ALTER TABLE public.result ADD CONSTRAINT ck_result_end_reason CHECK (end_reason IS NULL OR end_reason IN ('REPLACED','OUTRANKED','WORK_CHANGED','REPAIRED','REMOVED','SETUP_REMOVED')) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql><![CDATA[
+ALTER TABLE public.result DROP CONSTRAINT ck_result_end_reason;
+ALTER TABLE public.result ADD CONSTRAINT ck_result_end_reason CHECK (end_reason IS NULL OR end_reason IN ('REPLACED','OUTRANKED','WORK_CHANGED','REPAIRED','REMOVED'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796002289559-7" author="hephaestus">
+        <sql>ALTER TABLE public.result VALIDATE CONSTRAINT ck_result_end_reason;</sql>
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1796002289559-8" author="hephaestus">
+        <comment>A deleted setup ends the open results of its lineage in the same transaction, so they never read as current again. The partial index finds them; it holds only open results of a setup lineage.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE INDEX idx_result_setup_lineage_open ON public.result USING btree (workspace_id, lineage_setup_id)
+    WHERE lineage_setup_id IS NOT NULL AND ended_at IS NULL;
+CREATE FUNCTION public.end_setup_lineage() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.result SET ended_at = GREATEST(now(), recorded_at), end_reason = 'SETUP_REMOVED'
+     WHERE workspace_id = OLD.workspace_id AND lineage_setup_id = OLD.id AND ended_at IS NULL;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER review_setup_ends_lineage AFTER DELETE ON public.review_setup
+    FOR EACH ROW EXECUTE FUNCTION public.end_setup_lineage();
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER review_setup_ends_lineage ON public.review_setup;
+DROP FUNCTION public.end_setup_lineage();
+DROP INDEX public.idx_result_setup_lineage_open;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796002289559-9" author="hephaestus">
+        <comment>Each lineage holds its own current result of a practice, item and person: one open row per lineage, where there was one per pair. The index keeps its name. Every role is stopped, so the swap runs in one transaction.</comment>
+        <sql><![CDATA[
+DROP INDEX public.uk_result_current;
+CREATE UNIQUE INDEX uk_result_current ON public.result USING btree (practice_id, item_id, person_account_id, lineage_setup_id) NULLS NOT DISTINCT WHERE ended_at IS NULL;
+        ]]></sql>
+        <rollback>
+            <sql><![CDATA[
+DROP INDEX public.uk_result_current;
+CREATE UNIQUE INDEX uk_result_current ON public.result USING btree (practice_id, item_id, person_account_id) NULLS NOT DISTINCT WHERE ended_at IS NULL;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

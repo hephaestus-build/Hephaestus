@@ -167,7 +167,8 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadEachFragmentThroughAnIndex() {
         long developer = Objects.requireNonNull(older.getDeveloperId());
-        var standings = reads.measure(() -> results.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false));
+        var standings =
+                reads.measure(() -> results.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false, false));
         var cohort = reads.measure(() -> results.developersSince(ws, Instant.EPOCH));
 
         assertThat(standings.value())

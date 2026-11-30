@@ -144,11 +144,12 @@ public class ResultQueriesImpl implements ResultQueries {
 
     @Override
     public List<ResultFacts> forDevelopersSince(
-            long workspaceId, Collection<Long> developers, Instant since, boolean currentOnly) {
+            long workspaceId, Collection<Long> developers, Instant since, boolean currentOnly, boolean setupLineages) {
         if (developers.isEmpty()) return List.of();
         var where = new StringBuilder(
                 " WHERE r.workspace_id=:ws AND r.person_account_id IN (:developers) AND r.recorded_at>=:since AND "
                         + TeamAudience.RESULT);
+        if (!setupLineages) where.append(" AND r.lineage_setup_id IS NULL");
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", workspaceId);
         params.put("developers", developers);
@@ -317,6 +318,7 @@ public class ResultQueriesImpl implements ResultQueries {
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
         add(where, params, "r.review_id=:reviewId", "reviewId", f.reviewId());
+        if (f.reviewId() == null) where.append(" AND r.lineage_setup_id IS NULL");
         add(where, params, "r.item_id=:itemId", "itemId", f.itemId());
         add(where, params, "i.kind=:itemKind", "itemKind", f.itemKind());
         add(where, params, "p.slug=:practiceSlug", "practiceSlug", f.practiceSlug());

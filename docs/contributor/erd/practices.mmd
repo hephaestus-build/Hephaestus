@@ -301,6 +301,7 @@ erDiagram
         TIMESTAMPTZ ended_at
         VARCHAR(24) end_reason
         ARRAY source_kinds
+        UUID lineage_setup_id
     }
 
     ResultMark {
@@ -348,6 +349,7 @@ erDiagram
         UUID audience_team_id
         VARCHAR(16) feedback_producer
         TIMESTAMPTZ sealed_at
+        UUID lineage_setup_id
     }
 
     ReviewBatch {

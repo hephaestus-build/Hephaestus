@@ -126,3 +126,16 @@ The user docs say that feedback mode Off sends no feedback to practice pages, bu
 - An observation sealed in Off neither counts nor hides the live one, as for a requested or backfilled review.
 - A later change of the mode does not change the classification of an earlier observation. An observation sealed in Off never counts, and a live one stays live.
 - The claim rules of decision 10 do not change.
+
+## Update — 2026-11-30: each setup lineage holds its own current claim
+
+[ADR 0167](0167-a-project-has-one-reviews-workflow.md) lets a review setup review the same work as a review without a setup.
+With one claim per pair, each of them ended the other's observations, so a setup review made today's scan read as stale.
+Decision 10 now has one current claim for each practice, item, developer and setup lineage.
+
+- A lineage is the reviews of one setup, or the reviews of no setup ([glossary](../contributor/practice-review-glossary.mdx#review-terms)). A review keeps its lineage after its setup is deleted.
+- `REPLACED` and `OUTRANKED` apply inside one lineage. A work change or a removal still ends every lineage's claim.
+- Deleting a setup ends its lineage's open claims as `SETUP_REMOVED`.
+- Standing, the practice page and the admin lists read the no-setup lineage only.
+
+Enforced by: `uk_result_current` on the four columns, the triggers `result_lineage` and `review_setup_ends_lineage`, `LineageCurrentResultsIntegrationTest` and `LineageCurrentResultsMigrationTest`.

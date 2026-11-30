@@ -21,10 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Transactional(readOnly = true)
 public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
+    /** The developer's open Not met results of the practice, of the no-setup lineage: each piece of work once. */
     @Query("""
         SELECT r FROM Result r
         WHERE r.workspaceId = :workspaceId AND r.developerId = :developerId
-          AND r.practiceId = :practiceId AND r.endedAt IS NULL
+          AND r.practiceId = :practiceId AND r.endedAt IS NULL AND r.lineageSetupId IS NULL
           AND r.outcome = de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome.NOT_MET
           AND r.evidenceVersion =\s""" + Result.CAPTURED_EVIDENCE_VERSION + """
           AND r.recordedAt > :since AND\s""" + TeamAudience.JPQL_RESULT + """

@@ -1035,7 +1035,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var at = Instant.now();
         var reopened = resultData.result(scenario, ResultOutcome.MET, at, at, reopenedVersion.value());
         assertThat(results.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
                 .extracting(row -> row.id())
                 .containsExactly(reopened.getId());
 
@@ -1043,7 +1043,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(sources.pin(item, null).version()).isEqualTo(closedVersion);
         assertThat(results.forDevelopersSince(
-                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
+                        item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true, false))
                 .isEmpty();
         assertThat(results.findById(reopened.getId()).orElseThrow().getEndReason())
                 .isEqualTo(ResultEndReason.WORK_CHANGED);
