@@ -85,7 +85,7 @@ Option 6.
 5. **Page text never causes an effect.**
    - A page snapshot enters the context packet of ADR 0163 as escaped string values, with the role of untrusted page content.
    - The answer carries a page proposal as a typed part, never as prose. A page proposal is a list of values, each `{ ref, key, value }`, that cite snapshot refs. The server refuses a value whose ref is not in the snapshot.
-   - The browser applies the values with `stageChanges`, through `allow`. `stageChanges` runs only `set<Key>` actions, so a proposal cannot open, close or press anything. Each staged value shows at its control.
+   - The browser applies the values with `stageChanges`, through `allow`. `stageChanges` runs only `set<Key>` actions, so a proposal can change a value or an open state, such as a tab or a section, which decision 1 allows. It cannot press. Each staged value shows at its control.
    - The proposal then points at the consequential control and shows its mark. The person presses that real control, or does not.
    - The proposal has **Revert** and no confirm button of its own.
    - A browser assistant gets the same result: values it may change, and the sentence of each control that only the person presses.
@@ -105,6 +105,7 @@ Option 6.
    - No AI hides the setting and registers nothing.
    - Why WebMCP at all: a browser assistant reaches the page without it, through the DOM and by pixels, and then no mark and no `allow` applies. Through WebMCP it reads our labels, and our marks and `allow` apply. The tools add structure, not reach.
    - `registerTools` registers `snapshot`, `query` and `act` (decisions 1 to 5), and one Hephaestus tool, `open_page`.
+   - A browser assistant gets the page tools on every page, also on a page that is not attachable. The hidden marks still apply, but no sweep checks them there. Why: the assistant can read that page from the DOM anyway, and its own model is the person's choice. The tools add structure, not reach.
    - `open_page` opens a page from the command list of the app, such as a practice, a review or a setting. It takes only commands that navigate, never an action. Its ids and labels are the fixed ones of the command list, never text from data such as a practice name.
    - `open_page` opens only a page whose load writes nothing. The practice page and the conversation are not such pages: a load of the practice page records the first read of its feedback, and an open conversation marks the conversation read. For those, the assistant gives the person a link. Why: a load by an assistant would record a read that the person never made, and the unread count and the reminders would stop. ADR 0136 decision 5 says that a host changes no record.
    - A Hephaestus tool reads no data that the page does not show. Why: a tool that read feedback from the API would send it to a destination that the delivery rules do not know.
@@ -114,7 +115,8 @@ Option 6.
    - One command list in `src/lib/commands/` names every page and action that a person can open: the ⌘K palette, the keyboard shortcuts, the "?" sheet, `aria-keyshortcuts` and `open_page` read it. It also declares which pages are attachable (decision 6) and which load without a write. Why: each fact then has one home, and a page that the palette reaches is a page that a browser assistant can find.
    - The Hephaestus browser extension registers no tools on GitHub, GitLab or Figma pages. Why: a tool registers in the page's own scripts, so that site's scripts could call it and read the person's feedback.
 8. **Every change can be undone.**
-   - A change that a page tool makes is a value on the page, and the page records it with `createHistory`. Hephaestus's staged values and a browser assistant's values both have the source `agent`.
+   - A change that a page tool makes is a value on the page, and the page records it with `createHistory`. Hephaestus's staged values and a browser assistant's values both have the source `agent`, so one **Revert** covers both.
+   - The history holds only what the page tools changed since the last save. A press on a consequential control calls `history.clear()`. Why: `undoSource("agent")` reverts every `agent` entry in the history. Without the clear, **Revert** would put back a value that the person already saved, and the next save would write the old value again.
    - **Revert** calls `history.undoSource("agent")`. It puts back the values from before the page tools changed them, and keeps the person's own later changes. Why not `staged.revert()`: it also overwrites a control that the person edited after the proposal.
    - **Revert** goes away when the person presses the consequential control. After the press, the values are saved, and the undo is the reverse operation on the server.
    - A write happens only when the person presses. Its undo is the reverse operation on the server, such as **Restore** for **Withdraw**. The one undo helper on `createUndoStack` records it.
@@ -158,13 +160,16 @@ The pull request that adds the page side adds these checks:
 - A unit test fails when a tool registers without the grant or under No AI, when turning the grant off in another tab leaves a tool registered, or when a tool takes a workspace argument.
 - A unit test fails when the `open_page` list holds an action, a page of another workspace, a page whose load writes, or a label from data, or when a workspace switch leaves the old list registered.
 - A unit test fails when a Hephaestus tool sends a request.
-- A route test sweep fails when an allowed action on a route causes a request other than `GET`. It runs the production `allow` on every entry of `query({ closed: true })`, so it also reaches the controls behind closed tabs and sections. It finds a consequential control without a mark.
+- A route test sweep fails when an allowed action on a route causes a request other than `GET`. It runs the production `allow` on every entry of `query({ closed: true })`, so it also reaches the controls behind closed tabs and sections. It finds a consequential control without a mark. `query` walks a limited number of closed places and cuts its result at 100 entries, so the sweep also fails on a page where `query` stopped early. It then never passes on a part that it did not see.
 - A route test sweep over every attachable page seeds another person with distinctive fixture text and a fixture secret. It fails when that text or the secret appears in any field of `snapshot` or `query({ closed: true })`: label, row, text, items, buttons or section.
 - A route test fails when an open through `open_page` sends a request that a click on the same link does not send.
 - A route test fails when the composer takes a snapshot without a question that carries the page.
-- Stories with play functions cover the proposal, the press on the real control, the refusal and **Revert**.
+- Stories with play functions cover the proposal, the press on the real control, the refusal and **Revert**. One play function accepts a proposal, presses the control that saves, takes a second proposal and presses **Revert**: the saved value stays.
 
-Decision 4's hidden mark on a control without a reverse operation has no automatic check. The review of the pull request that adds such a control checks it.
+Two rules have no automatic check. The review of the pull request that touches them checks them:
+
+- decision 4's hidden mark on a control without a reverse operation;
+- decision 7's list of pages whose load writes: today, the practice page and the conversation. The pull request that adds a write to the load of a page adds that page to the list.
 
 The pull request that adds the model side adds these checks:
 
