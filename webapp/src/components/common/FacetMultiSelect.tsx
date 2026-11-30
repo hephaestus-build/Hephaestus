@@ -16,7 +16,6 @@ import {
 	ComboboxSearchInput,
 	ComboboxSeparator,
 	ComboboxTrigger,
-	useComboboxFilter,
 } from "@/components/ui/combobox";
 import { Separator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
@@ -92,7 +91,6 @@ export function FacetMultiSelect<TValue extends string | number>({
 	emptyLabel = "No matches. Try a different search.",
 	footer,
 }: FacetMultiSelectProps<TValue>) {
-	const { contains } = useComboboxFilter({ sensitivity: "base" });
 	const selectedOptions = options.filter((option) => selected.includes(option.value));
 	const accessibleName =
 		selectedOptions.length === 0
@@ -106,10 +104,8 @@ export function FacetMultiSelect<TValue extends string | number>({
 			value={selectedOptions}
 			isItemEqualToValue={(option, value) => option.value === value.value}
 			onValueChange={(next: FacetOption<TValue>[]) => onChange(next.map((option) => option.value))}
-			filter={(option, query) =>
-				contains(option, query, (o) =>
-					hasText(o.description) ? `${o.label} ${o.description}` : o.label,
-				)
+			itemToSearchText={(option) =>
+				hasText(option.description) ? `${option.label} ${option.description}` : option.label
 			}
 			itemToStringLabel={(option) => option.label}
 			disabled={disabled}

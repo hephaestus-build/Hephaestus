@@ -1,25 +1,139 @@
-"use client";
-
-import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
+import {
+	ComboboxContent as ComboboxContentPrimitive,
+	ComboboxEmpty as ComboboxEmptyPrimitive,
+	ComboboxInput as ComboboxInputPrimitive,
+	ComboboxItem as ComboboxItemPrimitive,
+	ComboboxItemIndicator as ComboboxItemIndicatorPrimitive,
+	ComboboxList as ComboboxListPrimitive,
+	Combobox as ComboboxPrimitive,
+	ComboboxSeparator as ComboboxSeparatorPrimitive,
+	ComboboxTrigger as ComboboxTriggerPrimitive,
+} from "@ui-sdk/react/combobox";
 import { CheckIcon, SearchIcon } from "lucide-react";
+import {
+	type ComponentProps,
+	createContext,
+	type ReactElement,
+	type ReactNode,
+	useContext,
+	useState,
+} from "react";
 
 import { cn } from "cn";
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
+import { POPUP_CONTAINER } from "@/components/ui/popup-container";
 
-const Combobox = ComboboxPrimitive.Root;
-const ComboboxCollection = ComboboxPrimitive.Collection;
-const ComboboxPortal = ComboboxPrimitive.Portal;
+/** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
+type Styled<P> = Omit<P, "className"> & { className?: string };
 
-const useComboboxFilter = ComboboxPrimitive.useFilter;
+/** Registers the trigger, for the popup to anchor to and for focus to return to. */
+const ComboboxTriggerContext = createContext<((trigger: HTMLButtonElement | null) => void) | null>(
+	null,
+);
 
-function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
-	return <ComboboxPrimitive.Value {...props} />;
+/** The trigger element, once it has mounted. */
+const ComboboxAnchor = createContext<HTMLButtonElement | null>(null);
+
+interface ComboboxBaseProps<Item> {
+	items: readonly Item[];
+	/** The text an item shows. Typing matches it, ignoring case and accents. */
+	itemToStringLabel: (item: Item) => string;
+	/** More text typing matches, such as a description beside the label. */
+	itemToSearchText?: (item: Item) => string;
+	/** Whether two items are the same option, for values that are not the same object. */
+	isItemEqualToValue?: (item: Item, value: Item) => boolean;
+	disabled?: boolean;
+	children?: ReactNode;
 }
 
-function ComboboxIcon({ className, ...props }: ComboboxPrimitive.Icon.Props) {
+interface SingleComboboxProps<Item> extends ComboboxBaseProps<Item> {
+	multiple?: false;
+	value: NoInfer<Item> | null;
+	onValueChange: (value: NoInfer<Item> | null) => void;
+}
+
+interface MultipleComboboxProps<Item> extends ComboboxBaseProps<Item> {
+	multiple: true;
+	value: NoInfer<Item>[];
+	onValueChange: (value: NoInfer<Item>[]) => void;
+}
+
+/**
+ * A button that opens a list with a search field in it, over object items.
+ *
+ * UI SDK's combobox is an input with a list; this is its "input in the popup" form, which its docs
+ * build by hand: the list anchors to the button, each open starts with an empty search, and closing
+ * returns focus to the button. An item is identified by its position in `items`, so two items with
+ * the same label stay apart. The item type follows `items` alone.
+ */
+function Combobox<Item>(props: SingleComboboxProps<Item> | MultipleComboboxProps<Item>) {
+	const {
+		items,
+		itemToStringLabel,
+		itemToSearchText,
+		isItemEqualToValue = Object.is,
+		disabled,
+		children,
+	} = props;
+	const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+	const [query, setQuery] = useState("");
+	const keyOf = (item: Item) => {
+		const index = items.findIndex((candidate) => isItemEqualToValue(candidate, item));
+		return index === -1 ? itemToStringLabel(item) : String(index);
+	};
+	const shared = {
+		container: POPUP_CONTAINER,
+		items: items.map((item) => ({
+			value: item,
+			label: itemToStringLabel(item),
+			keywords: itemToSearchText ? [itemToSearchText(item)] : undefined,
+		})),
+		itemToValue: keyOf,
+		itemToLabel: itemToStringLabel,
+		isItemEqualToValue,
+		disabled,
+		query,
+		onQueryChange: setQuery,
+		onOpenChange: (open: boolean) => {
+			if (open) {
+				setQuery("");
+			}
+		},
+		onOpenChangeComplete: (open: boolean) => {
+			if (!open) {
+				trigger?.focus();
+			}
+		},
+		children,
+	};
 	return (
-		<ComboboxPrimitive.Icon
+		<ComboboxTriggerContext value={setTrigger}>
+			<ComboboxAnchor value={trigger}>
+				{props.multiple === true ? (
+					<ComboboxPrimitive<Item, true>
+						{...shared}
+						multiple
+						value={props.value}
+						onValueChange={props.onValueChange}
+					/>
+				) : (
+					<ComboboxPrimitive<Item>
+						{...shared}
+						value={props.value}
+						onValueChange={props.onValueChange}
+					/>
+				)}
+			</ComboboxAnchor>
+		</ComboboxTriggerContext>
+	);
+}
+
+/** Decoration beside the trigger's text, such as a chevron. */
+function ComboboxIcon({ className, ...props }: ComponentProps<"span">) {
+	return (
+		<span
+			aria-hidden
 			data-slot="combobox-icon"
 			className={cn("pointer-events-none shrink-0 text-muted-foreground", className)}
 			{...props}
@@ -32,64 +146,45 @@ function ComboboxTrigger({
 	size = "default",
 	children,
 	...props
-}: ComboboxPrimitive.Trigger.Props & {
+}: Styled<ComponentProps<typeof ComboboxTriggerPrimitive>> & {
 	size?: "sm" | "default";
+	children?: ReactNode;
 }) {
+	const setTrigger = useContext(ComboboxTriggerContext);
 	return (
-		<ComboboxPrimitive.Trigger
-			data-slot="combobox-trigger"
+		<ComboboxTriggerPrimitive
+			ref={setTrigger}
 			data-size={size}
 			className={cn(
-				"flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[placeholder]:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=combobox-value]:line-clamp-1 *:data-[slot=combobox-value]:flex *:data-[slot=combobox-value]:items-center *:data-[slot=combobox-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				"flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[placeholder]:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				className,
 			)}
 			{...props}
 		>
 			{children}
-		</ComboboxPrimitive.Trigger>
+		</ComboboxTriggerPrimitive>
 	);
 }
 
+/** A combobox opens at once, with no animation (`webapp/DESIGN.md` § Motion). */
 function ComboboxContent({
 	className,
-	children,
 	side = "bottom",
 	sideOffset = 4,
 	align = "center",
 	alignOffset = 0,
 	...props
-}: ComboboxPrimitive.Popup.Props &
-	Pick<ComboboxPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
+}: Styled<ComponentProps<typeof ComboboxContentPrimitive>>) {
+	const anchor = useContext(ComboboxAnchor);
 	return (
-		<ComboboxPrimitive.Portal>
-			<ComboboxPrimitive.Positioner
-				side={side}
-				sideOffset={sideOffset}
-				align={align}
-				alignOffset={alignOffset}
-				className="isolate z-50"
-			>
-				<ComboboxPrimitive.Popup
-					data-slot="combobox-content"
-					className={cn(
-						"relative isolate z-50 flex max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10",
-						className,
-					)}
-					{...props}
-				>
-					{children}
-				</ComboboxPrimitive.Popup>
-			</ComboboxPrimitive.Positioner>
-		</ComboboxPrimitive.Portal>
-	);
-}
-
-function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
-	return (
-		<ComboboxPrimitive.Input
-			data-slot="combobox-input"
+		<ComboboxContentPrimitive
+			anchor={anchor}
+			side={side}
+			sideOffset={sideOffset}
+			align={align}
+			alignOffset={alignOffset}
 			className={cn(
-				"w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+				"relative isolate z-50 flex max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10",
 				className,
 			)}
 			{...props}
@@ -97,15 +192,25 @@ function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
 	);
 }
 
+/** The search field at the top of the list. The list's first open focuses it. */
 function ComboboxSearchInput({
 	className,
 	containerClassName,
 	...props
-}: ComboboxPrimitive.Input.Props & { containerClassName?: string }) {
+}: Styled<ComponentProps<typeof ComboboxInputPrimitive>> & { containerClassName?: string }) {
 	return (
 		<div data-slot="combobox-search-input-wrapper" className={cn("p-1 pb-0", containerClassName)}>
 			<InputGroup className="h-8! rounded-lg! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-2!">
-				<ComboboxInput className={className} {...props} />
+				<ComboboxInputPrimitive
+					// oxlint-disable-next-line jsx-a11y/no-autofocus -- The field is the reason the list opened; UI SDK documents autofocus for a search field in the popup.
+					autoFocus
+					data-input-group-control=""
+					className={cn(
+						"w-full flex-1 bg-transparent text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+						className,
+					)}
+					{...props}
+				/>
 				<InputGroupAddon>
 					<SearchIcon className="size-4 shrink-0 opacity-50" />
 				</InputGroupAddon>
@@ -115,69 +220,55 @@ function ComboboxSearchInput({
 }
 
 /**
- * The listbox itself, which is why the accessible name is required here and not on `ComboboxContent`:
- * that popup is `role="presentation"` unless it holds the input, so a name on it lands on nothing.
+ * The listbox itself, which is why the accessible name is required here. `children` renders one
+ * matching item; UI SDK filters `items` as the reader types.
  */
-type ComboboxListProps = Omit<ComboboxPrimitive.List.Props, "aria-label" | "aria-labelledby"> &
-	AccessibleNameProps;
+type ComboboxListProps<Item> = Omit<
+	Styled<ComponentProps<typeof ComboboxListPrimitive>>,
+	"aria-label" | "aria-labelledby" | "children"
+> &
+	AccessibleNameProps & { children: (item: Item) => ReactElement };
 
-function ComboboxList({ className, ...props }: ComboboxListProps) {
+function ComboboxList<Item>({ className, children, ...props }: ComboboxListProps<Item>) {
 	return (
-		<ComboboxPrimitive.List
-			data-slot="combobox-list"
+		<ComboboxListPrimitive
 			className={cn(
 				"max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto p-1 outline-none",
 				className,
 			)}
 			{...props}
-		/>
+		>
+			{({ items }) =>
+				items.map((entry) =>
+					typeof entry === "object" && "value" in entry
+						? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `Combobox` builds every entry from an `Item`.
+							children(entry.value as Item)
+						: null,
+				)
+			}
+		</ComboboxListPrimitive>
 	);
 }
 
-function ComboboxEmpty({ className, ...props }: ComboboxPrimitive.Empty.Props) {
+function ComboboxEmpty({
+	className,
+	...props
+}: Styled<ComponentProps<typeof ComboboxEmptyPrimitive>>) {
 	return (
-		<ComboboxPrimitive.Empty
-			data-slot="combobox-empty"
+		<ComboboxEmptyPrimitive
 			className={cn("py-6 text-center text-sm text-muted-foreground empty:hidden", className)}
 			{...props}
 		/>
 	);
 }
 
-function ComboboxStatus({ className, ...props }: ComboboxPrimitive.Status.Props) {
+function ComboboxItem<Item>({
+	className,
+	children,
+	...props
+}: Styled<ComponentProps<typeof ComboboxItemPrimitive<Item>>> & { children?: ReactNode }) {
 	return (
-		<ComboboxPrimitive.Status
-			data-slot="combobox-status"
-			className={cn("py-6 text-center text-sm text-muted-foreground empty:hidden", className)}
-			{...props}
-		/>
-	);
-}
-
-function ComboboxGroup({ className, ...props }: ComboboxPrimitive.Group.Props) {
-	return (
-		<ComboboxPrimitive.Group
-			data-slot="combobox-group"
-			className={cn("scroll-my-1", className)}
-			{...props}
-		/>
-	);
-}
-
-function ComboboxLabel({ className, ...props }: ComboboxPrimitive.GroupLabel.Props) {
-	return (
-		<ComboboxPrimitive.GroupLabel
-			data-slot="combobox-label"
-			className={cn("px-1.5 py-1 text-xs text-muted-foreground", className)}
-			{...props}
-		/>
-	);
-}
-
-function ComboboxItem({ className, children, ...props }: ComboboxPrimitive.Item.Props) {
-	return (
-		<ComboboxPrimitive.Item
-			data-slot="combobox-item"
+		<ComboboxItemPrimitive<Item>
 			className={cn(
 				"relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:**:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				className,
@@ -185,39 +276,34 @@ function ComboboxItem({ className, children, ...props }: ComboboxPrimitive.Item.
 			{...props}
 		>
 			{children}
-		</ComboboxPrimitive.Item>
+		</ComboboxItemPrimitive>
 	);
 }
 
-function ComboboxItemIndicator({ className, ...props }: ComboboxPrimitive.ItemIndicator.Props) {
+function ComboboxItemIndicator({
+	className,
+	...props
+}: Styled<ComponentProps<typeof ComboboxItemIndicatorPrimitive>>) {
 	return (
-		<ComboboxPrimitive.ItemIndicator
-			data-slot="combobox-item-indicator"
-			render={
-				<span
-					className={cn(
-						"pointer-events-none absolute right-2 flex size-4 items-center justify-center",
-						className,
-					)}
-				/>
-			}
+		<ComboboxItemIndicatorPrimitive
+			className={cn(
+				"pointer-events-none absolute right-2 flex size-4 items-center justify-center",
+				className,
+			)}
 			{...props}
 		>
 			<CheckIcon className="pointer-events-none" />
-		</ComboboxPrimitive.ItemIndicator>
+		</ComboboxItemIndicatorPrimitive>
 	);
 }
 
-/**
- * Presentational, not `role="separator"`: `separator` is not an allowed child of `listbox`, so a
- * divider between items would make the list itself invalid. Base UI's part renders the same `<div>`
- * with `role="presentation"`, which is also the right answer for a purely decorative rule outside
- * the list.
- */
-function ComboboxSeparator({ className, ...props }: ComboboxPrimitive.Separator.Props) {
+/** Decorative: `separator` is not an allowed child of `listbox`, so UI SDK's part is presentational. */
+function ComboboxSeparator({
+	className,
+	...props
+}: Styled<ComponentProps<typeof ComboboxSeparatorPrimitive>>) {
 	return (
-		<ComboboxPrimitive.Separator
-			data-slot="combobox-separator"
+		<ComboboxSeparatorPrimitive
 			className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
 			{...props}
 		/>
@@ -226,21 +312,13 @@ function ComboboxSeparator({ className, ...props }: ComboboxPrimitive.Separator.
 
 export {
 	Combobox,
-	ComboboxCollection,
 	ComboboxContent,
 	ComboboxEmpty,
-	ComboboxGroup,
 	ComboboxIcon,
-	ComboboxInput,
 	ComboboxItem,
 	ComboboxItemIndicator,
-	ComboboxLabel,
 	ComboboxList,
-	ComboboxPortal,
 	ComboboxSearchInput,
 	ComboboxSeparator,
-	ComboboxStatus,
 	ComboboxTrigger,
-	ComboboxValue,
-	useComboboxFilter,
 };

@@ -8,7 +8,6 @@ import {
 	ComboboxItem,
 	ComboboxList,
 	ComboboxTrigger,
-	ComboboxValue,
 } from "@/components/ui/combobox";
 import {
 	Dialog,
@@ -195,10 +194,13 @@ export const SelectOverlay = reflowStory(
 export const ComboboxOverlay = reflowStory(
 	() => (
 		<Page>
-			<Combobox items={["Propose feedback for a reviewer", optionLabel]}>
-				<ComboboxTrigger aria-label="Feedback mode">
-					<ComboboxValue />
-				</ComboboxTrigger>
+			<Combobox
+				items={["Propose feedback for a reviewer", optionLabel]}
+				itemToStringLabel={(item) => item}
+				value={null}
+				onValueChange={() => undefined}
+			>
+				<ComboboxTrigger aria-label="Feedback mode">Feedback mode</ComboboxTrigger>
 				{/* `min-w-72` is the widest the app asks for. */}
 				<ComboboxContent align="start" className="min-w-72" aria-label="Feedback modes">
 					<ComboboxList aria-label="Feedback modes">

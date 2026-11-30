@@ -1,4 +1,4 @@
-import { CheckIcon, LibraryIcon, LockIcon } from "lucide-react";
+import { CheckIcon, LibraryIcon, LockIcon, SearchIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
 import type { OutlineCollectionCandidate } from "@/api/types.gen";
@@ -6,14 +6,6 @@ import { OutlineCollectionIcon } from "@/components/admin/integrations/outline/O
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Combobox,
-	ComboboxEmpty,
-	ComboboxItem,
-	ComboboxList,
-	ComboboxSearchInput,
-	useComboboxFilter,
-} from "@/components/ui/combobox";
 import {
 	Dialog,
 	DialogClose,
@@ -30,6 +22,8 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/components/ui/empty";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Listbox, ListboxItem } from "@/components/ui/listbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
@@ -188,8 +182,8 @@ function CollectionPicker({
 	onSelectedIdsChange,
 	disabled,
 }: CollectionPickerProps): ReactNode {
-	const { contains } = useComboboxFilter({ sensitivity: "base" });
 	const listId = useId();
+	const [query, setQuery] = useState("");
 	if (isLoading) {
 		return (
 			<div className="space-y-2">
@@ -234,64 +228,78 @@ function CollectionPicker({
 			</Empty>
 		);
 	}
-	const selectedCandidates = candidates.filter((candidate) =>
-		selectedIds.includes(candidate.collectionId),
-	);
+	const shown = candidates.filter((candidate) => matches(searchTextOf(candidate), query));
 	return (
-		<Combobox
-			multiple
-			inline
-			open
-			items={candidates}
-			value={selectedCandidates}
-			onValueChange={(next) => onSelectedIdsChange(next.map((c) => c.collectionId))}
-			filter={(candidate, query) => contains(candidate, query, searchTextOf)}
-			itemToStringLabel={labelOf}
-		>
-			<div className="rounded-lg border">
-				<ComboboxSearchInput
-					// oxlint-disable-next-line jsx-a11y/no-autofocus -- Narrowing the candidate list by typing is the only way through this dialog, so it opens onto the search box.
-					autoFocus
-					placeholder="Search collections…"
-					disabled={disabled}
-					aria-label="Search Outline collections"
-					aria-expanded="true"
-					aria-controls={listId}
-				/>
-				<ComboboxEmpty>No collections match your search.</ComboboxEmpty>
-				<ComboboxList id={listId} aria-label="Outline collections">
-					{(candidate: OutlineCollectionCandidate) => {
-						const label = labelOf(candidate);
-						const checked =
-							candidate.alreadyMirrored || selectedIds.includes(candidate.collectionId);
-						return (
-							<ComboboxItem
-								key={candidate.collectionId}
-								value={candidate}
-								disabled={candidate.alreadyMirrored || disabled}
-								className="pr-2"
-							>
-								<span
-									aria-hidden="true"
-									className="flex size-4 shrink-0 items-center justify-center rounded-xs border border-input"
-								>
-									{checked && <CheckIcon className="size-3.5" />}
-								</span>
-								<OutlineCollectionIcon icon={candidate.icon} color={candidate.color} />
-								<span className="min-w-0 flex-1">
-									<span className="block truncate text-sm font-medium">{label}</span>
-									{hasText(candidate.urlId) && (
-										<span className="block truncate font-mono text-xs text-muted-foreground">
-											{candidate.urlId}
-										</span>
-									)}
-								</span>
-								{candidate.alreadyMirrored && <Badge variant="outline">Already mirrored</Badge>}
-							</ComboboxItem>
-						);
-					}}
-				</ComboboxList>
+		<div className="rounded-lg border">
+			<div className="p-1 pb-0">
+				<InputGroup variant="soft">
+					<InputGroupInput
+						// oxlint-disable-next-line jsx-a11y/no-autofocus -- Narrowing the candidate list by typing is the only way through this dialog, so it opens onto the search box.
+						autoFocus
+						type="search"
+						placeholder="Search collections…"
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+						disabled={disabled}
+						aria-label="Search Outline collections"
+						aria-controls={listId}
+					/>
+					<InputGroupAddon>
+						<SearchIcon className="size-4 shrink-0 opacity-50" />
+					</InputGroupAddon>
+				</InputGroup>
 			</div>
-		</Combobox>
+			{shown.length === 0 && (
+				<p className="py-6 text-center text-sm text-muted-foreground">
+					No collections match your search.
+				</p>
+			)}
+			<Listbox
+				id={listId}
+				aria-label="Outline collections"
+				value={selectedIds}
+				onValueChange={onSelectedIdsChange}
+				disabled={disabled}
+			>
+				{shown.map((candidate) => {
+					const label = labelOf(candidate);
+					const checked = candidate.alreadyMirrored || selectedIds.includes(candidate.collectionId);
+					return (
+						<ListboxItem
+							key={candidate.collectionId}
+							value={candidate.collectionId}
+							label={label}
+							disabled={candidate.alreadyMirrored}
+						>
+							<span
+								aria-hidden="true"
+								className="flex size-4 shrink-0 items-center justify-center rounded-xs border border-input"
+							>
+								{checked && <CheckIcon className="size-3.5" />}
+							</span>
+							<OutlineCollectionIcon icon={candidate.icon} color={candidate.color} />
+							<span className="min-w-0 flex-1">
+								<span className="block truncate text-sm font-medium">{label}</span>
+								{hasText(candidate.urlId) && (
+									<span className="block truncate font-mono text-xs text-muted-foreground">
+										{candidate.urlId}
+									</span>
+								)}
+							</span>
+							{candidate.alreadyMirrored && <Badge variant="outline">Already mirrored</Badge>}
+						</ListboxItem>
+					);
+				})}
+			</Listbox>
+		</div>
 	);
+}
+
+/** Whether `text` contains `query`, ignoring case and accents. */
+function matches(text: string, query: string) {
+	return fold(text).includes(fold(query.trim()));
+}
+
+function fold(text: string) {
+	return text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
 }

@@ -10,7 +10,6 @@ import {
 	ComboboxList,
 	ComboboxSearchInput,
 	ComboboxTrigger,
-	useComboboxFilter,
 } from "@/components/ui/combobox";
 
 export interface TimeZoneComboboxProps {
@@ -33,7 +32,6 @@ export function TimeZoneCombobox({
 	"aria-describedby": describedBy,
 	onChange,
 }: TimeZoneComboboxProps) {
-	const { contains } = useComboboxFilter({ sensitivity: "base" });
 	return (
 		<Combobox
 			items={zones}
@@ -44,7 +42,8 @@ export function TimeZoneCombobox({
 				}
 			}}
 			disabled={disabled}
-			filter={(zone, query) => contains(zone, query, (text) => text.replaceAll("_", " "))}
+			itemToStringLabel={(zone) => zone}
+			itemToSearchText={(zone) => zone.replaceAll("_", " ")}
 		>
 			<ComboboxTrigger
 				id={id}
@@ -52,7 +51,9 @@ export function TimeZoneCombobox({
 				className="w-full justify-between font-normal @md/field-group:w-56"
 			>
 				<span className="truncate">{value}</span>
-				<ComboboxIcon render={<ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" />} />
+				<ComboboxIcon>
+					<ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" />
+				</ComboboxIcon>
 			</ComboboxTrigger>
 			<ComboboxContent align="start" className="min-w-72" aria-label="Time zones">
 				<ComboboxSearchInput placeholder="Search time zones…" aria-label="Search time zones" />
