@@ -124,7 +124,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertThat(submitted.created()).isTrue();
         assertThat(submitted.sequence()).isOne();
         assertThat(Duration.between(submitted.submittedAt(), submitted.expiresAt()))
-                .isEqualTo(Duration.ofDays(90));
+                .isEqualTo(Duration.ofDays(365));
         var version = row("SELECT * FROM team_item_version WHERE id = ?", submitted.versionId());
         assertThat(version)
                 .containsEntry("workspace_id", id(course))
@@ -614,21 +614,36 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM team_item")).isZero();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"leave", "team removal"})
-    void shouldEndWhatASubmissionStoredWhenTheMembershipOrTeamEndsAfterIt(String end) throws Exception {
+    @Test
+    void shouldEndWhatASubmissionStoredWhenTheTeamIsRemovedAfterIt() throws Exception {
         var stored = new UUID[1];
         var submitting = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
                 () -> stored[0] = submit(student, null, "figma-v1.json").versionId());
 
-        var ending = CompletableFuture.runAsync(() -> end(end));
+        var ending = CompletableFuture.runAsync(() -> end("team removal"));
         submitting.commitAfter(ending);
         ending.get(20, TimeUnit.SECONDS);
 
         assertThat(state(stored[0])).isEqualTo("WITHDRAWN");
         assertThat(count("SELECT count(*) FROM team_snapshot")).isZero();
+    }
+
+    /** What a leave does to the versions is the team's retention rule, not the writer's; here it only must not hang. */
+    @Test
+    void shouldLetALeaveFinishWhileASubmissionHoldsItsLocks() throws Exception {
+        var submitting = HeldTransaction.holdIn(transactions, jdbc, () -> submit(student, null, "figma-v1.json"));
+
+        var ending = CompletableFuture.runAsync(() -> end("leave"));
+        submitting.commitAfter(ending);
+        ending.get(20, TimeUnit.SECONDS);
+
+        assertThat(count(
+                        "SELECT count(*) FROM project_team_member WHERE workspace_id = ? AND account_id = ?",
+                        id(course),
+                        student))
+                .isZero();
     }
 
     @Test

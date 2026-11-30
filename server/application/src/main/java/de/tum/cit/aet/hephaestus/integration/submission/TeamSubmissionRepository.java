@@ -109,22 +109,26 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
 
     record VersionTimes(Instant submittedAt, Instant expiresAt) {}
 
+    record NewVersion(
+            UUID id,
+            long workspaceId,
+            long itemId,
+            int sequence,
+            long submittedBy,
+            UUID requestKey,
+            int retentionDays,
+            @Nullable String title) {}
+
     @NativeQuery("""
             INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,
                 request_key, state, expires_at, title)
-            VALUES (:id, :workspaceId, :itemId, :sequence, :submittedBy, statement_timestamp(), :requestKey,
-                'AVAILABLE', statement_timestamp() + make_interval(days => :retentionDays), CAST(:title AS text))
+            VALUES (:#{#row.id()}, :#{#row.workspaceId()}, :#{#row.itemId()}, :#{#row.sequence()},
+                :#{#row.submittedBy()}, statement_timestamp(), :#{#row.requestKey()}, 'AVAILABLE',
+                statement_timestamp() + make_interval(days => :#{#row.retentionDays()}),
+                CAST(:#{#row.title()} AS text))
             RETURNING submitted_at, expires_at
             """)
-    VersionTimes insertVersion(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("itemId") long itemId,
-            @Param("sequence") int sequence,
-            @Param("submittedBy") long submittedBy,
-            @Param("requestKey") UUID requestKey,
-            @Param("retentionDays") int retentionDays,
-            @Param("title") @Nullable String title);
+    VersionTimes insertVersion(@Param("row") NewVersion row);
 
     /** The document as the member previewed it: its content is the normalized document that the tool made. */
     @SuppressWarnings("ArrayRecordComponent") // The parameters of one insert, never compared.

@@ -58,10 +58,11 @@ class TeamSubmissionService implements TeamSubmissions {
     private static final Logger log = LoggerFactory.getLogger(TeamSubmissionService.class);
 
     /**
-     * How long a version keeps its content. The course owner has not decided this (ADR 0165, open questions), and a
-     * stored expiry date can only move earlier.
+     * The latest date a version keeps its content: a ceiling, because a stored expiry date can only move earlier. Content
+     * stays until 6 months after the course ends. No course end date exists yet, and a course ends within 6 months of
+     * any submission to it.
      */
-    static final int RETENTION_DAYS = 90;
+    static final int RETENTION_DAYS = 365;
 
     /** The one snapshot of a version: the work that the tool captured. */
     private static final String SNAPSHOT_KEY = "main";
@@ -167,7 +168,7 @@ class TeamSubmissionService implements TeamSubmissions {
         }
 
         var versionId = UUID.randomUUID();
-        var times = store.insertVersion(
+        var times = store.insertVersion(new TeamSubmissionRepository.NewVersion(
                 versionId,
                 workspaceId,
                 itemId,
@@ -175,7 +176,7 @@ class TeamSubmissionService implements TeamSubmissions {
                 sender.accountId(),
                 requestKey,
                 RETENTION_DAYS,
-                reading.title());
+                reading.title()));
         var snapshotId = UUID.randomUUID();
         @Nullable URI liveLink = reading.liveLink();
         store.insertSnapshot(new TeamSubmissionRepository.NewSnapshot(
