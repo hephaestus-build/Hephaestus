@@ -33,13 +33,7 @@ export const Route = createFileRoute("/_authenticated/our-work")({
 
 function OurWorkPage() {
 	const queryClient = useQueryClient();
-	// No refetch in the background: a goal that changed elsewhere would replace the words that the person is typing.
-	// A change elsewhere shows on the next write instead, as a 409 with the reloaded goal and its notice.
-	const goalQuery = useQuery({
-		...getPersonalGoalOptions(),
-		refetchOnWindowFocus: false,
-		refetchOnReconnect: false,
-	});
+	const goalQuery = useQuery(getPersonalGoalOptions());
 	const [stale, setStale] = useState(false);
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
