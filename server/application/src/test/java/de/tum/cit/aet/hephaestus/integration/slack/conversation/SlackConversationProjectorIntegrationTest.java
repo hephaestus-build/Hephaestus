@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceConte
 import de.tum.cit.aet.hephaestus.practices.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
@@ -998,26 +999,35 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         null));
     }
 
-    /** The tables with a column that holds the words, as text or as bytes. */
+    /**
+     * The tables with a column that holds the words, as text or as bytes. The schema owner reads them, because row
+     * security hides other people's rows from the application role.
+     */
     private List<String> tablesHolding(String words) {
-        return jdbc.queryForList("""
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var probes = owner.queryForList("""
                         SELECT c.table_name AS name, c.column_name AS col, c.data_type AS type
                         FROM information_schema.columns c
                         JOIN information_schema.tables t USING (table_schema, table_name)
                         WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
                         """).stream()
-                .filter(column -> {
+                .map(column -> {
                     String name = "\"" + column.get("col") + "\"";
                     String holds = "bytea".equals(column.get("type"))
-                            ? "position(convert_to(?, 'UTF8') in " + name + ") > 0"
-                            : "strpos(" + name + "::text, ?) > 0";
-                    return Boolean.TRUE.equals(jdbc.queryForObject(
-                            "SELECT EXISTS (SELECT 1 FROM \"" + column.get("name") + "\" WHERE " + holds + ")",
-                            Boolean.class,
-                            words));
+                            ? "position(convert_to(w.v, 'UTF8') in " + name + ") > 0"
+                            : "strpos(" + name + "::text, w.v) > 0";
+                    return "SELECT '" + column.get("name") + "' AS name FROM w WHERE EXISTS (SELECT 1 FROM \""
+                            + column.get("name") + "\" WHERE " + holds + ")";
                 })
-                .map(column -> String.valueOf(column.get("name")))
-                .distinct()
+                .toList();
+        return owner
+                .queryForList(
+                        "WITH w(v) AS (SELECT ?::text) SELECT DISTINCT name FROM (" + String.join(" UNION ALL ", probes)
+                                + ") holding ORDER BY name",
+                        String.class,
+                        words)
+                .stream()
+                .map(String::valueOf)
                 .toList();
     }
 
