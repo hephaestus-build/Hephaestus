@@ -53,15 +53,14 @@ class TeamThreadAtSealIntegrationTest extends AbstractTeamDiscussionStorageInteg
     void shouldOpenNoDiscussionForAnotherAudienceOrWorkspace() {
         UUID personal = review(place, "PERSONAL", null, "ITEM_REVISION");
         UUID operational = review(place, "OPERATIONAL", null, "ITEM_REVISION");
-        UUID older = review(place, null, null, null);
         Place elsewhere = place();
         UUID review = teamReview(place, team);
 
-        List.of(personal, operational, older).forEach(this::seal);
+        List.of(personal, operational).forEach(this::seal);
         transactions.executeWithoutResult(
                 status -> listener.on(new ReviewSealed(review, elsewhere.id(), UUID.randomUUID())));
 
-        for (UUID refused : List.of(personal, operational, older, review)) {
+        for (UUID refused : List.of(personal, operational, review)) {
             assertThat(threadsOf(refused)).isEmpty();
         }
     }

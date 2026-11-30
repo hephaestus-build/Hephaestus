@@ -136,12 +136,11 @@ class TeamResultStorageIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAResultOfAReviewThatIsNotThisTeamsReviewOfASubmittedVersion() {
         UUID standing = team(student);
         UUID personal = teamResult("PERSONAL", null, "ITEM_REVISION", item, version.toString(), null);
-        UUID noAudience = teamResult(null, null, null, item, version.toString(), null);
         UUID operational = teamResult("OPERATIONAL", null, "ITEM_REVISION", item, version.toString(), null);
         UUID anotherTeams = teamResult("TEAM", standing, "SUBMITTED_VERSION", item, version.toString(), null);
         UUID revision = teamResult("TEAM", team, "ITEM_REVISION", item, version.toString(), null);
 
-        for (UUID refused : new UUID[] {personal, noAudience, operational, anotherTeams, revision}) {
+        for (UUID refused : new UUID[] {personal, operational, anotherTeams, revision}) {
             assertRefused(() -> link(refused, team));
         }
     }
@@ -178,9 +177,9 @@ class TeamResultStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID teamResult(
-            @Nullable String audience,
+            String audience,
             @Nullable UUID audienceTeam,
-            @Nullable String versionKind,
+            String versionKind,
             long itemId,
             String itemVersion,
             @Nullable Long person) {

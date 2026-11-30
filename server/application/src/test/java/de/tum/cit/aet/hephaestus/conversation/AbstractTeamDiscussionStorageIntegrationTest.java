@@ -123,7 +123,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
     }
 
     /** A copy of the place's review with this audience, on an item of its own. */
-    UUID review(Place in, @Nullable String audience, @Nullable UUID teamId, @Nullable String versionKind) {
+    UUID review(Place in, String audience, @Nullable UUID teamId, String versionKind) {
         UUID id = UUID.randomUUID();
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
@@ -135,13 +135,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
     }
 
     void copyReview(
-            Place in,
-            UUID base,
-            UUID id,
-            long item,
-            @Nullable String audience,
-            @Nullable UUID teamId,
-            @Nullable String versionKind) {
+            Place in, UUID base, UUID id, long item, String audience, @Nullable UUID teamId, String versionKind) {
         jdbc.update(
                 """
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
