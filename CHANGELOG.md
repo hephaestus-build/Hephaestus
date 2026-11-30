@@ -1,5 +1,59 @@
 # Changelog
 
+## 1.0.0-rc.26
+
+### Minor Changes
+
+- Practice reviews now show a team review's status, timing, cost and coverage, and none of what it found: its row and its page say "Only the team sees what this review found", show the work as Team work, and offer no cancel. A review of submitted work that was withdrawn, expired or removed says "Evidence no longer available" and shows no observations. The overview, timing and queue leave out a team review's observations and feedback, and filtering the list by practice never finds a team review. No team review exists yet, so nothing changes for workspace admins today.
+
+  **API clients:** a review in `GET /practices/reviews`, `GET /practices/reviews/{reviewId}` and the answer of `POST /practices/reviews/{reviewId}/cancel` carries `contentState` (`SHOWN`, `HIDDEN` or `UNAVAILABLE`). Unless `contentState` is `SHOWN`, its `results` is `null` and its `practices` is empty. A client that reads `results` checks `contentState` first.
+
+- Scans now show a team scan's status, timing and progress, and neither what it found nor who asked for it: its row and its page show the repository as Team work, show no counts, and say "Only the team sees what this review found". Its report, files, problems and SARIF export answer as for an unknown scan, and it offers no cancel, nor does a review batch that holds a team review. No team scan exists yet, so nothing changes for workspace admins today.
+
+  **API clients:** a scan in `GET /practices/scans`, `GET /practices/scans/{scanId}`, `PATCH /practices/scans/{scanId}/status` and `POST /practices/scans` carries `contentState`, an open enum: a scan reads `SHOWN` or `HIDDEN`. Its `counts` is absent unless `contentState` is `SHOWN`, and a client treats a value it does not know as `HIDDEN`.
+
+### Patch Changes
+
+- The app now describes Hephaestus the same way everywhere: "An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues." The sign-in page, the page description, the share preview and its card, and the installed app's description use it, and the About page says the same in a sentence.
+- The Helm chart can add an OpenID Connect login provider at the server's first start, through `config.auth.oidcProviders`, with the client secret in the Secret as `OIDC_<ID>_CLIENT_SECRET`. No admin sign-in is needed to add it.
+- A conversation no longer stores what a file read or a command returned as that tool's result. It keeps a short note of what was read or run, and when. A later question reads the file again for current data. A conversation that continues replays notes in place of the outputs that earlier releases stored.
+- Disconnecting a sign-in account in User settings now asks you to sign in again when your last sign-in is not recent, as connecting one already does. A session someone else took over can no longer remove a way you sign in.
+- While a data request erases a person, Hephaestus now stops a review that only its short-lived evidence copy links to that person. Before, such a review could keep running and call the model until the erasure finished.
+- A person's data export now holds their own messages in the review discussions of their project teams, also after they leave a team. Nothing writes these messages yet, and the upgrade needs no action.
+- The sign-in window and the browser extension's welcome card now say that AI writes the feedback and can make mistakes, as the sign-in page does.
+- A person-data request now lists a person's editor host grants and approved pairing requests, and an erasure deletes them. The list leaves out the hashes of the pairing code and the grant token.
+- The upgrade lets a project team own mentor work beside a person. A mentor source, request, event and attempt can now name a team, and a question that a member asks in a team's thread can be stored without a Slack binding. A team's deletion or its workspace's purge removes the team's rows, and a Slack disconnect keeps them. Every existing row stays a person's, and nothing writes a team row yet, so nothing changes for operators or people.
+- The upgrade lets a mentor request answer a sealed review, for a person or a project team. A review's request names its review and records each outcome as a code, never as text, and the review's purge or retention removes it with its attempts. Nothing writes these rows yet, so nothing changes for operators or people.
+- The upgrade lets a project team's review attempt run without a requester, and lets a mentor attempt record what it read as IDs and times, never as text. A team's attempts and these records are removed with their request, their team or their review. Nothing writes these rows yet, so nothing changes for operators or people.
+- The mentor's record of what it read can now name a project team as the scope of a source, beside a person and a workspace. Nothing reads a team's sources this way yet, so nothing changes for operators or people.
+- While a person's erasure is running or stopped and waiting to resume, migrated practice history that the erasure will delete stays hidden. Before, a stop between two erasure steps could show such a result without checking whose words it copied.
+- Practice reviews and conversations can continue when a shell command times out and the sandbox refuses its stop signal. Capped searches keep the matches they captured before the stop.
+- In Windows high contrast and other forced-colors modes, keyboard focus now shows on the "How it decides" and "Practice script" sections of a practice's definition.
+- Hephaestus no longer keeps a second copy of the words that its answers showed for a piece of feedback. The upgrade clears the copies already stored, so the export for a data request no longer contains them, and once an answer is erased its words are gone from those copies too. Feedback that the 1.0 upgrade brought over from an earlier version keeps its words, because it has no answer to read them from. A self-service data export that was ready to download expires during the upgrade if it held such feedback, so you request a new one.
+
+  The upgrade rolls, and you do not need to do anything.
+
+- First practice review attempts keep their place in the queue when a model pool is busy. A retry uses its new ready time and leaves a model slot for the first measurement ahead of it.
+- Practice reviews keep running when a bounded checkout search closes and the sandbox denies a stop signal.
+- Hephaestus handles repeated stop refusals while closing context commands and review measurements. A review measurement that exits during shutdown can still upload its result. The sandbox waits for the active measurement to exit before reusing its workspace.
+- The sign-in page now says, as the landing and About pages do, that feedback is about your work and not a score, that AI writes it and can make mistakes, and where to read who can see what.
+- When the sign-in window opens, a screen reader reads that AI writes the feedback and can make mistakes.
+- The Slack channel notices, both when Hephaestus becomes active in a channel and when you join one, now say that AI writes its feedback and answers and can make mistakes.
+- A person-data request now counts a project team's guidance that rests on the person's submitted work, and a person-data erasure removes that guidance's text and keeps it as stale, also for guidance written after the preview. Nothing writes team guidance before a later release, and the upgrade needs no action.
+- Removing a project team's guidance text now takes the team redaction lock, in one order. A version end, a deleted observation, a person-data erasure and a workspace purge first lock the versions and results they need, then take the lock, then change the guidance. A workspace deletion that meets a held lock fails with a conflict and can be retried. By then it has disconnected the workspace's integrations and erased their synced data; the rest of the workspace stays. A person-data erasure waits for the lock. The new `team_redaction_lock_wait_seconds` metric times their waits, and the `HephaestusTeamRedactionLockSlow` alert fires when one waits more than a minute. Nothing writes team guidance yet, and the upgrade needs no action.
+- The server can read a project team's lasting guidance for one member. A member reads a guidance revision only if it was written after their current membership began, and only if every review it rests on was sealed after that. Otherwise the guidance shows as unavailable, with no text. Guidance whose evidence ended or went reads as stale. Nothing writes or shows team guidance yet, and the upgrade needs no action.
+- A person-data request now counts a person's project team memberships and the team decisions that they recorded. Erasure deletes the memberships and removes the person from the decisions. Nothing writes these records yet, and the upgrade needs no action.
+- A workspace has a new team mentoring setting, `teamMentorEnabled`, in its features API. It is off for every workspace, and nothing uses it yet. The upgrade adds its column and needs no action.
+- The preview of a person-data request now counts the messages that a person wrote in the review discussions of their project teams. The erasure of those messages is now a registered step of the request. Nothing writes these messages yet, and the upgrade needs no action.
+- A team discussion message can now rest only on a project team's submitted work: a review, an observation or a problem needs its submitted version beside it. When that version ends, the message loses its text. Nothing writes such a message yet, and the upgrade needs no action.
+- The team decision form offers a template ("Try", "Why", "Look for in the next version") in place of a note drafted by Hephaestus, so every decision note is in a member's own words. The form asks for a note for every decision, and says so when the problem is gone before the decision is recorded. A review whose version is gone reads "Evidence no longer available" and does not say why. No page shows these yet.
+- The server can now add a Hephaestus message to the review discussion of a project team, once for each request and in a fixed order. Nothing calls this yet, so no message appears, and the upgrade needs no action.
+- The database gains one lock for removing a project team's message and guidance text, so that concurrent removals wait for each other instead of deadlocking. Nothing takes it yet, and the upgrade needs no action.
+- Removing a team project or its work, or ending a membership, now takes submitted versions in a fixed order, so it cannot deadlock with a change that holds several of them. A claimed account now joins each moved team project at the time of the claim. A person erasure now leaves a held workspace row for a later pass. An erasure that meets other rows of a running workspace purge can still stop, as before. Nothing writes these records yet, and the upgrade needs no action.
+- A person-data request now counts what a person submitted as a project team's work. Erasure ends those versions and removes the person and the titles, and the captured work and notes go with them. Nothing writes these records yet, and the upgrade needs no action.
+- A team review now gets its review discussion when it seals, while its submitted version is still available. No release creates team reviews yet, so the upgrade shows no change and needs no action.
+- An erasure recovery can now remove a team project or a team member again after a database restore, and the audit trail knows changes to team projects. Nothing writes either yet, and the upgrade needs no action.
+
 ## 1.0.0-rc.25
 
 ### Minor Changes
