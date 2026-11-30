@@ -35,6 +35,12 @@ if (document.head.querySelector("style[data-story-no-animation-time]") === null)
 	document.head.append(style);
 }
 
+declare global {
+	var __UI_SDK_STRICT__: boolean | undefined;
+}
+// A UI SDK development warning, such as a control without a name, fails the test that caused it.
+globalThis.__UI_SDK_STRICT__ = true;
+
 let consoleErrors: MockInstance | undefined;
 
 beforeEach(() => {

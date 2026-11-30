@@ -117,6 +117,12 @@ declare global {
 }
 globalThis.BASE_UI_ANIMATIONS_DISABLED = true;
 
+declare global {
+	var __UI_SDK_STRICT__: boolean | undefined;
+}
+// A UI SDK development warning, such as a control without a name, fails the test that caused it.
+globalThis.__UI_SDK_STRICT__ = true;
+
 // jsdom has no EventSource; the conversation opens one wherever it shows. A test that drives
 // the stream reads `FakeEventSource.latest()`.
 if (typeof globalThis.EventSource !== "function") {

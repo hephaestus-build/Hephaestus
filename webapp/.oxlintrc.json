@@ -318,7 +318,7 @@
 							},
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
-								"message": "UI SDK supplies component behavior only. Its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
 							}
 						]
 					}
@@ -351,7 +351,7 @@
 							},
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
-								"message": "UI SDK supplies component behavior only. Its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
 							},
 							{
 								"group": ["@/components/**"],
@@ -390,7 +390,7 @@
 						"patterns": [
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
-								"message": "UI SDK supplies component behavior only. Its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
 							},
 							{
 								"group": ["@/components/**"],
@@ -433,7 +433,7 @@
 							},
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
-								"message": "UI SDK supplies component behavior only. Its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
 							},
 							{
 								"group": ["@/routes/**"],
@@ -476,7 +476,7 @@
 							},
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
-								"message": "UI SDK supplies component behavior only. Its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
 							},
 							{
 								"group": ["@/routes/**"],

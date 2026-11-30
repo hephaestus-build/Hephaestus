@@ -1,6 +1,6 @@
 # Webapp
 
-React 19 SPA on TanStack Router/Query, Tailwind 4, shadcn primitives over **UI SDK**
+React 19 SPA on TanStack Router/Query, Tailwind 4, and our primitives on **UI SDK**
 (`@ui-sdk/react`, ADR 0171). Vitest + Storybook for tests, oxlint for lint and oxfmt for format,
 Vite for the build. React Compiler runs at build time.
 
@@ -29,20 +29,10 @@ A new dependency meets the bar in `docs/contributor/dependencies.mdx`.
 
 ## `src/components/ui/` is our primitive layer
 
-`components.json` pins the shadcn style `base-nova`, and UI SDK supplies the behavior.
-Running the registry **overwrites** a file with Base UI code, so never re-vendor over our files.
-Check a change against upstream first, and never make an incidental change while you work on something else.
-
-A deliberate divergence is recorded in the file it lives in, so the next re-vendor restores it instead
-of silently reverting a fix. `alert-dialog.tsx` and `dialog.tsx` head theirs with
-`⚠️ Diverges from the shadcn registry` and enumerate what re-vendoring drops. Smaller ones are noted
-where they sit, like `accordion.tsx`'s header sizing or `select.tsx` requiring `items` where Base UI
-leaves it optional.
-
-The payoff is that an upstream defect gets fixed here once, with the note attached, instead of being
-worked around at every call site.
-
-A missing registry `cn-font-*` marker is not a divergence: the CLI removes it because this project declares no `--font-heading`.
+Each primitive takes UI SDK's shape: parts, `render`, state as data (`DESIGN.md` § Behavior layer).
+Before you use UI SDK, follow the `ui-sdk` skill and read `node_modules/@ui-sdk/react/docs/llms.txt`.
+For a new component, also search `docs/core.md` there by heading, and read `docs/rendering.md`.
+Never run `shadcn add`: it writes Base UI code over our files.
 
 A variant with one caller is still a variant if it names a system axis: tone, size, shape, or edge.
 `shadcn/no-restyle` forbids radius, spacing, or border composition on a primitive at the call site.
