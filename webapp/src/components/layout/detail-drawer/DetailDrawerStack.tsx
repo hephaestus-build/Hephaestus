@@ -144,7 +144,7 @@ function DetailDrawerLevelView<TKind extends string>({
 	const guarded = guardedKinds?.includes(entry.kind) ?? false;
 	return (
 		<Drawer
-			// Base UI shuts a parent's children anyway; this keeps the React tree in step.
+			// UI SDK shuts a parent's children anyway; this keeps the React tree in step.
 			open={arrived && parentEntered && (closingDepth === null || depth < closingDepth)}
 			modal={!inert}
 			swipeDirection="right"
@@ -178,8 +178,8 @@ function DetailDrawerLevelView<TKind extends string>({
 				dimWhenNested={false}
 				data-detail-depth={depth}
 				inert={inert}
-				initialFocus={inert ? false : undefined}
-				finalFocus={inert ? false : undefined}
+				initialFocus={inert ? "none" : undefined}
+				finalFocus={inert ? "none" : undefined}
 			>
 				{children(entry, { depth, nested: depth > 0 })}
 				{footer?.(entry)}
@@ -213,13 +213,12 @@ function keyAt(stack: DetailStackEntry[], depth: number): string | undefined {
  * The depth to close down to for a press outside the front panel: one above the deepest covered
  * level under the pointer, or the whole stack when nothing but the page is there.
  */
-function pressedDepth(event: MouseEvent | PointerEvent | TouchEvent): number {
-	const point = "clientX" in event ? event : (event.changedTouches[0] ?? event.touches[0]);
-	if (!point) {
+function pressedDepth(event: MouseEvent | undefined): number {
+	if (!event) {
 		return 0;
 	}
 	const depths = document
-		.elementsFromPoint(point.clientX, point.clientY)
+		.elementsFromPoint(event.clientX, event.clientY)
 		.flatMap((element) =>
 			element instanceof HTMLElement && element.dataset.detailDepth !== undefined
 				? [Number(element.dataset.detailDepth)]
