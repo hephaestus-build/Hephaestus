@@ -32,7 +32,7 @@ What is new is the recipient: the admin's client sends what it reads to the admi
 - **Aggregate first.** One call answers "how are we doing". Detail comes from the tool for one object.
 - **Feedback earns trust or it is not sent** (AGENTS.md, rule 1). A tool never reports withheld feedback as missing evidence, and never turns a stop reason into a claim about someone's work.
 - **Least data.** No count of results or feedback reduces to one review, or to one other person's work outside the accepted trade-off of decision 2. A read about one review needs consent, and no text from the work goes out.
-- **Measured.** An eval of admin tasks checks each tool change.
+- **Measured, never gated.** An eval of admin tasks reports what each tool change did. No pull request waits on it.
 
 ## Considered options
 
@@ -140,10 +140,11 @@ It projects them to a new record, as every tool does: no `startedBy`, `person`, 
 
 ### The eval
 
-9\. **An admin-task eval in two tiers.**
-
-- **Gate: the task paths.** `McpAdminTaskEvalIntegrationTest` seeds a workspace with fixed reviews, results and feedback. For each of 15 admin tasks, it runs the shortest tool path over real HTTP and checks that the answer is in the results. It records the calls and the bytes of each task. It runs in the integration tier on every pull request, so a tool change that makes a task unanswerable, or makes its path longer or larger, fails.
-- **Advisory: a model runs the tasks.** `scripts/mcp-eval/` runs a model on the same tasks against the same seed, three times each, through the CI model endpoint. It reports success, tool calls, tokens and the largest result. It runs nightly and on a pull request labelled `mcp-eval`. A pull request that changes a tool description posts its numbers beside the last nightly run.
+9\. **An admin-task eval informs; it never gates.** `scripts/mcp-eval.ts` runs 15 admin tasks against a workspace MCP endpoint with an admin's token, read-only.
+For each task, it runs the shortest tool path, checks that the answer is in the results, and reports whether the task is answerable, the calls and the bytes.
+With `--model`, a model also runs each task three times, and the script reports success, tool calls and tokens.
+It runs by hand or on a schedule, against a local workspace or the dogfood workspace. No CI job runs it, and no pull request waits on it.
+Each tool pull request reports its before and after numbers in its body.
 
 ### Surfaces
 
@@ -170,7 +171,7 @@ It projects them to a new record, as every tool does: no `startedBy`, `person`, 
 - Bad: in a cell of two people, an admin who knows one person's work can infer the other's, and an admin who is one of the two reads the other's exactly (decision 2, the accepted trade-off).
 - Bad: one new query and one new handler, `GET /practices/reviews/insights`, which the console does not call.
 - Bad: `explain_review` waits for ADR 0169's guard.
-- Bad: the advisory eval calls a model nightly through the CI model endpoint, which depends on staging.
+- Neutral: the eval's model runs spend model calls only when someone runs them with `--model`.
 
 ## Confirmation
 
@@ -179,12 +180,11 @@ It projects them to a new record, as every tool does: no `startedBy`, `person`, 
 - `ReviewHealthServiceTest` fails when a rule fires below its threshold or stays silent above it, one test for each row of decision 4.
 - `McpExplainReviewIntegrationTest` fails when `explain_review` answers a grant without `reviews:explain`, or returns text, a person or an account id.
 - `McpListToolSizeTest` (added by #5762) holds every insight tool's largest result under 16 KiB.
-- `McpAdminTaskEvalIntegrationTest` fails when a task's answer is not in its path's results, or its path grows in calls or bytes past its recorded budget.
 
 ## Revisit trigger
 
 - Admins ask for aggregates by repository, team or person. That needs its own data class and consent.
-- A workspace asks to hide practice aggregates from clients, or the threshold of 5 results proves too small.
+- A workspace asks to hide practice insights from clients, or the two-person trade-off of decision 2 proves too loose.
 - The eval shows that an agent merges withheld feedback with missing evidence despite the descriptions.
 
 ## Sources
