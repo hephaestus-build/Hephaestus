@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-11
 **Authors:** Felix T.J. Dietrich
+**Amended by:** [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) (one app origin, so `connect-src` is `'self'` only)
 
 **Amends:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md) § The runtime that follows: the web app no longer keeps its nginx image.
 
@@ -132,7 +133,6 @@ The `/mentor` redirects had gone from nginx before stage 2 ([#4484](https://gith
   - `/.well-known/security.txt` (`server.securityContact`).
 - The header policy takes nginx's directives for the web app: `object-src 'none'`, `worker-src`, `manifest-src`, `font-src data:`, `img-src blob:` and `Permissions-Policy`.
   `connect-src` adds the apex when workspaces have their own hosts.
-  [ADR 0155](./0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md) removed that source: the page calls only its own origin.
   `upgrade-insecure-requests` applies only to an HTTPS deployment.
 - **Release evidence of the bundled npm packages.**
   The buildpack's CDS extraction leaves the web app inside `/workspace/runner.jar`, and neither Syft nor Trivy catalogs an npm package inside a jar.
