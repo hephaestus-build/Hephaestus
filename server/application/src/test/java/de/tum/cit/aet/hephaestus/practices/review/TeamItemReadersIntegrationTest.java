@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchScopeQuery;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchService;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.Objects;
@@ -18,6 +19,9 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.reactive.server.JsonPathAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -43,7 +47,11 @@ class TeamItemReadersIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WebTestClient http;
 
+    @Autowired
+    private JdbcClient jdbc;
+
     private Scenario scm;
+    private Item teamWork;
     private long teamItem;
 
     @BeforeEach
@@ -55,7 +63,8 @@ class TeamItemReadersIntegrationTest extends BaseIntegrationTest {
         item.setKind(new ItemKind(TEAM_KIND));
         item.setSourceId(ThreadLocalRandom.current().nextLong(1_000_000_000_000L, Long.MAX_VALUE));
         item.setCreatedAt(Instant.now().minusSeconds(3600));
-        teamItem = Objects.requireNonNull(items.saveAndFlush(item).getId());
+        teamWork = items.saveAndFlush(item);
+        teamItem = Objects.requireNonNull(teamWork.getId());
     }
 
     @Test
@@ -73,18 +82,31 @@ class TeamItemReadersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAnswerATeamItemAsUnknownOnEveryItemRoute() {
+        // The reader's team reviewed the team item, and the reader reviewed their own work: each route has a review
+        // that it could show.
+        var at = Instant.now().minusSeconds(1800);
+        var rows = new TeamReviewRows(jdbc);
+        UUID team = rows.team(
+                scm.workspace().getId(), Objects.requireNonNull(scm.account().getId()));
+        UUID review = data.result(
+                        new Scenario(scm.workspace(), scm.account(), scm.practice(), teamWork),
+                        ResultOutcome.NOT_MET,
+                        at)
+                .getReviewId();
+        rows.readBy(review, team);
+        data.result(scm, ResultOutcome.NOT_MET, at);
+
         long unknown = ThreadLocalRandom.current().nextLong(1_000_000_000L, 2_000_000_000L);
-        UUID review = UUID.randomUUID();
         for (var path : new String[] {
-            "/practices/items/%d/facts",
-            "/practices/items/%d/trace",
-            "/practices/items/%d/own-trace?reviewId=" + review,
-            "/practices/items/%d/reviews"
+            "/practices/items/%d/facts", "/practices/items/%d/trace", "/practices/items/%d/own-trace?reviewId=" + review
         }) {
             var ofTeam = exchange(path.formatted(teamItem), teamItem);
             var ofNothing = exchange(path.formatted(unknown), unknown);
-            assertThat(ofTeam).as(path).isEqualTo(ofNothing);
+            assertThat(ofTeam).as(path).startsWith(HttpStatus.NOT_FOUND + " ").isEqualTo(ofNothing);
         }
+        // The team's review is not the reader's own; the reader's own review shows, so the empty page is not vacuous.
+        ownReviews(teamItem).isEqualTo(0);
+        ownReviews(scm.item().getId()).isEqualTo(1);
         get("/practices/items/" + scm.item().getId() + "/trace")
                 .expectStatus()
                 .isOk()
@@ -113,6 +135,14 @@ class TeamItemReadersIntegrationTest extends BaseIntegrationTest {
                 + Objects.requireNonNullElse(result.getResponseBody(), "")
                         .replace("/items/" + item + "/", "/items/ID/")
                         .replaceAll("\"requestId\":\"[^\"]*\"", "");
+    }
+
+    private JsonPathAssertions ownReviews(long item) {
+        return get("/practices/items/" + item + "/reviews")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.totalElements");
     }
 
     private String body(String path) {
