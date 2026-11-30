@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectIntent;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Proof;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
+import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -210,6 +212,30 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         });
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
+    }
+
+    @Test
+    void shouldSendNoAnswerUntilTheTransportRendersOne() {
+        var adapter = ready();
+        var answer = new Proof.Allowed(
+                new EffectIntent(
+                        REF,
+                        KEY,
+                        EffectKind.ANSWER,
+                        new RequestRef(UUID.randomUUID(), 1),
+                        ALLOWED.intent().audience(),
+                        ROUTE,
+                        ALLOWED.intent().scope(),
+                        new BasisRef(UUID.randomUUID()),
+                        NOW.plusSeconds(120),
+                        MARKER),
+                RenderProjection.Answer.of(UUID.randomUUID(), "The retry path has no test.", true));
+        when(runtime.check(REF, OBSERVED)).thenReturn(answer);
+        when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
+
+        assertThat(adapter.execute(attempt(false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
+        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
     }
 
     @Test
