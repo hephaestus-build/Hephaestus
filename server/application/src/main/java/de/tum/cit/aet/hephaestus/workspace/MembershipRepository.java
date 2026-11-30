@@ -97,6 +97,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     boolean isAdministrator(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     @Query("""
+        SELECT COUNT(m) > 0 FROM Membership m JOIN Account a ON a.id = m.id.accountId
+        WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId AND m.leftAt IS NULL
+          AND a.status = de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE
+        """)
+    boolean isActiveMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
+    @Query("""
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND (:allAccounts = true OR m.id.accountId IN :accountIds)
           AND m.leftAt IS NULL AND m.hidden = false

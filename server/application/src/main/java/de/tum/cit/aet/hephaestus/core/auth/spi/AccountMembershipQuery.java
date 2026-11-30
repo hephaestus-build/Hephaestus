@@ -16,6 +16,9 @@ public interface AccountMembershipQuery {
 
     boolean isAdministrator(long workspaceId, long accountId);
 
+    /** Whether the account is active and has a membership of the workspace that it has not left. */
+    boolean isActiveMember(long workspaceId, long accountId);
+
     boolean isActiveVisibleMember(long workspaceId, long accountId);
 
     /**

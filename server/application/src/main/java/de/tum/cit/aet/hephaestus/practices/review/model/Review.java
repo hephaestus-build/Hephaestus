@@ -133,8 +133,8 @@ public class Review {
     private @Nullable Instant completedAt;
 
     /**
-     * The review's first seal: when its first result was recorded (ADR 0167 decision 2). The content audience ceiling
-     * of the review's own content. Only the result writer sets it, once, and the database refuses any later change.
+     * The review's first seal: when its first result was recorded (ADR 0167 decision 2). Team guidance reads it for its
+     * earliest seal. Only the result writer sets it, once, and the database refuses any later change.
      */
     @Column(name = "sealed_at", insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)

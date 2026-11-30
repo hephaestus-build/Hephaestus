@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -137,16 +136,33 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStartTheCurrentMembershipAtTheLatestJoinAndNowhereElse() {
+    void shouldCountOnlyANotRemovedTeamOfTheWorkspaceAsStanding() {
+        UUID standing = team(course);
+        UUID removed = team(course);
+        jdbc.update(
+                "UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", removed, id(course));
+
+        assertThat(teams.isStandingTeam(id(course), standing)).isTrue();
+        assertThat(teams.isStandingTeam(id(course), removed))
+                .as("a removed team")
+                .isFalse();
+        assertThat(teams.isStandingTeam(id(otherCourse), standing))
+                .as("a team of another workspace")
+                .isFalse();
+        assertThat(teams.isStandingTeam(id(course), UUID.randomUUID()))
+                .as("an unknown team")
+                .isFalse();
+    }
+
+    @Test
+    void shouldGrantAMemberAgainAfterARejoinAndNoTeamElsewhere() {
         join(otherCourse, student, WorkspaceRole.MEMBER);
         UUID team = team(course);
         UUID elsewhere = team(otherCourse, student);
-        Instant joined = Instant.parse("2026-10-01T08:00:00Z");
-        Instant rejoined = Instant.parse("2026-10-20T08:00:00Z");
 
-        add(course, team, student, joined);
-        assertThat(start(course, team, student)).contains(joined);
-        assertThat(start(course, team, classmate)).isEmpty();
+        add(course, team, student, Instant.parse("2026-10-01T08:00:00Z"));
+        assertThat(isMember(course, team, student)).isTrue();
+        assertThat(isMember(course, team, classmate)).isFalse();
 
         // A leave deletes the row, so a rejoin is a new membership.
         jdbc.update(
@@ -154,17 +170,17 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 team,
                 id(course),
                 student);
-        assertThat(start(course, team, student)).isEmpty();
-        add(course, team, student, rejoined);
-        assertThat(start(course, team, student)).contains(rejoined);
+        assertThat(isMember(course, team, student)).as("a removed member").isFalse();
+        add(course, team, student, Instant.parse("2026-10-20T08:00:00Z"));
+        assertThat(isMember(course, team, student)).as("a rejoin").isTrue();
 
-        assertThat(start(course, elsewhere, student))
+        assertThat(isMember(course, elsewhere, student))
                 .as("a team of another workspace")
-                .isEmpty();
-        assertThat(start(otherCourse, elsewhere, student)).isPresent();
+                .isFalse();
+        assertThat(isMember(otherCourse, elsewhere, student)).isTrue();
 
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", team, id(course));
-        assertThat(start(course, team, student)).as("a removed team").isEmpty();
+        assertThat(isMember(course, team, student)).as("a removed team").isFalse();
     }
 
     @Test
@@ -192,7 +208,8 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
 
         // As a provider sync departs a member.
         jdbc.update(
-                "UPDATE membership SET left_at = now(), role_source = 'PROVIDER' WHERE workspace_id = ? AND account_id = ?",
+                "UPDATE membership SET left_at = now(), role_source = 'PROVIDER' WHERE workspace_id = ? AND account_id"
+                        + " = ?",
                 id(course),
                 student);
 
@@ -441,10 +458,6 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 team,
                 account,
                 Timestamp.from(joinedAt));
-    }
-
-    private Optional<Instant> start(Workspace workspace, UUID team, long account) {
-        return teams.currentMembershipStart(id(workspace), team, account);
     }
 
     private boolean isMember(Workspace workspace, UUID team, long account) {

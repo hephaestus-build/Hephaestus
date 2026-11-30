@@ -2,8 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.advice;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceCeiling;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
@@ -23,23 +22,24 @@ import org.springframework.transaction.annotation.Transactional;
  * last one hands out the text:
  *
  * <ol>
- *   <li>a reader who is not a current member of the team finds nothing;
+ *   <li>a reader who may not read the team ({@link ContentAudienceGuard#mayReadTeam}: a current member or the
+ *       workspace's staff) finds nothing;
  *   <li>a revision whose text is gone, whose sources are not all there, or that rests on a version that ended or is past
  *       its expiry date is stale;
- *   <li>a revision written before the reader's current membership began, or that rests on a review the reader may not
- *       read, is unavailable to that reader;
+ *   <li>a revision that rests on a review the reader may not read is unavailable to that reader;
  *   <li>a retired entry, or an older revision than the latest, reads as such.
  * </ol>
  *
- * Stale comes before unavailable, so a former reader learns no more than that the guidance went stale.
+ * A current member and the staff read the team's whole history, also the revisions written before a member joined.
+ * Stale comes before unavailable, so a reader who may not read a source review learns no more than that the guidance
+ * went stale.
  */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class TeamGuidanceReader implements TeamGuidanceReads {
-    private final ProjectTeamMembership memberships;
-    private final ContentAudienceCeiling audience;
+    private final ContentAudienceGuard audience;
     private final SubmittedVersions versions;
     private final ItemIndexService items;
     private final ResultRepository results;
@@ -49,34 +49,32 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
 
     @Override
     public Optional<TeamGuidance> current(long workspaceId, UUID teamId, long practiceId, long readerAccountId) {
-        var start = memberships.currentMembershipStart(workspaceId, teamId, readerAccountId);
-        if (start.isEmpty()) return Optional.empty();
+        if (!audience.mayReadTeam(workspaceId, teamId, readerAccountId)) return Optional.empty();
         return entries.findByWorkspaceIdAndTeamIdAndPracticeId(workspaceId, teamId, practiceId)
                 .flatMap(entry -> Optional.ofNullable(entry.getLatestRevision())
                         .flatMap(number ->
                                 revisions.findByWorkspaceIdAndAdviceIdAndNumber(workspaceId, entry.getId(), number))
-                        .map(revision -> read(entry, revision, start.get(), readerAccountId)));
+                        .map(revision -> read(entry, revision, readerAccountId)));
     }
 
     @Override
     public TeamGuidance revision(long workspaceId, UUID teamId, UUID revisionId, long readerAccountId) {
-        var start = memberships.currentMembershipStart(workspaceId, teamId, readerAccountId);
-        if (start.isEmpty()) return TeamGuidance.missing();
+        if (!audience.mayReadTeam(workspaceId, teamId, readerAccountId)) return TeamGuidance.missing();
         var revision = revisions.findByWorkspaceIdAndTeamIdAndId(workspaceId, teamId, revisionId);
         if (revision.isEmpty()) return TeamGuidance.missing();
         return entries.findByIdAndWorkspaceIdAndTeamId(revision.get().getAdviceId(), workspaceId, teamId)
-                .map(entry -> read(entry, revision.get(), start.get(), readerAccountId))
+                .map(entry -> read(entry, revision.get(), readerAccountId))
                 .orElseGet(TeamGuidance::missing);
     }
 
     @Override
-    public List<TeamGuidanceSince> currentForTeam(long workspaceId, UUID teamId, Instant since) {
+    public List<TeamGuidanceSince> currentForTeam(long workspaceId, UUID teamId) {
         List<TeamGuidanceSince> current = new ArrayList<>();
         for (var entry : entries.findByWorkspaceIdAndTeamIdOrderByPracticeIdAsc(workspaceId, teamId)) {
             var number = entry.getLatestRevision();
             if (entry.getState() == AdviceState.RETIRED || number == null) continue;
             var revision = revisions.findByWorkspaceIdAndAdviceIdAndNumber(workspaceId, entry.getId(), number);
-            if (revision.isEmpty() || revision.get().getWrittenAt().isBefore(since)) continue;
+            if (revision.isEmpty()) continue;
             var sourcesOf = sources.findByWorkspaceIdAndRevisionIdOrderByOrdinalAsc(
                     workspaceId, revision.get().getId());
             var observed = results.findByWorkspaceIdAndIdIn(
@@ -85,8 +83,7 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
             if (stale(revision.get(), sourcesOf, observed)) continue;
             var seals = sources.findReviewSeals(workspaceId, revision.get().getId());
             // A result deleted after the stale check takes its seal along, so a missing seal keeps the revision out.
-            if (seals.size() < sourcesOf.size()
-                    || seals.stream().anyMatch(seal -> seal == null || seal.isBefore(since))) continue;
+            if (seals.size() < sourcesOf.size() || seals.stream().anyMatch(Objects::isNull)) continue;
             var earliestSeal = seals.stream()
                     .filter(Objects::nonNull)
                     .min(Instant::compareTo)
@@ -102,18 +99,17 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
         return current;
     }
 
-    private TeamGuidance read(TeamAdvice entry, TeamAdviceRevision revision, Instant start, long reader) {
+    private TeamGuidance read(TeamAdvice entry, TeamAdviceRevision revision, long reader) {
         var sourcesOf =
                 sources.findByWorkspaceIdAndRevisionIdOrderByOrdinalAsc(revision.getWorkspaceId(), revision.getId());
         var observed = results.findByWorkspaceIdAndIdIn(
                 revision.getWorkspaceId(),
                 sourcesOf.stream().map(TeamAdviceSource::getResultId).toList());
         if (stale(revision, sourcesOf, observed)) return view(entry, revision, State.STALE);
-        if (revision.getWrittenAt().isBefore(start)
-                || observed.stream()
-                        .map(Result::getReviewId)
-                        .distinct()
-                        .anyMatch(review -> !audience.mayReadReview(revision.getWorkspaceId(), review, reader)))
+        if (observed.stream()
+                .map(Result::getReviewId)
+                .distinct()
+                .anyMatch(review -> !audience.mayReadReview(revision.getWorkspaceId(), review, reader)))
             return view(entry, revision, State.UNAVAILABLE);
         if (entry.getState() == AdviceState.RETIRED) return view(entry, revision, State.RETIRED);
         var latest = entry.getLatestRevision();
