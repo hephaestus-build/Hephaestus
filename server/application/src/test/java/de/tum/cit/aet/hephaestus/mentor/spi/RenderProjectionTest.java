@@ -60,7 +60,7 @@ class RenderProjectionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\ud800", "a\udc00", "\udc00\ud800", "end\ud83d"})
+    @ValueSource(strings = {"\ud800", "\ud800a", "a\udc00", "\udc00\ud800", "end\ud83d"})
     void shouldRefuseTextThatUtf8CannotEncodeLosslessly(String malformed) {
         assertThatIllegalArgumentException().isThrownBy(() -> RenderProjection.Answer.digest(malformed));
         assertThatIllegalArgumentException().isThrownBy(() -> RenderProjection.Answer.of(ANSWER, malformed, false));
@@ -68,9 +68,19 @@ class RenderProjectionTest {
 
     @Test
     void shouldDigestASurrogatePairAsItsCodePoint() {
-        assertThat(RenderProjection.Answer.of(ANSWER, "Done \ud83d\ude80", false)
-                        .textDigest())
-                .hasSize(64);
+        String digest =
+                RenderProjection.Answer.of(ANSWER, "Done \ud83d\ude80", false).textDigest();
+
+        // The four UTF-8 bytes of U+1F680, not two replaced surrogates.
+        assertThat(digest).isEqualTo("a49817e0216f67adfc4edc6e3074952009a3476a6d278edc85f7bf4026b806fb");
+    }
+
+    @Test
+    void shouldKeepTheAnswerTextOutOfItsStringForm() {
+        var answer = RenderProjection.Answer.of(ANSWER, TEXT, true);
+
+        assertThat(answer.toString()).doesNotContain(TEXT);
+        assertThat(answer.toString()).contains(ANSWER.toString(), answer.textDigest());
     }
 
     @ParameterizedTest

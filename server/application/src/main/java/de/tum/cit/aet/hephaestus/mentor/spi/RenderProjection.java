@@ -51,6 +51,13 @@ public sealed interface RenderProjection {
             return EffectKind.ANSWER;
         }
 
+        /** Names the answer by its id and digest. The text is the person's conversation and stays out of logs. */
+        @Override
+        public String toString() {
+            return "Answer[answerId=%s, textDigest=%s, appContinuation=%s]"
+                    .formatted(answerId, textDigest, appContinuation);
+        }
+
         /**
          * SHA-256 over the UTF-8 bytes of the text exactly as stored, as 64 lowercase hex characters. There is no
          * normalization: pre-render and the write fence read the same stored row, so any changed byte must show. Text

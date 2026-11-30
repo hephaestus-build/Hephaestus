@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -231,7 +232,31 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                         MARKER),
                 RenderProjection.Answer.of(UUID.randomUUID(), "The retry path has no test.", true));
         when(runtime.check(REF, OBSERVED)).thenReturn(answer);
-        when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
+        readyToPostIfTheGuardFails();
+
+        assertThat(adapter.execute(attempt(false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
+        verify(bound, never()).post(anyList(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldSendNoNoticeForAnIntentOfAnotherKind() {
+        var adapter = ready();
+        var mismatch = new Proof.Allowed(
+                new EffectIntent(
+                        REF,
+                        KEY,
+                        EffectKind.RECEIPT,
+                        new RequestRef(UUID.randomUUID(), 1),
+                        ALLOWED.intent().audience(),
+                        ROUTE,
+                        ALLOWED.intent().scope(),
+                        null,
+                        NOW.plusSeconds(120),
+                        MARKER),
+                ALLOWED.render());
+        when(runtime.check(REF, OBSERVED)).thenReturn(mismatch);
+        readyToPostIfTheGuardFails();
 
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
@@ -338,6 +363,13 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
         when(links.getIfAvailable()).thenReturn(app);
         when(app.userSettingsUrl()).thenReturn("https://app.example.test/settings");
+    }
+
+    /** Everything a notice post needs, so that only the projection guard can stop the send. */
+    private void readyToPostIfTheGuardFails() {
+        when(bound.readPost(MARKER, 3)).thenReturn(new SlackMessageService.Matches(List.of(), false));
+        lenient().when(links.getIfAvailable()).thenReturn(app);
+        lenient().when(app.userSettingsUrl()).thenReturn("https://app.example.test/settings");
     }
 
     private ActionAttempt attempt(boolean started) {
