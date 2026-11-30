@@ -105,7 +105,8 @@ public class ScanQueryService {
                 Objects.requireNonNull(review.getItemVersion()),
                 review.getOrigin(),
                 review.getStatus(),
-                account,
+                // Decision 3 names no person: a team scan does not say who asked for it.
+                shown ? account : null,
                 review.getCreatedAt(),
                 review.getChecks().path("startedAt").isString()
                         ? Instant.parse(review.getChecks().path("startedAt").asString())

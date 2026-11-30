@@ -171,7 +171,6 @@ export function teamScan(scan: ScanSummary): ScanSummary {
 		itemVersion: scan.itemVersion,
 		origin: scan.origin,
 		status: scan.status,
-		requestedBy: scan.requestedBy,
 		createdAt: scan.createdAt,
 		startedAt: scan.startedAt,
 		completedAt: scan.completedAt,

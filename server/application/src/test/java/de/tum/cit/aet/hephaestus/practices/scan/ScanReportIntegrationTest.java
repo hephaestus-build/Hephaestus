@@ -323,6 +323,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(listed.counts()).isNull();
         assertThat(listed.repository().label()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
         assertThat(listed.repository().title()).isNull();
+        assertThat(listed.requestedBy()).isNull();
         var detail = query.detail(ws, scan.getId());
         assertThat(detail.summary().contentState()).isEqualTo(ReviewContentState.HIDDEN);
         assertThat(detail.practices()).isEmpty();
@@ -330,6 +331,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var shown = query.detail(twin.getWorkspaceId(), twin.getId());
         assertThat(shown.summary().contentState()).isEqualTo(ReviewContentState.SHOWN);
         assertThat(shown.summary().counts()).isNotNull();
+        assertThat(shown.summary().requestedBy()).isNotNull();
         assertThat(shown.practices()).isNotEmpty();
 
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";

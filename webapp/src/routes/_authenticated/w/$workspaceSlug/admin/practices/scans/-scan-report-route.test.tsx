@@ -125,6 +125,7 @@ describe("scan report route", () => {
 				wireScan({
 					contentState: "HIDDEN",
 					counts: undefined,
+					requestedBy: undefined,
 					repository: { id: shown.repository.id, kind: shown.repository.kind, label: "Team work" },
 				}),
 		});
@@ -132,6 +133,7 @@ describe("scan report route", () => {
 		renderRouteAtWithRouter(REPORT_URL);
 		await screen.findByRole("heading", { name: "Team work" }, ROUTE_RENDER_WAIT);
 		screen.getByText(WITHHELD_CONTENT.HIDDEN);
+		expect(screen.queryByText(/Ada Lovelace/u)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Export SARIF" })).toBeNull();
 		expect({
 			report: reads.report,

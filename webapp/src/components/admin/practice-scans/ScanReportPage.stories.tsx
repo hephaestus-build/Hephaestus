@@ -496,7 +496,8 @@ export const TeamScan: Story = {
 		await expect(canvas.getByRole("heading", { name: "Team work" })).toBeVisible();
 		await expect(canvas.getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
 		await expect(canvas.getByText(/practice and file pairs finished/u)).toBeVisible();
-		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
+		await expect(canvas.getByText("Started by Requested")).toBeVisible();
+		await expect(canvas.queryByText(/Ada Lovelace/u)).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: "Export SARIF" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("tab", { name: "Problems" })).not.toBeInTheDocument();
 	},
