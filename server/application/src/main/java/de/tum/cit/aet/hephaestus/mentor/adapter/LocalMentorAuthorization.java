@@ -37,8 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>A guard read never waits: it skips a row that a writer holds, with no error. Any write of the account or the
  * workspace row holds it, also an unrelated edit such as a profile change, so a skipped guard is read again after a
  * short pause, at most {@link #READS} times. A guard that stays held answers busy. The reads run in the caller's
- * transaction and keep its locks while they pause, so the pauses stay short. Each retry and each busy answer is
- * counted in {@link MentorMetrics#AUTHORITY_BUSY}.
+ * transaction and keep its locks while they pause, so the pauses stay short. {@link MentorMetrics#AUTHORITY_BUSY}
+ * counts a held guard that a later read found free ({@code recovered}) and one that stayed held ({@code busy}).
  *
  * <p>No audience has a local reader policy or a personal grant yet: a stamp with another reader or consent epoch is
  * refused, because neither record exists. A Slack actor's exact link is checked at capture; a later unlink raises the
@@ -61,7 +61,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
     static final int READS = 3;
     /** The pause before the second read; each later pause is one step longer. */
     static final Duration PAUSE = Duration.ofMillis(25);
-    private static final String RETRIED = "retried";
+    private static final String RECOVERED = "recovered";
     private static final String BUSY = "busy";
 
     private final AccountGenerations accounts;
@@ -82,7 +82,7 @@ class LocalMentorAuthorization implements MentorAuthorization {
         this.providers = providers;
         this.meters = meters;
         for (Guard guard : Guard.values()) {
-            counter(meters, guard, RETRIED);
+            counter(meters, guard, RECOVERED);
             counter(meters, guard, BUSY);
         }
     }
@@ -182,8 +182,11 @@ class LocalMentorAuthorization implements MentorAuthorization {
     private <T> Hold<T> hold(Guard guard, Supplier<Hold<T>> read) {
         for (int reads = 1; ; reads++) {
             Hold<T> hold = read.get();
-            if (!(hold instanceof Hold.Busy<T>)) return hold;
-            if (reads == READS) {
+            if (!(hold instanceof Hold.Busy<T>)) {
+                if (reads > 1) counter(meters, guard, RECOVERED).increment();
+                return hold;
+            }
+            if (reads == READS || !pause(guard, reads)) {
                 counter(meters, guard, BUSY).increment();
                 log.atWarn()
                         .addKeyValue("event.name", "mentor.authority.busy")
@@ -193,20 +196,18 @@ class LocalMentorAuthorization implements MentorAuthorization {
                                 + " again later");
                 return hold;
             }
-            counter(meters, guard, RETRIED).increment();
-            log.atWarn()
-                    .addKeyValue("event.name", "mentor.authority.retry")
-                    .addKeyValue("mentor.authority.guard", guard.label())
-                    .addKeyValue("mentor.authority.reads", reads)
-                    .log("A writer held a mentor authority guard; reading it again");
-            if (!pause(PAUSE.multipliedBy(reads))) return hold;
         }
     }
 
     /** Whether the pause ran to its end; an interrupted pause keeps the interrupt and stops the reads. */
-    private static boolean pause(Duration pause) {
+    private static boolean pause(Guard guard, int reads) {
+        log.atWarn()
+                .addKeyValue("event.name", "mentor.authority.retry")
+                .addKeyValue("mentor.authority.guard", guard.label())
+                .addKeyValue("mentor.authority.reads", reads)
+                .log("A writer held a mentor authority guard; reading it again");
         try {
-            Thread.sleep(pause);
+            Thread.sleep(PAUSE.multipliedBy(reads));
             return true;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();

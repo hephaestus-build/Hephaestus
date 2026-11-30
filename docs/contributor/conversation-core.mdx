@@ -241,7 +241,8 @@ The mentor reads the person, workspace and Slack binding guards with `FOR SHARE 
 Any write of the row holds it, also an unrelated edit such as a profile change.
 `LocalMentorAuthorization` reads a held guard again after a short pause, at most three times, and then answers busy.
 Busy is not a refusal: the caller rolls back and runs the work again later.
-`mentor_authority_busy_total` counts each retry and each busy answer.
+`mentor_authority_busy_total` counts a held guard that a later read found free (`recovered`) and one that stayed held (`busy`).
+The app retries a failed request once without a notice and reports only a failed retry, so this counter is the only signal of the busy path.
 
 ## Trade-offs
 

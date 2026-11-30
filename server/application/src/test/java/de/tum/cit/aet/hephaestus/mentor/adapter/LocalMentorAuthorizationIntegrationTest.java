@@ -246,13 +246,13 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
 
     /**
      * An unrelated edit of the account row holds it as a status change does. The recheck reads the guard a bounded
-     * number of times, counts each retry, answers busy, and leaves its transaction usable. Busy is no refusal: once the
-     * edit commits, the same stamp is current.
+     * number of times, counts one busy answer, and leaves its transaction usable. Busy is no refusal: once the edit
+     * commits, the same stamp is current.
      */
     @Test
     void shouldReadAgainAndAnswerBusyWhileAnUnrelatedEditHoldsTheAccount() throws Exception {
         ScopeStamp stamp = capture(workspaceId()).orElseThrow();
-        double retriedBefore = busyCount("account", "retried");
+        double recoveredBefore = busyCount("account", "recovered");
         double busyBefore = busyCount("account", "busy");
         var editing = HeldTransaction.holdIn(
                 transactions,
@@ -269,7 +269,7 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
         editing.commitAfter(CompletableFuture.completedFuture(null));
 
         assertThat(held).isEqualTo(Recheck.BUSY);
-        assertThat(busyCount("account", "retried") - retriedBefore).isEqualTo(LocalMentorAuthorization.READS - 1);
+        assertThat(busyCount("account", "recovered") - recoveredBefore).isZero();
         assertThat(busyCount("account", "busy") - busyBefore).isEqualTo(1);
         assertThat(recheck(stamp, APP)).isEqualTo(Recheck.CURRENT);
     }
