@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -14,9 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ConnectionMetadataQuery {
     private final ConnectionRepository connectionRepository;
+    private final ConnectionAuditRepository connectionAuditRepository;
 
-    public ConnectionMetadataQuery(ConnectionRepository connectionRepository) {
+    public ConnectionMetadataQuery(
+            ConnectionRepository connectionRepository, ConnectionAuditRepository connectionAuditRepository) {
         this.connectionRepository = connectionRepository;
+        this.connectionAuditRepository = connectionAuditRepository;
     }
 
     /** Every active connection of the listed workspaces with its configuration, in one read; never a credential. */
@@ -32,6 +36,11 @@ public class ConnectionMetadataQuery {
                         ConnectionRepository.WorkspaceConfigRow::workspaceId,
                         ConnectionRepository.WorkspaceConfigRow::kind,
                         (first, second) -> first));
+    }
+
+    /** When the connection last became active, by its transition rows; empty when none records it. */
+    public Optional<Instant> latestActivation(long workspaceId, long connectionId) {
+        return connectionAuditRepository.latestActivation(workspaceId, connectionId);
     }
 
     /** Display metadata and credential presence only; this read never decrypts a credential. */

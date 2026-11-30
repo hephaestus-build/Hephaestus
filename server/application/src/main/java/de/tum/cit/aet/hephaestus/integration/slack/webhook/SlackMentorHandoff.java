@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionMetadataQuery;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventIntake;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore.Arrival;
@@ -53,7 +53,7 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
 
     private final ProviderEventStore queue;
     private final ProviderEventIntake intake;
-    private final ConnectionService connections;
+    private final ConnectionMetadataQuery connections;
     private final SlackConversationIdentityResolver identities;
     private final MentorIngress mentor;
     private final ObjectMapper mapper;

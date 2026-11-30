@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionMetadataQuery;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
@@ -116,7 +116,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionMetadataQuery connectionMetadata;
 
     @Autowired
     private ConnectionAuditRepository audit;
@@ -183,7 +183,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isTrue();
             return new Admission.Admitted(UUID.randomUUID(), null);
         });
-        var handoff = new SlackMentorHandoff(store, intake, connectionService, identityResolver, mentor, mapper);
+        var handoff = new SlackMentorHandoff(store, intake, connectionMetadata, identityResolver, mentor, mapper);
         receiver = new ProviderEventReceiver(
                 store, subscriptions, connections, meters, traceContext, transactions, List.of(handoff));
         ReflectionTestUtils.setField(receiver, "entityManager", entityManager);
