@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** The rows around a team project: what no route writes yet is written with SQL, and every effect is read back. */
@@ -61,7 +62,7 @@ final class TeamProjectRows {
         return version;
     }
 
-    List<String> versionStates(long workspace, long item) {
+    List<@Nullable String> versionStates(long workspace, long item) {
         return jdbc.queryForList(
                 "SELECT state FROM team_item_version WHERE workspace_id = ? AND item_id = ? ORDER BY sequence_number",
                 String.class,
@@ -80,7 +81,7 @@ final class TeamProjectRows {
     }
 
     /** The team's audit rows, oldest first. */
-    List<Map<String, Object>> audit(UUID team) {
+    List<Map<String, @Nullable Object>> audit(UUID team) {
         return jdbc.queryForList(
                 "SELECT workspace_id, action, old_value, new_value FROM config_audit_event"
                         + " WHERE entity_type = 'TEAM_PROJECT' AND entity_id = ? ORDER BY occurred_at, id",
