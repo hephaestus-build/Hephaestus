@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnProgress;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
@@ -187,7 +186,6 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 agentRuns,
                 served,
                 contexts,
-                beans.getBean(ConversationSituation.class),
                 beans.getBean(ConversationTurnAccess.class),
                 beans.getBean(ConversationTurnService.class),
                 completion,
@@ -407,14 +405,17 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(before.statusCode()).isEqualTo(200);
         var mapper = beans.getBean(ObjectMapper.class);
         assertThat(mapper.readTree(before.body()).path("situation").asString()).contains(FIRST_QUESTION);
-        var admission = Objects.requireNonNull(beans.getBean(ConversationTurnRepository.class)
+        var attemptBasis = Objects.requireNonNull(beans.getBean(ConversationTurnRepository.class)
                 .findByIdAndWorkspaceId(turn.getId(), workspaceId)
                 .orElseThrow()
-                .getAdmission());
-        assertThat(admission.path("situationEntryIds"))
-                .extracting(entry -> entry.asString())
-                .containsExactlyInAnyOrder(
-                        source.getId().toString(), copy.getId().toString());
+                .getBasisId());
+        assertThat(beans.getBean(JdbcTemplate.class)
+                        .queryForList(
+                                "SELECT source_id FROM basis_edge WHERE workspace_id = ? AND basis_id = ?",
+                                UUID.class,
+                                workspaceId,
+                                attemptBasis))
+                .contains(source.getId(), copy.getId());
 
         beans.getBean(ConversationEntryService.class).deleteMessage(workspaceId, source.getId());
         assertThat(entries.findByIdAndWorkspaceId(copy.getId(), workspaceId)

@@ -16,9 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <ul>
  *   <li>The server binds a source in the transaction that reads it, and that transaction commits before the bytes
- *       leave: the turn's context ({@link ConversationContextPathBuilder#forTurn}) and each {@code search_conversation}
- *       call ({@link ConversationEntryService#searchForTurn}). Both read under a shared lock of the tree's main
- *       conversation row, which every redaction locks first ({@link ConversationRedaction}).
+ *       leave: the turn's context ({@link ConversationContextPathBuilder#forTurn}), the entries that its situation
+ *       quotes ({@link ConversationSituation#render}) and each {@code search_conversation} call ({@link
+ *       ConversationEntryService#searchForTurn}). Each reads under a shared lock of the tree's main conversation row,
+ *       which every redaction locks first ({@link ConversationRedaction}).
  *   <li>A removal that takes back a source erases every entry whose basis holds it, and every entry derived from those,
  *       in its own transaction ({@link ConversationEntryRepository#redactWithCopies}).
  *   <li>An attempt that ends after a source of its basis was erased stores nothing that the source could shape
@@ -30,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  * to an erasure or a withdrawal, {@link #entriesThatReadAdvice} finds what the attempts stored, and an attempt still
  * running stores nothing that the advice could shape ({@link #lostSource}).
  *
- * <p>The documents archive, document fetches, {@code load_context} and the situation are not bound yet: their copies
+ * <p>The documents archive, document fetches and {@code load_context} are not bound yet: their copies
  * still follow the copying tool results ({@link ConversationEntryRepository#COPIES_PERSON_DATA}).
  */
 @Component

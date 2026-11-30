@@ -70,6 +70,9 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private ConversationRedaction redaction;
 
     @Autowired
+    private ConversationSituation situations;
+
+    @Autowired
     private ConversationBasis basis;
 
     @Autowired
@@ -460,6 +463,56 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(ended.getFailureCause()).isEqualTo(ConversationTurn.CONTEXT_CHANGED_CAUSE);
     }
 
+    /**
+     * #5277: the situation quotes an open thread's anchor that the path no longer holds, because a summary replaced it.
+     * The basis records the quoted anchor itself, so its erasure reaches the attempt directly, not only through the
+     * summary that covers the anchor.
+     */
+    @Test
+    void shouldBindAnAnchorThatTheSituationQuotesWhenASummaryReplacedItInThePath() {
+        Answered anchored = summarizedAnchor();
+        ConversationTurn running = claim(ask(main, "What threads are open?"));
+        String prompt = context(running).prompt();
+        assertThat(sources(running)).doesNotContain(anchored.answer());
+
+        assertThat(situation(running)).contains(marker);
+        assertThat(sources(running)).contains(anchored.answer());
+        UUID stored = end(running, prompt, "One thread, on the image.");
+        // A source erasure that takes back the anchor, as a feedback withdrawal does.
+        redaction.redactWithDerived(List.of(anchored.answer()));
+
+        assertThat(redacted(stored)).containsOnly(true);
+    }
+
+    /** #5277: an anchor erased after the situation quoted it and before the attempt ends leaves no words of the attempt. */
+    @Test
+    void shouldStoreNoWordsOfAnAttemptWhenTheAnchorItsSituationQuotedIsErasedWhileItRuns() {
+        Answered anchored = summarizedAnchor();
+        ConversationTurn running = claim(ask(main, "What threads are open?"));
+        String prompt = context(running).prompt();
+        assertThat(situation(running)).contains(marker);
+        assertThat(sources(running)).contains(anchored.answer());
+        redaction.redactWithDerived(List.of(anchored.answer()));
+
+        UUID stored = end(running, prompt, "The thread on " + marker + ".");
+
+        assertThat(redacted(stored)).containsOnly(true);
+        assertThat(turnRepository.findById(running.getId()).orElseThrow().getFailureCause())
+                .isEqualTo(ConversationTurn.CONTEXT_CHANGED_CAUSE);
+    }
+
+    /** An anchor erased before the situation renders is neither quoted nor bound. */
+    @Test
+    void shouldNeitherQuoteNorBindAnAnchorErasedBeforeTheSituationRenders() {
+        Answered anchored = summarizedAnchor();
+        redaction.redactWithDerived(List.of(anchored.answer()));
+        ConversationTurn running = claim(ask(main, "What threads are open?"));
+        context(running);
+
+        assertThat(situation(running)).doesNotContain(marker).contains("a deleted message");
+        assertThat(sources(running)).doesNotContain(anchored.answer());
+    }
+
     /** A legacy entry of unknown basis stays the owner's app history: shown and exported, never read by Hephaestus. */
     @Test
     void shouldKeepAnEntryOfUnknownBasisInTheAppButOutOfTheContextAndSearch() {
@@ -560,6 +613,42 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         ConversationTurn turn = claim(asked);
         String prompt = context(turn).prompt();
         return new Answered(turn.getId(), asked.question().getId(), end(turn, prompt, answer));
+    }
+
+    /**
+     * An answer that holds the marker and anchors an open thread, before a summary that the path starts at: the path of a
+     * later main-conversation turn no longer holds it, but its situation quotes it.
+     */
+    private Answered summarizedAnchor() {
+        Answered anchored = answer(main, "Which base image?", "Pin " + marker + " by digest.");
+        Conversation thread = conversations.openThread(workspace.getId(), anchored.answer());
+        answer(thread, "Why?", "A tag can move.");
+        ConversationTurnService.Submission kept = ask(main, "Kept question");
+        ConversationTurn keptTurn = claim(kept);
+        end(keptTurn, context(keptTurn).prompt(), "Kept answer");
+        ConversationEntry keptQuestion =
+                entries.require(workspace.getId(), kept.question().getId());
+        String summary = "Talked about images.";
+        entries.append(
+                workspace.getId(),
+                main.getId(),
+                new ConversationEntryDraft(
+                                ConversationEntry.Kind.SUMMARY,
+                                ConversationEntry.Surface.APP,
+                                summary,
+                                ConversationLedgerFixtures.compaction(
+                                        ConversationLedgerFixtures.piId(),
+                                        summary,
+                                        ConversationLedgerFixtures.piIdOf(keptQuestion)),
+                                keptTurn.getId(),
+                                null,
+                                null)
+                        .withBasis(UUID.randomUUID()));
+        return anchored;
+    }
+
+    private String situation(ConversationTurn turn) {
+        return situations.render(workspace.getId(), turn.getId(), BERLIN);
     }
 
     private ConversationTurnService.Submission ask(Conversation conversation, String text) {

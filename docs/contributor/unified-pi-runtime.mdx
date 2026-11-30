@@ -814,7 +814,11 @@ Its sources are unknown, so a removal cannot find it (`ConversationEntryReposito
 It stays the owner's app history: the app shows it, and the owner's export holds it.
 The path, the search and compaction never read it.
 
-The documents archive, document fetches, `load_context` and the situation are not in the basis yet.
+The situation quotes the anchor of each open thread, or the parent of a thread.
+`ConversationSituation.render` binds each quoted entry to the basis in the transaction that reads it, under the shared lock of the main conversation row.
+Thus, an erasure of an anchor also erases the answers of the attempts whose situation quoted it.
+
+The documents archive, document fetches and `load_context` are not in the basis yet.
 Their copies follow the copying tool results ([Personal data](#personal-data)).
 
 ### The situation
