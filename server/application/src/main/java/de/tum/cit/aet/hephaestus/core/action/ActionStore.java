@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -192,7 +193,10 @@ class ActionStore {
                 .toList();
     }
 
-    /** Commits on its own, also inside a caller's transaction: the fence must be durable before the provider call. */
+    /**
+     * Commits on its own, also inside a caller's transaction: the fence must be durable before the provider call. The
+     * proof's own writes, such as the fences of an effect's parts, commit with the action's start or not at all.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean beginWrite(
             Claim claim, Duration margin, BooleanSupplier sourceIsCurrent, BooleanSupplier additionalProof) {
@@ -200,7 +204,9 @@ class ActionStore {
                 .isEmpty()) return false;
         if (!sourceIsCurrent.getAsBoolean()) throw new SourceWithdrawn();
         if (!additionalProof.getAsBoolean()) return false;
-        return actions.beginWrite(claim.id(), claim.epoch(), margin.toSeconds()) == 1;
+        if (actions.beginWrite(claim.id(), claim.epoch(), margin.toSeconds()) == 1) return true;
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        return false;
     }
 
     static final class SourceWithdrawn extends RuntimeException {

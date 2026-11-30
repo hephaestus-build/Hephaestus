@@ -1103,13 +1103,27 @@ groups:
         annotations:
           summary: More than 30 % of the reviews of the last six hours posted their first feedback later than 30 minutes after their occasion
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A copy that a review's seal sends on its own is withheld two hours after the seal, so the oldest wait ends
+      # there: this rule fires at one hour, while the copy can still post.
       - alert: HephaestusFeedbackDeliveryStalled
-        expr: max(practice_feedback_oldest_waiting_seconds{job="hephaestus"}) > 7200
+        expr: max(practice_feedback_oldest_waiting_seconds{job="hephaestus"}) > 3600
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: Feedback on the work has waited more than two hours for its first posted copy
+          summary: Feedback on the work has waited more than one hour for its first posted copy
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusFeedbackCopyDeadlinePassed
+        expr: >-
+          sum(
+            increase(practice_feedback_settled_total{job="hephaestus",destination="on_work",state="withheld",reason="deadline_passed"}[1h]) > 0
+            or (practice_feedback_settled_total{job="hephaestus",destination="on_work",state="withheld",reason="deadline_passed"} > 0
+              unless practice_feedback_settled_total{job="hephaestus",destination="on_work",state="withheld",reason="deadline_passed"} offset 1h)
+          ) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A copy on the work was withheld because its first write did not start within two hours of its review
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
   # The exporter target itself. When its Pod cannot be created, discovery drops the target and no up series
   # remains, so the rules below stay silent. The chart renders this group only with postgresql.metrics.enabled,

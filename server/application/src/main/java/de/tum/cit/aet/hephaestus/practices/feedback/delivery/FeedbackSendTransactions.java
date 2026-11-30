@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
+import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -104,8 +105,10 @@ public class FeedbackSendTransactions {
      * can only resolve a write this decision already saw as unresolved. The same transaction holds the developer's
      * person-data write fence and commits before the provider call, so no erasure or account change waits on the
      * provider. A refused hold withholds the feedback and returns false: the writers swallow an exception from here.
+     * A send calls it inside the action's write fence ({@link FirstWrite}), so the copies' fences commit with the
+     * action's start in one transaction, or neither commits.
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public boolean fence(
             long workspaceId,
             UUID feedbackId,
@@ -264,9 +267,10 @@ public class FeedbackSendTransactions {
 
     /**
      * The fence of each provider write of a staged package: {@link #fence}, and the record that the write is sent now.
-     * From then on readback proves a copy absent only from a read that starts once {@link #WRITE_SETTLED} passed.
+     * From then on readback proves a copy absent only from a read that starts once {@link #WRITE_SETTLED} passed. Like
+     * {@link #fence}, it joins the action's write fence when the write creates copies or notifies.
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public boolean fencePackage(
             long workspaceId,
             UUID feedbackId,
@@ -356,10 +360,17 @@ public class FeedbackSendTransactions {
      * copies.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void ended(long workspaceId, UUID feedbackId, ActionState state) {
+    public void ended(long workspaceId, UUID feedbackId, ActionState state, ActionStopReason reason) {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         if (row.isEmpty()) return;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        if (reason == ActionStopReason.EXPIRED
+                && row.get().getState() == FeedbackState.READY
+                && children.stream().allMatch(c -> c.getWriteStartedAt() == null && c.getPostedAt() == null)) {
+            // Only a send that a review's seal made on its own expires: its first write never started in time.
+            store.withhold(row.get(), FeedbackStopReason.DEADLINE_PASSED);
+            return;
+        }
         boolean unresolved = children.stream().anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED);
         if (state != ActionState.DONE) project(row.get(), children, unresolved);
         if (!unresolved && asksForCorrection(row.get(), copies.lockByFeedbackId(workspaceId, feedbackId)))

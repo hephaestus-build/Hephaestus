@@ -152,6 +152,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
@@ -726,8 +727,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(row.get("item_id")).isEqualTo(review.item().itemId());
             assertThat(row.get("producer")).isEqualTo("LEGACY");
             assertThat(Objects.requireNonNull(expiresAt).toInstant())
-                    .isBefore(Instant.now().plus(WorkPlaceScope.COPY_DEADLINE).plusSeconds(1))
-                    .isAfter(before.plus(WorkPlaceScope.COPY_DEADLINE).minusSeconds(1));
+                    .isBefore(Instant.now().plus(OnWorkCopyDeadline.AFTER_SEAL).plusSeconds(1))
+                    .isAfter(before.plus(OnWorkCopyDeadline.AFTER_SEAL).minusSeconds(1));
             var payload = mapper.readTree((String) row.get("payload"));
             assertThat(payload.path("results"))
                     .isNotEmpty()

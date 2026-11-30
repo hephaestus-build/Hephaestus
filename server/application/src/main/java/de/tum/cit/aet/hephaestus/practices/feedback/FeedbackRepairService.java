@@ -199,7 +199,7 @@ public class FeedbackRepairService implements FeedbackRepair {
             rootState.put("edits", edits + 1).put("latest", draft.id().toString());
             feedback.updateComposition(draft.workspaceId(), rootId, rootState);
         }
-        policy.prepared(row);
+        policy.prepared(row, null);
         if (row.getState() == FeedbackState.READY) queue.queue(row, FeedbackSendAction.EDIT, FeedbackSendState.PENDING);
         return receipt;
     }

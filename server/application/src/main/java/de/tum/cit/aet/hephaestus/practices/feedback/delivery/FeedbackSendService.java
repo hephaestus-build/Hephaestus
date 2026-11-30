@@ -88,19 +88,22 @@ public class FeedbackSendService {
                     ? targets.resolveExisting(attempt.feedback())
                     : targets.resolve(attempt.feedback());
             // A readback only reads the provider back, below.
+            var writes = new FirstWrite(owner);
             switch (attempt.action()) {
                 case READBACK -> {}
-                case EDIT -> editor.edit(attempt, target, owner);
+                case EDIT -> editor.edit(attempt, target, owner, writes);
                 case RETRACT -> corrector.correct(attempt, target, owner);
                 case POST -> {
                     if (target.item().kind().value().equals("scm.pull_request")) {
-                        var waiting = packageOnWork(attempt, target, owner);
+                        var waiting = packageOnWork(attempt, target, owner, writes);
                         if (waiting != null) return waiting;
                     } else
                         for (var copy : attempt.copies())
-                            if (copy.getKind() == FeedbackCopyKind.SUMMARY) summary(attempt, target, owner, copy);
+                            if (copy.getKind() == FeedbackCopyKind.SUMMARY)
+                                summary(attempt, target, owner, copy, writes);
                 }
             }
+            if (writes.refusedByAction()) return new ActionResult.Abandoned();
         } catch (FeedbackTargetResolver.TargetUnavailable refusal) {
             transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());
         } catch (RuntimeException failure) {
@@ -121,7 +124,11 @@ public class FeedbackSendService {
     }
 
     private void summary(
-            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FeedbackCopy copy) {
+            FeedbackSendTransactions.Attempt attempt,
+            FeedbackTarget target,
+            ActionAttempt owner,
+            FeedbackCopy copy,
+            FirstWrite writes) {
         if (copy.getState() != FeedbackCopyState.PLANNED && copy.getState() != FeedbackCopyState.WRITE_STARTED) return;
         var matching = summaries.stream()
                 .filter(writer -> writer.kind() == target.integration().kind())
@@ -164,9 +171,8 @@ public class FeedbackSendService {
                 transactions.absent(copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId(), readAt);
             return;
         }
-        if (!owner.fence().beginWrite()
-                || !transactions.fence(
-                        copy.getWorkspaceId(), copy.getFeedbackId(), owner, List.of(copy.getId()), List.of())) return;
+        if (!writes.begin(() -> transactions.fence(
+                copy.getWorkspaceId(), copy.getFeedbackId(), owner, List.of(copy.getId()), List.of()))) return;
         var handle = writer.postSummary(target, content);
         transactions.receipt(
                 copy.getWorkspaceId(),
@@ -182,7 +188,7 @@ public class FeedbackSendService {
      * look again later, without spending an attempt, because a write of its package may still land.
      */
     private @Nullable ActionResult packageOnWork(
-            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner) {
+            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
         long workspaceId = attempt.feedback().getWorkspaceId();
         UUID feedbackId = attempt.feedback().getId();
         var unresolved = copies(attempt, FeedbackCopyState.WRITE_STARTED);
@@ -262,9 +268,11 @@ public class FeedbackSendService {
             }
         }
         var publication = publication(attempt, planned);
-        var result =
-                writer.postPackage(target, publication, new PackageFence(transactions, workspaceId, feedbackId, owner));
+        var result = writer.postPackage(
+                target, publication, new PackageFence(transactions, workspaceId, feedbackId, owner, writes));
         transactions.receipt(workspaceId, feedbackId, owner, result.receipts());
+        // The copies that the refused write did not send stay planned: the outbox ends the action, and its end decides.
+        if (writes.refusedByAction()) return new ActionResult.Abandoned();
         transactions.withholdCopies(
                 workspaceId, feedbackId, owner, result.withheldCopyIds(), FeedbackStopReason.VOLUME_CAPPED);
         return null;
@@ -272,21 +280,26 @@ public class FeedbackSendService {
 
     /**
      * The checks a package passes before its provider writes. A private staging write needs no lease margin; only the
-     * notifying write can reach the developer, so it starts only with the margin left, and is recorded as sent.
+     * notifying write can reach the developer, so it starts only with the margin left, and is recorded as sent. A write
+     * that creates copies, and the notifying write, fence the copies inside the action's write fence.
      */
     private record PackageFence(
-            FeedbackSendTransactions transactions, long workspaceId, UUID feedbackId, ActionAttempt owner)
+            FeedbackSendTransactions transactions,
+            long workspaceId,
+            UUID feedbackId,
+            ActionAttempt owner,
+            FirstWrite writes)
             implements CopyWriteFence {
         @Override
         public boolean beforeCreate(List<UUID> attempting, List<CopyReceipt> completed) {
-            return (attempting.isEmpty() || owner.fence().beginWrite())
-                    && transactions.fencePackage(workspaceId, feedbackId, owner, attempting, completed);
+            if (attempting.isEmpty())
+                return transactions.fencePackage(workspaceId, feedbackId, owner, attempting, completed);
+            return writes.begin(() -> transactions.fencePackage(workspaceId, feedbackId, owner, attempting, completed));
         }
 
         @Override
         public boolean beforeNotify() {
-            return owner.fence().beginWrite()
-                    && transactions.fencePackage(workspaceId, feedbackId, owner, List.of(), List.of());
+            return writes.begin(() -> transactions.fencePackage(workspaceId, feedbackId, owner, List.of(), List.of()));
         }
     }
 

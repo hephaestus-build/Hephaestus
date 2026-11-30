@@ -48,5 +48,9 @@ public enum FeedbackStopReason {
      * Only a staff read reports it, and no row stores it: it stands for the reasons that would tell staff, alone or by
      * exclusion, that the developer answered (ADR 0125 decision 4).
      */
-    NOT_SENT_AGAIN;
+    NOT_SENT_AGAIN,
+    /**
+     * The review's seal sent the copy on its own, and its first write had not started by {@link OnWorkCopyDeadline}.
+     */
+    DEADLINE_PASSED;
 }

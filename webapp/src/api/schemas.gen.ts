@@ -4758,6 +4758,7 @@ export const FeedbackStopReasonSchema = {
 		"STEP_LIMIT",
 		"NOT_COMPOSED",
 		"NOT_SENT_AGAIN",
+		"DEADLINE_PASSED",
 	],
 } as const;
 

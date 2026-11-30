@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -184,7 +185,7 @@ class WorkPlaceScopeTest {
     void shouldExpireAtTheCopyDeadlineOrWithTheInputsItKeeps() {
         var base = pullRequest();
         assertThat(WorkPlaceScope.of(base).orElseThrow().expiresAt())
-                .isEqualTo(base.sealedAt().plus(WorkPlaceScope.COPY_DEADLINE));
+                .isEqualTo(base.sealedAt().plus(OnWorkCopyDeadline.AFTER_SEAL));
         Instant sooner = base.sealedAt().plus(Duration.ofMinutes(10));
         String kept = base.results().getFirst().path("practiceSlug").asString();
 
@@ -202,7 +203,7 @@ class WorkPlaceScopeTest {
                         .orElseThrow()
                         .expiresAt())
                 .as("a private candidate's staged evidence never shortens the copy")
-                .isEqualTo(base.sealedAt().plus(WorkPlaceScope.COPY_DEADLINE));
+                .isEqualTo(base.sealedAt().plus(OnWorkCopyDeadline.AFTER_SEAL));
     }
 
     private static WorkPlaceScope.Sealed expiring(

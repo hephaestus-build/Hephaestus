@@ -560,7 +560,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void prepare(Feedback row) {
-        delivery.prepared(feedback.findById(row.getId()).orElseThrow());
+        delivery.prepared(feedback.findById(row.getId()).orElseThrow(), null);
     }
 
     private String deliveryOf(Feedback row) {

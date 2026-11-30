@@ -1215,6 +1215,21 @@ An example is a document in a removed Outline collection.
 Work whose consent ended stops as `CONSENT_WITHHELD`.
 A permission that this server lost while it still stores the work is never recorded as removed work.
 
+A send that a review's seal makes on its own has the copy deadline of [ADR 0122](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md): two hours after the seal (`OnWorkCopyDeadline`).
+The deadline is the action's `expires_at`, and it bounds only the first write.
+The outbox's write fence refuses an action past its expiry whose write has not started, under the action lock and on the database clock.
+The reaper then ends the action `EXPIRED`, and the end withholds its copies as `DEADLINE_PASSED`. Nothing is posted in their place.
+
+The first write clears `expires_at` in the transaction that starts it.
+After that, the send settles as before, however long it takes.
+A defer or a retry clears the action's write fence but sets no new deadline.
+So readback still settles a write that may have landed, and a package that started still sends its other writes.
+A send that a person starts has no deadline: an approval, a repair, a retry, a restore or a recheck.
+
+The first write of a send starts the action and its copies in one transaction ([ADR 0151](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) decision 2).
+The copies' write fence runs inside the action's write fence.
+If the action cannot start after the copies' fence, nothing of either commits.
+
 A write fence is not proof of visibility.
 Unknown visibility keeps feedback Unconfirmed and forbids automatic repeat writes.
 Readback records found copies and proved absence without guessing.

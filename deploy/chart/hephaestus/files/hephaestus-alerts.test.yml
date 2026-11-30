@@ -3038,11 +3038,11 @@ tests:
         alertname: HephaestusFeedbackDeliverySlow
         exp_alerts: []
 
-  - name: feedback that waits more than two hours fires, a younger wait does not
+  - name: feedback that waits more than one hour fires, a younger wait does not
     interval: 1m
     input_series:
       - series: 'practice_feedback_oldest_waiting_seconds{job="hephaestus",instance="server-a:9090"}'
-        values: "7000 7300+60x30"
+        values: "3400 3700+60x30"
       - series: 'practice_feedback_oldest_waiting_seconds{job="hephaestus",instance="server-b:9090"}'
         values: "0x31"
     alert_rule_test:
@@ -3055,17 +3055,37 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: Feedback on the work has waited more than two hours for its first posted copy
+              summary: Feedback on the work has waited more than one hour for its first posted copy
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a short wait above two hours that ends does not fire
+  - name: a short wait above one hour that ends does not fire
     interval: 1m
     input_series:
       - series: 'practice_feedback_oldest_waiting_seconds{job="hephaestus",instance="server:9090"}'
-        values: "7300 7360 7420 0x30"
+        values: "3700 3760 3820 0x30"
     alert_rule_test:
       - eval_time: 20m
         alertname: HephaestusFeedbackDeliveryStalled
+
+  - name: a copy withheld at its deadline fires, also as a new series, other withholdings do not
+    interval: 1m
+    input_series:
+      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server-a:9090",destination="on_work",state="withheld",reason="deadline_passed"}'
+        values: "_x5 1x30"
+      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server-b:9090",destination="on_work",state="withheld",reason="item_merged"}'
+        values: "0+1x35"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HephaestusFeedbackCopyDeadlinePassed
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: HephaestusFeedbackCopyDeadlinePassed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A copy on the work was withheld because its first write did not start within two hours of its review
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: slow Activity reads burn the budget fast and slow, other routes and a quiet hour do not
     interval: 1m

@@ -2382,7 +2382,8 @@ export type FeedbackStopReason =
 	| "PUBLIC_DELIVERY_UNRESOLVED"
 	| "STEP_LIMIT"
 	| "NOT_COMPOSED"
-	| "NOT_SENT_AGAIN";
+	| "NOT_SENT_AGAIN"
+	| "DEADLINE_PASSED";
 
 export type FeedbackTriage = {
 	resolved: boolean;

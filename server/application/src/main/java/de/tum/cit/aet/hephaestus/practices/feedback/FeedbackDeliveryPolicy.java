@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,7 +70,11 @@ public class FeedbackDeliveryPolicy {
         outcomes.update(row, projection.state(), projection.stopReason(), projection.deliveredAt());
     }
 
-    public void prepared(Feedback row) {
+    /**
+     * Decides a prepared piece. {@code deadline} is set when the review's seal prepared it: a copy on the work that it
+     * then sends on its own starts its first write by then or never ({@link OnWorkCopyDeadline}). A repair has none.
+     */
+    public void prepared(Feedback row, @Nullable Instant deadline) {
         if (row.getState() == FeedbackState.READY || row.getState() == FeedbackState.AWAITING_APPROVAL) {
             var check = check(row, FeedbackCheckStage.COMPOSITION, false);
             if (!check.allowed()) {
@@ -80,7 +87,8 @@ public class FeedbackDeliveryPolicy {
                 if (automatic.allowed()) {
                     if (row.getState() == FeedbackState.AWAITING_APPROVAL)
                         outcomes.update(row, FeedbackState.READY, null, null);
-                    sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+                    if (deadline == null) sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+                    else sendQueue.queueBySeal(row, deadline);
                 } else withhold(row, Objects.requireNonNull(automatic.reason()));
             }
         }

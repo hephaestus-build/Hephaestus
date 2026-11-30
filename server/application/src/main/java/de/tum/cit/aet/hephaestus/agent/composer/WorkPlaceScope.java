@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.agent.composer;
 
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -41,9 +41,6 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public final class WorkPlaceScope {
     public static final int VERSION = 1;
-
-    /** The copy deadline: a copy on the work that is not staged two hours after the seal is withheld (ADR 0122). */
-    public static final Duration COPY_DEADLINE = Duration.ofHours(2);
 
     private static final JsonMapper MAPPER = new JsonMapper();
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
@@ -177,7 +174,7 @@ public final class WorkPlaceScope {
         files.forEach((path, bytes) -> encoded.put(path, Base64.getEncoder().encodeToString(bytes)));
 
         // Only the inputs it keeps bound the copy: a private candidate's shorter evidence never shortens it.
-        Instant expiresAt = sealed.sealedAt().plus(COPY_DEADLINE);
+        Instant expiresAt = OnWorkCopyDeadline.of(sealed.sealedAt());
         var bounds = new ArrayList<Instant>();
         Instant occasion = sealed.occasionExpiresAt();
         if (occasion != null) bounds.add(occasion);
