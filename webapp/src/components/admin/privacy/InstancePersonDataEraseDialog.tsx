@@ -115,15 +115,22 @@ export function InstancePersonDataEraseDialog({
 				<form onSubmit={confirm} className="grid gap-4">
 					{needsResolution && (
 						<FieldSet data-invalid={resolutionMissing}>
-							<FieldLegend variant="label">What happened to the listed copies?</FieldLegend>
-							<FieldDescription>
+							<FieldLegend id={`${id}-resolution-legend`} variant="label">
+								What happened to the listed copies?
+							</FieldLegend>
+							<FieldDescription id={`${id}-resolution-detail`}>
 								Erasure does not remove copies outside Hephaestus. Remove each one first.
 							</FieldDescription>
 							<RadioGroup
 								value={choice ?? null}
 								onValueChange={(value) => setChoice(value ?? undefined)}
+								aria-labelledby={`${id}-resolution-legend`}
 								aria-invalid={resolutionMissing}
-								aria-describedby={resolutionMissing ? `${id}-resolution-error` : undefined}
+								aria-describedby={
+									resolutionMissing
+										? `${id}-resolution-detail ${id}-resolution-error`
+										: `${id}-resolution-detail`
+								}
 							>
 								{options.map((option) => (
 									<FieldLabel key={option.value} htmlFor={`${id}-${option.value}`}>

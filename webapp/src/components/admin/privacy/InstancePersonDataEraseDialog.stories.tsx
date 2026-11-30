@@ -48,12 +48,17 @@ export const ListedCopiesNeedAChoice: Story = {
 	args: { externalDeliveryCount: 2 },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
-		const choice = dialog.getByRole("radiogroup");
+		const choice = dialog.getByRole("radiogroup", { name: "What happened to the listed copies?" });
+		await expect(choice).toHaveAccessibleDescription(
+			"Erasure does not remove copies outside Hephaestus. Remove each one first.",
+		);
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
 		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await waitFor(async () =>
-			expect(choice).toHaveAccessibleDescription("Choose what happened to the listed copies."),
+			expect(choice).toHaveAccessibleDescription(
+				"Erasure does not remove copies outside Hephaestus. Remove each one first. Choose what happened to the listed copies.",
+			),
 		);
 		await expect(args.onOpenChange).not.toHaveBeenCalled();
 	},

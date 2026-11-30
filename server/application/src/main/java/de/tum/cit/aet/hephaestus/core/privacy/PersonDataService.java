@@ -478,7 +478,8 @@ public class PersonDataService {
         if (!resolved && !deliveries(selected).isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Use the un-deliver runbook to remove the provider feedback. Then confirm the" + " removal.");
+                    "Use the un-deliver runbook to remove the listed copies. Then say whether you removed them all"
+                            + " or could not confirm that every copy is gone.");
     }
 
     private void requireUnchanged(PersonDataRequest r, Map<String, PersonDataSelection> selected) {
