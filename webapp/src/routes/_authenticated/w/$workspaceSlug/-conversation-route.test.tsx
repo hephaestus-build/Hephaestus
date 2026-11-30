@@ -17,7 +17,7 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
-import { deferred } from "@/test/async";
+import { deferred, nextFrame } from "@/test/async";
 import { ConversationFake } from "@/test/conversation-server";
 import { FakeEventSource } from "@/test/fake-event-source";
 import { ObserverStub } from "@/test/observers";
@@ -645,16 +645,22 @@ it("shows a Stop that won the race as stopped, and a late frame of that turn doe
 	fake.add({ kind: "USER", text: "What about my last pull request?", turnId: running.id });
 	serve(fake);
 
-	renderRouteAtWithRouter("/w/acme/conversation");
+	const { queryClient } = renderRouteAtWithRouter("/w/acme/conversation");
 	await screen.findByText(streamedText("Your last pull request"), {}, ROUTE_RENDER_WAIT);
 	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
 	await userEvent.click(screen.getByRole("button", { name: "Stop answer" }));
 	await within(screen.getByRole("log")).findByText("Stopped");
 
-	// A frame sent before the Stop won arrives after it.
+	// A frame sent before the Stop won arrives after it: it still says the turn runs. (The fake's Stop
+	// changed `running` itself, so the frame names its status.)
 	act(() => {
 		stream.emit("turn", {
 			...running,
+			status: "RUNNING",
 			partial: {
 				activity: "WRITING",
 				stage: "Thinking…",
@@ -662,6 +668,9 @@ it("shows a Stop that won the race as stopped, and a late frame of that turn doe
 			},
 		});
 	});
+	// The frame waits for the reads before it; assert once it has been applied.
+	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+	await act(async () => nextFrame());
 	expect(screen.queryByText(streamedText("Your last pull request was merged"))).toBeNull();
 	expect(screen.queryByRole("button", { name: "Stop answer" })).toBeNull();
 	expect(fake.entries.filter(({ kind }) => kind === "ANSWER")).toStrictEqual([]);
@@ -680,6 +689,10 @@ it("shows the answer, not Stopped, when the answer's commit won the race with St
 	renderRouteAtWithRouter("/w/acme/conversation");
 	await screen.findByText(streamedText("Your last pull request"), {}, ROUTE_RENDER_WAIT);
 	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
 	await userEvent.click(screen.getByRole("button", { name: "Stop answer" }));
 	await waitFor(() => expect(fake.stops).toStrictEqual([running.id]));
 
