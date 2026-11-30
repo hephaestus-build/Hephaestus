@@ -30,7 +30,9 @@ public class TeamRedactionLock {
         /** A workspace deletion: a request, so it waits within the pool's bound. */
         WORKSPACE_PURGE(true),
         /** A person-data erasure step: background work. */
-        TEAM_GUIDANCE_ERASURE(false);
+        TEAM_GUIDANCE_ERASURE(false),
+        /** A writer of a team message that rests on another message, in shared mode: it waits within the bound. */
+        TEAM_MESSAGE_WRITER(true);
 
         private final boolean request;
 
@@ -60,9 +62,21 @@ public class TeamRedactionLock {
     /** Takes the lock until the caller's transaction ends. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void take(Taker taker) {
+        timed(taker, taker.request ? statement::takeWithinTheBound : statement::takeUnbounded);
+    }
+
+    /**
+     * Takes the lock in shared mode until the caller's transaction ends, within the pool's lock bound. Writers do not
+     * block each other. The caller takes no redaction afterwards in the same transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void share(Taker taker) {
+        timed(taker, statement::takeSharedWithinTheBound);
+    }
+
+    private void timed(Taker taker, Runnable take) {
         long started = System.nanoTime();
-        if (taker.request) statement.takeWithinTheBound();
-        else statement.takeUnbounded();
+        take.run();
         Duration waited = Duration.ofNanos(System.nanoTime() - started);
         Objects.requireNonNull(waits.get(taker)).record(waited);
         if (waited.compareTo(LOGGED_WAIT) > 0)

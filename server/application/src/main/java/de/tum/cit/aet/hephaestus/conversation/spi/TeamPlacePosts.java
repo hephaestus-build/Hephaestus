@@ -22,9 +22,14 @@ public interface TeamPlacePosts {
      * holds at most one {@code REVIEW_FEEDBACK}: a repeat is answered with the stored message.
      *
      * <p>Lock order: before this call the caller takes the locks of its own rules, among them the reviews behind the
-     * sources and every {@code REVIEW} and {@code MESSAGE} source. This call locks the team {@code FOR SHARE}, then
-     * the team's versions and results among the sources, and the thread last. Lock no other row after it. Requires
-     * {@code READ COMMITTED}.
+     * sources and every {@code REVIEW} source, and no {@code MESSAGE} source. This call locks the team
+     * {@code FOR SHARE}, then the team's versions and results among the sources, and the thread. With a {@code MESSAGE}
+     * source it then takes the team redaction lock in shared mode, before the database locks that message. Lock no
+     * other row after the call, and after a call with a {@code MESSAGE} source neither redact team text nor wait for the
+     * person-data copy fence in the same transaction. Requires {@code READ COMMITTED}.
+     *
+     * <p>A post with a {@code MESSAGE} source waits while team text is removed. Past the pool's lock bound it fails with
+     * {@link org.springframework.dao.CannotAcquireLockException}, and the caller repeats its transaction.
      *
      * @throws IllegalStateException for a composed message of a team that is removed or unknown
      */

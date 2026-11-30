@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamThreadSequence;
+import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHolds;
@@ -31,8 +32,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * The one writer of Hephaestus's messages in team threads. The order of its locks: the team, the versions and then the
- * results among the sources, and the thread last. It writes nothing that the database would refuse from a plain
- * statement, and it hides no refusal.
+ * results among the sources, and the thread; with a message among the sources, the team redaction lock in shared mode
+ * after the thread. It writes nothing that the database would refuse from a plain statement, and it hides no refusal.
  */
 @Component
 @ConditionalOnServerRole
@@ -46,6 +47,7 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
     private final ProjectTeams teams;
     private final SubmittedVersions versions;
     private final ResultHolds results;
+    private final TeamRedactionLock redaction;
     private final ObjectMapper mapper;
 
     @Override
@@ -151,6 +153,10 @@ class TeamPlaceWriter implements TeamPlacePosts, TeamThreadSequence {
                         ? alreadyPosted(stored)
                         : new TeamPostResult.Conflict();
             }
+        }
+        // A redaction takes this lock before its first message, and the database locks a message that is a source.
+        if (!ids(post, TeamMessageSourceKind.MESSAGE).isEmpty()) {
+            redaction.share(TeamRedactionLock.Taker.TEAM_MESSAGE_WRITER);
         }
         UUID id = UUID.randomUUID();
         long seq = take(post.workspaceId(), thread);

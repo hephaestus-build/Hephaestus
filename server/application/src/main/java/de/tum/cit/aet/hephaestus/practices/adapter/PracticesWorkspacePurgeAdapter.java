@@ -22,12 +22,15 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         custody.requireAcknowledged(ws, rows.workspaceFeedbackIds(ws));
         // The one team lock order (lock_team_redaction): every version and result lock before the first redaction.
         // Versions first, so a job that ends one waits for the purge; then the results in id order, as every redaction
-        // takes them; then the redaction lock, right before the first team guidance revision lock. Advice and team
-        // guidance go before the results they were written from (ADR 0160).
+        // takes them; then the redaction lock, right before the first team guidance revision or team message lock. A
+        // deleted team review takes its discussion with it. Advice and team guidance go before the results they were
+        // written from (ADR 0160).
         submitted.lockWorkspace(ws);
         rows.lockWorkspaceResults(ws);
         rows.deleteWorkspaceAdvice(ws);
-        if (rows.hasTeamGuidanceText(ws)) redaction.take(TeamRedactionLock.Taker.WORKSPACE_PURGE);
+        if (rows.hasTeamGuidanceText(ws) || rows.hasTeamReview(ws)) {
+            redaction.take(TeamRedactionLock.Taker.WORKSPACE_PURGE);
+        }
         rows.deleteWorkspaceTeamAdvice(ws);
         rows.deleteWorkspaceFeedback(ws);
         rows.deleteWorkspaceMembers(ws);

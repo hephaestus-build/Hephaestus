@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TeamRedactionLockStatement {
     private static final String TAKE = "SELECT public.lock_team_redaction()";
+    private static final String TAKE_SHARED = "SELECT public.lock_team_redaction_shared()";
 
     private final JdbcTemplate jdbc;
 
@@ -23,8 +24,18 @@ public class TeamRedactionLockStatement {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void takeWithinTheBound() {
+        withinTheBound(TAKE);
+    }
+
+    /** Takes {@code lock_team_redaction_shared()} within the pool's lock bound, as {@link #takeWithinTheBound} does. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void takeSharedWithinTheBound() {
+        withinTheBound(TAKE_SHARED);
+    }
+
+    private void withinTheBound(String take) {
         try {
-            jdbc.query(TAKE, rs -> {});
+            jdbc.query(take, rs -> {});
         } catch (UncategorizedSQLException failure) {
             // PostgreSQL reports lock_timeout as lock_not_available. Spring's default translator may leave it raw.
             if (failure.getCause() instanceof SQLException cause && "55P03".equals(cause.getSQLState()))

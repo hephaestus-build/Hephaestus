@@ -34,6 +34,7 @@
             "core::exception",
             "core::person-data",
             "core::runtime",
+            "core::team-redaction",
             "core::web",
             "evidence",
             "integration.core::spi",
