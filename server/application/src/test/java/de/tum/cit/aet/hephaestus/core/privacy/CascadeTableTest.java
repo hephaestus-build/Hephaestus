@@ -102,6 +102,7 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String BASIS = "conversation.ConversationBasisIntegrationTest#";
     private static final String ADVICE = "conversation.ConversationAdviceErasureIntegrationTest#";
     private static final String CLAIMED = "core.privacy.ClaimedFeedbackAnswerErasureIntegrationTest#";
+    private static final String OUTLINE_SOURCE = "conversation.OutlineSourceErasureIntegrationTest#";
     private static final String TEAM = "conversation.TeamMessageRedactionIntegrationTest#";
     private static final String GUIDANCE = "practices.advice.TeamAdvicePersonDataIntegrationTest#";
 
@@ -317,15 +318,21 @@ class CascadeTableTest extends BaseUnitTest {
                             BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenAChannelErasureIsReplayed",
                             CLAIMED + "shouldRedactTheAnswersThatShowedFeedbackWhenItsSourceIsWithdrawn",
                             ADVICE + "shouldEraseTheAnswerThatReadAdviceWhenItsEvidenceIsWithdrawn",
-                            ADVICE + "shouldEraseTheAnswerThatReadAdviceWhenItsSlackThreadIsErased"),
+                            ADVICE + "shouldEraseTheAnswerThatReadAdviceWhenItsSlackThreadIsErased",
+                            OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItIsTombstoned",
+                            OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItsCollectionIsRemoved",
+                            OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenOutlineIsDisconnected"),
                     "A Slack disconnect erases every entry written in Slack and every tool result that could have"
                             + " copied a message, and a channel erasure erases those tool results, each with the answers"
                             + " written after such a result and every answer whose basis read one of them. A withdrawal that deletes results (an SCM mirror erasure, an Outline or"
                             + " Slack disconnect, a channel erasure) erases the answers that showed feedback based on"
-                            + " them or read advice from them, with what derives from those. Gap, owned by #5158 and"
-                            + " #5277: an Outline disconnect or collection removal, an SCM mirror erasure and a"
-                            + " repository removal erase no copying tool result, so an answer that used one keeps the"
-                            + " conversation retention (personal-data map, conversations)."),
+                            + " them or read advice from them, with what derives from those. An Outline tombstone,"
+                            + " collection removal or disconnect erases every entry of an attempt that opened the"
+                            + " archive file that held the document, with what derives from those. Gap, owned by #5158"
+                            + " and #5277: an SCM mirror erasure and a repository removal erase no copying tool result,"
+                            + " and an Outline removal erases no answer that read only a result or feedback file of the"
+                            + " document, so such an answer keeps the conversation retention (personal-data map,"
+                            + " conversations)."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.DERIVED_ANSWER,

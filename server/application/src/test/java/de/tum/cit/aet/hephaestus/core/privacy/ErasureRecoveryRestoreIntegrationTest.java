@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
@@ -145,6 +146,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private OutlineDocumentRepository outlineDocuments;
+
+    @Autowired
+    private OutlineDocumentErasure outlineErasure;
 
     private Workspace workspace;
     private Connection connection;
@@ -642,8 +646,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var backup = Backup.of(jdbc, workspace.getId());
         // The admin's erase: the registration and every mirrored document go.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            outlineDocuments.deleteByWorkspaceIdAndConnectionIdAndCollectionId(
-                    workspace.getId(), outlineId, collectionId);
+            outlineErasure.eraseCollection(workspace.getId(), outlineId, collectionId);
             outlineCollections
                     .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), outlineId, collectionId)
                     .ifPresent(outlineCollections::delete);

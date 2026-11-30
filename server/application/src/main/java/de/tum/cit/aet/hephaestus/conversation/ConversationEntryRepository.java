@@ -777,6 +777,33 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     List<UUID> lockTreesOfAdviceReaders(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     /**
+     * Locks the main conversation row of each tree of the workspace where an attempt read one of these sources ({@link
+     * BasisSourceEdge}), in id order, as {@link #lockTreesOf} does: the tree of a turn whose current attempt holds a
+     * row of one, and of an entry that an attempt with such a row stored.
+     */
+    @Query(value = """
+            SELECT c.id FROM conversation c
+            WHERE c.workspace_id = :workspaceId AND c.id IN (
+                SELECT COALESCE(t.parent_conversation_id, t.id)
+                FROM basis_source_edge b
+                JOIN conversation_turn u ON u.basis_id = b.basis_id AND u.workspace_id = b.workspace_id
+                JOIN conversation t ON t.id = u.conversation_id AND t.workspace_id = b.workspace_id
+                WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
+                  AND b.source_id = ANY(CAST(:ids AS bigint[]))
+                UNION
+                SELECT COALESCE(t.parent_conversation_id, t.id)
+                FROM basis_source_edge b
+                JOIN conversation_entry e ON e.basis_id = b.basis_id AND e.workspace_id = b.workspace_id
+                JOIN conversation t ON t.id = e.conversation_id AND t.workspace_id = b.workspace_id
+                WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
+                  AND b.source_id = ANY(CAST(:ids AS bigint[])))
+            ORDER BY c.id
+            FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    List<UUID> lockTreesOfSourceReaders(
+            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") Long[] ids);
+
+    /**
      * Redacts these entries and their copies as {@link ConversationRedaction} describes; without {@code withTargets}, only
      * the copies. With {@code withCopiedAnswers}, it also redacts the answers after a target tool result that can copy
      * anyone's data ({@link #COPIES_PERSON_DATA}), which no basis records: the later ones of its conversation and of its

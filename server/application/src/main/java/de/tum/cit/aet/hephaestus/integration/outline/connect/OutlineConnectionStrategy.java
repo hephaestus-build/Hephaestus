@@ -12,8 +12,9 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineTokenClient;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
-import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.practices.spi.DocumentFeedbackErasure;
+import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,19 +52,19 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
     static final String INPUT_TOKEN = "token";
 
     private final OutlineTokenClient outlineApiClient;
-    private final OutlineDocumentRepository outlineDocumentRepository;
+    private final OutlineDocumentErasure documentErasure;
     private final OutlineCollectionRepository outlineCollectionRepository;
     private final OutlineOriginPolicy originPolicy;
     private final DocumentFeedbackErasure documentFeedbackErasure;
 
     public OutlineConnectionStrategy(
             OutlineTokenClient outlineApiClient,
-            OutlineDocumentRepository outlineDocumentRepository,
+            OutlineDocumentErasure documentErasure,
             OutlineCollectionRepository outlineCollectionRepository,
             OutlineOriginPolicy originPolicy,
             DocumentFeedbackErasure documentFeedbackErasure) {
         this.outlineApiClient = outlineApiClient;
-        this.outlineDocumentRepository = outlineDocumentRepository;
+        this.documentErasure = documentErasure;
         this.outlineCollectionRepository = outlineCollectionRepository;
         this.originPolicy = originPolicy;
         this.documentFeedbackErasure = documentFeedbackErasure;
@@ -109,10 +110,25 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
     @Override
     @Transactional
     public void eraseLocalData(IntegrationRef ref) {
-        // The results and feedback derived from the documents go first, while the items they name still exist,
-        // so a disconnect erases the same rows as a workspace purge (ADR 0024).
+        erase(ref, true);
+    }
+
+    /** A purge erases the conversations itself, so it publishes no document erasure. */
+    @Override
+    @Transactional
+    public void eraseLocalDataForPurge(IntegrationRef ref) {
+        erase(ref, false);
+    }
+
+    private void erase(IntegrationRef ref, boolean eraseReaders) {
+        // The documents are locked and, outside a purge, their readers erased first, under the workspace's context
+        // fence. The results and feedback derived from them go next, while the items they name still exist, so a
+        // disconnect erases the same rows as a workspace purge (ADR 0024).
+        List<Long> documents = eraseReaders
+                ? documentErasure.lockAndAnnounceWorkspace(ref.workspaceId())
+                : documentErasure.lockWorkspace(ref.workspaceId());
         int derived = documentFeedbackErasure.eraseAllDocumentsForWorkspace(ref.workspaceId());
-        long erased = outlineDocumentRepository.deleteByWorkspaceId(ref.workspaceId());
+        long erased = documentErasure.delete(ref.workspaceId(), documents);
         long collections = outlineCollectionRepository.deleteByWorkspaceId(ref.workspaceId());
         if (derived > 0 || erased > 0 || collections > 0) {
             log.info(

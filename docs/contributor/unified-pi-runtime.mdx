@@ -818,7 +818,17 @@ The situation quotes the anchor of each open thread, or the parent of a thread.
 `ConversationSituation.render` binds each quoted entry to the basis in the transaction that reads it, under the shared lock of the main conversation row.
 Thus, an erasure of an anchor also erases the answers of the attempts whose situation quoted it.
 
-The documents archive, document fetches and `load_context` are not in the basis yet.
+The documents archive can hold mirrored Outline documents.
+The handoff of `GET …/context` binds each one to the basis in `basis_source_edge`, with the name of the archive file that holds its words.
+The server sees only the calls.
+So an attempt read a file if it called `read` with a path that names the file, called `read` without a path, or ran `bash`.
+
+A tombstone, a collection removal or a disconnect publishes `OutlineDocumentsErasedEvent` after it holds the document rows.
+`ConversationSourceErasure` then takes the workspace's context fence and erases the entries of each attempt that read the file, with what derives from them.
+It also revokes the workspace's sandboxes.
+A workspace purge publishes nothing, because it deletes the conversations itself.
+
+The archive's repository files, document fetches and `load_context` are not in the basis yet.
 Their copies follow the copying tool results ([Personal data](#personal-data)).
 
 ### The situation

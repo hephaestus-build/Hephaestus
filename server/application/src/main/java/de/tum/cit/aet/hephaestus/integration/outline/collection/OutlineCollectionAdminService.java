@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineSyncDispatch;
@@ -71,6 +72,7 @@ public class OutlineCollectionAdminService {
     private final ConnectionService connectionService;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
+    private final OutlineDocumentErasure documentErasure;
     private final OutlineContentClient outlineApiClient;
     private final OutlineDocumentSyncScheduler syncScheduler;
     private final AsyncTaskExecutor taskExecutor;
@@ -82,6 +84,7 @@ public class OutlineCollectionAdminService {
             ConnectionService connectionService,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
+            OutlineDocumentErasure documentErasure,
             OutlineContentClient outlineApiClient,
             OutlineDocumentSyncScheduler syncScheduler,
             @Qualifier("applicationTaskExecutor") AsyncTaskExecutor taskExecutor,
@@ -91,6 +94,7 @@ public class OutlineCollectionAdminService {
         this.connectionService = connectionService;
         this.collectionRepository = collectionRepository;
         this.documentRepository = documentRepository;
+        this.documentErasure = documentErasure;
         this.outlineApiClient = outlineApiClient;
         this.syncScheduler = syncScheduler;
         this.taskExecutor = taskExecutor;
@@ -240,8 +244,7 @@ public class OutlineCollectionAdminService {
             if (journal.confirmIfRecorded(null, PrivacyJournalKind.COLLECTION_ERASED, target)) return;
             throw new EntityNotFoundException("Outline collection", collectionId);
         }
-        long erased = documentRepository.deleteByWorkspaceIdAndConnectionIdAndCollectionId(
-                workspaceId, install.connectionId(), collectionId);
+        long erased = documentErasure.eraseCollection(workspaceId, install.connectionId(), collectionId);
         collectionRepository.delete(row);
         journal.record(PrivacyJournalKind.COLLECTION_ERASED, target);
         eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));

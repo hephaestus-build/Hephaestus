@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.outline.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
-import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentErasure;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,9 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 class OutlineCollectionRecoveryAdapter implements RestoredCollectionErasures {
     private final OutlineCollectionRepository collections;
-    private final OutlineDocumentRepository documents;
+    private final OutlineDocumentErasure documents;
 
-    OutlineCollectionRecoveryAdapter(OutlineCollectionRepository collections, OutlineDocumentRepository documents) {
+    OutlineCollectionRecoveryAdapter(OutlineCollectionRepository collections, OutlineDocumentErasure documents) {
         this.collections = collections;
         this.documents = documents;
     }
@@ -25,8 +25,7 @@ class OutlineCollectionRecoveryAdapter implements RestoredCollectionErasures {
     @Override
     @Transactional
     public boolean eraseAgain(long workspaceId, long connectionId, String collectionId) {
-        long erased =
-                documents.deleteByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId);
+        long erased = documents.eraseCollection(workspaceId, connectionId, collectionId);
         var registration =
                 collections.findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId);
         registration.ifPresent(collections::delete);

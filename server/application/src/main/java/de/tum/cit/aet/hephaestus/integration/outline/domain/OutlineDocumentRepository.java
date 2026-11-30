@@ -78,8 +78,31 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     List<Object[]> countLiveByCollection(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
-    /** Hard-deletes one collection's mirrored rows: removing a collection erases the bodies, it does not tombstone them. */
-    long deleteByWorkspaceIdAndConnectionIdAndCollectionId(Long workspaceId, Long connectionId, String collectionId);
+    /** Locks one collection's mirrored rows, in id order, and returns their ids. */
+    @Query(value = """
+            SELECT id FROM outline_document
+            WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND collection_id = :collectionId
+            ORDER BY id
+            FOR UPDATE
+            """, nativeQuery = true)
+    List<Long> lockIdsOfCollection(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("collectionId") String collectionId);
+
+    /** Locks the workspace's mirrored rows, in id order, and returns their ids. */
+    @Query(
+            value = "SELECT id FROM outline_document WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE",
+            nativeQuery = true)
+    List<Long> lockIdsOfWorkspace(@Param("workspaceId") long workspaceId);
+
+    /** Hard-deletes these mirrored rows: an erasure removes the bodies, it does not tombstone them. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            value =
+                    "DELETE FROM outline_document WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))",
+            nativeQuery = true)
+    int deleteByIds(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
     /** One mirrored document by its Outline id — the row a write transaction re-reads before mutating it. */
     Optional<OutlineDocument> findByWorkspaceIdAndConnectionIdAndDocumentId(

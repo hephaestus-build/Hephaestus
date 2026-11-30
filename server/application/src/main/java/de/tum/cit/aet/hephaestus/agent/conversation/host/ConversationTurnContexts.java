@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmissi
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnEvidence;
 import de.tum.cit.aet.hephaestus.agent.runtime.FeedbackWritingGuide;
 import de.tum.cit.aet.hephaestus.agent.runtime.PiRuntimeFactory;
+import de.tum.cit.aet.hephaestus.conversation.BasisSourceEdge;
+import de.tum.cit.aet.hephaestus.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
@@ -24,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -124,12 +127,18 @@ public class ConversationTurnContexts {
             String documents) {}
 
     /**
+     * A built context and the sources outside the conversation that its documents archive holds. The handoff that
+     * releases the context binds them ({@link #bindSources}).
+     */
+    record Prepared(Context context, List<ConversationBasis.Source> sources) {}
+
+    /**
      * The turn's context: its path, situation, model and documents. Each part reads in a short transaction of its own.
      * Inside one read-write transaction, Hibernate checks every entity the build has loaded before each query, which
      * made a build of minutes, and its locks blocked the run's lease (docs/contributor/agent-runs.mdx § Locks and slow
      * work). So a caller in a transaction is refused.
      */
-    Context context(TurnAttempt turn) {
+    Prepared context(TurnAttempt turn) {
         requireNoTransaction();
         ZoneId zone = zone(turn);
         ConversationContextPathBuilder.TurnContext path = paths.forTurn(turn.workspaceId(), turn.turnId(), zone);
@@ -137,12 +146,13 @@ public class ConversationTurnContexts {
                         turns.require(turn.workspaceId(), turn.turnId()).getAdmission())
                 .orElseThrow(() ->
                         new IllegalStateException("Conversation turn " + turn.turnId() + " has no admitted model"));
-        Map<String, byte[]> built = build(turn, path.questionEntryId(), zone);
+        var sources = new ArrayList<ConversationBasis.Source>();
+        Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, sources);
         String loadable = folder.situation(turn);
         String situation = situations.render(turn, zone) + "\n" + (loadable.isEmpty() ? "" : loadable + "\n")
                 + ConversationTurnEvidence.receipt(mapper, built);
         var effort = admitted.reasoningEffort();
-        return new Context(
+        var context = new Context(
                 path.sessionId(),
                 path.entries(),
                 path.prompt(),
@@ -158,6 +168,15 @@ public class ConversationTurnContexts {
                 Base64.getEncoder()
                         .encodeToString(folder.documentsArchive(
                                 turn, prettyDocuments(built), ContextTimes.local(clock.instant(), zone))));
+        return new Prepared(context, List.copyOf(sources));
+    }
+
+    /**
+     * Binds the sources of a context to the turn's attempt, in the handoff that releases the context: the caller holds
+     * the sandbox and the turn ({@link ConversationTurns#read}).
+     */
+    void bindSources(TurnAttempt turn, Prepared prepared) {
+        turns.bindSources(turn.workspaceId(), turn.turnId(), prepared.sources());
     }
 
     private Map<String, byte[]> prettyDocuments(Map<String, byte[]> documents) {
@@ -258,14 +277,26 @@ public class ConversationTurnContexts {
     }
 
     /** The turn's context documents, each time in them in the developer's zone ({@link ContextTimes}). */
-    private Map<String, byte[]> build(TurnAttempt turn, UUID questionEntryId, ZoneId zone) {
+    private Map<String, byte[]> build(
+            TurnAttempt turn, UUID questionEntryId, ZoneId zone, List<ConversationBasis.Source> sources) {
         var outlineSources = new LinkedHashSet<OutlinePersonCopyScope.Source>();
         Map<String, byte[]> built = contextBuilder.build(new ConversationContextRequest(
                 turn.workspaceId(),
                 turn.accountId(),
                 turn.conversationId(),
                 questionEntryId,
-                (origin, team) -> outlineSources.add(new OutlinePersonCopyScope.Source(origin, team))));
+                new ConversationContextRequest.Sources() {
+                    @Override
+                    public void outlineInstance(String origin, String team) {
+                        outlineSources.add(new OutlinePersonCopyScope.Source(origin, team));
+                    }
+
+                    @Override
+                    public void outlineDocument(long documentId, String file) {
+                        sources.add(new ConversationBasis.Source(
+                                BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, documentId, file));
+                    }
+                }));
         turns.recordOutlineContext(turn.workspaceId(), turn.turnId(), turn.attempt(), turn.runId(), outlineSources);
         Map<String, byte[]> local = new LinkedHashMap<>();
         built.forEach((key, bytes) -> local.put(key, local(bytes, zone)));

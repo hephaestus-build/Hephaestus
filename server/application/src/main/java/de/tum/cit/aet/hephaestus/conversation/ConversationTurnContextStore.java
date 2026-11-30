@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConversationTurnContextStore {
     private final ConversationTurnService turns;
     private final PersonDataCopyFence copies;
+    private final ConversationBasis basis;
 
     public ConversationTurn require(long workspaceId, UUID turnId) {
         return turns.require(workspaceId, turnId);
@@ -24,5 +26,11 @@ public class ConversationTurnContextStore {
             long workspaceId, UUID turnId, int epoch, UUID runId, Collection<OutlinePersonCopyScope.Source> sources) {
         copies.holdForCapture();
         turns.held(workspaceId, turnId, epoch, runId).recordOutlineContext(sources);
+    }
+
+    /** Binds the documents archive's sources in the handoff that releases it ({@link ConversationBasis#bindSources}). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void bindSources(long workspaceId, UUID turnId, Collection<ConversationBasis.Source> sources) {
+        basis.bindSources(workspaceId, turnId, sources);
     }
 }

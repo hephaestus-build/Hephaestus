@@ -407,7 +407,10 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(ConversationTurnContexts.SYSTEM_PROMPT.getBytes(StandardCharsets.UTF_8).length)
                 .as("system prompt bytes")
                 .isLessThanOrEqualTo(15 * 1024);
-        assertThat(ConversationTurnFixtures.contexts(beans).context(attempt).systemPrompt())
+        assertThat(ConversationTurnFixtures.contexts(beans)
+                        .context(attempt)
+                        .context()
+                        .systemPrompt())
                 .isEqualTo(ConversationTurnContexts.SYSTEM_PROMPT);
     }
 
