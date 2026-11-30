@@ -628,7 +628,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /** The messages of the account's conversations as the app shows them, in every workspace, oldest first. */
     @WorkspaceAgnostic("The self-service export reads the account's own messages in every workspace")
     @Query(value = """
-            SELECT w.slug AS workspace, e.conversation_id AS conversationId, e.surface AS surface,
+            SELECT e.id AS id, w.slug AS workspace, e.conversation_id AS conversationId, e.surface AS surface,
                    e.kind AS author, e.text AS text,
                    e.created_at AS writtenAt, e.edited_at AS editedAt
             FROM conversation_entry e
@@ -640,6 +640,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     List<OwnMessage> findOwnMessages(@Param("accountId") long accountId);
 
     interface OwnMessage {
+        UUID getId();
+
         String getWorkspace();
 
         UUID getConversationId();

@@ -337,6 +337,84 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         assertExpired(ready, viewerAccount);
     }
 
+    /**
+     * An answer that showed the frozen feedback repeats its words, so a new export during a stopped erasure leaves the
+     * answer out, as the erasure's redaction will. The teammate's other messages stay.
+     */
+    @Test
+    void shouldLeaveOutTheAnswerThatShowedFrozenFeedbackWhileTheErasureIsActive() {
+        UUID conversation = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at) VALUES (?,?,?,?,?)",
+                conversation,
+                workspace.getId(),
+                teammate,
+                Timestamp.from(AT),
+                Timestamp.from(AT));
+        UUID turn = UUID.randomUUID();
+        UUID run = UUID.randomUUID();
+        jdbc.update(ConversationTurnRunRows.insert(run, workspace.getId(), conversation, "DONE", 1));
+        jdbc.update(
+                "INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,"
+                        + "attempt,run_id,created_at,finished_at) VALUES (?,?,?,?,?,'DONE','APP',1,?,?,?)",
+                turn,
+                workspace.getId(),
+                conversation,
+                teammate,
+                "request-" + turn,
+                run,
+                Timestamp.from(AT),
+                Timestamp.from(AT));
+        message(conversation, turn, 1, "USER", "How do I pin my images?");
+        UUID answer = UUID.randomUUID();
+        jdbc.update(
+                """
+                INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,text,
+                    payload,created_at)
+                VALUES (?,?,?,?,?,2,'ANSWER','APP',?,
+                    jsonb_build_object('type','message','id','pi-' || ?,'message',jsonb_build_object(
+                        'role','assistant','content',jsonb_build_array(
+                            jsonb_build_object('type','text','text',?),
+                            jsonb_build_object('type','toolCall','id','call-' || ?,'name','show_feedback',
+                                'arguments',jsonb_build_object('feedbackId',?,'text',?))))),?)
+                """,
+                answer,
+                workspace.getId(),
+                conversation,
+                teammate,
+                turn,
+                DERIVED,
+                answer.toString(),
+                DERIVED,
+                answer.toString(),
+                derived.toString(),
+                DERIVED,
+                Timestamp.from(AT.plusSeconds(2)));
+        jdbc.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,"
+                        + "conversation_entry_id,created_at,posted_at) VALUES (?,?,?,'CHAT_TURN',1,?,'POSTED',?,?,?,?)",
+                UUID.randomUUID(),
+                workspace.getId(),
+                derived,
+                DERIVED,
+                turn,
+                answer,
+                Timestamp.from(AT),
+                Timestamp.from(AT));
+        message(conversation, turn, 3, "USER", "Thanks.");
+        UUID request = admit();
+        assertThat(request(request).getSelectionsJson())
+                .as("the erasure froze the answer that showed the feedback")
+                .contains(answer.toString());
+        fail(request);
+
+        assertThat(conversations.messages(teammate))
+                .extracting(AccountConversationExport.Message::text)
+                .containsExactly("How do I pin my images?", "Thanks.");
+        long fresh = readyExport(teammate);
+        assertThat(payload(fresh, teammate)).contains("Thanks.").doesNotContain(DERIVED, PIECE);
+    }
+
     /** A generation that read the text before the admission publishes first; the admission's commit expires it. */
     @Test
     void shouldExpireWhatAGenerationPublishesWhileTheAdmissionWaitsForIt() throws Exception {
@@ -414,6 +492,21 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
     private PersonDataRequest request(UUID request) {
         return personData.get(request).request();
+    }
+
+    private void message(UUID conversation, UUID turn, int seq, String kind, String text) {
+        jdbc.update(
+                "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,text,"
+                        + "created_at) VALUES (?,?,?,?,?,?,?,'APP',?,?)",
+                UUID.randomUUID(),
+                workspace.getId(),
+                conversation,
+                teammate,
+                turn,
+                seq,
+                kind,
+                text,
+                Timestamp.from(AT.plusSeconds(seq)));
     }
 
     private UUID delivered(Result result, String body, Instant deliveredAt) {
