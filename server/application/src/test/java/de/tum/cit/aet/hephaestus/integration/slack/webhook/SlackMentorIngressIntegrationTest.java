@@ -1,0 +1,438 @@
+package de.tum.cit.aet.hephaestus.integration.slack.webhook;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
+import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
+import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorIngress;
+import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
+import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
+import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
+import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
+import org.jspecify.annotations.Nullable;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/** Signed DMs at the real webhook, with the mentor's intake stubbed: what it is told, and what the inbox keeps. */
+@TestPropertySource(
+        properties = {
+            "hephaestus.integration.slack.enabled=true",
+            "hephaestus.integration.slack.signing-secret=mentor-signed-fixture",
+            "hephaestus.integration.consumer.claimers=0"
+        })
+class SlackMentorIngressIntegrationTest extends BaseIntegrationTest {
+    private static final String SECRET = "mentor-signed-fixture";
+    private static final String TEAM = "TMENTOR";
+    private static final String ACTOR = "UASKER";
+    private static final String CHANNEL = "DMENTOR";
+
+    @Autowired
+    private WebTestClient http;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private ConnectionAuditRepository audit;
+
+    @MockitoBean
+    private MentorIngress mentor;
+
+    private long workspaceId;
+    private long connectionId;
+    private long accountId;
+
+    @BeforeEach
+    void install() {
+        databaseTestUtils.cleanDatabase();
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("signed-mentor-ingress"));
+        workspaceId = Objects.requireNonNull(workspace.getId());
+        var connection = new Connection(
+                workspace,
+                IntegrationKind.SLACK,
+                TEAM,
+                new ConnectionConfig.SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null, Set.of()));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connectionId =
+                Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+
+        var account = accounts.saveAndFlush(new Account("mentor-ingress-asker"));
+        accountId = Objects.requireNonNull(account.getId());
+        link(ACTOR, accountId);
+
+        when(mentor.route(any(), any())).thenReturn(Producer.MENTOR);
+        when(mentor.admit(any())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isTrue();
+            return new Admission.Admitted(UUID.randomUUID(), null);
+        });
+    }
+
+    private void link(String slackUserId, long account) {
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseGet(() ->
+                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        var identity = new Identity();
+        identity.setAccount(accounts.findById(account).orElseThrow());
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setTeamKey(TEAM);
+        identity.setProviderUserKey(slackUserId);
+        identities.saveAndFlush(identity);
+    }
+
+    @Test
+    void shouldAdmitASignedDmOnceAndHandItsChangesToBothAcrossARouteChange() throws Exception {
+        String root = SlackTs.ofInstant(Instant.now());
+        var question = delivery("EvQuestion", message(root));
+        send(question, "wrong-secret").expectStatus().isUnauthorized().expectBody(Void.class);
+        assertThat(deliveries("EvQuestion")).isZero();
+
+        // The first receipt is lost, and Slack sends the same delivery again.
+        accept(question);
+        accept(question);
+        assertThat(deliveries("EvQuestion")).isOne();
+
+        String source = SlackTs.ofInstant(Instant.now());
+        accept(delivery("EvReply", message(source).put("thread_ts", root)));
+        when(mentor.route(any(), any())).thenReturn(Producer.LEGACY);
+
+        var edit = mapper.createObjectNode().put("subtype", "message_changed");
+        var edited = message(source).put("thread_ts", root);
+        String editRevision = SlackTs.ofInstant(Instant.now());
+        edited.putObject("edited").put("ts", editRevision).put("user", "UOTHEREDITOR");
+        edit.set("message", edited);
+        accept(delivery("EvEdited", edit));
+        accept(delivery("EvEdited", edit));
+        var deletion = delivery("EvDelete", deletion(root));
+        accept(deletion);
+
+        var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
+        verify(mentor, times(4)).admit(admitted.capture());
+        var events = admitted.getAllValues();
+        assertThat(events)
+                .extracting(IngressEnvelope::kind)
+                .containsExactly(
+                        IngressKind.MESSAGE,
+                        IngressKind.MESSAGE,
+                        IngressKind.MESSAGE_EDITED,
+                        IngressKind.MESSAGE_DELETED);
+        assertThat(events.get(0).audience().threadRoot()).isNull();
+        assertThat(events.get(1).audience().threadRoot()).isEqualTo(root);
+        assertThat(events.get(2).audience()).isEqualTo(events.get(1).audience());
+        assertThat(events.get(2).message()).isEqualTo(new MessageRef(source, editRevision));
+        assertThat(events.get(2).actor()).isEqualTo(new VerifiedActor(ACTOR, accountId));
+        assertThat(events.get(3).audience()).isEqualTo(events.get(0).audience());
+        assertThat(events.get(3).message().nativeMessageId()).isEqualTo(root);
+        assertThat(events.get(3).actor()).isEqualTo(new VerifiedActor(ACTOR, accountId));
+        assertThat(events.get(0).eventKey()).isEqualTo(new ProviderEventKey(connectionId, "EvQuestion"));
+        assertThat(events.get(0).binding()).isEqualTo(new Binding(workspaceId, connectionId, TEAM));
+        assertThat(events.get(0).sourceRef()).isEqualTo("provider-event:" + rowId("EvQuestion"));
+        assertThat(events.get(3).sourceRef()).isEqualTo("provider-event:" + rowId("EvDelete"));
+        // The mentor's questions never reach the queue. Each change does, so the stored conversation is erased too.
+        assertThat(state("EvQuestion")).isEqualTo("DONE");
+        assertThat(state("EvReply")).isEqualTo("DONE");
+        assertThat(state("EvEdited")).isEqualTo("QUEUED");
+        assertThat(state("EvDelete")).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldQueueAQuestionUnchangedAndStillTellTheMentorOfItsDeletionOnALegacyRoute() throws Exception {
+        when(mentor.route(any(), any())).thenReturn(Producer.LEGACY);
+        String source = SlackTs.ofInstant(Instant.now());
+        byte[] question = delivery("EvLegacy", message(source));
+        accept(question);
+        verify(mentor, never()).admit(any());
+        assertThat(state("EvLegacy")).isEqualTo("QUEUED");
+        assertThat(payload("EvLegacy")).isEqualTo(new String(question, StandardCharsets.UTF_8));
+        assertThat(producer("EvLegacy")).isNull();
+
+        accept(delivery("EvLegacyDelete", deletion(source)));
+        assertThat(state("EvLegacyDelete")).isEqualTo("QUEUED");
+        verify(mentor).admit(any());
+    }
+
+    @Test
+    void shouldKeepTheFirstStorageWhenSlackRedeliversAQuestionAfterTheRouteChanged() throws Exception {
+        when(mentor.route(any(), any())).thenReturn(Producer.LEGACY);
+        var queued = delivery("EvQueuedFirst", message(SlackTs.ofInstant(Instant.now())));
+        accept(queued);
+        when(mentor.route(any(), any())).thenReturn(Producer.MENTOR);
+        accept(queued);
+        assertThat(deliveries("EvQueuedFirst")).isOne();
+        assertThat(state("EvQueuedFirst")).isEqualTo("QUEUED");
+        verify(mentor, never()).admit(any());
+
+        var handled = delivery("EvHandledFirst", message(SlackTs.ofInstant(Instant.now())));
+        accept(handled);
+        when(mentor.route(any(), any())).thenReturn(Producer.LEGACY);
+        accept(handled);
+        assertThat(deliveries("EvHandledFirst")).isOne();
+        assertThat(state("EvHandledFirst")).isEqualTo("DONE");
+        verify(mentor).admit(any());
+    }
+
+    @Test
+    void shouldRetainNoContentAndAdmitNothingWhenTheAskerIsUnlinked() throws Exception {
+        var event =
+                delivery("EvUnlinked", message(SlackTs.ofInstant(Instant.now())).put("user", "UUNLINKED"));
+        accept(event);
+        var later = accounts.saveAndFlush(new Account("mentor-ingress-later"));
+        link("UUNLINKED", Objects.requireNonNull(later.getId()));
+        accept(event);
+
+        assertThat(deliveries("EvUnlinked")).isOne();
+        assertThat(state("EvUnlinked")).isEqualTo("DONE");
+        assertThat(payload("EvUnlinked")).isEqualTo("{}");
+        verify(mentor, never()).admit(any());
+    }
+
+    @Test
+    void shouldAdmitNothingWhenTheQuestionIsOlderThanTheLatestActivation() throws Exception {
+        String beforeReconnect = SlackTs.ofInstant(Instant.now().minusSeconds(60));
+        audit.saveAndFlush(new ConnectionAudit(
+                connections.findById(connectionId).orElseThrow(),
+                "connection.state",
+                IntegrationState.UNINSTALLED,
+                IntegrationState.ACTIVE,
+                "SYSTEM",
+                null,
+                null,
+                null));
+
+        accept(delivery("EvOld", message(beforeReconnect)));
+        accept(delivery("EvNew", message(SlackTs.ofInstant(Instant.now()))));
+
+        assertThat(payload("EvOld")).isEqualTo("{}");
+        var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
+        verify(mentor).admit(admitted.capture());
+        assertThat(admitted.getValue().eventKey().nativeEventId()).isEqualTo("EvNew");
+    }
+
+    @Test
+    void shouldRollBackWhenAWorkspacePurgeHoldsTheWorkspaceAndAdmitOnceOnTheRetry() throws Exception {
+        String source = SlackTs.ofInstant(Instant.now());
+        var question = delivery("EvPurgeRace", message(source));
+        contendWithWorkspacePurge(question, "EvPurgeRace");
+        accept(question);
+        accept(question);
+        assertThat(deliveries("EvPurgeRace")).isOne();
+
+        var change = delivery("EvDeleteRace", deletion(source));
+        contendWithWorkspacePurge(change, "EvDeleteRace");
+        accept(change);
+        accept(change);
+        assertThat(deliveries("EvDeleteRace")).isOne();
+        verify(mentor, times(2)).admit(any());
+    }
+
+    private void contendWithWorkspacePurge(byte[] event, String eventId) throws Exception {
+        try (var replica = dataSource.getConnection();
+                var lock = replica.prepareStatement("SELECT id FROM workspace WHERE id = ? FOR UPDATE")) {
+            replica.setAutoCommit(false);
+            lock.setLong(1, workspaceId);
+            lock.executeQuery();
+            send(event, SECRET).expectStatus().isEqualTo(503).expectBody(Void.class);
+            assertThat(deliveries(eventId)).isZero();
+            // The purge takes the connection next, so the failed receive must have released it.
+            try (var connection =
+                    replica.prepareStatement("SELECT id FROM connection WHERE id = ? FOR UPDATE NOWAIT")) {
+                connection.setLong(1, connectionId);
+                connection.executeQuery();
+            }
+            replica.rollback();
+        }
+    }
+
+    @Test
+    void shouldStoreNothingWhenHephaestusOrAnotherAppPostsOnAMentorRoute() throws Exception {
+        String ts = SlackTs.ofInstant(Instant.now());
+        accept(delivery("EvBotUser", message(ts).put("user", "UHEPHAESTUS")));
+        accept(delivery("EvBotId", message(ts).put("bot_id", "BOTHER")));
+        accept(delivery("EvAppId", message(ts).put("app_id", "AOTHER")));
+
+        var edit = mapper.createObjectNode().put("subtype", "message_changed");
+        var edited = message(ts).put("app_id", "AHEPHAESTUS");
+        edited.putObject("edited").put("ts", SlackTs.ofInstant(Instant.now()));
+        edit.set("message", edited);
+        accept(delivery("EvBotEdit", edit));
+
+        assertThat(deliveries("EvBotUser")).isZero();
+        assertThat(deliveries("EvBotId")).isZero();
+        assertThat(deliveries("EvAppId")).isZero();
+        assertThat(state("EvBotEdit")).isEqualTo("QUEUED");
+        verify(mentor, never()).admit(any());
+    }
+
+    @Test
+    void shouldAdmitNothingWhenAnEditContradictsItsOwnRoute() throws Exception {
+        String source = SlackTs.ofInstant(Instant.now());
+        var changed = mapper.createObjectNode().put("subtype", "message_changed");
+        var edited = message(source).put("channel", "DOTHER");
+        edited.putObject("edited").put("ts", SlackTs.ofInstant(Instant.now()));
+        changed.set("message", edited);
+
+        accept(delivery("EvContradictoryEdit", changed));
+
+        assertThat(state("EvContradictoryEdit")).isEqualTo("QUEUED");
+        verify(mentor, never()).admit(any());
+    }
+
+    private ObjectNode message(String ts) {
+        return mapper.createObjectNode()
+                .put("user", ACTOR)
+                .put("ts", ts)
+                .put("text", "Please help with <https://example.test/archives/DOTHER/p123|a different thread>");
+    }
+
+    private ObjectNode deletion(String deletedTs) {
+        var deletion = mapper.createObjectNode()
+                .put("subtype", "message_deleted")
+                .put("deleted_ts", deletedTs)
+                .put("event_ts", SlackTs.ofInstant(Instant.now()));
+        deletion.set("previous_message", message(deletedTs));
+        return deletion;
+    }
+
+    private byte[] delivery(String eventId, ObjectNode event) {
+        event.put("type", "message").put("channel", CHANNEL).put("channel_type", "im");
+        var envelope = mapper.createObjectNode()
+                .put("type", "event_callback")
+                .put("team_id", TEAM)
+                .put("event_id", eventId);
+        envelope.set("event", event);
+        return mapper.writeValueAsBytes(envelope);
+    }
+
+    private WebTestClient.ResponseSpec send(byte[] body, String secret) throws GeneralSecurityException {
+        String ts = Long.toString(Instant.now().getEpochSecond());
+        var mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        mac.update(("v0:" + ts + ":").getBytes(StandardCharsets.UTF_8));
+        return http.post()
+                .uri(ApiWebTestClient.root(context, "/webhooks/slack"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Slack-Request-Timestamp", ts)
+                .header("X-Slack-Signature", "v0=" + HexFormat.of().formatHex(mac.doFinal(body)))
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private void accept(byte[] body) throws GeneralSecurityException {
+        send(body, SECRET).expectStatus().isAccepted().expectBody(Void.class);
+    }
+
+    private long deliveries(String eventId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                Long.class,
+                workspaceId,
+                "slack-" + eventId));
+    }
+
+    private long rowId(String eventId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                Long.class,
+                workspaceId,
+                "slack-" + eventId));
+    }
+
+    private @Nullable String state(String eventId) {
+        return jdbc.queryForObject(
+                "SELECT state FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                String.class,
+                workspaceId,
+                "slack-" + eventId);
+    }
+
+    private @Nullable String payload(String eventId) {
+        return jdbc.queryForObject(
+                "SELECT convert_from(payload, 'UTF8') FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                String.class,
+                workspaceId,
+                "slack-" + eventId);
+    }
+
+    private @Nullable String producer(String eventId) {
+        return jdbc.queryForObject(
+                "SELECT headers->>? FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                String.class,
+                ProviderEvent.PRODUCER,
+                workspaceId,
+                "slack-" + eventId);
+    }
+}
