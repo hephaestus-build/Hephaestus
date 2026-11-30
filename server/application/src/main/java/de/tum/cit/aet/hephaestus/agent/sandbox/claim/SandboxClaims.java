@@ -21,8 +21,16 @@ public interface SandboxClaims {
     /** Deletes the claim and waits for its sandbox to be gone; a claim that is gone is no error. */
     void delete(String name);
 
-    /** The names of the claims that this owner created, in the sandbox namespace. */
-    List<String> names();
+    /** The claims that this owner created, in the sandbox namespace, in one read. */
+    List<ListedClaim> list();
+
+    /**
+     * A claim as the list shows it.
+     *
+     * @param finished the claim reports {@code Finished=True}: its sandbox's Pod reached a terminal phase, so the
+     *     sandbox never calls the gateway again
+     */
+    record ListedClaim(String name, boolean finished) {}
 
     /**
      * How the sandbox's Pod ended, as its status shows it; empty when the Pod is gone. The Pod's spec holds the

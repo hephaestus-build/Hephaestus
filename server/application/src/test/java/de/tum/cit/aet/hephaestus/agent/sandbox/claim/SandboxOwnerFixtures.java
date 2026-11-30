@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.sandbox.claim;
 
 import de.tum.cit.aet.hephaestus.agent.adapter.ConversationSandboxCopiesAdapter;
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationAccess;
@@ -36,6 +38,19 @@ public final class SandboxOwnerFixtures {
                 beans.getBean(TransactionTemplate.class),
                 "http://gateway:8081",
                 host -> "10.43.0.12",
+                new SimpleMeterRegistry());
+    }
+
+    /** The real reaper over the test database, with the context's capacity limits and these claims. */
+    public static AgentSandboxReaper reaper(ApplicationContext beans, SandboxClaims claims) {
+        var runs = beans.getBean(AgentRuns.class);
+        var issuer = new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate()));
+        return new AgentSandboxReaper(
+                beans.getBean(AgentSandboxRepository.class),
+                owner(beans, issuer, runs, claims),
+                claims,
+                runs.capacity(),
+                beans.getBean(TransactionTemplate.class),
                 new SimpleMeterRegistry());
     }
 

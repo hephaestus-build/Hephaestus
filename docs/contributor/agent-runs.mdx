@@ -881,6 +881,14 @@ The alert `HephaestusAgentSandboxUnisolated` fires on each such sandbox.
   The claim holds a run before its attempt starts, so the sandbox has nothing of that attempt.
   When the hold lifts or runs out, the run is due again, and the dispatch starts a new sandbox for it.
 
+Next, the reaper lists the claims of the namespace once. It reads the `READY` rows before the list.
+It takes back a `READY` sandbox whose claim is not in the list (`lost`). A `REQUESTED` sandbox can still be creating its claim, so only the start limit takes it back.
+It also takes back a `REQUESTED` or `READY` sandbox whose claim has the condition `Finished=True` (`finished`).
+The controller sets this condition only when the sandbox's Pod is in a terminal phase, as when the Pod exited at a server rollout.
+Without this rule, such a row stays live until its shutdown time, because the run of its subject waits in the queue.
+The subject then gets no new sandbox. The row of a review also takes the starting place of its model pool, so no review of that pool starts.
+The statement names the claim, so a newer sandbox of the same subject stays.
+
 Then the reaper deletes the claims of the `DELETING` rows, and the rows after them. A claim that the API refuses stays for the next pass.
 Each claim deletion records how its sandbox ended (`AgentSandboxes.deleteClaim`). It reads the Pod's status before the claim deletion. It records the end only when its own statement deletes the row. A refused deletion therefore records nothing. Two replicas that delete the same row, or a later tick that repeats a deletion, record one end. `SandboxEnd` classifies the end. A sandbox that the reaper took back as lost ended as `deleted`, and its Pod is not read. A failed read records `unread` and never stops the deletion.
 Last, the reaper deletes each claim with the label `hephaestus.build/sandbox-id` that no row names, as after a workspace purge. Claims without the label, such as the isolation gate's, are not the server's.

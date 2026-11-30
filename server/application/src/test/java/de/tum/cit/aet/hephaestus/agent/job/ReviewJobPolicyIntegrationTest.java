@@ -66,6 +66,7 @@ import de.tum.cit.aet.hephaestus.agent.runtime.AgentResult;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxClaims;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agent.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
@@ -121,6 +122,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -1862,6 +1864,43 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldOpenThePoolAgainOnceTheReaperTakesBackTheSandboxOfAFinishedClaim() {
+        var pool = poolScenario();
+        var requeued = queued(pool.selected());
+        var next = queued(pool.selected());
+        // The review's sandbox leased its run, then its Pod exited at a rollout and the run went back to the queue.
+        // The controller keeps the claim with Finished=True, and the row stays READY.
+        String claim = startSandbox(requeued, "READY");
+        var finished = new AtomicBoolean();
+        var claims = mock(SandboxClaims.class);
+        when(claims.list())
+                .thenAnswer(call -> jdbc
+                        .queryForList(
+                                "SELECT claim_name FROM agent_sandbox WHERE state IN ('REQUESTED','READY')",
+                                String.class)
+                        .stream()
+                        .map(name -> new SandboxClaims.ListedClaim(name, finished.get() && name.equals(claim)))
+                        .toList());
+        var reaper = SandboxOwnerFixtures.reaper(context, claims);
+        var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
+        var reviews = EnumSet.of(AgentRunKind.REVIEW);
+
+        reaper.reap();
+        assertThat(admission.pass(reviews).admits(due(next)))
+                .as("a sandbox whose claim still runs keeps the pool's starting place")
+                .isFalse();
+
+        finished.set(true);
+        reaper.reap();
+
+        assertThat(admission.pass(reviews).admits(due(next)))
+                .as("the sandbox of a finished claim gives the place back, so the pool starts its next review")
+                .isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_sandbox WHERE claim_name = ?", Long.class, claim))
+                .isZero();
+    }
+
+    @Test
     void shouldAdmitAReviewWhoseSnapshotNamesNoPoolAndLeaveItToTheClaim() {
         var pool = poolScenario();
         var job = queued(pool.selected());
@@ -1899,13 +1938,21 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     /** A sandbox that has started for the job's run and has not claimed it yet. */
     private void startSandbox(ReviewJob job) {
+        startSandbox(job, "REQUESTED");
+    }
+
+    /** @return the name of the sandbox's claim */
+    private String startSandbox(ReviewJob job, String state) {
+        String claim = "review-" + UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO agent_sandbox(id,workspace_id,subject_key,kind,claim_name,state,shutdown_at)"
-                        + " SELECT ?, r.workspace_id, r.concurrency_key, 'REVIEW', ?, 'REQUESTED', now()+interval '1 hour'"
+                        + " SELECT ?, r.workspace_id, r.concurrency_key, 'REVIEW', ?, ?, now()+interval '1 hour'"
                         + " FROM agent_run r WHERE r.id=?",
                 UUID.randomUUID(),
-                "review-" + UUID.randomUUID(),
+                claim,
+                state,
                 job.getRunId());
+        return claim;
     }
 
     private static AgentRuns.DueRun due(ReviewJob job) {

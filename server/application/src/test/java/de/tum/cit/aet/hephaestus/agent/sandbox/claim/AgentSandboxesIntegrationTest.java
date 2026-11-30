@@ -103,6 +103,10 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
 
     /** Each limit of the capacity home at its floor of one second, except the idle limit of a conversation. */
     private AgentSandboxReaper reaper(Duration conversationIdle) {
+        return reaper(Duration.ofSeconds(1), conversationIdle);
+    }
+
+    private AgentSandboxReaper reaper(Duration start, Duration conversationIdle) {
         return new AgentSandboxReaper(
                 repository,
                 sandboxes,
@@ -115,7 +119,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                         5,
                         Duration.ofMinutes(10),
                         Duration.ofSeconds(30),
-                        Duration.ofSeconds(1),
+                        start,
                         Duration.ofSeconds(1),
                         conversationIdle,
                         Duration.ofHours(2)),
@@ -743,6 +747,84 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         var next = ensure(subject, AgentSandboxKind.REVIEW);
         assertThat(next.id()).isNotEqualTo(lost.id());
         assertThat(claims.created).containsKey(claimName(next));
+    }
+
+    @Test
+    void shouldTakeBackALiveSandboxWhoseClaimFinishedWhileItsSubjectStillNeedsIt() {
+        // A rollout ended the old server and the Pods of its review sandboxes exited. The controller kept each claim
+        // with Finished=True, and each subject's run waits in the queue, so neither the lost nor the idle rule applies.
+        String subject = "review:" + UUID.randomUUID();
+        queueRun(subject);
+        var exited = ensure(subject, AgentSandboxKind.REVIEW);
+        sandboxes.authenticate(token(exited));
+        String failedStart = "review:" + UUID.randomUUID();
+        queueRun(failedStart);
+        var failed = ensure(failedStart, AgentSandboxKind.REVIEW);
+        String running = "review:" + UUID.randomUUID();
+        queueRun(running);
+        var live = ensure(running, AgentSandboxKind.REVIEW);
+        sandboxes.authenticate(token(live));
+        String starting = "review:" + UUID.randomUUID();
+        queueRun(starting);
+        var requested = ensure(starting, AgentSandboxKind.REVIEW);
+        claims.finished.add(claimName(exited));
+        claims.finished.add(claimName(failed));
+        claims.pods.put(claimName(exited), new SandboxClaims.PodEnd("Succeeded", null, "Completed", 0, 0, false));
+        keepClaimsOfOtherReadySandboxes(Set.of());
+        // The start limit is far off, so only the finished claim can take back the requested sandbox.
+        var reaper = reaper(Duration.ofHours(1), Duration.ofHours(1));
+
+        var retired = new ArrayList<Map<String, Object>>();
+        var ended = ended(() -> retired.addAll(takenBack(reaper::reap, claimName(exited))), claimName(exited));
+
+        assertThat(retired)
+                .singleElement()
+                .satisfies(event -> assertThat(event).containsEntry("sandbox.reason", "finished"));
+        assertThat(ended)
+                .as("its claim is deleted in the same tick, with the end its Pod shows")
+                .singleElement()
+                .satisfies(end -> assertThat(end)
+                        .containsEntry("sandbox.reason", "completed")
+                        .containsEntry("sandbox.exit_code", 0));
+        assertThat(repository.findById(exited.id())).isEmpty();
+        assertThat(repository.findById(failed.id()))
+                .as("a finished claim ends a sandbox that never called the gateway too")
+                .isEmpty();
+        assertThat(claims.created).doesNotContainKeys(claimName(exited), claimName(failed));
+        assertThat(meters.counter(AgentMetrics.AGENT_SANDBOX_REAPED, "reason", "finished")
+                        .count())
+                .isEqualTo(2);
+        assertThat(state(live)).as("a running sandbox keeps its row").isEqualTo("READY");
+        assertThat(state(requested))
+                .as("a sandbox that is still starting keeps its row")
+                .isEqualTo("REQUESTED");
+        var next = ensure(subject, AgentSandboxKind.REVIEW);
+        assertThat(next.id()).as("the subject gets a new sandbox").isNotEqualTo(exited.id());
+        assertThat(claims.created).containsKey(claimName(next));
+    }
+
+    @Test
+    void shouldLeaveTheNewerSandboxOfASubjectWhenTheClaimOfItsOlderOneFinished() {
+        String subject = "review:" + UUID.randomUUID();
+        queueRun(subject);
+        var older = ensure(subject, AgentSandboxKind.REVIEW);
+        sandboxes.authenticate(token(older));
+        // Another replica took the older sandbox back, and its claim delete failed; the subject started a newer one.
+        transactions.executeWithoutResult(status -> repository.releaseSandbox(older.id(), workspace));
+        var newer = ensure(subject, AgentSandboxKind.REVIEW);
+        sandboxes.authenticate(token(newer));
+        claims.finished.add(claimName(older));
+        keepClaimsOfOtherReadySandboxes(Set.of());
+
+        reaper(Duration.ofHours(1)).reap();
+
+        assertThat(repository.findLive(workspace, subject))
+                .as("the finished claim names only its own sandbox")
+                .hasValueSatisfying(row -> assertThat(row.getId()).isEqualTo(newer.id()));
+        assertThat(meters.counter(AgentMetrics.AGENT_SANDBOX_REAPED, "reason", "finished")
+                        .count())
+                .isZero();
+        assertThat(claims.created).doesNotContainKey(claimName(older));
     }
 
     @Test
