@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 
+import com.slack.api.model.block.ActionsBlock;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.SectionBlock;
 import com.slack.api.model.block.composition.MarkdownTextObject;
+import com.slack.api.model.block.composition.PlainTextObject;
+import com.slack.api.model.block.element.ButtonElement;
 import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.core.action.ActionEnded;
@@ -12,10 +15,11 @@ import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectIntent;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEffectProof;
@@ -24,6 +28,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Proof;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
+import de.tum.cit.aet.hephaestus.mentor.spi.Route;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,6 +37,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -45,18 +52,27 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/** Writes the fixed Slack retention notice after the runtime's render and wire proofs. */
+/**
+ * Posts a mentor effect on its pinned Slack DM route, after the runtime's proof at render and again at the write fence.
+ * The copy of each fixed line lives here, keyed by the effect's kind. Notification text never holds an answer's words.
+ */
 @Component
 @ConditionalOnServerRole
 class MentorSlackEffectAdapter implements ActionAdapter {
     private static final Duration RETRY_DELAY = Duration.ofSeconds(2);
     private static final int PROOF_TIMEOUT_SECONDS = 2;
     private static final int READBACK_PAGES = 3;
+    private static final String RECEIPT = "Hephaestus received your message.";
     private static final String NOTICE = "Slack may retain and export this DM, including Hephaestus replies.";
+    private static final String CONTINUATION = "Continue this in Hephaestus.";
+    private static final String ANSWERED = "Hephaestus replied.";
+    private static final String OPEN_IN_APP = "mentor_open_in_app";
 
     private final ObjectProvider<SlackMessageService> messages;
     private final ObjectProvider<SlackHephaestusUiLinks> links;
     private final ObjectProvider<MentorEffectProof> runtime;
+    private final ModelLinkHosts linkHosts;
+    private final WorkspaceSummaryQuery workspaces;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final TransactionTemplate proofs;
@@ -65,12 +81,16 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             ObjectProvider<SlackMessageService> messages,
             ObjectProvider<SlackHephaestusUiLinks> links,
             ObjectProvider<MentorEffectProof> runtime,
+            ModelLinkHosts linkHosts,
+            WorkspaceSummaryQuery workspaces,
             ObjectMapper mapper,
             Clock clock,
             PlatformTransactionManager transactions) {
         this.messages = messages;
         this.links = links;
         this.runtime = runtime;
+        this.linkHosts = linkHosts;
+        this.workspaces = workspaces;
         this.mapper = mapper;
         this.clock = clock;
         this.proofs = new TransactionTemplate(transactions);
@@ -156,20 +176,15 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             return attempt.writeStarted() ? new ActionResult.Reread(delay) : new ActionResult.Retry(delay);
         }
         if (attempt.writeStarted()) {
+            // The complete history proves that the post is absent. A deferral refunds this readback and clears the
+            // write marker, so the next send passes admission again.
             return canWait(intent.deadline(), RETRY_DELAY)
-                    ? new ActionResult.Retry(RETRY_DELAY)
+                    ? new ActionResult.Defer(RETRY_DELAY)
                     : new ActionResult.Cancelled(ActionStopReason.ABSENT);
         }
-        if (!(allowed.render() instanceof RenderProjection.FixedText fixed)
-                || fixed.kind() != EffectKind.RETENTION_NOTICE
-                || intent.kind() != fixed.kind()) {
-            return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
-        }
-        var ui = links.getIfAvailable();
-        String settings = ui == null ? "" : ui.userSettingsUrl();
-        if (settings.isBlank()) return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
-        String url = settings + "#slack-dm-binding-" + route.connectionId();
-        var rendered = withLink(NOTICE, NOTICE, url, "Use my personal context in Slack DMs");
+        if (allowed.render().kind() != intent.kind()) return refused(attempt, ProofRefusal.OBSERVATION_MISMATCH);
+        var rendered = render(intent, allowed.render()).orElse(null);
+        if (rendered == null) return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
         return write(
                 attempt,
                 proof,
@@ -179,14 +194,76 @@ class MentorSlackEffectAdapter implements ActionAdapter {
                         .ts());
     }
 
-    private static Rendered withLink(String body, String fallback, String url, String label) {
-        var blocks = new ArrayList<>(SlackConversationPosts.markdown(body, Set.of()));
+    /**
+     * The effect's post; empty when it links into Hephaestus and this instance has no web address, or for a retraction,
+     * which deletes a post instead of writing one.
+     */
+    private Optional<Rendered> render(EffectIntent intent, RenderProjection projection) {
+        return switch (projection) {
+            case RenderProjection.Answer answer -> answer(intent, answer);
+            case RenderProjection.Retract retract -> Optional.empty();
+            case RenderProjection.FixedText fixed ->
+                switch (fixed.kind()) {
+                    case RECEIPT -> Optional.of(line(RECEIPT));
+                    case RETENTION_NOTICE -> notice(intent.route());
+                    case CONTINUATION ->
+                        openInApp(intent).map(open -> {
+                            var blocks = new ArrayList<>(SlackConversationPosts.markdown(CONTINUATION, Set.of()));
+                            blocks.add(open);
+                            return new Rendered(List.copyOf(blocks), CONTINUATION);
+                        });
+                    case TERMINAL_FAILURE -> Optional.of(line(SlackConversationPosts.FAILED_REPLY));
+                    case ANSWER, RETRACT -> throw new IllegalStateException(fixed.kind() + " has no fixed text");
+                };
+        };
+    }
+
+    private static Rendered line(String text) {
+        return new Rendered(SlackConversationPosts.markdown(text, Set.of()), text);
+    }
+
+    private Optional<Rendered> notice(Route route) {
+        var ui = links.getIfAvailable();
+        String settings = ui == null ? "" : ui.userSettingsUrl();
+        if (settings.isBlank()) return Optional.empty();
+        var blocks = new ArrayList<>(SlackConversationPosts.markdown(NOTICE, Set.of()));
         blocks.add(SectionBlock.builder()
                 .text(MarkdownTextObject.builder()
-                        .text("<" + url + "|" + label + ">")
+                        .text("<" + settings + "#slack-dm-binding-" + route.connectionId()
+                                + "|Use my personal context in Slack DMs>")
                         .build())
                 .build());
-        return new Rendered(List.copyOf(blocks), fallback);
+        return Optional.of(new Rendered(List.copyOf(blocks), NOTICE));
+    }
+
+    private Optional<Rendered> answer(EffectIntent intent, RenderProjection.Answer answer) {
+        long workspace = intent.route().workspaceId();
+        var blocks = new ArrayList<>(SlackConversationPosts.answer(answer.text(), linkHosts.forWorkspace(workspace)));
+        if (answer.appContinuation()) {
+            var open = openInApp(intent).orElse(null);
+            if (open == null) return Optional.empty();
+            blocks.add(open);
+        }
+        blocks.addAll(SlackConversationPosts.aiLabelBlocks(workspaces
+                .findById(workspace)
+                .map(WorkspaceSummaryQuery.WorkspaceSummary::displayName)
+                .orElse(null)));
+        return Optional.of(new Rendered(List.copyOf(blocks), ANSWERED));
+    }
+
+    /** The button that opens the effect's request in the app; the app checks the reader's access again. */
+    private Optional<LayoutBlock> openInApp(EffectIntent intent) {
+        var ui = links.getIfAvailable();
+        var request = Objects.requireNonNull(intent.request(), "Every effect but the notice has a request");
+        String url = ui == null ? "" : ui.mentorRequestUrl(request.requestId());
+        if (url.isBlank()) return Optional.empty();
+        return Optional.of(ActionsBlock.builder()
+                .elements(List.of(ButtonElement.builder()
+                        .actionId(OPEN_IN_APP)
+                        .text(PlainTextObject.builder().text("Open in app").build())
+                        .url(url)
+                        .build()))
+                .build());
     }
 
     private ActionResult write(
@@ -201,13 +278,10 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             var receipt = send.apply(() -> {
                 try {
                     boolean admitted = attempt.fence().beginWrite(() -> {
-                        Proof current = proof.check(allowed.intent().ref(), observation);
-                        if (allowed.equals(current)) return true;
-                        refusal.set(
-                                current instanceof Proof.Refused denied
-                                        ? denied.reason()
-                                        : ProofRefusal.AUTHORIZATION_CHANGED);
-                        return false;
+                        var changed =
+                                changed(allowed, proof.check(allowed.intent().ref(), observation));
+                        changed.ifPresent(refusal::set);
+                        return changed.isEmpty();
                     });
                     if (admitted) status.set(WireDecision.ADMITTED);
                     return admitted;
@@ -244,6 +318,18 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         }
     }
 
+    /** Why the proof at the write fence no longer allows the rendered post; empty when it is the same proof. */
+    private static Optional<ProofRefusal> changed(Proof.Allowed rendered, Proof current) {
+        if (current instanceof Proof.Refused denied) return Optional.of(denied.reason());
+        if (current instanceof Proof.Allowed allowed
+                && rendered.render() instanceof RenderProjection.Answer before
+                && allowed.render() instanceof RenderProjection.Answer after
+                && !before.textDigest().equals(after.textDigest())) {
+            return Optional.of(ProofRefusal.VERSION_STALE);
+        }
+        return rendered.equals(current) ? Optional.empty() : Optional.of(ProofRefusal.AUTHORIZATION_CHANGED);
+    }
+
     private static Duration retryDelay(SlackSendException failure) {
         return failure.isRateLimited()
                 ? Duration.ofMillis(failure.retryAfterMillis()).plusMillis(999).truncatedTo(ChronoUnit.SECONDS)
@@ -259,6 +345,13 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     private static ActionResult refused(ActionAttempt attempt, ProofRefusal reason) {
+        // These pass with time: the effect is released, the person's notice is delivered, or the next attempt reads
+        // Slack again. The effect's deadline ends the wait.
+        if (reason == ProofRefusal.HELD
+                || reason == ProofRefusal.NOTICE_UNCONFIRMED
+                || reason == ProofRefusal.OBSERVATION_STALE) {
+            return contention(attempt);
+        }
         if (attempt.writeStarted()) return unconfirmed();
         return new ActionResult.Cancelled(
                 reason == ProofRefusal.DEADLINE_PASSED ? ActionStopReason.EXPIRED : ActionStopReason.WITHDRAWN, reason);

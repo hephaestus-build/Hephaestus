@@ -23,6 +23,11 @@ public class SlackHephaestusUiLinks {
         return webappUrl + "/settings";
     }
 
+    /** A mentor request in the signed-in person's own app; empty when the instance has no webapp address. */
+    public String mentorRequestUrl(UUID requestId) {
+        return webappUrl.isBlank() ? "" : webappUrl + "/mentor?request=" + requestId;
+    }
+
     /** A message in the developer's Hephaestus conversation; empty when the instance has no webapp address. */
     public String conversationEntryUrl(String workspaceSlug, UUID entryId) {
         if (webappUrl.isBlank()) {
