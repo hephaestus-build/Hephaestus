@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
-import de.tum.cit.aet.hephaestus.agent.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
@@ -87,12 +86,16 @@ public class ReviewJobCompletionService {
                 || (admitted
                         && output != null
                         && output.path(ReviewJobTerminal.MEASURED).isObject());
-        // A review that no model may read ends with the team AI rule's reason, however its job ended: a run the proxy
-        // refused, a seal that admitted nothing, an interrupted or failed attempt. A cancel keeps its own reason. A
-        // rule that cannot be read throws, so this job settles on a later tick (#5527).
+        boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED;
+        // A review that the team AI rule stopped ends with the rule's reason. A cancel keeps its own reason. A job that
+        // completed or admitted takes it only from what its claim, staging or seal recorded, because the rule can
+        // change
+        // after the feedback was delivered. Any other job reads the rule now: the proxy refuses a call by ending the
+        // attempt, and that records nothing on the job. A rule that cannot be read throws, so this job settles on a
+        // later tick (#5527).
         boolean teamRefused = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED
-                : (admitted && teamWithheldComposition(job)) || !teamAi.permits(job.getWorkspaceId(), review.id());
+                : teamRecorded(job) || (!completed && !admitted && !teamAi.permits(job.getWorkspaceId(), review.id()));
         var ended = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.NO_SANDBOX_ROOM
                         ? ReviewStopReason.NO_SANDBOX_ROOM
@@ -146,7 +149,6 @@ public class ReviewJobCompletionService {
                         "Runtime execution ended without a result for this practice (" + runtimeReason.name() + ").");
             }
         }
-        boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED;
         job.setProcessingStatus(completed ? ProcessingStatus.DONE : ProcessingStatus.FAILED);
         jobs.saveAndFlush(job);
         if (review.kind() == ReviewKind.SCAN) return;
@@ -157,19 +159,19 @@ public class ReviewJobCompletionService {
         boolean authorityChanged = reason == ReviewStopReason.AUTHORITY_CHANGED;
         // A review stopped for its access before it admitted anything says so, never that it failed. A review that the
         // team AI rule stopped ends partial only when it keeps a result: one its seal wrote, or one that capture
-        // reused. A seal that withheld every candidate still marks the job admitted.
-        boolean teamKept = teamRefused && keptResults(job);
-        var status = job.getStatus() == ReviewJobStatus.CANCELLED
-                        || (authorityChanged && !admitted)
-                        || (teamRefused && !teamKept)
-                ? ReviewStatus.CANCELLED
-                : refusal != null || teamRefused
-                        ? ReviewStatus.PARTIAL
-                        : completed
-                                ? runtimeIncomplete ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE
-                                : admitted || job.getExecutionStartedAt() != null
-                                        ? ReviewStatus.PARTIAL
-                                        : ReviewStatus.FAILED;
+        // reused, also when its claim cancelled a later attempt. A seal that withheld every candidate still marks the
+        // job admitted.
+        var status = teamRefused
+                ? keptResults(job) ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED
+                : job.getStatus() == ReviewJobStatus.CANCELLED || (authorityChanged && !admitted)
+                        ? ReviewStatus.CANCELLED
+                        : refusal != null
+                                ? ReviewStatus.PARTIAL
+                                : completed
+                                        ? runtimeIncomplete ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE
+                                        : admitted || job.getExecutionStartedAt() != null
+                                                ? ReviewStatus.PARTIAL
+                                                : ReviewStatus.FAILED;
         boolean unconfirmed = RefusalOutcome.COMPOSITION_UNCONFIRMED.name().equals(outcome);
         var stop = teamRefused
                 ? ReviewStopReason.TEAM_AI_NOT_PERMITTED
@@ -198,15 +200,20 @@ public class ReviewJobCompletionService {
                         .isEmpty();
     }
 
-    /** Whether the composition claim withheld the job's destinations for the team AI rule. */
-    private static boolean teamWithheldComposition(ReviewJob job) {
+    /**
+     * Whether a stage of the job recorded a stop for the team AI rule: the composition claim withheld the destinations,
+     * or staging or the seal withheld a practice.
+     */
+    private static boolean teamRecorded(ReviewJob job) {
         var capture = job.getCapture();
-        return capture != null
-                && CompositionStop.TEAM_AI_NOT_PERMITTED
-                        .name()
-                        .equals(capture.path("compositionClaim")
-                                .path("snapshot")
-                                .path("withholdOnly")
-                                .asString(""));
+        if (capture == null || !ResultAdmissionService.isAdmitted(job)) return false;
+        String team = ReviewStopReason.TEAM_AI_NOT_PERMITTED.name();
+        if (team.equals(capture.path("compositionClaim")
+                .path("snapshot")
+                .path("withholdOnly")
+                .asString(""))) return true;
+        for (var withheld : capture.path("withheld"))
+            if (team.equals(withheld.path("reason").asString(""))) return true;
+        return false;
     }
 }

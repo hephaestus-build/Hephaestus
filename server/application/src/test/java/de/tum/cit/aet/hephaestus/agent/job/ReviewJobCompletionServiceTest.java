@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -426,14 +427,15 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     /**
-     * #5527 rows 6 and 7: however a job of a review that the team AI rule refuses ended before it admitted anything, a
-     * run the proxy refused, a seal of nothing, an interrupted or failed attempt, its practices are withheld with the
-     * team reason and the review ends cancelled with it, never with a runtime or provider reason.
+     * #5527 rows 6 and 7: a job of a review that the team AI rule refuses, which ended before it admitted anything and did
+     * not complete, a run the proxy refused, an interrupted or failed attempt, withholds its practices with the team
+     * reason, and the review ends cancelled with it, never with a runtime or provider reason. The proxy records nothing
+     * on the job, so settlement reads the rule.
      */
     @ParameterizedTest
     @EnumSource(
             value = ReviewJobStatus.class,
-            names = {"COMPLETED", "FAILED", "TIMED_OUT"})
+            names = {"FAILED", "TIMED_OUT"})
     void shouldEndAJobOfRefusedTeamWorkThatAdmittedNothingWithTheTeamReason(ReviewJobStatus ended) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ended);
@@ -460,8 +462,8 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     /**
-     * #5527 row 7: a job that admitted results before the rule refused, by a seal or by reuse, keeps them; the review ends
-     * partial with the team reason, never complete and never with a composition or runtime reason.
+     * #5527 row 7: a job whose seal withheld a practice for the team rule keeps the results it wrote before; the review
+     * ends partial with the team reason, never complete and never with a composition or runtime reason.
      */
     @Test
     void shouldEndAnAdmittedJobOfRefusedTeamWorkAsPartialWithTheTeamReason() {
@@ -469,11 +471,11 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "COMPOSITION_UNCONFIRMED"));
         var capture = new JsonMapper().createObjectNode();
         keptResult(capture);
+        teamWithheld(capture);
         job.setCapture(capture);
-        teamAi = (workspaceId, reviewId) -> false;
+        teamAi = ruleNotRead();
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -486,6 +488,10 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                                 && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
     }
 
+    /**
+     * A team review's seal hands it off and completes the job. A practice that staging or the seal withheld for the team
+     * rule names the review, from the seal's record and with no read of the rule, which may have changed since.
+     */
     @Test
     void shouldCancelARefusedReviewWhenItsSealAdmittedNothing() {
         var job = RuntimeReviewTestData.job();
@@ -496,8 +502,9 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         var receipt = capture.putObject("admission");
         receipt.putArray("resultIds");
         receipt.putArray("withheldItems");
+        teamWithheld(capture);
         job.setCapture(capture);
-        teamAi = (workspaceId, reviewId) -> false;
+        teamAi = ruleNotRead();
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -516,8 +523,11 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("reused-only");
+        var capture = new JsonMapper().createObjectNode();
+        teamWithheld(capture);
+        job.setCapture(capture);
         when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
-        teamAi = (workspaceId, reviewId) -> false;
+        teamAi = ruleNotRead();
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -529,11 +539,84 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                                 && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
     }
 
+    /**
+     * P2 row 9: a result that capture reused stays when the claim of a later attempt cancels the job for the team rule,
+     * so the review ends partial with the team reason, not cancelled.
+     */
+    @Test
+    void shouldEndAReviewThatKeepsAReusedResultAsPartialWhenItsClaimCancelledItForTheTeamRule() {
+        var job = RuntimeReviewTestData.job();
+        job.setStartedAt(Instant.now());
+        job.cancel(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, "Team work.", Instant.now());
+        when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
+        teamAi = ruleNotRead();
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verify(members)
+                .fail(
+                        1,
+                        RuntimeReviewTestData.assignment(null, null).id(),
+                        job.getId(),
+                        ReviewStopReason.TEAM_AI_NOT_PERMITTED,
+                        "The execution ended without an admitted result (TEAM_AI_NOT_PERMITTED).");
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
+                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+    }
+
+    /**
+     * P2 row 7: an admin can turn the team mentor off after a review delivered its feedback. A job that completed, or that
+     * admitted and then failed, records no team stop, so settlement keeps its own outcome and does not read the rule.
+     */
+    @ParameterizedTest
+    @CsvSource({"COMPLETED,,COMPLETE,", "FAILED,COMPOSITION_UNCONFIRMED,PARTIAL,COMPOSITION_UNCONFIRMED"})
+    void shouldNotRelabelADeliveredReviewWhenTheTeamAiRuleChangesAfterwards(
+            ReviewJobStatus ended, @Nullable String outcome, ReviewStatus status, @Nullable ReviewStopReason reason) {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ended);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("delivered");
+        if (outcome != null) job.setOutput(new JsonMapper().createObjectNode().put("outcome", outcome));
+        var capture = new JsonMapper().createObjectNode();
+        keptResult(capture);
+        job.setCapture(capture);
+        teamAi = ruleNotRead();
+
+        service(job, ReviewKind.ITEM).tick();
+
+        verifyNoInteractions(members);
+        verify(reviews)
+                .complete(
+                        anyLong(),
+                        any(),
+                        argThat(completion -> completion.status() == status && completion.reason() == reason));
+    }
+
+    /** A rule that fails the test when settlement reads it. */
+    private static TeamAiReviewCheck ruleNotRead() {
+        return (workspaceId, reviewId) -> {
+            throw new AssertionError("Settlement read the team AI rule");
+        };
+    }
+
     /** The seal's receipt of one written result, as {@code ResultAdmissionService} keeps it in the capture. */
     private static void keptResult(ObjectNode capture) {
         capture.putObject("admission")
                 .putArray("resultIds")
                 .add(UUID.randomUUID().toString());
+    }
+
+    /** A practice that staging or the seal withheld for the team rule, as the seal records it in the capture. */
+    private static void teamWithheld(ObjectNode capture) {
+        capture.putArray("withheld")
+                .addObject()
+                .put("practiceSlug", "team-practice")
+                .put("itemId", "7")
+                .put("reason", ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
     }
 
     /** A person's cancel keeps its own reason, also for team work, and the rule is not read for it. */

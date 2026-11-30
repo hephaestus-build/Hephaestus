@@ -40,9 +40,12 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ItemIndexService items;
 
-    /** The check as the server wires it, with no proof workspace listed. */
+    /** The check as the server wires it: it reads the workspace's team mentor setting, which is off by default. */
     @Autowired
     private TeamAiReviewCheck byDefault;
+
+    @Autowired
+    private TeamAiPermission rule;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -65,6 +68,29 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
         assertThat(byDefault.permits(workspace, review)).isFalse();
         assertThat(listing(workspace).permits(workspace, review)).isTrue();
         assertThat(asked).containsExactly(workspace);
+    }
+
+    /**
+     * P2 rows 1, 3 and 13: team work may reach a model exactly while its workspace has the team mentor on. The rule reads
+     * the setting at each question, so a change applies to the next one. Another workspace's setting permits nothing
+     * here, and a workspace that does not exist permits nothing.
+     */
+    @Test
+    void shouldPermitTeamWorkOnlyWhileItsWorkspaceHasTheTeamMentorOn() {
+        UUID review = review(item("team.item"), "ITEM", "ITEM_REVISION", "TEAM", team());
+        long other = Objects.requireNonNull(
+                data.inAnotherWorkspace(course).workspace().getId());
+        assertThat(byDefault.permits(workspace, review)).isFalse();
+
+        teamMentor(other, true);
+        assertThat(byDefault.permits(workspace, review)).isFalse();
+
+        teamMentor(workspace, true);
+        assertThat(byDefault.permits(workspace, review)).isTrue();
+
+        teamMentor(workspace, false);
+        assertThat(byDefault.permits(workspace, review)).isFalse();
+        assertThat(rule.permitsTeamWork(Long.MAX_VALUE)).isFalse();
     }
 
     @Test
@@ -151,6 +177,10 @@ class TeamAiReviewCheckIntegrationTest extends BaseIntegrationTest {
             return List.of(permitted).contains(id);
         };
         return new TeamAiReviewCheckService(reviews, members, items, rule);
+    }
+
+    private void teamMentor(long workspaceId, boolean on) {
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", on, workspaceId);
     }
 
     private UUID team() {

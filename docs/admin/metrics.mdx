@@ -139,10 +139,10 @@ A server that stops between the commit and the count loses that count.
 `status` is `complete`, `partial`, `failed` or `cancelled`.
 The `reason` of a review is its stop reason in lowercase, or `none` for a complete review.
 
-`team_ai_not_permitted` ends a team review when no team AI rule lets a model read it.
+`team_ai_not_permitted` ends a team review when its workspace has the team mentor off ([ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
 The review ends `cancelled`, or `partial` if it keeps a result.
-Until a team AI rule exists ([ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)), this is the expected end of every team review outside a listed proof workspace.
-It is not a fault.
+It is the expected end of every team review in such a workspace, and it is not a fault.
+A team review that delivered its feedback before an admin turned the team mentor off keeps its status.
 
 The `state` of an item is `judged`, `reused`, `withheld`, `listed` or `staged`.
 An item that is still `listed` when its review ends is an item that no attempt reached.
@@ -407,7 +407,7 @@ A call that the proxy refuses never reaches a provider, so it has no outcome.
 `draft_quota` counts a draft call refused at the instance or per-account daily limit.
 `authority_changed` counts a call whose workspace access narrowed after the work was requested. Its run has ended, and `authority_refused_total` counts it with `boundary="model_dispatch"`.
 
-`team_ai_not_permitted` counts a call of a team review that no team AI rule permits.
+`team_ai_not_permitted` counts a call of a team review whose workspace has the team mentor off.
 The proxy does not send it, and the run stops.
 The server log line `Refused a model call of team work` names the attempt.
 

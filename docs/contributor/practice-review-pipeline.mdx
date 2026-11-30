@@ -381,10 +381,10 @@ No caller classifies a review itself.
 - It refuses a review that the workspace does not hold.
 - A failed read throws. It is not an answer, and no stage records the team reason for it.
 
-[ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) sets a course rule: a workspace admin turns on team AI for the course workspace.
-It is not built yet.
-The only implementation permits the workspaces in `hephaestus.practice-review.team-ai.proof-workspace-ids`.
-The list is empty by default and is for a proof with synthetic data.
+The rule is the course rule of [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md).
+The port permits the team work of a workspace that has the team mentor on (`team_mentor_enabled`).
+It reads the column at each question and keeps no cache, so a change applies to the next claim, scan step, seal and model call.
+No member choice applies to team work.
 
 A refused review stops with the reason `TEAM_AI_NOT_PERMITTED`.
 Nothing runs it again by itself.
@@ -395,7 +395,9 @@ These stages ask the check ([#5527](https://github.com/hephaestus-build/Hephaest
 - Both model bindings and the scan driver. A refused scan closes before reuse and budget.
 - The model proxy, before each call and before it replays a recorded composer answer. It sends nothing and answers as for an ended attempt, so the runner stops.
 - Result admission: staging and every seal. No result is written. A member that is still open is withheld with the team reason. A member that an earlier step withheld keeps its reason.
-- Settlement. However the job ended, the review ends with the team reason. A cancelled job keeps the reason of its cancel.
+- Settlement. A cancelled job keeps the reason of its cancel. A review that keeps a result ends partial, also after a cancelled later attempt.
+  - A completed or admitted job takes the team reason only from a record of its claim, staging or seal. A review that delivered thus keeps its status when the rule changes later.
+  - Any other job reads the rule. The proxy ends a refused attempt and records nothing on the job.
 
 Nothing creates team work yet.
 A stage that calls a model for a review must ask the check before the first release that creates team work.
