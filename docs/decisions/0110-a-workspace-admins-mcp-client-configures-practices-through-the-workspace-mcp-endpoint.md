@@ -400,3 +400,12 @@ Three facts keep the grant away from instance administration:
 `McpTokenRestRefusalIntegrationTest` runs with a web-app audience that is equal to one workspace's MCP resource. It fails when that workspace's MCP token reaches an instance-admin endpoint or a workspace REST endpoint, as a bearer header or as the session cookie. `RevocationAwareJwtDecoderTest` fails when a token with a `scope` claim and the web-app audience passes the REST decoder.
 
 `PasskeyAssurancePolicyTest` fails when an instance admin's passkey-backed grant does not satisfy the workspace admin requirement, or when a grant's proof satisfies the instance-admin requirement or an elevated call.
+
+## Update — 2026-11-30: operational facts and shareable practice insights (ADR 0172)
+
+[ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) amends § Data contract and answers the revisit trigger "Admins ask to read outcomes or feedback from a client".
+
+- The queue and the stage timing go out as operational facts under `practices:read`.
+- A new data class, shareable practice insights, counts results and feedback under `practices:read`, in cells of one practice and one closed week. A cell with results of fewer than 5 reviews or 3 people is suppressed, and every number is a sum of published cells.
+- One review's result and feedback codes go out only under a new consented scope, `reviews:explain`, with no text from the work.
+- The bullet "No tool returns … any count of results, outcomes or feedback for a review, an item or a person" stands. ADR 0172 owns the rules of both new reads.

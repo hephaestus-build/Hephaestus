@@ -28,10 +28,10 @@ What is new is the recipient: the admin's client sends what it reads to the admi
 
 ## Decision drivers
 
-- **Parity.** A tool calls the handler that the web app calls, with the same role and tenancy. It adds no rule and drops no rule.
+- **Parity.** A tool calls a handler of the HTTP API, with the same role and tenancy. A handler that the console does not call exists only where the shareable rules need it.
 - **Aggregate first.** One call answers "how are we doing". Detail comes from the tool for one object.
 - **Feedback earns trust or it is not sent** (AGENTS.md, rule 1). A tool never reports withheld feedback as missing evidence, and never turns a stop reason into a claim about someone's work.
-- **Least data.** An aggregate names no review, item or person. A read about one person's work needs consent, and follows that person's AI choice.
+- **Least data.** No count of results or feedback reduces to one review or one person. A read about one review needs consent, and no text from the work goes out.
 - **Measured.** An eval of admin tasks checks each tool change.
 
 ## Considered options
@@ -39,50 +39,58 @@ What is new is the recipient: the admin's client sends what it reads to the admi
 1. **No insight tools; admins use the web app.** It leaves the code-red finding open: an admin's agent cannot see an outage.
 2. **Everything under `practices:read`, per review too.** Every existing grant gains the results of each person's work without consent. Rejected.
 3. **A second endpoint for insights.** A second resource, consent and revocation path. Rejected for the reason ADR 0169 gives.
-4. **A new scope for aggregates too.** Every connected admin approves again, and every insight tool waits for ADR 0169's guard. The suppression rule of decision 1 protects what the scope would protect. Rejected.
-5. **Aggregates under `practices:read` with small counts suppressed, and the explanation of one review under its own consented scope (chosen).**
+4. **The console's counts with small numbers suppressed.** The workspace total minus the shown practices, two calls around one finished review, a partial week, or one review with many practices each give one review's or one person's results. Rejected.
+5. **Count only the work of people who chose Cloud.** It needs the AI choice in every count, and it leaves the subtraction and timing paths open. ADR 0110's trial rule already treats codes as outside the AI choice. Rejected for the cells of decision 2.
+6. **A new scope for the counts.** Every connected admin approves again, and the insights wait for ADR 0169's guard, while the cells of decision 2 already keep one review's result out of reach. Rejected.
+7. **Operational facts and shareable insights under `practices:read`, and the explanation of one review under its own consented scope (chosen).**
 
 ## Decision
 
-### Workspace aggregates are a data class of `practices:read`
+Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp-tools.mdx#conventions-for-mcp-and-webmcp-tools).
 
-1\. **A new data class, workspace aggregates**, joins ADR 0110 § Data contract.
-It holds counts, rates and durations over the whole workspace or over one practice, for a range of the last 7, 30 or 90 days that ends now.
-It never breaks a count down by review, item, person, repository or team.
-Its reason and state values are codes from the server's known lists. A code outside them goes out as `UNKNOWN`.
+### Operational facts under `practices:read`
 
-- **A small count does not go out.** Where a practice has fewer than 5 results in the range, its result and feedback counts go out as `null` with `suppressed: true`. The same rule holds for the workspace totals and for each count of `count_feedback`. A narrow range or a quiet practice thus cannot reduce an aggregate to one review.
-- **No time bucket shorter than a week goes out.** A 30- or 90-day range gives weekly buckets. A 7-day range gives none.
-- The bullet "No tool returns … any count of results, outcomes or feedback for a review, an item or a person" stands. A workspace aggregate with at least 5 results is a figure about the group, not about one review, item or person.
-
-**Why no new scope.** ADR 0110's revisit trigger asks for a scoped, consented read of outcomes or feedback.
-A per-review read gets one (decision 4).
-For aggregates, a new scope would make every connected admin approve again, and it would hold every insight tool until ADR 0169's guard ships, while the code-red gap stays open.
-What a scope protects is one person's work reaching the admin's model.
-The suppression rule keeps every aggregate at the size of a group, and a count is not a person's work, which each person's AI choice governs.
-The admin reads the same figures in the console.
-
-2\. **The aggregate tools.** Each maps to one handler (`@McpToolFor`), needs the workspace admin role, and reads under `practices:read`. Each takes `days` (7, 30 or 90; 7 by default).
+1\. **The queue and the timing are operational facts** of ADR 0110 § Data contract: ids, statuses, times, durations and counts of reviews and jobs. They hold no count of results or feedback.
 
 | Tool | Maps to | Returns |
 | --- | --- | --- |
-| `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | running, waiting and held-for-budget counts, the oldest wait, reviews finished in the last hour and day, and the rate per hour, as they stand now. The head of the queue as review id, job status, held for budget, item reference and since. It takes no `days` |
-| `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | median and 90th percentile of each stage, and the share of each stage, over the range; reviews waiting long, as they stand now; finished after merge and feedback withheld as merged, over the range |
-| `get_practice_insights` | `ReviewOverviewController.getPracticeReviewOverview` | review counts by status; result counts (met, not met, does not apply, could not determine), results marked incorrect, and feedback counts by state: in total, for each practice, and in weekly buckets |
-| `count_feedback` | `FeedbackReviewController.reasons` and `.locations` | feedback counts by stop reason or by location, for a state, practice, group, destination and range |
+| `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | running, waiting and held-for-budget counts, the oldest wait, reviews finished in the last hour and day, and the rate per hour, as they stand now. The head of the queue as review id, job status, held for budget, item reference and since |
+| `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | median and 90th percentile of each stage, and the share of each stage, over the last 7, 30 or 90 days; reviews waiting long, as they stand now; reviews finished after merge |
 
-- The queue head is operational facts of ADR 0110 (ids, statuses, times), as `list_reviews` returns them. It leaves out `progress`: an attempt's ended practices stay private until the review's last attempt admits them (ADR 0063).
-- `count_feedback` takes no review id and no item id, although the handler's filter accepts both.
-- A practice goes out by slug and name, as workspace configuration. A group goes out by slug.
-- `get_practice_insights` has no practice filter, because its handler has none. It returns every practice, and a client reads the practice it needs.
-- **Each count says what it is not**, in the output schema's descriptions, in the review glossary's words:
-  - `doesNotApply`: the practice's condition is absent from the work. It is not a failure and not a finding.
-  - `couldNotDetermine`: the practice ran and could not decide. It is not a finding about the work.
-  - `withheld`: feedback was produced and held back for the stop reason that `count_feedback` names. It is never missing evidence.
-  - A stage time or a failed review is about Hephaestus's operation, never about anyone's work.
+- The queue head is what `list_reviews` already returns for those reviews. It leaves out `progress`: an attempt's ended practices stay private until the review's last attempt admits them (ADR 0063).
+- `get_review_timing` leaves out `feedbackWithheldAsMerged`, which counts feedback. Withheld feedback by stop reason in `get_practice_insights` covers it, under the rules of decision 2.
+- A stage time or a failed review is about Hephaestus's operation, never about anyone's work. Each description says so.
 
-3\. **`get_review_health` names what an admin should act on.** It maps to a new `GET /practices/reviews/health` on `ReviewOverviewController`, which the workspace console reads too.
-`ReviewHealthService` reads the sources in the table below. It stores nothing and adds no query.
+### Shareable practice insights under `practices:read`
+
+2\. **A new data class, shareable practice insights**, joins ADR 0110 § Data contract. It counts results and feedback, and it holds these rules:
+
+- **Cells of one practice and one closed week.** A cell is one practice in one week from Monday 00:00 UTC to the next. The current week is never counted, so a cell does not change as reviews finish.
+- **A small cell does not go out.** A cell is suppressed whole, its results and its feedback, when it holds results of fewer than 5 reviews or of fewer than 3 people. The people are the ones that each review attributes its item to, as model routing reads them; work attributed to nobody counts as no person. One large review, or one person's work, therefore never fills a cell.
+- **Every number is a sum of published cells.** A practice's total, a week's total and the workspace total add only the cells that go out. Subtraction between two numbers, or between two calls, gives a sum of published cells, never one review.
+- **No breakdown** by review, item, person, repository or team. Reason and state values are codes from the server's known lists; a code outside them goes out as `UNKNOWN`.
+- **No filter.** The tool takes only the number of closed weeks. It accepts no practice, state, destination or reason filter, so no two filtered calls can be subtracted.
+- **The accepted residue.** A feedback's state can change after its week closed, for example from awaiting approval to delivered. Two calls can then show that one feedback of a practice in a past week changed state. It shows no result and no text.
+
+**Why no new scope.** ADR 0110's revisit trigger asks for a scoped, consented read of outcomes or feedback, because the admin's client sends what it reads to the admin's model.
+Outcome and state codes are not a person's work: ADR 0110's trial rule sends a trial's outcome whatever the people's AI choice, and keeps only text from the work behind that choice (Update 2026-11-16).
+What `practices:read` must not reach is one review's or one person's result, and the cells make every number a figure of at least 5 reviews and 3 people in a closed week.
+A new scope would make every connected admin approve again, and would hold the insights until ADR 0169's guard ships.
+
+3\. **`get_practice_insights`** maps to a new `GET /practices/reviews/insights` on `ReviewOverviewController`. `PracticeInsightService` reads one new query in `ReviewOverviewRepository`, which counts results by practice, week and outcome, and feedback by practice, week, state, destination and stop reason, under the rules of decision 2. It takes `weeks` (1, 4 or 13 closed weeks; 4 by default) and returns:
+
+- for each practice: results by outcome (met, not met, does not apply, could not determine), results marked incorrect, feedback by state, by destination, and withheld feedback by stop reason, and how many of its weeks were suppressed;
+- the workspace total and each week's total, as sums of the published cells.
+
+Each count's description says what it is not, in the review glossary's words. Each feedback state has one: `failed`, `rejected` and `unconfirmed` say what Hephaestus did with the feedback, never what the work lacks. Among them:
+
+- `doesNotApply`: the practice's condition is absent from the work. It is not a failure and not a finding.
+- `couldNotDetermine`: the practice ran and could not decide. It is not a finding about the work.
+- `withheld`: feedback was produced and held back for the stop reason given beside it. It is never missing evidence.
+- `suppressedWeeks`: weeks with too few reviews or people to show. They are not weeks without reviews.
+
+4\. **`get_review_health` names what an admin should act on.** It maps to a new `GET /practices/reviews/health` on `ReviewOverviewController`, which the workspace console reads too.
+`ReviewHealthService` reads the sources in the table below. It stores nothing and adds no query of its own.
 Each problem has a code, a severity, the counts that prove it, and the tool that drills down.
 Every problem is about Hephaestus's operation or the workspace's configuration, never about anyone's work.
 
@@ -90,7 +98,7 @@ Every problem is about Hephaestus's operation or the workspace's configuration, 
 | --- | --- | --- |
 | `QUEUE_STALLED` | reviews wait, none finished in the last hour, and the oldest wait is longer than 30 minutes and longer than the 90th percentile of the queue stage of the last 7 days | `ReviewQueueService`, `ReviewTimingService` |
 | `QUEUE_HELD_FOR_BUDGET` | reviews are held for budget | `ReviewQueueService` |
-| `PRACTICE_UNDECIDED` | over the last 7 days, a practice could not determine at least half of its results, with at least 5 results | `ReviewOverviewService` |
+| `PRACTICE_UNDECIDED` | over the last 4 closed weeks, a practice could not determine at least half of its published results | `PracticeInsightService` (decision 2) |
 | `DELIVERY_PAUSED` | feedback delivery is paused | `PracticeReviewSettingsService` (`deliveryStatus`) |
 | `FEEDBACK_OFF` | every practice in use has the effective feedback mode Off | `PracticeService` (each practice's effective mode) |
 | `NOTHING_IN_SCOPE` | the review scope selects no repository or no person | `PracticeReviewSettingsService` (`scopeSummary`) |
@@ -100,53 +108,70 @@ A rule that needs a fact that no service computes, such as the runs of one pract
 
 ### Explaining one review needs its own scope
 
-4\. **A new scope, `reviews:explain`.** It follows ADR 0169 decisions 1–2a: the tool declares its scope, the guard compares it, and the consent page lists it with its own checkbox.
+5\. **A new scope, `reviews:explain`.** It follows ADR 0169 decisions 1–2a: the tool declares its scope, the guard compares it, and the consent page lists it with its own checkbox.
 It implies no other scope, and no other scope implies it.
-Its consent text says: "Read, for one review at a time, each practice's result and what became of its feedback."
+Its consent text says: "Read, for one review at a time, each practice's result and what became of its feedback." When a client asks for every scope, the consent page leaves `reviews:explain` unselected, as ADR 0169 decision 2a does for plan scopes.
 **Order.** ADR 0169's guard changes every tool. If it has not shipped when `explain_review` is ready, the guard ships first in its own pull request, under ADR 0169, with its own panel. `explain_review` follows it.
 
-5\. **`explain_review`** reads `ReviewSummaryQueryService.detail` and `FeedbackReadService.list` for one review id: the services of `ReviewSummaryController.get` and `FeedbackReviewController.list`.
+6\. **`explain_review`** stands for `ReviewSummaryController.get` (`@McpToolFor`). It also reads `FeedbackReadService.list` with the review id, the service of `FeedbackReviewController.list`, which has the same role and tenancy.
 It projects them to a new record, as every tool does: no `startedBy`, `person`, body preview or other text.
 
 - For each practice: its status and reason code, and its result (met, not met, does not apply, could not determine).
 - For each feedback of the review: its destination, state and stop reason code.
 - It returns no claim, quote, citation, title or feedback body.
-- **The result and the feedback follow each person's AI choice**, as trial output does (ADR 0110, Update 2026-11-16). The people are the ones that the review attributes the item to, as model routing reads them. The result and the feedback go out only when each of them chose **Cloud**. Work attributed to nobody, a suppressed person or source, and an account that is gone have no one who chose **Cloud**. Otherwise each result is `NOT_SHARED`, and no feedback goes out, because a feedback state or stop reason can reveal the result. The practice status and its reason code still go out: they say what Hephaestus did, not what it found.
+- **It follows the trial rule of ADR 0110 (Update 2026-11-16) for codes:** a result and a feedback state are codes, and they go out whatever the people's AI choice. No text from the work goes out, so the AI choice has nothing more to hold back.
+- A practice status `WITHHELD` (practice readiness, ADR 0069) is not withheld feedback. The description says so.
 - A hidden or unavailable review (`contentState`) returns no practices, as `get_review` does.
 
-6\. **`find_item`** resolves `owner/name#12` or `owner/name!12` to the item id that `list_reviews` takes, by the repository's name with owner and the number. It parses no URL (ADR 0110 § Surfaces). It needs `practices:read`.
+7\. **`find_item`** resolves `owner/name#12` or `owner/name!12` to the item id that `list_reviews` takes (`itemId`, added by the list-tools pull request). It maps to `ItemController.list`, which gains two filters, `repository` (the name with owner) and `number`. It parses no URL (ADR 0110 § Surfaces). It needs `practices:read`.
 
 ### Prompts
 
-7\. **Two prompts, which the user chooses.** The endpoint declares the `prompts` capability.
+8\. **Two prompts, which the user chooses.** The endpoint declares the `prompts` capability.
 
-- `weekly_health_check`: call `get_review_health`, then `get_review_queue`, `get_practice_insights` and `count_feedback` for 7 days, and report what changed and what to act on.
-- `why_no_feedback(item)`: call `find_item`, `list_reviews` for the item, then `explain_review`. If the client lacks `reviews:explain`, say which scope to approve. Say which practice did not apply, which could not decide, and which feedback was withheld and why, and never call one of them missing evidence.
+- `weekly_health_check`: call `get_review_health`, then `get_review_queue`, `get_review_timing` and `get_practice_insights` for the last closed week against the 4 before it, and report what changed and what to act on.
+- `why_no_feedback(item)`: call `find_item`, `list_reviews` for the item, then `explain_review`. If the client lacks `reviews:explain`, say which scope to approve. Say which practice did not apply, which could not decide, and which feedback was withheld and why, and never call one of them missing evidence. Where a practice status is `WITHHELD`, say that the practice was not ready, never that feedback was withheld.
 
 ### The eval
 
-8\. **An admin-task eval in two tiers.**
+9\. **An admin-task eval in two tiers.**
 
 - **Gate: the task paths.** `McpAdminTaskEvalIntegrationTest` seeds a workspace with fixed reviews, results and feedback. For each of 15 admin tasks, it runs the shortest tool path over real HTTP and checks that the answer is in the results. It records the calls and the bytes of each task. It runs in the integration tier on every pull request, so a tool change that makes a task unanswerable, or makes its path longer or larger, fails.
 - **Advisory: a model runs the tasks.** `scripts/mcp-eval/` runs a model on the same tasks against the same seed, three times each, through the CI model endpoint. It reports success, tool calls, tokens and the largest result. It runs nightly and on a pull request labelled `mcp-eval`. A pull request that changes a tool description posts its numbers beside the last nightly run.
 
+### Surfaces
+
+| Surface | Decision |
+| --- | --- |
+| Integrations | Provider-neutral counts. `find_item` resolves GitHub and GitLab numbers only; Slack threads and Outline documents have no number, and a client finds their reviews with `list_reviews` filters |
+| Runtime roles | Server role only, as every MCP tool |
+| Wire contract | `GET /practices/reviews/health`, `GET /practices/reviews/insights` and the `ItemController.list` filters are OpenAPI operations, regenerated into both clients |
+| Schema | None. One new read query |
+| Destinations | No change. The tools read; they change no feedback on any destination |
+| Reverse states | Reads only. A grant's `reviews:explain` ends with the grant |
+| Both admin consoles | Workspace console: the consent page lists `reviews:explain`; the health problems may show in the review overview. Instance console: none |
+| UI states | The consent page's new scope row ships its stories |
+| Docs | Admin guide `mcp-clients.mdx`: the scopes table, what the client reads. Contributor guide `mcp-tools.mdx`. Glossary: shareable practice insights, health problem |
+| Release note | One changeset for each tool pull request, in the admin's voice |
+
 ## Consequences
 
-- Good: one call shows an outage, a backlog or a practice that never decides, without a new store or query.
+- Good: one call shows an outage, a backlog or a practice that never decides, without a new store.
 - Good: the console and the client read the same health problems from one service.
-- Good: "why no feedback" has an answer that shows a person's result only with that person's AI choice and the admin's consent.
-- Bad: every existing `practices:read` grant gains workspace aggregates without new consent. Suppression keeps them at the size of a group, and the admin reads them in the console today.
-- Bad: a quiet practice shows no counts until it has 5 results in the range.
+- Good: "why no feedback" has an answer, behind the admin's consent to `reviews:explain`, with no text from the work.
+- Bad: every existing `practices:read` grant gains shareable insights without new consent. No number reduces to one review or one person. The consent text and the admin guide, which say that `practices:read` never reads feedback, change with the first insight tool.
+- Bad: the insights differ from the console's counts: they leave out the current week and the weeks with too few reviews or people. A team of one or two people sees no counts. The description says so.
+- Bad: one new query and one new handler, `GET /practices/reviews/insights`, which the console does not call.
 - Bad: `explain_review` waits for ADR 0169's guard.
 - Bad: the advisory eval calls a model nightly through the CI model endpoint, which depends on staging.
 
 ## Confirmation
 
-- `McpInsightToolsIntegrationTest` fails when an aggregate tool returns an account id, accepts a review or item filter, returns `progress` in the queue head, returns a count below the suppression threshold, returns a bucket shorter than a week, or answers for another workspace.
-- `McpInsightToolsIntegrationTest` also fails when an output schema does not describe `doesNotApply`, `couldNotDetermine` and `withheld` with what each is not.
-- `ReviewHealthServiceTest` fails when a rule fires below its threshold or stays silent above it, one test for each row of decision 3.
-- `McpExplainReviewIntegrationTest` fails when `explain_review` answers a grant without `reviews:explain`, or returns text. It also fails when it returns a result or a feedback for a person who did not choose **Cloud**, for work attributed to nobody, or for an account that is gone.
-- `McpListToolSizeTest` holds every aggregate tool's largest result under 16 KiB.
+- `PracticeInsightServiceTest` fails when it counts the current week, when a cell of fewer than 5 reviews or 3 people goes out, or when a practice, week or workspace total adds a suppressed cell. It also fails when two calls, one before and one after a review finishes, differ.
+- `McpInsightToolsIntegrationTest` fails when an insight tool returns an account id, accepts a review or item filter, returns `progress` in the queue head, or answers for another workspace. It also fails when a description of `doesNotApply`, `couldNotDetermine`, `withheld` or `suppressedWeeks` does not say what it is not.
+- `ReviewHealthServiceTest` fails when a rule fires below its threshold or stays silent above it, one test for each row of decision 4.
+- `McpExplainReviewIntegrationTest` fails when `explain_review` answers a grant without `reviews:explain`, or returns text, a person or an account id.
+- `McpListToolSizeTest` (added by the list-tools pull request) holds every insight tool's largest result under 16 KiB.
 - `McpAdminTaskEvalIntegrationTest` fails when a task's answer is not in its path's results, or its path grows in calls or bytes past its recorded budget.
 
 ## Revisit trigger
