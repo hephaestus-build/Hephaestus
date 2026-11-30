@@ -204,13 +204,11 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
             nativeQuery = true)
     boolean existsDue();
 
-    record LockedVersion(UUID versionId, @Nullable Long submittedBy) {}
-
     /** Locks the team's version for update until the transaction ends; empty where the team has none with this id. */
-    @NativeQuery("SELECT v.id, v.submitted_by FROM team_item_version v"
+    @NativeQuery("SELECT v.id FROM team_item_version v"
             + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
             + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId AND v.id = :versionId FOR UPDATE OF v")
-    Optional<LockedVersion> lockOfTeam(
+    Optional<UUID> lockOfTeam(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("versionId") UUID versionId);
 
     /** Withdraws the version if it is still available. */

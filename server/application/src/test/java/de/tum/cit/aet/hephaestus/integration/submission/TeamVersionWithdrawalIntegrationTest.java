@@ -87,7 +87,7 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDeleteTheContentAndRecordTheWithdrawalWhenTheSubmitterWithdrawsAVersion() {
+    void shouldDeleteTheContentAndRecordTheWithdrawalWhenAMemberWithdrawsAVersion() {
         withdraw(student, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(state(version.versionId())).isEqualTo("WITHDRAWN");
@@ -115,10 +115,12 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAnotherMemberOfTheTeamAndChangeNothing() {
-        withdraw(classmate, team, version.versionId()).expectStatus().isForbidden().expectBody(Void.class);
+    void shouldLetAnotherCurrentMemberOfTheTeamWithdrawAVersion() {
+        withdraw(classmate, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
 
-        assertUnchanged();
+        assertThat(state(version.versionId())).isEqualTo("WITHDRAWN");
+        assertThat(state(kept.versionId())).isEqualTo("AVAILABLE");
+        assertThat(recorded(version.versionId())).isOne();
     }
 
     /** Each of these reads the same, so a guessed id tells nothing. */
@@ -177,15 +179,18 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
         assertThat(recorded(version.versionId())).isZero();
     }
 
+    /** A former member reads as a member outside the team. The leaver did not submit, so the leave ends nothing. */
     @Test
-    void shouldAnswerASubmitterWhoLeftTheTeamAsForAnUnknownVersion() {
+    void shouldAnswerAFormerMemberOfTheTeamAsForAnUnknownVersionAndChangeNothing() {
         jdbc.update(
                 "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
                 id(course),
                 team,
-                student);
+                classmate);
 
-        notFound(withdraw(student, team, version.versionId()));
+        assertThat(notFound(withdraw(classmate, team, version.versionId())))
+                .isEqualTo(notFound(withdraw(student, team, UUID.randomUUID())));
+        assertUnchanged();
     }
 
     @Test
@@ -205,7 +210,7 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAnswerItsSubmitterAndKeepHowAVersionEndedWhenItHadAlreadyEnded() {
+    void shouldAnswerAndKeepHowAVersionEndedWhenItHadAlreadyEnded() {
         jdbc.update(
                 "UPDATE team_item_version SET state = 'EXPIRED', title = NULL WHERE workspace_id = ? AND id = ?",
                 id(course),

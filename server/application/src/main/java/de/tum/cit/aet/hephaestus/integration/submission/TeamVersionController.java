@@ -33,17 +33,10 @@ public class TeamVersionController {
     @DeleteMapping("/team-projects/{teamProjectId}/versions/{versionId}")
     @Operation(
             operationId = "withdrawTeamVersion",
-            summary = "Withdraw a version that you submitted",
+            summary = "Withdraw a version of your team's work",
             description = "Deletes the content of the version and what rests on it. This cannot be undone: submit the"
                     + " work again. A version that has already ended stays as it is.")
     @ApiResponse(responseCode = "204", description = "The version is withdrawn or had already ended")
-    @ApiResponse(
-            responseCode = "403",
-            description = "Another member submitted the version",
-            content =
-                    @Content(
-                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
-                            schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
             description = "The team mentor is off, you are not a current member of the team project, or it has no such"
