@@ -1805,19 +1805,19 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(120));
         deliver(prepared, "ready_for_review", ready);
         deliver(prepared, "synchronize", synchronize);
+        closeWindows(prepared);
         var occasions = itemEvents(prepared);
         var admitted = itemReviews(prepared).stream().map(Review::getId).toList();
-        // A push also records the edit of its head. The first occasion's review is still queued and measures the
-        // practice, so the later occasion waits for it instead of starting a second review.
+        // A push also records the edit of its head. The first occasion's review was still queued, so the push's
+        // window replaced it at once and started the review of the new head.
         assertThat(occasions)
                 .extracting(ItemEvent::getName)
                 .containsOnlyOnce(
                         ScmItemEvents.PULL_REQUEST_READY.value(), ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value());
-        assertThat(admitted).hasSize(1);
-        assertThat(occasions)
-                .filteredOn(occasion -> occasion.getState() == ItemEventState.WAITING)
-                .extracting(ItemEvent::getReason)
-                .containsOnly(ReviewRequestReason.REVIEW_IN_PROGRESS);
+        assertThat(itemReviews(prepared))
+                .extracting(Review::getStatus)
+                .containsExactlyInAnyOrder(ReviewStatus.CANCELLED, ReviewStatus.QUEUED);
+        assertThat(occasions).extracting(ItemEvent::getReason).doesNotContain(ReviewRequestReason.REVIEW_IN_PROGRESS);
         long jobsBefore = jobs(prepared);
 
         // The provider delivers both again after the push: the ready payload still names the first head.
@@ -1853,6 +1853,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(admitted).hasSize(1);
         // The earlier review measured the practice and staged its result, but has not sealed it.
         jdbc.update("UPDATE review_item SET state='STAGED', staged_attempt=0 WHERE review_id=?", admitted.getFirst());
+        jdbc.update(
+                "UPDATE review SET checks = checks || jsonb_build_object('startedAt', now()) WHERE id=?",
+                admitted.getFirst());
         long jobsBefore = jobs(prepared);
 
         deliver(
@@ -2553,10 +2556,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 prepared,
                 "synchronize",
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
+        closeWindows(prepared);
         var pushed = occasion(prepared, ScmItemEvents.PULL_REQUEST_SYNCHRONIZED);
-        assertThat(pushed.getReason()).isEqualTo(ReviewRequestReason.REVIEW_IN_PROGRESS);
-
-        assertThat(replaced(workspace, stale.getId())).isTrue();
+        // The push's window replaced the queued review at once, so the push did not wait for its claim.
+        assertThat(pushed.getReason()).isNotEqualTo(ReviewRequestReason.REVIEW_IN_PROGRESS);
+        assertThat(replaced(workspace, stale.getId())).isFalse();
+        assertThat(jdbc.queryForList(
+                        "SELECT status||'/'||cancellation_reason FROM review_job WHERE review_id=?",
+                        String.class,
+                        stale.getId()))
+                .allSatisfy(job -> assertThat(job).isEqualTo("CANCELLED/REPLACED"));
 
         var replaced = reviews.findById(stale.getId()).orElseThrow();
         assertThat(replaced.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
@@ -2715,7 +2724,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 prepared,
                 "synchronize",
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
-        assertThat(replaced(workspace, stale.getId())).isTrue();
+        closeWindows(prepared);
+        // The newer occasion's window replaced the queued review at once: nothing is left for its claim to replace.
+        assertThat(replaced(workspace, stale.getId())).isFalse();
 
         var members = membersOf(workspace, stale.getId());
         assertThat(reasonOf(members, delivering)).isEqualTo("REPLACED");
@@ -2774,14 +2785,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 prepared,
                 "synchronize",
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
-        assertThat(replaced(workspace, stale.getId())).isTrue();
+        closeWindows(prepared);
+        // The newer occasion's window replaced the queued review at once: nothing is left for its claim to replace.
+        assertThat(replaced(workspace, stale.getId())).isFalse();
 
         var ended = reviews.findById(stale.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
         assertThat(ended.getStopReason()).isEqualTo(ReviewStopReason.SOURCES_MOVED);
         assertThat(reasonOf(membersOf(workspace, stale.getId()), off)).isEqualTo("SOURCES_MOVED");
 
-        // The push waited for the review it replaced. Offered again, it measures nothing and starts no review.
+        // The push replaced the review at once. It measures nothing and starts no review.
         closeWindows(prepared);
         assertThat(itemEvents(prepared))
                 .filteredOn(event -> !event.getName().equals(ScmItemEvents.PULL_REQUEST_OPENED.value()))
@@ -2812,7 +2825,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 prepared,
                 "ready_for_review",
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
-        assertThat(replaced(workspace, stale.getId())).isTrue();
+        closeWindows(prepared);
+        // The newer occasion's window replaced the queued review at once: nothing is left for its claim to replace.
+        assertThat(replaced(workspace, stale.getId())).isFalse();
 
         assertThat(reviews.findById(stale.getId()).orElseThrow().getStopReason())
                 .isEqualTo(ReviewStopReason.REPLACED);
@@ -2859,7 +2874,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             IdentityProviderType.GITHUB,
                             Objects.requireNonNull(pull.getAuthor()).getId())));
         });
-        assertThat(replaced(workspace, stale.getId())).isTrue();
+        closeWindows(prepared);
+        // The newer occasion's window replaced the queued review at once: nothing is left for its claim to replace.
+        assertThat(replaced(workspace, stale.getId())).isFalse();
         assertThat(reasonOf(membersOf(workspace, stale.getId()), delivering)).isEqualTo("REPLACED");
         assertThat(followUps(prepared)).as("the replaced review asks for none").isEmpty();
 
@@ -2953,11 +2970,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 "synchronize",
                 pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
         closeWindows(prepared);
-        assertThat(newestReview(prepared).getId()).isEqualTo(stale.getId());
-        assertThat(occasion(prepared, ScmItemEvents.PULL_REQUEST_SYNCHRONIZED).getState())
-                .isEqualTo(ItemEventState.WAITING);
-
-        assertThat(replaced(workspace, stale.getId())).isTrue();
+        // The push's window replaced the queued review at once instead of waiting for its claim.
+        assertThat(replaced(workspace, stale.getId())).isFalse();
         var ended = reviews.findById(stale.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
         assertThat(ended.getStopReason()).isEqualTo(ReviewStopReason.SOURCES_MOVED);
@@ -5065,6 +5079,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var first = reviews.findByWorkspaceIdAndEventId(
                         workspace, event(prepared).getId())
                 .orElseThrow();
+        // The earlier review has started, so a newer occasion cannot replace it.
+        jdbc.update(
+                "UPDATE review SET checks = checks || jsonb_build_object('startedAt', now()) WHERE id=?",
+                first.getId());
 
         deliver(prepared, "synchronize", pullRequestPayload(prepared, "c".repeat(40), Instant.now()), "b".repeat(40));
         var pushed = occasion(prepared, ScmItemEvents.PULL_REQUEST_SYNCHRONIZED);

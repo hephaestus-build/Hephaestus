@@ -27,7 +27,9 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.result.ResultCurrentness;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.time.Clock;
 import java.time.Instant;
@@ -42,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * A capture failure that can never pass ends the occasion withheld for its reason and completes the event's
@@ -73,7 +76,10 @@ class ItemEventReviewListenerCaptureTest {
             mock(ResultCurrentness.class),
             itemOptions,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            transactions);
+            transactions,
+            mock(ReviewStart.class),
+            mock(ReviewFreshness.class),
+            mock(ApplicationEventPublisher.class));
 
     @ParameterizedTest
     @CsvSource({

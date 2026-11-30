@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -570,5 +571,31 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.PENDING);
         verify(jobs, never()).saveAndFlush(job);
         verifyNoInteractions(members, reviews);
+    }
+
+    /** A newer occasion that replaced a queued review ends its job as replaced; a person's cancel keeps its own reason. */
+    @ParameterizedTest
+    @CsvSource({"REPLACED, REPLACED", "CANCELLED, CANCELLED_BY_REQUESTER"})
+    void shouldCancelTheQueuedJobOfAnEndedReviewWithTheReasonItEndedFor(
+            ReviewStopReason ended, ReviewJobCancellationReason expected) {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
+        when(jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(job.getReviewId(), 1L))
+                .thenReturn(List.of(job));
+        var lifecycle = mock(ReviewJobLifecycleService.class);
+        var service = new ReviewJobCompletionService(
+                jobs,
+                mock(ReviewWriteGuard.class),
+                assignments,
+                members,
+                reviews,
+                teamAi,
+                lifecycle,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                Clock.systemUTC());
+
+        service.cancel(new ReviewCancellationRequested(job.getReviewId(), 1L, ended));
+
+        verify(lifecycle).cancel(1L, job.getId(), expected);
     }
 }

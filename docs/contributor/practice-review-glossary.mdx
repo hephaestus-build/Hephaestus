@@ -191,7 +191,7 @@ Nothing runs it again.
 An item event that waits has one of these reasons:
 
 - `QUIET_WINDOW`: the event waits in its item's quiet window.
-- `REVIEW_IN_PROGRESS`: an earlier review of the item still measures a practice that the window selects. An earlier event review that has not started also holds the window. The window closes again one window later, until that review starts, ends, or its claim replaces it.
+- `REVIEW_IN_PROGRESS`: an earlier review of the item still measures a practice that the window selects. An earlier event review that has not started also holds the window. If its sources moved, the window replaces it instead. The window closes again one window later, until that review starts, ends, or its claim replaces it.
 
 A practice with the withheld membership reason `REPLACED` was in a review that a newer review of the item replaces.
 A queued review that a newer event stopped at claim writes it. A practice start writes it only when a newer review of the item measured the practice or can still measure it.

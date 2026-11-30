@@ -73,6 +73,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     boolean existsNewerReviewTakingOverPractice(long workspaceId, UUID reviewId, long practiceId);
 
+    /** The item's queued event reviews, oldest first: each one a newer occasion can replace before its claim. */
+    @Query(value = """
+        SELECT r.id FROM review r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.kind='ITEM'
+          AND r.origin='EVENT' AND r.status='QUEUED' AND NOT r.cancel_requested
+        ORDER BY r.ordered_at, r.id
+        """, nativeQuery = true)
+    List<UUID> findQueuedEventReviewIds(long workspaceId, long itemId);
+
     /** Whether another review of the item at {@code version}, not a trial, is still queued or running. */
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM review r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.kind='ITEM'

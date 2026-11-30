@@ -64,9 +64,12 @@ public class ReviewJobCompletionService {
     // Each job cancel commits on its own, and the sandbox stop runs outside any transaction.
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void cancel(ReviewCancellationRequested event) {
+        var reason = event.reason() == ReviewStopReason.REPLACED
+                ? ReviewJobCancellationReason.REPLACED
+                : ReviewJobCancellationReason.CANCELLED_BY_REQUESTER;
         for (var job : jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(event.reviewId(), event.workspaceId()))
             if (job.getStatus() == ReviewJobStatus.QUEUED || job.getStatus() == ReviewJobStatus.RUNNING)
-                lifecycle.cancel(event.workspaceId(), job.getId());
+                lifecycle.cancel(event.workspaceId(), job.getId(), reason);
     }
 
     private void settle(ReviewJobRepository.CompletionCandidate candidate) {
