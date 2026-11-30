@@ -135,7 +135,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldAnswerATeamRemovalOnlyOnceItsRecoveryRecordIsStored() {
+    void shouldAnswerATeamAndAMemberRemovalOnlyOnceTheirRecoveryRecordIsStored() {
         when(bucket.store(any(), any())).thenReturn(false);
         var owner = persistUser("journal-team-owner");
         var workspace = createWorkspace("journal-teams", "Journal teams", "journal-teams", AccountType.ORG, owner);
@@ -146,9 +146,26 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                 team,
                 workspace.getId());
 
+        long leaver = accountId(owner);
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                workspace.getId(),
+                team,
+                leaver);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            removeTeam(workspace.getWorkspaceSlug(), leaver, team, "/members/" + leaver)
+                    .expectStatus()
+                    .isEqualTo(503)
+                    .expectBody()
+                    .jsonPath("$.type")
+                    .value(String.class, type -> assertThat(type).endsWith("#journal-pending"));
+        }
+        AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "removeMember");
+
         // The first removal and its repeat wait for the same record.
         for (int attempt = 0; attempt < 2; attempt++) {
-            removeTeam(workspace.getWorkspaceSlug(), accountId(owner), team)
+            removeTeam(workspace.getWorkspaceSlug(), leaver, team, "")
                     .expectStatus()
                     .isEqualTo(503)
                     .expectBody()
@@ -163,16 +180,16 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         when(bucket.store(any(), any())).thenReturn(true);
 
-        removeTeam(workspace.getWorkspaceSlug(), accountId(owner), team)
+        removeTeam(workspace.getWorkspaceSlug(), leaver, team, "")
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
         AuditedRequestCheck.acceptUnchanged(TeamProjectController.class, "remove");
     }
 
-    private WebTestClient.ResponseSpec removeTeam(String slug, long accountId, UUID team) {
+    private WebTestClient.ResponseSpec removeTeam(String slug, long accountId, UUID team, String below) {
         return client.delete()
-                .uri("/workspaces/{slug}/admin/team-projects/{team}", slug, team)
+                .uri("/workspaces/{slug}/admin/team-projects/{team}" + below, slug, team)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId))
                 .exchange();
     }

@@ -88,6 +88,11 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
+    public boolean holdMember(long workspaceId, long accountId) {
+        return memberships.holdStandingMembership(workspaceId, accountId);
+    }
+
+    @Override
     public Optional<Workspace> lockByInstallation(long installationId) {
         return workspaces.findByInstallationIdForUpdate(installationId);
     }

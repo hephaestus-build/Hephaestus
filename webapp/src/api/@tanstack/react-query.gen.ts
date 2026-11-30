@@ -83,6 +83,7 @@ export { acknowledgeCatalogPracticeMutation } from "./react-query/acknowledgeCat
 export { activatePracticeDraftMutation } from "./react-query/activatePracticeDraft.gen.js";
 export { addLabelToTeamMutation } from "./react-query/addLabelToTeam.gen.js";
 export { addRepositoryToMonitorMutation } from "./react-query/addRepositoryToMonitor.gen.js";
+export { addTeamProjectMemberMutation } from "./react-query/addTeamProjectMember.gen.js";
 export { adminCheckReleaseMutation } from "./react-query/adminCheckRelease.gen.js";
 export {
 	adminCountAuthEventsOptions,
@@ -901,6 +902,7 @@ export { removeRepositoryToMonitorMutation } from "./react-query/removeRepositor
 export { removeResultMarkMutation } from "./react-query/removeResultMark.gen.js";
 export { removeStoppedGitLabProjectMutation } from "./react-query/removeStoppedGitLabProject.gen.js";
 export { removeTeamProjectMutation } from "./react-query/removeTeamProject.gen.js";
+export { removeTeamProjectMemberMutation } from "./react-query/removeTeamProjectMember.gen.js";
 export { reorderCatalogGroupsMutation } from "./react-query/reorderCatalogGroups.gen.js";
 export { reorderPracticeGroupsMutation } from "./react-query/reorderPracticeGroups.gen.js";
 export { replaceOutlineTokenMutation } from "./react-query/replaceOutlineToken.gen.js";

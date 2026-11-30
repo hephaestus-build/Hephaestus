@@ -27,6 +27,43 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
     @Query("SELECT COUNT(m) FROM ProjectTeamMember m WHERE m.workspaceId = :workspaceId AND m.teamId = :teamId")
     long countOfTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
+    /**
+     * Adds the account unless it is in the team already. The membership begins at the database's clock when the row is
+     * written, which is after every lock that the caller holds.
+     */
+    @Modifying
+    @Query(value = """
+        INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)
+        VALUES (:id, :workspaceId, :teamId, :accountId, clock_timestamp())
+        ON CONFLICT (team_id, account_id) DO NOTHING
+        """, nativeQuery = true)
+    int insertIfAbsent(
+            @Param("id") UUID id,
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("accountId") long accountId);
+
+    /** Locks the account's row in the team against every other change of it, and returns its id. */
+    @Query(
+            value = "SELECT id FROM project_team_member"
+                    + " WHERE team_id = :teamId AND workspace_id = :workspaceId AND account_id = :accountId FOR UPDATE",
+            nativeQuery = true)
+    List<UUID> lockMember(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
+
+    /** Deletes this one membership row. */
+    @Modifying
+    @Query(value = "DELETE FROM project_team_member WHERE id = :id AND workspace_id = :workspaceId", nativeQuery = true)
+    void deleteRow(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
+    /** Takes the account out of every team of the workspace, as its departure from the workspace does. */
+    @Modifying
+    @Transactional
+    @Query(
+            value = "DELETE FROM project_team_member WHERE workspace_id = :workspaceId AND account_id = :accountId",
+            nativeQuery = true)
+    void deleteMemberOfWorkspace(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
     @Query("""
         SELECT m.joinedAt FROM ProjectTeamMember m
         JOIN ProjectTeam t ON t.id = m.teamId AND t.workspaceId = m.workspaceId

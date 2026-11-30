@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -109,6 +110,54 @@ public class TeamProjectController {
     @RecentSignInExempt(reason = "removes one of the workspace's team projects after a confirmation; grants no access")
     public ResponseEntity<Void> remove(WorkspaceContext workspace, @PathVariable UUID teamId) {
         teamProjects.remove(workspace.id(), teamId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{teamId}/members/{accountId}")
+    @Operation(
+            operationId = "addTeamProjectMember",
+            summary = "Add a workspace member to a team project",
+            description = "The membership begins now. Adding a member again changes nothing.")
+    @ApiResponse(responseCode = "204", description = "The account is a member of the team project")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no such team project or no current member with an active account for this"
+                    + " id, or team mentoring is off",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "Another change got in the way (problem type concurrent-modification)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_PROJECT")
+    public ResponseEntity<Void> addMember(
+            WorkspaceContext workspace, @PathVariable UUID teamId, @PathVariable long accountId) {
+        teamProjects.addMember(workspace.id(), teamId, accountId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{teamId}/members/{accountId}")
+    @Operation(
+            operationId = "removeTeamProjectMember",
+            summary = "Remove a member from a team project",
+            description = "The person loses access at once. Adding them again restores nothing.")
+    @ApiResponse(responseCode = "204", description = "The account is not a member of the team project")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no such team project, or team mentoring is off",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "Another change got in the way (problem type concurrent-modification)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The member is removed and the recovery record is pending (journal-pending)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_PROJECT")
+    @RecentSignInExempt(reason = "takes one member out of a team project; an admin can add the member again")
+    public ResponseEntity<Void> removeMember(
+            WorkspaceContext workspace, @PathVariable UUID teamId, @PathVariable long accountId) {
+        teamProjects.removeMember(workspace.id(), teamId, accountId);
         return ResponseEntity.noContent().build();
     }
 

@@ -24,4 +24,9 @@ class TeamProjectRecoveryAdapter implements RestoredTeamProjects {
     public void removeMemberAgain(long workspaceId, UUID teamId, long accountId) {
         members.deleteMember(workspaceId, teamId, accountId);
     }
+
+    @Override
+    public void removeDepartedAgain(long workspaceId, long accountId) {
+        members.deleteMemberOfWorkspace(workspaceId, accountId);
+    }
 }

@@ -33,4 +33,11 @@ public interface WorkspaceLocks {
 
     /** The one workspace that binds the organization, locked. */
     Optional<Workspace> lockByOrganization(long organizationId);
+
+    /**
+     * Share-locks the account's current membership of the workspace until the caller's transaction ends, and says
+     * whether it has one. A hidden member has one. Leaving the workspace waits for the caller, and a caller after it
+     * finds none. It says nothing about the account's status.
+     */
+    boolean holdMember(long workspaceId, long accountId);
 }

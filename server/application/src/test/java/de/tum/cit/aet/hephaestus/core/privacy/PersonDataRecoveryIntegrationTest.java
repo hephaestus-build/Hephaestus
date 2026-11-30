@@ -229,6 +229,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(versionState(course, kept)).isEqualTo("AVAILABLE");
         assertThat(versionState(course, expired)).isEqualTo("EXPIRED");
         assertThat(versionState(other, elsewhere)).isEqualTo("AVAILABLE");
+        // The restore brought the departed person's team memberships back: the listed departure ends them again.
+        assertThat(members(departed))
+                .as("the team of the other workspace, which nobody left")
+                .isEqualTo(1);
+        assertThat(members(student)).isEqualTo(3);
     }
 
     @Test

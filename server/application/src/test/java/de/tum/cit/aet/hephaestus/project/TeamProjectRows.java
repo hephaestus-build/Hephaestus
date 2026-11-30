@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.project;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,6 +38,35 @@ final class TeamProjectRows {
                     account);
         }
         return team;
+    }
+
+    List<@Nullable Long> members(UUID team) {
+        return jdbc.queryForList(
+                "SELECT account_id FROM project_team_member WHERE team_id = ? ORDER BY account_id", Long.class, team);
+    }
+
+    Instant joinedAt(UUID team, long account) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT joined_at FROM project_team_member WHERE team_id = ? AND account_id = ?",
+                        Timestamp.class,
+                        team,
+                        account))
+                .toInstant();
+    }
+
+    Instant databaseTime() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
+                .toInstant();
+    }
+
+    long memberRemovalFacts(long workspace, UUID team, long account) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM privacy_journal WHERE kind = 'TEAM_MEMBER_REMOVED' AND refs ="
+                        + " jsonb_build_object('workspaceId', ?::bigint, 'teamId', ?::text, 'accountId', ?::bigint)",
+                Long.class,
+                workspace,
+                team.toString(),
+                account));
     }
 
     long item(long workspace, UUID team) {

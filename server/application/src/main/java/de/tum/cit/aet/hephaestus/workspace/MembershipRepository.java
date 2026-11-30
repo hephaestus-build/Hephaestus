@@ -87,6 +87,14 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """, nativeQuery = true)
     List<Long> lockActiveVisibleMembership(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
+    /** The current membership row, share-locked: a leave waits for the caller's commit. */
+    @Query(value = """
+        SELECT m.account_id FROM membership m
+        WHERE m.workspace_id = :workspaceId AND m.account_id = :accountId AND m.left_at IS NULL
+        FOR SHARE
+        """, nativeQuery = true)
+    List<Long> lockStandingMembership(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
     @Query("""
         SELECT COUNT(m) > 0 FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId AND m.leftAt IS NULL

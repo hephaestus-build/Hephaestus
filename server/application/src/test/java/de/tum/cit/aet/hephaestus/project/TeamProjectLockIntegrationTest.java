@@ -5,10 +5,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectDTO;
+import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -16,6 +24,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -63,6 +72,18 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TeamItemVersionRepository versions;
+
+    @Autowired
+    private ProjectTeams projectTeams;
+
+    @Autowired
+    private PersonDataWriteFence fence;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
 
     private TeamProjectRows rows;
     private Workspace course;
@@ -147,34 +168,6 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRemoveATeamAfterAMemberLeftItBeside() throws Exception {
-        rows.version(workspace, board, 1, student, "30 days");
-        var held = hold(() ->
-                jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, student));
-
-        removeBeside(held);
-
-        assertThat(rows.versionStates(workspace, board)).containsExactly("WITHDRAWN");
-    }
-
-    @Test
-    void shouldRemoveATeamBesideAJoin() throws Exception {
-        long classmate =
-                Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Classmate", Account.Status.ACTIVE))
-                        .getId());
-        memberships.createMembership(course, classmate, WorkspaceRole.MEMBER);
-        // A join holds the team's key and the membership, which the removal does not wait for.
-        var held = hold(() -> jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, clock_timestamp())",
-                workspace,
-                team,
-                classmate));
-
-        removeBeside(held);
-    }
-
-    @Test
     void shouldWithdrawWhatTheExpiryLeftWhenTheRemovalWaitsForIt() throws Exception {
         rows.version(workspace, board, 1, student, "-1 minute");
         rows.version(workspace, board, 2, student, "30 days");
@@ -197,16 +190,177 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         assertThat(rows.versionStates(workspace, board)).containsExactly("WITHDRAWN");
     }
 
+    @Test
+    void shouldBeginAJoinAfterTheTeamIsFree() throws Exception {
+        long classmate = classmate();
+        var held = hold(() -> jdbc.queryForList("SELECT id FROM project_team WHERE id = ? FOR UPDATE", team));
+        var joining = CompletableFuture.runAsync(() -> teamProjects.addMember(workspace, team, classmate));
+        var released = new AtomicReference<Instant>();
+
+        held.commitAfter(joining, () -> {
+            assertThat(joining).isNotDone();
+            released.set(rows.databaseTime());
+        });
+        joining.get(20, TimeUnit.SECONDS);
+
+        assertThat(rows.joinedAt(team, classmate)).isAfter(released.get());
+    }
+
+    @Test
+    void shouldRefuseAJoinThatWaitedForThePersonsLeave() throws Exception {
+        long classmate = classmate();
+        var held = hold(() -> memberships.leave(workspace, classmate));
+
+        assertRefusedAfter(held, () -> teamProjects.addMember(workspace, team, classmate));
+
+        assertThat(rows.members(team)).containsExactly(student);
+    }
+
+    @Test
+    void shouldEndAMembershipThatCameBeforeThePersonsLeave() throws Exception {
+        long classmate = classmate();
+        var held = hold(() -> teamProjects.addMember(workspace, team, classmate));
+
+        var leaving = CompletableFuture.runAsync(() -> memberships.leave(workspace, classmate));
+        held.commitAfter(leaving, () -> assertThat(leaving).isNotDone());
+        leaving.get(20, TimeUnit.SECONDS);
+
+        assertThat(rows.members(team)).containsExactly(student);
+    }
+
+    @Test
+    void shouldRefuseAJoinThatWaitedForTheTeamsRemoval() throws Exception {
+        long classmate = classmate();
+        var held = hold(() -> teamProjects.remove(workspace, team));
+
+        assertRefusedAfter(held, () -> teamProjects.addMember(workspace, team, classmate));
+
+        assertThat(rows.members(team)).containsExactly(student);
+    }
+
+    @Test
+    void shouldRemoveATeamAfterAJoinThatRanBeside() throws Exception {
+        long classmate = classmate();
+        var held = hold(() -> teamProjects.addMember(workspace, team, classmate));
+
+        removeBeside(held);
+    }
+
+    /** An erasure takes the person's identity locks alone, and a join takes them shared before the account. */
+    @Test
+    void shouldRefuseAJoinThatWaitedForThePersonsErasure() throws Exception {
+        long classmate = classmate();
+        PersonIdentity identity = identity(classmate);
+        var held = hold(() -> {
+            fence.holdForErasure(List.of(identity));
+            jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", classmate);
+        });
+
+        assertRefusedAfter(held, () -> teamProjects.addMember(workspace, team, classmate));
+
+        assertThat(rows.members(team)).containsExactly(student);
+    }
+
+    @Test
+    void shouldMakeAnErasureWaitForARunningJoin() throws Exception {
+        long classmate = classmate();
+        PersonIdentity identity = identity(classmate);
+        var held = hold(() -> teamProjects.addMember(workspace, team, classmate));
+
+        var erasing = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> fence.holdForErasure(List.of(identity))));
+        held.commitAfter(erasing, () -> assertThat(erasing).isNotDone());
+
+        erasing.get(20, TimeUnit.SECONDS);
+        assertThat(rows.members(team)).containsExactlyInAnyOrder(student, classmate);
+    }
+
+    /**
+     * A writer of the team's work holds the member before the team. A removal that held the team while it waited for the
+     * member would deadlock with that writer.
+     */
+    @Test
+    void shouldHoldNoTeamLockThatAWriterNeedsWhileAMemberRemovalWaitsForTheMember() throws Exception {
+        var held = hold(() -> jdbc.queryForList(
+                "SELECT id FROM project_team_member WHERE team_id = ? AND account_id = ? FOR SHARE", team, student));
+        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
+
+        held.commitAfter(removing, () -> {
+            assertThat(removing).isNotDone();
+            transactions.executeWithoutResult(
+                    status -> jdbc.queryForList("SELECT id FROM project_team WHERE id = ? FOR SHARE NOWAIT", team));
+        });
+        removing.get(20, TimeUnit.SECONDS);
+
+        assertThat(rows.members(team)).isEmpty();
+    }
+
+    @Test
+    void shouldRemoveAMemberAfterTheMembersWereLockedForTheTeam() throws Exception {
+        var held = hold(() ->
+                assertThat(projectTeams.lockCurrentMembers(workspace, team)).hasSize(1));
+
+        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
+        held.commitAfter(removing, () -> assertThat(removing).isNotDone());
+        removing.get(20, TimeUnit.SECONDS);
+
+        assertThat(rows.members(team)).isEmpty();
+    }
+
+    @Test
+    void shouldRemoveAMemberAfterASubmissionThatCameBefore() throws Exception {
+        var held = hold(() -> rows.version(workspace, board, 1, student, "30 days"));
+
+        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
+        held.commitAfter(removing, () -> assertThat(removing).isNotDone());
+        removing.get(20, TimeUnit.SECONDS);
+
+        assertThat(rows.members(team)).isEmpty();
+        assertThat(rows.versionStates(workspace, board)).hasSize(1);
+    }
+
+    @Test
+    void shouldRefuseASubmissionThatComesAfterTheMembersRemoval() throws Exception {
+        var held = hold(() -> teamProjects.removeMember(workspace, team, student));
+
+        var submitting = CompletableFuture.runAsync(() -> rows.version(workspace, board, 1, student, "30 days"));
+        held.commitAfter(submitting, () -> assertThat(submitting).isNotDone());
+
+        assertRefused(submitting);
+        assertThat(rows.versionStates(workspace, board)).isEmpty();
+    }
+
+    @Test
+    void shouldRemoveATeamAfterAMemberRemovalThatRanBeside() throws Exception {
+        rows.version(workspace, board, 1, student, "30 days");
+        var held = hold(() -> teamProjects.removeMember(workspace, team, student));
+
+        removeBeside(held);
+
+        assertThat(rows.versionStates(workspace, board)).containsExactly("WITHDRAWN");
+    }
+
+    @Test
+    void shouldFindNoTeamForAMemberRemovalThatWaitedForTheTeamsRemoval() throws Exception {
+        var held = hold(() -> teamProjects.remove(workspace, team));
+
+        assertRefusedAfter(held, () -> teamProjects.removeMember(workspace, team, student));
+
+        assertThat(rows.members(team)).containsExactly(student);
+    }
+
     @ParameterizedTest
     @MethodSource("endsOfTeamChanges")
     void shouldWriteNothingAfterWhatItWaitedForEndedTeamChanges(Consumer<TeamProjectLockIntegrationTest> end)
             throws Exception {
         var held = hold(() -> end.accept(this));
 
-        var creating = CompletableFuture.runAsync(() -> teamProjects.create(workspace, "Mugs", UUID.randomUUID()));
-        held.commitAfter(creating, () -> assertThat(creating).isNotDone());
+        assertRefusedAfter(held, () -> teamProjects.create(workspace, "Mugs", UUID.randomUUID()));
 
-        assertThatThrownBy(() -> creating.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> teamProjects.addMember(workspace, team, student))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> teamProjects.removeMember(workspace, team, student))
+                .isInstanceOf(EntityNotFoundException.class);
         assertThatThrownBy(() -> teamProjects.remove(workspace, team)).isInstanceOf(EntityNotFoundException.class);
         assertThat(jdbc.queryForList(
                         "SELECT name FROM project_team WHERE workspace_id = ? AND removed_at IS NULL",
@@ -252,6 +406,35 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
     private HeldTransaction hold(Runnable work) throws InterruptedException {
         return HeldTransaction.holdIn(transactions, jdbc, work);
+    }
+
+    private long classmate() {
+        long classmate =
+                Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Classmate", Account.Status.ACTIVE))
+                        .getId());
+        memberships.createMembership(course, classmate, WorkspaceRole.MEMBER);
+        return classmate;
+    }
+
+    private PersonIdentity identity(long account) {
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(
+                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var identity = new Identity();
+        identity.setAccount(accounts.findById(account).orElseThrow());
+        identity.setProviderId(Objects.requireNonNull(provider.getId()));
+        identity.setProviderUserKey("U" + account);
+        identity.setTeamKey("");
+        identities.save(identity);
+        return PersonIdentity.of(identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
+    }
+
+    /** Runs the change beside {@code held}; it waits, and then finds nothing that it may change. */
+    private void assertRefusedAfter(HeldTransaction held, Runnable change) throws Exception {
+        var changing = CompletableFuture.runAsync(change);
+        held.commitAfter(changing, () -> assertThat(changing).isNotDone());
+        assertThatThrownBy(() -> changing.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(EntityNotFoundException.class);
     }
 
     /** Removes the team while {@code held} holds its rows; the removal ends once that transaction commits. */

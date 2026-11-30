@@ -59,6 +59,8 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 8. List withdrawn team work and removed team projects.
    List each person who left a workspace under `workspaceDepartures`.
    Give the workspace ID and account ID of the `MEMBERSHIP_ENDED` fact.
+   Recovery takes each listed person out of every team project of that workspace.
+   It does not end the workspace membership itself.
    List each withdrawn version under `teamVersionWithdrawals`, with the workspace ID and version ID of its `TEAM_VERSION_WITHDRAWN` fact.
    List each removed team project under `teamRemovals`, with the workspace ID and team ID of its `TEAM_REMOVED` fact.
    List each person taken out of a team project under `teamMemberRemovals`.
@@ -159,7 +161,8 @@ What each entry does:
   A history read covers only recent threads, so the thread of an older edited message stays unread.
 - A team version withdrawal withdraws the version again, which deletes its content.
 - A workspace departure withdraws the team work that the person submitted in that workspace, as leaving it did.
-  It changes no membership.
+  It also takes the person out of every team project of that workspace.
+  It does not end the workspace membership itself.
 - A team removal removes the team project again, which withdraws the work that it submitted.
 - A team member removal takes the person out of the team project again.
   That withdraws the work that they submitted there.

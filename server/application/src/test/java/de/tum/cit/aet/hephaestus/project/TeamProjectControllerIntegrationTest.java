@@ -77,6 +77,12 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
             UUID created = Objects.requireNonNull(team).id();
 
             assertThat(listed(course, token)).extracting(TeamProjectDTO::id).contains(created);
+            for (var method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
+                member(course, token, method, created, owner)
+                        .expectStatus()
+                        .isNoContent()
+                        .expectBody(Void.class);
+            }
             remove(course, token, created).expectStatus().isNoContent().expectBody(Void.class);
             assertThat(rows.removed(created)).isTrue();
         }
@@ -88,6 +94,16 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
         long outsider = id(persistAccount("Olga Outsider"));
         UUID team = rows.team(id(course), "Cups", member);
 
+        for (var method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
+            member(course, token(member), method, team, member)
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+            member(course, token(outsider), method, team, member)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
         list(course, token(member)).expectStatus().isForbidden().expectBody(Void.class);
         create(course, token(member), "Mugs", UUID.randomUUID())
                 .expectStatus()
@@ -127,6 +143,12 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+        for (var method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
+            member(personal, token(owner), method, UUID.randomUUID(), owner)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
 
         assertThat(rows.teams(space)).isZero();
     }
@@ -134,7 +156,21 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     @Test
     void shouldAnswerEveryRouteWithNotFoundWhileTeamMentoringIsOffAndKeepTheRows() {
         var created = createdTeam(course, "Cups", UUID.randomUUID());
+        long member = member(course, "Mo Member", WorkspaceRole.MEMBER);
+        long joiner = member(course, "Jo Joiner", WorkspaceRole.MEMBER);
+        member(course, token(admin), HttpMethod.PUT, created.id(), member)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
         rows.teamMentoring(id(course), false);
+        for (var method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
+            long target = method.equals(HttpMethod.PUT) ? joiner : member;
+            member(course, token(admin), method, created.id(), target)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+        assertThat(rows.members(created.id())).containsExactly(member);
 
         list(course, token(admin)).expectStatus().isNotFound().expectBody(Void.class);
         create(course, token(admin), "Mugs", UUID.randomUUID())
@@ -156,6 +192,14 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
         UUID elsewhere = rows.team(id(other), "Cups", member(other, "Nia Neighbour", WorkspaceRole.MEMBER));
 
         remove(course, token(admin), elsewhere).expectStatus().isNotFound().expectBody(Void.class);
+        var before = rows.members(elsewhere);
+        for (var method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
+            member(course, token(admin), method, elsewhere, admin)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+        assertThat(rows.members(elsewhere)).isEqualTo(before);
 
         assertThat(rows.removed(elsewhere)).isFalse();
         assertThat(rows.audit(elsewhere)).isEmpty();
@@ -377,6 +421,14 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(rows.removed(team.id())).isFalse();
         assertThat(rows.removalFacts(id(course), team.id())).isZero();
+    }
+
+    private WebTestClient.ResponseSpec member(
+            Workspace workspace, String token, HttpMethod method, UUID team, long account) {
+        return client.method(method)
+                .uri(ROUTE + "/{team}/members/{account}", workspace.getWorkspaceSlug(), team, account)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange();
     }
 
     private Workspace course(String name) {
