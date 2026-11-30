@@ -7583,8 +7583,7 @@ paths:
       - team-project
   /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}:
     delete:
-      description: "The person loses access at once, and every version that they submitted\
-        \ to the team is withdrawn. Adding them again restores nothing."
+      description: The person loses access at once. Adding them again restores nothing.
       operationId: removeTeamProjectMember
       parameters:
       - description: Workspace slug

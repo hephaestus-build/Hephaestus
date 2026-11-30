@@ -13,7 +13,7 @@ import type {
 /**
  * Remove a member from a team project
  *
- * The person loses access at once, and every version that they submitted to the team is withdrawn. Adding them again restores nothing.
+ * The person loses access at once. Adding them again restores nothing.
  */
 export const removeTeamProjectMemberMutation = (
 	options?: Partial<Options<RemoveTeamProjectMemberData>>,
