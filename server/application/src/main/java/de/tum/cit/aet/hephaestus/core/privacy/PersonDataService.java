@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.exception.JournalPendingException;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
@@ -161,7 +162,10 @@ public class PersonDataService {
         if (!scope(r).equals(person))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
-            requireExternalRemoval(selections(r), resolved);
+            // Resume rebuilds the scope and the selection, so data that matched the person after the admission is
+            // erased too, and a copy found since needs the administrator's resolution like any other (#5258).
+            requireExternalRemoval(
+                    PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r)), resolved);
             // A resumed request records the administrator's resolution, also when an earlier attempt ended for a store.
             if (resolved) {
                 ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id).run(() -> {
@@ -414,7 +418,11 @@ public class PersonDataService {
                     if (r.getState() != PersonDataRequest.State.ERASING) return r.getState();
                     boolean retryPending = temporary && !"STORE_ERASURE_RETRY_PENDING".equals(r.getFailureCode());
                     if (retryPending) r.setFailureCode("STORE_ERASURE_RETRY_PENDING");
-                    else r.fail("STORE_ERASURE_FAILED");
+                    else
+                        r.fail(
+                                isSelectionIncomplete(exception)
+                                        ? PersonDataSelectionIncomplete.FAILURE_CODE
+                                        : "STORE_ERASURE_FAILED");
                     requests.saveAndFlush(r);
                     return r.getState();
                 });
@@ -446,6 +454,13 @@ public class PersonDataService {
                                                                 + " state");
             }
         }
+    }
+
+    /** A store whose frozen selection lacks data stops with its own code: Resume rebuilds the selection. */
+    private static boolean isSelectionIncomplete(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause())
+            if (cause instanceof PersonDataSelectionIncomplete) return true;
+        return false;
     }
 
     /** Whether a lock wait outlasted {@code lock_timeout} ({@code lock_not_available}). */

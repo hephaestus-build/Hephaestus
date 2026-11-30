@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -86,6 +87,6 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog {
 
     static void requireRows(PersonDataSelection frozen, PersonDataSelection current) {
         if (!Set.copyOf(frozen.rows()).containsAll(current.rows()))
-            throw new IllegalStateException("The frozen erasure is missing Outline person data rows");
+            throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline person data rows");
     }
 }

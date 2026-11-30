@@ -15,11 +15,13 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -94,6 +96,31 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
+    /**
+     * #5258: Resume merges each store's frozen selection with what the scope selects now. The feedback copy step then
+     * names the late copy, so the administrator is asked to remove it, the step deletes it, and the result step passes.
+     */
+    @Test
+    void shouldEraseTheLateFeedbackAndListItsCopyWhenTheResumedSelectionNamesThem() {
+        UUID result = result();
+        var frozen = preview();
+        UUID late = feedback(result);
+        UUID copy = copy(late, "POSTED", Instant.now());
+        jdbc.update("UPDATE feedback_copy SET external_ref='late-ref', posted_at=now() WHERE id=?", copy);
+        assertThatThrownBy(() -> eraseInOrder(frozen)).isInstanceOf(IllegalStateException.class);
+
+        var resumed = resume(frozen);
+
+        assertThat(store("feedback_copy").externalDeliveries(Objects.requireNonNull(resumed.get("feedback_copy"))))
+                .as("the administrator is asked to remove the late copy")
+                .extracting(PersonDataContributor.ExternalDelivery::locator)
+                .contains("late-ref");
+        eraseInOrder(resumed);
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", late)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isZero();
+    }
+
     private UUID result() {
         return data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
                 .getId();
@@ -125,21 +152,42 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private void copy(UUID feedback, String state, @Nullable Instant writeStartedAt) {
+    private UUID copy(UUID feedback, String state, @Nullable Instant writeStartedAt) {
+        UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at)"
                         + " VALUES(?,?,?,'SUMMARY',0,?,?)",
-                UUID.randomUUID(),
+                id,
                 scenario.workspace().getId(),
                 feedback,
                 state,
                 writeStartedAt == null ? null : Timestamp.from(writeStartedAt));
+        return id;
     }
 
     /** Freezes each store's selection, as the request's admission does. */
     private Map<String, PersonDataSelection> preview() {
         return practices.contributors().stream()
                 .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(person)));
+    }
+
+    /** Each store's frozen rows and the rows the scope selects now, as Resume merges them. */
+    private Map<String, PersonDataSelection> resume(Map<String, PersonDataSelection> frozen) {
+        var now = preview();
+        return practices.contributors().stream()
+                .collect(Collectors.toMap(
+                        PersonDataContributor::store,
+                        store -> new PersonDataSelection(List.copyOf(new LinkedHashSet<>(Stream.concat(
+                                        Objects.requireNonNull(frozen.get(store.store())).rows().stream(),
+                                        Objects.requireNonNull(now.get(store.store())).rows().stream())
+                                .toList())))));
+    }
+
+    private PersonDataContributor store(String name) {
+        return practices.contributors().stream()
+                .filter(store -> store.store().equals(name))
+                .findFirst()
+                .orElseThrow();
     }
 
     /** Erases each store in its order and in its own transaction, as the request's steps do. */

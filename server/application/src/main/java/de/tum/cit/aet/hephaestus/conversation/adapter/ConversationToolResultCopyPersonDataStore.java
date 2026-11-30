@@ -8,14 +8,18 @@ import de.tum.cit.aet.hephaestus.conversation.spi.ConversationSandboxCopies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -143,21 +147,22 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         var copies = new HashMap<>(frozenCopies(selection));
         outline.ifPresent(source -> {
             var current = source.selectSources(frozenScope);
-            if (!current.complete()) throw new IllegalStateException("The frozen erasure is missing Outline documents");
+            if (!current.complete())
+                throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline documents");
             Map<Long, List<OutlinePersonCopyScope.Source>> required = current.sources();
             if (!frozenScope.outlineDocumentIds().isEmpty()
                     && selection.rows().stream()
                             .allMatch(row -> outlineSources(row).isEmpty()))
-                throw new IllegalStateException("The frozen erasure has no Outline copy sources");
-            for (var row : selection.rows()) {
+                throw new PersonDataSelectionIncomplete("The frozen erasure has no Outline copy sources");
+            for (var row : perWorkspace(selection)) {
                 long workspaceId = workspace(row);
                 var sources = outlineSources(row);
                 if (!sources.containsAll(required.getOrDefault(workspaceId, List.of())))
-                    throw new IllegalStateException("The frozen erasure is missing Outline copy sources");
+                    throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline copy sources");
                 if (!sources.isEmpty()) requireCopyProvenance(workspaceId, frozenScope);
             }
             if (!copies.keySet().containsAll(required.keySet()))
-                throw new IllegalStateException("The frozen erasure is missing Outline copy workspaces");
+                throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline copy workspaces");
         });
         if (frozenScope.accountId() != null)
             memberships
@@ -166,8 +171,34 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         sandboxCopies.erase(copies);
     }
 
+    /**
+     * One row per workspace. A resumed erasure's selection can hold two rows of a workspace, the frozen one and the one
+     * found since (#5258): the workspace then takes the sources and sandboxes of both, and stays broad once it was.
+     */
+    private Collection<PersonDataSelection.RowKey> perWorkspace(PersonDataSelection selection) {
+        Map<Long, PersonDataSelection.RowKey> merged = new TreeMap<>();
+        selection.rows().forEach(row -> merged.merge(workspace(row), row, this::mergeRow));
+        return merged.values();
+    }
+
+    private PersonDataSelection.RowKey mergeRow(PersonDataSelection.RowKey frozen, PersonDataSelection.RowKey fresh) {
+        var sources = new LinkedHashSet<>(outlineSources(frozen));
+        sources.addAll(outlineSources(fresh));
+        var sandboxes = new TreeSet<>(frozenSandboxes(frozen));
+        sandboxes.addAll(frozenSandboxes(fresh));
+        return new PersonDataSelection.RowKey(Map.of(
+                "workspace_id", Long.toString(workspace(frozen)),
+                "broad", Boolean.toString(broad(frozen) || broad(fresh)),
+                "outline_sources", mapper.writeValueAsString(List.copyOf(sources)),
+                "sandbox_ids", mapper.writeValueAsString(List.copyOf(sandboxes))));
+    }
+
+    private static boolean broad(PersonDataSelection.RowKey row) {
+        return Boolean.parseBoolean(row.columns().getOrDefault("broad", "false"));
+    }
+
     private Map<Long, Set<UUID>> frozenCopies(PersonDataSelection selection) {
-        return selection.rows().stream()
+        return perWorkspace(selection).stream()
                 .collect(Collectors.toUnmodifiableMap(
                         row -> Long.valueOf(Objects.requireNonNull(row.columns().get("workspace_id"))),
                         this::frozenSandboxes));
@@ -214,10 +245,11 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
      */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-        contextFence.exclude(selection.rows().stream()
+        var workspaces = perWorkspace(selection);
+        contextFence.exclude(workspaces.stream()
                 .map(ConversationToolResultCopyPersonDataStore::workspace)
                 .toList());
-        for (var row : selection.rows()) {
+        for (var row : workspaces) {
             long workspaceId = workspace(row);
             var sources = outlineSources(row);
             if (Boolean.parseBoolean(row.columns().getOrDefault("broad", "true"))) {
@@ -250,6 +282,6 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             // A running turn may hold a physical copy even when it stored no ledger entry yet.
             contextChanges.changed(workspaceId);
         }
-        return selection.rows().size();
+        return workspaces.size();
     }
 }
