@@ -29,6 +29,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -77,6 +79,9 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /** A fixture changes the schema as its owner: the application role cannot. */
     private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
@@ -354,12 +359,35 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(stored(written).getText()).isEqualTo("Nothing secret");
     }
 
+    /**
+     * The statistics say that almost every entry is redacted, as they do once retention has erased most of a
+     * deployment's history, and they stay so while the test runs: autovacuum would analyze the new entries within a
+     * minute. One statement for all entries took over 150 s under such statistics (#5784).
+     */
     @Test
     void shouldEraseEveryEntryAndTellEachConversationOnceWhenAnErasureNamesMoreEntriesThanABindLimit() {
         Conversation thread = conversations.openThread(
                 workspace.getId(),
                 entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Parent"))
                         .getId());
+        Conversation erased =
+                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-erased-owner")));
+        jdbcTemplate.update("""
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                                                created_at, redacted_at)
+                SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', '', now(), now()
+                FROM generate_series(1, 5000) s
+                """, workspace.getId(), erased.getId(), erased.getAccountId());
+        schemaOwner.execute("ALTER TABLE conversation_entry SET (autovacuum_enabled = false)");
+        try {
+            schemaOwner.execute("ANALYZE conversation_entry");
+            eraseMoreEntriesThanABindLimit(thread);
+        } finally {
+            schemaOwner.execute("ALTER TABLE conversation_entry RESET (autovacuum_enabled)");
+        }
+    }
+
+    private void eraseMoreEntriesThanABindLimit(Conversation thread) {
         // PostgreSQL refuses a statement with more than 65,535 bind parameters.
         long first = entryRepository.findMaxSeqByWorkspaceIdAndConversationId(workspace.getId(), main.getId()) + 1;
         int messages = 150;
@@ -385,7 +413,11 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 inThread.getId());
         events.clear();
 
-        redaction.redact(named);
+        // The guard: a statement that took minutes would hold the conversations' locks that long.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL statement_timeout = '60s'");
+            redaction.redact(named);
+        });
 
         assertThat(named).hasSize(70_002);
         assertThat(jdbcTemplate.queryForObject(

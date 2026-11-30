@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,6 +49,15 @@ import tools.jackson.databind.ObjectMapper;
 public class ConversationRedaction {
 
     static final String ERASED = "[This content was erased.]";
+
+    /**
+     * At most this many named entries go into one redaction statement. The statement's plan follows the planner's
+     * estimate of how many named entries are still unredacted. When the statistics say that almost every entry is
+     * redacted, as they do once retention has erased most of a deployment's history, that estimate is near zero and the
+     * plan's cost grows with the square of the entries in the statement: 70,001 entries took over 150 s, and the same
+     * entries took 2.3 s under fresh statistics (#5784).
+     */
+    static final int REDACTION_BATCH = 1_000;
 
     private static final String SEARCH_CONVERSATION = "search_conversation";
 
@@ -122,11 +132,20 @@ public class ConversationRedaction {
         if (entryIds.isEmpty()) {
             return;
         }
-        UUID[] ids = entryIds.toArray(UUID[]::new);
+        UUID[] ids = entryIds.stream().distinct().toArray(UUID[]::new);
         entries.lockTreesOf(ids);
         entries.flush();
-        List<ConversationEntryRepository.EntryRef> messages =
-                entries.redactWithCopies(ids, ERASED, true, withCopiedAnswers, withDerivedAnswers);
+        // The batches redact what one statement would: each skips the entries that an earlier batch redacted, and finds
+        // the copies and readers of its own entries.
+        List<ConversationEntryRepository.EntryRef> messages = new ArrayList<>();
+        for (int from = 0; from < ids.length; from += REDACTION_BATCH) {
+            messages.addAll(entries.redactWithCopies(
+                    Arrays.copyOfRange(ids, from, Math.min(ids.length, from + REDACTION_BATCH)),
+                    ERASED,
+                    true,
+                    withCopiedAnswers,
+                    withDerivedAnswers));
+        }
         if (messages.stream().anyMatch(ConversationEntryRepository.EntryRef::getRedactionPending))
             throw new IllegalStateException("A selected conversation entry was not redacted");
         // Tool results, summaries and system entries are never shown, so only messages change an open conversation.
