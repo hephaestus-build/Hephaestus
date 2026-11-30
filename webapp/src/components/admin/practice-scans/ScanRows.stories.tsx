@@ -4,7 +4,16 @@ import { expect, within } from "storybook/test";
 import { Table, TableHeader, TableRow } from "@/components/ui/table";
 import { withStandardPage } from "@/stories/decorators";
 
-import { CANCELLED_SCAN, COMPLETE_SCAN, PARTIAL_SCAN, QUEUED_SCAN, RUNNING_SCAN } from "./fixtures";
+import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+
+import {
+	CANCELLED_SCAN,
+	COMPLETE_SCAN,
+	PARTIAL_SCAN,
+	QUEUED_SCAN,
+	RUNNING_SCAN,
+	teamScan,
+} from "./fixtures";
 import { ScanColumnHeads, ScanRows } from "./ScanRows";
 
 const meta = {
@@ -54,5 +63,20 @@ export const Default: Story = {
 		).textAlign;
 		const problems = within(complete).getAllByRole("cell")[6];
 		await expect(problems && getComputedStyle(problems).textAlign).toBe(headAlign);
+	},
+};
+
+/** A team scan names the repository by its kind only and shows no counts, never zeros. */
+export const TeamScan: Story = {
+	args: { scans: [teamScan(COMPLETE_SCAN), COMPLETE_SCAN] },
+	play: async ({ canvas }) => {
+		const [team, shown] = canvas.getAllByRole("row").slice(1);
+		if (!team || !shown) {
+			throw new Error("Expected two scan rows");
+		}
+		await expect(within(team).getByRole("link", { name: "Team work" })).toBeVisible();
+		await expect(within(team).getByText(WITHHELD_CONTENT.HIDDEN)).toBeVisible();
+		await expect(within(team).getAllByText("Not counted")).toHaveLength(3);
+		await expect(within(shown).queryByText("Not counted")).not.toBeInTheDocument();
 	},
 };

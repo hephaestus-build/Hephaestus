@@ -4,7 +4,10 @@ import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.report.FrozenScanReport;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
@@ -70,6 +73,10 @@ public class ScanQueryService {
     }
 
     public ScanSummaryDTO summary(Review review) {
+        return summary(review, reports.currentCounts(review));
+    }
+
+    private ScanSummaryDTO summary(Review review, ScanCountsDTO counts) {
         var frozen = reports.recorded(review);
         var refs = references.items(review.getWorkspaceId(), List.of(review.getItemId()));
         var account = review.getRequestedById() == null
@@ -77,12 +84,7 @@ public class ScanQueryService {
                 : references
                         .accounts(review.getWorkspaceId(), List.of(review.getRequestedById()))
                         .get(review.getRequestedById());
-        return summary(
-                review,
-                Objects.requireNonNull(refs.get(review.getItemId())),
-                account,
-                frozen,
-                reports.currentCounts(review));
+        return summary(review, Objects.requireNonNull(refs.get(review.getItemId())), account, frozen, counts);
     }
 
     private ScanSummaryDTO summary(
@@ -91,60 +93,70 @@ public class ScanQueryService {
             @Nullable AccountRefDTO account,
             FrozenScanReport frozen,
             ScanCountsDTO counts) {
+        // An admin outside the team reads a team scan's metadata only (ADR 0167 decision 3); a scan pins a commit,
+        // never
+        // a submitted version, so it is never unavailable.
+        boolean shown = TeamAudience.shown(review);
         return new ScanSummaryDTO(
                 review.getId(),
-                repository,
+                shown ? ReviewContentState.SHOWN : ReviewContentState.HIDDEN,
+                shown ? repository : ReviewContentStates.withheld(repository),
                 review.getChecks().path("ref").asString(),
                 Objects.requireNonNull(review.getItemVersion()),
                 review.getOrigin(),
                 review.getStatus(),
-                account,
+                // Decision 3 names no person: a team scan does not say who asked for it.
+                shown ? account : null,
                 review.getCreatedAt(),
                 review.getChecks().path("startedAt").isString()
                         ? Instant.parse(review.getChecks().path("startedAt").asString())
                         : null,
                 review.getCompletedAt(),
                 frozen.practices().size(),
-                counts,
+                shown ? counts : null,
                 frozen.baselineScanId(),
                 review.getStopReason());
     }
 
     public ScanDetailDTO detail(long workspaceId, UUID id) {
         var review = reports.require(workspaceId, id);
-        var summary = summary(review);
+        var counts = reports.currentCounts(review);
+        var summary = summary(review, counts);
         var report = reports.recorded(review);
         var usage = runtime.usage(workspaceId, id);
         var jobs = runtime.jobCounts(workspaceId, List.of(id)).getOrDefault(id, Map.of());
         return new ScanDetailDTO(
                 summary,
-                report.practices().stream()
-                        .map(p -> new ScanPracticeRefDTO(
-                                p.practiceId(),
-                                p.practiceVersionId(),
-                                p.number(),
-                                p.practiceSlug(),
-                                p.practiceName(),
-                                p.reviewDigest()))
-                        .toList(),
+                summary.contentState() != ReviewContentState.SHOWN
+                        ? List.of()
+                        : report.practices().stream()
+                                .map(p -> new ScanPracticeRefDTO(
+                                        p.practiceId(),
+                                        p.practiceVersionId(),
+                                        p.number(),
+                                        p.practiceSlug(),
+                                        p.practiceName(),
+                                        p.reviewDigest()))
+                                .toList(),
                 Objects.requireNonNull(review.getBudgetUsd()).toPlainString(),
                 usage.costUsd() == null ? null : usage.costUsd().toPlainString(),
+                // Progress is coverage, which a team scan's metadata keeps.
                 new ScanProgressDTO(
-                        summary.counts().practiceItemPairs(),
-                        summary.counts().reviewed() + summary.counts().withheld(),
+                        counts.practiceItemPairs(),
+                        counts.reviewed() + counts.withheld(),
                         Math.toIntExact(jobs.getOrDefault(ReviewJobStatus.RUNNING, 0L)),
                         Math.toIntExact(jobs.getOrDefault(ReviewJobStatus.QUEUED, 0L))));
     }
 
     @Transactional
     public ScanDetailDTO cancel(long workspaceId, UUID id) {
-        reports.require(workspaceId, id);
+        reports.requireShown(workspaceId, id);
         service.cancel(workspaceId, id);
         return detail(workspaceId, id);
     }
 
     public ScanReportDTO report(long workspaceId, UUID id) {
-        var review = reports.require(workspaceId, id);
+        var review = reports.requireShown(workspaceId, id);
         var recorded = reports.recorded(review);
         var expired = reports.expired(review);
         int withheld = expired ? 0 : reports.withheldProofPairs(review);

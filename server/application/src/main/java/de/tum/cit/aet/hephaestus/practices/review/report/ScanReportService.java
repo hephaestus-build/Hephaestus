@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewOrder;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.review.dto.BoundModelSlotDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.FrozenModelDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewMethodDTO;
@@ -90,6 +91,17 @@ public class ScanReportService {
         return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .filter(r -> r.getKind() == ReviewKind.SCAN)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "The scan does not exist."));
+    }
+
+    /**
+     * The scan, if today's routes show its content. A team scan's report, items, problems and SARIF read as an unknown
+     * scan (ADR 0167 decision 3); its list row and detail show its metadata only.
+     */
+    public Review requireShown(long workspaceId, UUID reviewId) {
+        var review = require(workspaceId, reviewId);
+        if (!TeamAudience.shown(review))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The scan does not exist.");
+        return review;
     }
 
     /** When a completed scan's raw proof expires: the retention of what Hephaestus says about a person. */

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLister;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.dto.CreateReviewBatchRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.dto.ReviewBatchDTO;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.dto.UpdateReviewBatchStatusRequestDTO;
@@ -123,6 +124,11 @@ public class ReviewBatchService {
             UpdateReviewBatchStatusRequestDTO request,
             @Nullable EntityTagPrecondition precondition) {
         var batch = require(context.id(), id);
+        var ofBatch = reviews.findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(context.id(), id);
+        // Acting on a team review is a member's action; a batch that holds one reads as an unknown batch here, as a
+        // single cancel does (ADR 0167 decision 3).
+        if (!ofBatch.stream().allMatch(TeamAudience::shown))
+            throw new EntityNotFoundException("Review batch", id.toString());
         checkVersion(batch.getVersion(), precondition);
         var before = ReviewBatchSnapshot.of(batch);
         var next = request.status();
@@ -132,7 +138,7 @@ public class ReviewBatchService {
             throw new InvalidInputException("Choose running, paused or cancelled.");
         if (batch.getStatus().isTerminal()) throw new ReviewBatchConflictException("This batch has ended.");
         if (next == ReviewBatchStatus.PAUSED || next == ReviewBatchStatus.CANCELLED) {
-            for (var review : reviews.findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(context.id(), id)) {
+            for (var review : ofBatch) {
                 if (review.getKind() == ReviewKind.SCAN && !review.getStatus().isTerminal()) {
                     if (next == ReviewBatchStatus.PAUSED)
                         batch.setCursorItemId(

@@ -6,6 +6,7 @@ import { DotSeparator } from "@/components/common/DotSeparator";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import type { TableSkeletonColumn } from "@/components/common/TableRowsSkeleton";
+import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
 
@@ -67,7 +68,9 @@ export function ScanRows({ workspaceSlug, scans, filters }: ScanRowsProps) {
 	return (
 		<TableBody>
 			{scans.map((scan) => {
-				const nothing = countedNothing(scan);
+				const { counts } = scan;
+				const nothing = counts === undefined || countedNothing(scan);
+				const withheld = withheldContentWords(scan.contentState);
 				return (
 					<TableRow key={scan.id}>
 						<TableCell className="max-w-xs">
@@ -78,6 +81,9 @@ export function ScanRows({ workspaceSlug, scans, filters }: ScanRowsProps) {
 							>
 								{repositoryName(scan.repository)}
 							</Link>
+							{withheld !== undefined && (
+								<span className="block text-xs text-muted-foreground">{withheld}</span>
+							)}
 							{scan.repository.id !== filters?.repositoryItemId && (
 								<Link
 									to="/w/$workspaceSlug/admin/practices/scans"
@@ -107,14 +113,10 @@ export function ScanRows({ workspaceSlug, scans, filters }: ScanRowsProps) {
 							{nothing ? <NotCounted /> : scan.practiceCount}
 						</TableCell>
 						<TableCell numeric className="text-right">
-							{nothing ? (
-								<NotCounted />
-							) : (
-								ofTotal(scan.counts.reviewed, scan.counts.practiceItemPairs)
-							)}
+							{nothing ? <NotCounted /> : ofTotal(counts.reviewed, counts.practiceItemPairs)}
 						</TableCell>
 						<TableCell numeric className="text-right">
-							{nothing ? <NotCounted /> : scan.counts.problems}
+							{nothing ? <NotCounted /> : counts.problems}
 						</TableCell>
 						<TableCell className="text-sm text-muted-foreground">
 							<RelativeTime value={scan.startedAt ?? scan.createdAt} />

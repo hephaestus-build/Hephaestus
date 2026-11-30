@@ -12,6 +12,7 @@ import {
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { PageLayout } from "@/components/layout/PageLayout";
+import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
 import {
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
@@ -64,6 +65,8 @@ import { SCAN_REPORT_TABS, type ScanReportTab } from "./scans-search";
 export type ScanReportState =
 	| { status: "loading" }
 	| { status: "error"; error: unknown; onRetry: () => void }
+	/** A team scan: its metadata only (ADR 0167 decision 3). */
+	| { status: "withheld"; scan: ScanDetail }
 	| { status: "ready"; scan: ScanDetail; report: ScanReport; refreshFailure?: RefreshFailure };
 
 export interface ScanAction {
@@ -114,6 +117,9 @@ export function ScanReportPage(props: ScanReportPageProps) {
 			</PageLayout>
 		);
 	}
+	if (state.status === "withheld") {
+		return <WithheldScan workspaceSlug={workspaceSlug} scan={state.scan} />;
+	}
 	return (
 		<LoadedReport
 			{...props}
@@ -134,6 +140,41 @@ function BackToScans({ workspaceSlug }: { workspaceSlug: string }) {
 			<ArrowLeftIcon aria-hidden className="size-4" />
 			Scans
 		</Link>
+	);
+}
+
+function ScanHeading({ scan }: { scan: ScanDetail }) {
+	return (
+		<div className="min-w-0 space-y-1">
+			<h1 className="text-2xl font-semibold tracking-tight break-words">
+				{repositoryName(scan.repository)}
+			</h1>
+			<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+				<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, scan.status)} />
+				<span>
+					{scan.ref}
+					<span className="font-mono"> · {shortVersion(scan.itemVersion)}</span>
+				</span>
+				<span>{formatDate(scan.startedAt ?? scan.createdAt)}</span>
+				<span>Started by {scanStartedBy(scan)}</span>
+			</p>
+		</div>
+	);
+}
+
+/** A team scan shows where it stands and how far it got, and none of what it found. */
+function WithheldScan({ workspaceSlug, scan }: { workspaceSlug: string; scan: ScanDetail }) {
+	return (
+		<PageLayout>
+			<div className="space-y-2">
+				<BackToScans workspaceSlug={workspaceSlug} />
+				<header>
+					<ScanHeading scan={scan} />
+				</header>
+			</div>
+			<p className="text-sm text-muted-foreground">{progressSentence(scan)}</p>
+			<p className="text-sm text-muted-foreground">{WITHHELD_CONTENT.HIDDEN}</p>
+		</PageLayout>
 	);
 }
 
@@ -168,20 +209,7 @@ function LoadedReport({
 			<div className="space-y-2">
 				<BackToScans workspaceSlug={workspaceSlug} />
 				<header className="flex flex-wrap items-start justify-between gap-4">
-					<div className="min-w-0 space-y-1">
-						<h1 className="text-2xl font-semibold tracking-tight break-words">
-							{repositoryName(scan.repository)}
-						</h1>
-						<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-							<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, scan.status)} />
-							<span>
-								{scan.ref}
-								<span className="font-mono"> · {shortVersion(scan.itemVersion)}</span>
-							</span>
-							<span>{formatDate(scan.startedAt ?? scan.createdAt)}</span>
-							<span>Started by {scanStartedBy(scan)}</span>
-						</p>
-					</div>
+					<ScanHeading scan={scan} />
 					<div className="flex flex-col items-end gap-2">
 						{active ? (
 							<AlertDialog>

@@ -9,9 +9,11 @@ import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchPauseReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -19,6 +21,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,6 +190,73 @@ class ReviewBatchControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(page.getContent().getFirst().getId()).isEqualTo(running.getId());
         assertThat(page.getContent()).extracting(ReviewBatch::getId).doesNotContain(schedule.getId());
         assertThat(page.getTotalElements()).isEqualTo(26);
+    }
+
+    /** ADR 0167 decision 3: acting on a team review is a member's action, so its batch reads as unknown here. */
+    @Test
+    void shouldAnswerAStatusChangeOfABatchThatHoldsATeamReviewAsUnknownAndChangeNothing() {
+        var batch = seedBatch(scenario, ReviewBatchStatus.RUNNING, Instant.now());
+        var held = inBatch(batch);
+        var rows = new TeamReviewRows(jdbc);
+        rows.readBy(
+                held,
+                rows.team(
+                        scenario.workspace().getId(),
+                        Objects.requireNonNull(scenario.account().getId())));
+        var twin = seedBatch(scenario, ReviewBatchStatus.RUNNING, Instant.now());
+        inBatch(twin);
+
+        for (var target : List.of(batch.getId(), UUID.randomUUID()))
+            status(target, batch.getVersion(), "CANCELLED")
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        // Before the version check: a stale version answers as unknown too, never 412.
+        status(batch.getId(), batch.getVersion() + 7, "PAUSED")
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+
+        assertThat(batches.findByIdAndWorkspaceId(
+                                batch.getId(), scenario.workspace().getId())
+                        .orElseThrow()
+                        .getStatus())
+                .isEqualTo(ReviewBatchStatus.RUNNING);
+        assertThat(jdbc.sql("SELECT cancel_requested FROM review WHERE id = :id")
+                        .param("id", held)
+                        .query(Boolean.class)
+                        .single())
+                .isFalse();
+        status(twin.getId(), twin.getVersion(), "CANCELLED")
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    /** A queued review of the scenario's work, backfilled by {@code batch}. */
+    private UUID inBatch(ReviewBatch batch) {
+        UUID review = data.activeReview(
+                        scenario,
+                        Objects.requireNonNull(scenario.account().getId()),
+                        ReviewStatus.QUEUED,
+                        Instant.now(),
+                        null)
+                .getId();
+        jdbc.sql("UPDATE review SET origin = 'BACKFILL', batch_id = :batch WHERE id = :id")
+                .param("batch", batch.getId())
+                .param("id", review)
+                .update();
+        return review;
+    }
+
+    private WebTestClient.ResponseSpec status(UUID batch, long version, String status) {
+        return http.patch()
+                .uri(root() + "/practices/review-batches/" + batch + "/status")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .header("If-Match", "\"" + version + "\"")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("status", status))
+                .exchange();
     }
 
     @Test

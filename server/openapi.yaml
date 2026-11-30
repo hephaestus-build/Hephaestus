@@ -28159,12 +28159,13 @@ components:
       - version
     ReviewContentState:
       type: string
-      description: "What this read shows of the review's content. HIDDEN: a team review,\
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name. What this read shows of the review's content. HIDDEN: a team review,\
         \ whose content only the team's members read; status, times, cost, setup and\
         \ coverage are shown. UNAVAILABLE: the submitted version that the review read\
         \ is no longer available, so no evidence, outcome or count is shown. In both,\
         \ practices is empty and results is null."
-      enum:
+      examples:
       - SHOWN
       - HIDDEN
       - UNAVAILABLE
@@ -30557,8 +30558,11 @@ components:
         completedAt:
           type: string
           format: date-time
+        contentState:
+          $ref: "#/components/schemas/ReviewContentState"
         counts:
           $ref: "#/components/schemas/ScanCounts"
+          description: The scan's counts; absent unless contentState is SHOWN
         createdAt:
           type: string
           format: date-time
@@ -30594,7 +30598,7 @@ components:
       required:
       - budgetUsd
       - chargedCostUsd
-      - counts
+      - contentState
       - createdAt
       - id
       - itemVersion
@@ -30843,8 +30847,11 @@ components:
         completedAt:
           type: string
           format: date-time
+        contentState:
+          $ref: "#/components/schemas/ReviewContentState"
         counts:
           $ref: "#/components/schemas/ScanCounts"
+          description: The scan's counts; absent unless contentState is SHOWN
         createdAt:
           type: string
           format: date-time
@@ -30872,7 +30879,7 @@ components:
         stopReason:
           $ref: "#/components/schemas/ReviewStopReason"
       required:
-      - counts
+      - contentState
       - createdAt
       - id
       - itemVersion

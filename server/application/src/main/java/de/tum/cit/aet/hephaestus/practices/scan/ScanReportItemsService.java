@@ -68,7 +68,7 @@ public class ScanReportItemsService {
 
     public CursorPageDTO<ScanReportItemDTO> items(
             long workspaceId, UUID id, @Nullable String cursor, int size, ItemFilter filter) {
-        var review = reports.require(workspaceId, id);
+        var review = reports.requireShown(workspaceId, id);
         reports.requireRaw(review);
         var after = cursor(cursor, id, false);
         var pinned = reports.recorded(review).practices().stream()
@@ -213,7 +213,7 @@ public class ScanReportItemsService {
 
     public CursorPageDTO<ScanReportProblemDTO> problems(
             long workspaceId, UUID id, @Nullable String cursor, int size, ProblemFilter filter) {
-        var review = reports.require(workspaceId, id);
+        var review = reports.requireShown(workspaceId, id);
         reports.requireRaw(review);
         var after = cursor(cursor, id, true);
         var rows = problemRows(review, filter, after, size + 1);

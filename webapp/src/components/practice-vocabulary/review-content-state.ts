@@ -8,9 +8,15 @@ import type { ReviewContentState } from "@/api/types.gen";
 export const WITHHELD_CONTENT = {
 	HIDDEN: "Only the team sees what this review found.",
 	UNAVAILABLE: "Evidence no longer available",
-} as const satisfies Record<Exclude<ReviewContentState, "SHOWN">, string>;
+} as const;
 
-/** The words that stand for the review's content, or undefined where the read shows it. */
+/**
+ * The words that stand for the review's content, or undefined where the read shows it. A public
+ * operation's enum is open (ADR 0103 rule 3), so a state this client does not know shows nothing.
+ */
 export function withheldContentWords(state: ReviewContentState): string | undefined {
-	return state === "SHOWN" ? undefined : WITHHELD_CONTENT[state];
+	if (state === "SHOWN") {
+		return undefined;
+	}
+	return state === "UNAVAILABLE" ? WITHHELD_CONTENT.UNAVAILABLE : WITHHELD_CONTENT.HIDDEN;
 }

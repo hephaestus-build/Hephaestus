@@ -127,6 +127,28 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .expectBody(Void.class);
     }
 
+    /** A job's error text can quote the reviewed work, so a team review's job shows its status and none of its text. */
+    @Test
+    void shouldShowATeamReviewsJobWithoutItsErrorText() {
+        for (var review : new Result[] {ofTeam, shown})
+            jdbc.sql("UPDATE review_job SET error_message = 'quoted from the work' WHERE id = :id")
+                    .param("id", data.job(review))
+                    .update();
+
+        var teamJob = body("/practices/reviews/" + ofTeam.getReviewId())
+                .get("runtime")
+                .get("jobs")
+                .get(0);
+        var twinJob = body("/practices/reviews/" + shown.getReviewId())
+                .get("runtime")
+                .get("jobs")
+                .get(0);
+
+        assertThat(teamJob.get("errorMessage").isNull()).isTrue();
+        assertThat(teamJob.get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(twinJob.get("errorMessage").asString()).isEqualTo("quoted from the work");
+    }
+
     @Test
     void shouldAnswerACancelOfATeamReviewAsUnknownAndCancelNothing() {
         var active = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);

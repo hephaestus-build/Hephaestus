@@ -6,6 +6,7 @@ import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { ScanReport, ScanSummary } from "@/api/types.gen";
 import { SCAN_POLL_MS } from "@/components/admin/practice-scans/scan-display";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
@@ -115,6 +116,30 @@ describe("scan report route", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it("asks for no report, problem or file of a team scan, and shows where it stands", async () => {
+		const shown = wireScan();
+		const reads = serveReport({
+			scan: () =>
+				wireScan({
+					contentState: "HIDDEN",
+					counts: undefined,
+					requestedBy: undefined,
+					repository: { id: shown.repository.id, kind: shown.repository.kind, label: "Team work" },
+				}),
+		});
+
+		renderRouteAtWithRouter(REPORT_URL);
+		await screen.findByRole("heading", { name: "Team work" }, ROUTE_RENDER_WAIT);
+		screen.getByText(WITHHELD_CONTENT.HIDDEN);
+		expect(screen.queryByText(/Ada Lovelace/u)).toBeNull();
+		expect(screen.queryByRole("button", { name: "Export SARIF" })).toBeNull();
+		expect({
+			report: reads.report,
+			items: reads.items.length,
+			problems: reads.problems.length,
+		}).toStrictEqual({ report: 0, items: 0, problems: 0 });
 	});
 
 	it("cancels the whole scan through its status", async () => {
