@@ -137,8 +137,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("workspace_id", id(course))
                 .containsEntry("team_id", team)
                 .containsEntry("kind", "team.board");
-        var itemRecord = row(
-                "SELECT * FROM item WHERE workspace_id = " + id(course) + " AND source_id = ?", submitted.itemId());
+        var itemRecord =
+                row("SELECT * FROM item WHERE workspace_id = " + id(course) + " AND source_id = ?", submitted.itemId());
         assertThat(itemRecord).containsEntry("kind", "team.board");
         assertThat(itemRecord.get("removed_at")).isNull();
         var snapshot = row("SELECT * FROM team_snapshot WHERE version_id = ?", submitted.versionId());
@@ -285,10 +285,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         // A retry of the stored submission is refused too: it is a new use of the team's work.
         assertRefused(
                 () -> submissions.submit(
-                        sender,
-                        CaptureRoute.PLUGIN_CAPTURE,
-                        draft(first.itemId(), "figma-v2.json"),
-                        UUID.randomUUID()),
+                        sender, CaptureRoute.PLUGIN_CAPTURE, draft(first.itemId(), "figma-v2.json"), UUID.randomUUID()),
                 Reason.UNAVAILABLE);
         assertThat(count("SELECT count(*) FROM team_item_version")).isEqualTo(stored);
     }
@@ -337,11 +334,11 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     void shouldStoreNothingAndNameOnlyTheCodeWhenTheIndexerRefusesTheDocument() {
         var named = new String(document("figma-v1.json"), StandardCharsets.UTF_8)
                 .replace("\"text\": \"Deposit machine\"", "\"text\": \"Deposit machine\", \"authorName\": \"Ada\"");
-        var draft = new Draft(
-                null, BOARD, "figma-selection/1", named.getBytes(StandardCharsets.UTF_8), null, null, null);
+        var draft =
+                new Draft(null, BOARD, "figma-selection/1", named.getBytes(StandardCharsets.UTF_8), null, null, null);
 
-        assertThatThrownBy(() -> submissions.submit(
-                        sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID()))
+        assertThatThrownBy(() ->
+                        submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID()))
                 .isInstanceOfSatisfying(TeamSubmissionRefusedException.class, refused -> {
                     assertThat(refused.reason()).isEqualTo(Reason.DOCUMENT_REFUSED);
                     assertThat(refused.refusal()).isEqualTo(SnapshotRefusal.UNKNOWN_FIELD);
@@ -694,7 +691,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                     team,
                     student);
         } else {
-            jdbc.update("UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?", id(course), team);
+            jdbc.update(
+                    "UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?", id(course), team);
         }
     }
 
@@ -751,8 +749,9 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     }
 
     private long member(Workspace workspace, WorkspaceRole role) {
-        long account = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
-                .getId());
+        long account =
+                Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
+                        .getId());
         memberships.createMembership(workspace, account, role);
         return account;
     }

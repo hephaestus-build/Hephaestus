@@ -156,8 +156,8 @@ class TeamSubmissionService implements TeamSubmissions {
         } else {
             itemId = named;
             requireKind(store.lockStandingKind(workspaceId, sender.teamId(), itemId), draft.kind());
-            var newest = store.lockNewest(workspaceId, itemId)
-                    .map(id -> store.findVersion(workspaceId, id, SNAPSHOT_KEY));
+            var newest =
+                    store.lockNewest(workspaceId, itemId).map(id -> store.findVersion(workspaceId, id, SNAPSHOT_KEY));
             if (newest.isPresent()) {
                 var head = newest.get();
                 // The same document as the newest version is that version. An older one again is a new revision.
@@ -239,11 +239,11 @@ class TeamSubmissionService implements TeamSubmissions {
     }
 
     /** Whether the version holds exactly this draft of this sender. An ended version holds nothing to compare. */
-    private static boolean madeFrom(
-            StoredVersion version, Sender sender, Draft draft, Reading reading, String digest) {
+    private static boolean madeFrom(StoredVersion version, Sender sender, Draft draft, Reading reading, String digest) {
         @Nullable URI liveLink = reading.liveLink();
         @Nullable Note note = reading.note();
-        @Nullable Note stored = version.noteText() == null
+        @Nullable
+        Note stored = version.noteText() == null
                 ? null
                 : new Note(version.noteText(), Boolean.TRUE.equals(version.noteShared()));
         return version.available()

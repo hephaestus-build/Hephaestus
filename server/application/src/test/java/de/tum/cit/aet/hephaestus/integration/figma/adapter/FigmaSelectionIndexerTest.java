@@ -305,20 +305,23 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
     /** A header repeats in every line of every cell below it, so a small document could ask for gigabytes of text. */
     @Test
     void shouldRefuseADocumentWhoseHeaderTextWouldMultiplyPastItsLimit() {
-        var elements = new StringBuilder("{\"id\":\"3:1\",\"kind\":\"table\",\"parent\":null,\"rows\":2,")
-                .append("\"columns\":1,\"headerRow\":true,\"headerColumn\":false},")
-                .append("{\"id\":\"3:1/0/0\",\"kind\":\"cell\",\"parent\":\"3:1\",\"row\":0,\"column\":0,\"text\":\"")
-                .append("h".repeat(500_000))
-                .append("\"},")
-                .append("{\"id\":\"3:1/1/0\",\"kind\":\"cell\",\"parent\":\"3:1\",\"row\":1,\"column\":0,\"text\":\"a")
-                .append("\\n".repeat(500_000))
-                .append("\"}");
-        var document = boardOf(elements);
+        var table = """
+                {"id":"3:1","kind":"table","parent":null,"rows":2,"columns":1,"headerRow":true,"headerColumn":false},
+                """;
+        var header = """
+                {"id":"3:1/0/0","kind":"cell","parent":"3:1","row":0,"column":0,"text":"%s"},
+                """.formatted("h".repeat(500_000));
+        var cell = """
+                {"id":"3:1/1/0","kind":"cell","parent":"3:1","row":1,"column":0,"text":"a%s"}
+                """.formatted("\\n".repeat(500_000));
+        var document = boardOf(table + header + cell);
 
-        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertThatThrownBy(() -> indexer.index(document))
-                .isInstanceOfSatisfying(
-                        SnapshotRefusedException.class,
-                        refused -> assertThat(refused.refusal()).isEqualTo(SnapshotRefusal.TOO_LARGE)));
+        assertTimeoutPreemptively(
+                Duration.ofSeconds(10),
+                () -> assertThatThrownBy(() -> indexer.index(document))
+                        .isInstanceOfSatisfying(
+                                SnapshotRefusedException.class,
+                                refused -> assertThat(refused.refusal()).isEqualTo(SnapshotRefusal.TOO_LARGE)));
     }
 
     /**

@@ -123,8 +123,8 @@ class SubmittedDraftReaderTest extends BaseUnitTest {
     void shouldTakeATitleAndANoteAtTheirLimitsWhenEachCharacterIsOneCodePoint() {
         var emoji = "🚀";
 
-        var reading = reader(element("a", null))
-                .read(draft(emoji.repeat(200), new Note(emoji.repeat(10_000), false), null));
+        var reading =
+                reader(element("a", null)).read(draft(emoji.repeat(200), new Note(emoji.repeat(10_000), false), null));
 
         assertThat(reading.title()).isEqualTo(emoji.repeat(200));
         assertThat(reading.note()).isNotNull();
@@ -197,13 +197,7 @@ class SubmittedDraftReaderTest extends BaseUnitTest {
     @Test
     void shouldRefuseADocumentOverTwoMegabytesBeforeAnIndexerReadsIt() {
         var large = new Draft(
-                null,
-                BOARD,
-                "fixture/3",
-                new byte[SubmittedDraftReader.MAX_DOCUMENT_BYTES + 1],
-                null,
-                null,
-                null);
+                null, BOARD, "fixture/3", new byte[SubmittedDraftReader.MAX_DOCUMENT_BYTES + 1], null, null, null);
 
         assertRefused(() -> reader(element("a", null)).read(large), Reason.DOCUMENT_REFUSED, SnapshotRefusal.TOO_LARGE);
     }
@@ -212,8 +206,7 @@ class SubmittedDraftReaderTest extends BaseUnitTest {
     @MethodSource("unsupported")
     void shouldRefuseAKindThatNoIndexerReadsForThatNormalizer(String kind, String normalizer) {
         var reader = new SubmittedDraftReader(List.of(new Answering(
-                Set.of(BOARD, new ItemKind("scm.issue")),
-                new SnapshotIndex(List.of(element("a", null)), List.of()))));
+                Set.of(BOARD, new ItemKind("scm.issue")), new SnapshotIndex(List.of(element("a", null)), List.of()))));
         var draft = new Draft(null, new ItemKind(kind), normalizer, new byte[1], null, null, null);
 
         assertRefused(() -> reader.read(draft), Reason.UNSUPPORTED_KIND, null);
@@ -228,10 +221,9 @@ class SubmittedDraftReaderTest extends BaseUnitTest {
     }
 
     private static void assertRefused(Runnable read, Reason reason, @Nullable SnapshotRefusal refusal) {
-        assertThatThrownBy(read::run)
-                .isInstanceOfSatisfying(TeamSubmissionRefusedException.class, refused -> {
-                    assertThat(refused.reason()).isEqualTo(reason);
-                    assertThat(refused.refusal()).isEqualTo(refusal);
-                });
+        assertThatThrownBy(read::run).isInstanceOfSatisfying(TeamSubmissionRefusedException.class, refused -> {
+            assertThat(refused.reason()).isEqualTo(reason);
+            assertThat(refused.refusal()).isEqualTo(refusal);
+        });
     }
 }

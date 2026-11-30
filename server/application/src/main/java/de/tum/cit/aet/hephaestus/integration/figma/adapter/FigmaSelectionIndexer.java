@@ -240,7 +240,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 || column >= count(table, "columns")
                 || !id.equals(parent + "/" + row + "/" + column)) throw refused(SnapshotRefusal.MALFORMED);
         String text = string(element, "text");
-        String label = cellLabel(table, parent, row, column, names, FigmaText.lines(text).size(), budget);
+        String label = cellLabel(
+                table, parent, row, column, names, FigmaText.lines(text).size(), budget);
         // An empty position whose capture is complete is the single line FigmaText.EMPTY, so a gap can be cited.
         List<String> lines = text.isEmpty() ? List.of(FigmaText.EMPTY) : prefixed(label, text);
         return new SnapshotIndex.Element(id, "figma.cell", label, parent, lines);
@@ -262,8 +263,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         String columnHeader =
                 bool(table, "headerRow") && row > 0 ? names.headers().get(tableId + "/0/" + column) : null;
         if (rowHeader == null && columnHeader == null) return position;
-        long repeated = (rowHeader == null ? 0L : rowHeader.length())
-                + (columnHeader == null ? 0L : columnHeader.length());
+        long repeated =
+                (rowHeader == null ? 0L : rowHeader.length()) + (columnHeader == null ? 0L : columnHeader.length());
         budget.spend(repeated * (lines + 1L));
         return (rowHeader == null ? "Row " + (row + 1) : rowHeader)
                 + " × "

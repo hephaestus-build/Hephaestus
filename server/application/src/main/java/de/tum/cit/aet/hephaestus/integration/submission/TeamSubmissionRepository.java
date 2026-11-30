@@ -59,9 +59,7 @@ public interface TeamSubmissionRepository extends Repository<TeamItem, Long> {
             + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId AND v.request_key = :requestKey"
             + " ORDER BY v.id FOR SHARE OF v")
     List<UUID> lockByRequestKey(
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") UUID teamId,
-            @Param("requestKey") UUID requestKey);
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("requestKey") UUID requestKey);
 
     /** Share-locks the item's newest version, ended or not. */
     @NativeQuery("SELECT id FROM team_item_version WHERE workspace_id = :workspaceId AND item_id = :itemId"

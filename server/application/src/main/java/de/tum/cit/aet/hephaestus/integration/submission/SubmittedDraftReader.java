@@ -171,8 +171,8 @@ class SubmittedDraftReader {
     /** Whether PostgreSQL stores the text as it is: no NUL, and no lone half of a surrogate pair. */
     private static boolean isStorable(String text) {
         return text.codePoints()
-                .noneMatch(point -> point == 0
-                        || (point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE));
+                .noneMatch(
+                        point -> point == 0 || (point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE));
     }
 
     /** Every space that the database counts as one, so that a text it would refuse as blank reads as absent here. */
