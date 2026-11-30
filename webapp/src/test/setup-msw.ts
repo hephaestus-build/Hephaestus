@@ -122,6 +122,22 @@ declare global {
 }
 // A UI SDK development warning, such as a control without a name, fails the test that caused it.
 globalThis.__UI_SDK_STRICT__ = true;
+// jsdom has no popover API and draws no top layer. UI SDK's testing guide lists these stubs.
+HTMLElement.prototype.showPopover = () => {
+	/* the top layer is not modelled here */
+};
+HTMLElement.prototype.hidePopover = () => {
+	/* the top layer is not modelled here */
+};
+Element.prototype.checkVisibility = () => true;
+document.elementFromPoint = () => null;
+document.elementsFromPoint = () => [];
+// jsdom's own stylesheet hides a popover that the stubbed `showPopover` never opened.
+document.head.append(
+	Object.assign(document.createElement("style"), {
+		textContent: "[popover] { display: block !important }",
+	}),
+);
 
 // jsdom has no EventSource; the conversation opens one wherever it shows. A test that drives
 // the stream reads `FakeEventSource.latest()`.

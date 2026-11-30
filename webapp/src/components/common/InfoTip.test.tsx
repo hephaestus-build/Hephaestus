@@ -22,6 +22,6 @@ it("uses an explanatory lead while keeping the button and panel's accessible nam
 	fireEvent.click(screen.getByRole("button", { name: "About these figures" }));
 	const panel = within(screen.getByRole("dialog", { name: "About these figures" }));
 	panel.getByText("These figures describe your reviewed work.");
-	expect(panel.queryByText("About these figures", { exact: true })).toBeNull();
+	expect(panel.queryByText("About these figures", { exact: true, ignore: ".sr-only" })).toBeNull();
 	panel.getByText("Counted over the last 30 days.");
 });
