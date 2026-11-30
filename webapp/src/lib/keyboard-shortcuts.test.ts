@@ -31,26 +31,31 @@ describe("isFeedbackShortcut", () => {
 });
 
 describe("isCommandPaletteShortcut", () => {
-	it("opens on K with either command key", () => {
-		expect(isCommandPaletteShortcut(press("k", "KeyK", { metaKey: true }))).toBe(true);
-		expect(isCommandPaletteShortcut(press("K", "KeyK", { ctrlKey: true }))).toBe(true);
+	it("opens on Cmd+K on Apple platforms and on Ctrl+K elsewhere", () => {
+		expect(isCommandPaletteShortcut(press("k", "KeyK", { metaKey: true }), true)).toBe(true);
+		expect(isCommandPaletteShortcut(press("K", "KeyK", { ctrlKey: true }), false)).toBe(true);
+	});
+
+	it("leaves Ctrl+K to a Mac text field, and the Windows key to the system", () => {
+		expect(isCommandPaletteShortcut(press("k", "KeyK", { ctrlKey: true }), true)).toBe(false);
+		expect(isCommandPaletteShortcut(press("k", "KeyK", { metaKey: true }), false)).toBe(false);
 	});
 
 	it("follows the letter, with the physical key as the fallback", () => {
 		// Dvorak: the key labelled K sits at the physical V.
-		expect(isCommandPaletteShortcut(press("k", "KeyV", { metaKey: true }))).toBe(true);
-		expect(isCommandPaletteShortcut(press("t", "KeyK", { metaKey: true }))).toBe(false);
-		expect(isCommandPaletteShortcut(press("л", "KeyK", { metaKey: true }))).toBe(true);
+		expect(isCommandPaletteShortcut(press("k", "KeyV", { metaKey: true }), true)).toBe(true);
+		expect(isCommandPaletteShortcut(press("t", "KeyK", { metaKey: true }), true)).toBe(false);
+		expect(isCommandPaletteShortcut(press("л", "KeyK", { metaKey: true }), true)).toBe(true);
 	});
 
 	it("leaves K alone, and K with Shift or Option to other shortcuts", () => {
-		expect(isCommandPaletteShortcut(press("k", "KeyK", {}))).toBe(false);
-		expect(isCommandPaletteShortcut(press("K", "KeyK", { metaKey: true, shiftKey: true }))).toBe(
-			false,
-		);
-		expect(isCommandPaletteShortcut(press("k", "KeyK", { ctrlKey: true, altKey: true }))).toBe(
-			false,
-		);
+		expect(isCommandPaletteShortcut(press("k", "KeyK", {}), true)).toBe(false);
+		expect(
+			isCommandPaletteShortcut(press("K", "KeyK", { metaKey: true, shiftKey: true }), true),
+		).toBe(false);
+		expect(
+			isCommandPaletteShortcut(press("k", "KeyK", { ctrlKey: true, altKey: true }), false),
+		).toBe(false);
 	});
 });
 

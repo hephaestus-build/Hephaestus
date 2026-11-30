@@ -20,14 +20,13 @@ function pressedLetter(event: KeyboardEvent, letter: string): boolean {
 		: event.code === `Key${letter.toUpperCase()}`;
 }
 
-/** The key press that opens the command palette: Cmd+K or Ctrl+K, without Shift or Option. */
-export function isCommandPaletteShortcut(event: KeyboardEvent): boolean {
-	return (
-		(event.metaKey || event.ctrlKey) &&
-		!event.shiftKey &&
-		!event.altKey &&
-		pressedLetter(event, "k")
-	);
+/**
+ * The key press that opens the command palette: Cmd+K on Apple platforms and Ctrl+K elsewhere, without
+ * Shift or Option. On a Mac, Ctrl+K deletes to the end of the line in a text field, so it stays there.
+ */
+export function isCommandPaletteShortcut(event: KeyboardEvent, apple = APPLE): boolean {
+	const command = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+	return command && !event.shiftKey && !event.altKey && pressedLetter(event, "k");
 }
 
 /** The key press that opens the feedback composer. */
