@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { type Command, type CommandListInputs, commandList } from "./command-list";
+import { shortcutSheet } from "./shortcut-sheet";
 
 const acme = { displayName: "Acme", workspaceSlug: "acme" };
 const globex = { displayName: "Globex", workspaceSlug: "globex" };
@@ -31,6 +32,7 @@ const ADMINISTRATION = [
 const EVERYONE = [
 	"toggle-sidebar",
 	"send-product-feedback",
+	"keyboard-shortcuts",
 	"theme-light",
 	"theme-dark",
 	"theme-system",
@@ -38,6 +40,12 @@ const EVERYONE = [
 
 function idsIn(commands: Command[], group: Command["group"]): string[] {
 	return commands.filter((command) => command.group === group).map((command) => command.id);
+}
+
+function sheetIds(inputs: CommandListInputs): string[] {
+	return shortcutSheet(commandList(inputs)).flatMap(({ entries }) =>
+		entries.map((entry) => entry.id),
+	);
 }
 
 function linkOf(commands: Command[], id: string) {
@@ -182,5 +190,53 @@ describe("commandList", () => {
 			(command) => command.id,
 		);
 		expect(new Set(ids).size).toBe(ids.length);
+	});
+
+	it("goes to the pages that every member's sidebar offers with G and a stable letter", () => {
+		const sequences = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true })
+			.filter((command) => command.shortcut?.keys.length === 2)
+			.map((command) => [command.id, command.shortcut?.keys.join(" ")]);
+		// People learn these letters: changing one is a breaking change for them.
+		expect(sequences).toStrictEqual([
+			["practice-profile", "g p"],
+			["activity", "g a"],
+			["ask-hephaestus", "g h"],
+			["workspace-activity", "g w"],
+			["teams", "g t"],
+			["user-settings", "g s"],
+		]);
+	});
+
+	it("gives no sequence to a page that the role does not see", () => {
+		const commands = commandList({
+			...member,
+			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
+			showConversation: false,
+		});
+		const ids = commands.filter((command) => command.shortcut).map((command) => command.id);
+		expect(ids).not.toContain("practice-profile");
+		expect(ids).not.toContain("ask-hephaestus");
+	});
+});
+
+describe("shortcutSheet", () => {
+	it("lists the shortcuts under the palette's headings, with search and send beside them", () => {
+		const sheet = shortcutSheet(commandList(member)).map(({ heading, entries }) => [
+			heading,
+			entries.map((entry) => entry.id),
+		]);
+		expect(sheet).toStrictEqual([
+			["You", ["practice-profile", "activity", "ask-hephaestus"]],
+			["Workspace", ["workspace-activity", "teams"]],
+			["Settings", ["user-settings"]],
+			["Actions", ["search", "toggle-sidebar", "send-product-feedback", "keyboard-shortcuts"]],
+			["While you write", ["send"]],
+		]);
+	});
+
+	it("gives an admin no more shortcuts than a member", () => {
+		expect(sheetIds({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true })).toStrictEqual(
+			sheetIds(member),
+		);
 	});
 });

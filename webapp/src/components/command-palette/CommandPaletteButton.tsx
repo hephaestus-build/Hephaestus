@@ -2,10 +2,7 @@ import { SearchIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import {
-	COMMAND_PALETTE_SHORTCUT_ARIA,
-	COMMAND_PALETTE_SHORTCUT_LABEL,
-} from "@/lib/keyboard-shortcuts";
+import { COMMAND_PALETTE_SHORTCUT, shortcutAria, shortcutLabel } from "@/lib/keyboard-shortcuts";
 
 export interface CommandPaletteButtonProps {
 	onOpen: () => void;
@@ -23,7 +20,7 @@ export function CommandPaletteButton({ onOpen, onPrepare }: CommandPaletteButton
 		<Button
 			variant="outline"
 			className="w-8 text-muted-foreground lg:w-auto"
-			aria-keyshortcuts={COMMAND_PALETTE_SHORTCUT_ARIA}
+			aria-keyshortcuts={shortcutAria(COMMAND_PALETTE_SHORTCUT)}
 			onClick={onOpen}
 			onPointerEnter={onPrepare}
 			onFocus={onPrepare}
@@ -34,7 +31,7 @@ export function CommandPaletteButton({ onOpen, onPrepare }: CommandPaletteButton
 			<span className="sr-only">pages and actions</span>
 			{/* `aria-keyshortcuts` names the key; the key cap is its picture. */}
 			<Kbd aria-hidden className="hidden lg:inline-flex">
-				{COMMAND_PALETTE_SHORTCUT_LABEL}
+				{shortcutLabel(COMMAND_PALETTE_SHORTCUT)}
 			</Kbd>
 		</Button>
 	);
