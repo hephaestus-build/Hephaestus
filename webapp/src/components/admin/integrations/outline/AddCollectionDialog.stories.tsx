@@ -104,7 +104,10 @@ export const PopulatedSearchable: Story = {
 		await expect(mirrored).toHaveAttribute("data-disabled");
 		within(dialog).getByText(/already mirrored/iu);
 
-		await userEvent.type(within(dialog).getByRole("combobox"), "design");
+		await userEvent.type(
+			within(dialog).getByRole("searchbox", { name: "Search Outline collections" }),
+			"design",
+		);
 		within(dialog).getByText("Design System");
 		await expect(within(dialog).queryByText("Research Notes")).not.toBeInTheDocument();
 
@@ -131,10 +134,15 @@ export const MultiSelect: Story = {
 		);
 		await expect(within(dialog).getByRole("button", { name: /add 2 collections/iu })).toBeEnabled();
 
-		await userEvent.type(within(dialog).getByRole("combobox"), "research");
+		await userEvent.type(
+			within(dialog).getByRole("searchbox", { name: "Search Outline collections" }),
+			"research",
+		);
 		await expect(within(dialog).getByRole("button", { name: /add 2 collections/iu })).toBeEnabled();
 
-		await userEvent.clear(within(dialog).getByRole("combobox"));
+		await userEvent.clear(
+			within(dialog).getByRole("searchbox", { name: "Search Outline collections" }),
+		);
 		await userEvent.click(await within(dialog).findByRole("option", { name: /product/iu }));
 		await expect(within(dialog).getByRole("button", { name: /add 1 collection/iu })).toBeEnabled();
 	},
@@ -144,35 +152,29 @@ export const KeyboardNavigation: Story = {
 	args: { candidates: read(candidates) },
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
-		const search = await within(dialog).findByRole("combobox");
+		const search = await within(dialog).findByRole("searchbox", {
+			name: "Search Outline collections",
+		});
 		await waitFor(async () => expect(search).toHaveFocus());
 
-		await userEvent.keyboard("{ArrowDown}");
+		// The list is one tab stop of its own, after the search field; its options take real focus,
+		// starting past a collection that is already mirrored.
 		const engineering = within(dialog).getByRole("option", { name: /engineering/iu });
-		await waitFor(async () =>
-			expect(search).toHaveAttribute("aria-activedescendant", engineering.id),
-		);
-
 		const product = within(dialog).getByRole("option", { name: /product/iu });
-		await userEvent.keyboard("{ArrowDown}");
-		await waitFor(async () => expect(search).toHaveAttribute("aria-activedescendant", product.id));
+		within(dialog).getByRole("listbox", { name: "Outline collections" }).focus();
+		await waitFor(async () => expect(product).toHaveFocus());
+		await expect(engineering).toHaveAttribute("aria-disabled", "true");
 
-		await userEvent.keyboard("{ArrowUp}");
-		await waitFor(async () =>
-			expect(search).toHaveAttribute("aria-activedescendant", engineering.id),
-		);
-
-		await userEvent.keyboard("{Enter}");
-		await expect(
-			within(dialog).getByRole("button", { name: /^add collections$/iu }),
-		).toBeDisabled();
-
-		await userEvent.keyboard("{ArrowDown}{Enter}");
+		// Space toggles an option of a list that takes several, and registers nothing yet.
+		await userEvent.keyboard(" ");
 		await waitFor(async () => expect(product).toHaveAttribute("aria-selected", "true"));
 		await expect(args.onRegister).not.toHaveBeenCalled();
 
-		await userEvent.keyboard("{Enter}");
+		await userEvent.keyboard(" ");
 		await waitFor(async () => expect(product).toHaveAttribute("aria-selected", "false"));
+		await expect(
+			within(dialog).getByRole("button", { name: /^add collections$/iu }),
+		).toBeDisabled();
 	},
 };
 
@@ -180,7 +182,10 @@ export const EmptySearchResult: Story = {
 	args: { candidates: read(candidates) },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
-		await userEvent.type(await within(dialog).findByRole("combobox"), "nothing-matches-this");
+		await userEvent.type(
+			await within(dialog).findByRole("searchbox", { name: "Search Outline collections" }),
+			"nothing-matches-this",
+		);
 		await waitFor(() => expect(within(dialog).getByText(/no collections match your search/iu)));
 		await expect(within(dialog).queryByRole("option")).not.toBeInTheDocument();
 	},

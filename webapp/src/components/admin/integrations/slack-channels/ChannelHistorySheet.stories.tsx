@@ -83,7 +83,7 @@ export const Populated: Story = {
 		await expect(sheet.queryByText("ACTIVE")).not.toBeInTheDocument();
 		await expect(sheet.queryByText("PENDING")).not.toBeInTheDocument();
 		// The page behind is dimmed like behind a detail drawer, never blurred.
-		const overlay = document.querySelector('[data-slot="sheet-overlay"]');
+		const overlay = document.querySelector('[data-slot="dialog-backdrop"]');
 		await expect(overlay && getComputedStyle(overlay).backdropFilter).toBe("none");
 	},
 };
