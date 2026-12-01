@@ -33,7 +33,10 @@ final class PersonDataSelectionRebuild {
             PersonDataRequest request,
             PersonScope frozenScope,
             Map<String, PersonDataSelection> frozen) {
-        PersonScope current = scopes.resolve(frozenScope.accountId(), frozenScope.identities());
+        // An account's identities resolve from the account. Supplying the frozen closure would hit the resolver's
+        // limit on supplied identities for a person with many links.
+        PersonScope current = scopes.resolve(
+                frozenScope.accountId(), frozenScope.accountId() == null ? frozenScope.identities() : List.of());
         var scope = new PersonScope(
                 frozenScope.accountId(),
                 frozenScope.identities(),

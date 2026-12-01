@@ -29,7 +29,7 @@ class PersonDataSelectionRebuildTest {
     void shouldKeepTheReceiptOfAnUnchangedStoreAndDropTheReceiptOfAStoreWhoseSelectionGrew() {
         var identity = new PersonIdentity(7L, "42", null);
         var frozenScope = new PersonScope(1L, List.of(identity), List.of(10L), List.of(), List.of(100L), List.of());
-        when(scopes.resolve(1L, List.of(identity)))
+        when(scopes.resolve(1L, List.of()))
                 .thenReturn(new PersonScope(1L, List.of(identity), List.of(11L), List.of(), List.of(101L), List.of()));
         when(registry.stores()).thenReturn(List.of(store("grew"), store("same")));
         when(registry.select(any())).thenReturn(Map.of("grew", selection("b"), "same", selection("a")));
