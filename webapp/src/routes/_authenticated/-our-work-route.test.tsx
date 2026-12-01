@@ -149,6 +149,29 @@ it("forgets the goal at its revision, and a new goal saves after the forget", as
 	);
 });
 
+it("says so when the goal changed elsewhere after a Forget failed and the person typed again", async () => {
+	let current: { revision: number; words?: string } = { revision: 2, words: WORDS };
+	server.use(
+		http.get(GOAL, () => HttpResponse.json(current)),
+		http.delete(GOAL, () => HttpResponse.json({ status: 500 }, { status: 500 })),
+	);
+	const queryClient = testQueryClient();
+	const user = userEvent.setup();
+	renderRouteAt("/our-work", queryClient);
+	await user.click(await screen.findByRole("button", { name: "Forget goal" }, ROUTE_RENDER_WAIT));
+	await user.click(
+		within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Forget goal" }),
+	);
+	await screen.findByText("We could not forget your goal");
+	await user.type(screen.getByRole("textbox", { name: FIELD }), " Today.");
+
+	// Another tab forgets the goal; a refetch brings the forgotten goal while the edit is in the field.
+	current = { revision: 3 };
+	await act(async () => queryClient.invalidateQueries({ queryKey: getPersonalGoalQueryKey() }));
+
+	await screen.findByText("Your goal changed elsewhere");
+});
+
 it("asks for a recent sign-in when the server refuses to forget, and keeps the goal", async () => {
 	server.use(
 		http.get(GOAL, () => HttpResponse.json({ revision: 2, words: WORDS })),
