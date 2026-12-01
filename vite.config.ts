@@ -352,7 +352,7 @@ export default defineConfig({
 				"node --test scripts/check-theme-tokens.test.ts",
 			]),
 			"gate:stories": cached(
-				"node scripts/check-story-prose.ts && node scripts/check-story-states.ts",
+				"node scripts/check-story-prose.ts && node scripts/check-story-states.ts && node scripts/check-primitive-stories.ts",
 			),
 			"verification:webapp-tests": group(["test:webapp"]),
 			"test:webapp": run("vp run --filter webapp test"),
