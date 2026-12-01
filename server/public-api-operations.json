@@ -80,6 +80,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/conversation/entries/{entryId}",
 		"access": "internal"
 	},
@@ -1467,6 +1471,10 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
 		"access": "internal"
 	},
 	{

@@ -410,6 +410,7 @@ TeamInfoDTO.parentId  # identifier
 TeamInfoDTO.repoPermissionCount  # repositories
 TeamProjectMemberDTO.accountId  # identifier
 TeamRefDTO.id  # identifier
+TeamReviewSetupDTO.practiceId  # identifier
 TeamSummaryDTO.id  # identifier
 TeamSummaryDTO.parentId  # identifier
 Tool.parameters  # opaque: a tool parameter schema

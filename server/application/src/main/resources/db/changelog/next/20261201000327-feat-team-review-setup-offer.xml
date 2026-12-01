@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796083407000-1" author="hephaestus">
+        <comment>What an offer call of a team review setup sent, so that a repeat of the call makes no second setup.</comment>
+        <addColumn tableName="review_setup">
+            <column name="request_key" type="UUID"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796083407000-2" author="hephaestus">
+        <comment>One setup for each request key in a workspace. A partial index, so that the key is no key column of the setup row: a review that names the setup holds the row's key share and does not wait for a change of the setup.</comment>
+        <sql>CREATE UNIQUE INDEX uk_review_setup_request_key ON review_setup (workspace_id, request_key) WHERE request_key IS NOT NULL</sql>
+        <rollback>
+            <sql>DROP INDEX uk_review_setup_request_key</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

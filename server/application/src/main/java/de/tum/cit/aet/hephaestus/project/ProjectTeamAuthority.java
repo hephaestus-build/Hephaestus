@@ -71,6 +71,15 @@ public class ProjectTeamAuthority implements ProjectTeams {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean holdForChange(long workspaceId, UUID teamId) {
+        return projectTeams
+                .lockForChange(workspaceId, teamId)
+                .filter(team -> !team.getRemoved())
+                .isPresent();
+    }
+
+    @Override
     public boolean isStandingTeam(long workspaceId, UUID teamId) {
         return projectTeams.existsByIdAndWorkspaceIdAndRemovedAtIsNull(teamId, workspaceId);
     }
