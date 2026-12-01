@@ -91,6 +91,20 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isArray();
     }
 
+    @Test
+    @WithAdminUser
+    void shouldRefuseAPageWhoseOffsetNoListCanReach() {
+        client.get()
+                .uri(route() + "?page=30000000&size=100")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("This page is past the end of the list. Ask for a lower page.");
+    }
+
     /** ADR 0125 decision 4: a staff feedback read says nothing of the developer's answer, whatever that answer is. */
     @Test
     @WithAdminUser
