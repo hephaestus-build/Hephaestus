@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
@@ -1631,7 +1632,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "repository",
                 "outline_collection",
                 "slack_monitored_channel",
-                "workspace_onboarding_settings");
+                "workspace_onboarding_settings",
+                // A frozen reply makes the erasure wait for Slack's delete, so this all-stores erasure holds none.
+                // UnconfirmedConversationCopyErasureIntegrationTest erases a person with frozen replies.
+                SlackReplyDeletion.STORE);
         assertThat(counts.entrySet().stream()
                         .filter(entry -> !nonPersonalProjections.contains(entry.getKey()) && entry.getValue() == 0)
                         .map(Map.Entry::getKey)

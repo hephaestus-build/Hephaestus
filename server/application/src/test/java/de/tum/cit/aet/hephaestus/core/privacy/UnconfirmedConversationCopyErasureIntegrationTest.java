@@ -984,7 +984,13 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** A Slack answer that showed the developer's feedback and that Slack confirmed, sent to the recorded DM. */
     private Asked delivered(Conversation conversation) {
-        return deliveredTo(conversation, CHANNEL, developer);
+        Asked asked = deliveredTo(conversation, CHANNEL, developer);
+        UUID feedback = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT feedback_id FROM feedback_copy WHERE conversation_turn_id=?",
+                UUID.class,
+                asked.turn().getId()));
+        assertThat(settled(feedback)).startsWith("DELIVERED/");
+        return asked;
     }
 
     /**
@@ -1002,7 +1008,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         String replyTs = nextSlackTs();
         slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
         completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.copyOf(feedback), Set.of());
-        for (UUID shown : feedback) assertThat(settled(shown)).startsWith("DELIVERED/");
+        // A receipt delivers the copy of the conversation's own person; another person's copy in the same answer
+        // settles unconfirmed. Both name the reply by its ts, so the erasure deletes it either way.
+        for (UUID shown : feedback) assertThat(settled(shown)).matches("(DELIVERED|UNCONFIRMED)/.*");
         return new Asked(asked.turn(), asked.question(), asked.slackTs(), replyTs);
     }
 
