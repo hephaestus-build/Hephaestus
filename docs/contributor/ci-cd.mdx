@@ -70,7 +70,7 @@ The package supplies the artifact to its consumers before their stages can start
 A path-filtered stage can be skipped.
 A selected stage shows its servers directly, including static names for skipped servers.
 The tooling gates and the two halves of the tooling tests remain three jobs.
-Each stage and each top-level job has one cancel callback, named `Stop the merge group early`.
+Each stage and each top-level job after `Changes` has one cancel callback, named `Stop the merge group early`.
 Each callback calls `merge-group-cancel.yml`, the one workflow that cancels a run.
 
 The removed placeholder entries allocated no runner. Combining workflow linters saves one runner job when lint is selected. Folding chart lint into the latest k3s server saves one runner job when Kubernetes is selected. The checks remain the same.
@@ -594,7 +594,8 @@ Pull requests keep independent legs running after failure.
 The shared Security scan is a prerequisite on every event, so its failure blocks dependent work.
 
 **A failed stage cancels the run.**
-Each stage and each top-level job of `cicd.yml` has a dependent cancel job that runs if it fails in a merge group.
+Each stage and each top-level job of `cicd.yml` after `Changes` has a dependent cancel job.
+The cancel job runs if that stage or job fails in a merge group.
 That job needs only its stage, so it starts when the stage ends, without waiting for other stages.
 The servers of a failed stage run until the stage ends.
 Then the cancel job stops every other stage.
@@ -667,7 +668,7 @@ The failed job was a top-level job, a stage with one server, or the last integra
 
 `scripts/ci-contract*.test.ts` holds each rule:
 
-- Each stage and top-level job that runs in a merge group has its cancel job, for merge groups only.
+- Each stage and top-level job after `Changes` that runs in a merge group has its cancel job, for merge groups only.
   Each cancel job calls `merge-group-cancel.yml`.
   The job's condition has `always()` and the stage's `failure` result.
 - A stage workflow has no cancel job and no `actions: write`.
