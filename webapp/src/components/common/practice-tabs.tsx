@@ -1,5 +1,4 @@
-import { mergeProps } from "@base-ui/react/merge-props";
-import { useRender } from "@base-ui/react/use-render";
+import { mergeProps, type PartProps, renderElement } from "@ui-sdk/react/primitive";
 import type { ComponentProps } from "react";
 
 import { cn } from "cn";
@@ -90,7 +89,7 @@ export function PracticeTabsTrigger({
 	);
 }
 
-type PracticeTabsLinkProps = useRender.ComponentProps<"a">;
+type PracticeTabsLinkProps = PartProps<"a">;
 
 /**
  * A line tab that is a link, for a row of sections that change the URL: a nav must not claim
@@ -99,14 +98,11 @@ type PracticeTabsLinkProps = useRender.ComponentProps<"a">;
  * `aria-current="page"`.
  */
 export function PracticeTabsLink({ className, render, ...props }: PracticeTabsLinkProps) {
-	return useRender({
-		defaultTagName: "a",
+	return renderElement(
+		"a",
+		mergeProps({ className: cn(LINE_TAB_SHAPE, LINE_TAB_LINK, FOCUS_RING, className) }, props),
 		render,
-		props: mergeProps<"a">(
-			{ className: cn(LINE_TAB_SHAPE, LINE_TAB_LINK, FOCUS_RING, className) },
-			props,
-		),
-	});
+	);
 }
 
 /** The rail with tab-shaped blanks on it, while what the tabs will count is still loading. */
