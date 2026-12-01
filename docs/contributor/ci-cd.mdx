@@ -1232,8 +1232,10 @@ A layer of a stack is a pull request whose base is another pull request's branch
 It never merges on its own: it enters the queue as part of its stack.
 The merge group runs the checks selected for the combined diff.
 
-Thus, such a layer runs the **light tier**: `Changes`, the quality legs except Windows and Webapp stories, Security, Release notes and Workflow lint.
+Thus, such a layer runs the **light tier**: `Changes`, the quality legs except Windows, Security, Release notes and Workflow lint.
 These are format, lint, types, prose and the quality legs' own tests.
+Webapp stories builds and publishes the Storybook preview of the layer, its review of record, but it skips the story interaction tests.
+Its summary says that they did not run and that the merge group runs them.
 It packages no server, so it runs no server suite, no artifact gate, no image build and no cluster leg.
 `CI Status Gate` evaluates the selected checks.
 
@@ -2133,6 +2135,9 @@ The Stories job reports visual coverage separately from interaction tests and th
 **Preview / Storybook** publication link. Visual coverage never decides the job.
 Storybook interaction tests are the gate.
 Chromatic's verdict appears in a step summary, with a warning for unverified coverage. Neither a preview link nor a passing job is visual approval. Review the linked build.
+
+A layer of a stack in the [light tier](#light-tier-for-stacked-layers) gets the Chromatic build and the preview.
+It runs no interaction tests, so its job passes on the build alone.
 
 | Verdict          | Meaning and action                                                                                                                                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
