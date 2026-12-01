@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.practices.review.dto.SubmittedVersionDTO;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.trace.ItemTraceRepository;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +29,7 @@ class ReviewReferences {
     private final ProductReferenceQuery references;
     private final ItemTraceRepository events;
     private final ReviewContentStates contentStates;
+    private final SubmittedVersions submittedVersions;
     private final TeamReaders teamReaders;
 
     /** The teams that the reader may read: one question to the content audience guard. */
@@ -56,6 +60,55 @@ class ReviewReferences {
 
     record PageRefs(
             Map<Long, ItemRefDTO> items, Map<UUID, ItemEventDTO> events, Map<UUID, ReviewContentState> states) {}
+
+    /**
+     * What a member reads of a page of team reviews beyond today's routes: the version that each read, with its number,
+     * and that version's title while it is available.
+     */
+    MemberView member(long ws, List<Review> page) {
+        var refs = contentStates.reviewedVersions(ws, page);
+        var versionRefs = Set.copyOf(refs.values());
+        var numbers = versionRefs.isEmpty()
+                ? Map.<SubmittedVersions.Ref, Integer>of()
+                : submittedVersions.numbers(ws, versionRefs);
+        // The titles first: an end is permanent, so a version that ended before or during this read reads ended in the
+        // state read that follows, and its title is never shown.
+        var titles = versionRefs.isEmpty()
+                ? Map.<SubmittedVersions.Ref, String>of()
+                : submittedVersions.titles(ws, versionRefs);
+        var states = contentStates.onMemberRoutes(ws, page, refs);
+        Map<UUID, SubmittedVersionDTO> versions = new HashMap<>();
+        Map<UUID, String> named = new HashMap<>();
+        refs.forEach((review, ref) -> {
+            var number = numbers.get(ref);
+            if (number != null)
+                versions.put(review, new SubmittedVersionDTO("SUBMITTED_VERSION", ref.versionId(), number));
+            var title = titles.get(ref);
+            if (title != null && states.get(review) == ReviewContentState.SHOWN) named.put(review, title);
+        });
+        return new MemberView(states, versions, named);
+    }
+
+    /** A member's read of a page of team reviews; see {@link #member}. */
+    record MemberView(
+            Map<UUID, ReviewContentState> states, Map<UUID, SubmittedVersionDTO> versions, Map<UUID, String> titles) {
+        ItemRefDTO titled(UUID review, ItemRefDTO item) {
+            var title = titles.get(review);
+            return title == null
+                    ? item
+                    : new ItemRefDTO(
+                            item.id(),
+                            item.kind(),
+                            item.parentId(),
+                            item.provider(),
+                            item.label(),
+                            title,
+                            item.url(),
+                            item.container(),
+                            item.path(),
+                            item.removedAt());
+        }
+    }
 
     private static ItemEventDTO eventOf(ItemTraceRepository.EventRow row) {
         return new ItemEventDTO(

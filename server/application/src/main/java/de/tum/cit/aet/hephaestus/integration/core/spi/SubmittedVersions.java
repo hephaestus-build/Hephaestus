@@ -16,6 +16,20 @@ public interface SubmittedVersions {
     Map<Ref, State> states(long workspaceId, Collection<Ref> versions);
 
     /**
+     * The title of each of {@code versions} that is {@link State#AVAILABLE} at this read, by the same rule as
+     * {@link #states}, and that has one. Any other version is absent, never an empty title. The title is team content:
+     * this port checks no membership, so the caller applies the audience rule of the review that names the version
+     * first (ADR 0167 decision 3).
+     */
+    Map<Ref, String> titles(long workspaceId, Collection<Ref> versions);
+
+    /**
+     * The number of each of {@code versions} in its item, in any state: a review keeps naming the version it read after
+     * the version ends. An unknown version is absent.
+     */
+    Map<Ref, Integer> numbers(long workspaceId, Collection<Ref> versions);
+
+    /**
      * The state of {@code version}, with its row share-locked until the caller's transaction ends. A withdrawal, an
      * erasure or a removal beside it waits for that end, or committed before and is read here. Only an expiry date
      * passes without a write. Requires a transaction.

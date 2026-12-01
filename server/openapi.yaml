@@ -108,6 +108,9 @@ tags:
   name: Support share
 - description: Integration sync observability and manual controls
   name: Sync
+- description: "A team project's reviews, as its current members and the workspace's\
+    \ staff read them"
+  name: Team reviews
 - description: Team management within workspace
   name: Teams
 - description: Page load and interaction timings from the browser
@@ -17042,6 +17045,53 @@ paths:
       summary: Remove the synced work a workspace keeps from a stopped GitLab project
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/reviews/{reviewId}:
+    get:
+      operationId: getTeamReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewDetail"
+          description: The review
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No review that the reader may read
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get a review of your team project
+      tags:
+      - Team reviews
   /workspaces/{workspaceSlug}/slack/channels:
     get:
       operationId: listSlackChannels
@@ -17715,6 +17765,70 @@ paths:
       summary: Leave a team project
       tags:
       - team-project-join
+  /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews:
+    get:
+      description: "Open reviews come first, then the others by when they sealed,\
+        \ else closed, newest first. A current member of the team and the workspace's\
+        \ staff read every review of the team."
+      operationId: listTeamReviews
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 25
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOReviewSummary"
+          description: A page of the team's reviews
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No team project that the reader may read
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List a team project's reviews
+      tags:
+      - Team reviews
   /workspaces/{workspaceSlug}/teams:
     get:
       description: Returns all teams in the workspace organization
@@ -21092,6 +21206,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicActivityWork"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOReviewSummary:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewSummary"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -29119,6 +29246,13 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ReviewRuntime"
           - type: "null"
+        sealedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: When the review recorded its first observation. Null while
+            it has none.
         setup:
           anyOf:
           - $ref: "#/components/schemas/ReviewSetupRef"
@@ -29162,6 +29296,7 @@ components:
       - results
       - reviewedVersion
       - runtime
+      - sealedAt
       - setup
       - startedBy
       - status
@@ -30937,6 +31072,13 @@ components:
           anyOf:
           - $ref: "#/components/schemas/ReviewedVersion"
           - type: "null"
+        sealedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: When the review recorded its first observation. Null while
+            it has none.
         setup:
           anyOf:
           - $ref: "#/components/schemas/ReviewSetupRef"
@@ -30975,6 +31117,7 @@ components:
       - progress
       - results
       - reviewedVersion
+      - sealedAt
       - setup
       - startedBy
       - status

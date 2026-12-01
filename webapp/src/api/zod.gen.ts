@@ -5413,11 +5413,20 @@ export const zReviewSummary = z.object({
 	progress: zReviewProgress.nullable(),
 	results: zReviewResultCounts.nullable(),
 	reviewedVersion: zReviewedVersion.nullable(),
+	sealedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	setup: zReviewSetupRef.nullable(),
 	startedBy: zItemEvent.nullable(),
 	status: zReviewStatus,
 	stopReason: zReviewStopReason.nullable(),
 	versionKind: zReviewVersionKind,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoReviewSummary = z.object({
+	content: z.array(zReviewSummary),
+	nextCursor: z.string().optional(),
 });
 
 /**
@@ -6636,6 +6645,7 @@ export const zReviewDetail = z.object({
 	results: zReviewResultCounts.nullable(),
 	reviewedVersion: zReviewedVersion.nullable(),
 	runtime: zReviewRuntime.nullable(),
+	sealedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	setup: zReviewSetupRef.nullable(),
 	startedBy: zItemEvent.nullable(),
 	status: zReviewStatus,

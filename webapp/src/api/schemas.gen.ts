@@ -3574,6 +3574,24 @@ export const CursorPageDTOPublicActivityWorkSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOReviewSummarySchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewSummary",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOScanReportItemSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -13334,6 +13352,11 @@ export const ReviewDetailSchema = {
 				},
 			],
 		},
+		sealedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description: "When the review recorded its first observation. Null while it has none.",
+		},
 		setup: {
 			anyOf: [
 				{
@@ -13399,6 +13422,7 @@ export const ReviewDetailSchema = {
 		"results",
 		"reviewedVersion",
 		"runtime",
+		"sealedAt",
 		"setup",
 		"startedBy",
 		"status",
@@ -15565,6 +15589,11 @@ export const ReviewSummarySchema = {
 				},
 			],
 		},
+		sealedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description: "When the review recorded its first observation. Null while it has none.",
+		},
 		setup: {
 			anyOf: [
 				{
@@ -15624,6 +15653,7 @@ export const ReviewSummarySchema = {
 		"progress",
 		"results",
 		"reviewedVersion",
+		"sealedAt",
 		"setup",
 		"startedBy",
 		"status",

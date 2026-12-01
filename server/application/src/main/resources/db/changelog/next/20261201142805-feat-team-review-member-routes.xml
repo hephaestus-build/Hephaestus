@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795972960569-1" author="hephaestus" runInTransaction="false">
+        <comment>A team's review history reads the reviews of one team. Without this index it scans the workspace's reviews. Only team reviews carry a team.</comment>
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_review_audience_team; CREATE INDEX CONCURRENTLY idx_review_audience_team ON public.review (audience_team_id, workspace_id) WHERE audience_team_id IS NOT NULL</sql>
+        <rollback>
+            <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_review_audience_team</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -104,6 +104,7 @@ import type {
 	GetScanReportResponse,
 	GetScanResponse,
 	GetTeamProjectJoinLinkResponse,
+	GetTeamReviewResponse,
 	GetWorkspaceResponse,
 	JoinTeamProjectResponse,
 	JudgedScanReportItem,
@@ -149,6 +150,7 @@ import type {
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
+	ListTeamReviewsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
 	ListWorkspacesResponse,
 	MakeMyProductFeedbackPrivateResponse,
@@ -2482,6 +2484,9 @@ const reviewSummarySchemaResponseTransformer = (data: any) => {
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.orderedAt = new Date(data.orderedAt);
 	data.practices = data.practices.map((item: any) => reviewPracticeSchemaResponseTransformer(item));
+	if (data.sealedAt) {
+		data.sealedAt = new Date(data.sealedAt);
+	}
 	if (data.startedBy) {
 		data.startedBy = itemEventSchemaResponseTransformer(data.startedBy);
 	}
@@ -2902,6 +2907,9 @@ const reviewDetailSchemaResponseTransformer = (data: any) => {
 	if (data.runtime) {
 		data.runtime = reviewRuntimeSchemaResponseTransformer(data.runtime);
 	}
+	if (data.sealedAt) {
+		data.sealedAt = new Date(data.sealedAt);
+	}
 	if (data.startedBy) {
 		data.startedBy = itemEventSchemaResponseTransformer(data.startedBy);
 	}
@@ -3254,6 +3262,13 @@ export const submitWorkspaceProductFeedbackResponseTransformer = async (
 	return data;
 };
 
+export const getTeamReviewResponseTransformer = async (
+	data: any,
+): Promise<GetTeamReviewResponse> => {
+	data = reviewDetailSchemaResponseTransformer(data);
+	return data;
+};
+
 const slackMonitoredChannelSchemaResponseTransformer = (data: any) => {
 	if (data.consentAnnouncedAt) {
 		data.consentAnnouncedAt = new Date(data.consentAnnouncedAt);
@@ -3331,6 +3346,18 @@ export const joinTeamProjectResponseTransformer = async (
 	data: any,
 ): Promise<JoinTeamProjectResponse> => {
 	data = teamProjectJoinSchemaResponseTransformer(data);
+	return data;
+};
+
+const cursorPageDtoReviewSummarySchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => reviewSummarySchemaResponseTransformer(item));
+	return data;
+};
+
+export const listTeamReviewsResponseTransformer = async (
+	data: any,
+): Promise<ListTeamReviewsResponse> => {
+	data = cursorPageDtoReviewSummarySchemaResponseTransformer(data);
 	return data;
 };
 
