@@ -31,7 +31,9 @@ class PersonDataSelectionRebuildTest {
         var frozenScope = new PersonScope(1L, List.of(identity), List.of(10L), List.of(), List.of(100L), List.of());
         when(scopes.resolve(1L, List.of()))
                 .thenReturn(new PersonScope(1L, List.of(identity), List.of(11L), List.of(), List.of(101L), List.of()));
-        when(registry.stores()).thenReturn(List.of(store("grew"), store("same")));
+        // Each store mock is stubbed before the registry's stubbing starts.
+        var stores = List.of(store("grew"), store("same"));
+        when(registry.stores()).thenReturn(stores);
         when(registry.select(any())).thenReturn(Map.of("grew", selection("b"), "same", selection("a")));
         when(registry.counts(any())).thenReturn(Map.of());
         var request = new PersonDataRequest();
