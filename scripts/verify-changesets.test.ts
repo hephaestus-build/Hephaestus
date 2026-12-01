@@ -389,6 +389,7 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 	const released =
 		'---\n"hephaestus": minor\n---\n\nSee [Faults](https://docs.hephaestus.build/admin/observability#faults).\n';
 	await write(".changeset/pre/released.md", released);
+	await write(".changeset/pre/ünï.md", released);
 	await write("webapp/src/a.ts", "export const a = 1;\n");
 	git("add", ".");
 	git("commit", "--quiet", "-m", "base");
@@ -428,8 +429,12 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 	// Changesets reads only the top of .changeset/, and skips dotfiles and agent files, so a move there loses the note.
 	for (const target of [
 		".changeset/sub/pending.md",
-		".changeset/AGENTS.md",
 		".changeset/.hidden.md",
+		".changeset/README.md",
+		".changeset/readme.md",
+		".changeset/AGENTS.md",
+		".changeset/CLAUDE.md",
+		".changeset/GEMINI.md",
 	]) {
 		await attempt(async () => {
 			await write(target, pendingNote);
@@ -444,6 +449,11 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 	await attempt(() => {
 		git("mv", ".changeset/pending.md", ".changeset/released.md");
 	}, /already has this name: \.changeset\/released\.md\./u);
+	// Git quotes such a name unless it lists paths with -z.
+	await attempt(
+		async () => write(".changeset/ünï.md", '---\n"hephaestus": patch\n---\n\nNew.\n'),
+		/already has this name: \.changeset\/ünï\.md\./u,
+	);
 	// An unchanged rename to a free name keeps the note.
 	git("mv", ".changeset/long.md", ".changeset/longer.md");
 	git("commit", "--quiet", "-m", "rename only");
