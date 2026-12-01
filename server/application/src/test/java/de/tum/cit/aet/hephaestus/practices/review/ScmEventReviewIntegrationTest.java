@@ -3625,14 +3625,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     /**
      * Delivers each item's versions in order, as the serial consumer does, while different items and a manual request
-     * can compete for admission. Each worker holds two connections (delivery and synchronous listener), so four fit
-     * the test pool.
+     * can compete for admission.
      */
     private void burst(List<Prepared> items, int rounds) throws Exception {
         // Closing the pool waits for every delivery, also after one failed: a delivery still running would hold its
-        // transaction into the next test's cleanup.
+        // transaction into the next test's cleanup. Two deliveries run at once. Tests run a listener on the delivering
+        // thread while the delivery still holds its connection, and the listener's steps each open one more (the stale
+        // review's replacement among them), so a delivery can hold three or four of the test pool's 10. Waiting for the
+        // workspace lock with all 10 held, four deliveries left the lock's holder without the connection it needed.
         try (var pool =
-                Executors.newFixedThreadPool(4, Thread.ofPlatform().daemon().factory())) {
+                Executors.newFixedThreadPool(2, Thread.ofPlatform().daemon().factory())) {
             var deliveries = new ArrayList<Future<?>>();
             var go = new CountDownLatch(1);
             for (int index = 0; index < items.size(); index++) {
