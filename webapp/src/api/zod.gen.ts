@@ -2216,6 +2216,11 @@ export const zNotificationPreferences = z.object({
 	workspaceAlerts: z.boolean(),
 });
 
+export const zOfferTeamReviewSetupRequest = z.object({
+	practiceId: z.int(),
+	requestKey: z.uuid(),
+});
+
 /**
  * One numbered page of a list
  */
@@ -5772,6 +5777,14 @@ export const zOffsetPageDtoTeamProject = z.object({
 export const zTeamRef = z.object({
 	id: z.int(),
 	name: z.string(),
+});
+
+/**
+ * The review setup that a team project is offered: one version, which never changes what it names.
+ */
+export const zTeamReviewSetup = z.object({
+	id: z.uuid(),
+	practiceId: z.int(),
 });
 
 /**

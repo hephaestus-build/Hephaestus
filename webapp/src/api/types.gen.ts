@@ -3786,6 +3786,17 @@ export type NotificationPreferences = {
 	workspaceAlerts: boolean;
 };
 
+export type OfferTeamReviewSetupRequest = {
+	/**
+	 * A practice of the workspace that is in use.
+	 */
+	practiceId: number;
+	/**
+	 * A new id for each offer. The same id, team and practice again answers with the same setup.
+	 */
+	requestKey: string;
+};
+
 /**
  * One numbered page of a list
  */
@@ -7997,6 +8008,20 @@ export type TeamRef = {
 	 * Name of the team
 	 */
 	name: string;
+};
+
+/**
+ * The review setup that a team project is offered: one version, which never changes what it names.
+ */
+export type TeamReviewSetup = {
+	/**
+	 * The setup. A member submits work for review with it.
+	 */
+	id: string;
+	/**
+	 * The practice that reviews the team's work.
+	 */
+	practiceId: number;
 };
 
 /**
@@ -16605,6 +16630,96 @@ export type AddTeamProjectMemberResponses = {
 
 export type AddTeamProjectMemberResponse =
 	AddTeamProjectMemberResponses[keyof AddTeamProjectMemberResponses];
+
+export type WithdrawTeamReviewSetupData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup";
+};
+
+export type WithdrawTeamReviewSetupErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WithdrawTeamReviewSetupError =
+	WithdrawTeamReviewSetupErrors[keyof WithdrawTeamReviewSetupErrors];
+
+export type WithdrawTeamReviewSetupResponses = {
+	/**
+	 * The team project has no review setup
+	 */
+	204: void;
+};
+
+export type WithdrawTeamReviewSetupResponse =
+	WithdrawTeamReviewSetupResponses[keyof WithdrawTeamReviewSetupResponses];
+
+export type OfferTeamReviewSetupData = {
+	body: OfferTeamReviewSetupRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup";
+};
+
+export type OfferTeamReviewSetupErrors = {
+	/**
+	 * The workspace has no such team project or no such practice in use, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * The request key offered another setup or one that has changed since, or another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type OfferTeamReviewSetupError =
+	OfferTeamReviewSetupErrors[keyof OfferTeamReviewSetupErrors];
+
+export type OfferTeamReviewSetupResponses = {
+	/**
+	 * The setup, new or offered earlier with the same request key, team and practice
+	 */
+	201: TeamReviewSetup;
+};
+
+export type OfferTeamReviewSetupResponse =
+	OfferTeamReviewSetupResponses[keyof OfferTeamReviewSetupResponses];
 
 export type ListWorkspaceConfigAuditEventsData = {
 	body?: never;
