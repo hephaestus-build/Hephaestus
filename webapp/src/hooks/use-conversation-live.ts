@@ -7,6 +7,8 @@ import {
 	applyRead,
 	applySnapshot,
 	applyTurn,
+	conversationOptions,
+	forgetConversation,
 	inOrder,
 	observeScopeEpoch,
 	rereadConversation,
@@ -15,6 +17,7 @@ import {
 import { usePageVisible } from "@/hooks/use-page-visible";
 import { parseLiveEvent } from "@/lib/conversation-entry";
 import { openEventStream } from "@/lib/event-stream";
+import { problemStatusOf } from "@/lib/problem-detail";
 
 /**
  * Keeps the conversation live while the page is visible. A hidden tab closes its
@@ -78,6 +81,21 @@ export function useConversationLive(workspaceSlug: string): boolean {
 			{
 				events: { snapshot: handle, turn: handle, entry: handle, read: handle },
 				onPausedChange: setPaused,
+				// The server closes the stream when the reader loses access, and refuses it after that.
+				// A read says whether that happened: the place is gone (404) or the person erased (409).
+				canReconnect: async () => {
+					try {
+						await queryClient.query({ ...conversationOptions(workspaceSlug), staleTime: 0 });
+						return true;
+					} catch (error) {
+						const status = problemStatusOf(error);
+						if (status !== 404 && status !== 409) {
+							return true;
+						}
+						await forgetConversation(queryClient, workspaceSlug);
+						return false;
+					}
+				},
 			},
 		);
 		return () => {

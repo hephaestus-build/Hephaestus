@@ -1,7 +1,22 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
 
 import { isRecord } from "@/lib/is-record";
 import { queryOperationId } from "@/lib/query-operation-id";
+
+/** A cached read of one of `operationIds` in one workspace, whatever its query params. */
+function isWorkspaceRead(workspaceSlug: string, operationIds: ReadonlySet<string>) {
+	return ({ queryKey }: Pick<Query, "queryKey">) => {
+		const id = queryOperationId(queryKey);
+		const [key] = queryKey;
+		return (
+			id !== undefined &&
+			operationIds.has(id) &&
+			isRecord(key) &&
+			isRecord(key.path) &&
+			key.path.workspaceSlug === workspaceSlug
+		);
+	};
+}
 
 /**
  * Marks stale every cached read of `operationIds` in one workspace, whatever its query params, and
@@ -14,16 +29,18 @@ export async function invalidateWorkspaceReads(
 	operationIds: ReadonlySet<string>,
 ): Promise<void> {
 	await queryClient.invalidateQueries({
-		predicate: ({ queryKey }) => {
-			const id = queryOperationId(queryKey);
-			const [key] = queryKey;
-			return (
-				id !== undefined &&
-				operationIds.has(id) &&
-				isRecord(key) &&
-				isRecord(key.path) &&
-				key.path.workspaceSlug === workspaceSlug
-			);
-		},
+		predicate: isWorkspaceRead(workspaceSlug, operationIds),
 	});
+}
+
+/**
+ * Drops what every cached read of `operationIds` in one workspace holds, and reads the shown ones
+ * again, for data the reader may no longer see.
+ */
+export async function resetWorkspaceReads(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	operationIds: ReadonlySet<string>,
+): Promise<void> {
+	await queryClient.resetQueries({ predicate: isWorkspaceRead(workspaceSlug, operationIds) });
 }

@@ -15,6 +15,12 @@ export interface EventStreamHandlers {
 	onOpen?: () => void;
 	/** `true` after repeated failed connects, `false` again on the next successful one. */
 	onPausedChange: (paused: boolean) => void;
+	/**
+	 * Runs when the server refuses the stream. Resolves `false` when no reconnect can succeed, such
+	 * as after the reader lost access; the stream then stays closed and stops reporting itself
+	 * paused. Without it, or when it fails, the stream reconnects.
+	 */
+	canReconnect?: () => Promise<boolean>;
 }
 
 /**
@@ -74,9 +80,28 @@ export function openEventStream(url: string, handlers: EventStreamHandlers): () 
 				if (disposed) {
 					return;
 				}
-				const backoff = Math.min(RECONNECT_CAP_MS, RECONNECT_BASE_MS * 2 ** (failures - 1));
-				// Jitter keeps every tab from re-storming the server on the same tick after a shared outage.
-				reconnectTimer = setTimeout(connect, backoff * (0.5 + Math.random() * 0.5));
+				const reconnect = () => {
+					if (disposed) {
+						return;
+					}
+					const backoff = Math.min(RECONNECT_CAP_MS, RECONNECT_BASE_MS * 2 ** (failures - 1));
+					// Jitter keeps every tab from re-storming the server on the same tick after a shared outage.
+					reconnectTimer = setTimeout(connect, backoff * (0.5 + Math.random() * 0.5));
+				};
+				const { canReconnect } = handlers;
+				if (canReconnect === undefined) {
+					reconnect();
+					return;
+				}
+				void (async () => {
+					// A failed check says nothing about the stream, so it reconnects as before.
+					const can = await canReconnect().catch(() => true);
+					if (can) {
+						reconnect();
+					} else {
+						handlers.onPausedChange(false);
+					}
+				})();
 			},
 			{ signal },
 		);

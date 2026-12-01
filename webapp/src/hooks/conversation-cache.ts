@@ -26,7 +26,10 @@ import type {
 } from "@/api/types.gen";
 import { isRemovedEntry } from "@/lib/conversation-entry";
 import { isRecord } from "@/lib/is-record";
-import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import {
+	invalidateWorkspaceReads,
+	resetWorkspaceReads,
+} from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 /**
  * the conversation's cache. The REST reads fill it; the live stream, the app's own writes and
@@ -125,6 +128,14 @@ const CONVERSATION_READS: ReadonlySet<string> = new Set([
 /** Reads the whole conversation again: its state, its pages and every loaded thread. */
 export async function rereadConversation(queryClient: QueryClient, workspaceSlug: string) {
 	await invalidateWorkspaceReads(queryClient, workspaceSlug, CONVERSATION_READS);
+}
+
+/**
+ * The reader can no longer read the conversation: everything it showed leaves the cache, and its
+ * reads run again, so the page shows why instead of the withdrawn words.
+ */
+export async function forgetConversation(queryClient: QueryClient, workspaceSlug: string) {
+	await resetWorkspaceReads(queryClient, workspaceSlug, CONVERSATION_READS);
 }
 
 /** Per workspace, the last write still in flight: a reread, or a write queued behind one. */
