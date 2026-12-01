@@ -228,6 +228,37 @@ export function visualVerdict(env: NodeJS.ProcessEnv, report?: string) {
 			);
 }
 
+/**
+ * The `Preview / Storybook` commit status for a verdict. It reads green only when the build holds
+ * visual evidence, so a check list never shows a green visual check beside a build that captured
+ * nothing. GitHub cuts a status description at 140 characters.
+ */
+export function commitStatus(verdict: Verdict): {
+	state: "success" | "error";
+	description: string;
+} {
+	// A policy skip passes the job but holds no snapshots, so only these two states are evidence.
+	if (verdict.state === "tested-build" || verdict.state === "inherited") {
+		return {
+			state: "success",
+			description:
+				verdict.state === "tested-build"
+					? "Visual snapshots captured. Details opens the Chromatic build of this commit"
+					: "Visual snapshots inherited, none new. Details opens the Chromatic build",
+		};
+	}
+	const causes: Record<string, string> = {
+		"quota-skipped": "No visual snapshots: Chromatic account limit",
+		failed: "Visual or interaction errors in the Chromatic build",
+		"policy-skipped": "No visual snapshots: fork or dependency-bot policy",
+	};
+	// `unavailable` also covers an unfinished run or a missing report, where the build may hold snapshots.
+	return {
+		state: "error",
+		description: `${causes[verdict.state] ?? "Visual coverage unverified"}. Not visual approval`,
+	};
+}
+
 export function coverageSummary(env: NodeJS.ProcessEnv, report?: string) {
 	const verdict = visualVerdict(env, report);
 	let link = "";
@@ -254,6 +285,14 @@ if (import.meta.main) {
 		const stepSummary = process.env.GITHUB_STEP_SUMMARY;
 		if (isSet(stepSummary)) {
 			appendFileSync(stepSummary, summary);
+		}
+		const output = process.env.GITHUB_OUTPUT;
+		if (isSet(output)) {
+			const status = commitStatus(verdict);
+			appendFileSync(
+				output,
+				`status-state=${status.state}\nstatus-description=${status.description}\n`,
+			);
 		}
 		console.log(summary);
 		// Visual coverage informs reviewers; it never fails the job.

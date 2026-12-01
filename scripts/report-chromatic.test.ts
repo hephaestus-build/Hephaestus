@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { coverageSummary, verifyTerminalReport, visualVerdict } from "./report-chromatic.ts";
+import {
+	commitStatus,
+	coverageSummary,
+	verifyTerminalReport,
+	visualVerdict,
+} from "./report-chromatic.ts";
 
 const buildUrl = "https://www.chromatic.com/build?appId=abc&number=123";
 function terminalReport(status = "PASSED", testStatus = "PASSED", skipped = false) {
@@ -41,6 +46,57 @@ void test("distinguishes tested-build evidence, inherited and absent coverage", 
 		visualVerdict({ ...tested, CHROMATIC_CAPTURED: "0", CHROMATIC_INHERITED: "0" }).pass,
 		false,
 	);
+});
+
+void test("the preview status is green only when the build holds visual evidence", () => {
+	const cases = [
+		["tested", visualVerdict(tested, terminalReport()), "success", /captured/u],
+		[
+			"inherited",
+			visualVerdict(
+				{ ...tested, CHROMATIC_CAPTURED: "0" },
+				terminalReport("ACCEPTED", "PASSED", true),
+			),
+			"success",
+			/inherited/u,
+		],
+		[
+			"limited: nothing captured or inherited",
+			visualVerdict(
+				{ ...tested, CHROMATIC_CAPTURED: "0", CHROMATIC_INHERITED: "0" },
+				terminalReport(),
+			),
+			"error",
+			/Visual coverage unverified/u,
+		],
+		[
+			"account limit",
+			visualVerdict({ ...tested, CHROMATIC_CODE: "11" }),
+			"error",
+			/account limit/u,
+		],
+		[
+			"errored",
+			visualVerdict({ ...tested, CHROMATIC_ERRORS: "2" }, terminalReport()),
+			"error",
+			/errors/u,
+		],
+		[
+			"skipped",
+			visualVerdict({ CHROMATIC_OUTCOME: "skipped", CHROMATIC_POLICY_SKIP: "true" }),
+			"error",
+			/policy/u,
+		],
+	] as const;
+	for (const [name, verdict, state, description] of cases) {
+		const status = commitStatus(verdict);
+		assert.equal(status.state, state, name);
+		assert.match(status.description, description, name);
+		assert.ok(status.description.length <= 140, name);
+		if (state === "error") {
+			assert.match(status.description, /Not visual approval$/u, name);
+		}
+	}
 });
 
 void test("classifies account limits independently from service errors", () => {
@@ -133,14 +189,22 @@ void test("CLI writes its summary and warns, never fails, when coverage is unver
 			] as const
 		).entries()) {
 			const summary = path.join(dir, `${index}.md`);
+			const output = path.join(dir, `${index}.out`);
 			mkdirSync(path.join(dir, "webapp"), { recursive: true });
 			writeFileSync(path.join(dir, "webapp/chromatic-report.xml"), terminalReport());
 			const run = spawnSync(process.execPath, [path.resolve("scripts/report-chromatic.ts")], {
 				cwd: dir,
-				env: { ...env, GITHUB_STEP_SUMMARY: summary },
+				env: { ...env, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output },
 				encoding: "utf8",
 			});
 			assert.equal(run.status, 0, run.stderr);
+			assert.match(
+				readFileSync(output, "utf8"),
+				new RegExp(
+					`^status-state=${state === "tested-build" ? "success" : "error"}\\nstatus-description=.+\\n$`,
+					"u",
+				),
+			);
 			assert.match(readFileSync(summary, "utf8"), new RegExp(`coverage: ${state}`, "u"));
 			assert.equal(run.stdout.includes("::error::"), false);
 			assert.equal(run.stdout.includes("::warning::"), state !== "tested-build");
