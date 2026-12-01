@@ -151,6 +151,70 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldKeepThePredecessorPinWhenACustomizedCatalogPracticeIsResetToTheCatalog() {
+        var document = first();
+        var customized = withCriteria(document.definition(), "Customized before the current contract");
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "customized-reset",
+                document.kind(),
+                customized,
+                null,
+                0,
+                null,
+                PracticeState.ACTIVE,
+                null,
+                "customized-reset"));
+        versions.append(practice, withCriteria(customized, "Edited here"), null);
+
+        var reset = versions.appendFromCatalog(practice, customized, null);
+
+        assertThat(versions.definitionOf(reset)).isEqualTo(customized);
+    }
+
+    @Test
+    void shouldSaveADraftThatAFolderMadeAtTheCurrentContract() {
+        var document = first();
+        var folder = withCriteria(document.definition(), "Saved as a draft from a folder");
+
+        var draft = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "draft-from-folder",
+                document.kind(),
+                folder,
+                null,
+                0,
+                null,
+                PracticeState.DRAFT,
+                null,
+                null));
+
+        assertThat(versions.definitionOf(draft.getCurrentVersion()).reads().contract())
+                .isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
+    }
+
+    @Test
+    void shouldTakeAFolderOnThePredecessorContractAsTheCurrentVersionOfAPracticeSavedFromIt() {
+        var document = first();
+        var folder = withCriteria(document.definition(), "Written in the practice repository");
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "folder-current",
+                document.kind(),
+                folder,
+                null,
+                0,
+                null,
+                PracticeState.ACTIVE,
+                "0123456789abcdef0123456789abcdef01234567",
+                null));
+
+        assertThat(versions.isCurrent(practice, folder)).isTrue();
+        assertThat(versions.isCurrent(practice, withCriteria(folder, "Changed in the practice repository")))
+                .isFalse();
+    }
+
+    @Test
     void shouldSaveAFolderOfThePracticeRepositoryAtTheCurrentContract() {
         var document = first();
         var folder = withCriteria(document.definition(), "Written in the practice repository");
