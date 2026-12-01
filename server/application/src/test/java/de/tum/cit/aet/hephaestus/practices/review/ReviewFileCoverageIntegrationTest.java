@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -440,20 +441,20 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
         return new ReviewCoverageFileDTO(path, List.of(new ReviewPairDTO(practice, status, reason, resultId)));
     }
 
-    /** A scan of the scenario with a listed pair on its file, read by {@code readers} as the members of its team. */
+    /**
+     * A closed scan of the scenario with a pair on its file, read by {@code readers} as the members of its team. It is
+     * closed, so a test can also start the workspace's one running scan.
+     */
     private Review teamScan(long... readers) {
-        var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        var scan = scans.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
         UUID team = teams.team(workspace, readers);
         audience(scan, team);
         return reload(scan.getId());
     }
 
+    /** Rewrites the seeded scan into the one a team's setup creates: a review keeps the audience it was created with. */
     private void audience(Review review, UUID team) {
-        jdbc.sql("UPDATE review SET version_kind = 'REPOSITORY_COMMIT', audience = 'TEAM', audience_team_id = :team"
-                        + " WHERE id = :id")
-                .param("team", team)
-                .param("id", review.getId())
-                .update();
+        new TeamReviewRows(jdbc).audience(review.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
     }
 
     private long file(String path) {
