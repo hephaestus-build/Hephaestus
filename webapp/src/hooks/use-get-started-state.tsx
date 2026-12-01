@@ -7,6 +7,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { queryLoadState } from "@/components/common/panel-state";
 import { reviewFromOverview } from "@/components/onboarding/get-started-open";
+import { useExampleFollowed } from "@/components/onboarding/get-started-record";
 import { getStartedState } from "@/components/onboarding/get-started-rows";
 import type { GetStartedState } from "@/components/onboarding/GetStarted";
 import { firstRunContent } from "@/components/practice-profile/ProfileFirstRun";
@@ -14,6 +15,7 @@ import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkProvider } from "@/lib/work-provider-context";
 import { firstRunLinks } from "@/routes/_authenticated/w/$workspaceSlug/-first-run-links";
+import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**
  * Get started for the reader in one workspace, from the member onboarding read and, where practices
@@ -37,9 +39,11 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 		...getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug } }),
 		enabled: practicesEnabled,
 	});
+	const exampleFollowed = useExampleFollowed(useAuth().getUserId());
 	const readiness = overview.data?.reviewReadiness ?? null;
 	return getStartedState({
 		workspaceName,
+		exampleFollowed,
 		onboarding: { state: queryLoadState(onboarding), data: onboarding.data },
 		review: practicesEnabled
 			? {

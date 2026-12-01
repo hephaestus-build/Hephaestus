@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 
 import {
 	dismissMemberOnboardingMutation,
@@ -180,12 +180,14 @@ function GetStartedSection({ workspaceSlug }: { workspaceSlug: string }) {
 	const accountId = getUserId();
 	const record = useGetStartedRecord(accountId, workspaceSlug);
 	const state = useGetStartedState(workspaceSlug, `/w/${workspaceSlug}/onboarding`);
+	const asked = useLocation({ select: (location) => location.hash === "get-started" });
 	const rest: GetStartedState =
 		state.status === "ready"
 			? { ...state, setup: state.setup.filter((row) => row.id === "first-review"), next: undefined }
 			: state;
 	return (
 		<GetStartedPageSection
+			asked={asked}
 			state={rest}
 			hidden={record === "hidden"}
 			onShow={

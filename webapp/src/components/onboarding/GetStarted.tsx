@@ -42,10 +42,14 @@ export interface GetStartedLearnRow {
 	summary: string;
 	/** The control the title is: a link to a page. */
 	render: ReactElement;
+	/** The reader finished it, by this browser's record; learning never counts toward setup. */
+	done?: boolean;
 }
 
 /** The one way on that Continue takes. */
 export interface GetStartedNext {
+	/** The row it leads from, which the list marks as the current step. */
+	rowId: string;
 	/** What it leads to, said above the button and in its name. */
 	about: string;
 	/** The control Continue is: a link to the step's page. */
@@ -92,9 +96,10 @@ export interface GetStartedProps {
 
 /**
  * The reader's steps to their first practice review, behind a button that the app shell places in
- * the corner of a wide window. A standard non-modal popover holds the compact list: it positions,
- * sizes and moves focus itself, closes on Escape or a press outside, and gives focus back to the
- * button. Following any link in it closes it, because the link leads somewhere.
+ * the sidebar's footer on a wide window: in the sidebar's own column, so it never covers the page.
+ * A standard non-modal popover holds the compact list: it positions, sizes and moves focus itself,
+ * closes on Escape or a press outside, and gives focus back to the button. Following any link in it
+ * closes it, because the link leads somewhere.
  */
 export function GetStarted({ state, pageLink, onHide }: GetStartedProps) {
 	const [open, setOpen] = useState(false);
@@ -112,19 +117,22 @@ export function GetStarted({ state, pageLink, onHide }: GetStartedProps) {
 				render={
 					<Button
 						variant="outline"
-						size="lg"
-						shape="pill"
-						className="shadow-lg"
+						size="sm"
+						className="w-full justify-start"
 						// The visible words first, so a voice command that reads them finds it (WCAG 2.5.3).
 						aria-label={count === undefined ? "Get started" : `Get started ${count} done`}
 					/>
 				}
 			>
 				<ListChecksIcon aria-hidden />
-				Get started {count !== undefined && <span className="text-muted-foreground">{count}</span>}
+				{/* A sidebar collapsed to icons keeps the icon; the name keeps the words. */}
+				<span className="group-data-[collapsible=icon]:sr-only">
+					Get started{" "}
+					{count !== undefined && <span className="text-muted-foreground">{count}</span>}
+				</span>
 			</PopoverTrigger>
 			<PopoverContent
-				side="top"
+				side="right"
 				align="end"
 				// The room that UI SDK measures beside the button, so the list scrolls inside it.
 				className="max-h-(--available-height) w-96 max-w-(--available-width) overflow-y-auto"
@@ -238,6 +246,7 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 		);
 	}
 	const { setup, learn } = state;
+	const current = state.next?.rowId;
 	return (
 		<div className="flex flex-col gap-3">
 			{getStartedDone(state) && (
@@ -248,14 +257,14 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 			{setup.length > 0 && (
 				<RowGroup title="Set up">
 					{setup.map((row) => (
-						<SetupRow key={row.id} row={row} />
+						<SetupRow key={row.id} row={row} current={row.id === current} />
 					))}
 				</RowGroup>
 			)}
 			{learn.length > 0 && (
 				<RowGroup title="Learn">
 					{learn.map((row) => (
-						<LearnRow key={row.id} row={row} />
+						<LearnRow key={row.id} row={row} current={row.id === current} />
 					))}
 				</RowGroup>
 			)}
@@ -277,9 +286,18 @@ function RowGroup({ title, children }: { title: string; children: ReactNode }) {
 	);
 }
 
-function SetupRow({ row }: { row: GetStartedSetupRow }) {
+/** The row that Continue leads from: the current step, marked as the start card marked its next part. */
+function NextMark() {
+	return <span className="text-xs font-medium text-highlight">Next</span>;
+}
+
+function SetupRow({ row, current }: { row: GetStartedSetupRow; current: boolean }) {
 	return (
-		<Item render={<li />} variant="row" className="items-start">
+		<Item
+			render={<li aria-current={current ? "step" : undefined} />}
+			variant="row"
+			className="items-start"
+		>
 			<ItemContent className="min-w-0 basis-48">
 				<ItemTitle className="line-clamp-none">{row.title}</ItemTitle>
 				<ItemDescription className="line-clamp-none">{row.summary}</ItemDescription>
@@ -289,16 +307,21 @@ function SetupRow({ row }: { row: GetStartedSetupRow }) {
 				{row.action !== undefined && <div className="pt-1">{row.action}</div>}
 			</ItemContent>
 			<ItemActions>
+				{current && <NextMark />}
 				<StatusBadge def={definitionFor(GET_STARTED_STATUS_DEFS, row.status)} />
 			</ItemActions>
 		</Item>
 	);
 }
 
-function LearnRow({ row }: { row: GetStartedLearnRow }) {
+function LearnRow({ row, current }: { row: GetStartedLearnRow; current: boolean }) {
 	const summaryId = useId();
 	return (
-		<Item render={<li />} variant="row" className="items-start">
+		<Item
+			render={<li aria-current={current ? "step" : undefined} />}
+			variant="row"
+			className="items-start"
+		>
 			<ItemContent className="min-w-0 basis-48">
 				<ItemTitle className="line-clamp-none">
 					{/* The arrow says the title leads somewhere, as the steps' own links do. */}
@@ -315,6 +338,14 @@ function LearnRow({ row }: { row: GetStartedLearnRow }) {
 					{row.summary}
 				</ItemDescription>
 			</ItemContent>
+			{(current || row.done === true) && (
+				<ItemActions>
+					{current && <NextMark />}
+					{row.done === true && (
+						<StatusBadge def={definitionFor(GET_STARTED_STATUS_DEFS, "done")} />
+					)}
+				</ItemActions>
+			)}
 		</Item>
 	);
 }

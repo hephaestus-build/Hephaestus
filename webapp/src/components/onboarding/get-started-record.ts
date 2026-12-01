@@ -78,3 +78,38 @@ export function useGetStartedRecord(
 		() => undefined,
 	);
 }
+
+/**
+ * Whether this account followed the example of feedback to its end, in this browser. It marks the
+ * example's Learn row Done and never counts toward setup, whose steps are server facts. A lost record
+ * costs one mark.
+ */
+export const exampleFollowedKey = (accountId: string) => `hephaestus:example-followed:${accountId}`;
+
+function readFlag(key: string): boolean {
+	try {
+		return window.localStorage.getItem(key) === "yes";
+	} catch {
+		return false;
+	}
+}
+
+/** Marks the example followed for this account, and tells every reader of it. */
+export function writeExampleFollowed(accountId: string) {
+	try {
+		window.localStorage.setItem(exampleFollowedKey(accountId), "yes");
+	} catch {
+		// Storage refused: the mark is lost, which costs only the mark.
+	}
+	for (const listener of listeners) {
+		listener();
+	}
+}
+
+export function useExampleFollowed(accountId: string | undefined): boolean {
+	return useSyncExternalStore(
+		subscribe,
+		() => (accountId === undefined ? false : readFlag(exampleFollowedKey(accountId))),
+		() => false,
+	);
+}

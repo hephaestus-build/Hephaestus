@@ -159,7 +159,13 @@ function AppLayout({
 			<GetStartedPageContext value={getStarted.available}>
 				<WorkProviderScope>
 					<SidebarProvider>
-						<AppSidebarContainer />
+						<AppSidebarContainer
+							getStarted={
+								getStarted.mount?.variant === "corner" ? (
+									<GetStartedOffer mount={getStarted.mount} />
+								) : undefined
+							}
+						/>
 						<SidebarInset
 							className={cn(
 								"mr-[var(--right-sidebar-width,0)] min-w-0",
@@ -196,15 +202,6 @@ function AppLayout({
 									isProduction={environment.deployment.isProduction}
 									showPublicUsage={publicUsagePublished}
 								/>
-							)}
-							{getStarted.mount?.variant === "corner" && (
-								// The content column's own corner: it stays beside an open Ask Hephaestus panel, and
-								// at the end of a page it sits after the page instead of over it.
-								<div className="pointer-events-none sticky bottom-4 z-10 flex justify-end px-4 pb-4">
-									<div className="pointer-events-auto">
-										<GetStartedOffer mount={getStarted.mount} />
-									</div>
-								</div>
 							)}
 						</SidebarInset>
 					</SidebarProvider>
@@ -280,7 +277,11 @@ function useGetStartedOffer(pathname: string): {
 	return {
 		available,
 		mount:
-			available && record !== "hidden" && pathname !== `/w/${workspaceSlug}/onboarding`
+			// Not on the pages that Get started itself leads to: its own page and the example.
+			available &&
+			record !== "hidden" &&
+			pathname !== `/w/${workspaceSlug}/onboarding` &&
+			pathname !== `/w/${workspaceSlug}/example`
 				? { accountId, workspaceSlug, variant: narrow ? "entry" : "corner" }
 				: undefined,
 	};
@@ -695,7 +696,7 @@ function sidebarContextOf(pathname: string): SidebarContext {
 	return "main";
 }
 
-function AppSidebarContainer() {
+function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	const { pathname } = useLocation();
 	const { isAuthenticated, username, isAppAdmin } = useAuth();
 	const waitingReports = useWaitingProductFeedback(isAppAdmin);
@@ -760,6 +761,7 @@ function AppSidebarContainer() {
 
 	return (
 		<AppSidebar
+			getStarted={getStarted}
 			isAdmin={workspaceAccess.isAdmin}
 			isOwner={workspaceAccess.role === "OWNER"}
 			isAppAdmin={isAppAdmin}

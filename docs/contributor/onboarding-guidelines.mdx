@@ -135,19 +135,20 @@ After the reader opens or closes it, it stays in that state until the reader cha
 Get started is the [setup list from real facts](#patterns-that-we-use) for a member.
 It lists the steps between the member and their first practice review, then ways to learn.
 One model (`useGetStartedState`) feeds three places.
-They are a corner button on a wide window, a line on a narrow window, and a section of the AI choice page.
+They are a button in the sidebar on a wide window, a line on a narrow window, and a section of the AI choice page.
 
 - **Where it shows.** On the workspace pages, except the conversation, admin, settings, and legal pages.
   Only for a member, because the list is about the person who reads it.
   It shows while a setup step is open. When every step is done, it leaves.
-- **The app shell places it.** On a wide window, the button is `sticky` at the bottom of the content column.
-  Thus, it stays beside an open Ask Hephaestus panel.
-  At the end of a page, it comes after the page, not over it.
+- **The app shell places it.** On a wide window, the button is in the sidebar's footer.
+  It is above the links to the AI choice and User settings.
+  The sidebar is a column of its own.
+  Thus, the button never covers a control of the page ([Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)).
+  A corner button that floats over the page did cover focused controls, even with `scroll-padding`. A browser test found it.
   The button opens a standard UI SDK non-modal popover with the compact list.
   UI SDK places and sizes the popover and moves focus into it ([UI SDK popups](https://ui-sdk.dev/docs/react/popups)).
   Escape gives focus back to the button.
   Get started has no positioning code of its own.
-  A focused control scrolls clear of the button (`scroll-padding-bottom`, [WCAG technique C43](https://www.w3.org/WAI/WCAG22/Techniques/css/C43)).
 - **On a narrow window, it is in the page flow.** One line at the top of the page links to the Get started page. Nothing floats over the page or over a drawer ([Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)).
 - **It never opens by itself.** It is an offer. Guidance stays close to the job, the person can dismiss it, and it protects the current task ([Primer feature onboarding](https://primer.style/product/ui-patterns/feature-onboarding/)).
   Apple asks for onboarding that is optional and teaches in context ([HIG Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding)).
@@ -176,10 +177,16 @@ They are a corner button on a wide window, a line on a narrow window, and a sect
 - **The member can hide it, and undo that.** **Hide** takes it off their pages, and a toast offers **Undo**.
   **Get started** in the account menu leads to the Get started page, which has **Show it again**.
 - **Memory stays in the browser.** One record for each account and workspace says only that the member hid Get started.
-  It decides whether the offer shows, never what is true.
+  A second record for each account says that the member followed the example to its end. Its row then shows **Done**. It never counts toward setup.
+  Both records decide only what the offer shows, never what is true.
   A lost record shows the offer again on a new device, and only while a step is open. A server record would add a column, an export entry, and an erasure entry for that.
 
-The corner entry comes from the start card in [#3402](https://github.com/hephaestus-build/Hephaestus/pull/3402) by Valentin Grüner: sections, a status on each step, and one way on.
+The entry comes from the start card in [#3402](https://github.com/hephaestus-build/Hephaestus/pull/3402) by Valentin Grüner.
+It has sections, a status on each step, the next step marked, and one way on.
+His demo also showed four outcomes that this design keeps.
+The reader operates the real controls, and progress shows for each section and each step.
+The entry keeps its place while a level opens, and the way back is natural.
+The sidebar and real links give these outcomes without fixed layers, measured positions and cancelled clicks.
 
 ## The example of feedback
 
@@ -243,7 +250,7 @@ These are the main sources:
 - Products: [Shopify app onboarding](https://shopify.dev/docs/apps/design/user-experience/onboarding), [Shopify setup guide](https://shopify.dev/docs/api/app-home/patterns/compositions/setup-guide), [Primer feature onboarding](https://primer.style/product/ui-patterns/feature-onboarding/).
 - Research on progress: [Conrad et al. 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC2910434).
 - GOV.UK Design System: [Notification banner](https://design-system.service.gov.uk/components/notification-banner/), [Task list](https://design-system.service.gov.uk/components/task-list/), [Complete multiple tasks](https://design-system.service.gov.uk/patterns/complete-multiple-tasks/), [Confirmation pages](https://design-system.service.gov.uk/patterns/confirmation-pages/). Service Manual: [Writing for user interfaces](https://www.gov.uk/service-manual/design/writing-for-user-interfaces).
-- W3C: [WCAG 2.2](https://www.w3.org/TR/WCAG22/), [Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html), [Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html), [technique C43](https://www.w3.org/WAI/WCAG22/Techniques/css/C43), [ARIA APG dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
+- W3C: [WCAG 2.2](https://www.w3.org/TR/WCAG22/), [Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html), [Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html), [ARIA APG dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 - UI SDK: [Popups](https://ui-sdk.dev/docs/react/popups).
 - Research: [Andersen et al., CHI 2012](https://grail.cs.washington.edu/wp-content/uploads/2015/08/andersen2012tio.pdf), [Amershi et al., CHI 2019](https://www.microsoft.com/en-us/research/publication/guidelines-for-human-ai-interaction/).
 - Design systems: [Carbon empty states](https://carbondesignsystem.com/patterns/empty-states-pattern/), [Primer empty states](https://primer.style/product/ui-patterns/empty-states/), [Google PAIR mental models](https://pair.withgoogle.com/chapter/mental-models/).

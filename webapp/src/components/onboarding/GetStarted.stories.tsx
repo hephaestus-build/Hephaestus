@@ -68,7 +68,7 @@ const PARTLY_DONE: GetStartedState = {
 	status: "ready",
 	setup: [AI_CHOICE_DONE, ACCOUNT_TO_DO, REVIEW_TO_DO],
 	learn: LEARN,
-	next: { about: "Connect your GitLab account", render: <a href="#connect" /> },
+	next: { rowId: "account:3", about: "Connect your GitLab account", render: <a href="#connect" /> },
 };
 
 /** The popover, once the reader opened it. */
@@ -108,6 +108,15 @@ export const Default: Story = {
 		await userEvent.keyboard("{Enter}");
 		const opened = await card();
 		await expect(opened.getByText("1 of 3 done")).toBeVisible();
+		// The row that Continue leads from is the current step, and the only one.
+		const setup = within(opened.getByRole("list", { name: "Set up" }));
+		await expect(setup.getByText("Connect your GitLab account").closest("li")).toHaveAttribute(
+			"aria-current",
+			"step",
+		);
+		await expect(
+			opened.getAllByRole("listitem").filter((item) => item.hasAttribute("aria-current")),
+		).toHaveLength(1);
 		await expect(opened.getAllByText("To do")).toHaveLength(2);
 		await expect(
 			opened.getByRole("link", { name: "Continue: Connect your GitLab account" }),
@@ -137,7 +146,11 @@ export const SetupToDo: Story = {
 				},
 			],
 			learn: LEARN,
-			next: { about: "Choose how AI handles your work", render: <a href="#ai-choice" /> },
+			next: {
+				rowId: "ai-choice",
+				about: "Choose how AI handles your work",
+				render: <a href="#ai-choice" />,
+			},
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
@@ -185,11 +198,10 @@ export const ReadFailed: Story = {
 };
 
 /**
- * A long list in a short window: UI SDK sizes the popover to the room beside the button, and the
- * list scrolls inside it.
+ * A long list: UI SDK sizes the popover to the room beside the button, and the list scrolls inside
+ * it. A narrow window never shows the button; it has the line in the page instead (`NarrowEntry`).
  */
-export const ShortWindow: Story = {
-	globals: { viewport: { value: "reflow" } },
+export const LongList: Story = {
 	args: {
 		state: {
 			...PARTLY_DONE,

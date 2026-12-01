@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import type {
 	MemberReviewReadiness,
@@ -168,9 +168,31 @@ describe("Get started's Continue", () => {
 
 	it("offers the example while the first review waits for the reader's own work", () => {
 		expect(listFor(overviewOf(null)).next).toStrictEqual({
+			rowId: "feedback-example",
 			about: "Follow an example of feedback",
 			render: EXAMPLE,
 		});
+	});
+
+	it("marks the example Done from this browser's record, apart from the setup count, and offers it no more", () => {
+		const state = getStartedState({
+			workspaceName: "Acme",
+			onboarding: { state: { status: "ready" }, data: workspaceOnboarding() },
+			review: {
+				state: { status: "ready" },
+				facts: reviewFromOverview(overviewOf(null)),
+				content: firstRunContent(
+					{ workspaceName: "Acme", readiness: READY_REVIEW_READINESS, reviewed: false },
+					"GITHUB",
+				),
+			},
+			exampleFollowed: true,
+			links: LINKS,
+		});
+		assert(state.status === "ready");
+		expect(state.learn.find((row) => row.id === "feedback-example")?.done).toBe(true);
+		expect(state.setup.map((row) => row.status)).toStrictEqual(["to-do"]);
+		expect(state.next).toBeUndefined();
 	});
 
 	it("offers nothing once setup is done", () => {

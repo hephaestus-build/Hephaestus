@@ -1920,6 +1920,13 @@ describe("Get started", () => {
 		expect(localStorage.getItem(GET_STARTED_RECORD)).toBeNull();
 	});
 
+	it("opens the page from an old guided-tour link, and the link's tour opens nothing", async () => {
+		const { router } = renderRouteAtWithRouter(`${PAGE}?tour=how-it-works`);
+		await screen.findByRole("heading", { level: 1, name: "Practice profile" }, ROUTE_RENDER_WAIT);
+		expect(router.state.location.pathname).toBe(PAGE);
+		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+
 	it("leaves no corner for a review that only an admin can unblock", async () => {
 		server.use(dayOneOverview({ ...READY_REVIEW_READINESS, blocker: "REVIEWS_OFF" }));
 		await renderProfile();
@@ -2001,10 +2008,15 @@ describe("Get started", () => {
 			}
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/activity"));
 			expect(router.state.location.search).toMatchObject({ range: "all" });
-			// The real waiting state is unchanged: the first review is still the step to take.
+			// The real waiting state is unchanged: the first review is still the step to take, and the
+			// example is marked apart from it.
 			const again = await openGetStarted("0 of 1");
 			const review = within(again).getByText("Your first practice review").closest("li");
 			expect(review?.textContent).toMatch(/To do/u);
+			const followed = within(again)
+				.getByRole("link", { name: "Follow an example of feedback" })
+				.closest("li");
+			expect(followed?.textContent).toMatch(/Done/u);
 		} finally {
 			server.events.removeListener("request:start", record);
 		}

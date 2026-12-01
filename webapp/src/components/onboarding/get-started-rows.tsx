@@ -28,6 +28,8 @@ export interface GetStartedFacts {
 	review?: { facts: GetStartedReview; content: FirstRunContent | undefined };
 	/** Hephaestus can answer this member here: the same gate as the Ask Hephaestus button. */
 	conversation: boolean;
+	/** This account followed the example to its end, by this browser's record. */
+	exampleFollowed?: boolean;
 }
 
 /** The controls the rows lead to. Each is a `render` slot, so the words stay with the row. */
@@ -65,6 +67,7 @@ export function getStartedRows(
 						summary:
 							"A made-up pull request: its feedback card, the lines the review cites, and the revised work.",
 						render: links.example,
+						done: facts.exampleFollowed === true,
 					},
 				];
 	const conversation: GetStartedLearnRow[] = facts.conversation
@@ -91,12 +94,14 @@ function nextStep(
 ): GetStartedNext | undefined {
 	for (const row of setup) {
 		if (row.status !== "done" && row.continueTo !== undefined) {
-			return { about: row.title, render: row.continueTo };
+			return { rowId: row.id, about: row.title, render: row.continueTo };
 		}
 	}
 	const open = setup.some((row) => row.status !== "done");
-	const first = example.at(0);
-	return open && first !== undefined ? { about: first.title, render: first.render } : undefined;
+	const first = example.find((row) => row.done !== true);
+	return open && first !== undefined
+		? { rowId: first.id, about: first.title, render: first.render }
+		: undefined;
 }
 
 const AI_CHOICE_TITLE = "Choose how AI handles your work";
@@ -206,6 +211,7 @@ export interface GetStartedInputs {
 		content: FirstRunContent | undefined;
 	};
 	links: GetStartedLinks;
+	exampleFollowed?: boolean;
 }
 
 /**
