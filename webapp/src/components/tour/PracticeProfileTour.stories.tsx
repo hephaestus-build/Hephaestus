@@ -173,7 +173,10 @@ export const MenuContinues: Story = {
 	beforeEach: () => {
 		window.localStorage.setItem(
 			STORAGE_KEY,
-			JSON.stringify({ place: { chapter: "your-profile", step: "why" }, done: ["how-it-works"] }),
+			JSON.stringify({
+				place: { chapter: "your-profile", step: "why", at: 5, of: 9 },
+				done: ["how-it-works"],
+			}),
 		);
 	},
 	play: async () => {
@@ -201,7 +204,7 @@ export const StartOverClearsProgress: Story = {
 export const AnotherAccountsProgressMarksNothing: Story = {
 	beforeEach: () => {
 		const record = JSON.stringify({
-			place: { chapter: "your-profile", step: "why" },
+			place: { chapter: "your-profile", step: "why", at: 5, of: 9 },
 			done: ["how-it-works"],
 		});
 		window.localStorage.setItem(tourRecordKey("progress", "2"), record);

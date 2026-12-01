@@ -182,7 +182,22 @@ Ask Hephaestus is a button in the header, so the corner is free for the list.
   The card is the screen's width less a 16 px gutter.
 - **A learn step starts a tour chapter.** It goes to the Practice profile with the chapter in the address (`?tour=how-it-works`), so Back works from any page.
   The chapter ends on its last step, and the card opens again with the step marked.
+  It does not start the next chapter.
   The address lets go of the chapter when the tour closes.
+- **A chapter resumes, and a finished chapter replays.** A chapter that the reader left shows where they stopped.
+  An example is **Stopped at step 4 of 9**. The chapter opens at that step.
+  A finished chapter shows **Finished**. Its one link, **Replay**, opens it at its first step.
+  The tour's record keeps the step's number and the chapter's length as the reader saw them.
+  Thus, the card can say where the reader stopped without the tour's code.
+- **One Continue.** The card's foot has one **Continue**.
+  The line above it names the target, for example "Next: Connect your GitLab account".
+  Continue leads to the first setup step that the reader can take now.
+  If there is none, it resumes a stopped chapter.
+  While setup is still open, it can also start a chapter, because a first review can take days.
+  It never leads to a step that waits for another step.
+  When setup is done and no chapter waits, the card has **Close** and no Continue.
+  A reader's own open of the card puts focus on Continue.
+  Carbon asks for a clear next step at every point ([Carbon onboard](https://www.carbondesignsystem.com/building-experiences/onboard)).
 - **Memory stays in the browser.** One record for each account and workspace says whether the list has shown, was hidden, or ended.
   The record decides only whether the offer shows, never what is true.
   A lost record costs one more first-visit open, which costs one press. A server record would add a column, an export entry, and an erasure entry for that.
@@ -297,5 +312,5 @@ These are the main sources:
 - GOV.UK Design System: [Notification banner](https://design-system.service.gov.uk/components/notification-banner/), [Task list](https://design-system.service.gov.uk/components/task-list/), [Complete multiple tasks](https://design-system.service.gov.uk/patterns/complete-multiple-tasks/), [Confirmation pages](https://design-system.service.gov.uk/patterns/confirmation-pages/). Service Manual: [Writing for user interfaces](https://www.gov.uk/service-manual/design/writing-for-user-interfaces).
 - W3C: [WCAG 2.2](https://www.w3.org/TR/WCAG22/), [ARIA APG dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 - Research: [Andersen et al., CHI 2012](https://grail.cs.washington.edu/projects/game-abtesting/chi2012/), [Amershi et al., CHI 2019](https://www.microsoft.com/en-us/research/publication/guidelines-for-human-ai-interaction/).
-- Design systems: [Carbon empty states](https://carbondesignsystem.com/patterns/empty-states-pattern/), [Primer empty states](https://primer.style/product/ui-patterns/empty-states/), [Google PAIR mental models](https://pair.withgoogle.com/chapter/mental-models/).
+- Design systems: [Carbon onboard](https://www.carbondesignsystem.com/building-experiences/onboard), [Carbon empty states](https://carbondesignsystem.com/patterns/empty-states-pattern/), [Primer empty states](https://primer.style/product/ui-patterns/empty-states/), [Google PAIR mental models](https://pair.withgoogle.com/chapter/mental-models/).
 - Products: [GitLab: Learn GitLab no longer a separate project](https://gitlab.com/gitlab-org/gitlab/-/issues/388970), [GitHub new user dashboard](https://github.blog/changelog/2025-06-12-new-user-dashboard-refresh), [Stripe sandboxes](https://docs.stripe.com/test-mode?locale=en-US), [Mattermost site health](https://docs.mattermost.com/administration-guide/manage/site-health-dashboard).

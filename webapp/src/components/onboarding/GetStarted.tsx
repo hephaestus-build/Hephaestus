@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { ArrowRightIcon, ListChecksIcon, XIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useRef, useState } from "react";
 
@@ -35,7 +36,15 @@ export interface GetStartedSetupRow {
 	notes?: ReactNode;
 	/** The one way on: a link to the page that changes it, or a button. Absent once there is nothing to do. */
 	action?: ReactElement;
+	/** The page that Continue opens for this step, where the reader can take it now. */
+	continueTo?: ReactElement;
 }
+
+/** Where a learn step stands for this account, in this browser, the only place that knows it. */
+export type LearnProgress =
+	| { status: "not-started" }
+	| { status: "in-progress"; at: number; of: number }
+	| { status: "finished" };
 
 /** A way to learn a part of Hephaestus. It never holds the list open. */
 export interface GetStartedLearnRow {
@@ -44,15 +53,28 @@ export interface GetStartedLearnRow {
 	summary: string;
 	/** The control the title is: a link to a tour chapter or to a page. */
 	render: ReactElement;
-	/** This account finished it in this browser, the only place that knows it. */
-	finished: boolean;
+	progress: LearnProgress;
+}
+
+/** The one way on that the card's Continue takes. */
+export interface GetStartedNext {
+	/** What it leads to, said above the button and in its name. */
+	about: string;
+	/** The control Continue is: a link to the step's page, or to the tour chapter. */
+	render: ReactElement;
 }
 
 /** The list's facts, not yet, or a read that failed. */
 export type GetStartedState =
 	| { status: "loading" }
 	| { status: "error"; onRetry: () => void }
-	| { status: "ready"; setup: readonly GetStartedSetupRow[]; learn: readonly GetStartedLearnRow[] };
+	| {
+			status: "ready";
+			setup: readonly GetStartedSetupRow[];
+			learn: readonly GetStartedLearnRow[];
+			/** The step Continue leads to; absent when nothing waits. */
+			next?: GetStartedNext;
+	  };
 
 export interface GetStartedProps {
 	state: GetStartedState;
@@ -139,14 +161,14 @@ export function GetStarted({ state, open, onOpenChange, opening, onHide }: GetSt
 				side="top"
 				align="end"
 				sideOffset={8}
-				// A first-visit open leaves focus where it is; the reader's own press takes it to the
-				// first step that is still theirs to take, or to the first control.
+				// A first-visit open leaves focus where it is; the reader's own press takes it to Continue,
+				// else to the first step that is still theirs to take, or to the first control.
 				initialFocus={opening === "self" ? "none" : () => firstOpenStep(popup.current)}
 				// A fade, never a zoom or a slide: the card appears where the reader looks.
 				motion="fade"
 				// A tucked-away feedback draft waits above the pill. The card opens above that button, so the
 				// button that brings the draft back stays reachable.
-				className="max-h-[calc(100dvh-8rem)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto [body:has([data-feedback-draft])_&]:max-h-[calc(100dvh-11.5rem)] [body:has([data-feedback-draft])_&]:-translate-y-14"
+				className="max-h-[calc(100dvh-8rem)] w-[min(26rem,calc(100vw-2rem))] [body:has([data-feedback-draft])_&]:max-h-[calc(100dvh-11.5rem)] [body:has([data-feedback-draft])_&]:-translate-y-14"
 			>
 				<div className="flex items-start justify-between gap-2">
 					<div className="flex min-w-0 flex-col gap-0.5">
@@ -159,8 +181,11 @@ export function GetStarted({ state, open, onOpenChange, opening, onHide }: GetSt
 						<XIcon aria-hidden />
 					</PopoverClose>
 				</div>
-				<CardBody state={state} />
-				<div className="flex justify-end">
+				{/* Only the rows scroll on a short or narrow window: the title and Continue stay in sight. */}
+				<div className="-mx-2.5 flex min-h-0 flex-col gap-2.5 overflow-y-auto px-2.5 pb-0.5">
+					<CardBody state={state} />
+				</div>
+				<CardFooter next={state.status === "ready" ? state.next : undefined}>
 					{done ? (
 						<PopoverClose render={<Button variant="outline" size="sm" />}>Close</PopoverClose>
 					) : (
@@ -168,15 +193,16 @@ export function GetStarted({ state, open, onOpenChange, opening, onHide }: GetSt
 							Hide this list
 						</Button>
 					)}
-				</div>
+				</CardFooter>
 			</PopoverContent>
 		</Popover>
 	);
 }
 
-/** The way on of the first step that is not done yet: where a reader's own open puts focus. */
+/** Continue, else the way on of the first step that is not done yet: where a reader's own open puts focus. */
 function firstOpenStep(popup: HTMLElement | null): HTMLElement | undefined {
 	return (
+		popup?.querySelector<HTMLElement>("[data-continue]") ??
 		popup?.querySelector<HTMLElement>("[data-open-step] :is(a[href], button)") ??
 		popup?.querySelector<HTMLElement>("[data-learn-step] :is(a[href], button)") ??
 		undefined
@@ -233,6 +259,42 @@ function CardBody({ state }: { state: GetStartedState }) {
 	);
 }
 
+/**
+ * The card's foot: the one way on, named, and the way to put the list away. Continue goes last, so
+ * Tab reaches it after the rows it sums up.
+ */
+function CardFooter({ next, children }: { next: GetStartedNext | undefined; children: ReactNode }) {
+	return (
+		<div className="flex flex-col gap-2 border-t pt-2.5">
+			{next !== undefined && (
+				<p className="text-sm text-muted-foreground">
+					Next: <span className="text-foreground">{next.about}</span>
+				</p>
+			)}
+			<div
+				className={cn(
+					"flex flex-wrap items-center gap-2",
+					next === undefined ? "justify-end" : "justify-between",
+				)}
+			>
+				{children}
+				{next !== undefined && (
+					<Button
+						size="sm"
+						render={next.render}
+						data-continue=""
+						// The visible word first, then what it leads to (WCAG 2.5.3).
+						aria-label={`Continue: ${next.about}`}
+					>
+						Continue
+						<ArrowRightIcon aria-hidden />
+					</Button>
+				)}
+			</div>
+		</div>
+	);
+}
+
 function RowGroup({ title, children }: { title: string; children: ReactNode }) {
 	const headingId = useId();
 	return (
@@ -272,35 +334,50 @@ function SetupRow({ row }: { row: GetStartedSetupRow }) {
 
 function LearnRow({ row }: { row: GetStartedLearnRow }) {
 	const summaryId = useId();
-	const finishedId = useId();
+	const progressId = useId();
+	const { progress } = row;
 	const FinishedIcon = TOUR_CHAPTER_FINISHED.icon;
+	const describedBy = progress.status === "not-started" ? summaryId : `${summaryId} ${progressId}`;
 	return (
 		<Item render={<li />} variant="row" className="items-start" data-learn-step="">
 			<ItemContent className="min-w-0 basis-48">
 				<ItemTitle className="line-clamp-none">
-					{/* The arrow says the title leads somewhere, as the steps' own links do. */}
-					<InlineLink
-						render={row.render}
-						aria-describedby={row.finished ? `${summaryId} ${finishedId}` : summaryId}
-						className="inline-flex items-center gap-1 font-medium"
-					>
-						{row.title}
-						<ArrowRightIcon aria-hidden className="size-3.5 shrink-0" />
-					</InlineLink>
+					{progress.status === "finished" ? (
+						row.title
+					) : (
+						// The arrow says the title leads somewhere, as the steps' own links do.
+						<InlineLink
+							render={row.render}
+							aria-describedby={describedBy}
+							className="inline-flex items-center gap-1 font-medium"
+						>
+							{row.title}
+							<ArrowRightIcon aria-hidden className="size-3.5 shrink-0" />
+						</InlineLink>
+					)}
 				</ItemTitle>
 				<ItemDescription id={summaryId} className="line-clamp-none">
 					{row.summary}
 				</ItemDescription>
+				{progress.status === "in-progress" && (
+					<p id={progressId} className="text-sm font-medium text-foreground tabular-nums">
+						Stopped at step {progress.at} of {progress.of}
+					</p>
+				)}
 			</ItemContent>
-			{row.finished && (
-				<ItemActions>
+			{progress.status === "finished" && (
+				<ItemActions className="flex-col items-end gap-1">
 					<span
-						id={finishedId}
+						id={progressId}
 						className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
 					>
 						<FinishedIcon aria-hidden className="size-4" />
 						{TOUR_CHAPTER_FINISHED.label}
 					</span>
+					{/* A finished chapter has no place to continue from, so its link plays it from the start. */}
+					<InlineLink render={row.render} aria-label={`Replay: ${row.title}`} className="text-sm">
+						Replay
+					</InlineLink>
 				</ItemActions>
 			)}
 		</Item>

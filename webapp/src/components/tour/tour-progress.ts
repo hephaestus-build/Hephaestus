@@ -4,8 +4,21 @@ import { z } from "zod";
 import { tourRecordKey } from "./tour-start";
 
 const progressSchema = z.object({
-	/** The step to continue from: step ids, so a later change to a chapter cannot point at a wrong step. */
-	place: z.object({ chapter: z.string(), step: z.string() }).nullable(),
+	/**
+	 * The step to continue from: step ids, so a later change to a chapter cannot point at a wrong
+	 * step. `at` and `of` are the step's number and the chapter's length as the reader saw them, so
+	 * Get started can say "Step 4 of 9" without loading the tour. A place that does not parse is no
+	 * place, and the finished chapters stay.
+	 */
+	place: z
+		.object({
+			chapter: z.string(),
+			step: z.string(),
+			at: z.number().int().positive(),
+			of: z.number().int().positive(),
+		})
+		.nullable()
+		.catch(null),
 	done: z.array(z.string()),
 });
 
@@ -91,7 +104,8 @@ export function useTourProgress(accountId: string | undefined) {
 	const update = (next: TourProgress) => writeRecord(key, JSON.stringify(next));
 	return {
 		progress,
-		stopAt: (chapter: string, step: string) => update({ ...progress, place: { chapter, step } }),
+		stopAt: (chapter: string, step: string, at: number, of: number) =>
+			update({ ...progress, place: { chapter, step, at, of } }),
 		finish: (chapter: string) =>
 			update({
 				place: null,

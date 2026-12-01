@@ -167,7 +167,14 @@ export function PracticeProfileTour({
 	const still = useStill();
 	const [view, setView] = useState<View>(() => {
 		const chapter = chapters.find((each) => each.id === startChapter);
-		const first = chapter?.steps.at(0);
+		// A chapter that the reader stopped in continues where they stopped; a finished one has no
+		// place, so it plays again from its start.
+		const { place } = tour.progress;
+		const stopped =
+			place !== null && place.chapter === startChapter
+				? chapter?.steps.find((step) => step.id === place.step)
+				: undefined;
+		const first = stopped ?? chapter?.steps.at(0);
 		return chapter === undefined || first === undefined
 			? { kind: "menu" }
 			: { kind: "step", chapter: chapter.id, step: first.id };
@@ -203,7 +210,7 @@ export function PracticeProfileTour({
 		setView({ kind: "step", chapter: chapterId, step: stepId });
 	};
 	const showStep = (target: TourChapter, next: TourStep) => {
-		tour.stopAt(target.id, next.id);
+		tour.stopAt(target.id, next.id, target.steps.indexOf(next) + 1, target.steps.length);
 		show(target.id, next.id);
 	};
 	const goBack = () => {

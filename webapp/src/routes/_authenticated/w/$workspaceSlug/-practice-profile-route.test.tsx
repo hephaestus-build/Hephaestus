@@ -353,7 +353,7 @@ describe("practice profile route", () => {
 	it("keeps another account's tour records on a shared browser out of the reader's tour", async () => {
 		localStorage.clear();
 		const finished = JSON.stringify({
-			place: { chapter: "your-profile", step: "why" },
+			place: { chapter: "your-profile", step: "why", at: 5, of: 9 },
 			done: ["how-it-works"],
 		});
 		// Another account on this browser, and a record from before records named their account.
@@ -373,7 +373,7 @@ describe("practice profile route", () => {
 	it("opens the guided tour when asked, and a link in it hands over to the real level", async () => {
 		localStorage.setItem(
 			TOUR_PROGRESS,
-			JSON.stringify({ place: { chapter: "going-deeper", step: "try" }, done: [] }),
+			JSON.stringify({ place: { chapter: "going-deeper", step: "try", at: 17, of: 17 }, done: [] }),
 		);
 		const router = await renderProfile();
 		expect(screen.queryByRole("dialog", { name: "Guided tour" })).toBeNull();
@@ -2157,7 +2157,8 @@ describe("Get started", () => {
 		server.use(dayOneOverview(READY_REVIEW_READINESS));
 		const router = await renderProfile();
 		const card = await openGetStarted("0 of 1");
-		const read = within(card).getByRole("link", { name: "Learn to read a feedback card" });
+		// A finished chapter plays again from its start, through its one link.
+		const read = within(card).getByRole("link", { name: "Replay: Learn to read a feedback card" });
 		expect(read.closest("li")?.textContent).toMatch(/Finished/u);
 		const how = within(card).getByRole("link", { name: "See how your work becomes feedback" });
 		expect(how.closest("li")?.textContent).not.toMatch(/Finished/u);
@@ -2177,11 +2178,35 @@ describe("Get started", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog", { name: "Guided tour" })).toBeNull());
 		await waitFor(() => expect(router.state.location.search.tour).toBeUndefined());
 		const again = await getStartedCard();
-		const marked = within(again).getByRole("link", { name: "See how your work becomes feedback" });
+		const marked = within(again).getByRole("link", {
+			name: "Replay: See how your work becomes feedback",
+		});
 		expect(marked.closest("li")?.textContent).toMatch(/Finished/u);
 		await nextFrame();
 		await nextFrame();
 		expect(again.contains(document.activeElement)).toBe(false);
+	});
+
+	it("continues a chapter where the reader stopped, from Continue on another page", async () => {
+		localStorage.setItem(
+			TOUR_PROGRESS,
+			JSON.stringify({ place: { chapter: "your-profile", step: "why", at: 5, of: 9 }, done: [] }),
+		);
+		localStorage.setItem(GET_STARTED_RECORD, "open");
+		server.use(dayOneOverview(READY_REVIEW_READINESS));
+		const { router } = renderRouteAtWithRouter("/w/acme/activity");
+		const card = await openGetStarted("0 of 1");
+		within(card).getByText("Stopped at step 5 of 9");
+		// The first review waits for the reader's own work, so Continue leads to the stopped chapter.
+		fireEvent.click(
+			within(card).getByRole("link", {
+				name: "Continue: Learn to read a feedback card, step 5 of 9",
+			}),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
+		expect(router.state.location.pathname).toBe(PAGE);
+		expect(router.state.location.search.tour).toBe("your-profile");
+		await within(dialog).findByRole("heading", { name: "Why it was raised" });
 	});
 
 	it("opens the chapter that the address names, and the address lets go of it when the tour closes", async () => {

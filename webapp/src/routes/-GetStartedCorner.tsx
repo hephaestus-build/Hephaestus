@@ -126,7 +126,7 @@ export default function GetStartedCornerContainer({
 								),
 				}
 			: undefined,
-		finished: progress.done,
+		tour: progress,
 		links: {
 			setup: (
 				<Link
@@ -135,6 +135,7 @@ export default function GetStartedCornerContainer({
 					search={{ returnTo: pathname }}
 				/>
 			),
+			requestReview: <Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug }} />,
 			// The tour lives on the Practice profile, which opens the chapter from its address.
 			startChapter: (chapter: TourChapterId) => (
 				<Link

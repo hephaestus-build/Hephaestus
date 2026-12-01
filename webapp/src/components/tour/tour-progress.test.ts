@@ -6,14 +6,26 @@ import { tourRecordKey } from "./tour-start";
 
 describe("readTourProgress", () => {
 	it("reads a stored place and the finished chapters", () => {
-		const stored = { place: { chapter: "your-profile", step: "why" }, done: ["how-it-works"] };
+		const stored = {
+			place: { chapter: "your-profile", step: "why", at: 5, of: 9 },
+			done: ["how-it-works"],
+		};
 		expect(readTourProgress(JSON.stringify(stored))).toStrictEqual(stored);
+	});
+
+	it("keeps the finished chapters when the place does not parse", () => {
+		const stored = { place: { chapter: "your-profile", step: "why" }, done: ["how-it-works"] };
+		expect(readTourProgress(JSON.stringify(stored))).toStrictEqual({
+			place: null,
+			done: ["how-it-works"],
+		});
 	});
 
 	it.each([
 		["nothing stored", null],
 		["text that is not JSON", "{not json"],
 		["JSON of another shape", JSON.stringify({ place: 3 })],
+		["finished chapters that are not a list", JSON.stringify({ place: null, done: "all" })],
 	])("starts fresh from %s", (_, raw) => {
 		expect(readTourProgress(raw)).toStrictEqual({ place: null, done: [] });
 	});
@@ -29,7 +41,13 @@ describe("useTourProgress", () => {
 
 	it("keeps this account's place and finished chapters under its own record", () => {
 		const { result } = renderHook(() => useTourProgress("5"));
-		act(() => result.current.stopAt("how-it-works", "work"));
+		act(() => result.current.stopAt("how-it-works", "work", 2, 9));
+		expect(result.current.progress.place).toStrictEqual({
+			chapter: "how-it-works",
+			step: "work",
+			at: 2,
+			of: 9,
+		});
 		act(() => result.current.finish("how-it-works"));
 		expect(result.current.progress).toStrictEqual({ place: null, done: ["how-it-works"] });
 		expect(readTourProgress(localStorage.getItem(tourRecordKey("progress", "5")))).toStrictEqual(
