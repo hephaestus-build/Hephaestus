@@ -361,10 +361,63 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         collectedChannel("C" + marker);
         Instant erasedAt = Instant.now();
 
-        slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60));
-        slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60));
+        slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60), null);
+        slackChannels.replay(workspace.getId(), "C" + marker, erasedAt, erasedAt.plusSeconds(60), null);
 
         assertThat(redacted(copied.result(), copied.answer(), later.answer())).containsOnly(true);
+    }
+
+    /**
+     * #5543: Slack can deliver a channel deletion after Hephaestus recorded an activation that is later than Slack's
+     * deletion time. The channel collected messages, so its erasure takes the answers, and its journal entry says so.
+     */
+    @Test
+    void shouldEraseTheAnswersWhenTheChannelActivatedAfterSlackDeletedItAndBeforeTheErasureRan() {
+        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
+        Answered later = answer(main, "And then?", "Then " + marker + " again.");
+        collectedChannel("C" + marker);
+        Instant deletedInSlack = Instant.now().minus(Duration.ofHours(1));
+
+        slackChannels.erase(workspace.getId(), "C" + marker, deletedInSlack);
+
+        assertThat(redacted(copied.result(), copied.answer(), later.answer())).containsOnly(true);
+        assertThat(jdbc.queryForList(
+                        "SELECT (refs->>'collected')::boolean FROM privacy_journal"
+                                + " WHERE kind = 'SLACK_CHANNEL_ERASED' AND refs->>'workspaceId' = ?"
+                                + " AND refs->>'channelId' = ?",
+                        Boolean.class,
+                        Long.toString(workspace.getId()),
+                        "C" + marker))
+                .containsExactly(true);
+    }
+
+    /** #5543: the replay repeats the decision of the erasure, also for an activation after Slack's deletion time. */
+    @Test
+    void shouldEraseTheAnswersWhenAChannelErasureThatRecordedTheCollectionIsReplayed() {
+        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
+        Answered later = answer(main, "And then?", "Then " + marker + " again.");
+        collectedChannel("C" + marker);
+        Instant deletedInSlack = Instant.now().minus(Duration.ofHours(1));
+
+        slackChannels.replay(
+                workspace.getId(), "C" + marker, deletedInSlack, Instant.now().plusSeconds(60), true);
+
+        assertThat(redacted(copied.result(), copied.answer(), later.answer())).containsOnly(true);
+    }
+
+    /** An entry from before the erasure recorded its decision replays from the consent history up to its time. */
+    @Test
+    void shouldDecideFromTheHistoryUpToTheErasureWhenAReplayedEntryRecordedNoDecision() {
+        Copied copied = answerAfterRead(main, "Summarize the channel", "the channel said " + marker);
+        Answered later = answer(main, "And then?", "Then " + marker + " again.");
+        collectedChannel("C" + marker);
+        Instant deletedInSlack = Instant.now().minus(Duration.ofHours(1));
+
+        slackChannels.replay(
+                workspace.getId(), "C" + marker, deletedInSlack, Instant.now().plusSeconds(60), null);
+
+        assertThat(redacted(copied.result())).containsExactly(true);
+        assertThat(redacted(copied.answer(), later.answer())).containsExactly(false, false);
     }
 
     /**

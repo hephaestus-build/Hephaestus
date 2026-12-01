@@ -140,12 +140,18 @@ final class PersonDataRecovery implements SmartLifecycle {
     /** A conversation message that its developer deleted. */
     record MessageDeletion(long workspaceId, UUID entryId) {}
 
-    /** A Slack channel that an admin revoked or that Slack deleted. */
+    /**
+     * A Slack channel that an admin revoked or that Slack deleted.
+     *
+     * @param collected whether the erasure also took the answers that used the channel's messages; absent in an entry
+     *     from before the erasure recorded it
+     */
     record SlackChannelErasure(
             long workspaceId,
             String channelId,
             @Nullable Instant erasedAt,
-            @Nullable Instant copiesErasedThrough) {}
+            @Nullable Instant copiesErasedThrough,
+            @Nullable Boolean collected) {}
 
     /** A stored Slack message that its author edited or deleted in Slack. */
     record SlackMessageChange(long workspaceId, long messageId, Change change) {
@@ -293,7 +299,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                         channel.workspaceId(),
                         channel.channelId(),
                         erasedAt,
-                        Objects.requireNonNullElse(channel.copiesErasedThrough(), erasedAt));
+                        Objects.requireNonNullElse(channel.copiesErasedThrough(), erasedAt),
+                        channel.collected());
             }
             for (SlackMessageChange message : manifest.slackMessageChanges())
                 slackMessages.eraseAgain(
