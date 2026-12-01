@@ -888,6 +888,8 @@ class LlmProxyServiceTest extends BaseUnitTest {
             assertThat(answer.getHeader(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
             assertThat(answer.getHeader(LlmProxyService.REFUSAL_HEADER)).isEqualTo("CONTEXT_BUSY");
             assertThat(upstream.getRequestCount()).isZero();
+            // Nothing left, so the row keeps no cost bound: each retry of a busy call would charge the workspace.
+            verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
         }
 
         /** A change revoked the sandbox: the attempt has ended, so the call is refused for good. */
@@ -903,6 +905,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             assertThat(answer.getStatus()).isEqualTo(409);
             assertThat(answer.getHeader(LlmProxyService.REFUSAL_HEADER)).isEqualTo("ATTEMPT_ENDED");
             assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
         }
 
         @Test

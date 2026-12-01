@@ -361,6 +361,14 @@ class LlmProxyService {
             unmeasured = LlmUsageRecorder.CallUsage.NONE;
         }
 
+        /**
+         * The send was refused before any byte of the last request left, so its provider billed nothing. A busy call
+         * asks again, and each refused try must not keep a cost bound against the workspace's spend.
+         */
+        void notSent() {
+            unmeasured = LlmUsageRecorder.CallUsage.NONE;
+        }
+
         /** A served answer, with the usage it reported or {@code null} when it reported none. */
         void measured(@Nullable ProxyTokenUsage usage) {
             unmeasured = usage == null ? null : ProxyCallLedger.usage(usage);
@@ -686,6 +694,7 @@ class LlmProxyService {
             } catch (Exception e) {
                 if (e instanceof ProxyRoutingService.ModelRequestRefused refused) {
                     permit.released();
+                    row.notSent();
                     if (refused.busy()) {
                         accounting.refused(ProxyRefusal.CONTEXT_BUSY);
                         // 503, so the runtime asks again, as it does for a provider outage; the attempt still runs.

@@ -2,6 +2,9 @@ package de.tum.cit.aet.hephaestus.agent.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -53,6 +56,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
@@ -300,5 +304,41 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
                 attempt,
                 Instant.now().plusSeconds(60),
                 null);
+    }
+
+    /** A history removal held the scope past the lock bound: the attempt still holds its lease, so the call may ask again. */
+    @Test
+    void shouldRefuseAsBusyWhenTheHistoryScopeWaitPassesTheLockBound() {
+        var fence = mock(ConversationScopeFence.class);
+        var service = new ProxyRoutingService(
+                jobs,
+                turns,
+                fence,
+                mapper,
+                reviews,
+                runs,
+                Mockito.mock(ProductFeedbackDraftCalls.class),
+                Mockito.mock(LlmModelResolver.class),
+                authority,
+                mock(ConversationSandboxRevocations.class));
+        when(turns.runningScope(anyLong(), any(), anyInt(), any()))
+                .thenReturn(Optional.of(new ConversationScopeFence.Scope(7L, 8L, 0L)));
+        when(fence.admit(any(), any(), any())).thenThrow(new CannotAcquireLockException("lock timeout"));
+        var turn = new ProxyRouting(
+                "conversation-turn:busy",
+                "openai-completions",
+                "http://provider.invalid/v1",
+                null,
+                null,
+                null,
+                7L,
+                new ProxyRouting.BilledAttempt(UsageSourceType.CONVERSATION_TURN, UUID.randomUUID(), 1, LEASE),
+                null,
+                null);
+
+        assertThatThrownBy(() -> service.sendConversationRequest(turn, () -> {}))
+                .isInstanceOfSatisfying(
+                        ProxyRoutingService.ModelRequestRefused.class,
+                        refused -> assertThat(refused.busy()).isTrue());
     }
 }
