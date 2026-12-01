@@ -49,10 +49,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 /**
@@ -68,6 +70,8 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
  * {@code OutlineDocumentSyncIntegrationTest}.
  */
 class OutlineDocumentSyncServiceTest extends BaseUnitTest {
+
+    private final AtomicLong mirrorIds = new AtomicLong();
 
     private static final long WORKSPACE = 42L;
     private static final long CONNECTION = 7L;
@@ -107,7 +111,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 new OutlineProperties.Cache(cacheMaxSizeMb),
                 Duration.ofDays(30));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
-                documentRepository, collectionRepository, mock(OutlineRosterIdentityResolver.class)));
+                documentRepository,
+                collectionRepository,
+                mock(OutlineRosterIdentityResolver.class),
+                mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
                 connectionService,
                 outlineApiClient,
@@ -182,8 +189,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 id, "/doc/" + id, id, T1, updatedAt, id, null, COLLECTION_ID, null, null, null, archivedAt);
     }
 
+    /** A row of the mirror, with its own id, as the database gives one. */
     private OutlineDocument mirrored(String documentId) {
         OutlineDocument doc = new OutlineDocument();
+        doc.setId(mirrorIds.incrementAndGet());
         doc.setWorkspaceId(WORKSPACE);
         doc.setConnectionId(CONNECTION);
         doc.setDocumentId(documentId);

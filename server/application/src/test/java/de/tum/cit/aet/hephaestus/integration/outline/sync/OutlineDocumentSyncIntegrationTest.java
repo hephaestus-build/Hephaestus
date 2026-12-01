@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.Mi
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -93,6 +94,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineDocumentRepository documentRepository;
+
+    @Autowired
+    private OutlineDocumentErasure documentErasure;
 
     @Autowired
     private OutlineMirrorWriter mirrorWriter;
@@ -277,8 +281,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 }))
                 .isInstanceOf(IllegalStateException.class);
         transactions.executeWithoutResult(
-                status -> documentRepository.deleteByWorkspaceIdAndConnectionIdAndCollectionId(
-                        workspaceId, connectionId, COLLECTION_ID));
+                status -> documentErasure.eraseCollection(workspaceId, connectionId, COLLECTION_ID));
 
         inbox.dispatch(
                 delivery,

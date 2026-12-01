@@ -73,7 +73,8 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                41L);
     }
 
     private static final Instant CREATED = Instant.parse("2025-11-01T08:00:00Z");
@@ -117,7 +118,8 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                42L);
     }
 
     private static ProjectedDocument docWithCollectionName(
@@ -142,7 +144,8 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                43L);
     }
 
     @Test
@@ -315,22 +318,34 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                 null,
                 null,
                 "https://docs.example/doc/release-guide-abc123",
-                source);
+                source,
+                44L);
         when(projection.documentsForWorkspace(WORKSPACE_ID))
                 .thenReturn(List.of(linked, doc("Product", "roadmap", "Roadmap", "Q3 plans.")));
 
         Map<String, byte[]> files = new LinkedHashMap<>();
         var sources = new ArrayList<ProjectedDocument.OutlineSource>();
+        var documents = new ArrayList<String>();
         provider.contribute(
                 new ConversationContextRequest(
-                        WORKSPACE_ID,
-                        7L,
-                        UUID.randomUUID(),
-                        null,
-                        (origin, team) -> sources.add(new ProjectedDocument.OutlineSource(origin, team))),
+                        WORKSPACE_ID, 7L, UUID.randomUUID(), null, new ConversationContextRequest.Sources() {
+                            @Override
+                            public void outlineInstance(String origin, String team) {
+                                sources.add(new ProjectedDocument.OutlineSource(origin, team));
+                            }
+
+                            @Override
+                            public void outlineDocument(long documentId, String file) {
+                                documents.add(documentId + " " + file);
+                            }
+                        }),
                 files);
 
         assertThat(sources).containsExactly(source);
+        assertThat(documents)
+                .as("each emitted document is a source of the file that holds its words")
+                .containsExactly(
+                        linked.mirrorId() + " inputs/context/outline_docs.json", "41 inputs/context/outline_docs.json");
         JsonNode root = objectMapper
                 .readTree(Objects.requireNonNull(files.get("inputs/context/outline_docs.json")))
                 .path("documents");

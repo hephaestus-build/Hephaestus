@@ -45,6 +45,16 @@ public interface ConnectionStrategy {
      */
     void eraseLocalData(IntegrationRef ref);
 
+    /**
+     * Erases the data as {@link #eraseLocalData} does, inside a workspace purge. The purge holds the workspace row
+     * exclusively and deletes the workspace's conversations itself. So an integration that tells the conversations of
+     * an erasure tells them nothing here: their listener would take the context fence after that row ({@code
+     * docs/contributor/transactions.mdx} § Lock in one order).
+     */
+    default void eraseLocalDataForPurge(IntegrationRef ref) {
+        eraseLocalData(ref);
+    }
+
     record InitiateRequest(
             long workspaceId,
             IntegrationKind kind,

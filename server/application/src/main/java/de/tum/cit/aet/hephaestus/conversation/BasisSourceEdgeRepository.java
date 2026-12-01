@@ -1,0 +1,70 @@
+package de.tum.cit.aet.hephaestus.conversation;
+
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+@Repository
+interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, BasisSourceEdge.Key> {
+
+    /**
+     * Whether the attempt of edge {@code b} opened the archive file that the edge names, as a predicate. The server sees
+     * only the calls, so it counts every call that could have shown the file:
+     *
+     * <ul>
+     *   <li>a {@code read} whose path names the file anywhere: relative, absolute, a {@code file://} URL, with {@code
+     *       ./}, {@code ..} or {@code /.} segments, or with the {@code @} prefix;
+     *   <li>a {@code read} without a path, which includes a call whose arguments an earlier erasure removed;
+     *   <li>any {@code bash} call.
+     * </ul>
+     *
+     * Of one opened file, the model saw every source in it.
+     */
+    String READ_FILE = """
+            EXISTS (
+                SELECT 1 FROM conversation_entry c
+                CROSS JOIN LATERAL jsonb_array_elements(
+                    CASE WHEN jsonb_typeof(c.payload -> 'message' -> 'content') = 'array'
+                         THEN c.payload -> 'message' -> 'content' ELSE '[]'::jsonb END) AS k(block)
+                WHERE c.basis_id = b.basis_id AND c.workspace_id = b.workspace_id AND c.kind = 'ANSWER'
+                  AND k.block ->> 'type' = 'toolCall'
+                  AND (k.block ->> 'name' = 'bash'
+                       OR (k.block ->> 'name' = 'read'
+                           AND (NULLIF(k.block -> 'arguments' ->> 'path', '') IS NULL
+                                OR strpos(k.block -> 'arguments' ->> 'path', b.file) > 0))))
+            """;
+
+    /** Binds these sources of one archive file to the basis. A row that the basis already holds stays. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO basis_source_edge (workspace_id, basis_id, turn_id, source_kind, source_id, via, file)
+            SELECT DISTINCT :workspaceId, :basisId, :turnId, :kind, s.id, 'ARCHIVE', :file
+            FROM unnest(CAST(:ids AS bigint[])) AS s(id)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    int bindArchiveFile(
+            @Param("workspaceId") long workspaceId,
+            @Param("basisId") UUID basisId,
+            @Param("turnId") UUID turnId,
+            @Param("kind") String kind,
+            @Param("file") String file,
+            @Param("ids") Long[] ids);
+
+    /**
+     * The entries whose attempt read one of these sources, erased ones too: every entry of a basis that holds a row of
+     * one of them, when the attempt opened the row's archive file ({@link #READ_FILE}).
+     */
+    @Query(value = """
+            SELECT DISTINCT e.id FROM basis_source_edge b
+            JOIN conversation_entry e ON e.basis_id = b.basis_id AND e.workspace_id = b.workspace_id
+            WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
+              AND b.source_id = ANY(CAST(:ids AS bigint[]))
+              AND
+            """ + READ_FILE, nativeQuery = true)
+    List<UUID> findEntriesThatRead(
+            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") Long[] ids);
+}

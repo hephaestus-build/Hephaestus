@@ -186,7 +186,8 @@ public class OutlineDocumentProjector implements DocumentProjection {
                 doc.getLastMaterializedAt(),
                 doc.getDocumentId(),
                 url,
-                outlineSource);
+                outlineSource,
+                doc.getId());
     }
 
     /** Outline links a document as {@code <server>/doc/<slug>}. The mirrored slug is that last path segment. */

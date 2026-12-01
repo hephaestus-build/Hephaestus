@@ -112,7 +112,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
 
         assertThat(tornDownWithCredentials).isTrue();
-        verify(connectionStrategy).eraseLocalData(erasureRef(connection));
+        verify(connectionStrategy).eraseLocalDataForPurge(erasureRef(connection));
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
         verify(syncJobService, never()).requestCancelForTeardown(anyLong());
@@ -135,7 +135,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
 
         assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
-        verify(connectionStrategy, never()).eraseLocalData(any());
+        verify(connectionStrategy, never()).eraseLocalDataForPurge(any());
     }
 
     @Test
@@ -160,7 +160,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
 
         verify(auditRepository, never()).save(any());
-        verify(connectionStrategy, never()).eraseLocalData(any());
+        verify(connectionStrategy, never()).eraseLocalDataForPurge(any());
     }
 
     private ConnectionPurgeContributor contributor(List<ConnectionStrategy> strategies) {

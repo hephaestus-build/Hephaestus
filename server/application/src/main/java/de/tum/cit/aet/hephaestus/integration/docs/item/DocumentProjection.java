@@ -42,7 +42,8 @@ public interface DocumentProjection {
      * <p>{@code archived} is Outline's recoverable "archived in the wiki" state, distinct from
      * {@code deleted}: an archived document keeps its body. {@code collectionName} is the display name;
      * {@code collectionSlug} is the stable identity. {@code url} is the link of the document on its server, when
-     * the connection names the server and the document is not deleted.
+     * the connection names the server and the document is not deleted. {@code mirrorId} is the mirror row's id
+     * ({@code outline_document.id}), which a conversation's basis names as the document's source.
      */
     record ProjectedDocument(
             String collectionSlug,
@@ -64,7 +65,8 @@ public interface DocumentProjection {
             @Nullable Instant syncedAt,
             @Nullable String sourceId,
             @Nullable String url,
-            @Nullable OutlineSource outlineSource) {
+            @Nullable OutlineSource outlineSource,
+            long mirrorId) {
         public ProjectedDocument {
             collaborators = List.copyOf(collaborators);
         }

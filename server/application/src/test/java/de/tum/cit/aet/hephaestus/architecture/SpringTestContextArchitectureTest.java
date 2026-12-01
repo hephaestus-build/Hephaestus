@@ -53,6 +53,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("core.privacy.PersonDataRecoveryStartupIntegrationTest", "erasure-recovery"),
             assignment("account.PersonalGoalIntegrationTest", "personal-goal-export-race"),
             assignment("core.privacy.PersonOutlineCopiesIntegrationTest", "outline-enabled"),
+            assignment("conversation.OutlineSourceErasureIntegrationTest", "outline-enabled"),
             assignment("core.privacy.PrivacyJournalOutageIntegrationTest", "privacy-journal-bucket"),
             assignment("core.privacy.PrivacyJournalReplyIntegrationTest", "privacy-journal-bucket"),
             assignment(
@@ -84,6 +85,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment(
                     "integration.outline.connect.OutlineConnectionAdminControllerIntegrationTest", "outline-enabled"),
             assignment("integration.outline.item.DocumentItemSourceIntegrationTest", "outline-origin"),
+            assignment("agent.conversation.host.TurnContextOutlineSourceIntegrationTest", "outline-origin"),
             assignment("integration.outline.sync.OutlineDocumentSyncIntegrationTest", "outline-enabled"),
             assignment("integration.scm.domain.item.ScmItemSourceIntegrationTest", "scm-source-currentness"),
             assignment("integration.scm.github.BaseGitHubLiveIntegrationTest", "github-live"),
@@ -396,6 +398,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "core.auth.mcp.McpPasskeyConsentIntegrationTest",
             "core.auth.mcp.McpTokenRestRefusalIntegrationTest",
             "core.privacy.PersonOutlineCopiesIntegrationTest",
+            "conversation.OutlineSourceErasureIntegrationTest",
             "practices.mcp.McpPracticeToolsIntegrationTest",
             "practices.mcp.McpWriteToolsIntegrationTest",
             "integration.core.oauth.SlackOAuthCallbackConflictIntegrationTest",
@@ -403,6 +406,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "integration.outline.collection.OutlineCollectionAdminControllerIntegrationTest",
             "integration.outline.connect.OutlineConnectionAdminControllerIntegrationTest",
             "integration.outline.item.DocumentItemSourceIntegrationTest",
+            "agent.conversation.host.TurnContextOutlineSourceIntegrationTest",
             "integration.outline.sync.OutlineDocumentSyncIntegrationTest",
             "integration.scm.github.installation.GitHubUninstallProviderRemovalIntegrationTest",
             "integration.slack.SlackConsentLifecycleE2EIntegrationTest",

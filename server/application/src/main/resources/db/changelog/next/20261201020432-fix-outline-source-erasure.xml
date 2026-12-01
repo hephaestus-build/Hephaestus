@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796027759062-1" author="hephaestus">
+        <createTable tableName="basis_source_edge">
+            <column name="basis_id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="basis_source_edgePK"/>
+            </column>
+            <column name="file" type="VARCHAR(128)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="basis_source_edgePK"/>
+            </column>
+            <column name="source_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="basis_source_edgePK"/>
+            </column>
+            <column name="source_kind" type="VARCHAR(32)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="basis_source_edgePK"/>
+            </column>
+            <column name="via" type="VARCHAR(16)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="basis_source_edgePK"/>
+            </column>
+            <column name="turn_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1796027759062-2" author="hephaestus">
+        <createIndex indexName="idx_basis_source_edge_source" tableName="basis_source_edge">
+            <column name="workspace_id"/>
+            <column name="source_kind"/>
+            <column name="source_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1796027759062-3" author="hephaestus">
+        <createIndex indexName="idx_basis_source_edge_turn" tableName="basis_source_edge">
+            <column name="turn_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1796027759062-4" author="hephaestus">
+        <comment>A source row belongs to a turn of the same workspace, and its rows go with the turn.</comment>
+        <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT sfk_basis_source_edge_turn FOREIGN KEY (turn_id, workspace_id) REFERENCES public.conversation_turn (id, workspace_id) ON DELETE CASCADE</sql>
+        <rollback>
+            <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT sfk_basis_source_edge_turn</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796027759062-5" author="hephaestus">
+        <comment>A source kind is one of the kinds the server writes.</comment>
+        <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_source_kind CHECK (source_kind IN ('OUTLINE_DOCUMENT'))</sql>
+        <rollback>
+            <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_source_kind</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796027759062-6" author="hephaestus">
+        <comment>A way a source reached the attempt is one the server writes.</comment>
+        <sql>ALTER TABLE public.basis_source_edge ADD CONSTRAINT ck_basis_source_edge_via CHECK (via IN ('ARCHIVE'))</sql>
+        <rollback>
+            <sql>ALTER TABLE public.basis_source_edge DROP CONSTRAINT ck_basis_source_edge_via</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

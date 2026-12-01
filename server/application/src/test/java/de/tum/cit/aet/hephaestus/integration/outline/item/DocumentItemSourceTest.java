@@ -300,7 +300,8 @@ class DocumentItemSourceTest extends BaseUnitTest {
                         null,
                         null,
                         null,
-                        null)));
+                        null,
+                        41L)));
         var pinned = source.pin(item, null);
         var capture = source.capture(pinned, request());
         var record = source.record(pinned, capture.files());
@@ -332,7 +333,8 @@ class DocumentItemSourceTest extends BaseUnitTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                42L);
     }
 
     private static CaptureRequest request() {

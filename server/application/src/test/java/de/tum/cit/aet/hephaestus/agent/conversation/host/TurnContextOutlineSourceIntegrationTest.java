@@ -1,0 +1,255 @@
+package de.tum.cit.aet.hephaestus.agent.conversation.host;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
+import de.tum.cit.aet.hephaestus.agent.attempt.SandboxJwt;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
+import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunsFixtures;
+import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.conversation.spi.ConversationAccess;
+import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineMirrorRetentionService;
+import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * #5277: the {@code GET …/context} handoff binds each Outline document of the documents archive to the attempt's basis
+ * before the archive leaves, and a tombstone that commits during the build refuses the handoff.
+ */
+@TestPropertySource(
+        properties = {
+            "hephaestus.integration.outline.enabled=true",
+            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com"
+        })
+class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String TEAM = "team-docs";
+    private static final String SERVER = "https://wiki.example.com";
+
+    @Autowired
+    private ApplicationContext beans;
+
+    @Autowired
+    private AgentRuns runs;
+
+    @Autowired
+    private ConversationTurnAccess turnAccess;
+
+    @Autowired
+    private ConversationTurnService turns;
+
+    @Autowired
+    private ConversationService conversations;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
+
+    @Autowired
+    private OutlineMirrorRetentionService retention;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    private AgentSandboxes sandboxes;
+    private ConversationTurns held;
+    private Workspace workspace;
+    private Conversation conversation;
+    private Connection connection;
+
+    @BeforeEach
+    void prepare() {
+        String suffix = UUID.randomUUID().toString();
+        var developer = persistUser("outline-ctx-" + suffix);
+        workspace = createWorkspace("outline-ctx-" + suffix, "Outline", "outline-org", AccountType.ORG, developer);
+        conversation = conversations.findOrCreateMain(workspace.getId(), accountId(developer));
+        var outline = new Connection(
+                workspace,
+                IntegrationKind.OUTLINE,
+                TEAM,
+                new ConnectionConfig.OutlineConfig(SERVER, null, null, Set.of()));
+        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+        connection = connections.saveAndFlush(outline);
+        // The permission check names the document's people through the instance's identity provider.
+        if (providers
+                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, SERVER)
+                .isEmpty()) providers.save(new IdentityProvider(IdentityProviderType.OUTLINE, SERVER));
+        sandboxes = SandboxOwnerFixtures.owner(
+                beans,
+                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
+                AgentRunsFixtures.withoutTurnCap(beans));
+        held = new ConversationTurns(
+                turnAccess,
+                beans.getBean(ConversationAccess.class),
+                beans.getBean(PersonDataWriteFence.class),
+                beans.getBean(PersonDataCopyFence.class),
+                runs,
+                turns,
+                sandboxes,
+                transactions);
+    }
+
+    /** The served context's archive holds the document, and the attempt's basis names it with its file. */
+    @Test
+    void shouldBindTheArchivesOutlineDocumentWhenTheContextIsServed() {
+        OutlineDocument document = document("Release guide");
+        ConversationTurn turn = ask("How do we release?");
+        SandboxRun run = claim(kind(ConversationTurnFixtures.contexts(beans)));
+
+        kind(ConversationTurnFixtures.contexts(beans)).context(run);
+
+        assertThat(sources(turn.getId()))
+                .containsExactly("OUTLINE_DOCUMENT " + document.getId() + " ARCHIVE outline_docs.json");
+    }
+
+    /**
+     * A tombstone that commits after the build read the document and before the handoff binds it revokes the sandbox,
+     * so the handoff is refused and the archive never leaves.
+     */
+    @Test
+    void shouldRefuseTheContextWhenItsDocumentIsTombstonedDuringTheBuild() {
+        OutlineDocument document = document("Release guide");
+        ConversationTurn turn = ask("How do we release?");
+        var contexts = spy(ConversationTurnFixtures.contexts(beans));
+        doAnswer(call -> {
+                    Object built = call.callRealMethod();
+                    retention.tombstone(
+                            workspace.getId(), connection.getId(), document.getDocumentId(), Instant.now(), null);
+                    return built;
+                })
+                .when(contexts)
+                .context(any());
+        TurnSandboxRunKind kind = kind(contexts);
+        SandboxRun run = claim(kind);
+
+        assertThatThrownBy(() -> kind.context(run)).isInstanceOf(StaleRunException.class);
+        assertThat(sources(turn.getId())).isEmpty();
+    }
+
+    private TurnSandboxRunKind kind(ConversationTurnContexts contexts) {
+        return new TurnSandboxRunKind(
+                ConversationTurnStarts.admitting(beans, meters, mock(DigestAdmission.class)),
+                beans.getBean(TurnRunsAdapter.class),
+                runs,
+                held,
+                contexts,
+                turnAccess,
+                turns,
+                beans.getBean(ConversationTurnCompletion.class),
+                beans.getBean(ObjectMapper.class),
+                meters);
+    }
+
+    private OutlineDocument document(String title) {
+        var document = new OutlineDocument();
+        document.setWorkspaceId(workspace.getId());
+        document.setConnectionId(connection.getId());
+        document.setDocumentId(UUID.randomUUID().toString());
+        document.setCollectionId(UUID.randomUUID().toString());
+        document.setTitle(title);
+        document.setBodyMarkdown("Tag the release, then publish it.");
+        return documents.saveAndFlush(document);
+    }
+
+    private ConversationTurn ask(String question) {
+        return turns.submit(
+                        workspace.getId(),
+                        conversation.getId(),
+                        new ConversationTurnService.Question(
+                                ConversationTurn.Surface.APP,
+                                question,
+                                UUID.randomUUID().toString(),
+                                null,
+                                null))
+                .turn();
+    }
+
+    private SandboxRun claim(TurnSandboxRunKind kind) {
+        var ensured = sandboxes.ensure(
+                workspace.getId(), TurnRunsAdapter.subject(conversation.getId()), AgentSandboxKind.CONVERSATION);
+        var sandbox = sandboxes
+                .authenticate(new SandboxJwt(
+                        ensured.id(),
+                        workspace.getId(),
+                        ensured.subjectKey(),
+                        "test",
+                        Instant.now().plusSeconds(300)))
+                .orElseThrow();
+        var lease = sandboxes
+                .lease(
+                        sandbox,
+                        Set.of(AgentRunKind.TURN),
+                        () -> kind.beforeWrite(sandbox),
+                        claimed -> kind.claimed(sandbox, claimed))
+                .orElseThrow();
+        return new SandboxRun(sandbox, lease.fence(), lease.kind(), lease.attempt());
+    }
+
+    private List<@Nullable String> sources(UUID turnId) {
+        return jdbc.queryForList(
+                "SELECT source_kind || ' ' || source_id || ' ' || via || ' ' || file FROM basis_source_edge"
+                        + " WHERE workspace_id = ? AND turn_id = ?",
+                String.class,
+                workspace.getId(),
+                turnId);
+    }
+}

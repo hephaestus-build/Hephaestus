@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.conversation;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceRevisionTexts;
 import java.util.Collection;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,8 +33,13 @@ import org.springframework.transaction.annotation.Transactional;
  * to an erasure or a withdrawal, {@link #entriesThatReadAdvice} finds what the attempts stored, and an attempt still
  * running stores nothing that the advice could shape ({@link #lostSource}).
  *
- * <p>The documents archive, document fetches and {@code load_context} are not bound yet: their copies
- * still follow the copying tool results ({@link ConversationEntryRepository#COPIES_PERSON_DATA}).
+ * <p>A basis can also read a source outside the conversation ({@link BasisSourceEdge}): the handoff that releases the
+ * documents archive binds each mirrored document whose words a file of it holds ({@link #bindSources}). When the
+ * document loses its words, {@link #entriesThatReadSources} finds what the attempts that opened the file stored. An
+ * attempt still running is stopped by the revocation of its sandbox ({@link ConversationContextChanges}).
+ *
+ * <p>Document fetches, {@code load_context} and the archive's repository files are not bound yet: their copies still
+ * follow the copying tool results ({@link ConversationEntryRepository#COPIES_PERSON_DATA}).
  */
 @Component
 @RequiredArgsConstructor
@@ -40,8 +47,18 @@ public class ConversationBasis {
 
     private final BasisEdgeRepository edges;
     private final BasisAdviceEdgeRepository adviceEdges;
+    private final BasisSourceEdgeRepository sourceEdges;
     private final ConversationEntryRepository entries;
+    private final ConversationTurnRepository turns;
+    private final ConversationRepository conversations;
     private final AdviceRevisionTexts adviceTexts;
+
+    /**
+     * A source outside the conversation that a file of the documents archive holds.
+     *
+     * @param file the file's path in the archive
+     */
+    public record Source(BasisSourceEdge.SourceKind kind, long id, String file) {}
 
     /** Binds these entries to the basis. The caller's transaction read them and holds a lock of their tree. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -62,6 +79,57 @@ public class ConversationBasis {
         if (!lockedRevisionIds.isEmpty()) {
             adviceEdges.bindRevisions(workspaceId, basisId, lockedRevisionIds.toArray(UUID[]::new));
         }
+    }
+
+    /**
+     * Binds the archive's sources to the turn's current attempt, under the shared lock of its tree. The caller is the
+     * handoff that releases the archive: it holds the sandbox and the turn, so an erasure that revokes the sandbox
+     * either waits for these rows or refuses the handoff.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void bindSources(long workspaceId, UUID turnId, Collection<Source> sources) {
+        if (sources.isEmpty()) return;
+        ConversationTurn turn = turns.findByIdAndWorkspaceId(turnId, workspaceId)
+                .orElseThrow(() -> new IllegalStateException("Conversation turn " + turnId + " is gone"));
+        UUID attemptBasis = turn.getBasisId();
+        if (attemptBasis == null) return;
+        UUID root = conversations
+                .findByIdAndWorkspaceId(turn.getConversationId(), workspaceId)
+                .orElseThrow()
+                .rootId();
+        var _ = conversations.shareByIdAndWorkspaceId(root, workspaceId).orElseThrow();
+        sources.stream()
+                .collect(Collectors.groupingBy(
+                        source -> new ArchiveFile(source.kind(), fileName(source.file())),
+                        Collectors.mapping(Source::id, Collectors.toCollection(TreeSet::new))))
+                .forEach((group, ids) -> sourceEdges.bindArchiveFile(
+                        workspaceId,
+                        attemptBasis,
+                        turnId,
+                        group.kind().name(),
+                        group.file(),
+                        ids.toArray(Long[]::new)));
+    }
+
+    private record ArchiveFile(BasisSourceEdge.SourceKind kind, String file) {}
+
+    /** The last path segment, which a {@code read} call's path ends in ({@link BasisSourceEdgeRepository#READ_FILE}). */
+    private static String fileName(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
+    /**
+     * The entries whose attempt read one of these sources, erased ones too ({@link
+     * BasisSourceEdgeRepository#findEntriesThatRead}). It first locks the tree of every turn whose attempt holds a row
+     * of one, in id order, as a redaction does, so an attempt that ends meanwhile stored its entries before this read.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<UUID> entriesThatReadSources(
+            long workspaceId, BasisSourceEdge.SourceKind kind, Collection<Long> sourceIds) {
+        if (sourceIds.isEmpty()) return List.of();
+        Long[] ids = sourceIds.toArray(Long[]::new);
+        entries.lockTreesOfSourceReaders(workspaceId, kind.name(), ids);
+        return sourceEdges.findEntriesThatRead(workspaceId, kind.name(), ids);
     }
 
     /**

@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -66,6 +67,9 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private OutlineDocumentRepository documentRepository;
 
     @Mock
+    private OutlineDocumentErasure documentErasure;
+
+    @Mock
     private OutlineApiClient outlineApiClient;
 
     @Mock
@@ -99,6 +103,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 connectionService,
                 collectionRepository,
                 documentRepository,
+                documentErasure,
                 outlineApiClient,
                 syncScheduler,
                 new TaskExecutorAdapter(Runnable::run),
@@ -295,7 +300,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         service.delete(WS, COLLECTION_ID);
 
-        verify(documentRepository).deleteByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID);
+        verify(documentErasure).eraseCollection(WS, CONNECTION_ID, COLLECTION_ID);
         verify(collectionRepository).delete(row);
         // Running Hephaestus turns drop the erased documents from their context folders.
         verify(eventPublisher).publishEvent(new AgentContextChangedEvent(WS));

@@ -23,6 +23,16 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
     }
 
+    BasisSourceEdge {
+        UUID basis_id PK
+        VARCHAR(128) file PK
+        BIGINT source_id PK
+        VARCHAR(32) source_kind PK
+        VARCHAR(16) via PK
+        UUID turn_id FK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+    }
+
     Conversation {
         UUID id PK,UK
         TIMESTAMPTZ created_at "NOT NULL"
@@ -163,6 +173,7 @@ erDiagram
     %% One-to-Many relationships
     PracticeAdviceRevision ||--o{ BasisAdviceEdge : has
     ConversationEntry ||--o{ BasisEdge : references
+    ConversationTurn ||--o{ BasisSourceEdge : has
     Account ||--o{ Conversation : has
     Conversation ||--o{ Conversation : has
     Workspace ||--o{ Conversation : has

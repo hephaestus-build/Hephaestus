@@ -2,21 +2,47 @@ package de.tum.cit.aet.hephaestus.evidence.capture;
 
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.BiConsumer;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A Hephaestus turn's request for its context documents.
+ *
+ * @param sources hears each source whose words a content source writes into a document
+ */
 public record ConversationContextRequest(
         long workspaceId,
         long developerId,
         UUID threadId,
         @Nullable UUID stimulusEntryId,
-        BiConsumer<String, String> outlineSource) {
-    public ConversationContextRequest(
-            long workspaceId, long developerId, UUID threadId, @Nullable UUID stimulusEntryId) {
-        this(workspaceId, developerId, threadId, stimulusEntryId, ConversationContextRequest::ignoreSource);
+        Sources sources) {
+
+    /**
+     * Hears the sources of the documents. The turn binds each one to its attempt before the documents leave the server,
+     * so an erasure of the source finds what the attempt wrote ({@code ConversationBasis}).
+     */
+    public interface Sources {
+        /** A source that hears nothing: a build whose documents no conversation stores. */
+        Sources NONE = new Sources() {
+            @Override
+            public void outlineInstance(String origin, String team) {}
+
+            @Override
+            public void outlineDocument(long documentId, String file) {}
+        };
+
+        /** The Outline instance and team of an emitted document, which a person's erasure selects by. */
+        void outlineInstance(String origin, String team);
+
+        /**
+         * A mirrored Outline document ({@code outline_document.id}) whose words the document at {@code file} holds.
+         */
+        void outlineDocument(long documentId, String file);
     }
 
-    private static void ignoreSource(String origin, String team) {}
+    public ConversationContextRequest(
+            long workspaceId, long developerId, UUID threadId, @Nullable UUID stimulusEntryId) {
+        this(workspaceId, developerId, threadId, stimulusEntryId, Sources.NONE);
+    }
 
     public ConversationContextRequest {
         Objects.requireNonNull(threadId, "threadId");

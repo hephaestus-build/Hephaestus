@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.integration.outline.connect;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -16,11 +18,12 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
-import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineWebhookRegistrar;
 import de.tum.cit.aet.hephaestus.practices.spi.DocumentFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
@@ -41,7 +44,7 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
     private OutlineWebhookRegistrar webhookRegistrar;
 
     @Mock
-    private OutlineDocumentRepository outlineDocumentRepository;
+    private OutlineDocumentErasure documentErasure;
 
     @Mock
     private OutlineCollectionRepository outlineCollectionRepository;
@@ -52,7 +55,7 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
     private OutlineConnectionStrategy strategy() {
         return new OutlineConnectionStrategy(
                 outlineApiClient,
-                outlineDocumentRepository,
+                documentErasure,
                 outlineCollectionRepository,
                 new OutlineOriginPolicy(Set.of("https://app.getoutline.com")),
                 documentFeedbackErasure);
@@ -97,14 +100,32 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void eraseLocalData_erasesMirroredDocumentsWithoutCallingOutline() {
+        when(documentErasure.lockAndAnnounceWorkspace(5L)).thenReturn(List.of(31L, 32L));
+
         strategy().eraseLocalData(new IntegrationRef(IntegrationKind.OUTLINE, 5L, "team-9", 7L));
 
-        // The derived results and feedback go before the documents they name.
-        var order = inOrder(documentFeedbackErasure, outlineDocumentRepository);
+        // The documents are held and their readers erased first; the derived results and feedback go before the
+        // documents they name.
+        var order = inOrder(documentErasure, documentFeedbackErasure);
+        order.verify(documentErasure).lockAndAnnounceWorkspace(5L);
         order.verify(documentFeedbackErasure).eraseAllDocumentsForWorkspace(5L);
-        order.verify(outlineDocumentRepository).deleteByWorkspaceId(5L);
+        order.verify(documentErasure).delete(5L, List.of(31L, 32L));
         verify(outlineCollectionRepository).deleteByWorkspaceId(5L);
         // GDPR erase on disconnect covers the event log too — actor subjects are personal data.
         verifyNoInteractions(webhookRegistrar);
+    }
+
+    @Test
+    void eraseLocalDataForPurge_erasesTheDocumentsWithoutTellingTheConversations() {
+        when(documentErasure.lockWorkspace(5L)).thenReturn(List.of(31L));
+
+        strategy().eraseLocalDataForPurge(new IntegrationRef(IntegrationKind.OUTLINE, 5L, "team-9", 7L));
+
+        // The purge holds the workspace row and deletes the conversations itself.
+        var order = inOrder(documentErasure, documentFeedbackErasure);
+        order.verify(documentErasure).lockWorkspace(5L);
+        order.verify(documentFeedbackErasure).eraseAllDocumentsForWorkspace(5L);
+        order.verify(documentErasure).delete(5L, List.of(31L));
+        verify(documentErasure, never()).lockAndAnnounceWorkspace(anyLong());
     }
 }

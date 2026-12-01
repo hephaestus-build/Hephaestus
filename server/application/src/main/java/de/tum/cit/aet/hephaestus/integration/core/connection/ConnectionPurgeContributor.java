@@ -66,7 +66,7 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                     // Without a strategy, the provider's purge contributor erases the data under this purge's fact.
                     strategy == null
                             ? null
-                            : () -> strategy.eraseLocalData(
+                            : () -> strategy.eraseLocalDataForPurge(
                                     new IntegrationRef(c.getKind(), workspaceId, c.getInstanceKey(), c.getId())));
         }
     }

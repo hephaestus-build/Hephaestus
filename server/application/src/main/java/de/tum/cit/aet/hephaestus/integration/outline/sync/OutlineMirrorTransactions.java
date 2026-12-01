@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.outline.sync;
 
+import de.tum.cit.aet.hephaestus.core.event.OutlineDocumentsErasedEvent;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.DeliveryInbox;
@@ -10,11 +11,13 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepos
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.integration.outline.identity.OutlineRosterIdentityResolver;
 import java.time.Instant;
+import java.util.List;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,14 +42,17 @@ public class OutlineMirrorTransactions {
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineRosterIdentityResolver people;
+    private final ApplicationEventPublisher events;
 
     public OutlineMirrorTransactions(
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
-            OutlineRosterIdentityResolver people) {
+            OutlineRosterIdentityResolver people,
+            ApplicationEventPublisher events) {
         this.documentRepository = documentRepository;
         this.collectionRepository = collectionRepository;
         this.people = people;
+        this.events = events;
     }
 
     /**
@@ -84,7 +90,8 @@ public class OutlineMirrorTransactions {
 
     /**
      * Update an <em>existing</em> mirrored document — the tombstone and archive-stamp paths, which must
-     * never conjure a row for a document the mirror does not have.
+     * never conjure a row for a document the mirror does not have. A write that tombstones the row publishes {@link
+     * OutlineDocumentsErasedEvent} after it, while this transaction holds the row.
      *
      * @return the snapshot as written, or {@code null} when the row is gone (hard-deleted by a concurrent
      *         collection erase); the caller treats that as "nothing left to do"
@@ -120,8 +127,13 @@ public class OutlineMirrorTransactions {
                     if (!DeliveryInbox.claim("outline.document.update." + connectionId + "." + documentId)) {
                         return OutlineDocumentSnapshot.of(doc);
                     }
+                    boolean live = !doc.isDeleted();
                     mutator.accept(doc);
-                    return OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(doc));
+                    OutlineDocument written = documentRepository.saveAndFlush(doc);
+                    // Published after the row is held: the listener erases the readers of its words.
+                    if (live && written.isDeleted())
+                        events.publishEvent(new OutlineDocumentsErasedEvent(workspaceId, List.of(written.getId())));
+                    return OutlineDocumentSnapshot.of(written);
                 })
                 .orElse(null);
     }

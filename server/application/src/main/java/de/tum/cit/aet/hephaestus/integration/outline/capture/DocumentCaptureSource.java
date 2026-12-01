@@ -142,8 +142,9 @@ public class DocumentCaptureSource implements ContentSource {
             throw new IllegalStateException("Failed to serialize Outline documents context", e);
         }
         for (ProjectedDocument doc : documents.subList(0, emitted)) {
+            request.sources().outlineDocument(doc.mirrorId(), OUTPUT_KEY);
             var source = doc.outlineSource();
-            if (source != null) request.outlineSource().accept(source.origin(), source.team());
+            if (source != null) request.sources().outlineInstance(source.origin(), source.team());
         }
     }
 

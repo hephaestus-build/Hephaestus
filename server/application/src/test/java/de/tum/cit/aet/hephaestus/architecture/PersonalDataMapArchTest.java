@@ -118,6 +118,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "basis_edge",
             // Which advice revision an attempt read: ids, no words and no person. A row goes with the revision.
             "basis_advice_edge",
+            // Which mirrored document an attempt's archive file held: ids and a file name, no words and no person. A
+            // row goes with its turn, so a person's erasure deletes it with their conversations.
+            "basis_source_edge",
             "commit_pull_request",
             "connection",
             "connection_activity",
