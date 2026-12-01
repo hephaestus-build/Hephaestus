@@ -321,8 +321,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
 
         var staffDetail = scanJson(root + scan.getId());
-        assertThat(staffDetail.get("summary").get("contentState").asString()).isEqualTo("SHOWN");
-        assertThat(staffDetail.get("summary").get("counts").isNull()).isFalse();
+        assertThat(staffDetail.get("contentState").asString()).isEqualTo("SHOWN");
+        assertThat(staffDetail.get("counts").isNull()).isFalse();
         assertThat(staffDetail.get("practices")).isNotEmpty();
         var staffRow = StreamSupport.stream(
                         scanJson(root.substring(0, root.length() - 1) + "?size=20")
@@ -356,7 +356,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         || row.get("requestedBy").isNull())
                 .isTrue();
         var detail = scanJson(root + scan.getId());
-        assertThat(detail.get("summary").get("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(detail.get("contentState").asString()).isEqualTo("HIDDEN");
         assertThat(detail.get("practices")).isEmpty();
         assertThat(detail.get("progress").get("terminalPairs").asInt()).isOne();
         for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
