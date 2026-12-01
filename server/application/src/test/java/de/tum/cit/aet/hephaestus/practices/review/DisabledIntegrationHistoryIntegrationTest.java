@@ -151,6 +151,27 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
+    /** Work without merge facts keeps an unknown merge time, and the timing route still measures the other work. */
+    @Test
+    void shouldMeasureTheTimingOfMergedWorkWhenOtherWorkHasNoMergeFacts() {
+        var at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
+        var ref = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        var pull = pulls.findById(Objects.requireNonNull(ref.sourceId())).orElseThrow();
+        pull.setMerged(true);
+        pull.setMergedAt(at.minusSeconds(30));
+        pulls.saveAndFlush(pull);
+        data.result(history(ref), ResultOutcome.MET, at);
+        // The scenario's pull request item has no pull request row, so it has no merge facts.
+        data.result(scenario, ResultOutcome.MET, at);
+
+        get("/practices/reviews/timing?allTime=true")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.finishedAfterMerge")
+                .isEqualTo(1);
+    }
+
     private ItemRef historyItem(ItemKind kind, long sourceId) {
         return index.upsert(new ItemRegistration(scenario.workspace().getId(), kind, sourceId, null, null));
     }

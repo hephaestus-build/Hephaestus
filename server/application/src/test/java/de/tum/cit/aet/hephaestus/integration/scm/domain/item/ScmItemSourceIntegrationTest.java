@@ -638,10 +638,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         writer.restore(holder.workspaceId(), pullRef.itemId());
         var missingTiming = writer.upsert(new ItemRegistration(
                 holder.workspaceId(), ScmItemEvents.PULL_REQUEST, Long.MAX_VALUE - 1, holder.itemId(), null));
-        assertThatThrownBy(() -> mergeTimes.mergedAt(holder.workspaceId(), List.of(missingTiming)))
-                .isInstanceOfSatisfying(
-                        ItemCaptureException.class,
-                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY));
+        assertThat(mergeTimes.mergedAt(holder.workspaceId(), List.of(missingTiming, pullRef)))
+                .as("work without merge facts keeps an unknown merge time, and the other work keeps its own")
+                .containsExactlyEntriesOf(Map.of(pullRef.itemId(), mergedAt));
 
         var changed = pulls.findById(pull.getId()).orElseThrow();
         changed.setBaseRefOid("c".repeat(40));
