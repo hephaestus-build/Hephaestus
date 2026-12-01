@@ -1041,7 +1041,7 @@ export const zFeedbackLocation = z.enum([
 	"PRACTICE_PAGES",
 ]);
 
-export const zFeedbackMode = z.enum(["OFF", "APPROVE_FIRST", "AUTOMATIC"]);
+export const zFeedbackMode = z.enum(["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC"]);
 
 export const zFeedbackModeRollup = z.object({
 	approveFirst: z
@@ -1054,6 +1054,10 @@ export const zFeedbackModeRollup = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	defaultMode: zFeedbackMode,
 	off: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	onRequest: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
@@ -1133,6 +1137,7 @@ export const zFeedbackStopReason = z.enum([
 	"EMPTY_AFTER_SANITIZE",
 	"INSTANCE_SILENCED",
 	"FEEDBACK_OFF",
+	"FEEDBACK_ON_REQUEST",
 	"WORKSPACE_DISABLED",
 	"WORKSPACE_DELIVERY_PAUSED",
 	"STALE_ROLLOUT_REVISION",

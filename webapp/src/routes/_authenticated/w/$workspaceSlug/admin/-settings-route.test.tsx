@@ -171,6 +171,7 @@ function serveSetupReads(workspaceSlug: string) {
 			return HttpResponse.json({
 				off: 0,
 				approveFirst: 0,
+				onRequest: 0,
 				automatic: 0,
 				defaultMode: "APPROVE_FIRST",
 			});

@@ -120,6 +120,43 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     }
 
     @Test
+    void shouldKeepAnOnRequestPracticeOffTheWorkAndOutOfEveryPlaceThatNobodyAskedFor() {
+        var onRequest = negativeResult();
+        var automatic = negativeResult();
+        practiceMode(onRequest, "ON_REQUEST");
+        practiceMode(automatic, "AUTOMATIC");
+
+        // Both are measured and recorded; only the Automatic result is offered for the work.
+        assertThat(results.findAllById(List.of(onRequest.getId(), automatic.getId())))
+                .hasSize(2);
+        assertThat(publicResultIds(onRequest, automatic)).containsExactly(automatic.getId());
+        assertThat(gate.evaluate(onWork(automatic), FeedbackCheckStage.COMPOSITION, false)
+                        .allowed())
+                .isTrue();
+
+        // A copy that puts an On request problem on the work is refused, alone or beside an allowed one, both
+        // for a review of a push and after Request review.
+        for (var origin : List.of("EVENT", "REQUEST")) {
+            jdbc.update("UPDATE review SET origin=? WHERE id=?", origin, reviewId);
+            assertThat(gate.evaluate(onWork(onRequest), FeedbackCheckStage.COMPOSITION, false)
+                            .reason())
+                    .isEqualTo(FeedbackStopReason.FEEDBACK_ON_REQUEST);
+            assertThat(gate.evaluate(onWork(automatic, onRequest), FeedbackCheckStage.EGRESS, false)
+                            .reason())
+                    .isEqualTo(FeedbackStopReason.FEEDBACK_ON_REQUEST);
+        }
+
+        // Nobody asked yet: no practice page card and no message that Hephaestus starts.
+        for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
+            var piece = piece(destination, FeedbackState.READY, null);
+            bind(piece, onRequest);
+            assertThat(gate.evaluate(piece, FeedbackCheckStage.COMPOSITION, false)
+                            .reason())
+                    .isEqualTo(FeedbackStopReason.FEEDBACK_ON_REQUEST);
+        }
+    }
+
+    @Test
     void shouldResolveThePracticeThenGroupThenWorkspaceMode() {
         var overridden = negativeResult();
         var groupOff = negativeResult();

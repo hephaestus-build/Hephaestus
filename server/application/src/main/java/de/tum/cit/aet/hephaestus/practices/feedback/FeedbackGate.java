@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
@@ -267,6 +268,10 @@ public class FeedbackGate {
             refusal = FeedbackStopReason.RECIPIENT_UNAVAILABLE;
         else if (!deliveryEnabled) refusal = FeedbackStopReason.DELIVERY_OFF;
         else if (reads.modes(support).contains(FeedbackMode.OFF)) refusal = FeedbackStopReason.FEEDBACK_OFF;
+        // Every supporting practice must allow the destination, also after Request review (ADR 0137 decision 9).
+        else if (!reads.modes(support).stream()
+                .allMatch(mode -> FeedbackPlaces.of(mode).allowsUnasked(feedback.getDestination())))
+            refusal = FeedbackStopReason.FEEDBACK_ON_REQUEST;
         else if (incorrect) refusal = FeedbackStopReason.RESULT_MARKED_INCORRECT;
         // Work that cannot be read cannot prove its sources either: say why, never that it changed or lacks evidence.
         else if (unreadableWork != null) refusal = unreadableWork;

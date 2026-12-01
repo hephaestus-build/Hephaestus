@@ -18,16 +18,18 @@ public class FeedbackModeRollupService {
     public FeedbackModeRollupDTO rollup(Long workspaceId) {
         FeedbackMode workspace = defaults.rawDefaultFeedbackMode(workspaceId);
         int off = 0;
+        int onRequest = 0;
         int approval = 0;
         int automatic = 0;
         for (var practice : practices.findByWorkspaceId(workspaceId)) {
             switch (FeedbackModeResolver.effectiveModeOf(practice, workspace)) {
                 case OFF -> off++;
+                case ON_REQUEST -> onRequest++;
                 case APPROVE_FIRST -> approval++;
                 case AUTOMATIC -> automatic++;
             }
         }
         return new FeedbackModeRollupDTO(
-                off, approval, automatic, workspace == null ? FeedbackMode.APPROVE_FIRST : workspace);
+                off, onRequest, approval, automatic, workspace == null ? FeedbackMode.APPROVE_FIRST : workspace);
     }
 }

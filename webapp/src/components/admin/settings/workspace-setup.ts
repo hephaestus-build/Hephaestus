@@ -226,6 +226,7 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 		["APPROVE_FIRST", fact.approveFirst],
 		["AUTOMATIC", fact.automatic],
 		["OFF", fact.off],
+		["ON_REQUEST", fact.onRequest],
 	];
 	const used = counts.filter(([, count]) => count > 0);
 	if (used.length <= 1) {

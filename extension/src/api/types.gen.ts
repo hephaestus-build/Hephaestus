@@ -2249,7 +2249,7 @@ export type FeedbackLocation =
 	| "CONVERSATION"
 	| "PRACTICE_PAGES";
 
-export type FeedbackMode = "OFF" | "APPROVE_FIRST" | "AUTOMATIC";
+export type FeedbackMode = "OFF" | "ON_REQUEST" | "APPROVE_FIRST" | "AUTOMATIC";
 
 export type FeedbackModeAssignment = {
 	effective: FeedbackMode;
@@ -2262,6 +2262,7 @@ export type FeedbackModeRollup = {
 	automatic: number;
 	defaultMode: FeedbackMode;
 	off: number;
+	onRequest: number;
 };
 
 export type FeedbackModeSource = "PRACTICE" | "GROUP" | "WORKSPACE" | "INSTANCE";
@@ -2366,6 +2367,7 @@ export type FeedbackStopReason =
 	| "EMPTY_AFTER_SANITIZE"
 	| "INSTANCE_SILENCED"
 	| "FEEDBACK_OFF"
+	| "FEEDBACK_ON_REQUEST"
 	| "WORKSPACE_DISABLED"
 	| "WORKSPACE_DELIVERY_PAUSED"
 	| "STALE_ROLLOUT_REVISION"

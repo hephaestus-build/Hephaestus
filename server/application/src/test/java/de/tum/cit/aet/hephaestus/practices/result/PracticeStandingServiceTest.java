@@ -190,10 +190,13 @@ class PracticeStandingServiceTest {
         assertThat(card().standing()).isEqualTo(PracticeStanding.STRENGTH);
     }
 
-    @Test
-    void shouldGiveNoStandingAndQuoteNothingWhenEveryObservationWasSealedInFeedbackModeOff() {
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackMode.class,
+            names = {"OFF", "ON_REQUEST"})
+    void shouldGiveNoStandingAndQuoteNothingWhenEveryObservationWasSealedInAModeThatNeverCounts(FeedbackMode mode) {
         add(1, ResultOutcome.NOT_MET);
-        data.set(0, sealedIn(data.getFirst(), FeedbackMode.OFF));
+        data.set(0, sealedIn(data.getFirst(), mode));
 
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
         assertThat(standing.dto().standing()).isEqualTo(PracticeStanding.NOT_OBSERVED);

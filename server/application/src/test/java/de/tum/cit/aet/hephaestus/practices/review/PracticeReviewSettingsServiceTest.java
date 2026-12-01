@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.settings.PracticeDeliveryStatus;
+import de.tum.cit.aet.hephaestus.workspace.settings.PracticeReviewField;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspace.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
@@ -139,6 +140,24 @@ class PracticeReviewSettingsServiceTest extends BaseUnitTest {
 
         assertThat(view.revision()).isEqualTo("0");
         assertThat(view.etag()).isEqualTo("\"1\"");
+    }
+
+    @Test
+    void setsOnRequestAsTheWorkspaceDefaultAndResetsItToInherit() {
+        writesWorkspace();
+
+        var set = service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(null, null, null, null, FeedbackMode.ON_REQUEST, null, null),
+                tag(0));
+        assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isEqualTo("ON_REQUEST");
+
+        service.updatePracticeReview(
+                context,
+                new UpdatePracticeReviewSettingsRequestDTO(
+                        null, null, null, null, null, Set.of(PracticeReviewField.DEFAULT_FEEDBACK_MODE), null),
+                EntityTagPrecondition.parse(set.etag()));
+        assertThat(workspace.getReviewSettings().getDefaultFeedbackMode()).isNull();
     }
 
     @Test

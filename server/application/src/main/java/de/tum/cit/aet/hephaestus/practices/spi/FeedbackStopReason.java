@@ -26,6 +26,8 @@ public enum FeedbackStopReason {
     EMPTY_AFTER_SANITIZE,
     INSTANCE_SILENCED,
     FEEDBACK_OFF,
+    /** The practice is On request: its feedback waits until the person asks, and never appears on the work. */
+    FEEDBACK_ON_REQUEST,
     WORKSPACE_DISABLED,
     WORKSPACE_DELIVERY_PAUSED,
     STALE_ROLLOUT_REVISION,

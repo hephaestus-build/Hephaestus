@@ -118,7 +118,12 @@ export function buildFeedbackModeFixture({
 	const effectiveDefault: FeedbackMode = workspaceDefault ?? "APPROVE_FIRST";
 	const practices: Practice[] = [];
 	const practiceGroups: PracticeGroup[] = [];
-	const counts: Record<FeedbackMode, number> = { OFF: 0, APPROVE_FIRST: 0, AUTOMATIC: 0 };
+	const counts: Record<FeedbackMode, number> = {
+		OFF: 0,
+		ON_REQUEST: 0,
+		APPROVE_FIRST: 0,
+		AUTOMATIC: 0,
+	};
 
 	for (const group of groups) {
 		const groupEffective = group.override ?? effectiveDefault;
@@ -168,6 +173,7 @@ export function buildFeedbackModeFixture({
 		}),
 		rollup: {
 			off: counts.OFF,
+			onRequest: counts.ON_REQUEST,
 			approveFirst: counts.APPROVE_FIRST,
 			automatic: counts.AUTOMATIC,
 			defaultMode: effectiveDefault,

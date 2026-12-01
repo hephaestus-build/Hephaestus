@@ -14,6 +14,7 @@ const ready: WorkspaceSetupFacts = {
 	feedbackMode: {
 		status: "known",
 		approveFirst: 9,
+		onRequest: 0,
 		automatic: 0,
 		off: 0,
 		defaultMode: "APPROVE_FIRST",
@@ -33,6 +34,7 @@ const fresh: WorkspaceSetupFacts = {
 	feedbackMode: {
 		status: "known",
 		approveFirst: 0,
+		onRequest: 0,
 		automatic: 0,
 		off: 0,
 		defaultMode: "APPROVE_FIRST",
@@ -194,6 +196,7 @@ export const MixedFeedbackModes: Story = {
 				feedbackMode: {
 					status: "known",
 					approveFirst: 6,
+					onRequest: 0,
 					automatic: 2,
 					off: 1,
 					defaultMode: "APPROVE_FIRST",
@@ -248,6 +251,7 @@ export const FeedbackOff: Story = {
 				feedbackMode: {
 					status: "known",
 					approveFirst: 0,
+					onRequest: 0,
 					automatic: 0,
 					off: 9,
 					defaultMode: "OFF",
@@ -273,6 +277,7 @@ export const FeedbackAutomatic: Story = {
 				feedbackMode: {
 					status: "known",
 					approveFirst: 0,
+					onRequest: 0,
 					automatic: 9,
 					off: 0,
 					defaultMode: "AUTOMATIC",

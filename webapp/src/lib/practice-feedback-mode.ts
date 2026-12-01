@@ -7,6 +7,15 @@ export type FeedbackMode = FeedbackModeAssignment["effective"];
 /** The level that set a feedback mode. A practice inherits from its group, then the workspace. */
 export type FeedbackModeLevel = FeedbackModeAssignment["source"];
 
+/** Every mode a practice can be in, in the order that counts list them. */
+export const FEEDBACK_MODES = [
+	"OFF",
+	"ON_REQUEST",
+	"APPROVE_FIRST",
+	"AUTOMATIC",
+] as const satisfies readonly FeedbackMode[];
+
+/** The modes the admin consoles offer. On request joins them with its destination settings. */
 export const FEEDBACK_MODE_ORDER = [
 	"OFF",
 	"APPROVE_FIRST",
@@ -15,12 +24,15 @@ export const FEEDBACK_MODE_ORDER = [
 
 export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, string> = {
 	OFF: "Off",
+	ON_REQUEST: "On request",
 	APPROVE_FIRST: "Approve first",
 	AUTOMATIC: "Automatic",
 };
 
 export const FEEDBACK_MODE_DESCRIPTIONS: Record<FeedbackMode, string> = {
 	OFF: "Off keeps observations and stops feedback on the work, on practice pages, and in conversation.",
+	ON_REQUEST:
+		"Reviews continue, but no feedback appears on the work, on practice pages, or in messages that Hephaestus starts.",
 	APPROVE_FIRST:
 		"Feedback on the work waits for an admin to approve it. Feedback on practice pages and in conversations needs no approval.",
 	AUTOMATIC: "Feedback is sent without waiting for approval.",
@@ -53,9 +65,14 @@ export function feedbackModeSourceSentence(source: FeedbackModeSource): string {
 }
 
 export function feedbackModeCounts(
-	rollup: Pick<FeedbackModeRollup, "off" | "approveFirst" | "automatic">,
+	rollup: Pick<FeedbackModeRollup, "off" | "onRequest" | "approveFirst" | "automatic">,
 ): Record<FeedbackMode, number> {
-	return { OFF: rollup.off, APPROVE_FIRST: rollup.approveFirst, AUTOMATIC: rollup.automatic };
+	return {
+		OFF: rollup.off,
+		ON_REQUEST: rollup.onRequest,
+		APPROVE_FIRST: rollup.approveFirst,
+		AUTOMATIC: rollup.automatic,
+	};
 }
 
 export interface FeedbackModeCount {
@@ -66,14 +83,14 @@ export interface FeedbackModeCount {
 export function feedbackModeDistribution(
 	counts: Record<FeedbackMode, number>,
 ): FeedbackModeCount[] {
-	return FEEDBACK_MODE_ORDER.map((feedbackMode) => ({
+	return FEEDBACK_MODES.map((feedbackMode) => ({
 		feedbackMode,
 		count: counts[feedbackMode],
 	})).filter(({ count }) => count > 0);
 }
 
 export function feedbackModeTotal(counts: Record<FeedbackMode, number>): number {
-	return FEEDBACK_MODE_ORDER.reduce((total, feedbackMode) => total + counts[feedbackMode], 0);
+	return FEEDBACK_MODES.reduce((total, feedbackMode) => total + counts[feedbackMode], 0);
 }
 
 export function feedbackModeDistributionSentence(counts: Record<FeedbackMode, number>): string {

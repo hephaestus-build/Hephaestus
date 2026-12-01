@@ -4478,7 +4478,7 @@ export const FeedbackLocationSchema = {
 
 export const FeedbackModeSchema = {
 	type: "string",
-	enum: ["OFF", "APPROVE_FIRST", "AUTOMATIC"],
+	enum: ["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC"],
 } as const;
 
 export const FeedbackModeAssignmentSchema = {
@@ -4522,8 +4522,12 @@ export const FeedbackModeRollupSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		onRequest: {
+			type: "integer",
+			format: "int32",
+		},
 	},
-	required: ["approveFirst", "automatic", "defaultMode", "off"],
+	required: ["approveFirst", "automatic", "defaultMode", "off", "onRequest"],
 } as const;
 
 export const FeedbackModeSourceSchema = {
@@ -4741,6 +4745,7 @@ export const FeedbackStopReasonSchema = {
 		"EMPTY_AFTER_SANITIZE",
 		"INSTANCE_SILENCED",
 		"FEEDBACK_OFF",
+		"FEEDBACK_ON_REQUEST",
 		"WORKSPACE_DISABLED",
 		"WORKSPACE_DELIVERY_PAUSED",
 		"STALE_ROLLOUT_REVISION",

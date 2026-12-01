@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegist
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import java.util.List;
@@ -35,7 +37,7 @@ public class PublicReviewEligibility {
                         .noneMatch(capability ->
                                 capability == CopyCapability.SUMMARY || capability == CopyCapability.LINE_NOTE))
             return Set.of();
-        // An OFF practice's result stays recorded; it only cannot support public feedback.
+        // An Off or On request practice's result stays recorded; it only cannot support feedback on the work.
         var modes = feedbackModes.effectiveModes(
                 job.getWorkspaceId(),
                 results.stream().map(result -> result.candidate().practiceId()).toList());
@@ -48,7 +50,9 @@ public class PublicReviewEligibility {
                                         && practice.practiceVersionId()
                                                 == result.candidate().practiceVersionId()
                                         && practice.definition().about() == AboutRole.AUTHOR)
-                        && modes.getOrDefault(result.candidate().practiceId(), FeedbackMode.OFF) != FeedbackMode.OFF)
+                        && FeedbackPlaces.of(
+                                        modes.getOrDefault(result.candidate().practiceId(), FeedbackMode.OFF))
+                                .allowsUnasked(FeedbackDestination.ON_WORK))
                 .map(AdmittedResultSnapshot::id)
                 .collect(Collectors.toSet());
     }

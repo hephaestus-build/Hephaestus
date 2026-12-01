@@ -75,6 +75,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	BACKFILL_QUIET: "POLICY",
 	INSTANCE_SILENCED: "POLICY",
 	FEEDBACK_OFF: "POLICY",
+	FEEDBACK_ON_REQUEST: "POLICY",
 	WORKSPACE_DISABLED: "POLICY",
 	WORKSPACE_DELIVERY_PAUSED: "POLICY",
 	STALE_ROLLOUT_REVISION: "POLICY",
@@ -126,6 +127,8 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	BACKFILL_QUIET: "Found while reviewing past work, which is measured but never sent.",
 	INSTANCE_SILENCED: "Silent mode was on for the whole instance.",
 	FEEDBACK_OFF: "The practice’s feedback mode is Off.",
+	FEEDBACK_ON_REQUEST:
+		"The practice’s feedback mode is On request, so its feedback is not sent on its own.",
 	WORKSPACE_DISABLED: "Practice feedback is not enabled for this workspace.",
 	WORKSPACE_DELIVERY_PAUSED: "Feedback on the work is paused for this workspace.",
 	STALE_ROLLOUT_REVISION:

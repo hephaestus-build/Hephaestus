@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackPlaces;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -27,6 +28,16 @@ public record ResultView(
     /** Whether the work still reads as the capture read it, which a quote of the result needs. */
     public boolean hasCurrentSources() {
         return sourceFreshness().currentness() == Currentness.CURRENT;
+    }
+
+    /**
+     * Whether the result counts toward standing and growth. Off and On request seals never count; until a person can
+     * ask, no standing shows an On request result (ADR 0137 decisions 5 and 7). A result admitted before modes were
+     * sealed has none and counts.
+     */
+    public boolean countsForGrowth() {
+        return sealedFeedbackMode == null
+                || FeedbackPlaces.of(sealedFeedbackMode).countsForGrowth();
     }
 
     public ResultView {

@@ -1,4 +1,4 @@
-import { CircleStopIcon, SendIcon, UserRoundCheckIcon } from "lucide-react";
+import { CircleStopIcon, HandIcon, SendIcon, UserRoundCheckIcon } from "lucide-react";
 
 import {
 	FEEDBACK_MODE_DESCRIPTIONS,
@@ -15,6 +15,12 @@ export const FEEDBACK_MODE_DEFS: StatusDefs<FeedbackMode> = {
 		icon: CircleStopIcon,
 		badgeVariant: "secondary",
 		description: FEEDBACK_MODE_DESCRIPTIONS.OFF,
+	},
+	ON_REQUEST: {
+		label: FEEDBACK_MODE_LABELS.ON_REQUEST,
+		icon: HandIcon,
+		badgeVariant: "outline",
+		description: FEEDBACK_MODE_DESCRIPTIONS.ON_REQUEST,
 	},
 	APPROVE_FIRST: {
 		label: FEEDBACK_MODE_LABELS.APPROVE_FIRST,

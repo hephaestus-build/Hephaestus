@@ -69,6 +69,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 
 class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
@@ -563,14 +564,43 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Test
     void shouldProjectTheReportedCardFieldsThroughPreparationIntoThePracticePageDto() throws IOException {
-        String source;
+        var fixture = cardFixture();
+        UUID proposal = preparedCard(fixture);
+        var card = page.getOwnPracticePageFeedback(workspace.getId()).stream()
+                .filter(row -> row.id().equals(proposal))
+                .findFirst()
+                .orElseThrow();
+        assertThat(card.headline())
+                .isEqualTo(fixture.path("reported").path("title").asString());
+        assertThat(card.body()).isEqualTo(fixture.path("reported").path("body").asString());
+        assertThat(card.nextStep())
+                .isEqualTo(fixture.path("reported").path("nextStep").asString());
+    }
+
+    @Test
+    void shouldHideAReadCardWhileItsPracticeIsOnRequestAndShowItAgainAfterTheSwitchBack() throws IOException {
+        UUID card = preparedCard(cardFixture());
+        assertThat(ownCardIds()).contains(card);
+        assertThat(feedback.findById(card).orElseThrow().getDeliveredAt()).isNotNull();
+
+        practiceFeedbackMode("ON_REQUEST");
+        assertThat(ownCardIds()).doesNotContain(card);
+
+        practiceFeedbackMode("AUTOMATIC");
+        assertThat(ownCardIds()).contains(card);
+    }
+
+    private JsonNode cardFixture() throws IOException {
         try (var input = Objects.requireNonNull(getClass().getResourceAsStream("/agent/composer-card.json"))) {
-            source = new String(input.readAllBytes(), StandardCharsets.UTF_8)
+            return mapper.readTree(new String(input.readAllBytes(), StandardCharsets.UTF_8)
                     .replace(
                             "30000000-0000-4000-8000-000000000001",
-                            supportingResult.getId().toString());
+                            supportingResult.getId().toString()));
         }
-        var fixture = mapper.readTree(source);
+    }
+
+    /** Prepares the fixture's card for the developer and lets the developer read the page. */
+    private UUID preparedCard(JsonNode fixture) {
         var composed = mapper.treeToValue(fixture.path("prepared"), ComposedFeedback.class);
         var candidate = mock(ResultCandidate.class);
         when(candidate.developerId()).thenReturn(developerId);
@@ -595,15 +625,21 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         when(resultVisibility.permitsShown(
                         eq(workspace.getId()), anyList(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(Set.of(supportingResult.getId()));
-        var card = page.getOwnPracticePageFeedback(workspace.getId()).stream()
-                .filter(row -> row.id().equals(proposal.id()))
-                .findFirst()
-                .orElseThrow();
-        assertThat(card.headline())
-                .isEqualTo(fixture.path("reported").path("title").asString());
-        assertThat(card.body()).isEqualTo(fixture.path("reported").path("body").asString());
-        assertThat(card.nextStep())
-                .isEqualTo(fixture.path("reported").path("nextStep").asString());
+        return proposal.id();
+    }
+
+    private List<UUID> ownCardIds() {
+        return page.getOwnPracticePageFeedback(workspace.getId()).stream()
+                .map(row -> row.id())
+                .toList();
+    }
+
+    private void practiceFeedbackMode(String mode) {
+        jdbc.update(
+                "UPDATE practice SET feedback_mode = ? WHERE workspace_id = ? AND id = ?",
+                mode,
+                workspace.getId(),
+                supportingResult.getPracticeId());
     }
 
     @Test
