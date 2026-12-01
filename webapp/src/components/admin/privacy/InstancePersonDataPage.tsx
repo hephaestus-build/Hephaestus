@@ -384,7 +384,8 @@ function RequestCard({
 							<ul className="mt-2 space-y-1">
 								{adminCopies.map((delivery) => (
 									<li key={`${delivery.workspaceId}:${delivery.locator}`} className="break-all">
-										{delivery.handler === "DELETE_FAILED" && "Hephaestus could not delete this reply. "}
+										{delivery.handler === "DELETE_FAILED" &&
+											"Hephaestus could not delete this reply. "}
 										Workspace {delivery.workspaceId}:{" "}
 										{isWebAddress(delivery.locator) ? (
 											<InlineLink href={delivery.locator} external>

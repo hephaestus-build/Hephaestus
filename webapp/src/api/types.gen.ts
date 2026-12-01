@@ -2102,7 +2102,12 @@ export type ExportStatus = {
 	status?: string;
 };
 
+/**
+ * A copy outside Hephaestus that may hold the person's words. <code>handler</code> says who acts on it: the administrator,
+ * Hephaestus deleting its own Slack reply, or the administrator after Hephaestus could not delete the reply.
+ */
 export type ExternalDelivery = {
+	handler: PersonDataCopyHandler;
 	locator: string;
 	workspaceId: number;
 };
@@ -4458,6 +4463,8 @@ export type PasskeyStatus = {
 	workspaceAdminRequired: boolean;
 };
 
+export type PersonDataCopyHandler = "ADMINISTRATOR" | "HEPHAESTUS" | "DELETE_FAILED";
+
 export type PersonDataProvider = {
 	id: number;
 	serverUrl: string;
@@ -4477,6 +4484,7 @@ export type PersonDataRequest = {
 	id: string;
 	scope?: PersonDataScope;
 	state: PersonDataRequestState;
+	waitingFor?: PersonDataWaitingFor;
 };
 
 export type PersonDataRequestState = "PREVIEW" | "ERASING" | "FAILED" | "COMPLETE" | "EXPIRED";
@@ -4485,6 +4493,8 @@ export type PersonDataScope = {
 	accountId?: number;
 	identities: Array<Identity>;
 };
+
+export type PersonDataWaitingFor = "SLACK_REPLY_DELETION";
 
 /**
  * The goal in the signed-in account's own words, with the revision of the goal slot.

@@ -4005,7 +4005,12 @@ export const ExportStatusSchema = {
 
 export const ExternalDeliverySchema = {
 	type: "object",
+	description:
+		"A copy outside Hephaestus that may hold the person's words. <code>handler</code> says who acts on it: the administrator,\n Hephaestus deleting its own Slack reply, or the administrator after Hephaestus could not delete the reply.",
 	properties: {
+		handler: {
+			$ref: "#/components/schemas/PersonDataCopyHandler",
+		},
 		locator: {
 			type: "string",
 		},
@@ -4014,7 +4019,7 @@ export const ExternalDeliverySchema = {
 			format: "int64",
 		},
 	},
-	required: ["locator", "workspaceId"],
+	required: ["handler", "locator", "workspaceId"],
 } as const;
 
 export const FeatureFlagsSchema = {
@@ -8358,6 +8363,11 @@ export const PasskeyStatusSchema = {
 	],
 } as const;
 
+export const PersonDataCopyHandlerSchema = {
+	type: "string",
+	enum: ["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"],
+} as const;
+
 export const PersonDataProviderSchema = {
 	type: "object",
 	properties: {
@@ -8415,6 +8425,9 @@ export const PersonDataRequestSchema = {
 		state: {
 			$ref: "#/components/schemas/PersonDataRequestState",
 		},
+		waitingFor: {
+			$ref: "#/components/schemas/PersonDataWaitingFor",
+		},
 	},
 	required: ["completed", "counts", "expiresAt", "externalDeliveries", "id", "state"],
 } as const;
@@ -8439,6 +8452,11 @@ export const PersonDataScopeSchema = {
 		},
 	},
 	required: ["identities"],
+} as const;
+
+export const PersonDataWaitingForSchema = {
+	type: "string",
+	enum: ["SLACK_REPLY_DELETION"],
 } as const;
 
 export const PersonalGoalSchema = {

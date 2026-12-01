@@ -21993,13 +21993,19 @@ components:
           type: string
     ExternalDelivery:
       type: object
+      description: |-
+        A copy outside Hephaestus that may hold the person's words. <code>handler</code> says who acts on it: the administrator,
+         Hephaestus deleting its own Slack reply, or the administrator after Hephaestus could not delete the reply.
       properties:
+        handler:
+          $ref: "#/components/schemas/PersonDataCopyHandler"
         locator:
           type: string
         workspaceId:
           type: integer
           format: int64
       required:
+      - handler
       - locator
       - workspaceId
     FeatureFlags:
@@ -25715,6 +25721,12 @@ components:
       - recoveryRequired
       - verified
       - workspaceAdminRequired
+    PersonDataCopyHandler:
+      type: string
+      enum:
+      - ADMINISTRATOR
+      - HEPHAESTUS
+      - DELETE_FAILED
     PersonDataProvider:
       type: object
       properties:
@@ -25758,6 +25770,8 @@ components:
           $ref: "#/components/schemas/PersonDataScope"
         state:
           $ref: "#/components/schemas/PersonDataRequestState"
+        waitingFor:
+          $ref: "#/components/schemas/PersonDataWaitingFor"
       required:
       - completed
       - counts
@@ -25785,6 +25799,10 @@ components:
             $ref: "#/components/schemas/Identity"
       required:
       - identities
+    PersonDataWaitingFor:
+      type: string
+      enum:
+      - SLACK_REPLY_DELETION
     PersonalGoal:
       type: object
       description: "The goal in the signed-in account's own words, with the revision\

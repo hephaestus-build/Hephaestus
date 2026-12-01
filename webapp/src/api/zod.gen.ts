@@ -904,11 +904,6 @@ export const zExportStatus = z.object({
 	status: z.string().optional(),
 });
 
-export const zExternalDelivery = z.object({
-	locator: z.string(),
-	workspaceId: z.int(),
-});
-
 /**
  * Feature flags evaluated for the current user
  */
@@ -2458,6 +2453,18 @@ export const zPasskeyStatus = z.object({
 	workspaceAdminRequired: z.boolean(),
 });
 
+export const zPersonDataCopyHandler = z.enum(["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"]);
+
+/**
+ * A copy outside Hephaestus that may hold the person's words. <code>handler</code> says who acts on it: the administrator,
+ * Hephaestus deleting its own Slack reply, or the administrator after Hephaestus could not delete the reply.
+ */
+export const zExternalDelivery = z.object({
+	handler: zPersonDataCopyHandler,
+	locator: z.string(),
+	workspaceId: z.int(),
+});
+
 export const zPersonDataProvider = z.object({
 	id: z.int(),
 	serverUrl: z.string(),
@@ -2477,6 +2484,8 @@ export const zPersonDataScope = z.object({
 	identities: z.array(zIdentity),
 });
 
+export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION"]);
+
 export const zPersonDataRequest = z.object({
 	completed: z.record(z.string(), z.int()),
 	counts: z.record(z.string(), z.int()),
@@ -2486,6 +2495,7 @@ export const zPersonDataRequest = z.object({
 	id: z.uuid(),
 	scope: zPersonDataScope.optional(),
 	state: zPersonDataRequestState,
+	waitingFor: zPersonDataWaitingFor.optional(),
 });
 
 /**

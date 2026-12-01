@@ -131,7 +131,8 @@ export const ProviderCopies: Story = {
 					},
 					{
 						workspaceId: 7,
-						locator: "slack:T12345/C123?after=1700000000.000100&question=0b1c2d3e-0000-4000-8000-000000000001",
+						locator:
+							"slack:T12345/C123?after=1700000000.000100&question=0b1c2d3e-0000-4000-8000-000000000001",
 						handler: "ADMINISTRATOR",
 					},
 				],
@@ -194,7 +195,9 @@ export const WaitingForSlack: Story = {
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Waiting for Slack to confirm deletion", { selector: "[data-slot=card-title]" }),
+			canvas.getByText("Waiting for Slack to confirm deletion", {
+				selector: "[data-slot=card-title]",
+			}),
 		).toBeVisible();
 		await expect(canvas.getByText(/up to 24 hours/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
