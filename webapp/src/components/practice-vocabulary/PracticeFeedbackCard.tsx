@@ -882,6 +882,8 @@ function Answer({
 							tone={tone}
 							pressed={pressed}
 							disabled={disabled}
+							// A tooltip trigger stays reachable while it waits, so its sentence does too.
+							focusableWhenDisabled
 							aria-describedby={descriptionId}
 							className="bg-background"
 							onClick={onClick}
@@ -932,6 +934,8 @@ function Reaction({
 							pressed={pressed}
 							pending={pending}
 							disabled={disabled}
+							// A tooltip trigger stays reachable while it waits, so its sentence does too.
+							focusableWhenDisabled
 							aria-label={label}
 							aria-describedby={descriptionId}
 							onClick={onClick}

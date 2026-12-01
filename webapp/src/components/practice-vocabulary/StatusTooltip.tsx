@@ -12,8 +12,8 @@ export interface StatusTooltipProps {
 	def: Pick<StatusDef, "label" | "description">;
 	/**
 	 * The trigger element. A `<button>` when the icon stands alone, so a keyboard reaches the
-	 * sentence; a `<span>` when it sits inside a control that is already a button, where the
-	 * words are visible beside it and the sentence is the pointer's bonus.
+	 * sentence; a `<span role="img">` named by its words when it sits inside a control that is
+	 * already a button, where the words are visible beside it and the sentence is the pointer's bonus.
 	 */
 	render: ReactElement;
 	/** Classes for the trigger; with `openOnTap` the `render` element carries its own instead. */

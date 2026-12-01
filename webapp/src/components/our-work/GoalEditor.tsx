@@ -13,7 +13,6 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
-	AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -120,109 +119,109 @@ function GoalForm({
 	}
 
 	return (
-		<form
-			className="space-y-4"
-			onSubmit={(event) => {
-				event.preventDefault();
-				if (canSave && pending === undefined) {
-					setChangedElsewhere(false);
-					setSent(trimmed);
-					onSave(goal.revision, trimmed);
-				}
-			}}
-		>
-			{changed && (
-				<Alert variant="warning" role="alert">
-					<InfoIcon />
-					<AlertTitle>Your goal changed elsewhere</AlertTitle>
-					<AlertDescription>
-						Hephaestus did not apply your change. This is your saved goal now. Check it, then try
-						again if you still want the change.
-					</AlertDescription>
-				</Alert>
-			)}
-			{forgotten && !changed && (
-				<Alert>
-					<InfoIcon />
-					<AlertTitle>You forgot your goal</AlertTitle>
-					<AlertDescription>
-						Hephaestus removed its words and no longer uses them. To set a goal again, write a new
-						one.
-					</AlertDescription>
-				</Alert>
-			)}
-			<Field>
-				<FieldLabel htmlFor={fieldId}>What do you want to get better at?</FieldLabel>
-				<Textarea
-					id={fieldId}
-					value={words}
-					onChange={(event) => {
-						setWords(event.target.value);
-						// A new edit ends any write this form sent: one that failed, or a Forget whose sign-in was cancelled,
-						// must not make a later change elsewhere count as the person's own.
-						setSent(undefined);
-					}}
-					placeholder="For example: write review comments that say why."
-					maxLength={MAX_WORDS}
-					rows={3}
-					readOnly={pending !== undefined}
-				/>
-				<FieldDescription>Up to {MAX_WORDS} characters.</FieldDescription>
-			</Field>
-			{failed !== undefined && (
-				<QueryErrorAlert
-					error={failed.error}
-					title={
-						failed.action === "save"
-							? "We could not save your goal"
-							: "We could not forget your goal"
+		<>
+			<form
+				className="space-y-4"
+				onSubmit={(event) => {
+					event.preventDefault();
+					if (canSave && pending === undefined) {
+						setChangedElsewhere(false);
+						setSent(trimmed);
+						onSave(goal.revision, trimmed);
 					}
-				/>
-			)}
-			<div className="flex flex-wrap gap-2">
-				<Button type="submit" disabled={!canSave} pending={pending === "save"}>
-					{saveLabel}
-				</Button>
-				{savedWords !== "" && (
-					<AlertDialog open={confirmingForget} onOpenChange={setConfirmingForget}>
-						<AlertDialogTrigger
-							render={
-								<Button
-									type="button"
-									variant="outline"
-									disabled={pending === "save"}
-									pending={pending === "forget"}
-								/>
-							}
+				}}
+			>
+				{changed && (
+					<Alert variant="warning" role="alert">
+						<InfoIcon />
+						<AlertTitle>Your goal changed elsewhere</AlertTitle>
+						<AlertDescription>
+							Hephaestus did not apply your change. This is your saved goal now. Check it, then try
+							again if you still want the change.
+						</AlertDescription>
+					</Alert>
+				)}
+				{forgotten && !changed && (
+					<Alert>
+						<InfoIcon />
+						<AlertTitle>You forgot your goal</AlertTitle>
+						<AlertDescription>
+							Hephaestus removed its words and no longer uses them. To set a goal again, write a new
+							one.
+						</AlertDescription>
+					</Alert>
+				)}
+				<Field>
+					<FieldLabel htmlFor={fieldId}>What do you want to get better at?</FieldLabel>
+					<Textarea
+						id={fieldId}
+						value={words}
+						onChange={(event) => {
+							setWords(event.target.value);
+							// A new edit ends any write this form sent: one that failed, or a Forget whose sign-in was cancelled,
+							// must not make a later change elsewhere count as the person's own.
+							setSent(undefined);
+						}}
+						placeholder="For example: write review comments that say why."
+						maxLength={MAX_WORDS}
+						rows={3}
+						readOnly={pending !== undefined}
+					/>
+					<FieldDescription>Up to {MAX_WORDS} characters.</FieldDescription>
+				</Field>
+				{failed !== undefined && (
+					<QueryErrorAlert
+						error={failed.error}
+						title={
+							failed.action === "save"
+								? "We could not save your goal"
+								: "We could not forget your goal"
+						}
+					/>
+				)}
+				<div className="flex flex-wrap gap-2">
+					<Button type="submit" disabled={!canSave} pending={pending === "save"}>
+						{saveLabel}
+					</Button>
+					{savedWords !== "" && (
+						<Button
+							type="button"
+							variant="outline"
+							disabled={pending === "save"}
+							pending={pending === "forget"}
+							onClick={() => setConfirmingForget(true)}
 						>
 							{pending === "forget" ? "Forgetting…" : "Forget goal"}
-						</AlertDialogTrigger>
-						<AlertDialogContent>
-							<AlertDialogHeader>
-								<AlertDialogTitle>Forget your goal?</AlertDialogTitle>
-								<AlertDialogDescription>
-									Hephaestus removes its words from your account and stops using them. You cannot
-									undo this. To set a goal again, write a new one.
-								</AlertDialogDescription>
-							</AlertDialogHeader>
-							<AlertDialogFooter>
-								<AlertDialogCancel>Cancel</AlertDialogCancel>
-								<AlertDialogAction
-									variant="destructive"
-									onClick={() => {
-										setConfirmingForget(false);
-										setChangedElsewhere(false);
-										setSent("");
-										onForget(goal.revision);
-									}}
-								>
-									Forget goal
-								</AlertDialogAction>
-							</AlertDialogFooter>
-						</AlertDialogContent>
-					</AlertDialog>
-				)}
-			</div>
-		</form>
+						</Button>
+					)}
+				</div>
+			</form>
+			{/* Beside the form, not in it: the dialog's own buttons would nest a form inside this one. */}
+			<AlertDialog open={confirmingForget} onOpenChange={setConfirmingForget}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Forget your goal?</AlertDialogTitle>
+						<AlertDialogDescription>
+							Hephaestus removes its words from your account and stops using them. You cannot undo
+							this. To set a goal again, write a new one.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							variant="destructive"
+							onClick={() => {
+								setConfirmingForget(false);
+								setChangedElsewhere(false);
+								setSent("");
+								onForget(goal.revision);
+							}}
+						>
+							Forget goal
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</>
 	);
 }

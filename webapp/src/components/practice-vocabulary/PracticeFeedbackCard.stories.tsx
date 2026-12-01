@@ -1071,7 +1071,10 @@ export const RatingPending: Story = {
 			"aria-disabled",
 			"true",
 		);
-		await expect(canvas.getByRole("button", { name: "Not helpful" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Not helpful" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
 	},
 };
