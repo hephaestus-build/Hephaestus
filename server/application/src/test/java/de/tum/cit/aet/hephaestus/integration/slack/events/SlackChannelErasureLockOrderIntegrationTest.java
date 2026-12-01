@@ -5,9 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.conversation.ConversationErasureInterleavings.Order;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationAccess;
+import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -26,6 +30,12 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private SlackChannelErasure erasure;
+
+    @Autowired
+    private SlackWorkspaceContentEraser workspaceErasure;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
 
     @Autowired
     private ConversationAccess conversations;
@@ -76,6 +86,45 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
                     handedOff.set(false);
                     handoffXid.set(0);
                     erasedAfterHandoff.set(false);
+                });
+    }
+
+    /**
+     * A workspace purge locks the workspace row, then runs the Slack workspace erasure, which takes the context fence. A
+     * turn that already shares the fence inserts an entry, whose foreign key takes {@code FOR KEY SHARE} on the same row.
+     * The purge's lock ({@code PESSIMISTIC_WRITE}) must not conflict with it, or the turn waits on the purge while the
+     * purge waits on the fence. In both orders, both sides end.
+     */
+    @Test
+    void shouldLetATurnInsertItsEntryWhileAWorkspacePurgeWaitsForTheContextFence() {
+        long workspaceId = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-purge-order-" + UUID.randomUUID()))
+                .getId());
+        var handedOff = new AtomicBoolean();
+
+        ConversationErasureInterleavings.inBothOrders(
+                jdbc,
+                ROUNDS,
+                hold -> transactions.executeWithoutResult(status -> {
+                    assertThat(workspaces.findByIdForUpdate(workspaceId)).isPresent();
+                    workspaceErasure.eraseWorkspace(workspaceId);
+                    hold.run();
+                }),
+                hold -> transactions.executeWithoutResult(status -> {
+                    boolean shared = conversations.tryShareContext(workspaceId);
+                    handedOff.set(shared);
+                    if (!shared) return;
+                    hold.run();
+                    // The foreign-key check of an entry insert.
+                    jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR KEY SHARE", workspaceId);
+                }),
+                order -> {
+                    if (order == Order.ERASER_FIRST)
+                        assertThat(handedOff)
+                                .as("a handoff during the erasure is refused")
+                                .isFalse();
+                    else assertThat(handedOff).as("the handoff came first").isTrue();
+                    handedOff.set(false);
                 });
     }
 

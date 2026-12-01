@@ -97,7 +97,7 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
 
     /**
      * A channel erasure locks its channel row and then the context fence. The workspace erasure locks all channel rows
-     * before the fence too, and the fence before the first conversation row, so neither waits on the other in turn.
+     * before the fence too, and the fence before the first conversation row, so the two take these locks in one order.
      */
     @Test
     void eraseWorkspace_locksTheChannelsBeforeTheContextFenceAndTheFenceBeforeTheConversations() {
