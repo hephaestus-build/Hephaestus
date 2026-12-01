@@ -156,7 +156,12 @@ function GoalForm({
 				<Textarea
 					id={fieldId}
 					value={words}
-					onChange={(event) => setWords(event.target.value)}
+					onChange={(event) => {
+						setWords(event.target.value);
+						// A new edit ends any write this form sent: one that failed, or a Forget whose sign-in was cancelled,
+						// must not make a later change elsewhere count as the person's own.
+						setSent(undefined);
+					}}
 					placeholder="For example: write review comments that say why."
 					maxLength={MAX_WORDS}
 					rows={3}
