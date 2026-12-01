@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 
+import { STORY_PROJECT_LEAD, storyAvatar } from "@/stories/people-story-data";
+
 import { ProjectManagerCard } from "./ProjectManagerCard";
 
 const meta = {
@@ -18,17 +20,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
 	args: {
-		projectManager: {
-			id: 5_898_705,
-			login: "felixtjdietrich",
-			name: "Felix T.J. Dietrich",
-			title: "Project lead",
-			description:
-				"Felix started Hephaestus as part of his doctoral research at TUM and leads the open-source project. His research studies how feedback on day-to-day software work can support developer learning.",
-			avatarUrl: "https://avatars.githubusercontent.com/u/5898705",
-			htmlUrl: "https://github.com/felixtjdietrich",
-			websiteUrl: "https://aet.cit.tum.de/people/dietrich/",
-		},
+		projectManager: STORY_PROJECT_LEAD,
 	},
 };
 
@@ -41,9 +33,9 @@ export const Placeholder: Story = {
 			title: "Engineering manager",
 			description:
 				"Alex leads a software team and works on its architecture, planning, and developer experience.",
-			avatarUrl: "https://i.pravatar.cc/300?img=8",
+			avatarUrl: storyAvatar(102),
 			htmlUrl: "https://github.com/techleader",
-			websiteUrl: "https://alexjohnson.dev",
+			websiteUrl: "https://example.com/alex-johnson",
 		},
 	},
 };
@@ -57,9 +49,9 @@ export const LongDescription: Story = {
 			title: "Research director",
 			description:
 				"Sarah leads research projects in artificial intelligence, distributed systems, and human-computer interaction. She also works with engineering teams to test research ideas in software projects.",
-			avatarUrl: "https://i.pravatar.cc/300?img=5",
+			avatarUrl: storyAvatar(103),
 			htmlUrl: "https://github.com/innovator",
-			websiteUrl: "https://sarahchen.research.com",
+			websiteUrl: "https://example.com/sarah-chen",
 		},
 	},
 };

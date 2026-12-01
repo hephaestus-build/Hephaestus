@@ -3,6 +3,7 @@ import { expect, fn } from "storybook/test";
 
 import type { TeamInfo } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
+import { storyAvatar } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { TeamsPage } from "./TeamsPage";
@@ -26,14 +27,14 @@ const mockTeams: TeamInfo[] = [
 				id: 1,
 				login: "johndoe",
 				name: "John Doe",
-				avatarUrl: "https://avatars.githubusercontent.com/u/1?v=4",
+				avatarUrl: storyAvatar(1),
 				htmlUrl: "https://github.com/johndoe",
 			},
 			{
 				id: 2,
 				login: "janedoe",
 				name: "Jane Doe",
-				avatarUrl: "https://avatars.githubusercontent.com/u/2?v=4",
+				avatarUrl: storyAvatar(2),
 				htmlUrl: "https://github.com/janedoe",
 			},
 		],
@@ -57,7 +58,7 @@ const mockTeams: TeamInfo[] = [
 				id: 3,
 				login: "bobsmith",
 				name: "Bob Smith",
-				avatarUrl: "https://avatars.githubusercontent.com/u/3?v=4",
+				avatarUrl: storyAvatar(3),
 				htmlUrl: "https://github.com/bobsmith",
 			},
 		],
@@ -97,7 +98,7 @@ const mockTeams: TeamInfo[] = [
 				id: 4,
 				login: "hiddenuser",
 				name: "Hidden User",
-				avatarUrl: "https://avatars.githubusercontent.com/u/4?v=4",
+				avatarUrl: storyAvatar(4),
 				htmlUrl: "https://github.com/hiddenuser",
 			},
 		],
@@ -121,7 +122,7 @@ const mockTeams: TeamInfo[] = [
 				id: 5,
 				login: "plat-dev",
 				name: "Platform Dev",
-				avatarUrl: "https://avatars.githubusercontent.com/u/5?v=4",
+				avatarUrl: storyAvatar(5),
 				htmlUrl: "https://github.com/plat-dev",
 			},
 		],

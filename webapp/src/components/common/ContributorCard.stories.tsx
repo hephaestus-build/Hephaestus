@@ -1,4 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { expect } from "storybook/test";
+
+import { STORY_CONTRIBUTOR, STORY_LONG_NAME_CONTRIBUTOR } from "@/stories/people-story-data";
 
 import { ContributorCard } from "./ContributorCard";
 
@@ -26,28 +29,17 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const mockContributor = {
-	id: 1,
-	login: "johndoe",
-	name: "John Doe",
-	avatarUrl: "https://avatars.githubusercontent.com/u/1234567?v=4",
-	htmlUrl: "https://github.com/johndoe",
-};
-
-const longNameContributor = {
-	id: 2,
-	login: "very-long-username-example",
-	name: "Alexandra Konstantinoupolis-Rodriguez",
-	avatarUrl: "https://avatars.githubusercontent.com/u/2234567?v=4",
-	htmlUrl: "https://github.com/very-long-username-example",
-};
-
 /**
  * Default contributor card with medium size.
  */
 export const Default: Story = {
 	args: {
-		contributor: mockContributor,
+		contributor: STORY_CONTRIBUTOR,
+	},
+	play: async ({ canvas }) => {
+		// The fixture avatar is inline, so the image shows with no network and no fallback initials.
+		await expect(await canvas.findByRole("img", { name: "ada-lindqvist’s avatar" })).toBeVisible();
+		await expect(canvas.queryByText("AL")).not.toBeInTheDocument();
 	},
 };
 
@@ -56,18 +48,8 @@ export const Default: Story = {
  */
 export const Small: Story = {
 	args: {
-		contributor: mockContributor,
+		contributor: STORY_CONTRIBUTOR,
 		size: "sm",
-	},
-};
-
-/**
- * Medium contributor card for standard layouts.
- */
-export const Medium: Story = {
-	args: {
-		contributor: mockContributor,
-		size: "md",
 	},
 };
 
@@ -76,7 +58,7 @@ export const Medium: Story = {
  */
 export const LongName: Story = {
 	args: {
-		contributor: longNameContributor,
+		contributor: STORY_LONG_NAME_CONTRIBUTOR,
 		size: "md",
 	},
 };
@@ -86,7 +68,7 @@ export const LongName: Story = {
  */
 export const LongNameSmall: Story = {
 	args: {
-		contributor: longNameContributor,
+		contributor: STORY_LONG_NAME_CONTRIBUTOR,
 		size: "sm",
 	},
 };
