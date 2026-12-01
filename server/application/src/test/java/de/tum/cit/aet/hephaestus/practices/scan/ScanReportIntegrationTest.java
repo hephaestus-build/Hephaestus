@@ -111,6 +111,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -337,8 +338,15 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(scanJson(root + scan.getId() + "/report/items").get("content"))
                 .as("the team scan's items")
                 .isNotEmpty();
-        for (var path : List.of("/report", "/report/problems", "/report/sarif"))
+        for (var path : List.of("/report", "/report/problems"))
             ownerGet(root + scan.getId() + path).expectStatus().isOk();
+        // The export passes the guard first; this fixture's repository has no source, so it then answers 409, not 404.
+        ownerGet(root + scan.getId() + "/report/sarif")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("The repository source is unavailable for export.");
 
         jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
                 .param("team", team)
