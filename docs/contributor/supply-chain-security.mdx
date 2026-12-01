@@ -27,7 +27,7 @@ For a single API operation, use a runner tool when it meets the workflow's requi
 | Image vulnerability policy            | image build and release                                                      | blocks fixable high or critical findings                                                                                          | build summary and release evidence          |
 | Daily image rescans                   | `rescan-images.yml`                                                          | the `main` rescan upserts one tracking issue. The release rescan fails and comments on the vulnerability response issue           | issues and run artifacts                    |
 | OpenSSF Scorecard                     | `main` pushes, branch-protection changes, and weekly. Never on pull requests | reports                                                                                                                           | code scanning and a run artifact            |
-| Scorecard ratchet                     | the same events, plus on demand                                              | fails when a check scores below `security/scorecard-baseline.json`. On a push, only for the checks that commit decides            | job summary and a run artifact              |
+| Scorecard ratchet                     | the same events, plus on demand                                              | fails when a check scores below `security/scorecard-baseline.json`. On a push, only for the checks that commit decides, and never for an unavailable assessment | job summary and a run artifact              |
 | Renovate                              | configured schedule and vulnerability alerts                                 | pull requests require normal review and CI                                                                                        | dependency dashboard                        |
 
 Image scanning also reads embedded SBOMs shipped by image builders. Trivy's third-party-SBOM
@@ -220,8 +220,18 @@ It fails on any of these conditions:
 
 - A regression attributable to the event.
 - A missing enforced check.
-- Evidence older than the baseline or more than eight days old.
-- An API or parse failure.
+- An invalid baseline.
+- An unavailable assessment, except on `push`.
+
+An assessment is unavailable in these conditions:
+
+- The API does not answer, or it returns an error or an unparsable body.
+- The published evidence is older than the baseline or more than eight days old.
+- The published evidence is malformed or is for another repository.
+
+On `push`, the script reports the unavailable assessment as a warning and in the job summary, and the run remains green.
+An outage of the OpenSSF API says nothing about the pushed commit.
+The weekly run enforces the baseline again.
 
 `scorecard-ratchet.yml` runs on `main` pushes, branch-protection changes, weekly, and on demand.
 It retains the fetched assessment as an artifact.

@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { checkScorecard } from "./check-scorecard.ts";
+import { AssessmentUnavailableError, checkScorecard } from "./check-scorecard.ts";
 import { asArray, asRecord, readJsonFile } from "./lib/json.ts";
 
 const baseline = asRecord(await readJsonFile("security/scorecard-baseline.json"), "baseline");
@@ -149,6 +149,21 @@ void test("rejects stale, future, invalid and pre-baseline assessments", () => {
 	assert.deepEqual(checkScorecard(baseline, assessment(), now + 8 * 86_400_000), passes);
 });
 
+void test("an unusable assessment is unavailable evidence, and an invalid baseline is not", () => {
+	for (const value of [
+		{ ...assessment(), date: "2026-08-01" },
+		{ ...assessment(), repo: { name: "github.com/attacker/repo" } },
+		{ ...assessment(), checks: [{ name: "SAST", score: "10" }] },
+		null,
+	]) {
+		assert.throws(() => checkScorecard(baseline, value, now, "push"), AssessmentUnavailableError);
+	}
+	assert.throws(
+		() => checkScorecard({ ...baseline, date: "not-a-date" }, assessment(), now, "push"),
+		{ name: "Error", message: "Invalid baseline date" },
+	);
+});
+
 void test("rejects malformed, duplicate and wrong-repository evidence", () => {
 	for (const value of [null, {}, { ...assessment(), repo: { name: "github.com/attacker/repo" } }]) {
 		assert.throws(() => checkScorecard(baseline, value, now));
@@ -193,7 +208,7 @@ void test("invalid policy cannot pass vacuously", () => {
 	}
 });
 
-void test("the CLI charges a regression to its event, keeps the evidence, and fails on transport and JSON errors", async (t) => {
+void test("the CLI charges a regression to its event, keeps the evidence, and fails on an unavailable assessment except on a push", async (t) => {
 	const directory = await mkdtemp(path.join(tmpdir(), "scorecard-cli-"));
 	t.after(async () => rm(directory, { recursive: true, force: true }));
 	await mkdir(path.join(directory, "security"));
@@ -204,7 +219,10 @@ void test("the CLI charges a regression to its event, keeps the evidence, and fa
 	const preload = path.join(directory, "fetch.mjs");
 	await writeFile(
 		preload,
-		`globalThis.fetch = async () => new Response(process.env.RESPONSE_BODY, { status: Number(process.env.RESPONSE_STATUS) });`,
+		`globalThis.fetch = async () => {
+			if (process.env.RESPONSE_STATUS === "unreachable") throw new TypeError("fetch failed");
+			return new Response(process.env.RESPONSE_BODY, { status: Number(process.env.RESPONSE_STATUS) });
+		};`,
 	);
 	const summary = path.join(directory, "summary.md");
 	const evidence = path.join(directory, "tmp/scorecard-assessment.json");
@@ -218,6 +236,7 @@ void test("the CLI charges a regression to its event, keeps the evidence, and fa
 		checks: current.checks.map((check) => (check.name === name ? { ...check, score } : check)),
 	});
 	const window = JSON.stringify(lowered("SAST", 9));
+	const stale = { ...current, date: new Date(Date.now() - 9 * 86_400_000).toISOString() };
 	for (const [name, event, status, body, failure, expected] of [
 		[
 			"passing assessment",
@@ -247,6 +266,40 @@ void test("the CLI charges a regression to its event, keeps the evidence, and fa
 		],
 		["HTTP failure", "schedule", 503, "service unavailable", true, undefined],
 		["invalid JSON", "schedule", 200, "not JSON", true, undefined],
+		["unreachable API", "schedule", "unreachable", "", true, undefined],
+		[
+			"HTTP failure on a push",
+			"push",
+			404,
+			"not found",
+			false,
+			/unavailable: Scorecard API returned HTTP 404/u,
+		],
+		[
+			"invalid JSON on a push",
+			"push",
+			200,
+			"not JSON",
+			false,
+			/unavailable: Scorecard API gave no usable answer/u,
+		],
+		[
+			"unreachable API on a push",
+			"push",
+			"unreachable",
+			"",
+			false,
+			/unavailable: Scorecard API gave no usable answer: fetch failed/u,
+		],
+		[
+			"stale assessment on a push",
+			"push",
+			200,
+			JSON.stringify(stale),
+			false,
+			/unavailable: Assessment is stale/u,
+		],
+		["stale assessment on schedule", "schedule", 200, JSON.stringify(stale), true, undefined],
 	] as const) {
 		await t.test(name, async () => {
 			await rm(summary, { force: true });
@@ -268,11 +321,13 @@ void test("the CLI charges a regression to its event, keeps the evidence, and fa
 				},
 			);
 			assert.equal(result.status, failure ? 1 : 0, result.stderr);
-			if (expected) {
+			if (status === 200 && body !== "not JSON") {
 				assert.deepEqual(JSON.parse(await readFile(evidence, "utf8")), JSON.parse(body));
-				assert.match(await readFile(summary, "utf8"), expected);
 			} else {
 				await assert.rejects(readFile(evidence), { code: "ENOENT" });
+			}
+			if (expected) {
+				assert.match(await readFile(summary, "utf8"), expected);
 			}
 		});
 	}
