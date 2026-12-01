@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 
 import type { AuthEventView } from "@/api/types.gen";
+import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 import { AdminAuthAuditPanel, type AdminAuthAuditPanelProps } from "./AdminAuthAuditPanel";
 
@@ -11,7 +12,7 @@ const failedLogin: AuthEventView = {
 	eventType: "LOGIN_FAILED",
 	result: "FAILURE",
 	failureReason: "Bad credentials",
-	occurredAt: new Date("2026-07-24T08:02:11Z"),
+	occurredAt: minutesBefore(132),
 	accountId: 7,
 	account: { id: 7, displayName: "Ada Lovelace", email: "ada@example.com" },
 	ipAddress: "203.0.113.7",
@@ -23,7 +24,7 @@ const events: AuthEventView[] = [
 		elevatedViaInstanceAdmin: false,
 		eventType: "LOGIN",
 		result: "SUCCESS",
-		occurredAt: new Date("2026-07-24T09:14:32Z"),
+		occurredAt: minutesBefore(60),
 		accountId: 7,
 		account: { id: 7, displayName: "Ada Lovelace", email: "ada@example.com" },
 		ipAddress: "203.0.113.7",
@@ -35,7 +36,7 @@ const events: AuthEventView[] = [
 		elevatedViaInstanceAdmin: false,
 		eventType: "APP_ROLE_CHANGED",
 		result: "SUCCESS",
-		occurredAt: new Date("2026-07-23T17:40:00Z"),
+		occurredAt: hoursBefore(17),
 		accountId: 7,
 		account: { id: 7, displayName: "Ada Lovelace", email: "ada@example.com" },
 		actingAccountId: 1,

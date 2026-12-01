@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
 
 import type { SyncJob } from "@/api/types.gen";
+import { minutesBefore } from "@/stories/story-clock";
 
 import { WorkspaceSyncNowButton } from "./WorkspaceSyncNowButton";
 
@@ -11,7 +12,7 @@ const runningJob: SyncJob = {
 	trigger: "MANUAL",
 	status: "RUNNING",
 	cancelRequested: false,
-	createdAt: new Date("2026-07-14T10:00:00Z"),
+	createdAt: minutesBefore(5),
 };
 
 const runningBackfill: SyncJob = { ...runningJob, id: 2, type: "BACKFILL" };

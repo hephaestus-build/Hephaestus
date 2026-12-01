@@ -5,7 +5,7 @@ import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { buttonVariants } from "@/components/ui/button";
 import { expectSettledVisible } from "@/stories/overlay";
-import { minutesAfter, minutesBefore } from "@/stories/story-clock";
+import { daysBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 
 import { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
 
@@ -72,7 +72,7 @@ export const Healthy: Story = {
 
 /** ACTIVE, but the stored credential cannot be read: no health verdict and no trigger to run on it. */
 export const CredentialUnreadable: Story = {
-	args: { credentialsUnreadableSince: new Date("2026-09-05T08:00:00Z") },
+	args: { credentialsUnreadableSince: daysBefore(2) },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/healthy/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
@@ -82,7 +82,7 @@ export const CredentialUnreadable: Story = {
 /** The credential cannot be read while a job still runs: no new trigger, but the job can be cancelled. */
 export const CredentialUnreadableWithRunningJob: Story = {
 	args: {
-		credentialsUnreadableSince: new Date("2026-09-05T08:00:00Z"),
+		credentialsUnreadableSince: daysBefore(2),
 		status: { ...baseStatus, activeJob: runningJob },
 	},
 	play: async ({ canvas }) => {

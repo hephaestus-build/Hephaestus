@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
-import { minutesBefore } from "@/stories/story-clock";
+import { daysBefore, minutesBefore } from "@/stories/story-clock";
 
 import { WorkspaceIntegrationOverviewCard } from "./WorkspaceIntegrationOverviewCard";
 
@@ -169,7 +169,7 @@ export const CredentialUnreadable: Story = {
 		entry: {
 			...meta.args.entry,
 			connectionState: "ACTIVE",
-			credentialsUnreadableSince: new Date("2026-09-05T08:00:00Z"),
+			credentialsUnreadableSince: daysBefore(2),
 		},
 	},
 	play: async ({ canvas }) => {

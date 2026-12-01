@@ -3,7 +3,7 @@ import { expect, screen, userEvent } from "storybook/test";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
-import { minutesBefore } from "@/stories/story-clock";
+import { daysBefore, minutesBefore } from "@/stories/story-clock";
 import { RelativeTime } from "./RelativeTime";
 
 const meta = {
@@ -19,11 +19,13 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 
 export const HoverRevealsAbsoluteTime: Story = {
-	args: { value: new Date("2026-07-14T09:30:12Z") },
+	args: { value: daysBefore(12) },
 	play: async ({ canvas }) => {
-		const trigger = canvas.getByText(/ago$/u);
+		const trigger = canvas.getByText("12 days ago");
 		await userEvent.hover(trigger);
-		await expectSettledVisible(await screen.findByText(/14 Jul 2026, /u));
+		await expectSettledVisible(
+			await screen.findByText(/^\d{1,2} \p{L}+ \d{4}, \d{2}:\d{2}:\d{2}$/u),
+		);
 	},
 };
 
@@ -61,7 +63,7 @@ export const CustomFallback: Story = {
  * string. Trusting the type renders "Invalid Date" in production and passes in Storybook.
  */
 export const WireString: Story = {
-	args: { value: "2026-07-14T09:30:12Z" },
+	args: { value: daysBefore(12).toISOString() },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/invalid date/iu)).not.toBeInTheDocument();
 	},

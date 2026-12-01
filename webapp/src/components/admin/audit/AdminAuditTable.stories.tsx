@@ -4,6 +4,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 import type { AuthEventView } from "@/api/types.gen";
 import { expectTablePlaceholders } from "@/stories/loading-more";
 import { expectSettledVisible } from "@/stories/overlay";
+import { daysBefore, minutesBefore } from "@/stories/story-clock";
 
 import { AdminAuditTable, type AdminAuditTableProps } from "./AdminAuditTable";
 
@@ -11,7 +12,7 @@ const events: AuthEventView[] = [
 	{
 		id: 3,
 		elevatedViaInstanceAdmin: false,
-		occurredAt: new Date("2026-06-02T10:05:00Z"),
+		occurredAt: minutesBefore(175),
 		eventType: "APP_ROLE_CHANGED",
 		result: "SUCCESS",
 		accountId: 42,
@@ -26,7 +27,7 @@ const events: AuthEventView[] = [
 	{
 		id: 2,
 		elevatedViaInstanceAdmin: false,
-		occurredAt: new Date("2026-06-02T10:00:00Z"),
+		occurredAt: minutesBefore(180),
 		eventType: "IMPERSONATION_BEGIN",
 		result: "SUCCESS",
 		accountId: 42,
@@ -39,7 +40,7 @@ const events: AuthEventView[] = [
 	{
 		id: 1,
 		elevatedViaInstanceAdmin: false,
-		occurredAt: new Date("2026-06-02T09:30:00Z"),
+		occurredAt: minutesBefore(210),
 		eventType: "LOGIN_FAILED",
 		result: "FAILURE",
 		accountId: 99,
@@ -52,7 +53,7 @@ const events: AuthEventView[] = [
 const elevatedAccess: AuthEventView = {
 	id: 9,
 	elevatedViaInstanceAdmin: true,
-	occurredAt: new Date("2026-06-02T12:00:00Z"),
+	occurredAt: minutesBefore(60),
 	eventType: "WORKSPACE_ELEVATION",
 	result: "SUCCESS",
 	accountId: 7,
@@ -101,7 +102,7 @@ export const DeletedAccountFallback: Story = {
 			{
 				id: 5,
 				elevatedViaInstanceAdmin: false,
-				occurredAt: new Date("2026-06-02T11:00:00Z"),
+				occurredAt: minutesBefore(120),
 				eventType: "ACCOUNT_DELETED",
 				result: "SUCCESS",
 				accountId: 1234,
@@ -257,7 +258,7 @@ export const UnclaimedAccountView: Story = {
 		state: loaded([
 			{
 				id: 20,
-				occurredAt: new Date("2026-09-11T12:00:00Z"),
+				occurredAt: daysBefore(2),
 				eventType: "USER_VIEW",
 				result: "SUCCESS",
 				elevatedViaInstanceAdmin: true,

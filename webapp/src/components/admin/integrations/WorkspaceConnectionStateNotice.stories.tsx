@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
 
+import { daysBefore } from "@/stories/story-clock";
+
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
 
 /**
@@ -70,7 +72,7 @@ export const SuspendedOutline: Story = {
  * is the only notice; it says what happened and what replaces the token.
  */
 export const CredentialUnreadable: Story = {
-	args: { connectionState: "ACTIVE", credentialsUnreadableSince: new Date("2026-09-05T08:00:00Z") },
+	args: { connectionState: "ACTIVE", credentialsUnreadableSince: daysBefore(2) },
 	play: async ({ canvas }) => {
 		canvas.getByText(/the stored token cannot be read/iu);
 		await expect(canvas.getByText(/the connection’s page says how to replace it/iu)).toBeVisible();
@@ -92,7 +94,7 @@ export const CredentialUnreadable: Story = {
 export const CredentialUnreadableWhileSuspended: Story = {
 	args: {
 		connectionState: "SUSPENDED",
-		credentialsUnreadableSince: new Date("2026-09-05T08:00:00Z"),
+		credentialsUnreadableSince: daysBefore(2),
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/the stored token cannot be read/iu);

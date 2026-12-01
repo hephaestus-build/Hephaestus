@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
 
 import type { SyncJob } from "@/api/types.gen";
+import { hoursBefore, secondsAfter } from "@/stories/story-clock";
 
 import { WorkspaceJobHistoryCard } from "./WorkspaceJobHistoryCard";
 
@@ -11,9 +12,9 @@ const succeeded: SyncJob = {
 	trigger: "SCHEDULED",
 	status: "SUCCEEDED",
 	cancelRequested: false,
-	createdAt: new Date("2026-07-13T02:00:00Z"),
-	startedAt: new Date("2026-07-13T02:00:00Z"),
-	finishedAt: new Date("2026-07-13T02:04:30Z"),
+	createdAt: hoursBefore(34),
+	startedAt: hoursBefore(34),
+	finishedAt: secondsAfter(hoursBefore(34), 270),
 	itemsProcessed: 40,
 	itemsTotal: 40,
 };

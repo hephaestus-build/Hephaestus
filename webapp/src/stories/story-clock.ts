@@ -36,6 +36,10 @@ export const earlierToday = (minutes: number): Date =>
 
 export const daysAfter = (days: number): Date => new Date(STORY_NOW + days * DAY_MS);
 
+/** `seconds` after `date`: a finish a known duration after its start, at any distance from the clock. */
+export const secondsAfter = (date: Date, seconds: number): Date =>
+	new Date(date.getTime() + seconds * 1000);
+
 const STORY_YEAR = new Date(STORY_NOW).getFullYear();
 
 /**

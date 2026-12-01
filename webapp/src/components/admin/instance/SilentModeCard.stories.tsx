@@ -3,13 +3,14 @@ import { expect, fn, screen, userEvent } from "storybook/test";
 
 import type { InstanceSettings } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
+import { daysBefore, hoursBefore } from "@/stories/story-clock";
 
 import { SilentModeCard } from "./SilentModeCard";
 
 const released: InstanceSettings = {
 	etag: '"0"',
 	silentModeEngaged: false,
-	silentModeChangedAt: new Date("2026-07-10T09:30:00Z"),
+	silentModeChangedAt: daysBefore(6),
 	silentModeChangedByAccountId: 42,
 };
 
@@ -17,7 +18,7 @@ const engaged: InstanceSettings = {
 	etag: '"0"',
 	silentModeEngaged: true,
 	silentModeReason: "Investigating incident #42",
-	silentModeChangedAt: new Date("2026-07-16T08:00:00Z"),
+	silentModeChangedAt: hoursBefore(1),
 	silentModeChangedByAccountId: 42,
 };
 
