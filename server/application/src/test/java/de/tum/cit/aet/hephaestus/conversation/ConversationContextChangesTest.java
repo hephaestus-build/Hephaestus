@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 class ConversationContextChangesTest extends BaseUnitTest {
 
@@ -67,5 +69,24 @@ class ConversationContextChangesTest extends BaseUnitTest {
         assertThat(narrowed.reaches(7)).isTrue();
         assertThat(narrowed.reaches(8)).isFalse();
         assertThat(new ConversationLedgerEvents.ContextChanged(1).reaches(8)).isTrue();
+    }
+
+    /**
+     * #5795: the accounts travel in the ledger notification. A payload of the earlier release, without them, still reads
+     * as a change of the whole workspace.
+     */
+    @Test
+    void shouldCarryTheAccountsOfAContextChangeThroughTheLedgerPayload() {
+        ObjectMapper mapper = JsonMapper.builder().build();
+        var narrowed = new ConversationLedgerEvents.ContextChanged(1, List.of(7L, 9L));
+
+        String payload =
+                mapper.writerFor(ConversationLedgerEvents.LedgerChanged.class).writeValueAsString(narrowed);
+
+        assertThat(mapper.readValue(payload, ConversationLedgerEvents.LedgerChanged.class))
+                .isEqualTo(narrowed);
+        var earlier = mapper.readValue(
+                "{\"type\":\"context\",\"workspaceId\":1}", ConversationLedgerEvents.LedgerChanged.class);
+        assertThat(earlier).isEqualTo(new ConversationLedgerEvents.ContextChanged(1));
     }
 }

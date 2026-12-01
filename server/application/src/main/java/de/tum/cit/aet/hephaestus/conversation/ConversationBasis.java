@@ -96,8 +96,11 @@ public class ConversationBasis {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean bindSources(long workspaceId, UUID turnId, Collection<Source> sources) {
         if (sources.isEmpty()) return true;
-        Set<Long> read = sources.stream().map(Source::id).collect(Collectors.toSet());
-        if (!outlineDocuments.live(workspaceId, read).containsAll(read)) return false;
+        Set<Long> read = sources.stream()
+                .filter(source -> source.kind() == BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT)
+                .map(Source::id)
+                .collect(Collectors.toSet());
+        if (!read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read)) return false;
         ConversationTurn turn = turns.findByIdAndWorkspaceId(turnId, workspaceId)
                 .orElseThrow(() -> new IllegalStateException("Conversation turn " + turnId + " is gone"));
         UUID attemptBasis = turn.getBasisId();

@@ -154,6 +154,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A busy fence answers `503`, so they never wait on it while they hold a row.
   A model call that the busy fence refuses also gets `503` with `Retry-After: 1` (`CONTEXT_BUSY`), and the runtime calls again.
   Only a revoked sandbox ends the attempt.
+  A handoff that binds a source that an erasure removed after the build read it also answers `503`, and the runtime builds the context again.
   The erasure's revocation of the sandboxes commits with it, so a later write of a turn there is refused.
   An exclusive holder of the context fence may take the rows of steps 5 to 8 in its own order, because no turn writes beside it.
   A turn locks no row of step 3, with one exception: its inserts take `FOR KEY SHARE` on the workspace row through their foreign keys.
