@@ -431,7 +431,8 @@ jobs:
           done
           if (( ${#refused[@]} > 0 )); then
             # A push to main judges no change: its merge group did (ADR 0174). A refusal here is a
-            # finding the base already had. The release evidence gate fails on it.
+            # finding the base already had, or a scan that did not complete. The release evidence
+            # gate scans every image again and fails on either.
             if [ "$GITHUB_EVENT_NAME" = push ]; then
               echo "::warning::The vulnerability scan or policy refused, reported and not failed on a push: ${refused[*]}"
             else

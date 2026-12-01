@@ -908,7 +908,7 @@ void describe("ci-contract: release", () => {
 		);
 
 		// ADR 0174: one scan of the head and one of the event base, with the same filter and the head's
-		// exceptions. The Version PR and a manual run judge the whole tree.
+		// exceptions. The Version PR, a version-bump push and a manual run judge the whole tree.
 		const scanStep = namedStep(
 			workflow,
 			scanPath,
@@ -933,7 +933,7 @@ void describe("ci-contract: release", () => {
 		const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		assert.equal(
 			cicd.getIn(["jobs", "Security", "with", "whole-tree"]),
-			`\${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' }}`,
+			`\${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}`,
 		);
 
 		// The step is continue-on-error so its summary reaches the log; the aggregator is what turns

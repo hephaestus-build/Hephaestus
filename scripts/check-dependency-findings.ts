@@ -2,8 +2,8 @@
  * The dependency gate's verdict (ADR 0174). Trivy has already filtered both reports to fixable HIGH
  * and CRITICAL findings that `security/trivy-dependency-ignore.yaml` does not except.
  *
- * With only the head report, every finding fails: the Version PR and a manual run judge the whole
- * tree. With the base report too, a finding fails when the change introduced it, or when its
+ * With only the head report, every finding fails: the Version PR, the version-bump push that the
+ * release is cut from, and a manual run judge the whole tree. With the base report too, a finding fails when the change introduced it, or when its
  * advisory is older than the bound. A finding that the base already had, under a newer advisory, is
  * reported and passes, so an advisory against `main` does not stop changes that cannot remove it.
  */

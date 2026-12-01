@@ -1079,7 +1079,8 @@ jobs:
       packages: read
     with:
       merge_group_base: ${{ needs.detect-changes.outputs.merge-group-base }}
-      whole-tree: ${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' }}
+      # Security runs on a push only for a version bump, and the release is cut from that run.
+      whole-tree: ${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'push' }}
 
   # Image policy has one advisory set per attempt. Failed-job reruns retain the producer's
   # artifact ID; rerunning every job creates a new snapshot. Java identification is separate.

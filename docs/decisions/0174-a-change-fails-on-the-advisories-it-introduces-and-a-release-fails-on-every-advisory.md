@@ -33,10 +33,10 @@ The real constraint: a known, fixable vulnerability must not ship in a release, 
 
 ## Decision
 
-1. **A pull request, a merge group and a `main` push fail on a dependency finding that they introduce.** The finding is fixable and HIGH or CRITICAL, and no exception covers it. It is introduced when its key (advisory, package, lockfile) is in the head and not in the base. The base is the event base: the pull request's base, the commit where a merge group leaves `main`, or the commit before a push. The key has no version, so a change that moves an affected package to another affected version introduces nothing.
+1. **A pull request and a merge group fail on a dependency finding that they introduce.** The finding is fixable and HIGH or CRITICAL, and no exception covers it. It is introduced when its key (advisory, package, lockfile) is in the head and not in the base. The base is the event base: the pull request's base, or the commit where a merge group leaves `main`. The key has no version, so a change that moves an affected package to another affected version introduces nothing.
 2. **A finding that the base already has is reported until its advisory is 7 days old.** The job summary and a warning name it. After 7 days, it fails every change until a fix or an exception lands. An advisory without a publication date counts as older than 7 days.
-3. **A `main` push reports an image policy refusal and does not fail.** The merge group judged the change. A refusal on a push is a finding that the base already had. Staging keeps following `main`.
-4. **The Version PR, a manual run and the release evidence gate fail on every fixable HIGH or CRITICAL finding, in the whole tree and in every image.** This does not change.
+3. **A `main` push reports an image policy refusal and does not fail.** The merge group judged the change, so a refusal on a push is a finding that the base already had, or a scan that did not complete. Staging keeps following `main`, and the release scans every image again.
+4. **The Version PR, the version-bump push that the release is cut from, a manual run and the release evidence gate fail on every fixable HIGH or CRITICAL finding.** The dependency gate judges the whole tree there, and the release evidence gate every image. This does not change.
 5. **Exceptions do not change.** `security/trivy-dependency-ignore.yaml` and `security/vulnerability-policy.json` keep a statement and at most 90 days for each entry. Both scans read the head's exceptions.
 
 ## Consequences
@@ -44,7 +44,7 @@ The real constraint: a known, fixable vulnerability must not ship in a release, 
 - Good: an advisory on `main` no longer stops unrelated changes, and its fix merges at once.
 - Good: an exception again means an accepted risk.
 - Good: a release still cannot ship a known, fixable HIGH or CRITICAL finding.
-- Bad: for up to 7 days, `main` and staging can carry a known finding without an exception. The daily rescans report it, and the release refuses it.
+- Bad: for up to 7 days, `main` and staging can carry a known finding without an exception. Each change reports it as a warning, the daily rescan reports it in code scanning, and the Version PR refuses it.
 - Bad: one more Trivy pass in each Security job.
 - Bad: an advisory that is older than 7 days, whose fix appears today, fails every change at once, as before.
 - Bad: an image that a pull request or a merge group rebuilds is still judged whole. A new advisory in a package that the change did not touch still fails it.
@@ -52,7 +52,7 @@ The real constraint: a known, fixable vulnerability must not ship in a release, 
 ## Confirmation
 
 - `scripts/check-dependency-findings.test.ts` covers introduced, already present, moved version, fixed, the bound, and a missing publication date.
-- `scripts/ci-contract-release.test.ts` checks that the Security job scans the head and the event base with the same filter and the head's exceptions, and that the Version PR and a manual run pass `whole-tree`.
+- `scripts/ci-contract-release.test.ts` checks that the Security job scans the head and the event base with the same filter and the head's exceptions, and that the Version PR, a version-bump push and a manual run pass `whole-tree`.
 - `scripts/ci-contract-release.test.ts` checks that only a push reports an image refusal instead of failing.
 
 ## Revisit trigger
