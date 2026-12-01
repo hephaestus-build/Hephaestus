@@ -11,7 +11,16 @@ import {
 	useRouter,
 } from "@tanstack/react-router";
 import { cn } from "cn";
-import { lazy, type ReactNode, Suspense, use, useEffect, useRef, useState } from "react";
+import {
+	lazy,
+	type ReactNode,
+	Suspense,
+	use,
+	useEffect,
+	useEffectEvent,
+	useRef,
+	useState,
+} from "react";
 
 import { getIntegrationCatalogOptions } from "@/api/@tanstack/react-query.gen";
 import { LoginDialog } from "@/components/auth/LoginDialog";
@@ -48,10 +57,12 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceCreation } from "@/hooks/use-workspace-creation";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
 import {
-	isCommandPaletteShortcut,
-	isFeedbackShortcut,
-	SIDEBAR_SHORTCUT_ARIA,
-	SIDEBAR_SHORTCUT_LABEL,
+	COMMAND_PALETTE_SHORTCUT,
+	FEEDBACK_SHORTCUT,
+	isShortcut,
+	SIDEBAR_SHORTCUT,
+	shortcutAria,
+	shortcutLabel,
 } from "@/lib/keyboard-shortcuts";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { toast } from "@/lib/toast";
@@ -84,6 +95,11 @@ const importCommandPalette = async () => import("./-CommandPaletteContainer");
 let commandPaletteImport: ReturnType<typeof importCommandPalette> | undefined;
 const loadCommandPalette = async () => (commandPaletteImport ??= importCommandPalette());
 const CommandPaletteContainer = lazy(loadCommandPalette);
+/**
+ * `?`, G then a letter, and the sheet that lists the shortcuts load in their own chunk after the page.
+ * The shortcuts with a command key listen in the entry, so they work before it arrives.
+ */
+const KeyboardShortcutsContainer = lazy(async () => import("./-KeyboardShortcutsContainer"));
 
 interface MyRouterContext {
 	queryClient: QueryClient;
@@ -359,7 +375,7 @@ function ProductFeedbackControls({
 	}
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (isFeedbackShortcut(event)) {
+			if (isShortcut(event, FEEDBACK_SHORTCUT)) {
 				event.preventDefault();
 				setFeedbackView("open");
 				setFocusRequest((previous) => previous + 1);
@@ -420,39 +436,73 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 });
 
 /**
- * The palette's code did not load, often a file replaced by a deploy. `React.lazy` keeps that failure,
- * so the toast offers a page load, not a retry.
+ * The code of the palette or of the shortcuts did not load, often a file replaced by a deploy.
+ * `React.lazy` keeps that failure, so each later request offers a page load again, not a retry.
  */
-function CommandPaletteUnavailable() {
+function ChunkUnavailable() {
 	return null;
+}
+
+function showUnavailable(what: string) {
+	toast.error(`We could not open ${what}.`, {
+		action: { label: "Reload page", onClick: () => window.location.reload() },
+	});
 }
 
 /**
  * The search button and the Cmd+K / Ctrl+K listener load with every page. The palette loads when
- * someone points at or focuses the button, or on the first open.
+ * someone points at or focuses the button, or on the first open. The shortcuts without a modifier and
+ * their sheet load after the page.
  */
 function CommandPaletteControls({ onSendFeedback }: { onSendFeedback: () => void }) {
 	const [open, setOpen] = useState(false);
 	// Mounted from the first open on, so a second open does not wait for the code again.
 	const [loaded, setLoaded] = useState(false);
+	// Until the code arrives, the palette shows nothing, so a second press must not cancel the open.
+	const [ready, setReady] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const [sheetOpen, setSheetOpen] = useState(false);
+	const [sheetFailed, setSheetFailed] = useState(false);
+	const openPalette = () => {
+		if (failed) {
+			showUnavailable("the search");
+			return;
+		}
+		setLoaded(true);
+		setOpen(true);
+		loadCommandPalette()
+			.then(() => setReady(true))
+			// The boundary below reports it.
+			.catch(() => undefined);
+	};
+	const onShortcut = useEffectEvent(() => {
+		if (open && ready) {
+			setOpen(false);
+		} else {
+			openPalette();
+		}
+	});
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (isCommandPaletteShortcut(event) && !event.repeat) {
+			if (isShortcut(event, COMMAND_PALETTE_SHORTCUT) && !event.repeat) {
 				event.preventDefault();
-				setLoaded(true);
-				setOpen((previous) => !previous);
+				onShortcut();
 			}
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, []);
+	const showKeyboardShortcuts = () => {
+		if (sheetFailed) {
+			showUnavailable("the keyboard shortcuts");
+			return;
+		}
+		setSheetOpen(true);
+	};
 	return (
 		<>
 			<CommandPaletteButton
-				onOpen={() => {
-					setLoaded(true);
-					setOpen(true);
-				}}
+				onOpen={openPalette}
 				onPrepare={() => {
 					// The open reports a failed load, through the boundary below.
 					loadCommandPalette().catch(() => undefined);
@@ -463,21 +513,35 @@ function CommandPaletteControls({ onSendFeedback }: { onSendFeedback: () => void
 					getResetKey={() => 0}
 					onCatch={() => {
 						setOpen(false);
-						toast.error("We could not open the search.", {
-							action: { label: "Reload page", onClick: () => window.location.reload() },
-						});
+						setFailed(true);
+						showUnavailable("the search");
 					}}
-					errorComponent={CommandPaletteUnavailable}
+					errorComponent={ChunkUnavailable}
 				>
 					<Suspense fallback={null}>
 						<CommandPaletteContainer
 							open={open}
 							onOpenChange={setOpen}
 							onSendFeedback={onSendFeedback}
+							onShowKeyboardShortcuts={showKeyboardShortcuts}
 						/>
 					</Suspense>
 				</CatchBoundary>
 			)}
+			<CatchBoundary
+				getResetKey={() => 0}
+				// Nobody asked for it yet: the next request reports it.
+				onCatch={() => setSheetFailed(true)}
+				errorComponent={ChunkUnavailable}
+			>
+				<Suspense fallback={null}>
+					<KeyboardShortcutsContainer
+						sheetOpen={sheetOpen}
+						onSheetOpenChange={setSheetOpen}
+						onSendFeedback={onSendFeedback}
+					/>
+				</Suspense>
+			</CatchBoundary>
 		</>
 	);
 }
@@ -564,11 +628,13 @@ function SidebarToggle() {
 	return (
 		<Tooltip>
 			<TooltipTrigger
-				render={<SidebarTrigger className="-ml-1" aria-keyshortcuts={SIDEBAR_SHORTCUT_ARIA} />}
+				render={
+					<SidebarTrigger className="-ml-1" aria-keyshortcuts={shortcutAria(SIDEBAR_SHORTCUT)} />
+				}
 			/>
 			<TooltipContent side="bottom">
 				<span className="flex items-center gap-2">
-					Toggle sidebar <Kbd>{SIDEBAR_SHORTCUT_LABEL}</Kbd>
+					Toggle sidebar <Kbd>{shortcutLabel(SIDEBAR_SHORTCUT)}</Kbd>
 				</span>
 			</TooltipContent>
 		</Tooltip>

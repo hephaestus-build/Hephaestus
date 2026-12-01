@@ -11,6 +11,7 @@ import {
 	FlaskConical,
 	Gauge,
 	Handshake,
+	Keyboard,
 	KeyRound,
 	LibraryBig,
 	LifeBuoy,
@@ -52,6 +53,7 @@ import {
 	Command as CommandRoot,
 } from "@/components/ui/command";
 import { COMMAND_GROUPS, type Command } from "@/lib/commands/command-list";
+import { shortcutAria, shortcutLabel } from "@/lib/keyboard-shortcuts";
 
 /** The sidebar's icon for the same page, so that a page looks the same in both. */
 const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
@@ -91,6 +93,7 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"user-settings": UserRoundCog,
 	"toggle-sidebar": PanelLeft,
 	"send-product-feedback": MessageSquarePlus,
+	"keyboard-shortcuts": Keyboard,
 	"theme-light": Sun,
 	"theme-dark": Moon,
 	"theme-system": Monitor,
@@ -165,14 +168,16 @@ export function CommandPalette({ open, onOpenChange, commands, onRun }: CommandP
 										value={command.id}
 										label={command.label}
 										keywords={[...command.keywords]}
-										aria-keyshortcuts={command.shortcut?.aria}
+										aria-keyshortcuts={command.shortcut && shortcutAria(command.shortcut)}
 									>
 										<CommandItemIcon>
 											<CommandIcon command={command} />
 										</CommandItemIcon>
 										<CommandItemText>{command.label}</CommandItemText>
 										{command.shortcut && (
-											<CommandShortcut aria-hidden>{command.shortcut.label}</CommandShortcut>
+											<CommandShortcut aria-hidden>
+												{shortcutLabel(command.shortcut)}
+											</CommandShortcut>
 										)}
 									</CommandItem>
 								))}

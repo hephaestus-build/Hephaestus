@@ -24,7 +24,7 @@ export const Default: Story = {
 	},
 };
 
-/** A phone shows the icon only, under the same name. */
+/** Below the large breakpoint, the button shows the icon only, under the same name. */
 export const Compact: Story = {
 	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
 	play: async ({ canvas }) => {

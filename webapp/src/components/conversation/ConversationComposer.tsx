@@ -10,7 +10,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { readDraft, writeDraft } from "@/lib/composer-drafts";
-import { isComposing } from "@/lib/keyboard-shortcuts";
+import { isComposing, isShortcut, SEND_SHORTCUT } from "@/lib/keyboard-shortcuts";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
@@ -145,8 +145,11 @@ function ComposerForm({
 					onChange={(event) => setInput(event.target.value)}
 					enterKeyHint={touch ? "enter" : "send"}
 					onKeyDown={(event) => {
-						const sends = touch ? event.metaKey || event.ctrlKey : !event.shiftKey;
-						if (event.key === "Enter" && sends && !isComposing(event.nativeEvent)) {
+						// On a touch screen Enter starts a new line, and the send shortcut sends.
+						const sends = touch
+							? isShortcut(event.nativeEvent, SEND_SHORTCUT)
+							: event.key === "Enter" && !event.shiftKey && !isComposing(event.nativeEvent);
+						if (sends) {
 							event.preventDefault();
 							event.currentTarget.form?.requestSubmit();
 						}

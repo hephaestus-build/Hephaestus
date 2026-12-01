@@ -2,10 +2,11 @@ import { type LinkOptions, linkOptions } from "@tanstack/react-router";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 import {
-	FEEDBACK_SHORTCUT_ARIA,
-	FEEDBACK_SHORTCUT_LABEL,
-	SIDEBAR_SHORTCUT_ARIA,
-	SIDEBAR_SHORTCUT_LABEL,
+	FEEDBACK_SHORTCUT,
+	goToShortcut,
+	type KeyboardShortcut,
+	SHORTCUTS_SHEET_SHORTCUT,
+	SIDEBAR_SHORTCUT,
 } from "@/lib/keyboard-shortcuts";
 
 /**
@@ -25,18 +26,24 @@ export const COMMAND_GROUPS = [
 
 export type CommandGroup = (typeof COMMAND_GROUPS)[number];
 
-/** A shortcut that already works without the palette: the palette shows it, and never adds one. */
-export interface CommandShortcut {
-	/** What the key cap shows, such as `⌘B` or `Ctrl+B`. */
-	label: string;
-	/** The `aria-keyshortcuts` value. */
-	aria: string;
-}
+/**
+ * The letter after G that goes to a page that every member's sidebar offers. Stable across releases:
+ * people learn them. Administration pages get none.
+ */
+export const GO_TO_LETTERS: ReadonlyMap<string, string> = new Map([
+	["practice-profile", "p"],
+	["activity", "a"],
+	["ask-hephaestus", "h"],
+	["workspace-activity", "w"],
+	["teams", "t"],
+	["user-settings", "s"],
+]);
 
 /** An action that the palette cannot express as a page. The app shell runs it. */
 export type CommandAction =
 	| { type: "toggle-sidebar" }
 	| { type: "send-product-feedback" }
+	| { type: "show-keyboard-shortcuts" }
 	| { type: "set-theme"; theme: "light" | "dark" | "system" }
 	| {
 			type: "switch-workspace";
@@ -54,7 +61,8 @@ interface CommandBase {
 	group: CommandGroup;
 	/** Other words that find the command. */
 	keywords: readonly string[];
-	shortcut?: CommandShortcut;
+	/** The app listens for it outside the palette; the palette only shows it. */
+	shortcut?: KeyboardShortcut;
 }
 
 export type Command =
@@ -97,13 +105,24 @@ export function commandList({
 		group: CommandGroup,
 		link: LinkOptions,
 		keywords: readonly string[] = [],
-	) => commands.push({ kind: "page", id, label, group, keywords, link });
+	) => {
+		const letter = GO_TO_LETTERS.get(id);
+		commands.push({
+			kind: "page",
+			id,
+			label,
+			group,
+			keywords,
+			link,
+			shortcut: letter === undefined ? undefined : goToShortcut(letter),
+		});
+	};
 	const action = (
 		id: string,
 		label: string,
 		group: CommandGroup,
 		command: CommandAction,
-		options: { keywords?: readonly string[]; shortcut?: CommandShortcut } = {},
+		options: { keywords?: readonly string[]; shortcut?: KeyboardShortcut } = {},
 	) =>
 		commands.push({
 			kind: "action",
@@ -355,7 +374,7 @@ export function commandList({
 		{ type: "toggle-sidebar" },
 		{
 			keywords: ["navigation"],
-			shortcut: { label: SIDEBAR_SHORTCUT_LABEL, aria: SIDEBAR_SHORTCUT_ARIA },
+			shortcut: SIDEBAR_SHORTCUT,
 		},
 	);
 	action(
@@ -365,8 +384,15 @@ export function commandList({
 		{ type: "send-product-feedback" },
 		{
 			keywords: ["bug", "idea", "report"],
-			shortcut: { label: FEEDBACK_SHORTCUT_LABEL, aria: FEEDBACK_SHORTCUT_ARIA },
+			shortcut: FEEDBACK_SHORTCUT,
 		},
+	);
+	action(
+		"keyboard-shortcuts",
+		"Keyboard shortcuts",
+		"Actions",
+		{ type: "show-keyboard-shortcuts" },
+		{ keywords: ["keys", "help"], shortcut: SHORTCUTS_SHEET_SHORTCUT },
 	);
 	const themeKeywords = ["theme", "appearance", "mode"];
 	action(

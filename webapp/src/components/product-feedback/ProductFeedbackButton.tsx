@@ -4,7 +4,7 @@ import type { Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { FEEDBACK_SHORTCUT_ARIA, FEEDBACK_SHORTCUT_LABEL } from "@/lib/keyboard-shortcuts";
+import { FEEDBACK_SHORTCUT, shortcutAria, shortcutLabel } from "@/lib/keyboard-shortcuts";
 
 export interface ProductFeedbackButtonProps {
 	onSendFeedback: () => void;
@@ -28,7 +28,7 @@ export function ProductFeedbackButton({
 						variant="ghost"
 						className="w-8 sm:w-auto"
 						aria-label="Send feedback about Hephaestus"
-						aria-keyshortcuts={FEEDBACK_SHORTCUT_ARIA}
+						aria-keyshortcuts={shortcutAria(FEEDBACK_SHORTCUT)}
 						onClick={onSendFeedback}
 						onPointerEnter={onPrepare}
 						onFocus={onPrepare}
@@ -40,7 +40,7 @@ export function ProductFeedbackButton({
 			</TooltipTrigger>
 			<TooltipContent>
 				<span className="flex items-center gap-2">
-					Send feedback about Hephaestus <Kbd>{FEEDBACK_SHORTCUT_LABEL}</Kbd>
+					Send feedback about Hephaestus <Kbd>{shortcutLabel(FEEDBACK_SHORTCUT)}</Kbd>
 				</span>
 			</TooltipContent>
 		</Tooltip>

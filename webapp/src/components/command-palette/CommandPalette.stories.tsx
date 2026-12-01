@@ -137,6 +137,7 @@ export const NoWorkspace: Story = {
 			"User settings",
 			"Toggle sidebar",
 			"Send feedback about Hephaestus",
+			"Keyboard shortcuts",
 			"Light",
 			"Dark",
 			"System",
@@ -181,9 +182,18 @@ export const LongList: Story = {
 export const RunsFromTheKeyboard: Story = {
 	play: async ({ args }) => {
 		await userEvent.type(await search(), "activity");
-		await expect(screen.getAllByRole("option").map((option) => option.textContent)).toStrictEqual([
-			"Activity",
-			"Workspace activity",
+		await expect(
+			screen.getAllByRole("option").map((option) => option.getAttribute("aria-keyshortcuts")),
+		).toStrictEqual([null, null]);
+		// Each shows its Go to keys, G then a letter, which ARIA has no notation for.
+		const shown = screen.getAllByRole("option").map((option) => [
+			// The search wraps the matched letters in <mark>, so the name is not the span's own text.
+			option.querySelector("[data-slot=command-item-text]")?.textContent,
+			option.querySelector("[data-slot=command-shortcut]")?.textContent,
+		]);
+		await expect(shown).toStrictEqual([
+			["Activity", "\u2066G\u2069 \u2066A\u2069"],
+			["Workspace activity", "\u2066G\u2069 \u2066W\u2069"],
 		]);
 		await userEvent.keyboard("{ArrowDown}{Enter}");
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());

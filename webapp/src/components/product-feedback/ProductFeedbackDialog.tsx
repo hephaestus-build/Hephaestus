@@ -19,10 +19,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-	FEEDBACK_SHORTCUT_LABEL,
-	isComposing,
-	SEND_SHORTCUT_ARIA,
-	SEND_SHORTCUT_LABEL,
+	FEEDBACK_SHORTCUT,
+	isShortcut,
+	SEND_SHORTCUT,
+	shortcutAria,
+	shortcutLabel,
 } from "@/lib/keyboard-shortcuts";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
@@ -222,11 +223,7 @@ export function ProductFeedbackDialog({
 							}}
 							// On the form, so that it also sends from the box and not only from the text.
 							onKeyDown={(event) => {
-								if (
-									(event.metaKey || event.ctrlKey) &&
-									!isComposing(event.nativeEvent) &&
-									event.key === "Enter"
-								) {
+								if (isShortcut(event.nativeEvent, SEND_SHORTCUT)) {
 									event.preventDefault();
 									event.currentTarget.requestSubmit();
 								}
@@ -236,7 +233,7 @@ export function ProductFeedbackDialog({
 								<DialogPrimitive.Title className="flex min-w-0 flex-1 items-center gap-2 text-base leading-none font-medium">
 									Send feedback
 									<Kbd aria-hidden className="pointer-coarse:hidden">
-										{FEEDBACK_SHORTCUT_LABEL}
+										{shortcutLabel(FEEDBACK_SHORTCUT)}
 									</Kbd>
 								</DialogPrimitive.Title>
 								<Tooltip>
@@ -341,11 +338,15 @@ export function ProductFeedbackDialog({
 								)}
 							</div>
 							<div className="flex shrink-0 justify-end border-t bg-muted/50 px-4 py-3">
-								<Button pending={isSubmitting} type="submit" aria-keyshortcuts={SEND_SHORTCUT_ARIA}>
+								<Button
+									pending={isSubmitting}
+									type="submit"
+									aria-keyshortcuts={shortcutAria(SEND_SHORTCUT)}
+								>
 									{isSubmitting ? "Sending…" : "Send"}
 									{!isSubmitting && (
 										<span aria-hidden className="text-xs opacity-70 pointer-coarse:hidden">
-											{SEND_SHORTCUT_LABEL}
+											{shortcutLabel(SEND_SHORTCUT)}
 										</span>
 									)}
 								</Button>
