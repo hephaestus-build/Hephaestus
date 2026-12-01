@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -43,6 +44,7 @@ import org.mockito.ArgumentCaptor;
 class SetupReviewSchedulerTest {
     private static final long WS = 7;
     private static final Instant CREATED = Instant.parse("2026-12-01T06:00:00.123456Z");
+    private static final Instant DUE = CREATED.plus(Duration.ofDays(1));
     private static final BigDecimal BUDGET = new BigDecimal("10.0000");
 
     private final ReviewSetupRepository setups = mock(ReviewSetupRepository.class);
@@ -70,15 +72,17 @@ class SetupReviewSchedulerTest {
     void setUp() {
         when(setups.findScheduled())
                 .thenReturn(List.of(new ScheduledSetup(setup, WS, ReviewCadence.DAILY, CREATED, BUDGET)));
-        when(scope.select(eq(WS), eq("scm.repository"), any(), any(), anyInt())).thenReturn(List.of(11L, 12L, 13L));
-        when(reviews.findByRequestKeys(eq(WS), anyCollection())).thenAnswer(call -> {
+        when(scope.select(anyLong(), eq("scm.repository"), any(), any(), anyInt()))
+                .thenReturn(List.of(11L, 12L, 13L));
+        when(reviews.findScheduledIdsSince(anyLong(), any(), any())).thenAnswer(call -> Set.copyOf(started.values()));
+        when(reviews.findByRequestKeys(anyLong(), anyCollection())).thenAnswer(call -> {
             Collection<UUID> keys = call.getArgument(1);
             return started.entrySet().stream()
                     .filter(entry -> keys.contains(entry.getKey()))
                     .map(entry -> (ReviewRepository.KeyedReview) new Keyed(entry.getKey(), entry.getValue()))
                     .toList();
         });
-        when(spend.remaining(eq(WS), eq(BUDGET), anySet())).thenAnswer(call -> {
+        when(spend.remaining(anyLong(), eq(BUDGET), anySet())).thenAnswer(call -> {
             Set<UUID> ids = call.getArgument(2);
             var used = spent.entrySet().stream()
                     .filter(entry -> ids.contains(entry.getKey()))
@@ -145,19 +149,82 @@ class SetupReviewSchedulerTest {
     }
 
     @Test
-    void shouldGoOnToTheNextRepositoryWhenOneIsIneligibleAndStopForASetupThatIsRefused() {
-        var now = CREATED.plus(Duration.ofDays(1)).plusSeconds(60);
+    void shouldGoOnToTheNextRepositoryWhenOneIsIneligible() {
         when(requests.request(any(), any()))
                 .thenThrow(new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "no"))
                 .thenAnswer(call -> start(call.getArgument(0)));
 
-        scheduler.run(now);
+        scheduler.run(DUE.plusSeconds(60));
+
+        assertThat(askedRepositories(2)).containsExactly(11L, 12L);
+    }
+
+    @Test
+    void shouldGoOnToTheNextRepositoryWhenTheRequestForOneFails() {
+        when(requests.request(any(), any()))
+                .thenThrow(new IllegalStateException("The repository has no default branch."))
+                .thenAnswer(call -> start(call.getArgument(0)));
+
+        scheduler.run(DUE.plusSeconds(60));
+
+        assertThat(askedRepositories(2)).containsExactly(11L, 12L);
+    }
+
+    @Test
+    void shouldAskNoOtherRepositoryWhenTheSetupIsRefused() {
+        when(requests.request(any(), any()))
+                .thenThrow(new ReviewRequestRejected(ReviewRequestRejected.Reason.SETUP_UNSUPPORTED, "no"));
+
+        scheduler.run(DUE.plusSeconds(60));
+
+        assertThat(askedRepositories(1)).containsExactly(11L);
+    }
+
+    @Test
+    void shouldEndOneWorkspacesTurnWhenAScanIsActiveAndGoOnWithAnotherWorkspace() {
+        UUID later = UUID.randomUUID();
+        UUID elsewhere = UUID.randomUUID();
+        when(setups.findScheduled())
+                .thenReturn(List.of(
+                        new ScheduledSetup(setup, WS, ReviewCadence.DAILY, CREATED, BUDGET),
+                        new ScheduledSetup(later, WS, ReviewCadence.DAILY, CREATED, BUDGET),
+                        new ScheduledSetup(elsewhere, WS + 1, ReviewCadence.DAILY, CREATED, BUDGET)));
+        when(requests.request(any(), any())).thenThrow(scanActive()).thenAnswer(call -> start(call.getArgument(0)));
+
+        scheduler.run(DUE.plusSeconds(60));
 
         var asked = ArgumentCaptor.forClass(SetupReviewRequest.class);
         verify(requests, times(2)).request(asked.capture(), any());
-        assertThat(asked.getAllValues())
-                .extracting(request -> ((ReviewedItem.RepositoryCommit) request.item()).repositoryItemId())
-                .containsExactly(11L, 12L);
+        assertThat(asked.getAllValues()).extracting(SetupReviewRequest::setupId).containsExactly(setup, elsewhere);
+    }
+
+    @Test
+    void shouldScheduleNoReviewWhenTheReviewScopeIsLargerThanABatchMayBe() {
+        when(scope.select(anyLong(), eq("scm.repository"), any(), any(), anyInt()))
+                .thenReturn(LongStream.rangeClosed(1, 5001).boxed().toList());
+
+        scheduler.run(DUE.plusSeconds(60));
+
+        verify(requests, never()).request(any(), any());
+    }
+
+    @Test
+    void shouldAskNothingForADueTimeThatIsDone() {
+        for (long repository : List.of(11L, 12L, 13L))
+            started.put(SetupReviewRequest.scheduleKey(setup, DUE, repository), UUID.randomUUID());
+
+        scheduler.run(DUE.plusSeconds(60));
+
+        verify(requests, never()).request(any(), any());
+    }
+
+    @Test
+    void shouldWaitWhileAnAttemptOfTheDueTimeHasNoPrice() {
+        when(spend.remaining(eq(WS), eq(BUDGET), anySet())).thenReturn(new ReviewBatchSpend.Snapshot(null, false));
+
+        scheduler.run(DUE.plusSeconds(60));
+
+        verify(requests, never()).request(any(), any());
     }
 
     @Test
@@ -170,6 +237,14 @@ class SetupReviewSchedulerTest {
         scheduler.run(CREATED.plusSeconds(60));
 
         verify(requests, never()).request(any(), any());
+    }
+
+    private List<Long> askedRepositories(int count) {
+        var asked = ArgumentCaptor.forClass(SetupReviewRequest.class);
+        verify(requests, times(count)).request(asked.capture(), any());
+        return asked.getAllValues().stream()
+                .map(request -> ((ReviewedItem.RepositoryCommit) request.item()).repositoryItemId())
+                .toList();
     }
 
     private UUID start(SetupReviewRequest request) {

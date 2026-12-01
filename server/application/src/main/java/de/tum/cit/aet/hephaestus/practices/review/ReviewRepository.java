@@ -294,6 +294,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     List<KeyedReview> findByRequestKeys(
             @Param("workspaceId") long workspaceId, @Param("requestKeys") Collection<UUID> requestKeys);
 
+    /** The scheduled reviews of a setup since {@code since}: the reviews of one due time, which share its budget. */
+    @Query("""
+        SELECT r.id FROM Review r
+         WHERE r.workspaceId = :workspaceId AND r.setupId = :setupId
+           AND r.origin = de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin.SCHEDULE AND r.createdAt >= :since
+        """)
+    Set<UUID> findScheduledIdsSince(
+            @Param("workspaceId") long workspaceId, @Param("setupId") UUID setupId, @Param("since") Instant since);
+
     Optional<Review> findByWorkspaceIdAndEventId(long workspaceId, UUID eventId);
 
     @Query("""

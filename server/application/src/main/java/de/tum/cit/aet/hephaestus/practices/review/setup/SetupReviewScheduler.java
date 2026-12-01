@@ -56,6 +56,9 @@ public class SetupReviewScheduler {
     private static final String REPOSITORY = "scm.repository";
     private static final Logger log = LoggerFactory.getLogger(SetupReviewScheduler.class);
 
+    /** Under the lock's ten minutes; past it the next tick picks up what is still due, as for the recurring check. */
+    private static final Duration TICK_BUDGET = Duration.ofMinutes(5);
+
     private final ReviewSetupRepository setups;
     private final SetupReviewRequests requests;
     private final ReviewRepository reviews;
@@ -71,8 +74,10 @@ public class SetupReviewScheduler {
 
     /** One pass over every scheduled setup at {@code now}. */
     public void run(Instant now) {
+        var deadline = Instant.now().plus(TICK_BUDGET);
         Set<Long> turnEnded = new HashSet<>();
         for (var setup : setups.findScheduled()) {
+            if (!Instant.now().isBefore(deadline)) return;
             if (turnEnded.contains(setup.workspaceId())) continue;
             var dueAt = dueAt(setup.createdAt(), setup.cadence(), now);
             if (dueAt.isEmpty()) continue;
@@ -100,7 +105,16 @@ public class SetupReviewScheduler {
         long ws = setup.workspaceId();
         if (reviews.existsByWorkspaceIdAndKindAndStatusIn(
                 ws, ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING))) return false;
-        Map<Long, UUID> keys = scope.select(ws, REPOSITORY, null, null, properties.maxItems()).stream()
+        var selected = scope.select(ws, REPOSITORY, null, null, properties.maxItems() + 1);
+        if (selected.size() > properties.maxItems()) {
+            // As the recurring check refuses a scope that is too large, rather than review only part of it.
+            log.info(
+                    "Setup {} schedules no review: the review scope is larger than {} items",
+                    setup.id(),
+                    properties.maxItems());
+            return true;
+        }
+        Map<Long, UUID> keys = selected.stream()
                 .collect(Collectors.toMap(
                         repository -> repository,
                         repository -> SetupReviewRequest.scheduleKey(setup.id(), dueAt, repository),
@@ -110,9 +124,11 @@ public class SetupReviewScheduler {
         var started = reviews.findByRequestKeys(ws, keys.values()).stream()
                 .collect(Collectors.toMap(
                         ReviewRepository.KeyedReview::getRequestKey, ReviewRepository.KeyedReview::getId));
-        // An unpriced attempt leaves the share unknown: the due time waits until it has a price.
-        var remaining = spend.remaining(ws, setup.budgetUsd(), Set.copyOf(started.values()));
-        if (remaining.exhausted()) return true;
+        // Every scheduled review of the setup since the due time shares the budget, also one whose repository has left
+        // the scope since. An unpriced attempt leaves the share unknown: the due time waits until it has a price.
+        var remaining = spend.remaining(ws, setup.budgetUsd(), reviews.findScheduledIdsSince(ws, setup.id(), dueAt));
+        var cap = remaining.remainingUsd();
+        if (remaining.exhausted() || cap == null) return true;
         for (var repository : keys.entrySet()) {
             if (started.containsKey(repository.getValue())) continue;
             try {
@@ -124,7 +140,7 @@ public class SetupReviewScheduler {
                                 ReviewOrigin.SCHEDULE,
                                 repository.getValue(),
                                 null),
-                        remaining.remainingUsd());
+                        cap);
                 // One scan at a time: the next repository waits for this one.
                 return false;
             } catch (ReviewRequestRejected refusal) {
@@ -144,6 +160,14 @@ public class SetupReviewScheduler {
                                 dueAt,
                                 refusal.reason());
                 }
+            } catch (RuntimeException failure) {
+                // As a batch does with one item: the repository's failure does not hold up the others.
+                log.warn(
+                        "Setup {} could not ask for a review of repository item {} at {}",
+                        setup.id(),
+                        repository.getKey(),
+                        dueAt,
+                        failure);
             }
         }
         return true;

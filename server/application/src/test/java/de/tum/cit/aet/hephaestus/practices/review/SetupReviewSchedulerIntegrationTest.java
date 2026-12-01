@@ -140,11 +140,7 @@ class SetupReviewSchedulerIntegrationTest extends ScanEndToEndFixtures {
         UUID requestOnly =
                 setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream, "req"));
         // Course policy P2: a team review runs only on request, so a schedule never starts one.
-        UUID team = setup(upstream.workspace(), REPOSITORY, "TEAM", BUDGET, filePractice(upstream, "team"));
-        jdbc.update(
-                "UPDATE review_setup SET cadence = 'DAILY', created_at = ? WHERE id = ?",
-                Timestamp.from(created),
-                team);
+        UUID team = scheduledSetup(upstream.workspace(), "TEAM", "DAILY", created, filePractice(upstream, "team"));
 
         scheduler.run(Instant.now());
         for (UUID setup : List.of(turnedOff, removed, requestOnly, team))
@@ -187,21 +183,36 @@ class SetupReviewSchedulerIntegrationTest extends ScanEndToEndFixtures {
     }
 
     private UUID scheduled(Upstream upstream, String cadence, Instant created) {
-        UUID setup = setup(upstream.workspace(), REPOSITORY, "OPERATIONAL", BUDGET, filePractice(upstream, cadence));
-        jdbc.update(
-                "UPDATE review_setup SET cadence = ?, created_at = ? WHERE id = ?",
-                cadence,
-                Timestamp.from(created),
-                setup);
-        return setup;
+        return scheduledSetup(upstream.workspace(), "OPERATIONAL", cadence, created, filePractice(upstream, cadence));
     }
 
     private void scheduled(Workspace workspace, Instant created, Practice practice) {
-        UUID setup = setup(workspace, REPOSITORY, "OPERATIONAL", BUDGET, practice);
+        scheduledSetup(workspace, "OPERATIONAL", "DAILY", created, practice);
+    }
+
+    /**
+     * A setup of a repository with a cadence, written with its creation time: the setup's guard refuses a later change
+     * of {@code created_at}, which the due time is computed from.
+     */
+    private UUID scheduledSetup(
+            Workspace workspace, String audience, String cadence, Instant created, Practice practice) {
+        UUID id = UUID.randomUUID();
         jdbc.update(
-                "UPDATE review_setup SET cadence = 'DAILY', created_at = ? WHERE id = ?",
-                Timestamp.from(created),
-                setup);
+                "INSERT INTO review_setup(id, workspace_id, name, item_kind, audience, evidence_slots, cadence, budget_usd,"
+                        + " enabled, created_at) VALUES (?, ?, 'Scheduled check', ?, ?, '[]'::jsonb, ?, ?, true, ?)",
+                id,
+                workspace.getId(),
+                REPOSITORY,
+                audience,
+                cadence,
+                BUDGET,
+                Timestamp.from(created));
+        jdbc.update(
+                "INSERT INTO review_setup_practice(setup_id, practice_id, workspace_id) VALUES (?, ?, ?)",
+                id,
+                practice.getId(),
+                workspace.getId());
+        return id;
     }
 
     private Practice filePractice(Upstream upstream, String name) {
