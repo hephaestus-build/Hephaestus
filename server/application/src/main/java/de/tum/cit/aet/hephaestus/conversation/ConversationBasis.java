@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.OutlineDocumentStates;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceRevisionTexts;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -36,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>A basis can also read a source outside the conversation ({@link BasisSourceEdge}): the handoff that releases the
  * documents archive binds each mirrored document whose words a file of it holds ({@link #bindSources}). When the
  * document loses its words, {@link #entriesThatReadSources} finds what the attempts that opened the file stored. An
- * attempt still running is stopped by the revocation of its sandbox ({@link ConversationContextChanges}).
+ * attempt that ends later stores nothing ({@link #lostSource}), and the sandboxes of the accounts still reading are
+ * revoked ({@link ConversationContextChanges}).
  *
  * <p>Document fetches, {@code load_context} and the archive's repository files are not bound yet: their copies still
  * follow the copying tool results ({@link ConversationEntryRepository#COPIES_PERSON_DATA}).
@@ -52,6 +55,7 @@ public class ConversationBasis {
     private final ConversationTurnRepository turns;
     private final ConversationRepository conversations;
     private final AdviceRevisionTexts adviceTexts;
+    private final OutlineDocumentStates outlineDocuments;
 
     /**
      * A source outside the conversation that a file of the documents archive holds.
@@ -83,16 +87,21 @@ public class ConversationBasis {
 
     /**
      * Binds the archive's sources to the turn's current attempt, under the shared lock of its tree. The caller is the
-     * handoff that releases the archive: it holds the sandbox and the turn, so an erasure that revokes the sandbox
-     * either waits for these rows or refuses the handoff.
+     * handoff that releases the archive: it shares the workspace's context fence and holds the sandbox and the turn.
+     * An erasure that committed before it is visible, so a document that the build read and that lost its words since
+     * refuses the bind: the caller rebuilds the context on current data.
+     *
+     * @return whether every source still holds its words; nothing is bound otherwise
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void bindSources(long workspaceId, UUID turnId, Collection<Source> sources) {
-        if (sources.isEmpty()) return;
+    public boolean bindSources(long workspaceId, UUID turnId, Collection<Source> sources) {
+        if (sources.isEmpty()) return true;
+        Set<Long> read = sources.stream().map(Source::id).collect(Collectors.toSet());
+        if (!outlineDocuments.live(workspaceId, read).containsAll(read)) return false;
         ConversationTurn turn = turns.findByIdAndWorkspaceId(turnId, workspaceId)
                 .orElseThrow(() -> new IllegalStateException("Conversation turn " + turnId + " is gone"));
         UUID attemptBasis = turn.getBasisId();
-        if (attemptBasis == null) return;
+        if (attemptBasis == null) return true;
         UUID root = conversations
                 .findByIdAndWorkspaceId(turn.getConversationId(), workspaceId)
                 .orElseThrow()
@@ -109,6 +118,7 @@ public class ConversationBasis {
                         group.kind().name(),
                         group.file(),
                         ids.toArray(Long[]::new)));
+        return true;
     }
 
     private record ArchiveFile(BasisSourceEdge.SourceKind kind, String file) {}
@@ -133,13 +143,31 @@ public class ConversationBasis {
     }
 
     /**
-     * Whether a source of the basis was erased after the attempt read it: an entry, or an advice revision that lost its
-     * text. The caller holds a lock of its tree.
+     * Whether a source of the basis was erased after the attempt read it: an entry, an advice revision that lost its
+     * text, or an Outline document that is tombstoned or gone. The caller holds a lock of its tree.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lostSource(long workspaceId, UUID basisId) {
         return edges.hasErasedEntry(workspaceId, basisId)
-                || adviceTexts.anyWithoutText(workspaceId, adviceEdges.revisionsOf(workspaceId, basisId));
+                || adviceTexts.anyWithoutText(workspaceId, adviceEdges.revisionsOf(workspaceId, basisId))
+                || lostOutlineDocument(workspaceId, basisId);
+    }
+
+    private boolean lostOutlineDocument(long workspaceId, UUID basisId) {
+        List<Long> read =
+                sourceEdges.findSourceIds(workspaceId, basisId, BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT.name());
+        return !read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read);
+    }
+
+    /**
+     * The accounts whose turns not ended read one of these sources in their current attempt. Call it after {@link
+     * #entriesThatReadSources} holds their trees.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Long> accountsStillReading(
+            long workspaceId, BasisSourceEdge.SourceKind kind, Collection<Long> sourceIds) {
+        if (sourceIds.isEmpty()) return List.of();
+        return sourceEdges.findAccountsOfOpenReaders(workspaceId, kind.name(), sourceIds.toArray(Long[]::new));
     }
 
     /**

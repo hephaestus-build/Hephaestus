@@ -84,7 +84,7 @@ public class ConversationTurns {
         if (!conversations.tryShareContext(sandbox.workspaceId())) throw busy();
     }
 
-    private static ErrorResponseException busy() {
+    static ErrorResponseException busy() {
         var busy = new ErrorResponseException(HttpStatus.SERVICE_UNAVAILABLE);
         busy.setDetail("Conversation context is being erased");
         busy.getHeaders().set("Retry-After", "1");

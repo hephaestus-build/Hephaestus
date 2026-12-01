@@ -28,9 +28,13 @@ public class ConversationTurnContextStore {
         turns.held(workspaceId, turnId, epoch, runId).recordOutlineContext(sources);
     }
 
-    /** Binds the documents archive's sources in the handoff that releases it ({@link ConversationBasis#bindSources}). */
+    /**
+     * Binds the documents archive's sources in the handoff that releases it ({@link ConversationBasis#bindSources}).
+     *
+     * @return whether every source still holds its words
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void bindSources(long workspaceId, UUID turnId, Collection<ConversationBasis.Source> sources) {
-        basis.bindSources(workspaceId, turnId, sources);
+    public boolean bindSources(long workspaceId, UUID turnId, Collection<ConversationBasis.Source> sources) {
+        return basis.bindSources(workspaceId, turnId, sources);
     }
 }

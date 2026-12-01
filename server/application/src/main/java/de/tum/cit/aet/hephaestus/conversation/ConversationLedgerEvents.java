@@ -50,8 +50,25 @@ public final class ConversationLedgerEvents {
      * Data of the workspace that a Hephaestus turn may have staged changed: a person was erased, chose not to have AI read
      * their work, or a repository was hidden or no longer monitored. The server revokes the conversation sandboxes
      * of the workspace, so no running turn reads a copy that is no longer allowed.
+     *
+     * @param accountIds the accounts whose conversations read what changed, or {@code null} for every account of the
+     *     workspace: only their sandboxes, partial answers and streams change
      */
-    public record ContextChanged(long workspaceId) implements LedgerChanged {}
+    public record ContextChanged(long workspaceId, @Nullable List<Long> accountIds) implements LedgerChanged {
+        public ContextChanged {
+            accountIds = accountIds == null ? null : List.copyOf(accountIds);
+        }
+
+        public ContextChanged(long workspaceId) {
+            this(workspaceId, null);
+        }
+
+        /** Whether the change reaches this account's conversations. */
+        public boolean reaches(long accountId) {
+            List<Long> accounts = accountIds;
+            return accounts == null || accounts.contains(accountId);
+        }
+    }
 
     /** Removal changes the scope of the owner's entire conversation tree. */
     public record ScopeChanged(long workspaceId, long accountId) implements LedgerChanged {}

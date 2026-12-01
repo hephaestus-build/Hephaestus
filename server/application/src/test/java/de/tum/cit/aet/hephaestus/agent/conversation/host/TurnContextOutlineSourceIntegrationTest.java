@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunsFixtures;
-import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
@@ -43,8 +42,10 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineMirrorRetentionService;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -59,6 +60,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.ErrorResponseException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -162,8 +164,8 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     /**
-     * A tombstone that commits after the build read the document and before the handoff binds it revokes the sandbox,
-     * so the handoff is refused and the archive never leaves.
+     * A tombstone that commits after the build read the document and before the handoff binds it: the bind finds the
+     * document gone and answers 503, so the loop asks again and the archive never leaves. No sandbox is revoked.
      */
     @Test
     void shouldRefuseTheContextWhenItsDocumentIsTombstonedDuringTheBuild() {
@@ -181,8 +183,43 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         TurnSandboxRunKind kind = kind(contexts);
         SandboxRun run = claim(kind);
 
-        assertThatThrownBy(() -> kind.context(run)).isInstanceOf(StaleRunException.class);
+        assertThatThrownBy(() -> kind.context(run))
+                .isInstanceOfSatisfying(
+                        ErrorResponseException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(503));
         assertThat(sources(turn.getId())).isEmpty();
+        assertThat(sandboxState(run)).isNotEqualTo("DELETING");
+    }
+
+    /**
+     * #5795: a tombstone revokes the sandbox of the turn that read the document, and leaves another account's turn
+     * running.
+     */
+    @Test
+    void shouldRevokeOnlyTheTurnThatReadTheDocumentWhenItIsTombstoned() {
+        OutlineDocument document = document("Release guide");
+        TurnSandboxRunKind kind = kind(ConversationTurnFixtures.contexts(beans));
+        ask(conversation, "How do we release?");
+        SandboxRun reader = claim(kind, conversation);
+        kind.context(reader);
+        User colleague =
+                persistUser("outline-mate-" + UUID.randomUUID().toString().substring(0, 8));
+        ensureMembership(workspace, colleague, Membership.WorkspaceRole.MEMBER);
+        Conversation other = conversations.findOrCreateMain(workspace.getId(), accountId(colleague));
+        ask(other, "What is due today?");
+        SandboxRun bystander = claim(kind, other);
+
+        retention.tombstone(workspace.getId(), connection.getId(), document.getDocumentId(), Instant.now(), null);
+
+        assertThat(sandboxState(reader)).isEqualTo("DELETING");
+        assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
+    }
+
+    private @Nullable String sandboxState(SandboxRun run) {
+        return jdbc.queryForObject(
+                "SELECT state FROM agent_sandbox WHERE id = ?",
+                String.class,
+                run.sandbox().id());
     }
 
     private TurnSandboxRunKind kind(ConversationTurnContexts contexts) {
@@ -211,9 +248,13 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private ConversationTurn ask(String question) {
+        return ask(conversation, question);
+    }
+
+    private ConversationTurn ask(Conversation in, String question) {
         return turns.submit(
                         workspace.getId(),
-                        conversation.getId(),
+                        in.getId(),
                         new ConversationTurnService.Question(
                                 ConversationTurn.Surface.APP,
                                 question,
@@ -224,8 +265,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private SandboxRun claim(TurnSandboxRunKind kind) {
-        var ensured = sandboxes.ensure(
-                workspace.getId(), TurnRunsAdapter.subject(conversation.getId()), AgentSandboxKind.CONVERSATION);
+        return claim(kind, conversation);
+    }
+
+    private SandboxRun claim(TurnSandboxRunKind kind, Conversation in) {
+        var ensured =
+                sandboxes.ensure(workspace.getId(), TurnRunsAdapter.subject(in.getId()), AgentSandboxKind.CONVERSATION);
         var sandbox = sandboxes
                 .authenticate(new SandboxJwt(
                         ensured.id(),

@@ -90,6 +90,13 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("connectionId") long connectionId,
             @Param("collectionId") String collectionId);
 
+    /** The ids among these of the workspace's documents that are not tombstoned. A plain read. */
+    @Query(
+            value = "SELECT id FROM outline_document WHERE workspace_id = :workspaceId"
+                    + " AND id = ANY(CAST(:ids AS bigint[])) AND deleted_at IS NULL",
+            nativeQuery = true)
+    List<Long> findLiveIds(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+
     /** Locks the workspace's mirrored rows, in id order, and returns their ids. */
     @Query(
             value = "SELECT id FROM outline_document WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE",

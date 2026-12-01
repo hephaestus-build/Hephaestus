@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 
 class ConversationContextChangesTest extends BaseUnitTest {
@@ -42,5 +43,29 @@ class ConversationContextChangesTest extends BaseUnitTest {
         assertThat(published)
                 .containsExactly(
                         new ConversationLedgerEvents.ContextChanged(4), new ConversationLedgerEvents.ContextChanged(5));
+    }
+
+    /** #5795: a change for some accounts names them; none names nobody; too many tell the whole workspace. */
+    @Test
+    void shouldNameTheAccountsOfAChangeUpToTheNotificationLimit() {
+        List<Object> published = new ArrayList<>();
+        var changes = new ConversationContextChanges(published::add, mock(ConversationRepository.class));
+
+        changes.changed(1, List.of());
+        changes.changed(1, List.of(7L, 7L));
+        changes.changed(
+                1,
+                LongStream.rangeClosed(1, ConversationContextChanges.MAX_ACCOUNTS + 1)
+                        .boxed()
+                        .toList());
+
+        assertThat(published)
+                .containsExactly(
+                        new ConversationLedgerEvents.ContextChanged(1, List.of(7L)),
+                        new ConversationLedgerEvents.ContextChanged(1));
+        var narrowed = (ConversationLedgerEvents.ContextChanged) published.getFirst();
+        assertThat(narrowed.reaches(7)).isTrue();
+        assertThat(narrowed.reaches(8)).isFalse();
+        assertThat(new ConversationLedgerEvents.ContextChanged(1).reaches(8)).isTrue();
     }
 }

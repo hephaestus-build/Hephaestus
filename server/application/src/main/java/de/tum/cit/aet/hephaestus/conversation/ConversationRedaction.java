@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -112,19 +113,24 @@ public class ConversationRedaction {
      * Redacts the entries and every copy of them, in any workspace, with every entry whose basis read one of them and what
      * derives from those. A tool result among them takes no later answer with it: the caller knows exactly which entries
      * read the source, as an attempt's basis names them.
+     *
+     * @return the accounts whose conversations changed
      */
     @Transactional
-    public void redactWithReaders(Collection<UUID> entryIds) {
-        redactWithCopies(entryIds, false, true);
+    public Set<Long> redactWithReaders(Collection<UUID> entryIds) {
+        return redactWithCopies(entryIds, false, true).stream()
+                .map(ConversationEntryRepository.EntryRef::getAccountId)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private void redactWithCopies(Collection<UUID> entryIds) {
         redactWithCopies(entryIds, false, false);
     }
 
-    private void redactWithCopies(Collection<UUID> entryIds, boolean withCopiedAnswers, boolean withDerivedAnswers) {
+    private List<ConversationEntryRepository.EntryRef> redactWithCopies(
+            Collection<UUID> entryIds, boolean withCopiedAnswers, boolean withDerivedAnswers) {
         if (entryIds.isEmpty()) {
-            return;
+            return List.of();
         }
         UUID[] locked = entryIds.stream().distinct().toArray(UUID[]::new);
         entries.lockTreesOf(locked);
@@ -166,6 +172,7 @@ public class ConversationRedaction {
         byConversation.forEach((conversation, changed) -> ConversationLedgerEvents.EntryChanged.of(
                         conversation.workspaceId(), conversation.id(), conversation.accountId(), changed)
                 .forEach(events::publishEvent));
+        return messages;
     }
 
     private void stopErasedDigest(long workspaceId, UUID turnId) {

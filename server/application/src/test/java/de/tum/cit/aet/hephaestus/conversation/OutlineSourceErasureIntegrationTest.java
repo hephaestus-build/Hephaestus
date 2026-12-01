@@ -66,6 +66,9 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ConversationTurnContextStore contextStore;
 
     @Autowired
+    private ConversationTurnRepository turnRepository;
+
+    @Autowired
     private ConversationContextPathBuilder paths;
 
     @Autowired
@@ -222,6 +225,45 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                         ws,
                         read.turn()))
                 .containsExactly("OUTLINE_DOCUMENT " + document.getId() + " ARCHIVE outline_docs.json");
+    }
+
+    /**
+     * #5795: an attempt that bound a document which is tombstoned before its end stores nothing, also when its sandbox
+     * was not revoked, as a stopped turn's.
+     */
+    @Test
+    void shouldStoreNoWordsOfAnAttemptWhoseDocumentIsTombstonedBeforeItEnds() {
+        OutlineDocument document = document("withdrawn");
+        ConversationTurnService.Submission asked = ask("What does it say?");
+        ConversationTurn turn = claims.claim(asked.turn());
+        String prompt = paths.forTurn(ws, turn.getId(), BERLIN).prompt();
+        transactions.executeWithoutResult(status -> assertThat(contextStore.bindSources(
+                        ws,
+                        turn.getId(),
+                        List.of(new ConversationBasis.Source(
+                                BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, document.getId(), FILE))))
+                .isTrue());
+        retention.tombstone(ws, connection.getId(), document.getDocumentId(), Instant.now(), null);
+
+        turns.end(
+                ws,
+                turn.getId(),
+                turn.getAttempt(),
+                Objects.requireNonNull(turn.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), prompt),
+                                ConversationLedgerFixtures.answer(
+                                        ConversationLedgerFixtures.piId(), "It said to pin versions.")),
+                        null,
+                        null));
+
+        assertThat(ConversationLedgerFixtures.turnEntries(entityManager, ws, turn.getId()))
+                .filteredOn(entry -> entry.getKind() == ConversationEntry.Kind.ANSWER)
+                .allSatisfy(entry -> assertThat(entry.getText()).doesNotContain("pin versions"));
+        assertThat(turnRepository.findById(turn.getId()).orElseThrow().getFailureCause())
+                .isEqualTo(ConversationTurn.CONTEXT_CHANGED_CAUSE);
     }
 
     private record Answered(UUID turn, UUID question, UUID toolResult, UUID answer) {}

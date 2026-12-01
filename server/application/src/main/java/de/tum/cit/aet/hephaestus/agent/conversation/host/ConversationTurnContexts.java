@@ -176,7 +176,8 @@ public class ConversationTurnContexts {
      * the sandbox and the turn ({@link ConversationTurns#read}).
      */
     void bindSources(TurnAttempt turn, Prepared prepared) {
-        turns.bindSources(turn.workspaceId(), turn.turnId(), prepared.sources());
+        // A source erased after the build read it: the loop asks again and gets a context built on current data.
+        if (!turns.bindSources(turn.workspaceId(), turn.turnId(), prepared.sources())) throw ConversationTurns.busy();
     }
 
     private Map<String, byte[]> prettyDocuments(Map<String, byte[]> documents) {
