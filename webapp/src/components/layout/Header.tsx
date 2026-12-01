@@ -40,6 +40,8 @@ export interface HeaderProps {
 	username?: string;
 	avatarUrl?: string;
 	workspaceSlug?: string;
+	/** The search button that opens the command palette, and the palette. */
+	commandPalette?: React.ReactNode;
 	feedbackDialog?: React.ReactNode;
 	/** The Ask Hephaestus button and its panel, where Hephaestus can answer the reader on this page. */
 	conversation?: React.ReactNode;
@@ -71,6 +73,7 @@ export default function Header({
 	name,
 	username,
 	workspaceSlug,
+	commandPalette,
 	feedbackDialog,
 	conversation,
 	onShowGetStarted,
@@ -149,6 +152,7 @@ export default function Header({
 				</div>
 			</div>
 			<div className="flex gap-1 px-2 sm:gap-2 sm:px-4">
+				{isAuthenticated ? commandPalette : null}
 				{isAuthenticated ? feedbackDialog : null}
 				{isAuthenticated ? conversation : null}
 				<ModeToggle />

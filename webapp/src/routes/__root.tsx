@@ -13,11 +13,9 @@ import {
 import { cn } from "cn";
 import { lazy, type ReactNode, Suspense, use, useEffect, useRef, useState } from "react";
 
-import {
-	getIntegrationCatalogOptions,
-	getMemberOnboardingOptions,
-} from "@/api/@tanstack/react-query.gen";
+import { getIntegrationCatalogOptions } from "@/api/@tanstack/react-query.gen";
 import { LoginDialog } from "@/components/auth/LoginDialog";
+import { CommandPaletteButton } from "@/components/command-palette/CommandPaletteButton";
 import { PageError } from "@/components/common/PageError";
 import Footer from "@/components/layout/Footer";
 import Header, { HeaderButtonSlot } from "@/components/layout/Header";
@@ -40,6 +38,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import environment from "@/environment";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
 import { useFeedbackAwaitingApproval } from "@/hooks/use-feedback-awaiting-approval";
 import { useLoginNavigation } from "@/hooks/use-login-navigation";
 import { usePublicUsagePublished } from "@/hooks/use-public-usage-published";
@@ -48,8 +47,12 @@ import { useWaitingProductFeedback } from "@/hooks/use-waiting-product-feedback"
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceCreation } from "@/hooks/use-workspace-creation";
 import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
-import { isConversationOutOfReach } from "@/lib/conversation-availability";
-import { isFeedbackShortcut, SIDEBAR_SHORTCUT_LABEL } from "@/lib/keyboard-shortcuts";
+import {
+	isCommandPaletteShortcut,
+	isFeedbackShortcut,
+	SIDEBAR_SHORTCUT_ARIA,
+	SIDEBAR_SHORTCUT_LABEL,
+} from "@/lib/keyboard-shortcuts";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { toast } from "@/lib/toast";
 import { WorkProviderContext } from "@/lib/work-provider-context";
@@ -73,6 +76,14 @@ let productFeedbackComposerImport: ReturnType<typeof importProductFeedbackCompos
 const loadProductFeedbackComposer = async () =>
 	(productFeedbackComposerImport ??= importProductFeedbackComposer());
 const ProductFeedbackComposer = lazy(loadProductFeedbackComposer);
+/**
+ * The command palette loads the same way: only its header button and its shortcut load with every
+ * page, and UI SDK Command stays out of the entry chunk.
+ */
+const importCommandPalette = async () => import("./-CommandPaletteContainer");
+let commandPaletteImport: ReturnType<typeof importCommandPalette> | undefined;
+const loadCommandPalette = async () => (commandPaletteImport ??= importCommandPalette());
+const CommandPaletteContainer = lazy(loadCommandPalette);
 
 interface MyRouterContext {
 	queryClient: QueryClient;
@@ -321,7 +332,14 @@ function showFeedbackUnavailable() {
 	});
 }
 
-function ProductFeedbackControls({ workspaceSlug }: { workspaceSlug?: string }) {
+function ProductFeedbackControls({
+	workspaceSlug,
+	openRequest,
+}: {
+	workspaceSlug?: string;
+	/** Changes with each request to open the composer from elsewhere, such as the command palette. */
+	openRequest: number;
+}) {
 	const route = useMatches({ select: (matches) => routeOf(matches.at(-1)?.fullPath) });
 	const [feedbackView, setFeedbackView] = useState<ProductFeedbackComposerView>("closed");
 	const [focusRequest, setFocusRequest] = useState(0);
@@ -333,6 +351,12 @@ function ProductFeedbackControls({ workspaceSlug }: { workspaceSlug?: string }) 
 		setFocusRequest((previous) => previous + 1);
 		setComposerLoaded(true);
 	};
+	// Adjusted during render, not in an effect: a remount starts from the current request and opens nothing.
+	const [seenOpenRequest, setSeenOpenRequest] = useState(openRequest);
+	if (openRequest !== seenOpenRequest) {
+		setSeenOpenRequest(openRequest);
+		openComposer();
+	}
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (isFeedbackShortcut(event)) {
@@ -395,6 +419,69 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 	notFoundComponent: NotFound,
 });
 
+/**
+ * The palette's code did not load, often a file replaced by a deploy. `React.lazy` keeps that failure,
+ * so the toast offers a page load, not a retry.
+ */
+function CommandPaletteUnavailable() {
+	return null;
+}
+
+/**
+ * The search button and the Cmd+K / Ctrl+K listener load with every page. The palette loads when
+ * someone points at or focuses the button, or on the first open.
+ */
+function CommandPaletteControls({ onSendFeedback }: { onSendFeedback: () => void }) {
+	const [open, setOpen] = useState(false);
+	// Mounted from the first open on, so a second open does not wait for the code again.
+	const [loaded, setLoaded] = useState(false);
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (isCommandPaletteShortcut(event) && !event.repeat) {
+				event.preventDefault();
+				setLoaded(true);
+				setOpen((previous) => !previous);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
+	return (
+		<>
+			<CommandPaletteButton
+				onOpen={() => {
+					setLoaded(true);
+					setOpen(true);
+				}}
+				onPrepare={() => {
+					// The open reports a failed load, through the boundary below.
+					loadCommandPalette().catch(() => undefined);
+				}}
+			/>
+			{loaded && (
+				<CatchBoundary
+					getResetKey={() => 0}
+					onCatch={() => {
+						setOpen(false);
+						toast.error("We could not open the search.", {
+							action: { label: "Reload page", onClick: () => window.location.reload() },
+						});
+					}}
+					errorComponent={CommandPaletteUnavailable}
+				>
+					<Suspense fallback={null}>
+						<CommandPaletteContainer
+							open={open}
+							onOpenChange={setOpen}
+							onSendFeedback={onSendFeedback}
+						/>
+					</Suspense>
+				</CatchBoundary>
+			)}
+		</>
+	);
+}
+
 function NotFound() {
 	return <PageError cause="not-found" />;
 }
@@ -418,6 +505,8 @@ function HeaderContainer() {
 		!isLoading && isAuthenticated && !isConversationPanelExcludedRoute(pathname);
 	const effectiveName =
 		workspaceUserName ?? (userProfile && `${userProfile.firstName} ${userProfile.lastName}`);
+	const [feedbackRequest, setFeedbackRequest] = useState(0);
+	const signedIn = !isLoading && isAuthenticated;
 
 	return (
 		<Header
@@ -430,11 +519,20 @@ function HeaderContainer() {
 			username={selfLogin}
 			avatarUrl={getUserProfilePictureUrl()}
 			workspaceSlug={chromeWorkspaceSlug}
+			commandPalette={
+				signedIn ? (
+					<CommandPaletteControls
+						key={getUserId() ?? ""}
+						onSendFeedback={() => setFeedbackRequest((previous) => previous + 1)}
+					/>
+				) : null
+			}
 			feedbackDialog={
-				!isLoading && isAuthenticated ? (
+				signedIn ? (
 					<ProductFeedbackControls
 						key={`${getUserId() ?? ""}:${chromeWorkspaceSlug ?? ""}`}
 						workspaceSlug={chromeWorkspaceSlug}
+						openRequest={feedbackRequest}
 					/>
 				) : null
 			}
@@ -461,14 +559,12 @@ function HeaderContainer() {
 	);
 }
 
-// The sidebar answers Cmd+B and Ctrl+B on every platform. The tooltip shows the key that the reader's
-// keyboard has.
-
+/** The tooltip shows the key that the reader's keyboard has. */
 function SidebarToggle() {
 	return (
 		<Tooltip>
 			<TooltipTrigger
-				render={<SidebarTrigger className="-ml-1" aria-keyshortcuts="Control+B Meta+B" />}
+				render={<SidebarTrigger className="-ml-1" aria-keyshortcuts={SIDEBAR_SHORTCUT_ARIA} />}
 			/>
 			<TooltipContent side="bottom">
 				<span className="flex items-center gap-2">
@@ -532,15 +628,9 @@ function AppSidebarContainer() {
 	const navigate = useNavigate();
 	const switchWorkspace = useWorkspaceSwitcher();
 	const workspaceAccess = useWorkspaceAccess();
-	const {
-		chromeWorkspaceSlug,
-		chromeWorkspace,
-		workspaces,
-		administrationWorkspace,
-		administrationWorkspaceSlug,
-	} = workspaceAccess;
+	const { chromeWorkspace, workspaces, administrationWorkspace, administrationWorkspaceSlug } =
+		workspaceAccess;
 	const adminSlug = workspaceAccess.adminWorkspaceSlug;
-	const hasWorkspace = Boolean(chromeWorkspaceSlug);
 	// Admin-only menu data belongs to an admin journey. Ordinary member pages keep static links
 	// without asking protected endpoints for hints or an approval count.
 	const onWorkspaceAdministration =
@@ -572,14 +662,7 @@ function AppSidebarContainer() {
 			sidebarContext === "main",
 	);
 
-	const isMember = workspaceAccess.role !== undefined;
-	// The saved choice belongs to the signed-in account.
-	const onboarding = useQuery({
-		...getMemberOnboardingOptions({ path: { workspaceSlug: chromeWorkspaceSlug ?? "" } }),
-		enabled: sidebarContext === "main" && isAuthenticated && isMember && hasWorkspace,
-	});
-	const showConversation =
-		isMember && onboarding.data !== undefined && !isConversationOutOfReach(onboarding.data);
+	const showConversation = useConversationInNavigation();
 
 	// Read only where the sidebar says "No workspace".
 	const workspaceCreation = useWorkspaceCreation({

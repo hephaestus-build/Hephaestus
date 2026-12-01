@@ -1,0 +1,147 @@
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRoute,
+	createRouter,
+	RouterProvider,
+} from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { AppSidebar, type SidebarContext } from "@/components/layout/sidebar/AppSidebar";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { type Command, type CommandListInputs, commandList } from "@/lib/commands/command-list";
+import { ROUTER_SEARCH } from "@/lib/router-search";
+
+const workspace = {
+	id: 1,
+	workspaceSlug: "acme",
+	workspaceAddress: "https://hephaestus.build/w/acme",
+	accountLogin: "acme",
+	displayName: "Acme",
+	createdAt: new Date("2026-01-01T00:00:00Z"),
+	providerType: "GITHUB",
+	status: "ACTIVE",
+	publishesPublicActivity: false,
+	linkHosts: [] as string[],
+} as const;
+
+type Role = Pick<CommandListInputs, "isAdmin" | "isOwner" | "isAppAdmin" | "showConversation">;
+
+/** The sidebar's links that are no page of their own: the way back from instance administration. */
+const NOT_A_PAGE = new Set(["Back to app"]);
+
+/**
+ * A section's first entry is "Overview" in the sidebar, where the section heading names it. The
+ * palette lists it without the heading, so it takes the section's name.
+ */
+const OVERVIEWS: Record<string, string> = {
+	"Overview /admin": "Instance administration /admin",
+	"Overview /w/acme/admin/integrations": "Integrations /w/acme/admin/integrations",
+};
+
+/** Each page that the sidebar links to, as "name path", with every section unfolded. */
+async function sidebarPages(
+	context: SidebarContext,
+	role: Role,
+	practicesEnabled: boolean,
+): Promise<string[]> {
+	const active = { ...workspace, practicesEnabled };
+	const root = createRootRoute({
+		component: () => (
+			<SidebarProvider>
+				<AppSidebar
+					{...role}
+					integrationKinds={[]}
+					context={context}
+					workspaces={[active]}
+					activeWorkspace={active}
+				/>
+			</SidebarProvider>
+		),
+	});
+	const router = createRouter({
+		...ROUTER_SEARCH,
+		routeTree: root.addChildren([
+			createRoute({ getParentRoute: () => root, path: "$", component: () => null }),
+		]),
+		history: createMemoryHistory({ initialEntries: ["/w/acme/teams"] }),
+	});
+	render(<RouterProvider router={router} />);
+	await screen.findAllByRole("link");
+	for (const section of screen
+		.queryAllByRole("list", { name: "Administration" })
+		.flatMap((list) => within(list).queryAllByRole("button", { expanded: false }))) {
+		fireEvent.click(section);
+	}
+	const pages = screen
+		.getAllByRole<HTMLAnchorElement>("link")
+		.filter((link) => !NOT_A_PAGE.has(link.textContent))
+		.map((link) => `${link.textContent} ${link.pathname}`)
+		.map((page) => OVERVIEWS[page] ?? page);
+	cleanup();
+	return pages;
+}
+
+/** Each page that the palette offers, as "name path". */
+function palettePages(commands: Command[]): string[] {
+	const router = createRouter({ ...ROUTER_SEARCH, routeTree: createRootRoute() });
+	return commands
+		.filter((command) => command.kind === "page")
+		.map((command) => `${command.label} ${router.buildLocation(command.link).pathname}`);
+}
+
+const ROLES: [string, Role, boolean, SidebarContext[]][] = [
+	[
+		"a member",
+		{ isAdmin: false, isOwner: false, isAppAdmin: false, showConversation: true },
+		true,
+		["main"],
+	],
+	[
+		"an admin",
+		{ isAdmin: true, isOwner: false, isAppAdmin: false, showConversation: true },
+		true,
+		["main"],
+	],
+	[
+		"an owner and instance admin",
+		{ isAdmin: true, isOwner: true, isAppAdmin: true, showConversation: true },
+		true,
+		["main", "admin"],
+	],
+	[
+		"a member with practices off",
+		{ isAdmin: false, isOwner: false, isAppAdmin: false, showConversation: false },
+		false,
+		["main"],
+	],
+];
+
+/**
+ * The palette offers the pages that the sidebar offers for the same role, under the same names. The
+ * command list spells the names itself, because `src/lib` must not import the view layer; this test
+ * keeps the two spellings one.
+ */
+describe("the palette and the sidebar", () => {
+	it.each(ROLES)(
+		"offer the same pages under the same names for %s",
+		async (_, role, practicesEnabled, contexts) => {
+			const sidebar = new Set<string>();
+			for (const context of contexts) {
+				for (const page of await sidebarPages(context, role, practicesEnabled)) {
+					sidebar.add(page);
+				}
+			}
+			const palette = palettePages(
+				commandList({
+					...role,
+					workspaces: [workspace],
+					activeWorkspace: { workspaceSlug: "acme", practicesEnabled },
+					returnTo: "/w/acme/teams",
+				}),
+			);
+			expect(palette.sort()).toStrictEqual([...sidebar].sort());
+		},
+	);
+});

@@ -1,0 +1,28 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"gzipBytes": 403500,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5785",
+			"reason": "The command palette: the entry adds the header button, the Cmd+K listener and the palette's lazy-load wiring; UI SDK Command and its announcer load in their own chunks on the first open."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"gzipBytes": 92067,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5785",
+			"reason": "The bundler regroups the UI SDK parts that these pages share once the palette's lazy chunk imports Command; each page loads about 1.3 KiB more of that shared code."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"gzipBytes": 110588,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5785",
+			"reason": "The bundler regroups the UI SDK parts that these pages share once the palette's lazy chunk imports Command; each page loads about 1.3 KiB more of that shared code."
+		},
+		{
+			"load": "src/routes/-CommandPaletteContainer.tsx",
+			"gzipBytes": 23350,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5785",
+			"reason": "The command palette: UI SDK Command loads in its own chunk on the first open, and the entry adds only the header button and the Cmd+K listener."
+		}
+	]
+}
