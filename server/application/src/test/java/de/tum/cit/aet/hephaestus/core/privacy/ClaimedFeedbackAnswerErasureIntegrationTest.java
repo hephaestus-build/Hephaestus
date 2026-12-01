@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmissi
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextPathBuilder;
+import de.tum.cit.aet.hephaestus.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.integration.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.practices.adapter.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.practices.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
@@ -36,12 +38,17 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -64,6 +71,13 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     private static final String WORDS = "Pin the base image by digest in the release workflow.";
     private static final AtomicLong SLACK_TS = new AtomicLong();
     private static final AtomicLong SOURCE = new AtomicLong(9_100L);
+
+    /** Whether a session waits on a workspace's context fence: an advisory lock on the key, not granted. */
+    private static final String FENCE_WAITER = """
+            SELECT EXISTS (SELECT 1 FROM pg_locks l
+                           WHERE l.locktype = 'advisory' AND NOT l.granted AND l.objsubid = 1
+                             AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended(?, 0))
+            """;
 
     @Autowired
     private ConversationService conversations;
@@ -112,6 +126,11 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private ConversationContextLocks context;
+
+    @Autowired
+    private SlackChannelErasure channels;
+
+    private record ClaimedInAChannel(String channel, ConversationTurn turn, UUID feedback) {}
 
     private Workspace workspace;
     private long teammate;
@@ -353,6 +372,101 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
         assertThat(answers(turn)).hasSize(2).allSatisfy(this::assertRedacted);
         assertNoEntryHoldsTheWordsAndTheQuestionsStay();
+    }
+
+    /**
+     * #5523 pair 2-6: the {@code feedback_copy} step of a person's erasure and a Slack channel erasure, on the same
+     * claimed feedback, in both orders ({@link ConversationErasureInterleavings}). The step redacts the claimed
+     * answers, then deletes the copies. The channel erasure locks the feedback and its copies, then redacts the same
+     * answers. Both hold the workspace's context fence first, so the side that comes second waits on the fence, not on
+     * a row that the first side holds. On main the step took no fence: each side waited on the other's rows, and in
+     * those opposite orders the two could each hold what the other wanted.
+     */
+    @Test
+    void shouldSerializeTheCopyStoreAndAChannelErasure() {
+        long ws = workspace.getId();
+        var scope =
+                new PersonScope(null, List.of(erased), List.of(), List.of(), List.of(), List.of(), List.of(copyingJob));
+        PersonDataContributor copies = step(practicesStores, "feedback_copy");
+        var claimed = new AtomicReference<>(claimedInAChannel());
+        var selected = new AtomicReference<>(copies.select(scope));
+        var leader = new AtomicBoolean();
+
+        ConversationErasureInterleavings.inBothOrders(
+                jdbc,
+                2,
+                hold -> transactions.executeWithoutResult(status -> {
+                    boolean first = leader.compareAndSet(false, true);
+                    channels.erase(ws, claimed.get().channel(), Instant.now());
+                    hold.run();
+                    if (first) awaitAWaiterOnTheFence(ws);
+                }),
+                hold -> transactions.executeWithoutResult(status -> {
+                    boolean first = leader.compareAndSet(false, true);
+                    copies.erase(selected.get(), scope);
+                    hold.run();
+                    if (first) awaitAWaiterOnTheFence(ws);
+                }),
+                order -> {
+                    var round = claimed.get();
+                    assertThat(jdbc.queryForObject(
+                                    "SELECT count(*) FROM feedback_copy WHERE feedback_id=?",
+                                    Long.class,
+                                    round.feedback()))
+                            .as("copies of the erased feedback, %s", order)
+                            .isZero();
+                    assertThat(answers(round.turn())).hasSize(1).allSatisfy(this::assertRedacted);
+                    leader.set(false);
+                    claimed.set(claimedInAChannel());
+                    selected.set(copies.select(scope));
+                });
+    }
+
+    /** The first side of a pair, while it holds its locks: the second side waits on the fence, not on a row. */
+    private void awaitAWaiterOnTheFence(long ws) {
+        String key = "conversation-context:" + ws;
+        Awaitility.await("the other side waits on the context fence")
+                .atMost(Duration.ofSeconds(10))
+                .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(FENCE_WAITER, Boolean.class, key)));
+    }
+
+    /**
+     * Feedback that an ended turn claimed and showed, with the teammate's result from the copying review as its basis,
+     * so the {@code feedback_copy} step selects its copy, and a result on a thread of a new Slack channel, so the
+     * channel's erasure erases it.
+     */
+    private ClaimedInAChannel claimedInAChannel() {
+        long source = SOURCE.incrementAndGet();
+        String channel = "C-PAIR-" + source;
+        long thread = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts)"
+                        + " VALUES (?,?,'1700000000.000001') RETURNING id",
+                Long.class,
+                workspace.getId(),
+                channel));
+        var work = modelFixtures.work(workspace, "pair-" + source, "chat.thread", thread);
+        Result onThread = modelFixtures.result(work, teammate, "Thread result");
+        ConversationTurn showing = attempt(ConversationTurn.Surface.APP);
+        UUID feedback = claimedAbout(showing);
+        jdbc.update(
+                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                        + " VALUES(?,?,?,?,?,1)",
+                FeedbackIds.basis(feedback, onThread.getId(), null),
+                workspace.getId(),
+                feedback,
+                onThread.getId(),
+                teammate);
+        end(
+                showing,
+                List.of(
+                        ConversationLedgerFixtures.showFeedback(
+                                ConversationLedgerFixtures.piId(),
+                                "Here is what I saw.",
+                                Map.of("call-1", feedback),
+                                WORDS),
+                        shown("call-1")));
+        assertThat(settled(feedback)).startsWith("DELIVERED/POSTED/");
+        return new ClaimedInAChannel(channel, showing, feedback);
     }
 
     private void underTheFence(long ws, Runnable erasure) {
