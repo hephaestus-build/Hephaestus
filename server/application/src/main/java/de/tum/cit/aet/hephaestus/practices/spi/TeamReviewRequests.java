@@ -1,0 +1,28 @@
+package de.tum.cit.aet.hephaestus.practices.spi;
+
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A current member of a project team asks for a review of a version that the team submitted, under the review setup
+ * that staff offered the team (ADR 0165, ADR 0167 decision 1). The app route and a host route call it.
+ */
+public interface TeamReviewRequests {
+
+    /**
+     * Starts the review of the version, or returns the review that the version already has under the team's setup and
+     * its practices' current versions. Every member's request of one version gets the same review; a review that
+     * failed or stopped partway can be asked for again. Call it outside a transaction: the review pins its item outside
+     * one.
+     *
+     * <p>A refusal is an {@link org.springframework.web.ErrorResponseException} that carries its status. Everything that
+     * the caller may not see answers 404 with one body: the account is not an active current member of the team, the
+     * version is unknown or of another team, team work may not reach AI in the workspace, or the team has no setup
+     * that matches {@code expectedSetupId}. A withdrawn or expired version answers 422, the requester's quota and the
+     * workspace budget 429.
+     *
+     * @param expectedSetupId the setup the caller saw; {@code null} takes the team's current setup
+     * @return the review id
+     */
+    UUID request(long workspaceId, UUID teamId, long accountId, UUID versionId, @Nullable UUID expectedSetupId);
+}

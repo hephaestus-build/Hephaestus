@@ -69,7 +69,11 @@ class ReviewRecorder {
                 .origin(request.origin())
                 .setupId(request.setupId())
                 .lineageSetupId(request.setupId())
-                .versionKind(ReviewVersionKind.of(request.kind()))
+                // A team's item is reviewed at a version that the team submitted, which every team reader keys on.
+                .versionKind(
+                        pinned.item().kind().isTeamWork()
+                                ? ReviewVersionKind.SUBMITTED_VERSION
+                                : ReviewVersionKind.of(request.kind()))
                 .audience(
                         request.audience() != null
                                 ? request.audience()

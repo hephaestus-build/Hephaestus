@@ -98,6 +98,31 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
         """, nativeQuery = true)
     Optional<Offered> findByRequestKey(@Param("workspaceId") long workspaceId, @Param("requestKey") UUID requestKey);
 
+    @Query("""
+        SELECT t.teamId FROM ReviewSetupTeam t
+         WHERE t.setupId = :setupId AND t.workspaceId = :workspaceId
+        """)
+    List<UUID> findTeamIds(@Param("workspaceId") long workspaceId, @Param("setupId") UUID setupId);
+
+    /** The setup's practices with their current versions, as {@code practiceId:versionId} in practice order. */
+    @Query(value = """
+        SELECT p.id || ':' || p.current_version_id
+          FROM review_setup_practice sp
+          JOIN practice p ON p.id = sp.practice_id AND p.workspace_id = sp.workspace_id
+         WHERE sp.setup_id = :setupId AND sp.workspace_id = :workspaceId
+         ORDER BY p.id
+        """, nativeQuery = true)
+    List<String> findPracticeVersions(@Param("workspaceId") long workspaceId, @Param("setupId") UUID setupId);
+
+    /** How many reviews of the version under the setup failed or stopped partway: each one lets a member ask again. */
+    @Query(value = """
+        SELECT count(*) FROM review
+         WHERE workspace_id = :workspaceId AND setup_id = :setupId AND item_version = :version
+           AND version_kind = 'SUBMITTED_VERSION' AND status IN ('FAILED', 'PARTIAL')
+        """, nativeQuery = true)
+    long countRetriable(
+            @Param("workspaceId") long workspaceId, @Param("setupId") UUID setupId, @Param("version") String version);
+
     /** The team's standing setups. An offer leaves at most one; each names this one team. */
     @Query(value = """
         SELECT s.id AS "id", false AS "removed",

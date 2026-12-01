@@ -27,7 +27,9 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         /** The review setup is missing, of another workspace, removed or turned off: one answer for each. */
         SETUP_UNAVAILABLE,
         /** The review setup cannot start this review, such as a review of a repository without a budget. */
-        SETUP_UNSUPPORTED;
+        SETUP_UNSUPPORTED,
+        /** The requester asked for as many reviews in the last hour as one person may. */
+        REQUESTER_QUOTA_EXHAUSTED;
 
         public boolean transientReason() {
             return this == BUDGET_UNAVAILABLE
@@ -73,7 +75,7 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         return switch (reason) {
             case REQUEST_CONFLICT, VERSION_CHANGED, WORKSPACE_INACTIVE, SCAN_ACTIVE, PRACTICES_CHANGED, TRIAL_ACTIVE ->
                 HttpStatus.CONFLICT;
-            case BUDGET_UNAVAILABLE -> HttpStatus.TOO_MANY_REQUESTS;
+            case BUDGET_UNAVAILABLE, REQUESTER_QUOTA_EXHAUSTED -> HttpStatus.TOO_MANY_REQUESTS;
             case ITEM_INELIGIBLE, REF_UNSUPPORTED, SETUP_UNSUPPORTED -> HttpStatus.UNPROCESSABLE_CONTENT;
             case SETUP_UNAVAILABLE -> HttpStatus.NOT_FOUND;
             case MODEL_UNAVAILABLE, SOURCE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
