@@ -53,7 +53,7 @@ class TeamVersionWithdrawals {
                 && teams.lockCurrentMember(workspaceId, teamId, accountId);
         // One answer for each refusal, as for a version that does not exist.
         if (!admitted) throw notFound(versionId);
-        versions.lockOfTeam(workspaceId, teamId, versionId).orElseThrow(() -> notFound(versionId));
+        if (versions.lockOfTeam(workspaceId, teamId, versionId).isEmpty()) throw notFound(versionId);
         Map<String, Object> fact = Map.of("workspaceId", workspaceId, "versionId", versionId);
         if (versions.withdraw(workspaceId, versionId) == 0) {
             // A repeated request answers only once the first one's recovery record is stored.
