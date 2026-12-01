@@ -17662,8 +17662,9 @@ paths:
       - Sync
   /workspaces/{workspaceSlug}/team-projects/join-preview:
     post:
-      description: Answers the team's name and what joining it means. It joins nothing
-        and records nothing.
+      description: "Answers the team's name and what joining it means. It joins nothing\
+        \ and changes nothing for the team. An instance admin's elevation is audited,\
+        \ as on every workspace route."
       operationId: previewTeamProjectJoin
       parameters:
       - description: Workspace slug
