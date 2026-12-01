@@ -30,11 +30,21 @@ function Toaster({ ...props }: ToasterProps) {
 	const { theme } = useTheme();
 
 	return (
-		// A modal popup makes the rest of the page inert, and a toast's Undo has to stay pressable.
+		// A modal popup makes the rest of the page inert and covers it in the top layer, and a toast's
+		// Undo has to stay visible and pressable. UI SDK keeps a persistent layer out of `inert`, and
+		// shows it again above each popup that opens, which only an open popover can be. A zero-size
+		// box: sonner places its list against the viewport itself.
 		<div
-			className="contents"
+			popover="manual"
+			className="m-0 size-0 overflow-visible border-0 bg-transparent p-0"
 			onClickCapture={keepFocusAmongToasts}
-			ref={(element) => (element === null ? undefined : bindPersistentLayer(element))}
+			ref={(element) => {
+				if (element === null) {
+					return;
+				}
+				element.showPopover();
+				return bindPersistentLayer(element);
+			}}
 		>
 			<Sonner
 				theme={theme}

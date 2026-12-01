@@ -39,9 +39,9 @@ export interface DetailDrawerStackProps<TKind extends string = string> {
 }
 
 /**
- * Each level renders the next *inside* its own content, so the child's portal nests in the parent's.
- * Base UI keeps nested portals out of the set it hides when a popup opens, which is what lets a
- * stack reach the accessibility tree at every depth.
+ * Each level renders the next *inside* its own content, so a child level is a popup nested in its
+ * parent's. UI SDK leaves a nested popup out of the set it makes inert when a modal one opens, which
+ * is what lets a stack stay usable at every depth.
  *
  * A press on a visible layer brings that layer to the front: the page's backdrop dismisses every
  * level, the strip a covered level leaves showing dismisses everything over it, and the front
@@ -244,8 +244,8 @@ function pressedDepth(event: MouseEvent | undefined): number {
  * has not already returned focus to a connected target.
  *
  * The opener is the last element focused before the first level opened. Focus while a level is
- * open is never the opener, even outside every level: a Select, menu or popover inside a level is
- * portalled beside its dialog, not into it. An opener the page has since removed, or a reader who
+ * open is never the opener: a Select, menu or popover inside a level is a popup of its own, nested in
+ * the level. An opener the page has since removed, or a reader who
  * already moved focus elsewhere, is left alone.
  */
 function useFocusReturn(open: boolean) {

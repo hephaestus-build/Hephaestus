@@ -28,11 +28,19 @@ import {
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-function DropdownMenu({ onOpenChange, ...props }: React.ComponentProps<typeof MenuPrimitive>) {
-	const motion = useInstantOpenChange(onOpenChange);
+function DropdownMenu({
+	onOpenChange,
+	onOpenChangeComplete,
+	...props
+}: React.ComponentProps<typeof MenuPrimitive>) {
+	const motion = useInstantOpenChange(onOpenChange, onOpenChangeComplete);
 	return (
 		<InstantProvider instant={motion.instant}>
-			<MenuPrimitive onOpenChange={motion.onOpenChange} {...props} />
+			<MenuPrimitive
+				onOpenChange={motion.onOpenChange}
+				onOpenChangeComplete={motion.onOpenChangeComplete}
+				{...props}
+			/>
 		</InstantProvider>
 	);
 }
@@ -93,12 +101,17 @@ function DropdownMenuLabel({
 	);
 }
 
+/**
+ * An item runs its action in `onSelect`, which UI SDK calls for a press, Enter and Space alike. It
+ * sends a click on Enter or Space only for a link or a submenu trigger, so the wrapper takes no
+ * `onClick`.
+ */
 function DropdownMenuItem({
 	className,
 	inset,
 	variant = "default",
 	...props
-}: Styled<React.ComponentProps<typeof MenuItem>> & {
+}: Omit<Styled<React.ComponentProps<typeof MenuItem>>, "onClick"> & {
 	inset?: boolean;
 	variant?: "default" | "destructive";
 }) {

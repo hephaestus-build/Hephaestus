@@ -194,7 +194,7 @@ export default function Header({
 									<DropdownMenuSeparator />
 									<DropdownMenuGroup>
 										{onShowGetStarted !== undefined && (
-											<DropdownMenuItem onClick={onShowGetStarted}>
+											<DropdownMenuItem onSelect={onShowGetStarted}>
 												<ListChecks aria-hidden />
 												<span>Get started</span>
 											</DropdownMenuItem>
@@ -233,7 +233,7 @@ export default function Header({
 										</DropdownMenuItem>
 									</DropdownMenuGroup>
 									<DropdownMenuSeparator />
-									<DropdownMenuItem onClick={onLogout}>
+									<DropdownMenuItem onSelect={onLogout}>
 										<LogOut />
 										<span>Sign out</span>
 									</DropdownMenuItem>

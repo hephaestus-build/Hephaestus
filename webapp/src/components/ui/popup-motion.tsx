@@ -10,6 +10,7 @@ const Instant = createContext(false);
  */
 function useInstantOpenChange<Reason extends string>(
 	onOpenChange: ((open: boolean, details: ChangeDetails<Reason>) => void) | undefined,
+	onOpenChangeComplete: ((open: boolean) => void) | undefined,
 ) {
 	const [instant, setInstant] = useState(false);
 	const handleOpenChange = (open: boolean, details: ChangeDetails<Reason>) => {
@@ -23,7 +24,19 @@ function useInstantOpenChange<Reason extends string>(
 		setInstant(open ? fromKeyboard : details.reason === "escape-key");
 		onOpenChange?.(open, details);
 	};
-	return { instant, onOpenChange: handleOpenChange };
+	// Cleared once a close finishes, so an open that only the `open` prop makes, with no change
+	// details, fades in rather than inheriting the last Escape.
+	const handleOpenChangeComplete = (open: boolean) => {
+		if (!open) {
+			setInstant(false);
+		}
+		onOpenChangeComplete?.(open);
+	};
+	return {
+		instant,
+		onOpenChange: handleOpenChange,
+		onOpenChangeComplete: handleOpenChangeComplete,
+	};
 }
 
 function InstantProvider({ instant, children }: { instant: boolean; children?: ReactNode }) {

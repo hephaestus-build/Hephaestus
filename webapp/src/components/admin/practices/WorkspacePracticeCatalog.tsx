@@ -457,27 +457,27 @@ function GroupActions({
 					}
 				/>
 				<DropdownMenuContent align="end">
-					<DropdownMenuItem disabled={pending} onClick={onRename}>
+					<DropdownMenuItem disabled={pending} onSelect={onRename}>
 						Rename
 					</DropdownMenuItem>
 					<DropdownMenuItem
 						disabled={pending}
-						onClick={() => onSetShownToDevelopers(group.slug, !group.shownToPeople)}
+						onSelect={() => onSetShownToDevelopers(group.slug, !group.shownToPeople)}
 					>
 						{group.shownToPeople ? "Hide from practice profiles" : "Show on practice profiles"}
 					</DropdownMenuItem>
 					{canResetToCatalog(group.catalogOrigin) && (
-						<DropdownMenuItem disabled={pending} onClick={() => onReset(group.slug)}>
+						<DropdownMenuItem disabled={pending} onSelect={() => onReset(group.slug)}>
 							Reset to catalog
 						</DropdownMenuItem>
 					)}
 					<DropdownMenuSeparator />
 					<DropdownMenuGroup>
 						<DropdownMenuLabel>Order</DropdownMenuLabel>
-						<DropdownMenuItem disabled={!move.canMoveUp} onClick={move.moveUp}>
+						<DropdownMenuItem disabled={!move.canMoveUp} onSelect={move.moveUp}>
 							Move up
 						</DropdownMenuItem>
-						<DropdownMenuItem disabled={!move.canMoveDown} onClick={move.moveDown}>
+						<DropdownMenuItem disabled={!move.canMoveDown} onSelect={move.moveDown}>
 							Move down
 						</DropdownMenuItem>
 					</DropdownMenuGroup>
@@ -485,7 +485,7 @@ function GroupActions({
 					<DropdownMenuItem
 						variant="destructive"
 						disabled={pending || structurePending}
-						onClick={() => onDelete(group.slug)}
+						onSelect={() => onDelete(group.slug)}
 					>
 						Delete group
 					</DropdownMenuItem>
@@ -548,7 +548,7 @@ function PracticeActions({
 						Edit practice
 					</DropdownMenuItem>
 				)}
-				<DropdownMenuItem onClick={() => onDownload(practice)}>Download as files</DropdownMenuItem>
+				<DropdownMenuItem onSelect={() => onDownload(practice)}>Download as files</DropdownMenuItem>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem
 					render={
@@ -564,10 +564,10 @@ function PracticeActions({
 				<DropdownMenuSeparator />
 				<DropdownMenuGroup>
 					<DropdownMenuLabel>Order</DropdownMenuLabel>
-					<DropdownMenuItem disabled={!move.canMoveUp} onClick={move.moveUp}>
+					<DropdownMenuItem disabled={!move.canMoveUp} onSelect={move.moveUp}>
 						Move up
 					</DropdownMenuItem>
-					<DropdownMenuItem disabled={!move.canMoveDown} onClick={move.moveDown}>
+					<DropdownMenuItem disabled={!move.canMoveDown} onSelect={move.moveDown}>
 						Move down
 					</DropdownMenuItem>
 				</DropdownMenuGroup>
@@ -608,7 +608,7 @@ function PracticeActions({
 					variant="destructive"
 					disabled={pending || editedInRepository}
 					aria-describedby={unavailableReason}
-					onClick={() => onDelete(practice)}
+					onSelect={() => onDelete(practice)}
 				>
 					Delete practice
 				</DropdownMenuItem>

@@ -2,7 +2,7 @@
  * ⚠️ Not a registry install. Hephaestus owns this file, and `shadcn add command` would replace it with
  * the cmdk version. UI SDK supplies the behavior: filtering, the highlight, keyboard and ARIA. This
  * file supplies shadcn's command look in our tokens, and the props. DESIGN.md § Behavior layer allows
- * UI SDK here, because Command is not an overlay; `CommandDialog` puts it in our own Base UI dialog.
+ * UI SDK here, because Command is not an overlay; `CommandDialog` puts it in our own `ui/dialog`.
  *
  * Three parts differ from shadcn:
  *
@@ -10,8 +10,8 @@
  * 2. `CommandShortcut` shows a key cap that the caller formats, such as `SIDEBAR_SHORTCUT_LABEL`. It
  *    registers nothing: an item's `shortcut` prop would run the command a second time beside the
  *    app's own listener for the same keys.
- * 3. `CommandDialog` opens and closes without animation: a palette is a tool the reader calls up many
- *    times a day, and it must be there at once.
+ * 3. `CommandDialog` opens and closes without animation (`motion="none"`): a palette is a tool the
+ *    reader calls up many times a day, and it must be there at once.
  */
 import {
 	CommandEmpty as CommandEmptyPrimitive,
@@ -72,11 +72,8 @@ function CommandDialog({
 		<Dialog {...props}>
 			<DialogContent
 				showCloseButton={false}
-				className={cn(
-					"top-[15svh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl",
-					"data-open:animate-none data-closed:animate-none",
-					className,
-				)}
+				motion="none"
+				className={cn("top-[15svh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl", className)}
 			>
 				<DialogHeader className="sr-only">
 					<DialogTitle>{title}</DialogTitle>

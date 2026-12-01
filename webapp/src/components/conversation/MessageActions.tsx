@@ -79,7 +79,7 @@ export function MessageActions({
 	onShareWithSupport,
 }: MessageActionsProps) {
 	return (
-		<div className="flex flex-row gap-0.5 opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+		<div className="flex flex-row gap-0.5 opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 no-hover:opacity-100">
 			<Action subject={subject} label="Copy message" onClick={() => onCopy(text)}>
 				<CopyIcon />
 			</Action>

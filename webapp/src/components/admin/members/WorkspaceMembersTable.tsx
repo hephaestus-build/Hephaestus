@@ -279,7 +279,7 @@ function MemberActions({ member, onRemove, onAddBack }: MemberActionsProps) {
 				<DropdownMenuGroup>
 					<DropdownMenuItem
 						variant={left ? "default" : "destructive"}
-						onClick={() => {
+						onSelect={() => {
 							if (trigger.current !== null) {
 								act(member, trigger.current);
 							}

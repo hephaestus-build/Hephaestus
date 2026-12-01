@@ -220,20 +220,20 @@ function GroupActions({
 					<DropdownMenuSeparator />
 					<DropdownMenuGroup>
 						<DropdownMenuLabel>Order</DropdownMenuLabel>
-						<DropdownMenuItem disabled={!move.canMoveUp} onClick={move.moveUp}>
+						<DropdownMenuItem disabled={!move.canMoveUp} onSelect={move.moveUp}>
 							Move up
 						</DropdownMenuItem>
-						<DropdownMenuItem disabled={!move.canMoveDown} onClick={move.moveDown}>
+						<DropdownMenuItem disabled={!move.canMoveDown} onSelect={move.moveDown}>
 							Move down
 						</DropdownMenuItem>
 					</DropdownMenuGroup>
 					<DropdownMenuSeparator />
 					{group.excluded ? (
-						<DropdownMenuItem onClick={() => onStatusChange(group, true)}>
+						<DropdownMenuItem onSelect={() => onStatusChange(group, true)}>
 							Include for workspaces
 						</DropdownMenuItem>
 					) : (
-						<DropdownMenuItem variant="destructive" onClick={() => onExclude(group)}>
+						<DropdownMenuItem variant="destructive" onSelect={() => onExclude(group)}>
 							Exclude from workspaces
 						</DropdownMenuItem>
 					)}
@@ -352,10 +352,10 @@ function PracticeActions({
 					<DropdownMenuSeparator />
 					<DropdownMenuGroup>
 						<DropdownMenuLabel>Order</DropdownMenuLabel>
-						<DropdownMenuItem disabled={!move.canMoveUp} onClick={move.moveUp}>
+						<DropdownMenuItem disabled={!move.canMoveUp} onSelect={move.moveUp}>
 							Move up
 						</DropdownMenuItem>
-						<DropdownMenuItem disabled={!move.canMoveDown} onClick={move.moveDown}>
+						<DropdownMenuItem disabled={!move.canMoveDown} onSelect={move.moveDown}>
 							Move down
 						</DropdownMenuItem>
 					</DropdownMenuGroup>
@@ -394,12 +394,12 @@ function PracticeActions({
 					{practice.excluded ? (
 						<DropdownMenuItem
 							disabled={missingGroup}
-							onClick={() => onStatusChange(practice, true)}
+							onSelect={() => onStatusChange(practice, true)}
 						>
 							{includeLabel}
 						</DropdownMenuItem>
 					) : (
-						<DropdownMenuItem variant="destructive" onClick={() => onExclude(practice)}>
+						<DropdownMenuItem variant="destructive" onSelect={() => onExclude(practice)}>
 							Exclude from workspaces
 						</DropdownMenuItem>
 					)}

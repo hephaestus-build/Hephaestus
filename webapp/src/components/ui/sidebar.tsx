@@ -526,16 +526,19 @@ function SidebarMenuButton({
 		},
 	});
 
-	if (tooltip === undefined || state !== "collapsed" || isMobile) {
+	if (tooltip === undefined) {
 		return button;
 	}
 
+	// The same elements whether the sidebar is folded or not, so folding it with focus on the button
+	// keeps the focus. The content mounts only while folded: mounted, it would describe the button by
+	// the label it already shows.
+	const folded = state === "collapsed" && !isMobile;
 	const tooltipProps = typeof tooltip === "string" ? { children: tooltip } : tooltip;
-
 	return (
-		<Tooltip>
+		<Tooltip disabled={!folded}>
 			<TooltipTrigger render={button} />
-			<TooltipContent side="right" align="center" {...tooltipProps} />
+			{folded && <TooltipContent side="right" align="center" {...tooltipProps} />}
 		</Tooltip>
 	);
 }

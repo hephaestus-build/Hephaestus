@@ -18,11 +18,19 @@ import {
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-function Popover({ onOpenChange, ...props }: React.ComponentProps<typeof PopoverPrimitive>) {
-	const motion = useInstantOpenChange(onOpenChange);
+function Popover({
+	onOpenChange,
+	onOpenChangeComplete,
+	...props
+}: React.ComponentProps<typeof PopoverPrimitive>) {
+	const motion = useInstantOpenChange(onOpenChange, onOpenChangeComplete);
 	return (
 		<InstantProvider instant={motion.instant}>
-			<PopoverPrimitive onOpenChange={motion.onOpenChange} {...props} />
+			<PopoverPrimitive
+				onOpenChange={motion.onOpenChange}
+				onOpenChangeComplete={motion.onOpenChangeComplete}
+				{...props}
+			/>
 		</InstantProvider>
 	);
 }

@@ -231,7 +231,7 @@ function UserRows({
 								<DropdownMenuLabel>Account actions</DropdownMenuLabel>
 								<DropdownMenuItem
 									disabled={isSelfAdmin}
-									onClick={() => {
+									onSelect={() => {
 										if (!isSelfAdmin) {
 											onChangeRole(user);
 										}
@@ -241,19 +241,19 @@ function UserRows({
 									{changeRoleLabel(isSelfAdmin, user.appRole)}
 								</DropdownMenuItem>
 								<DropdownMenuSeparator />
-								<DropdownMenuItem variant="destructive" onClick={() => onForceSignOut(user)}>
+								<DropdownMenuItem variant="destructive" onSelect={() => onForceSignOut(user)}>
 									<LogOut className="size-4" />
 									Force sign out
 								</DropdownMenuItem>
 								{/* An admin never blocks themselves, so the action is hidden, not disabled. */}
 								{user.status === "ACTIVE" && !isSelf && (
-									<DropdownMenuItem variant="destructive" onClick={() => onChangeStatus(user)}>
+									<DropdownMenuItem variant="destructive" onSelect={() => onChangeStatus(user)}>
 										<Ban className="size-4" />
 										Block account
 									</DropdownMenuItem>
 								)}
 								{user.status === "BLOCKED" && (
-									<DropdownMenuItem onClick={() => onChangeStatus(user)}>
+									<DropdownMenuItem onSelect={() => onChangeStatus(user)}>
 										<UserCheck className="size-4" />
 										Unblock account
 									</DropdownMenuItem>

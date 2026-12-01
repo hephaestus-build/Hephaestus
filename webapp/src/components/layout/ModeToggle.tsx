@@ -20,9 +20,9 @@ export function ModeToggle() {
 				<span className="sr-only">Change theme</span>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end">
-				<DropdownMenuItem onClick={() => setTheme("light")}>Light</DropdownMenuItem>
-				<DropdownMenuItem onClick={() => setTheme("dark")}>Dark</DropdownMenuItem>
-				<DropdownMenuItem onClick={() => setTheme("system")}>System</DropdownMenuItem>
+				<DropdownMenuItem onSelect={() => setTheme("light")}>Light</DropdownMenuItem>
+				<DropdownMenuItem onSelect={() => setTheme("dark")}>Dark</DropdownMenuItem>
+				<DropdownMenuItem onSelect={() => setTheme("system")}>System</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

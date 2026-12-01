@@ -131,12 +131,25 @@ export function FacetMultiSelect<TValue extends string | number>({
 										{selectedOptions.length} selected
 									</Badge>
 								) : (
-									selectedOptions.map((option) => (
-										<Badge key={option.value} variant="secondary" size="xs" className="max-w-36">
-											{option.icon && <option.icon aria-hidden className={option.iconClassName} />}
-											<span className="truncate">{option.label}</span>
+									<>
+										{/* A phone shows the count; the chips need the room of a wider screen. */}
+										<Badge variant="secondary" size="xs" className="sm:hidden">
+											{selectedOptions.length} selected
 										</Badge>
-									))
+										{selectedOptions.map((option) => (
+											<Badge
+												key={option.value}
+												variant="secondary"
+												size="xs"
+												className="hidden max-w-36 sm:inline-flex"
+											>
+												{option.icon && (
+													<option.icon aria-hidden className={option.iconClassName} />
+												)}
+												<span className="truncate">{option.label}</span>
+											</Badge>
+										))}
+									</>
 								)}
 							</>
 						)}
