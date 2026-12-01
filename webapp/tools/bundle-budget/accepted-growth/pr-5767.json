@@ -2,193 +2,199 @@
 	"accepted": [
 		{
 			"load": "@ui-sdk/core/dist/foundation/popups/sheet-presentation.js",
-			"gzipBytes": 15159,
+			"gzipBytes": 15178,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "monaco-editor/esm/vs/languages/features/css/cssMode.js",
-			"gzipBytes": 1174023,
+			"gzipBytes": 1174317,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "monaco-editor/esm/vs/languages/features/html/htmlMode.js",
-			"gzipBytes": 1174135,
+			"gzipBytes": 1174428,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "monaco-editor/esm/vs/languages/features/json/jsonMode.js",
-			"gzipBytes": 1177332,
+			"gzipBytes": 1177625,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "monaco-editor/esm/vs/languages/features/typescript/tsMode.js",
-			"gzipBytes": 1171912,
+			"gzipBytes": 1172207,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/components/common/MonacoCodeEditor.tsx",
-			"gzipBytes": 1165170,
+			"gzipBytes": 1165471,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/components/support-share/SupportShareDialog.tsx",
-			"gzipBytes": 29226,
+			"gzipBytes": 29663,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/components/tour/PracticeProfileTour.tsx",
-			"gzipBytes": 329916,
+			"gzipBytes": 330797,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
-			"gzipBytes": 222053,
+			"gzipBytes": 222923,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
-			"gzipBytes": 73955,
+			"gzipBytes": 74173,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/admin.login-providers.tsx?tsr-split=component",
-			"gzipBytes": 46618,
+			"gzipBytes": 46943,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
+			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
+		},
+		{
+			"load": "src/routes/_authenticated/admin.models.tsx?tsr-split=component",
+			"gzipBytes": 100550,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/admin.person-data.tsx?tsr-split=component",
-			"gzipBytes": 44987,
+			"gzipBytes": 47515,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/admin.research.tsx?tsr-split=component",
-			"gzipBytes": 57128,
+			"gzipBytes": 57464,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
-			"gzipBytes": 95597,
+			"gzipBytes": 96100,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/activity.tsx?tsr-split=component",
-			"gzipBytes": 227854,
+			"gzipBytes": 228735,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/audit.tsx?tsr-split=component",
-			"gzipBytes": 68145,
+			"gzipBytes": 68753,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/members.tsx?tsr-split=component",
-			"gzipBytes": 69642,
+			"gzipBytes": 69864,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/models.tsx?tsr-split=component",
-			"gzipBytes": 107473,
+			"gzipBytes": 107680,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeRepositorySetting.tsx",
-			"gzipBytes": 262029,
+			"gzipBytes": 262968,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
-			"gzipBytes": 252532,
+			"gzipBytes": 253483,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"gzipBytes": 232470,
+			"gzipBytes": 233433,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
-			"gzipBytes": 298428,
+			"gzipBytes": 299236,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/scans/$scanId.tsx?tsr-split=component",
-			"gzipBytes": 84021,
+			"gzipBytes": 84490,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/scans/index.tsx?tsr-split=component",
-			"gzipBytes": 41055,
+			"gzipBytes": 41478,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"gzipBytes": 126435,
+			"gzipBytes": 127039,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practice-profile.tsx?tsr-split=component",
-			"gzipBytes": 231771,
+			"gzipBytes": 232627,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practices-across-the-workspace.tsx?tsr-split=component",
-			"gzipBytes": 95607,
+			"gzipBytes": 96447,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/workspace-activity.tsx?tsr-split=component",
-			"gzipBytes": 266931,
+			"gzipBytes": 267586,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"gzipBytes": 129141,
+			"gzipBytes": 129760,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/-ProductFeedbackComposer.tsx",
-			"gzipBytes": 33675,
+			"gzipBytes": 33677,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/usage.tsx?tsr-split=component",
-			"gzipBytes": 25709,
+			"gzipBytes": 26171,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"gzipBytes": 251192,
+			"gzipBytes": 251933,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5767",
 			"reason": "Overlays move to UI SDK while Base UI still serves the forms and the remaining render helpers; the Base UI removal returns most of it"
 		}
