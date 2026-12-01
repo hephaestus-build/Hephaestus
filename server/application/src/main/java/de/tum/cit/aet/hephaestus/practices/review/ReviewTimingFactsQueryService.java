@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
     private static final int PAGE_SIZE = 1000;
     private final ReviewTimingRepository repository;
+    private final TeamReaders readers;
     private final ItemMergeTimeQuery mergeTimes;
 
     @Override
@@ -71,7 +72,8 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
                 if (fact.startedByMerge()) startedByMerge++;
             }
         }
-        long withheld = repository.withheldAfterMerge(workspaceId, from, to);
+        long withheld = repository.withheldAfterMerge(
+                workspaceId, from, to, TeamReaders.parameter(readers.readableTeams(workspaceId)));
         return new ReviewTimingFacts(asked, finishedAsked, afterMerge, startedByMerge, withheld);
     }
 

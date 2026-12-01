@@ -19,7 +19,9 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -105,11 +107,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotFindATeamReviewByThePracticeOfItsResults() {
-        var page = body(
-                "/practices/reviews?size=100&practiceSlug=" + scm.practice().getSlug());
+    void shouldFindATeamReviewByThePracticeOfItsResultsForStaffAndNotOnceTheTeamIsRemoved() {
+        var byPractice =
+                "/practices/reviews?size=100&practiceSlug=" + scm.practice().getSlug();
+        assertThat(ids(body(byPractice)))
+                .contains(shown.getReviewId().toString(), ofTeam.getReviewId().toString());
 
-        assertThat(ids(page))
+        removeTeam();
+        assertThat(ids(body(byPractice)))
                 .contains(shown.getReviewId().toString())
                 .doesNotContain(ofTeam.getReviewId().toString());
     }
@@ -206,40 +211,68 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
     }
 
+    /** The overview counts a team's results and feedback for a reader of the team, and leaves them out otherwise. */
     @Test
-    void shouldLeaveTeamResultsAndFeedbackOutOfTheOverview() {
+    void shouldCountTeamResultsAndFeedbackInTheOverviewOnlyForAReaderOfTheTeam() {
         fixtures.feedback(shown, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Shown feedback");
         fixtures.feedback(ofTeam, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Team feedback");
         data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
         var from = at.minusSeconds(3600);
         var to = Instant.now().plusSeconds(60);
 
-        assertThat(overview.outcomes(ws, from, to))
-                .filteredOn(row -> row.getPracticeId() == null)
-                .singleElement()
-                .satisfies(total -> assertThat(total.getCount()).isOne());
-        assertThat(overview.feedback(ws, from, to))
-                .filteredOn(row -> row.getPracticeId() == null)
-                .singleElement()
-                .satisfies(total -> assertThat(total.getCount()).isOne());
-        assertThat(overview.incorrect(ws, from, to))
-                .allSatisfy(row -> assertThat(row.getCount()).isZero());
-        assertThat(overview.buckets(ws, from, to, new Long[] {from.getEpochSecond()}))
-                .singleElement()
-                .satisfies(bucket -> {
-                    assertThat(bucket.getResults()).isOne();
-                    assertThat(bucket.getFeedback()).isOne();
-                });
+        for (var reader : List.of(Map.entry(TeamReaders.parameter(Set.of(team)), 2), Map.entry("{}", 1))) {
+            String teams = reader.getKey();
+            int expected = reader.getValue();
+            assertThat(overview.outcomes(ws, from, to, teams))
+                    .as(teams)
+                    .filteredOn(row -> row.getPracticeId() == null)
+                    .singleElement()
+                    .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected));
+            assertThat(overview.feedback(ws, from, to, teams))
+                    .as(teams)
+                    .filteredOn(row -> row.getPracticeId() == null)
+                    .singleElement()
+                    .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected));
+            assertThat(overview.incorrect(ws, from, to, teams))
+                    .as(teams)
+                    .filteredOn(row -> row.getPracticeId() == null)
+                    .allSatisfy(row -> assertThat(row.getCount()).isEqualTo(expected - 1));
+            assertThat(overview.buckets(ws, from, to, new Long[] {from.getEpochSecond()}, teams))
+                    .as(teams)
+                    .singleElement()
+                    .satisfies(bucket -> {
+                        assertThat(bucket.getResults()).isEqualTo(expected);
+                        assertThat(bucket.getFeedback()).isEqualTo(expected);
+                    });
+        }
+    }
+
+    /** The overview route asks the guard for the reader: staff count a team's marks until the team is removed. */
+    @Test
+    void shouldCountATeamResultMarkedIncorrectOnTheOverviewForStaffAndNotOnceTheTeamIsRemoved() {
+        data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
+        assertThat(body("/practices/reviews/overview?allTime=true")
+                        .get("resultsMarkedIncorrect")
+                        .asInt())
+                .isOne();
+
+        removeTeam();
+        assertThat(body("/practices/reviews/overview?allTime=true")
+                        .get("resultsMarkedIncorrect")
+                        .asInt())
+                .isZero();
     }
 
     @Test
-    void shouldNotCountTeamFeedbackWithheldAfterMerge() {
+    void shouldCountTeamFeedbackWithheldAfterMergeOnlyForAReaderOfTheTeam() {
         withheldAfterMerge(shown);
         withheldAfterMerge(ofTeam);
+        var from = at.minusSeconds(3600);
+        var to = Instant.now().plusSeconds(60);
 
-        assertThat(timing.withheldAfterMerge(
-                        ws, at.minusSeconds(3600), Instant.now().plusSeconds(60)))
-                .isOne();
+        assertThat(timing.withheldAfterMerge(ws, from, to, TeamReaders.parameter(Set.of(team))))
+                .isEqualTo(2);
+        assertThat(timing.withheldAfterMerge(ws, from, to, "{}")).isOne();
     }
 
     @Test
@@ -466,5 +499,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     private String root() {
         return "/workspaces/" + scm.workspace().getWorkspaceSlug();
+    }
+
+    private void removeTeam() {
+        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
+                .param("team", team)
+                .update();
     }
 }

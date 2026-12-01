@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -102,7 +103,10 @@ public class ReviewSummaryQueryService {
      */
     public Page<ReviewSummaryDTO> list(
             long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, Pageable page) {
-        var found = reviews.search(workspaceId, filter, setupId, page);
+        var teams = filter.practiceSlug() == null && filter.groupSlug() == null
+                ? Set.<UUID>of()
+                : pageReferences.readableTeams(workspaceId);
+        var found = reviews.search(workspaceId, filter, setupId, teams, page);
         var summaries = summaries(workspaceId, found.getContent());
         return found.map(review -> Objects.requireNonNull(summaries.get(review.getId())));
     }

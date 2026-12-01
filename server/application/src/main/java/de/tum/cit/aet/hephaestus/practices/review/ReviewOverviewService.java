@@ -35,6 +35,7 @@ public class ReviewOverviewService {
     private final ReviewOverviewRepository counts;
     private final PracticeRepository practices;
     private final Clock clock;
+    private final TeamReaders readers;
 
     public TimeRange allTime(long ws, @Nullable Instant to) {
         var now = clock.instant();
@@ -44,14 +45,16 @@ public class ReviewOverviewService {
 
     public ReviewOverviewDTO overview(long ws, TimeBuckets buckets) {
         var range = buckets.range();
-        var outcomes = counts.outcomes(ws, range.from(), range.to());
-        var feedback = counts.feedback(ws, range.from(), range.to());
-        var incorrect = counts.incorrect(ws, range.from(), range.to());
+        // Staff count a team's results and feedback, as they read them (ADR 0167 decision 3); no figure names a person.
+        var teams = TeamReaders.parameter(readers.readableTeams(ws));
+        var outcomes = counts.outcomes(ws, range.from(), range.to(), teams);
+        var feedback = counts.feedback(ws, range.from(), range.to(), teams);
+        var incorrect = counts.incorrect(ws, range.from(), range.to(), teams);
         var status = counts.statuses(ws, range.from(), range.to()).stream()
                 .collect(Collectors.toMap(
                         ReviewOverviewRepository.StatusCount::getStatus,
                         ReviewOverviewRepository.StatusCount::getCount));
-        var groupedBuckets = counts.buckets(ws, range.from(), range.to(), buckets.epochSeconds()).stream()
+        var groupedBuckets = counts.buckets(ws, range.from(), range.to(), buckets.epochSeconds(), teams).stream()
                 .collect(Collectors.toMap(ReviewOverviewRepository.BucketCount::getBucket, b -> b));
         var timeline = IntStream.range(0, buckets.starts().size())
                 .mapToObj(i -> {
