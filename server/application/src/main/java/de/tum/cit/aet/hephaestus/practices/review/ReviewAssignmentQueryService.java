@@ -139,7 +139,8 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                 .stream()
                 .collect(Collectors.toMap(Review::getId, Function.identity()));
         // Only each run's own rows: a scan's review holds every file it lists, and a run reviews one of them. A team
-        // review's run stays unattributed: no reader that exists today names its work (ADR 0167 decision 3).
+        // review's run stays unattributed: this reader feeds a person's conversation, which reads no team review (ADR
+        // 0167 decision 3).
         var known = readable.stream()
                 .filter(run ->
                         reviewById.containsKey(run.reviewId()) && TeamAudience.shown(reviewById.get(run.reviewId())))
