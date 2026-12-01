@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -17,6 +18,8 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     private final String workspace;
     private final String staffToken;
     private final List<Long> people;
+    private @Nullable UUID team;
+    private @Nullable UUID setup;
 
     /** {@code people} are the account ids of two current members of the workspace, who join the team. */
     HttpTeamReviewDriver(WebTestClient http, String workspaceSlug, String staffToken, List<Long> people) {
@@ -27,6 +30,8 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
     }
 
     private record Created(UUID id) {}
+
+    private record Requested(UUID reviewId) {}
 
     /** Turns team mentoring on, which the team project routes need, then creates the team once. */
     @Override
@@ -51,7 +56,8 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
                 .expectBody(Created.class)
                 .returnResult()
                 .getResponseBody();
-        return Objects.requireNonNull(created).id();
+        team = Objects.requireNonNull(created).id();
+        return team;
     }
 
     @Override
@@ -81,7 +87,8 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
                 .expectBody(Created.class)
                 .returnResult()
                 .getResponseBody();
-        return Objects.requireNonNull(setup).id();
+        this.setup = Objects.requireNonNull(setup).id();
+        return this.setup;
     }
 
     @Override
@@ -92,7 +99,18 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public UUID requestReview(long member, UUID version) {
-        throw unwritten();
+        var requested = http.post()
+                .uri(workspace + "/team-projects/{team}/reviews", Objects.requireNonNull(team))
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + member))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("setupId", Objects.requireNonNull(setup), "versionId", version))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Requested.class)
+                .returnResult()
+                .getResponseBody();
+        return Objects.requireNonNull(requested).reviewId();
     }
 
     @Override
