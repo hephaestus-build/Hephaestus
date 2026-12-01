@@ -866,6 +866,23 @@ class LlmProxyServiceTest extends BaseUnitTest {
             return response;
         }
 
+        /** A conversation turn's call that the proxy refuses: the refusal is the returned answer, not the servlet's. */
+        private ResponseEntity<?> refusedConversationTurn(String baseUrl) {
+            ProxyRouting routing = conversationTurnRouting(baseUrl);
+            authenticate(routing);
+            stubCredential(
+                    routing,
+                    new LlmModelResolver.ProxyCredential(
+                            baseUrl, "openai-completions", LlmAuthMode.BEARER, "catalog-model", "secret", 42L));
+            ResponseEntity<?> answer = streamingController.proxy(
+                    request("POST", "/internal/llm/chat/completions"),
+                    new MockHttpServletResponse(),
+                    new HttpHeaders(),
+                    "{\"stream\":true,\"messages\":[]}".getBytes(StandardCharsets.UTF_8));
+            assertThat(answer).as("a refusal answers before anything streams").isNotNull();
+            return Objects.requireNonNull(answer);
+        }
+
         private MockHttpServletResponse proxyConversationTurn(MockResponse answer) {
             upstream.enqueue(answer);
             return proxyConversationTurn(upstream.url("/v1").toString());
@@ -881,12 +898,13 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .when(routingService)
                     .sendConversationRequest(any(), any());
 
-            MockHttpServletResponse answer =
-                    proxyConversationTurn(upstream.url("/v1").toString());
+            ResponseEntity<?> answer =
+                    refusedConversationTurn(upstream.url("/v1").toString());
 
-            assertThat(answer.getStatus()).isEqualTo(503);
-            assertThat(answer.getHeader(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
-            assertThat(answer.getHeader(LlmProxyService.REFUSAL_HEADER)).isEqualTo("CONTEXT_BUSY");
+            assertThat(answer.getStatusCode().value()).isEqualTo(503);
+            assertThat(answer.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
+            assertThat(answer.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
+                    .isEqualTo("CONTEXT_BUSY");
             assertThat(upstream.getRequestCount()).isZero();
             // Nothing left, so the row keeps no cost bound: each retry of a busy call would charge the workspace.
             verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
@@ -899,11 +917,12 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .when(routingService)
                     .sendConversationRequest(any(), any());
 
-            MockHttpServletResponse answer =
-                    proxyConversationTurn(upstream.url("/v1").toString());
+            ResponseEntity<?> answer =
+                    refusedConversationTurn(upstream.url("/v1").toString());
 
-            assertThat(answer.getStatus()).isEqualTo(409);
-            assertThat(answer.getHeader(LlmProxyService.REFUSAL_HEADER)).isEqualTo("ATTEMPT_ENDED");
+            assertThat(answer.getStatusCode().value()).isEqualTo(409);
+            assertThat(answer.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
+                    .isEqualTo("ATTEMPT_ENDED");
             assertThat(upstream.getRequestCount()).isZero();
             verify(callLedger).complete(any(), eq(CALL), eq(LlmUsageRecorder.CallUsage.NONE), any());
         }
