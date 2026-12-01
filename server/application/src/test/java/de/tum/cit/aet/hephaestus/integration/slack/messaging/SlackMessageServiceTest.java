@@ -70,7 +70,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
         service = new SlackMessageService(
                 credentialProvider,
                 rateLimits,
-                new OutboundEgressGuard(() -> silentModeEngaged),
+                new OutboundEgressGuard(() -> silentModeEngaged, () -> false),
                 new SlackMetrics(new SimpleMeterRegistry()),
                 new SlackProperties(SlackProperties.SLACK));
     }
@@ -125,7 +125,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                     SlackSendFence.client(localConfig(slackApi, 1000)),
                     credentialProvider,
                     new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                    new OutboundEgressGuard(() -> false),
+                    new OutboundEgressGuard(() -> false, () -> false),
                     new SlackMetrics(new SimpleMeterRegistry()),
                     time);
             try {
@@ -170,7 +170,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                     SlackSendFence.client(config),
                     credentialProvider,
                     new SlackRateLimitTracker(new SimpleMeterRegistry()),
-                    new OutboundEgressGuard(() -> false),
+                    new OutboundEgressGuard(() -> false, () -> false),
                     new SlackMetrics(new SimpleMeterRegistry()),
                     time);
             try {
@@ -511,7 +511,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 SlackSendFence.client(config),
                 credentialProvider,
                 rateLimits,
-                new OutboundEgressGuard(() -> silentModeEngaged),
+                new OutboundEgressGuard(() -> silentModeEngaged, () -> false),
                 new SlackMetrics(new SimpleMeterRegistry()),
                 time);
     }

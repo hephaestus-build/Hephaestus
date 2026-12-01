@@ -222,7 +222,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         slack = new SlackMessageService(
                 credentials,
                 new SlackRateLimitTracker(slackMeters),
-                new OutboundEgressGuard(() -> false),
+                new OutboundEgressGuard(() -> false, () -> false),
                 new SlackMetrics(slackMeters),
                 new SlackProperties(slackApi.url("/").toString()));
 

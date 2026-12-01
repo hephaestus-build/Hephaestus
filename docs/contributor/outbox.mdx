@@ -67,7 +67,9 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 | `ADMITTED` | `CANCELLED` | The action expired before it started. |
 | `EXECUTING` | `EXECUTING` | A claim takes the action again after its lease expired, before the action expires or to read back a write that may have started. The epoch and the attempt rise by one. |
 | `EXECUTING` | `ADMITTED` | A proven retry or a deferral. |
-| `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. |
+| `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. A restore check that found the effect ends it `DONE` after its lease expired. |
+| `PROPOSED`, `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
+| `PROPOSED`, `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it with `RESTORE_UNPROVEN`. |
 
 An ended action never changes, and it keeps no payload.
 Every ended action has a `stop_reason`.
@@ -128,7 +130,7 @@ After the fence, it counts as `Reread` for a kind that reads back, and as `Uncer
 ## End the domain row
 
 `ActionAdapter.ended` gets each action of its kind that ended, in the transaction that ended it.
-An attempt, an expiry or the reaper can end an action, and each one calls it.
+An attempt, an expiry, the reaper, a restore check or a restore suppression can end an action, and each one calls it.
 Use it to move the domain row on, such as a filing to `FILED` or `STOPPED`.
 It writes to the database only and never calls a provider.
 
@@ -209,6 +211,44 @@ The native recipient stays after payload clearing, so erasure can find an unlink
 Account purge and the instance-admin person job both reach it.
 A pending action is then never carried out.
 A write that already passed its fence still reaches the provider, as it would have a moment earlier.
+
+## The restore barrier
+
+A restore brings back the outbox as it was at the recovery point.
+An action that was live then can have reached its provider later, and the restored row cannot say so.
+The restore barrier holds every send until each such action is checked or suppressed.
+The code is `RestoreBarrier`, `RestoreChecks` and `RestoreCheckStore`.
+
+While the barrier is up:
+
+- No claim, `claimById` or `start` takes an action. `start` throws `SendingHeldException` (503).
+- `OutboundEgressGuard` refuses every delivery write. A maintenance write that repeats no effect, such as a GitLab token rotation, asks `maintenanceAllowed` and passes.
+  A write outside the outbox, such as a direct reply to a review command, is dropped, not held.
+- The reaper ends nothing, and `cancelPending` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
+- An action of a `CHECK` kind that is admitted while the barrier is up waits for its check too. Other kinds wait for the lift.
+
+Each kind has one `RestoreTreatment`:
+
+| Treatment | What the barrier does | Outcomes |
+| --- | --- | --- |
+| `CHECK` | `ActionAdapter.check` reads the provider back by the action's marker. | `FOUND` ends the action `DONE`. `LOCATED` and `ABSENT` leave it to run after the lift. |
+| `REPEAT` | Nothing: repeating the effect is harmless. | `REPEATS` |
+| `SUPPRESS` | Ends the action `UNCERTAIN` with `RESTORE_UNPROVEN`. Only an at-most-once kind has it. | `SUPPRESSED` |
+
+A check holds a check lease (`check_token`, `check_leased_until`) and no lease of the action.
+It ignores lanes, spends no attempt and holds no write fence.
+A check calls no provider write.
+Only a complete read may return `Absent`.
+Any exception counts as `Unknown`: the check runs again after 1 minute, doubling to 15 minutes.
+So closed egress or a provider outage only delays the lift.
+
+A row that this build cannot decode gets `NOT_DECODED` and does not hold the lift.
+A later release that can decode such a row runs it without a check, so its write can repeat.
+The database refuses a claim of a `PENDING` row, so a release that does not know the barrier cannot send it either.
+The barrier lifts when no row is `PENDING`, and it stores the count of each outcome in `lift_counts`.
+A row that its caller enqueued while the lift ran can commit `PENDING` after it.
+Checks therefore run after the lift too, and claims skip a `PENDING` row until its check ends.
+After the lift, the usual outbox rules apply to every row: an action at its last attempt ends as the reaper ends it.
 
 ## Observe it
 

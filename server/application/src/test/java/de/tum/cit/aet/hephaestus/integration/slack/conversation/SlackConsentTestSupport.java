@@ -31,7 +31,7 @@ public final class SlackConsentTestSupport {
                 mock(ModelLinkHosts.class),
                 mapper,
                 mock(WorkspaceSummaryQuery.class),
-                new OutboundEgressGuard(() -> false));
+                new OutboundEgressGuard(() -> false, () -> false));
         return new SlackConsentAdapter(posts, activation, beans.getBeanProvider(SlackMessageService.class), mapper);
     }
 }

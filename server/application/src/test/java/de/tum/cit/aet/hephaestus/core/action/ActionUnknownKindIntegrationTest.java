@@ -72,7 +72,11 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
 
     /** The outbox on the owner's connection. */
     private record Outbox(
-            JdbcTemplate sql, AgentActionRepository repository, ActionStore store, ActionAdmission admission) {
+            JdbcTemplate sql,
+            AgentActionRepository repository,
+            RestoreBarrierRepository barrier,
+            ActionStore store,
+            ActionAdmission admission) {
 
         UUID admitted(String kind, String payload, String lane, String due, String expires) {
             return admitted(kind, payload, lane, "key:" + lane + ":" + TimeOrderedIds.next(), due, expires);
@@ -326,6 +330,33 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    /**
+     * A restore over a row of a kind this build lacks: the row is listed as undecodable and does not hold the barrier. Its
+     * decoding test is NULL, not false, for a kind with no path.
+     */
+    @Test
+    void shouldListARowOfAnUnknownKindWithoutHoldingTheRestoreBarrier() throws SQLException {
+        inRolledBackTransaction(outbox -> {
+            UUID unknown = outbox.admitted(FUTURE_KIND, ANY, "lane:" + UUID.randomUUID(), "-1 minute", "1 day");
+
+            outbox.barrier()
+                    .mark(
+                            outbox.barrier().raise(),
+                            RestoreBarrier.REPEAT,
+                            outbox.admission().json());
+
+            assertThat(outbox.sql()
+                            .queryForObject(
+                                    "SELECT restore_outcome FROM agent_action WHERE id = ?", String.class, unknown))
+                    .isEqualTo("NOT_DECODED");
+            // The rows that other tests left are set aside; the transaction rolls back.
+            outbox.sql()
+                    .update("UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL"
+                            + " WHERE restore_outcome = 'PENDING'");
+            assertThat(outbox.barrier().lift()).isEqualTo(1);
+        });
+    }
+
     // Closing the bypass scope is the operation; its binding is intentionally unread.
     @SuppressWarnings("try")
     private void inRolledBackTransaction(Consumer<Outbox> body) throws SQLException {
@@ -351,12 +382,18 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                             WORKSPACE_ID,
                             "unknown-kind-" + UUID.randomUUID(),
                             "unknown-kind-" + UUID.randomUUID());
-                    var repository = new JpaRepositoryFactory(session).getRepository(AgentActionRepository.class);
+                    var repositories = new JpaRepositoryFactory(session);
+                    var repository = repositories.getRepository(AgentActionRepository.class);
+                    var barrier = repositories.getRepository(RestoreBarrierRepository.class);
                     // The repository has no Spring proxy here, so nothing opens the scope that each of its
                     // WorkspaceAgnostic methods opens in production.
                     try (var ignored = TenancyBypass.open("outbox statements of an unknown kind")) {
                         body.accept(new Outbox(
-                                sql, repository, new ActionStore(repository, mapper), ActionAdmission.of(adapters)));
+                                sql,
+                                repository,
+                                barrier,
+                                new ActionStore(repository, barrier, mapper),
+                                ActionAdmission.of(adapters)));
                     }
                 } finally {
                     transaction.rollback();

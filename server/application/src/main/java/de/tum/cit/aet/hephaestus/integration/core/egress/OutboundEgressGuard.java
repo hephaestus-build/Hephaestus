@@ -1,23 +1,29 @@
 package de.tum.cit.aet.hephaestus.integration.core.egress;
 
+import de.tum.cit.aet.hephaestus.core.settings.spi.RestoreBarrierQuery;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** Final, fail-closed check immediately before an external delivery-write attempt. */
+/**
+ * Final, fail-closed check immediately before an external delivery-write attempt. Silent Mode and the restore barrier
+ * each refuse it; a read, such as a readback or a restore check, never asks.
+ */
 @Component
 @Slf4j
 public class OutboundEgressGuard {
 
     private final SilentModeQuery silentModeQuery;
+    private final RestoreBarrierQuery restoreBarrier;
 
-    public OutboundEgressGuard(SilentModeQuery silentModeQuery) {
+    public OutboundEgressGuard(SilentModeQuery silentModeQuery, RestoreBarrierQuery restoreBarrier) {
         this.silentModeQuery = silentModeQuery;
+        this.restoreBarrier = restoreBarrier;
     }
 
     public void requireDeliveryAllowed(String operation) {
-        Decision decision = decide(operation);
+        Decision decision = decide(operation, true);
         if (!decision.allowed()) {
             if (decision.cause() != null) {
                 throw new OutboundEgressSuppressedException(operation, decision.cause());
@@ -27,15 +33,26 @@ public class OutboundEgressGuard {
     }
 
     public boolean deliveryAllowed(String operation) {
-        return decide(operation).allowed();
+        return decide(operation, true).allowed();
     }
 
-    private Decision decide(String operation) {
+    /**
+     * Whether a provider write that keeps a connection working, and repeats no effect, may run: Silent Mode refuses it,
+     * and the restore barrier does not. A long check after a restore must not let a credential expire.
+     */
+    public boolean maintenanceAllowed(String operation) {
+        return decide(operation, false).allowed();
+    }
+
+    private Decision decide(String operation, boolean delivery) {
         final boolean engaged;
         try {
-            engaged = silentModeQuery.isSilentModeEngaged();
+            engaged = silentModeQuery.isSilentModeEngaged() || (delivery && restoreBarrier.isUp());
         } catch (RuntimeException e) {
-            log.error("Outbound operation blocked: Silent Mode state unavailable, operation={}", operation, e);
+            log.error(
+                    "Outbound operation blocked: Silent Mode or restore barrier unavailable, operation={}",
+                    operation,
+                    e);
             return new Decision(false, e);
         }
         if (engaged) {

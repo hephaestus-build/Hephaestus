@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795999237272-1" author="hephaestus">
+        <comment>The restore barrier (#5026): one row that holds every send after a restore until each affected action is checked against its provider, and the check state of each action. Nothing writes the new columns before a restore engages the barrier.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE TABLE restore_barrier (
+  id SMALLINT PRIMARY KEY CONSTRAINT ck_restore_barrier_one CHECK (id = 1),
+  held_since TIMESTAMP WITH TIME ZONE,
+  lifted_at TIMESTAMP WITH TIME ZONE,
+  lift_counts JSONB,
+  CONSTRAINT ck_restore_barrier_lift CHECK (lifted_at IS NULL OR held_since IS NOT NULL),
+  CONSTRAINT ck_restore_barrier_counts CHECK ((lift_counts IS NULL OR jsonb_typeof(lift_counts) = 'object')
+    AND (lifted_at IS NULL OR lift_counts IS NOT NULL))
+);
+ALTER TABLE agent_action
+  ADD COLUMN restore_barrier_at TIMESTAMP WITH TIME ZONE,
+  ADD COLUMN restore_outcome VARCHAR(16),
+  ADD COLUMN check_after TIMESTAMP WITH TIME ZONE,
+  ADD COLUMN check_leased_until TIMESTAMP WITH TIME ZONE,
+  ADD COLUMN check_token UUID,
+  ADD COLUMN checks INTEGER NOT NULL DEFAULT 0,
+  ADD CONSTRAINT ck_agent_action_restore_outcome CHECK (restore_outcome IS NULL OR restore_outcome IN
+    ('PENDING','FOUND','LOCATED','ABSENT','REPEATS','SUPPRESSED','UNPROVEN','NOT_DECODED')) NOT VALID,
+  ADD CONSTRAINT ck_agent_action_restore CHECK ((restore_outcome IS NULL) = (restore_barrier_at IS NULL)) NOT VALID,
+  ADD CONSTRAINT ck_agent_action_restore_pending CHECK (restore_outcome IS DISTINCT FROM 'PENDING' OR ended_at IS NULL) NOT VALID,
+  ADD CONSTRAINT ck_agent_action_check_lease CHECK ((check_token IS NULL) = (check_leased_until IS NULL)
+    AND (check_leased_until IS NULL OR restore_outcome IS NOT DISTINCT FROM 'PENDING')
+    AND (check_after IS NULL OR restore_outcome IS NOT DISTINCT FROM 'PENDING') AND checks >= 0) NOT VALID,
+  DROP CONSTRAINT ck_agent_action_stop_reason,
+  ADD CONSTRAINT ck_agent_action_stop_reason CHECK (stop_reason IS NULL OR stop_reason IN ('COMPLETED','REJECTED','RECIPIENT_UNAVAILABLE','NOT_CONFIGURED','WITHDRAWN','SILENCED','ATTEMPTS_EXHAUSTED','EXPIRED','ABSENT','WRITE_UNCONFIRMED','LEASE_LOST_AFTER_WRITE','RESTORE_UNPROVEN')) NOT VALID,
+  ADD CONSTRAINT ck_agent_action_restore_unproven CHECK (stop_reason IS DISTINCT FROM 'RESTORE_UNPROVEN'
+    OR (state = 'UNCERTAIN' AND COALESCE(restore_outcome IN ('SUPPRESSED','UNPROVEN'), false))) NOT VALID;
+CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
+BEGIN
+ IF ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.lane_key,NEW.idempotency_key,NEW.subject_account_id,NEW.native_recipient,NEW.max_attempts,NEW.created_at)
+    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.lane_key,OLD.idempotency_key,OLD.subject_account_id,OLD.native_recipient,OLD.max_attempts,OLD.created_at) THEN
+  RAISE EXCEPTION 'an action identity is immutable' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state IN ('DONE','UNCERTAIN','FAILED','CANCELLED') THEN
+  RAISE EXCEPTION 'an ended action is immutable' USING ERRCODE='55000';
+ END IF;
+ IF NEW.state <> OLD.state AND NOT (
+    (OLD.state = 'PROPOSED' AND NEW.state IN ('ADMITTED','CANCELLED')) OR
+    (OLD.state = 'ADMITTED' AND NEW.state IN ('EXECUTING','CANCELLED')) OR
+    (OLD.state = 'EXECUTING' AND NEW.state IN ('ADMITTED','DONE','UNCERTAIN','FAILED','CANCELLED')) OR
+    (OLD.state IN ('PROPOSED','ADMITTED') AND NEW.state = 'DONE') OR
+    (OLD.state IN ('PROPOSED','ADMITTED') AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'RESTORE_UNPROVEN'
+      AND COALESCE(OLD.restore_outcome = 'PENDING', false))) THEN
+  RAISE EXCEPTION 'action transition % -> % is not allowed', OLD.state, NEW.state USING ERRCODE='23514';
+ END IF;
+ IF NEW.state = 'DONE' AND OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp()
+    AND COALESCE(OLD.restore_outcome = 'PENDING' AND NEW.restore_outcome = 'FOUND', false) THEN
+  RAISE EXCEPTION 'a restore check cannot end an action under a live lease' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state IN ('PROPOSED','ADMITTED') AND NEW.state = 'DONE'
+    AND NOT COALESCE(OLD.restore_outcome = 'PENDING' AND NEW.restore_outcome = 'FOUND', false) THEN
+  RAISE EXCEPTION 'only a restore check ends an action that has not started' USING ERRCODE='23514';
+ END IF;
+ IF NEW.lease_epoch <> OLD.lease_epoch THEN
+  IF NEW.state <> 'EXECUTING' OR NEW.lease_epoch <> OLD.lease_epoch + 1 OR NEW.attempts <> OLD.attempts + 1 THEN
+   RAISE EXCEPTION 'a claim takes the next epoch and the next attempt' USING ERRCODE='23514';
+  END IF;
+  IF COALESCE(OLD.restore_outcome = 'PENDING', false) THEN
+   RAISE EXCEPTION 'a claim never takes an action that waits for its restore check' USING ERRCODE='55000';
+  END IF;
+  IF OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp() THEN
+   RAISE EXCEPTION 'a live lease cannot be taken' USING ERRCODE='55000';
+  END IF;
+  IF OLD.state = 'EXECUTING' AND OLD.write_started_at IS NOT NULL AND OLD.kind IN ('EMAIL') THEN
+   RAISE EXCEPTION 'an at-most-once action whose write started is never taken again' USING ERRCODE='55000';
+  END IF;
+ ELSIF NEW.state = 'EXECUTING' AND OLD.state <> 'EXECUTING' THEN
+  RAISE EXCEPTION 'a claim takes the next epoch' USING ERRCODE='23514';
+ END IF;
+ IF NEW.payload IS DISTINCT FROM OLD.payload AND NEW.payload IS NOT NULL AND NOT COALESCE((
+    OLD.kind = 'EMAIL' AND OLD.payload ->> 'kind' = 'ROLE_CHANGED' AND (
+      NEW.payload = jsonb_set(OLD.payload, '{event,change}',
+        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,actorAccountId}')::bigint)) OR
+      NEW.payload = jsonb_set(OLD.payload, '{event,change}',
+        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,accountId}')::bigint)))), false) THEN
+  RAISE EXCEPTION 'an action payload changes only to erase role-notice identities' USING ERRCODE='55000';
+ END IF;
+ IF NEW.write_started_at IS DISTINCT FROM OLD.write_started_at AND NOT (
+    (OLD.write_started_at IS NULL AND OLD.state = 'EXECUTING' AND NEW.state = 'EXECUTING' AND NEW.lease_epoch = OLD.lease_epoch) OR
+    (NEW.write_started_at IS NULL AND OLD.state = 'EXECUTING' AND NEW.state = 'ADMITTED')) THEN
+  RAISE EXCEPTION 'a write fence is set under the lease and cleared only by a proven retry' USING ERRCODE='55000';
+ END IF;
+ RETURN NEW;
+END $_$;
+]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM agent_action WHERE restore_outcome IS NOT NULL) OR EXISTS (SELECT 1 FROM restore_barrier) THEN
+  RAISE EXCEPTION 'the restore barrier cannot be rolled back: a restore engaged it';
+ END IF;
+END $$;
+SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
+BEGIN
+ IF ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.lane_key,NEW.idempotency_key,NEW.subject_account_id,NEW.native_recipient,NEW.max_attempts,NEW.created_at)
+    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.lane_key,OLD.idempotency_key,OLD.subject_account_id,OLD.native_recipient,OLD.max_attempts,OLD.created_at) THEN
+  RAISE EXCEPTION 'an action identity is immutable' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state IN ('DONE','UNCERTAIN','FAILED','CANCELLED') THEN
+  RAISE EXCEPTION 'an ended action is immutable' USING ERRCODE='55000';
+ END IF;
+ IF NEW.state <> OLD.state AND NOT (
+    (OLD.state = 'PROPOSED' AND NEW.state IN ('ADMITTED','CANCELLED')) OR
+    (OLD.state = 'ADMITTED' AND NEW.state IN ('EXECUTING','CANCELLED')) OR
+    (OLD.state = 'EXECUTING' AND NEW.state IN ('ADMITTED','DONE','UNCERTAIN','FAILED','CANCELLED'))) THEN
+  RAISE EXCEPTION 'action transition % -> % is not allowed', OLD.state, NEW.state USING ERRCODE='23514';
+ END IF;
+ IF NEW.lease_epoch <> OLD.lease_epoch THEN
+  IF NEW.state <> 'EXECUTING' OR NEW.lease_epoch <> OLD.lease_epoch + 1 OR NEW.attempts <> OLD.attempts + 1 THEN
+   RAISE EXCEPTION 'a claim takes the next epoch and the next attempt' USING ERRCODE='23514';
+  END IF;
+  IF OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp() THEN
+   RAISE EXCEPTION 'a live lease cannot be taken' USING ERRCODE='55000';
+  END IF;
+  IF OLD.state = 'EXECUTING' AND OLD.write_started_at IS NOT NULL AND OLD.kind IN ('EMAIL') THEN
+   RAISE EXCEPTION 'an at-most-once action whose write started is never taken again' USING ERRCODE='55000';
+  END IF;
+ ELSIF NEW.state = 'EXECUTING' AND OLD.state <> 'EXECUTING' THEN
+  RAISE EXCEPTION 'a claim takes the next epoch' USING ERRCODE='23514';
+ END IF;
+ IF NEW.payload IS DISTINCT FROM OLD.payload AND NEW.payload IS NOT NULL AND NOT COALESCE((
+    OLD.kind = 'EMAIL' AND OLD.payload ->> 'kind' = 'ROLE_CHANGED' AND (
+      NEW.payload = jsonb_set(OLD.payload, '{event,change}',
+        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,actorAccountId}')::bigint)) OR
+      NEW.payload = jsonb_set(OLD.payload, '{event,change}',
+        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,accountId}')::bigint)))), false) THEN
+  RAISE EXCEPTION 'an action payload changes only to erase role-notice identities' USING ERRCODE='55000';
+ END IF;
+ IF NEW.write_started_at IS DISTINCT FROM OLD.write_started_at AND NOT (
+    (OLD.write_started_at IS NULL AND OLD.state = 'EXECUTING' AND NEW.state = 'EXECUTING' AND NEW.lease_epoch = OLD.lease_epoch) OR
+    (NEW.write_started_at IS NULL AND OLD.state = 'EXECUTING' AND NEW.state = 'ADMITTED')) THEN
+  RAISE EXCEPTION 'a write fence is set under the lease and cleared only by a proven retry' USING ERRCODE='55000';
+ END IF;
+ RETURN NEW;
+END $_$;
+ALTER TABLE agent_action
+  DROP CONSTRAINT ck_agent_action_restore_unproven,
+  DROP CONSTRAINT ck_agent_action_stop_reason,
+  ADD CONSTRAINT ck_agent_action_stop_reason CHECK (stop_reason IS NULL OR stop_reason IN ('COMPLETED','REJECTED','RECIPIENT_UNAVAILABLE','NOT_CONFIGURED','WITHDRAWN','SILENCED','ATTEMPTS_EXHAUSTED','EXPIRED','ABSENT','WRITE_UNCONFIRMED','LEASE_LOST_AFTER_WRITE')) NOT VALID,
+  DROP COLUMN checks, DROP COLUMN check_token, DROP COLUMN check_leased_until, DROP COLUMN check_after,
+  DROP COLUMN restore_outcome, DROP COLUMN restore_barrier_at;
+DROP TABLE restore_barrier;
+]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1795999237272-2" author="hephaestus">
+        <comment>Validate the restore checks after the first change set released its lock. Every existing row passes: its new columns are NULL.</comment>
+        <sql>ALTER TABLE agent_action VALIDATE CONSTRAINT ck_agent_action_restore_outcome, VALIDATE CONSTRAINT ck_agent_action_restore,
+  VALIDATE CONSTRAINT ck_agent_action_restore_pending, VALIDATE CONSTRAINT ck_agent_action_check_lease,
+  VALIDATE CONSTRAINT ck_agent_action_stop_reason, VALIDATE CONSTRAINT ck_agent_action_restore_unproven;</sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $$
+DECLARE c record;
+BEGIN
+ FOR c IN SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+           WHERE conrelid = 'agent_action'::regclass AND conname IN ('ck_agent_action_restore_outcome',
+             'ck_agent_action_restore', 'ck_agent_action_restore_pending', 'ck_agent_action_check_lease',
+             'ck_agent_action_stop_reason', 'ck_agent_action_restore_unproven') LOOP
+  EXECUTE format('ALTER TABLE agent_action DROP CONSTRAINT %I, ADD CONSTRAINT %I %s NOT VALID', c.conname, c.conname, c.def);
+ END LOOP;
+END $$;
+]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1795999237272-3" author="hephaestus" runInTransaction="false">
+        <comment>The pending-check index, built without blocking writes to the outbox.</comment>
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_agent_action_restore_pending; CREATE INDEX CONCURRENTLY idx_agent_action_restore_pending ON agent_action (check_after, id) WHERE restore_outcome = 'PENDING'</sql>
+        <rollback>
+            <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_agent_action_restore_pending</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

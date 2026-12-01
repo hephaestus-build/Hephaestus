@@ -147,7 +147,7 @@ class SlackWeeklyDigestPointerIntegrationTest extends AbstractWorkspaceIntegrati
                 linkHosts,
                 objectMapper,
                 workspaces,
-                new OutboundEgressGuard(() -> false));
+                new OutboundEgressGuard(() -> false, () -> false));
         beans.addBean("post", adapter);
         executor = ActionTestSupport.withAdapter(context, adapter);
         pointer = new SlackWeeklyDigestPointer(

@@ -52,7 +52,7 @@ class EmailSmtpIntegrationTest {
                         var gateway = new EmailAdapter(
                                 Optional.of(context.getBean(JavaMailSender.class)),
                                 new EmailProperties("noreply@hephaestus.test", "Hephaestus", null),
-                                new OutboundEgressGuard(() -> false),
+                                new OutboundEgressGuard(() -> false, () -> false),
                                 new EmailDeliveryMetrics(registry),
                                 new EmailRateLimiter(
                                         (key, config) -> Bucket.builder()

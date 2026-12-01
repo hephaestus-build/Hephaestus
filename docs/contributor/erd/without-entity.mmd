@@ -31,6 +31,13 @@ erDiagram
         TIMESTAMPTZ last_resubmission_date
     }
 
+    RestoreBarrier {
+        SMALLINT id PK
+        TIMESTAMPTZ held_since
+        TIMESTAMPTZ lifted_at
+        JSONB lift_counts
+    }
+
     Shedlock {
         VARCHAR(64) name PK
         TIMESTAMP lock_until "NOT NULL"

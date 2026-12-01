@@ -1,0 +1,430 @@
+package de.tum.cit.aet.hephaestus.core.action;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.core.exception.SendingHeldException;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * The restore barrier against PostgreSQL (#5026): while it is up, no action is claimed and nothing is sent; each action
+ * that the restore left live is checked or suppressed; the barrier lifts only when none is pending. The barrier is
+ * instance-wide, so each test sets aside the live rows that earlier tests left, and lowers the barrier when it ends.
+ */
+class RestoreReconcileTest extends BaseIntegrationTest {
+    private static final Duration LEASE = Duration.ofMinutes(2);
+    private static final long WORKSPACE = 997_961L;
+
+    @Autowired
+    private ActionStore store;
+
+    @Autowired
+    private AgentActions actions;
+
+    @Autowired
+    private RestoreBarrier barrier;
+
+    @Autowired
+    private RestoreCheckStore checks;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    /** One scripted adapter per kind under test: a check returns what its payload's {@code n} names. */
+    private final Map<String, CheckResult> script = new ConcurrentHashMap<>();
+
+    private final List<ActionEnded> ends = new CopyOnWriteArrayList<>();
+    private final List<UUID> executed = new CopyOnWriteArrayList<>();
+
+    /** The variant of this build. A row whose key ends in another one belongs to a newer build. */
+    private enum Variant {
+        KNOWN
+    }
+
+    private final class Scripted implements ActionAdapter {
+        private final ActionKind kind;
+
+        Scripted(ActionKind kind) {
+            this.kind = kind;
+        }
+
+        @Override
+        public ActionKind kind() {
+            return kind;
+        }
+
+        @Override
+        public ActionVariants variants() {
+            return ActionVariants.keySuffix(List.of(Variant.KNOWN));
+        }
+
+        @Override
+        public ActionResult execute(ActionAttempt attempt) {
+            if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+            executed.add(attempt.id());
+            return new ActionResult.Done(null);
+        }
+
+        @Override
+        public CheckResult check(ActionCheck check) {
+            CheckResult result = script.get(check.payload().path("n").asString());
+            if (result == null) throw new IllegalStateException("provider unreadable");
+            return result;
+        }
+
+        @Override
+        public void ended(ActionEnded ended) {
+            ends.add(ended);
+        }
+    }
+
+    private List<ActionAdapter> adapters() {
+        var scripted = List.<ActionAdapter>of(
+                new Scripted(ActionKind.FILE_ISSUE),
+                new Scripted(ActionKind.EMAIL),
+                new Scripted(ActionKind.EDIT_FEEDBACK),
+                new Scripted(ActionKind.DELIVER_FEEDBACK));
+        return Stream.concat(
+                        context.getBeansOfType(ActionAdapter.class).values().stream()
+                                .filter(adapter -> scripted.stream().noneMatch(s -> s.kind() == adapter.kind())),
+                        scripted.stream())
+                .toList();
+    }
+
+    private ActionAdmission admission() {
+        return ActionAdmission.of(adapters());
+    }
+
+    private RestoreChecks restoreChecks() {
+        return new RestoreChecks(checks, mapper, adapters(), new SimpleMeterRegistry());
+    }
+
+    private ActionExecutor executor() {
+        return new ActionExecutor(store, mapper, adapters(), new SimpleMeterRegistry());
+    }
+
+    /** Raises the barrier as a restore does, and sets aside the live rows that earlier tests left. */
+    private void raise(List<UUID> ours) {
+        barrier.raise(admission());
+        jdbc.update(
+                "UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL"
+                        + " WHERE restore_outcome = 'PENDING' AND NOT (CAST(id AS text) = ANY (string_to_array(?, ',')))",
+                String.join(",", ours.stream().map(UUID::toString).toList()));
+    }
+
+    @AfterEach
+    void lowerTheBarrier() {
+        jdbc.update(
+                "UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after = NULL,"
+                        + " check_leased_until = NULL, check_token = NULL WHERE ended_at IS NULL AND restore_outcome IS NOT NULL");
+        jdbc.update("DELETE FROM restore_barrier");
+    }
+
+    @Test
+    void shouldHoldEveryClaimAndCheckEachPendingActionWhileTheBarrierIsUp() {
+        UUID found = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID absent = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "absent");
+        script.put("found", new CheckResult.Found("issue-1"));
+        script.put("absent", new CheckResult.Absent());
+        raise(List.of(found, absent));
+
+        assertThat(store.claim(16, LEASE, admission())).isEmpty();
+        assertThat(store.claim(found, LEASE, admission())).isEmpty();
+        assertThatThrownBy(() -> store.start(request(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "x"), LEASE))
+                .isInstanceOf(SendingHeldException.class);
+        assertThat(barrier.isUp()).isTrue();
+
+        restoreChecks().runDue();
+
+        assertThat(row(found)).containsEntry("state", "DONE").containsEntry("restore_outcome", "FOUND");
+        assertThat(row(found)).containsEntry("readback_ref", "issue-1");
+        assertThat(ends).anyMatch(ended -> ended.id().equals(found) && ended.state() == ActionState.DONE);
+        assertThat(row(absent)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "ABSENT");
+        assertThat(executed).isEmpty();
+
+        restoreChecks().runDue();
+
+        assertThat(barrier.isUp()).isFalse();
+        jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", absent);
+        runNow(absent);
+        assertThat(executed).containsExactly(absent);
+    }
+
+    @Test
+    void shouldCheckTwoPendingActionsOfOneLaneAtOnce() {
+        String lane = "lane:" + UUID.randomUUID();
+        UUID first = enqueue(ActionKind.FILE_ISSUE, lane, "absent");
+        UUID second = enqueue(ActionKind.FILE_ISSUE, lane, "found");
+        script.put("found", new CheckResult.Found(null));
+        script.put("absent", new CheckResult.Absent());
+        raise(List.of(first, second));
+
+        restoreChecks().runDue();
+
+        assertThat(row(first)).containsEntry("restore_outcome", "ABSENT");
+        assertThat(row(second)).containsEntry("restore_outcome", "FOUND").containsEntry("state", "DONE");
+    }
+
+    @Test
+    void shouldKeepAnUnreadableCheckPendingWithoutSpendingAnAttempt() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "unreadable");
+        raise(List.of(id));
+
+        restoreChecks().runDue();
+        restoreChecks().runDue();
+
+        assertThat(row(id))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("restore_outcome", "PENDING")
+                .containsEntry("attempts", 0)
+                .containsEntry("checks", 1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT check_after > now() + interval '50 seconds' FROM agent_action WHERE id = ?",
+                        Boolean.class,
+                        id))
+                .isTrue();
+        assertThat(barrier.isUp()).isTrue();
+    }
+
+    @Test
+    void shouldLeaveAPendingActionToItsCheckWhenItExpiresOrItsOwnerWithdrawsIt() {
+        String lane = "lane:" + UUID.randomUUID();
+        UUID id = enqueueIn(workspace(), ActionKind.DELIVER_FEEDBACK, lane, "unreadable");
+        jdbc.update("UPDATE agent_action SET expires_at = now() - interval '1 second' WHERE id = ?", id);
+        raise(List.of(id));
+
+        assertThat(store.findStale(1000, admission())).doesNotContain(id);
+        assertThat(store.endStale(id, admission(), ended -> {})).isEmpty();
+        Integer cancelled = transactions.execute(status -> actions.cancelPending(WORKSPACE, lane));
+        assertThat(cancelled).isZero();
+        Optional<LaneAction> newest = transactions.execute(status -> store.newestInLane(WORKSPACE, lane));
+        assertThat(newest)
+                .hasValueSatisfying(action -> assertThat(action.state()).isEqualTo(ActionState.EXECUTING));
+        assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "PENDING");
+    }
+
+    @Test
+    void shouldSuppressAnEmailThatWasLiveAtTheRestore() {
+        UUID id = enqueue(ActionKind.EMAIL, "lane:" + UUID.randomUUID(), "email");
+        raise(List.of(id));
+
+        restoreChecks().runDue();
+
+        assertThat(row(id))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("stop_reason", "RESTORE_UNPROVEN")
+                .containsEntry("restore_outcome", "SUPPRESSED");
+        assertThat(ends)
+                .anyMatch(ended -> ended.id().equals(id) && ended.reason() == ActionStopReason.RESTORE_UNPROVEN);
+    }
+
+    @Test
+    void shouldSendAnEmailThatWasCreatedWhileTheBarrierWasUpAfterTheLift() {
+        raise(List.of());
+        UUID id = enqueue(ActionKind.EMAIL, "lane:" + UUID.randomUUID(), "email");
+
+        restoreChecks().runDue();
+
+        assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", null);
+        assertThat(barrier.isUp()).isFalse();
+        jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", id);
+        runNow(id);
+        assertThat(executed).contains(id);
+    }
+
+    @Test
+    void shouldCheckAnActionOfACheckedKindThatWasAdmittedWhileTheBarrierWasUp() {
+        raise(List.of());
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+
+        assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
+    }
+
+    /** An action that its caller enqueued while the lift ran commits pending after it, and is still checked. */
+    @Test
+    void shouldCheckAnActionThatCommitsPendingAfterTheLift() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        raise(List.of());
+        restoreChecks().runDue();
+        assertThat(barrier.isUp()).isFalse();
+        jdbc.update(
+                "UPDATE agent_action SET restore_outcome = 'PENDING', check_after = now(),"
+                        + " restore_barrier_at = (SELECT held_since FROM restore_barrier) WHERE id = ?",
+                id);
+        script.put("found", new CheckResult.Found(null));
+
+        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        restoreChecks().runDue();
+
+        assertThat(row(id)).containsEntry("state", "DONE").containsEntry("restore_outcome", "FOUND");
+    }
+
+    @Test
+    void shouldRepeatARepeatableActionOnlyAfterTheLift() {
+        UUID id = enqueueIn(workspace(), ActionKind.EDIT_FEEDBACK, "lane:" + UUID.randomUUID(), "edit");
+        raise(List.of(id));
+
+        assertThat(row(id)).containsEntry("restore_outcome", "REPEATS");
+        assertThat(store.claim(16, LEASE, admission())).isEmpty();
+
+        restoreChecks().runDue();
+        jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", id);
+        runNow(id);
+
+        assertThat(executed).contains(id);
+    }
+
+    @Test
+    void shouldListAnActionThatThisBuildCannotDecodeWithoutHoldingTheLift() {
+        // A newer build's variant, which this build's adapter does not declare.
+        UUID id = actions.enqueue(new ActionRequest(
+                ActionKind.FILE_ISSUE,
+                null,
+                "lane:" + UUID.randomUUID(),
+                "restore:" + UUID.randomUUID() + ":NEWER",
+                payload("found"),
+                null,
+                3,
+                null,
+                null));
+        raise(List.of(id));
+
+        assertThat(row(id)).containsEntry("restore_outcome", "NOT_DECODED");
+        restoreChecks().runDue();
+        assertThat(barrier.isUp()).isFalse();
+    }
+
+    @Test
+    void shouldLiftWhenAnErasureDeletesAPendingAction() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "unreadable");
+        raise(List.of(id));
+
+        jdbc.update("DELETE FROM agent_action WHERE id = ?", id);
+        restoreChecks().runDue();
+
+        assertThat(barrier.isUp()).isFalse();
+        assertThat(jdbc.queryForObject("SELECT lift_counts IS NOT NULL FROM restore_barrier", Boolean.class))
+                .isTrue();
+    }
+
+    @Test
+    void shouldRefuseAnEndedActionThatStillWaitsForItsCheck() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        raise(List.of(id));
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,"
+                                + " ended_at = now(), check_after = NULL WHERE id = ?",
+                        id))
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void shouldRefuseAClaimOfAnActionThatWaitsForItsCheck() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        raise(List.of(id));
+
+        // An older release does not know the barrier; the database still refuses its claim.
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET state = 'EXECUTING', lease_epoch = lease_epoch + 1,"
+                                + " attempts = attempts + 1, leased_until = now() + interval '1 minute' WHERE id = ?",
+                        id))
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void shouldEndAnActionThatHasNotStartedOnlyThroughARestoreCheck() {
+        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', payload = NULL,"
+                                + " ended_at = now() WHERE id = ?",
+                        id))
+                .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'WRITE_UNCONFIRMED', payload = NULL,"
+                                + " ended_at = now() WHERE id = ?",
+                        id))
+                .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
+                                + " ended_at = now() WHERE id = ?",
+                        id))
+                .isInstanceOf(DataAccessException.class);
+        // A write that names the outcome itself is still not a check: only a pending action is suppressed.
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', payload = NULL,"
+                                + " ended_at = now(), restore_barrier_at = now(), restore_outcome = 'SUPPRESSED'"
+                                + " WHERE id = ?",
+                        id))
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    private UUID enqueue(ActionKind kind, String lane, String n) {
+        return actions.enqueue(request(kind, lane, n));
+    }
+
+    private UUID enqueueIn(long workspaceId, ActionKind kind, String lane, String n) {
+        return actions.enqueue(new ActionRequest(
+                kind, workspaceId, lane, "restore:" + UUID.randomUUID() + ":KNOWN", payload(n), null, 3, null, null));
+    }
+
+    private ActionRequest request(ActionKind kind, String lane, String n) {
+        return new ActionRequest(
+                kind, null, lane, "restore:" + UUID.randomUUID() + ":KNOWN", payload(n), null, 3, null, null);
+    }
+
+    private static ObjectNode payload(String n) {
+        return JsonNodeFactory.instance.objectNode().put("n", n);
+    }
+
+    /** Carries out one action now, as the executor would, so that no row of another test runs. */
+    private void runNow(UUID id) {
+        executor().run(store.claim(id, LEASE, admission()).orElseThrow());
+    }
+
+    private long workspace() {
+        Long existing = jdbc.queryForObject("SELECT count(*) FROM workspace WHERE id = ?", Long.class, WORKSPACE);
+        if (existing == null || existing == 0)
+            jdbc.update("""
+                    INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
+                    VALUES (?, ?, 'Restore barrier', ?, 'ORG', 'ACTIVE')
+                    """, WORKSPACE, "restore-barrier-" + WORKSPACE, "restore-barrier-" + WORKSPACE);
+        return WORKSPACE;
+    }
+
+    private Map<String, @Nullable Object> row(UUID id) {
+        return jdbc.queryForMap(
+                "SELECT state, stop_reason, readback_ref, attempts, restore_outcome, checks FROM agent_action WHERE id = ?",
+                id);
+    }
+}

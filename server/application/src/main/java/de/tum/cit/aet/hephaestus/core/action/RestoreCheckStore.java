@@ -1,0 +1,98 @@
+package de.tum.cit.aet.hephaestus.core.action;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/** The restore barrier's short transactions: each one statement of {@link RestoreBarrierRepository}. */
+@Component
+@RequiredArgsConstructor
+class RestoreCheckStore {
+
+    /** One claimed check, as {@link RestoreChecks} runs it. */
+    record CheckClaim(
+            UUID id,
+            @Nullable Long workspaceId,
+            ActionKind kind,
+            String idempotencyKey,
+            String payload,
+            @Nullable String readbackRef,
+            @Nullable String nativeRecipient,
+            UUID token,
+            int checks) {}
+
+    private final RestoreBarrierRepository barrier;
+
+    /** Lifts the barrier when nothing is pending; true when this call lifted it. */
+    @Transactional
+    public boolean lift() {
+        barrier.lockForLift();
+        return barrier.lift() == 1;
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> findSuppressible(int limit) {
+        return barrier.findSuppressible(RestoreBarrier.SUPPRESS, limit);
+    }
+
+    /** Ends one pending action that no provider can prove. {@code onEnd} runs in this transaction. */
+    @Transactional
+    public Optional<ActionStore.Settled> suppress(UUID id, Consumer<ActionEnded> onEnd) {
+        return ended(barrier.endUnproven(id, "SUPPRESSED"), onEnd);
+    }
+
+    @Transactional
+    public List<CheckClaim> claim(int limit, Duration lease, ActionAdmission admission) {
+        return barrier.claim(limit, lease.toSeconds(), RestoreBarrier.CHECK, admission.json()).stream()
+                .map(row -> new CheckClaim(
+                        row.getId(),
+                        row.getWorkspaceId(),
+                        ActionKind.valueOf(row.getKind()),
+                        row.getIdempotencyKey(),
+                        row.getPayload(),
+                        row.getReadbackRef(),
+                        row.getNativeRecipient(),
+                        row.getToken(),
+                        row.getChecks()))
+                .toList();
+    }
+
+    /**
+     * Records what one check proved; empty unless it ended the action. A check whose lease moved on records nothing.
+     * {@code onEnd} runs in this transaction, so the domain row ends with the action.
+     */
+    @Transactional
+    public Optional<ActionStore.Settled> settle(CheckClaim claim, CheckResult result, Consumer<ActionEnded> onEnd) {
+        return switch (result) {
+            case CheckResult.Found found -> ended(barrier.found(claim.id(), claim.token(), found.readbackRef()), onEnd);
+            case CheckResult.Located located -> {
+                barrier.decided(claim.id(), claim.token(), "LOCATED");
+                yield Optional.empty();
+            }
+            case CheckResult.Absent absent -> {
+                barrier.decided(claim.id(), claim.token(), "ABSENT");
+                yield Optional.empty();
+            }
+            case CheckResult.Unknown unknown -> {
+                barrier.unknown(
+                        claim.id(),
+                        claim.token(),
+                        RestoreChecks.backoff(claim.checks()).toSeconds());
+                yield Optional.empty();
+            }
+        };
+    }
+
+    private static Optional<ActionStore.Settled> ended(
+            Optional<AgentActionRepository.SettledRow> row, Consumer<ActionEnded> onEnd) {
+        Optional<ActionStore.Settled> settled = row.map(ActionStore::settled);
+        settled.flatMap(ActionStore.Settled::ended).ifPresent(onEnd);
+        return settled;
+    }
+}

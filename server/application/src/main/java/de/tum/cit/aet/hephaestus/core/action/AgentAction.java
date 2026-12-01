@@ -122,4 +122,27 @@ public class AgentAction {
 
     @Column(name = "ended_at")
     private @Nullable Instant endedAt;
+
+    /** When a restore found this action live; set together with {@link #restoreOutcome}. */
+    @Column(name = "restore_barrier_at")
+    private @Nullable Instant restoreBarrierAt;
+
+    /** What the restore check proved about this action, such as {@code PENDING} or {@code FOUND}. */
+    @Column(name = "restore_outcome", length = 16)
+    private @Nullable String restoreOutcome;
+
+    /** A pending restore check is due from then on. */
+    @Column(name = "check_after")
+    private @Nullable Instant checkAfter;
+
+    /** The lease of the replica that runs the restore check, with its token. */
+    @Column(name = "check_leased_until")
+    private @Nullable Instant checkLeasedUntil;
+
+    @Column(name = "check_token", columnDefinition = "UUID")
+    private @Nullable UUID checkToken;
+
+    @ColumnDefault("0")
+    @Column(name = "checks", nullable = false)
+    private int checks;
 }

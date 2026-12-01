@@ -77,6 +77,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * {@code pull_request_requested_reviewers} carry a {@code user_id} and are mapped.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
+            // The instance's one restore barrier row: its times and the count of each outcome, no account.
+            "restore_barrier",
             // A project team's staff-given name and its times, no account. Its members are in project_team_member.
             "project_team",
             // A team, a kind and times, no account and no title: the title and the submitter are on each version.
