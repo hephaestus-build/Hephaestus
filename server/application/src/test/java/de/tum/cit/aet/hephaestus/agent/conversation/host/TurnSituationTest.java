@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -31,6 +35,10 @@ import org.mockito.Mock;
 class TurnSituationTest extends BaseUnitTest {
 
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
+    private static final ConversationTurnAdmission.Route MODEL = new ConversationTurnAdmission.Route(
+            "openai-completions", "https://llm.example", UsageFundingSource.INSTANCE, 3L, 4L);
+    private static final LlmModelResolver.ConnectionRef REF =
+            new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 3L, 4L, 1L);
 
     @Mock
     ConversationSituation situations;
@@ -53,12 +61,15 @@ class TurnSituationTest extends BaseUnitTest {
     @Mock
     ConversationAnchors attachments;
 
+    @Mock
+    MemberAiRoutingAdapter routing;
+
     @Test
     void shouldNameTheDevelopersAccountsAndTheCalendarDaysInTheirZoneInsideTheSituation() {
         // Wednesday 23:30 UTC is already Thursday in Berlin.
         Clock clock = Clock.fixed(Instant.parse("2026-10-07T23:30:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, manifests, clock, attachments);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routing);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\nWorkspace facts.\n</situation>");
         IdentityProviderLookup.Provider gitLab = provider(10L, IdentityProviderType.GITLAB);
@@ -76,7 +87,7 @@ class TurnSituationTest extends BaseUnitTest {
         when(manifests.displayName(any(IntegrationKind.class)))
                 .thenAnswer(call -> call.getArgument(0) == IntegrationKind.SLACK ? "Slack" : "GitLab");
 
-        String rendered = situation.render(turn, BERLIN);
+        String rendered = situation.render(turn, BERLIN, MODEL);
 
         assertThat(rendered).startsWith("<situation>\nWorkspace facts.\n").endsWith("</situation>");
         assertThat(rendered)
@@ -91,13 +102,13 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldStillGiveTheCalendarWhenTheDeveloperIsUnknown() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, manifests, clock, attachments);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routing);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
 
-        String rendered = situation.render(turn, BERLIN);
+        String rendered = situation.render(turn, BERLIN, MODEL);
 
         assertThat(rendered).doesNotContain("You are talking to").contains("today is Mon 2026-10-12");
     }
@@ -105,16 +116,33 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldPutTheAttachmentsCheckedAtThisBuildInsideTheSituation() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation =
-                new TurnSituation(situations, accounts, identities, profiles, providers, manifests, clock, attachments);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routing);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
-        when(attachments.situation(1L, turn.turnId(), 5L)).thenReturn(Optional.of("<attached>[]</attached>\n"));
+        when(routing.isTeamModel(1L, REF)).thenReturn(true);
+        when(attachments.situation(1L, turn.turnId(), 5L, true)).thenReturn(Optional.of("<attached>[]</attached>\n"));
 
-        String rendered = situation.render(turn, BERLIN);
+        String rendered = situation.render(turn, BERLIN, MODEL);
 
         assertThat(rendered).contains("<attached>[]</attached>\n</situation>");
+    }
+
+    /** The admitted model decides: an attempt on another model than the course's gets no team content. */
+    @Test
+    void shouldCheckTheAttachmentsAgainstTheModelTheAttemptWasAdmittedWith() {
+        Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
+        TurnSituation situation = new TurnSituation(
+                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routing);
+        TurnAttempt turn = turn();
+        when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
+        when(accounts.find(5L)).thenReturn(Optional.empty());
+        when(routing.isTeamModel(1L, REF)).thenReturn(false);
+        when(attachments.situation(1L, turn.turnId(), 5L, false))
+                .thenReturn(Optional.of("<attached>[{\"available\":false}]</attached>\n"));
+
+        assertThat(situation.render(turn, BERLIN, MODEL)).contains("\"available\":false");
     }
 
     private static TurnAttempt turn() {

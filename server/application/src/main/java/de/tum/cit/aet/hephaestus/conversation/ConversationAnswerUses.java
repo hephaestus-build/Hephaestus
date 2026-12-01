@@ -84,8 +84,7 @@ final class ConversationAnswerUses {
                 default -> {}
             }
         }
-        return new ConversationAnswerUseDTO(
-                true, read.list(), couldNot.list(), cited, askedFromPage, refs, List.of());
+        return new ConversationAnswerUseDTO(true, read.list(), couldNot.list(), cited, askedFromPage, refs, List.of());
     }
 
     /** The sources as the app shows them, in the order of their first use. */

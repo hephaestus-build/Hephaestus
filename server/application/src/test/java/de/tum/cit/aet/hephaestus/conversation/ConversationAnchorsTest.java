@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamEvidenceModel;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
@@ -33,6 +34,9 @@ class ConversationAnchorsTest extends BaseUnitTest {
     TeamAiPermission teamAi;
 
     @Mock
+    TeamEvidenceModel teamModel;
+
+    @Mock
     TeamItems teamItems;
 
     @Mock
@@ -50,10 +54,30 @@ class ConversationAnchorsTest extends BaseUnitTest {
      */
     @Test
     void shouldRefuseTeamEvidenceWhileTheTeamMentorIsOffBeforeReadingAnyOfIt() {
+        when(teamAi.permitsTeamWork(WORKSPACE)).thenReturn(false);
+
+        assertRefusedBeforeAnyTeamRead();
+        verifyNoInteractions(teamModel);
+    }
+
+    /**
+     * Team work uses only the course-approved model: a turn that would run on a model of the person's own choice gets
+     * the same fixed answer, before any of the team's evidence is read.
+     */
+    @Test
+    void shouldRefuseTeamEvidenceForATurnOnAnotherModelThanTheCoursesBeforeReadingAnyOfIt() {
+        when(teamAi.permitsTeamWork(WORKSPACE)).thenReturn(true);
+        when(teamModel.admitsNow(WORKSPACE, ACCOUNT)).thenReturn(false);
+
+        assertRefusedBeforeAnyTeamRead();
+    }
+
+    private void assertRefusedBeforeAnyTeamRead() {
         var anchors = new ConversationAnchors(
                 teams,
                 audience,
                 teamAi,
+                teamModel,
                 teamItems,
                 versions,
                 assessments,
@@ -68,7 +92,6 @@ class ConversationAnchorsTest extends BaseUnitTest {
                         UUID.randomUUID().toString(),
                         team),
                 new ConversationAnchors.Anchor(ConversationAnchors.Kind.OBSERVATION, observation, observation, team));
-        when(teamAi.permitsTeamWork(WORKSPACE)).thenReturn(false);
 
         assertThatThrownBy(() -> anchors.admit(WORKSPACE, ACCOUNT, attached))
                 .isInstanceOfSatisfying(

@@ -4,9 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmDataOperator;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.agent.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.agent.conversation.host.TurnSituation;
+import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchorUseDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
@@ -16,9 +27,11 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -28,6 +41,7 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -42,6 +56,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -71,6 +86,15 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationSituation situations;
+
+    @Autowired
+    private ConversationTurnRepository turnRows;
+
+    @Autowired
+    private LlmModelPriceRepository prices;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -337,6 +361,47 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(tuple(false, null), tuple(false, null));
     }
 
+    /**
+     * Team work uses only the course-approved model: the workspace's conversation model without a person, the
+     * strictest one it binds. A person whose own choice routes the turn to another model gets the one fixed answer and
+     * stores nothing; a person on the course's model is admitted, and the build gives that model the evidence.
+     */
+    @Test
+    void shouldAdmitTeamEvidenceOnlyForATurnOnTheCoursesModel() {
+        conversationBinding(DataHandlingTier.IN_HOUSE);
+        conversationBinding(DataHandlingTier.CLOUD);
+        choose(member, AiChoice.CLOUD);
+
+        assertThatThrownBy(() -> ask(member, evidence()))
+                .isInstanceOfSatisfying(
+                        ConversationRejectedException.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ConversationRejectedException.Reason.ANCHOR_UNAVAILABLE));
+        assertThat(count("SELECT count(*) FROM conversation WHERE workspace_id = ? AND account_id = ?", member))
+                .isZero();
+
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        assertThat(build(member, ask(member, evidence()))).contains(SUMMARY, TITLE);
+    }
+
+    /**
+     * The attempt's admitted model decides at the build, right before the call: a choice that changed after the send
+     * leaves the call with no team evidence.
+     */
+    @Test
+    void shouldGiveNoTeamEvidenceToTheCallWhenTheChoiceChangedAfterTheSend() {
+        conversationBinding(DataHandlingTier.IN_HOUSE);
+        conversationBinding(DataHandlingTier.CLOUD);
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var submitted = ask(member, evidence());
+
+        choose(member, AiChoice.CLOUD);
+
+        assertThat(build(member, submitted))
+                .contains("\"available\":false")
+                .doesNotContain(SUMMARY, TITLE, team.toString(), observation.toString(), version.toString());
+    }
+
     /** Nothing from the personal turn reaches the team: the team's thread gets no row and no text of it. */
     @Test
     void shouldWriteNothingOfThePersonalTurnIntoTheTeamsPlace() {
@@ -435,6 +500,63 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
     }
 
+    /**
+     * The situation that the turn's first attempt gives its model: the turn is claimed, so its admission routes it on
+     * the person's choice now, and the build reads that admitted model.
+     */
+    private String build(long account, ConversationTurnService.Submission submitted) {
+        ConversationTurn claimed = claims.claimNext().orElseThrow();
+        assertThat(claimed.getId()).isEqualTo(submitted.turn().getId());
+        ConversationTurn running =
+                turnRows.findByIdAndWorkspaceId(claimed.getId(), id(course)).orElseThrow();
+        var model = ConversationTurnAdmission.read(running.getAdmission())
+                .orElseThrow()
+                .route();
+        // Created through the factory, so its transaction proxy applies as on a worker.
+        TurnSituation situation = beans.getAutowireCapableBeanFactory().createBean(TurnSituation.class);
+        return situation.render(
+                new TurnAttempt(
+                        running.getId(),
+                        id(course),
+                        account,
+                        running.getConversationId(),
+                        running.getAttempt(),
+                        Objects.requireNonNull(running.getRunId())),
+                ZoneOffset.UTC,
+                model);
+    }
+
+    /** A conversation binding of the workspace to a new model of {@code tier}. */
+    private void conversationBinding(DataHandlingTier tier) {
+        String slug = "ask-" + tier.name().toLowerCase(Locale.ROOT) + "-" + UUID.randomUUID();
+        var connection = connections.save(LlmCatalogTestFixtures.connection(slug));
+        LlmModel model = LlmCatalogTestFixtures.model(connection, slug, slug);
+        model.setDataHandling(
+                switch (tier) {
+                    case IN_HOUSE -> DataHandlingFacts.of(LlmDataOperator.OWN_ORGANISATION, null);
+                    case CLOUD -> DataHandlingFacts.of(LlmDataOperator.PROVIDER, null);
+                    case UNDECLARED -> new DataHandlingFacts();
+                });
+        model = models.save(model);
+        var price = new LlmModelPrice();
+        price.setModel(model);
+        price.setPricingMode(PricingMode.NO_CHARGE);
+        price.setNote("No charge for the test model.");
+        price.setEffectiveFrom(Instant.now());
+        prices.saveAndFlush(price);
+        var binding = new WorkspaceModelAssignment();
+        binding.setWorkspace(course);
+        binding.setPurpose(ModelPurpose.CONVERSATION);
+        binding.setDataHandlingTier(tier);
+        binding.setInstanceModel(model);
+        binding.setEnabled(true);
+        bindings.saveAndFlush(binding);
+    }
+
+    private void choose(long account, AiChoice choice) {
+        jdbc.update("UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?", choice.name(), account);
+    }
+
     /** The team AI rule (ADR 0165): a workspace permits a model to read its team work while the team mentor is on. */
     private void teamMentor(boolean on) {
         jdbc.update("UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", on, id(course));
@@ -454,7 +576,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     }
 
     private Optional<String> situation(long reader, ConversationTurnService.Submission submitted) {
-        return attachments.situation(id(course), submitted.turn().getId(), reader);
+        return attachments.situation(id(course), submitted.turn().getId(), reader, true);
     }
 
     private List<ConversationAnchors.Anchor> evidence() {

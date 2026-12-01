@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamEvidenceModel;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -31,11 +33,11 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * in the turn's workspace. The turn stores only the references, never their content.
  *
  * <p>The send, each build of a turn's context and each read check every reference again. An ended version, a removed
- * item or team, a reader who is no longer an active member of the team, an observation that an erasure froze, and a
- * workspace whose team mentor is off (the team AI rule of ADR 0165) read as unavailable, with no content. A current
- * member reads the team's whole history, also what came before they joined (ADR 0167 decision 3). Workspace staff
- * outside the team read team content on their own routes, not here. A refused send gives one fixed answer, whatever
- * failed, so that a caller cannot learn what exists.
+ * item or team, a reader who is no longer an active member of the team, an observation that an erasure froze, a
+ * workspace whose team mentor is off (the team AI rule of ADR 0165), and a turn on another model than the course's read
+ * as unavailable, with no content. A current member reads the team's whole history, also what came before they joined
+ * (ADR 0167 decision 3). Workspace staff outside the team read team content on their own routes, not here. A refused
+ * send gives one fixed answer, whatever failed, so that a caller cannot learn what exists.
  */
 @Component
 @ConditionalOnServerRole
@@ -50,6 +52,7 @@ public class ConversationAnchors {
     private final ProjectTeamMembership teams;
     private final ContentAudienceGuard audience;
     private final TeamAiPermission teamAi;
+    private final TeamEvidenceModel teamModel;
     private final TeamItems teamItems;
     private final SubmittedVersions versions;
     private final AssessmentPort assessments;
@@ -103,8 +106,12 @@ public class ConversationAnchors {
         return List.copyOf(anchors);
     }
 
-    /** Each anchor as {@code accountId} may read it now, in order. */
+    /** Each anchor as {@code accountId} may read it now, on the model a turn of theirs would be admitted with now. */
     public List<Checked> check(long workspaceId, long accountId, List<Anchor> anchors) {
+        return check(workspaceId, accountId, anchors, () -> teamModel.admitsNow(workspaceId, accountId));
+    }
+
+    private List<Checked> check(long workspaceId, long accountId, List<Anchor> anchors, BooleanSupplier onTeamModel) {
         if (anchors.isEmpty()) return List.of();
         Anchor first = anchors.getFirst();
         UUID team = first.teamId();
@@ -113,6 +120,8 @@ public class ConversationAnchors {
                 && work != null
                 // The team AI rule (ADR 0165) comes first: with the team mentor off, no team work reaches a model.
                 && teamAi.permitsTeamWork(workspaceId)
+                // Team work uses only the course-approved model, not a model of the person's own choice.
+                && onTeamModel.getAsBoolean()
                 && teams.isCurrentMember(workspaceId, team, accountId)
                 // The guard adds the account's status. Staff outside the team stay out through the membership above.
                 && audience.mayReadTeam(workspaceId, team, accountId)
@@ -157,15 +166,18 @@ public class ConversationAnchors {
     /**
      * The turn's attachments for its situation, checked again at this build of its context, as data for the model. An
      * attachment that is not available now carries only its kind: no id, no title and no text of the team's.
+     *
+     * @param onTeamModel whether the attempt runs on the course-approved model, which alone may read team work. The
+     *     attempt's admitted model decides it, not the person's choice now, because that model receives this text.
      */
-    public Optional<String> situation(long workspaceId, UUID turnId, long accountId) {
+    public Optional<String> situation(long workspaceId, UUID turnId, long accountId, boolean onTeamModel) {
         var anchors = turns.findByIdAndWorkspaceId(turnId, workspaceId)
                 .map(ConversationAnchors::of)
                 .orElse(List.of());
         if (anchors.isEmpty()) return Optional.empty();
         ArrayNode attached = mapper.createArrayNode();
         boolean missing = false;
-        for (Checked checked : check(workspaceId, accountId, anchors)) {
+        for (Checked checked : check(workspaceId, accountId, anchors, () -> onTeamModel)) {
             var entry = attached.addObject().put("kind", checked.kind().name()).put("available", checked.available());
             if (!checked.available()) {
                 missing = true;
@@ -256,6 +268,7 @@ public class ConversationAnchors {
                 .skip(1)
                 .anyMatch(anchor -> !seen.add(observation(anchor).orElseThrow()))) return Optional.of("DUPLICATE");
         if (!teamAi.permitsTeamWork(workspaceId)) return Optional.of("TEAM_AI_OFF");
+        if (!teamModel.admitsNow(workspaceId, accountId)) return Optional.of("TEAM_MODEL");
         if (check(workspaceId, accountId, anchors).stream().anyMatch(checked -> !checked.available()))
             return Optional.of("UNAVAILABLE");
         return Optional.empty();

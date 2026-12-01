@@ -149,7 +149,9 @@ public class ConversationTurnContexts {
         var sources = new ArrayList<ConversationBasis.Source>();
         Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, sources);
         String loadable = folder.situation(turn);
-        String situation = situations.render(turn, zone) + "\n" + (loadable.isEmpty() ? "" : loadable + "\n")
+        String situation = situations.render(turn, zone, admitted.route())
+                + "\n"
+                + (loadable.isEmpty() ? "" : loadable + "\n")
                 + ConversationTurnEvidence.receipt(mapper, built);
         var effort = admitted.reasoningEffort();
         var context = new Context(
