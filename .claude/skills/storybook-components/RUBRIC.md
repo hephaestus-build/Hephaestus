@@ -70,14 +70,14 @@ several components to reach one leaf. The practice profile route shows the fix: 
 - **B** — `ref` is forwarded.
   **Every** received prop reaches the real DOM node.
   Exactly one root element has the type the primitive expected.
-- **A** — B, and the file states which Base UI version's `render=` shape it targets.
-  base-ui.com documents the latest release, not the pin.
+- **A** — B, and the `render=` shape was checked against the pinned UI SDK docs in `node_modules/@ui-sdk/react/docs/`.
+  ui-sdk.dev documents the latest release, not the pin.
   Thus, a copied `render={(props, state) => …}` may not exist at the installed version.
   Read the pin before copying.
 - **A+** — A story queries the slotted element by **accessible name and role** after the slot.
   This fails if `aria-*` was dropped.
 
-Anti-criterion: this kit is Base UI, not Radix, and `react/forbid-component-props` in
+Anti-criterion: this kit takes its behavior from UI SDK, not Radix, and `react/forbid-component-props` in
 `webapp/.oxlintrc.json` already fails the build on `asChild`. A grep returning zero is a **pass
 condition, not an achievement**.
 
@@ -130,9 +130,9 @@ is the shape that survives: spread `{...args}`, call the spy, patch only the pro
 `grep -rc "^export const .*: Story" webapp/src --include="*.stories.tsx"` for the distribution it sits
 in. A file far above the median is a maintenance question, not an achievement.
 
-**Anti-criterion — coverage percentage.** A story count over `webapp/src/components/ui/**` is not a
-gap however low it is. Those are a shadcn registry install that re-vendoring overwrites, so a story per
-primitive documents upstream's API as if it were ours. Do not open that as work.
+**A primitive is not an exception.** `webapp/src/components/ui/` is our primitive layer (ADR 0171).
+A primitive's story proves its keyboard and ARIA contract (`webapp/DESIGN.md` § Component contract).
+Thus, a primitive with no story is a gap.
 
 ## Dimension 6 — Can the play function fail?
 
@@ -247,8 +247,7 @@ than demote it.
 | A play function on every story | Render tests are the sanctioned shape for static components. |
 | Green a11y addon | axe-core catches up to 57% of WCAG issues. |
 | `disableSnapshot: true` on interaction stories | Correct where it is paired with a `play`, which is nearly everywhere it appears. Not a finding either way. |
-| Story coverage % including `components/ui/**` | A registry install. Re-vendoring invalidates the story. |
-| No `asChild` anywhere | This is Base UI. Absence is the baseline. |
+| No `asChild` anywhere | `render` is the only slot. Absence is the baseline. |
 | `argTypes` on every story file | Useless for a single domain-object prop. It is a correction layer, not coverage. |
 | Long meta JSDoc | Published prose. Length is cost, not evidence. |
 | A rule count in the guidelines | 14 rules of which 3 are wrong-as-scoped is worse than 10 that hold. |
