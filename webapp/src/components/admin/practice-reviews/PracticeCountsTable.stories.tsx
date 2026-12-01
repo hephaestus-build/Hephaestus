@@ -238,7 +238,7 @@ export const NeedsALookFirst: Story = {
 			await expect(Math.abs(popup.right - trigger.right)).toBeLessThan(1);
 		});
 		await userEvent.click(await screen.findByRole("option", { name: "Busiest first" }));
-		canvas.getByRole("table", { name: "Practices, busiest first" });
+		await canvas.findByRole("table", { name: "Practices, busiest first" });
 		await expect(sort).toHaveTextContent("Busiest first");
 		await expect(names()).toEqual([
 			"Thin controllers",
@@ -246,11 +246,27 @@ export const NeedsALookFirst: Story = {
 			"Tests name the behaviour",
 		]);
 
-		// The keyboard reaches the same choice: open, move up, take it.
+		// The keyboard reaches the same choice: open, move up, take it. Each key waits for what the
+		// one before it shows. The list exists a moment before it highlights the current choice,
+		// and an arrow pressed in that moment moves from nothing.
 		sort.focus();
 		await userEvent.keyboard("{ArrowDown}");
-		await screen.findByRole("listbox", { name: "Sort" });
-		await userEvent.keyboard("{ArrowUp}{Enter}");
+		const keyboardList = await screen.findByRole("listbox", { name: "Sort" });
+		await waitFor(async () => {
+			await expect(
+				within(keyboardList).getByRole("option", { name: "Busiest first" }),
+			).toHaveAttribute("data-highlighted");
+		});
+		await userEvent.keyboard("{ArrowUp}");
+		await waitFor(async () => {
+			await expect(
+				within(keyboardList).getByRole("option", { name: "Needs a look first" }),
+			).toHaveAttribute("data-highlighted");
+		});
+		await userEvent.keyboard("{Enter}");
+		await waitFor(async () => {
+			await expect(screen.queryByRole("listbox", { name: "Sort" })).toBeNull();
+		});
 		await expect(await canvas.findByRole("table", TABLE)).toBeVisible();
 		await expect(sort).toHaveTextContent("Needs a look first");
 		await expect(names()).toEqual([
