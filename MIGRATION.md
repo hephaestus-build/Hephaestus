@@ -52,6 +52,79 @@ Entries exist only for releases that need operator action. Everything else is in
 
 ### Next release
 
+### v1.0.0-rc.27
+
+#### 🔴 Stop every role before the Slack pin store is dropped
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+The migration drops the `slack_dm_producer_pin` table and the `connection.slack_dm_pinning_started_at` column. Nothing ever wrote to the table, so it holds no rows. A server of the previous release reads the dropped column whenever it loads a connection, so it cannot run beside the new schema.
+
+#### 🔴 Stop every role before this release starts
+
+- **When:** in the window
+- **Action:** Scale every server role to zero, then start the new release.
+
+A person erasure and a source erasure now hold a lock that a conversation's writes share. An older server takes no such lock, and a newer server no longer checks each erasure at the end of a turn. If both run at once, a turn on one server can store words that an erasure on the other has just removed.
+
+#### 🔴 Set a privacy journal retention longer than 24 hours
+
+- **When:** before the window
+- **Action:** If your values set `privacyJournal.retention` to 24 hours or less, set it to a longer value, or remove it to keep the default of 35 days.
+
+A journal fact can commit up to 24 hours after the server records it. The journal now keeps each fact for at least that long, so that a restore can replay every fact that it lost. The server does not start with a retention of 24 hours or less. See [Privacy journal](https://docs.hephaestus.build/admin/upgrade-notes/privacy-journal).
+
+#### 🔴 Stop every role before current observations follow their setup
+
+- **When:** in the window
+- **Action:** Use the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start all roles on the new release.
+
+The migration lets each review setup hold its own current observation of a practice, work and person. A server of the previous release ends any other open observation of the same practice, work and person, so it would end a setup's observation. It also fails when it reads two open observations of one practice, work and person. The migration rebuilds one index of the `result` table while every role is stopped. It changes no stored value except the new lineage column.
+
+#### 🔴 Stop every role before the On request feedback mode upgrade
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, and start all roles on the new release.
+
+A practice, a practice group or a workspace default can now hold the feedback mode On request.
+A server of the previous release cannot read that mode, so the two releases must not run together.
+The migration only widens the stored checks. It changes no rows.
+
+#### 🔴 Replace `workspaceSubdomains` with `publicWorkspaceHosts`
+
+- **When:** before the window
+- **Action:** In `site.yaml`, replace `workspaceSubdomains` with `publicWorkspaceHosts.enabled: true` to keep the workspace host names, or remove it.
+
+| Where | Before | After |
+| --- | --- | --- |
+| Site values | `workspaceSubdomains.enabled` | `publicWorkspaceHosts.enabled` |
+| Installer option | `--workspace-subdomains` | `--public-workspace-hosts` |
+
+The signed-in web app and the API now run only on `host`. The chart refuses the old value, and the new one is off by default.
+
+- With the switch on, keep the wildcard DNS record, the DNS API token and the certificate. A read of `<short name>.<host>/<path>`, including links in earlier email, Slack messages and provider comments, redirects to `<host>/w/<short name>/<path>`.
+- With the switch off, those links no longer reach Hephaestus. Remove the wildcard DNS record, the DNS API token and the certificate.
+- The browser extension no longer turns a workspace host into the instance address. A person enters the address of the instance.
+- Sessions do not change. A tab that is still open on a workspace host stops working; its next load follows the redirect.
+- `GET /api/auth/csrf` is removed. A script that used it reads the cookie `__Host-XSRF-TOKEN` and sends its value in the header `X-XSRF-TOKEN`.
+
+#### 🔴 Rewrite a retained erasure recovery manifest in version 6
+
+- **When:** after the upgrade
+- **Action:** Before a restore with this release, write the erasure recovery manifest in version 6. See [Write the manifest](https://docs.hephaestus.build/admin/erasure-recovery#write-the-manifest).
+
+Version 6 lists privacy facts in the shape of journal objects, not one list per erasure kind. The recovery refuses version 5 and earlier with `MANIFEST_VERSION`, before it changes any data. This affects you only when you restore a database backup with this release.
+
+#### 🔴 Stop every role before the copy deadline
+
+- **When:** in the window
+- **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, and start only servers of the new release.
+
+A copy on the work that a review sends on its own is now withheld with the stop reason `DEADLINE_PASSED` when it cannot start posting within two hours of the review.
+A server of an earlier release cannot read that stop reason, so old and new servers cannot run together.
+Follow the [copy deadline upgrade note](https://docs.hephaestus.build/admin/upgrade-notes/copy-deadline) to check the result.
+
 ### v1.0.0-rc.24
 
 #### 🔴 Move scripts off the routes that showed staff one person
