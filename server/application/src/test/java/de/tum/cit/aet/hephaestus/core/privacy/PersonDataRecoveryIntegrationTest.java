@@ -47,7 +47,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -105,33 +105,36 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepProcessingStoppedWhenAnEmptyManifestDoesNotDeclareNoLaterErasures() throws Exception {
-        assertBlocked(
-                manifest(
-                        "{\"version\":5,\"recordDeletions\":[],\"slackMessageChanges\":[],\"slackChannelErasures\":[],\"workspacePurges\":[],\"disconnects\":[],\"collectionErasures\":[],\"messageDeletions\":[],\"restorePoint\":\"2026-01-01T00:00:00Z\",\"people\":[]}"));
+    void shouldKeepProcessingStoppedWhenAnEmptyManifestDoesNotDeclareNoLaterFacts() throws Exception {
+        assertBlocked(manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[]}
+                """));
     }
 
     @Test
-    void shouldRefuseAnEarlierManifestThatCannotListEveryErasureKind(CapturedOutput output) throws Exception {
-        assertBlocked(manifest(
-                "{\"version\":1,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterErasures\":true,\"people\":[]}"));
-        // Version 2 cannot say that no developer deleted a conversation message.
-        assertBlocked(
-                manifest(
-                        "{\"version\":2,\"workspacePurges\":[],\"disconnects\":[],\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterErasures\":true,\"people\":[]}"));
-        // Version 3 cannot say that no author edited or deleted a stored Slack message in Slack.
-        assertBlocked(
-                manifest(
-                        "{\"version\":3,\"workspacePurges\":[],\"disconnects\":[],\"collectionErasures\":[],\"messageDeletions\":[],\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterErasures\":true,\"people\":[]}"));
-        assertThat(output).contains("MANIFEST_VERSION");
+    void shouldRefuseAVersionSixManifestWithoutItsFacts(CapturedOutput output) throws Exception {
+        assertBlocked(manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true}
+                """));
+        assertThat(output).contains("MANIFEST_INVALID");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 4, 5})
+    void shouldRefuseAnEarlierManifestBeforeAnyStep(int version, CapturedOutput output) throws Exception {
+        // An earlier manifest lists erasures by kind. It cannot name every journal kind, so no list of it replays.
+        assertBlocked(manifest("""
+                {"version":%d,"workspacePurges":[],"disconnects":[],"restorePoint":"2026-01-01T00:00:00Z",
+                 "noLaterErasures":true,"people":[]}
+                """.formatted(version)));
+        assertThat(output).contains("MANIFEST_VERSION").doesNotContain("MANIFEST_INVALID");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"true", ""})
     void shouldRefuseToRecoverBesideBackgroundWork(String backgroundWork, CapturedOutput output) throws Exception {
         Path manifest = manifest("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z",
-                 "noLaterErasures":true,"people":[]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """);
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing, service, backgroundWork)) {
@@ -152,9 +155,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStartProcessingWhenTheOperatorDeclaresNoLaterErasures() throws Exception {
+    void shouldStartProcessingWhenTheOperatorDeclaresNoLaterFacts() throws Exception {
         Path manifest = manifest(
-                "{\"version\":5,\"recordDeletions\":[],\"slackMessageChanges\":[],\"slackChannelErasures\":[],\"workspacePurges\":[],\"disconnects\":[],\"collectionErasures\":[],\"messageDeletions\":[],\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterErasures\":true,\"people\":[]}");
+                "{\"version\":6,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -164,31 +167,53 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"""
-                "noLaterErasures":false,
-                "teamVersionWithdrawals":[{"workspaceId":0,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}]""", """
-                "noLaterErasures":false,"teamVersionWithdrawals":[{"workspaceId":3}]""", """
-                "noLaterErasures":false,"workspaceDepartures":[{"workspaceId":0,"accountId":57}]""", """
-                "noLaterErasures":false,"workspaceDepartures":[{"workspaceId":3,"accountId":0}]""", """
-                "noLaterErasures":false,"workspaceDepartures":[{"workspaceId":3,"accountId":57.9}]""", """
-                "noLaterErasures":false,"workspaceDepartures":[{"workspaceId":3,"accountId":"57.9"}]""", """
-                "noLaterErasures":false,
-                "teamVersionWithdrawals":[{"workspaceId":3.9,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}]""", """
-                "noLaterErasures":true,"workspaceDepartures":[{"workspaceId":3,"accountId":57}]""", """
-                "noLaterErasures":false,"teamRemovals":[{"workspaceId":3}]""", """
-                "noLaterErasures":false,
-                "teamRemovals":[{"workspaceId":0,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}]""", """
-                "noLaterErasures":false,
-                "teamMemberRemovals":[{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","accountId":0}]""", """
-                "noLaterErasures":false,"teamMemberRemovals":[{"workspaceId":3,"accountId":57}]""", """
-                "noLaterErasures":true,
-                "teamRemovals":[{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}]"""})
-    void shouldKeepProcessingStoppedForATeamWorkListItCannotApply(String lists, CapturedOutput output)
+                false,[{"kind":"TEAM_VERSION_WITHDRAWN",
+                 "refs":{"workspaceId":0,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""", """
+                false,[{"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":3}}]""", """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":0,"accountId":57}}]""", """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":0}}]""", """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57.9}}]""", """
+                false,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":"57.9"}}]""", """
+                false,[{"kind":"TEAM_VERSION_WITHDRAWN",
+                 "refs":{"workspaceId":3.9,"versionId":"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34"}}]""", """
+                true,[{"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":3,"accountId":57}}]""", """
+                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3}}]""", """
+                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":0,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""", """
+                false,[{"kind":"TEAM_MEMBER_REMOVED",
+                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","accountId":0}}]""", """
+                false,[{"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":3,"accountId":57}}]""", """
+                true,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"}}]""", """
+                false,[{"kind":"TEAM_REMOVED",
+                 "refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92","name":"Private team"}}]""", """
+                false,[{"kind":"NO_SUCH_KIND","refs":{"workspaceId":3}}]""", """
+                false,[{"kind":"TEAM_REMOVED","refs":{"workspaceId":3,"teamId":"2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92"},
+                 "recordedAt":"2999-01-01T00:00:00Z"}]"""})
+    void shouldKeepProcessingStoppedForAFactItCannotApply(String noLaterFactsAndFacts, CapturedOutput output)
             throws Exception {
+        String[] parts = noLaterFactsAndFacts.split(",", 2);
         assertBlocked(manifest("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","people":[],
-                 %s}
-                """.formatted(lists)));
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":%s,"facts":%s}
+                """.formatted(parts[0], parts[1])));
         assertThat(output).contains("MANIFEST_INVALID");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ACCOUNT_SUSPENDED", "SESSION_REVOKED"})
+    void shouldStopBeforeAnyStepWhenAReplayedFactHasNoStep(String kind, CapturedOutput output) throws Exception {
+        long account = account("Not reapplied");
+        Workspace purged = workspace("recovery-step-missing");
+        String refs = kind.equals("ACCOUNT_SUSPENDED")
+                ? "{\"accountId\":%d}".formatted(account)
+                : "{\"accountId\":%d,\"through\":\"2026-01-01T00:00:00Z\",\"target\":\"ACCOUNT\"}".formatted(account);
+        assertBlocked(manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%d}},
+                 {"kind":"%s","refs":%s}]}
+                """.formatted(purged.getId(), kind, refs)));
+        assertThat(output).contains("JOURNAL_STEP_MISSING");
+        assertThat(beans.getBean(WorkspaceRepository.class).findById(Objects.requireNonNull(purged.getId())))
+                .as("no step ran before the missing one was found")
+                .isPresent();
     }
 
     /** K5: a departure deletes the person's notes in that workspace again and withdraws nothing. */
@@ -214,9 +239,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 expired,
                 course);
         Path manifest = manifest("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","people":[],"noLaterErasures":false,
-                 "teamVersionWithdrawals":[{"workspaceId":%1$d,"versionId":"%2$s"},{"workspaceId":%1$d,"versionId":"%3$s"},{"workspaceId":%4$d,"versionId":"%5$s"}],
-                 "workspaceDepartures":[{"workspaceId":%1$d,"accountId":%6$d}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":%1$d,"versionId":"%2$s"}},
+                 {"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":%1$d,"versionId":"%3$s"}},
+                 {"kind":"TEAM_VERSION_WITHDRAWN","refs":{"workspaceId":%4$d,"versionId":"%5$s"}},
+                 {"kind":"MEMBERSHIP_ENDED","refs":{"workspaceId":%1$d,"accountId":%6$d}}]}
                 """.formatted(course, listed, expired, other, kept, departed));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
@@ -257,8 +284,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                     "T".repeat(42) + name.length() % 10);
         }
         Path manifest = manifest("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z",
-                 "noLaterErasures":true,"people":[]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
                 """);
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
@@ -293,9 +319,15 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID left = teamOf(ofRemovedMember);
         // A team that the restore lacks, and a team or a member that another workspace names, change nothing.
         Path manifest = manifest("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","people":[],"noLaterErasures":false,
-                 "teamRemovals":[{"workspaceId":%1$d,"teamId":"%2$s"},{"workspaceId":%1$d,"teamId":"%2$s"},{"workspaceId":%1$d,"teamId":"%3$s"},{"workspaceId":%1$d,"teamId":"%4$s"}],
-                 "teamMemberRemovals":[{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d},{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d},{"workspaceId":%7$d,"teamId":"%8$s","accountId":%9$d},{"workspaceId":%1$d,"teamId":"%4$s","accountId":%6$d}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"TEAM_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%2$s"}},
+                 {"kind":"TEAM_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%2$s"}},
+                 {"kind":"TEAM_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%3$s"}},
+                 {"kind":"TEAM_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%4$s"}},
+                 {"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d}},
+                 {"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%5$s","accountId":%6$d}},
+                 {"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":%7$d,"teamId":"%8$s","accountId":%9$d}},
+                 {"kind":"TEAM_MEMBER_REMOVED","refs":{"workspaceId":%1$d,"teamId":"%4$s","accountId":%6$d}}]}
                 """.formatted(
                 course, removed, UUID.randomUUID(), teamOf(elsewhere), left, student, course, teamOf(kept), student));
         var processing = new AtomicBoolean();
@@ -428,7 +460,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldResumeVersionFourRecoveryWhenTheJournalBucketReturns() throws Exception {
+    void shouldResumeRecoveryWhenTheJournalBucketReturns() throws Exception {
         var operator = new Account("Journal recovery operator");
         operator.setAppRole(Account.AppRole.APP_ADMIN);
         var administratorId =
@@ -451,23 +483,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 new PrivacyJournalShipping(jdbc, mapper, Optional.of(bucket), beans.getBean(MeterRegistry.class));
         var journal = new DatabasePrivacyJournal(jdbc, mapper, Optional.of(resolver), shipping);
         var recoveryService = advisedService(beans.getBean(PersonDataRegistry.class), List.of(), journal, shipping);
-        Path manifest = manifest(mapper.writeValueAsString(new PersonDataRecovery.Manifest(
-                5,
-                Instant.parse("2026-01-01T00:00:00Z"),
-                false,
+        Path manifest = manifest(personFacts(
                 administratorId,
-                List.of(new PersonDataRecovery.Person(accountId, List.of(), false, null)),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                null,
-                null,
-                null)));
+                mapper.writeValueAsString(
+                        Map.of("accountId", accountId, "identities", List.of(), "externalCopiesRemoved", false))));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing, recoveryService)) {
             assertThatThrownBy(context::refresh).hasStackTraceContaining("Erasure recovery is incomplete");
@@ -510,26 +529,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                             String.class,
                             id));
             status.setRollbackOnly();
-            return mapper.readValue(refs, PersonDataRecovery.Person.class);
+            return refs;
         }));
         assertThat(accounts.findById(personId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
-        Path manifest = manifest(mapper.writeValueAsString(new PersonDataRecovery.Manifest(
-                5,
-                Instant.parse("2026-01-01T00:00:00Z"),
-                false,
-                administratorId,
-                List.of(recovery),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                null,
-                null,
-                null)));
+        Path manifest = manifest(personFacts(administratorId, recovery));
         var journal = new RecordingPrivacyJournal();
         var recordingService = advisedService(
                 beans.getBean(PersonDataRegistry.class),
@@ -574,8 +577,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 state,
                 request.getId());
         Path manifest = manifest("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","administratorAccountId":%d,
-                 "people":[{"accountId":%d,"identities":[]}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,"facts":[
+                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
                 """.formatted(administratorId, personId));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
@@ -593,8 +596,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepProcessingStoppedWhenReapplicationCannotComplete() throws Exception {
         assertBlocked(manifest("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","administratorAccountId":-1,
-                 "people":[{"accountId":1,"identities":[]}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":-1,"facts":[
+                 {"kind":"PERSON_ERASED","refs":{"accountId":1,"identities":[],"externalCopiesRemoved":false}}]}
                 """));
     }
 
@@ -609,8 +612,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .getId());
 
         assertBlocked(manifest("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","administratorAccountId":%d,
-                 "people":[{"accountId":%d,"identities":[],"externalCopiesRemoved":true,"externalCopiesUnconfirmed":true}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,"facts":[
+                 {"kind":"PERSON_ERASED",
+                  "refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true,"externalCopiesUnconfirmed":true}}]}
                 """.formatted(administratorId, personId)));
 
         assertThat(output).contains("MANIFEST_INVALID").doesNotContain("ERASURE_INCOMPLETE");
@@ -625,9 +629,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectDisplayNamesAndHideManifestContentFromStartupFailures() throws Exception {
         assertBlocked(manifest("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","administratorAccountId":1,
-                 "people":[{"identities":[{"providerType":"GITHUB","serverUrl":"https://github.com",
-                 "subject":"private-display-name-canary"}]}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":1,"facts":[
+                 {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITHUB","serverUrl":"https://github.com","subject":"private-display-name-canary"}],"externalCopiesRemoved":false}}]}
                 """));
     }
 
@@ -653,23 +656,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 inventory.saveAndFlush(new IdentityProvider(type, identity.serverUrl()));
             }
         }
-        Path manifest = manifest(mapper.writeValueAsString(new PersonDataRecovery.Manifest(
-                5,
-                Instant.parse("2026-01-01T00:00:00Z"),
-                false,
+        Path manifest = manifest(personFacts(
                 administratorId,
-                List.of(new PersonDataRecovery.Person(null, identities, false, null)),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                null,
-                null,
-                null)));
+                mapper.writeValueAsString(Map.of("identities", identities, "externalCopiesRemoved", false))));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -727,8 +716,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         var advisedService = advisedService(
                 new PersonDataRegistry(List.of(new RecoveryStores(List.of(failing)))), List.of(), (kind, refs) -> {});
         Path manifest = manifest("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","administratorAccountId":%d,
-                 "people":[{"accountId":%d,"identities":[]}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,"facts":[
+                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
                 """.formatted(administratorId, personId));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing, advisedService)) {
@@ -786,6 +775,20 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @PersonDataStores({"recovery_failing_store"})
     private record RecoveryStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
+    /** A version 6 manifest whose facts erase the given people, written as the journal writes their references. */
+    private String personFacts(long administratorId, String... refs) {
+        return """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
+                 "facts":[%s]}
+                """.formatted(
+                        administratorId,
+                        String.join(
+                                ",",
+                                Arrays.stream(refs)
+                                        .map(person -> "{\"kind\":\"PERSON_ERASED\",\"refs\":" + person + "}")
+                                        .toList()));
+    }
+
     private Path manifest(String content) throws Exception {
         return Files.writeString(directory.resolve("recovery.json"), content);
     }
@@ -827,17 +830,23 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                         mapper,
                         environment,
                         beans.getBean(PersonDataRequestRepository.class),
-                        beans.getBean(RestoredWorkspacePurges.class),
-                        beans.getBean(RestoredDisconnects.class),
-                        new RestoredOwnerContent(
+                        new RecoverySteps(
+                                beans.getBean(RestoredDisconnects.class),
+                                beans.getBean(RestoredWorkspacePurges.class),
+                                beans.getBean(RestoredCollectionErasures.class),
+                                new RestoredOwnerContent(
+                                        jdbc,
+                                        beans.getBean(RestoredMessageDeletions.class),
+                                        (owner, ids) -> {},
+                                        beans.getBean(RestoredTeamWork.class),
+                                        beans.getBean(RestoredTeamProjects.class)),
+                                beans.getBean(RestoredSlackChannelErasures.class),
+                                beans.getBean(RestoredSlackMessageChanges.class)),
+                        new RecoveryJournal(
                                 jdbc,
-                                beans.getBean(RestoredMessageDeletions.class),
-                                (owner, ids) -> {},
-                                beans.getBean(RestoredTeamWork.class),
-                                beans.getBean(RestoredTeamProjects.class)),
-                        beans.getBean(RestoredCollectionErasures.class),
-                        beans.getBean(RestoredSlackMessageChanges.class),
-                        beans.getBean(RestoredSlackChannelErasures.class),
+                                new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),
+                                beans.getBean(PrivacyJournalShipping.class),
+                                mapper),
                         new PersonDataRecoveryProperties(manifest.toString())));
         context.registerBean("processing", SmartLifecycle.class, () -> new SmartLifecycle() {
             @Override

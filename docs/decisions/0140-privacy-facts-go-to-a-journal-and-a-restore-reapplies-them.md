@@ -68,7 +68,7 @@ Option 6.
 7. **Journal objects outlive the oldest backup.** The admin guide recommends a separate journal bucket with Object Lock and a default retention. It warns that a default retention on the backup bucket blocks pgBackRest's expire.
 8. **After a restore, the recovery reapplies the facts.**
    - The operator copies the prefix with the backup identity and mounts it.
-   - Main's `erasure-recovery` profile reads the copy as manifest version 5. It starts with background work off.
+   - Main's `erasure-recovery` profile reads the copy as manifest version 6: a header and facts in the shape of journal objects. It starts with background work off.
    - It reapplies every journaled fact before the server serves data. Then it replaces every feed epoch, so each client reads again.
    - If an object cannot be read, startup stops.
 9. **The full guarantee needs a journal bucket.**
@@ -77,8 +77,9 @@ Option 6.
    - The commands that start an experiment and that release a dataset check it. They return `journal-bucket-required`.
    - Startup stops when a delivery experiment runs and no journal bucket is configured.
 10. **With no journal bucket, the recovery is manual, and nothing waits.**
-    - The operator writes manifest version 5 by hand from the restricted incident record, as on main.
-    - Version 5 lists every journal kind, Forget, experiment withdrawals and key destructions included.
+    - The operator writes manifest version 6 by hand from the restricted incident record, as on main.
+    - Version 6 holds facts in the shape of journal objects.
+    - So it can name every journal kind, Forget, experiment withdrawals and key destructions included.
     - Each journal row also writes one log event with its kind and IDs, never content. The operator cross-checks the manifest against these events.
     - The operator keeps these log events as long as the oldest backup.
     - The same hand-written manifest replaces a journal copy that is lost.
@@ -92,7 +93,7 @@ Option 6.
 
 No ADR changes. The admin pages [Erasure recovery](../admin/erasure-recovery.mdx) and [Backup and restore](../admin/backup-restore.mdx) get these changes:
 
-- manifest version 5 and its log events
+- manifest version 6 and its log events
 - the journal bucket, and the features that need it
 - the restore notice
 

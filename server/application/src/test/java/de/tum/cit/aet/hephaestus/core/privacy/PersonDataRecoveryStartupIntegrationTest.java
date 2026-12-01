@@ -34,7 +34,7 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
         directory.toFile().deleteOnExit();
         var manifest = Files.writeString(
                 directory.resolve("manifest.json"),
-                "{\"version\":5,\"recordDeletions\":[],\"slackMessageChanges\":[],\"slackChannelErasures\":[],\"workspacePurges\":[],\"disconnects\":[],\"collectionErasures\":[],\"messageDeletions\":[],\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterErasures\":true,\"people\":[]}");
+                "{\"version\":6,\"restorePoint\":\"2026-01-01T00:00:00Z\",\"noLaterFacts\":true,\"facts\":[]}");
         manifest.toFile().deleteOnExit();
         registry.add("hephaestus.privacy.recovery-manifest", manifest::toString);
         registry.add(RuntimeRole.SERVER_PROPERTY, () -> "true");

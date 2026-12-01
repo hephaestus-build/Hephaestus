@@ -142,7 +142,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPruneByAgeWhenBackupsAreExplicitlyOff() {
         var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        // Only this class prunes; start from no boundary, so the assertion reads this sweep's.
+        // Start from no boundary, so the assertion reads this sweep's, whatever another test stored.
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal_prune_floor WHERE id = 1");
         var old = journalFactAt(now.minus(Duration.ofDays(36)));
         var recent = journalFactAt(now.minus(Duration.ofDays(34)));
@@ -173,7 +173,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepFactsFromOneDayBeforeTheOldestBackupAndRecordTheBoundary() {
         var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        // Only this class prunes; start from no boundary, so the assertion reads this sweep's.
+        // Start from no boundary, so the assertion reads this sweep's, whatever another test stored.
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal_prune_floor WHERE id = 1");
         var oldestBackup = now.minusSeconds(100L * 86400);
         var boundary = oldestBackup.minus(Duration.ofHours(24));
@@ -204,6 +204,21 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         observeBackup(oldestBackup.minus(Duration.ofDays(10)), now);
         maintenance.prune(now);
         assertThat(prunedBefore()).isEqualTo(boundary);
+    }
+
+    @Test
+    void shouldKeepTheFirstFactWhenAWriterRecordsItsEntryIdAgain() {
+        var id = UUID.randomUUID();
+        transactions.executeWithoutResult(
+                status -> journal.record(id, PrivacyJournalKind.ACCOUNT_ERASED, Map.of("accountId", 37L)));
+
+        // Recovery's replay record holds the fact under its entry ID. A replayed writer finds it and adds nothing.
+        transactions.executeWithoutResult(
+                status -> journal.record(id, PrivacyJournalKind.ACCOUNT_ERASED, Map.of("accountId", 38L)));
+
+        assertThat(jdbc.queryForList(
+                        "SELECT refs ->> 'accountId' FROM privacy_journal WHERE entry_id = ?", String.class, id))
+                .containsExactly("37");
     }
 
     @Test

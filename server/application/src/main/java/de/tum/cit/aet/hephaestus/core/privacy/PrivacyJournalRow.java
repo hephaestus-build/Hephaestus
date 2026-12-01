@@ -67,8 +67,4 @@ class PrivacyJournalRow {
         this.refs = refs;
         this.recordedAt = recordedAt;
     }
-
-    PrivacyJournalManifest.Entry manifestEntry() {
-        return new PrivacyJournalManifest.Entry(entryId, kind, refs, recordedAt);
-    }
 }

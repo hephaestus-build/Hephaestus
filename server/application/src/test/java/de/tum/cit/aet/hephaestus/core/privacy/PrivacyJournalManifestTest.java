@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
@@ -27,52 +29,18 @@ class PrivacyJournalManifestTest {
     }
 
     @Test
-    void shouldWriteOneVersionFiveEntryWithTheVersionFourMessageReferences() {
-        var time = Instant.parse("2026-11-24T12:00:00Z");
-        var message = new PersonDataRecovery.MessageDeletion(37, UUID.randomUUID());
-        var entryId = UUID.randomUUID();
-        var row = new PrivacyJournalRow(entryId, PrivacyJournalKind.ENTRY_DELETED, mapper.valueToTree(message), time);
-        var manifest = new PrivacyJournalManifest(
-                PrivacyJournalManifest.VERSION, time.minusSeconds(1), List.of(row.manifestEntry()));
+    void shouldReadBackTheMessageReferencesThatTheJournalWrites() {
+        Map<String, Object> refs = Map.of("workspaceId", 37L, "entryId", UUID.randomUUID());
 
-        var json = mapper.readTree(mapper.writeValueAsString(manifest));
-        assertThat(json.path("version").asInt()).isEqualTo(5);
-        assertThat(json.path("entries").size()).isEqualTo(1);
-        var entry = json.path("entries").path(0);
-        assertThat(entry.path("entryId").asString()).isEqualTo(entryId.toString());
-        assertThat(entry.path("kind").asString()).isEqualTo("ENTRY_DELETED");
-        assertThat(mapper.treeToValue(entry.path("refs"), PersonDataRecovery.MessageDeletion.class))
-                .isEqualTo(message);
+        assertThat(readBack(PrivacyJournalKind.ENTRY_DELETED, refs)).isEqualTo(refs);
     }
 
     @Test
-    void keepsAFactRecordedBeforeTheRecoveryPointInTheManifest() {
-        var recordedAt = Instant.parse("2026-11-24T12:00:00Z");
-        var entryId = UUID.randomUUID();
-        var row = new PrivacyJournalRow(
-                entryId, PrivacyJournalKind.ACCOUNT_ERASED, mapper.valueToTree(Map.of("accountId", 37L)), recordedAt);
-
-        var manifest = new PrivacyJournalManifest(
-                PrivacyJournalManifest.VERSION, recordedAt.plusSeconds(1), List.of(row.manifestEntry()));
-
-        assertThat(mapper.readTree(mapper.writeValueAsString(manifest))
-                        .path("entries")
-                        .path(0)
-                        .path("entryId")
-                        .asString())
-                .isEqualTo(entryId.toString());
-        assertThat(manifest.entries())
-                .singleElement()
-                .satisfies(entry -> assertThat(entry.recordedAt()).isEqualTo(recordedAt));
-    }
-
-    @Test
-    void shouldKeepAnImmutableReleaseAndItsLaterMappingErasureInTheRecoveryManifest() {
+    void shouldReadBackAnImmutableReleaseAndItsLaterMappingErasure() {
         var releasedAt = Instant.parse("2026-11-24T12:00:00Z");
         var closedAt = releasedAt.plusSeconds(2);
         var dataset = UUID.randomUUID();
-        var links = List.of(new ResearchSubjectReference(37L, "released-row", 17L));
-        var release = Map.<String, Object>of(
+        Map<String, Object> release = Map.of(
                 "datasetId",
                 dataset,
                 "workspaceId",
@@ -84,38 +52,58 @@ class PrivacyJournalManifestTest {
                 "useUntil",
                 closedAt.plusSeconds(1),
                 "subjectLinks",
-                links);
-        var closure = Map.<String, Object>of("datasetId", dataset, "closure", "DESTROYED", "closedAt", closedAt);
-        PrivacyJournalReferences.validate(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, release);
-        PrivacyJournalReferences.validate(PrivacyJournalKind.RESEARCH_MAPPING_ERASED, closure);
-        var releaseFact = new PrivacyJournalRow(
-                dataset, PrivacyJournalKind.RESEARCH_DATASET_RELEASED, mapper.valueToTree(release), releasedAt);
-        var closureFact = new PrivacyJournalRow(
-                UUID.randomUUID(), PrivacyJournalKind.RESEARCH_MAPPING_ERASED, mapper.valueToTree(closure), closedAt);
+                List.of(new ResearchSubjectReference(37L, "released-row", 17L)));
+        Map<String, Object> closure = Map.of("datasetId", dataset, "closure", "DESTROYED", "closedAt", closedAt);
 
-        var manifest = new PrivacyJournalManifest(
-                PrivacyJournalManifest.VERSION,
-                releasedAt.plusSeconds(1),
-                List.of(releaseFact.manifestEntry(), closureFact.manifestEntry()));
-        var entries = mapper.readTree(mapper.writeValueAsString(manifest)).path("entries");
-        var subject = entries.path(0).path("refs").path("subjectLinks").path(0);
-        assertThat(subject.propertyNames()).containsExactlyInAnyOrder("accountId", "rowKey", "grantId");
-        assertThat(entries.path(1).path("kind").asString()).isEqualTo("RESEARCH_MAPPING_ERASED");
-        assertThat(entries.path(1).path("refs")).isEqualTo(mapper.valueToTree(closure));
+        assertThat(readBack(PrivacyJournalKind.RESEARCH_DATASET_RELEASED, release))
+                .isEqualTo(release);
+        assertThat(readBack(PrivacyJournalKind.RESEARCH_MAPPING_ERASED, closure))
+                .isEqualTo(closure);
     }
 
     @Test
     void shouldPreserveExactNativeIdentityWhenThereIsNoAccount() {
-        var time = Instant.parse("2026-11-24T12:00:00Z");
         var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
         Map<String, Object> refs = Map.of("identities", List.of(identity), "externalCopiesRemoved", true);
-        PrivacyJournalReferences.validate(PrivacyJournalKind.PERSON_ERASED, refs);
 
-        var row = new PrivacyJournalRow(
-                UUID.randomUUID(), PrivacyJournalKind.PERSON_ERASED, mapper.valueToTree(refs), time);
+        assertThat(readBack(PrivacyJournalKind.PERSON_ERASED, refs)).isEqualTo(refs);
+    }
 
-        assertThat(mapper.treeToValue(row.manifestEntry().refs(), PersonDataRecovery.Person.class))
-                .isEqualTo(new PersonDataRecovery.Person(null, List.of(identity), true, null));
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"workspaceId\":37.9,\"entryId\":\"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34\"}",
+                "{\"workspaceId\":\"37\",\"entryId\":\"7c1e2f4a-9b3d-4e6f-8a10-5c2d7e9f1b34\"}",
+                "{\"workspaceId\":37,\"entryId\":\"not-a-uuid\"}",
+                "[37]"
+            })
+    void shouldRefuseReferencesThatNameNoExactRecord(String refs) {
+        assertThatThrownBy(() -> PrivacyJournalReferences.parse(mapper.readTree(refs), strict()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRefuseAnUnknownFieldInANativeIdentity() {
+        var refs = mapper.readTree("""
+                {"identities":[{"providerType":"GITHUB","serverUrl":"https://github.com","subject":"42",
+                 "displayName":"Private name"}],"externalCopiesRemoved":false}
+                """);
+
+        assertThatThrownBy(() -> PrivacyJournalReferences.parse(refs, strict())).isInstanceOf(RuntimeException.class);
+    }
+
+    /** The references as the journal stores them, read back as recovery reads a manifest fact. */
+    private Map<String, Object> readBack(PrivacyJournalKind kind, Map<String, Object> refs) {
+        PrivacyJournalReferences.validate(kind, refs);
+        var read = PrivacyJournalReferences.parse(mapper.readTree(mapper.writeValueAsString(refs)), strict());
+        PrivacyJournalReferences.validate(kind, read);
+        return read;
+    }
+
+    private ObjectReader strict() {
+        return mapper.reader()
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
     }
 
     /**
@@ -124,17 +112,11 @@ class PrivacyJournalManifestTest {
      */
     @Test
     void shouldRecordAndReplayAnErasureWhoseExternalCopiesAreNotConfirmedGone() {
-        var time = Instant.parse("2026-11-29T12:00:00Z");
         var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
         Map<String, Object> refs = Map.of(
                 "identities", List.of(identity), "externalCopiesRemoved", false, "externalCopiesUnconfirmed", true);
-        PrivacyJournalReferences.validate(PrivacyJournalKind.PERSON_ERASED, refs);
 
-        var row = new PrivacyJournalRow(
-                UUID.randomUUID(), PrivacyJournalKind.PERSON_ERASED, mapper.valueToTree(refs), time);
-
-        assertThat(mapper.treeToValue(row.manifestEntry().refs(), PersonDataRecovery.Person.class))
-                .isEqualTo(new PersonDataRecovery.Person(null, List.of(identity), false, true));
+        assertThat(readBack(PrivacyJournalKind.PERSON_ERASED, refs)).isEqualTo(refs);
         assertThatThrownBy(() -> PrivacyJournalReferences.validate(
                         PrivacyJournalKind.PERSON_ERASED,
                         Map.of(

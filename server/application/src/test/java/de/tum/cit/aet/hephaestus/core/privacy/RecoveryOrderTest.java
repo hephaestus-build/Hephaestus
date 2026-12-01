@@ -1,0 +1,44 @@
+package de.tum.cit.aet.hephaestus.core.privacy;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRecovery.Replay;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("unit")
+class RecoveryOrderTest {
+
+    @Test
+    void shouldReplayInStepOrderThenByRecordingTimeThenByEntryId() {
+        var earlier = Instant.parse("2026-11-24T12:00:00Z");
+        var later = earlier.plusSeconds(1);
+        var person = replay("00000000-0000-4000-8000-000000000001", PrivacyJournalKind.PERSON_ERASED, earlier);
+        var laterPurge = replay("00000000-0000-4000-8000-000000000002", PrivacyJournalKind.WORKSPACE_PURGED, later);
+        var handPurge = replay("00000000-0000-4000-8000-000000000003", PrivacyJournalKind.WORKSPACE_PURGED, null);
+        var firstPurge = replay("00000000-0000-4000-8000-000000000005", PrivacyJournalKind.WORKSPACE_PURGED, earlier);
+        var tiedPurge = replay("00000000-0000-4000-8000-000000000004", PrivacyJournalKind.WORKSPACE_PURGED, earlier);
+        var disconnect = replay("00000000-0000-4000-8000-000000000006", PrivacyJournalKind.CONNECTION_ERASED, later);
+
+        assertThat(RecoveryOrder.sorted(List.of(person, laterPurge, handPurge, firstPurge, tiedPurge, disconnect)))
+                .as("a disconnect comes before a purge, and a hand fact without a recording time comes last")
+                .containsExactly(disconnect, tiedPurge, firstPurge, laterPurge, handPurge, person);
+    }
+
+    @Test
+    void shouldGiveNoStepToAKindThatMainCannotReplayYet() {
+        assertThat(RecoveryOrder.STEPS)
+                .doesNotContain(PrivacyJournalKind.ACCOUNT_ERASED, PrivacyJournalKind.SESSION_REVOKED)
+                .doesNotHaveDuplicates();
+    }
+
+    private static Replay replay(String entryId, PrivacyJournalKind kind, @Nullable Instant recordedAt) {
+        return new Replay(UUID.fromString(entryId), kind, Map.of(), recordedAt);
+    }
+}
