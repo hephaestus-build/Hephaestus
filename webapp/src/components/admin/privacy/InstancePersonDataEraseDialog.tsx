@@ -123,7 +123,7 @@ export function InstancePersonDataEraseDialog({
 							</FieldDescription>
 							<RadioGroup
 								value={choice ?? null}
-								onValueChange={(value) => setChoice(value ?? undefined)}
+								onValueChange={setChoice}
 								aria-labelledby={`${id}-resolution-legend`}
 								aria-invalid={resolutionMissing}
 								aria-describedby={

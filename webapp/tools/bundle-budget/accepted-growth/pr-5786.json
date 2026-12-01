@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/admin.person-data.tsx?tsr-split=component",
+			"gzipBytes": 42864,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5786",
+			"reason": "The erase dialog asks what happened to the listed copies with a required choice of two radio items, so the person-data route now loads the UI SDK radio group."
+		}
+	]
+}
