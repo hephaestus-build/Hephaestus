@@ -201,7 +201,7 @@
 		"react/static-components": "off",
 		// New in oxlint 1.91: it reports where the React Compiler skips a component because a closure
 		// reassigns a local, also the effect-local state of a timer or an observer. The components
-		// behave the same; making them compile again is separate work from the toolchain update.
+		// behave the same; making them compile again is #5812.
 		"react/immutability": "off",
 
 		// -- House rules, defined in `tools/oxlint/` --------------------------------------------------
