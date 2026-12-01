@@ -1116,6 +1116,22 @@ export type Conversation = {
 };
 
 /**
+ * One source that Hephaestus read for an answer, and whether the person can still see it
+ */
+export type ConversationAnswerRef = {
+	/**
+	 * False once the source is gone or the person can no longer see it. A goal stays available through an edit, and only Forget makes it unavailable.
+	 */
+	available: boolean;
+	kind: ConversationAnswerRefKind;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConversationAnswerRefKind = string;
+
+/**
  * What Hephaestus opened for one answer, and what it could not open
  */
 export type ConversationAnswerUse = {
@@ -1139,6 +1155,10 @@ export type ConversationAnswerUse = {
 	 * False when the turn stored no record of what it did. The app then says that Hephaestus did not record what the answer used.
 	 */
 	recorded: boolean;
+	/**
+	 * The sources that the answer read, in the order of their first use, each once; empty when it read none
+	 */
+	refs: Array<ConversationAnswerRef>;
 };
 
 /**

@@ -2292,6 +2292,29 @@ export const ConversationSchema = {
 	required: ["activeTurns", "latestSeq", "threads"],
 } as const;
 
+export const ConversationAnswerRefSchema = {
+	type: "object",
+	description:
+		"One source that Hephaestus read for an answer, and whether the person can still see it",
+	properties: {
+		available: {
+			type: "boolean",
+			description:
+				"False once the source is gone or the person can no longer see it. A goal stays available through an edit, and only Forget makes it unavailable.",
+		},
+		kind: {
+			$ref: "#/components/schemas/ConversationAnswerRefKind",
+		},
+	},
+	required: ["available", "kind"],
+} as const;
+
+export const ConversationAnswerRefKindSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["GOAL", "WORK_ITEM", "OBSERVATION", "ADVICE", "PROBLEM", "DECISION", "MESSAGE"],
+} as const;
+
 export const ConversationAnswerUseSchema = {
 	type: "object",
 	description: "What Hephaestus opened for one answer, and what it could not open",
@@ -2323,8 +2346,16 @@ export const ConversationAnswerUseSchema = {
 			description:
 				"False when the turn stored no record of what it did. The app then says that Hephaestus did not record what the answer used.",
 		},
+		refs: {
+			type: "array",
+			description:
+				"The sources that the answer read, in the order of their first use, each once; empty when it read none",
+			items: {
+				$ref: "#/components/schemas/ConversationAnswerRef",
+			},
+		},
 	},
-	required: ["askedFromPage", "cited", "couldNotCheck", "read", "recorded"],
+	required: ["askedFromPage", "cited", "couldNotCheck", "read", "recorded", "refs"],
 } as const;
 
 export const ConversationContextDocumentSchema = {

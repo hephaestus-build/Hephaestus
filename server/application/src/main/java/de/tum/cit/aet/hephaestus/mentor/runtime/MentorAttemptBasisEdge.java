@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -54,7 +55,7 @@ public class MentorAttemptBasisEdge {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
-    private Kind kind;
+    private BasisKind kind;
 
     /** The canonical text of the row's id, as the message store keeps it. */
     @Column(nullable = false, length = 64)
@@ -71,22 +72,6 @@ public class MentorAttemptBasisEdge {
      * not. The commit requires every bounded edge at or after the boundary.
      */
     private boolean bounded;
-
-    /**
-     * What the edge names: a review's result, problem or review, a decision, a message, a summary, advice, a handoff
-     * or a version.
-     */
-    public enum Kind {
-        RESULT,
-        PROBLEM,
-        REVIEW,
-        DECISION,
-        MESSAGE,
-        SUMMARY,
-        ADVICE,
-        HANDOFF,
-        VERSION
-    }
 
     @Getter
     @EqualsAndHashCode

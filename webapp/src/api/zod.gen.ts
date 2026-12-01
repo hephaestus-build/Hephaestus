@@ -583,6 +583,19 @@ export const zContributor = z.object({
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
+export const zConversationAnswerRefKind = z.string();
+
+/**
+ * One source that Hephaestus read for an answer, and whether the person can still see it
+ */
+export const zConversationAnswerRef = z.object({
+	available: z.boolean(),
+	kind: zConversationAnswerRefKind,
+});
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
 export const zConversationContextDocument = z.string();
 
 /**
@@ -719,6 +732,7 @@ export const zConversationAnswerUse = z.object({
 	couldNotCheck: z.array(zConversationUsedSource),
 	read: z.array(zConversationUsedSource),
 	recorded: z.boolean(),
+	refs: z.array(zConversationAnswerRef),
 });
 
 /**

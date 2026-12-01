@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -61,6 +62,17 @@ public class PersonalGoals {
         }
         erasureAudit.requestedByOwner(owner);
         return PersonalGoalDTO.of(goal);
+    }
+
+    /**
+     * The id of the account's goal while it keeps its words. An edit keeps the id, and Forget removes the words, so a
+     * later save mints a new id. The caller's transaction binds the account as its owner.
+     */
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public @Nullable UUID keptGoalId(long accountId) {
+        return goals.findByAccountIdAndWordsIsNotNull(accountId)
+                .map(PersonalGoalRepository.KeptGoal::getGoalId)
+                .orElse(null);
     }
 
     /** The export publisher already holds the owner and export source fence. */

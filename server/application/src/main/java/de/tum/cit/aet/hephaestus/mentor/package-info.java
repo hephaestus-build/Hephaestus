@@ -10,7 +10,8 @@
             "core::auth-types",
             "core::person-data",
             "core::runtime",
-            // A team review's ending posts its fixed line through the team place's port.
+            // A team review's ending posts its fixed line, and an answer's receipt reads its sources, through the
+            // conversation's ports.
             "conversation::spi",
             // The review keys point at practices: sfk_mentor_event_review and sfk_mentor_request_review.
             "practices::spi",

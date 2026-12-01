@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationAnswerUses.Outcome;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnswerUses.ToolUse;
 import de.tum.cit.aet.hephaestus.conversation.ConversationUsedSourceDTO.ContextDocument;
 import de.tum.cit.aet.hephaestus.conversation.ConversationUsedSourceDTO.Kind;
+import de.tum.cit.aet.hephaestus.conversation.spi.AnswerSourceKind;
+import de.tum.cit.aet.hephaestus.conversation.spi.AnswerSources.Source;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,7 +35,7 @@ class ConversationAnswerUsesTest {
                 .map(use -> new Outcome(use.callId(), use.tool(), false))
                 .toList();
 
-        var used = ConversationAnswerUses.of(true, uses, outcomes, true, true);
+        var used = ConversationAnswerUses.of(true, uses, outcomes, true, true, List.of());
 
         assertThat(used.recorded()).isTrue();
         assertThat(used.read())
@@ -57,7 +59,7 @@ class ConversationAnswerUsesTest {
         var uses = List.of(new ToolUse("1", "read", "INDEX.md"), new ToolUse("2", "read", "inputs/../INDEX.md"));
         var outcomes = List.of(new Outcome("1", "read", false), new Outcome("2", "read", false));
 
-        var used = ConversationAnswerUses.of(true, uses, outcomes, false, false);
+        var used = ConversationAnswerUses.of(true, uses, outcomes, false, false, List.of());
 
         assertThat(used.read()).containsExactly(new ConversationUsedSourceDTO(Kind.FILES, null, 1));
     }
@@ -66,7 +68,8 @@ class ConversationAnswerUsesTest {
     void shouldKeepAFailedReadOfADocumentWithNoKnownName() {
         var uses = List.of(new ToolUse("read", "read", "inputs/context/missing.json"));
 
-        var used = ConversationAnswerUses.of(true, uses, List.of(new Outcome("read", "read", true)), false, false);
+        var used = ConversationAnswerUses.of(
+                true, uses, List.of(new Outcome("read", "read", true)), false, false, List.of());
 
         assertThat(used.read()).isEmpty();
         assertThat(used.couldNotCheck()).containsExactly(new ConversationUsedSourceDTO(Kind.CONTEXT_DOCUMENT, null, 1));
@@ -84,7 +87,8 @@ class ConversationAnswerUsesTest {
                 uses,
                 List.of(new Outcome("1", "load_context", true), new Outcome("2", "read", false)),
                 false,
-                false);
+                false,
+                List.of());
 
         assertThat(used.read())
                 .containsExactly(
@@ -99,7 +103,8 @@ class ConversationAnswerUsesTest {
     void shouldPairAnOutcomeWithItsCallByIdAndTool() {
         var uses = List.of(new ToolUse("1", "read", "inputs/context/user.json"));
 
-        var used = ConversationAnswerUses.of(true, uses, List.of(new Outcome("1", "bash", false)), false, false);
+        var used = ConversationAnswerUses.of(
+                true, uses, List.of(new Outcome("1", "bash", false)), false, false, List.of());
 
         assertThat(used.read()).isEmpty();
         assertThat(used.couldNotCheck())
@@ -109,12 +114,45 @@ class ConversationAnswerUsesTest {
     @Test
     void shouldSayNothingWasRecordedForATurnThatStoredNoEntries() {
         var used = ConversationAnswerUses.of(
-                false, List.of(new ToolUse("1", "read", "inputs/context/user.json")), List.of(), true, false);
+                false,
+                List.of(new ToolUse("1", "read", "inputs/context/user.json")),
+                List.of(),
+                true,
+                false,
+                List.of(new Source(AnswerSourceKind.GOAL, true)));
 
         assertThat(used.recorded()).isFalse();
         assertThat(used.read()).isEmpty();
         assertThat(used.couldNotCheck()).isEmpty();
         assertThat(used.cited()).isTrue();
+        assertThat(used.refs()).containsExactly(new ConversationAnswerRefDTO(AnswerSourceKind.GOAL, true));
+    }
+
+    @Test
+    void shouldListEachSourceInTheOrderOfFirstUse() {
+        var used = ConversationAnswerUses.of(
+                true,
+                List.of(),
+                List.of(),
+                false,
+                false,
+                List.of(
+                        new Source(AnswerSourceKind.WORK_ITEM, true),
+                        new Source(AnswerSourceKind.GOAL, false),
+                        new Source(AnswerSourceKind.MESSAGE, true)));
+
+        assertThat(used.refs())
+                .containsExactly(
+                        new ConversationAnswerRefDTO(AnswerSourceKind.WORK_ITEM, true),
+                        new ConversationAnswerRefDTO(AnswerSourceKind.GOAL, false),
+                        new ConversationAnswerRefDTO(AnswerSourceKind.MESSAGE, true));
+    }
+
+    @Test
+    void shouldListNoSourceWhenTheAttemptRecordedNone() {
+        assertThat(ConversationAnswerUses.of(true, List.of(), List.of(), false, false, List.of())
+                        .refs())
+                .isEmpty();
     }
 
     @Test
