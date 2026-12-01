@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796147196422-1" author="hephaestus">
+        <comment>A model call of a mentor attempt is billed to the attempt: its source is the attempt and its source attempt is the lease epoch. It runs on a workspace route with no agent run, so an open call is settled by its deadline. No call is admitted yet.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE llm_usage_event
+    DROP CONSTRAINT ck_llm_usage_event_source_type,
+    ADD CONSTRAINT ck_llm_usage_event_source_type CHECK (source_type IN ('REVIEW_JOB', 'CONVERSATION_TURN',
+        'PRACTICE_SCRIPT_DECISION', 'PRACTICE_SCRIPT_EMBEDDING', 'PRACTICE_SCRIPT_RERANKING', 'PRODUCT_FEEDBACK_DRAFT',
+        'PROBE', 'PERSONAL_CONVERSATION', 'MENTOR_ATTEMPT')),
+    DROP CONSTRAINT ck_llm_usage_event_scope,
+    ADD CONSTRAINT ck_llm_usage_event_scope CHECK (
+        (source_type = 'PRODUCT_FEEDBACK_DRAFT' AND workspace_id IS NULL
+          AND (run_id IS NULL OR (lease_epoch IS NOT NULL AND action_id IS NULL))
+          AND funding_source = 'INSTANCE' AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL)
+        OR (source_type = 'PROBE' AND run_id IS NULL AND lease_epoch IS NULL AND action_id IS NULL
+          AND source_attempt = 0 AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL
+          AND ((workspace_id IS NULL AND funding_source = 'INSTANCE')
+            OR (workspace_id IS NOT NULL AND funding_source = 'WORKSPACE')))
+        OR (source_type = 'PERSONAL_CONVERSATION' AND workspace_id IS NULL AND run_id IS NULL AND action_id IS NULL
+          AND funding_source = 'INSTANCE' AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND workspace_id IS NOT NULL AND run_id IS NULL AND action_id IS NULL
+          AND model_kind = 'CHAT' AND practice_id IS NULL)
+        OR (source_type NOT IN ('PRODUCT_FEEDBACK_DRAFT', 'PROBE', 'PERSONAL_CONVERSATION', 'MENTOR_ATTEMPT')
+          AND workspace_id IS NOT NULL)),
+    DROP CONSTRAINT ck_llm_usage_event_open_call,
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state <> 'OPEN' OR
+        (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL AND lease_epoch IS NOT NULL
+            AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (run_id IS NOT NULL AND lease_epoch IS NOT NULL));
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DELETE FROM llm_usage_event WHERE source_type = 'MENTOR_ATTEMPT';
+ALTER TABLE llm_usage_event
+    DROP CONSTRAINT ck_llm_usage_event_open_call,
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state <> 'OPEN' OR
+        (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL AND lease_epoch IS NOT NULL
+            AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (run_id IS NOT NULL AND lease_epoch IS NOT NULL)),
+    DROP CONSTRAINT ck_llm_usage_event_scope,
+    ADD CONSTRAINT ck_llm_usage_event_scope CHECK (
+        (source_type = 'PRODUCT_FEEDBACK_DRAFT' AND workspace_id IS NULL
+          AND (run_id IS NULL OR (lease_epoch IS NOT NULL AND action_id IS NULL))
+          AND funding_source = 'INSTANCE' AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL)
+        OR (source_type = 'PROBE' AND run_id IS NULL AND lease_epoch IS NULL AND action_id IS NULL
+          AND source_attempt = 0 AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL
+          AND ((workspace_id IS NULL AND funding_source = 'INSTANCE')
+            OR (workspace_id IS NOT NULL AND funding_source = 'WORKSPACE')))
+        OR (source_type = 'PERSONAL_CONVERSATION' AND workspace_id IS NULL AND run_id IS NULL AND action_id IS NULL
+          AND funding_source = 'INSTANCE' AND model_kind = 'CHAT' AND practice_id IS NULL AND review_id IS NULL)
+        OR (source_type NOT IN ('PRODUCT_FEEDBACK_DRAFT', 'PROBE', 'PERSONAL_CONVERSATION') AND workspace_id IS NOT NULL)),
+    DROP CONSTRAINT ck_llm_usage_event_source_type,
+    ADD CONSTRAINT ck_llm_usage_event_source_type CHECK (source_type IN ('REVIEW_JOB', 'CONVERSATION_TURN',
+        'PRACTICE_SCRIPT_DECISION', 'PRACTICE_SCRIPT_EMBEDDING', 'PRACTICE_SCRIPT_RERANKING', 'PRODUCT_FEEDBACK_DRAFT',
+        'PROBE', 'PERSONAL_CONVERSATION'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796147196422-2" author="hephaestus">
+        <comment>The proxy learns whose mentor attempt a call bills before it binds any owner: row-level security shows mentor rows only to their owner, so only a definer function can say it. It answers only for the lease epoch that holds the attempt, returns the owner and the review, never a row, and changes no table.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED'
+    $$;
+ALTER FUNCTION public.mentor_call_source(uuid, bigint) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_call_source(uuid, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_call_source(uuid, bigint) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql>DROP FUNCTION public.mentor_call_source(uuid, bigint)</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -21,5 +21,10 @@ public enum UsageSourceType {
      * A model call of a personal conversation with no workspace: the source is the personal attempt, and the personal
      * purse of the instance pays. No producer writes these rows yet.
      */
-    PERSONAL_CONVERSATION;
+    PERSONAL_CONVERSATION,
+    /**
+     * A model call of a mentor attempt: the source is the attempt and its source attempt is the lease epoch. Its route
+     * is a workspace's. No call is admitted yet.
+     */
+    MENTOR_ATTEMPT;
 }

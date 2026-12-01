@@ -492,6 +492,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MessageKindRules", // The same unwired MentorAuthorization port, and MentorEvidenceBasis, which has
                     // no implementation yet; an absent port commits no answer
                     "ReviewKindRules", // ReviewRouteAdmission has no implementation yet; an absent port admits no route
+                    "ProxyRequestPolicy", // MentorCallSources is server-only; an absent port admits no mentor call
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair
                     // (BYO gate check) which load on every runtime role

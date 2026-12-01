@@ -21,10 +21,12 @@ import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 class ProxyRequestPolicyTest extends BaseUnitTest {
     private static final UUID LEASE = UUID.fromString("508d958c-100e-594f-8b4e-6d5c60e59470");
@@ -63,6 +66,9 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     @Mock
     private ReviewJobLifecycleService lifecycle;
 
+    @Mock
+    private MentorCallSources mentorCalls;
+
     private ProxyRequestPolicy policy;
     private final UUID id = UUID.fromString("5f6696f2-1557-4ea1-b3d2-bfc338ae41bc");
     private final LlmModelResolver.ConnectionRef model =
@@ -80,7 +86,9 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 reviews,
                 routing,
                 teamAi,
-                lifecycle);
+                lifecycle,
+                new StaticListableBeanFactory(Map.of("mentorCalls", mentorCalls))
+                        .getBeanProvider(MentorCallSources.class));
     }
 
     private ProxyRouting request(UsageSourceType source) {
@@ -165,6 +173,37 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         policy.endTeamRefusedJob(request(UsageSourceType.CONVERSATION_TURN));
 
         verifyNoInteractions(lifecycle);
+    }
+
+    /**
+     * A mentor attempt's call of team work that no team AI rule permits is refused as a review's is, before it reads
+     * any member's choice (#5411 A7 stage 2).
+     */
+    @Test
+    void shouldRefuseAMentorCallOfTeamWorkThatNoTeamAiRulePermits() {
+        UUID review = UUID.randomUUID();
+        when(mentorCalls.source(id, 0))
+                .thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, UUID.randomUUID(), review)));
+        when(teamAi.permits(1L, review)).thenReturn(false);
+
+        assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
+                .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
+        verifyNoInteractions(reviews, routing, turns);
+    }
+
+    /** No mentor call is admitted before its dispatch fence and route admission exist, whoever owns the attempt. */
+    @Test
+    void shouldRefuseEveryOtherMentorCall() {
+        UUID review = UUID.randomUUID();
+        when(teamAi.permits(1L, review)).thenReturn(true);
+        when(mentorCalls.source(id, 0))
+                .thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, UUID.randomUUID(), review)))
+                .thenReturn(Optional.of(new MentorCallSources.Source.Personal(5L, 1L, review)))
+                .thenReturn(Optional.of(new MentorCallSources.Source.Team(2L, UUID.randomUUID(), review)))
+                .thenReturn(Optional.empty());
+
+        for (int call = 0; call < 4; call++)
+            assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
     }
 
     private ReviewJobRepository.ReviewJobCall reviewJob() {

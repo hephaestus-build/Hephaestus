@@ -2,14 +2,19 @@ package de.tum.cit.aet.hephaestus.agent.job;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/** Insert-once writes and the retention delete: no read lists a payload. */
+/** Insert-once writes, the retention delete, and the one read of a review's live handoff: no read lists payloads. */
 public interface WorkPlaceHandoffRepository extends Repository<WorkPlaceHandoffRow, UUID> {
+
+    /** The review's handoff for its composer while it has not expired: the work place of a mentor's review. */
+    Optional<WorkPlaceHandoffRow> findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
+            long workspaceId, UUID reviewId, WorkPlaceHandoffRow.Producer producer, Instant now);
 
     /** Whether the review already handed its work place a copy: another job of the review sealed it. */
     boolean existsByWorkspaceIdAndReviewId(long workspaceId, UUID reviewId);
