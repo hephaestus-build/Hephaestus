@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
+import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
@@ -50,6 +51,7 @@ public class PracticeService {
     private final ConfigAuditPort audit;
     private final JsonMapper mapper;
     private final PracticeDrafts drafts;
+    private final TeamRedactionLock redaction;
 
     public List<Practice> listPractices(WorkspaceContext ctx, @Nullable FeedbackMode feedbackMode) {
         var mode = defaults.rawDefaultFeedbackMode(ctx.id());
@@ -304,6 +306,7 @@ public class PracticeService {
                 ctx.id(),
                 PracticeDefinitionSnapshot.of(practice, mapper)));
         practices.deleteTrialsOf(ctx.id(), practice.getId());
+        redaction.take(TeamRedactionLock.Taker.PRACTICE_DELETE);
         practices.delete(practice);
         practices.flush();
     }
@@ -449,6 +452,9 @@ public class PracticeService {
                 practice.getId(),
                 ctx.id(),
                 PracticeDefinitionSnapshot.of(practice, mapper)));
+        // The delete cascades into the practice's team guidance, whose triggers redact the team messages that rest on
+        // it: the team redaction lock comes before that statement locks a revision.
+        redaction.take(TeamRedactionLock.Taker.PRACTICE_DELETE);
         try {
             practices.delete(practice);
             practices.flush();

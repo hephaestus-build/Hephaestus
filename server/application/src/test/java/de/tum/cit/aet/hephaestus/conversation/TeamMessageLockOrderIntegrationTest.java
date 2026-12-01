@@ -11,16 +11,23 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -50,6 +57,15 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private TeamStorageData teams;
+
+    @Autowired
+    private PracticeVersionService practiceVersions;
+
+    @Autowired
+    private PracticeService practiceService;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -138,6 +154,39 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
             execute(writer, "SELECT id FROM team_message WHERE id = '" + question + "' FOR SHARE");
             writer.commit();
             erasing.get(10, TimeUnit.SECONDS);
+        }
+        assertRedacted(answer);
+    }
+
+    @Test
+    void shouldTakeTheLockBeforeAPracticeDeleteReachesItsTeamGuidance() throws Exception {
+        var practice = practiceVersions.create(new PracticeVersionService.NewPractice(
+                place.id(),
+                "guided-practice",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null));
+        UUID revision = teams.revision(
+                place.workspace(),
+                team,
+                teams.advice(place.workspace(), team, Objects.requireNonNull(practice.getId())));
+        UUID answer = insert(composed("ANSWER", ++position));
+        rest(source(answer, 0, "ADVICE", revision));
+        var ctx = WorkspaceContext.fromWorkspace(place.workspace(), Set.of(), null);
+
+        try (var holder = lockHolder()) {
+            var releasing = CompletableFuture.runAsync(() -> run(() -> {
+                awaitWaitingForTheLock();
+                assertThat(jdbc.queryForList(
+                                "SELECT id FROM team_advice_revision WHERE id = ? FOR UPDATE NOWAIT", revision))
+                        .hasSize(1);
+                holder.commit();
+            }));
+
+            practiceService.deletePractice(ctx, practice.getSlug());
+            releasing.get(10, TimeUnit.SECONDS);
         }
         assertRedacted(answer);
     }

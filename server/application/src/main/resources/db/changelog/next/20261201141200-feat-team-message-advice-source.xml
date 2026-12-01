@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796037680000-1" author="hephaestus">
+        <comment>A team message can rest on the team's current guidance: the latest revision of a current entry, with its text. The share lock on the revision makes a redaction beside the insert wait or win. Only a function changes: no table is locked.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.admit_team_message_source() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    target uuid;
+BEGIN
+    PERFORM 1 FROM public.team_message m
+        WHERE m.id = NEW.message_id AND m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id
+            AND m.status = 'COMPOSED' AND m.redacted_at IS NULL
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source belongs to a composed mentor message of its team that has its content'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NEW.ref_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        RAISE EXCEPTION 'a source names its target by the canonical id' USING ERRCODE = '23514';
+    END IF;
+    target := NEW.ref_id::uuid;
+    CASE NEW.kind
+    WHEN 'MESSAGE' THEN
+        PERFORM 1 FROM public.team_message m
+            WHERE m.id = target AND m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id
+                AND m.redacted_at IS NULL
+            FOR SHARE;
+    WHEN 'VERSION' THEN
+        PERFORM 1 FROM public.team_item_version v
+            JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+            WHERE v.id = target AND v.workspace_id = NEW.workspace_id AND i.team_id = NEW.team_id
+                AND i.removed_at IS NULL AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()
+            FOR SHARE OF v;
+    WHEN 'RESULT' THEN
+        PERFORM 1 FROM public.result r
+            JOIN public.team_result l ON l.result_id = r.id AND l.workspace_id = r.workspace_id
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id AND l.team_id = NEW.team_id
+            FOR SHARE OF r;
+    WHEN 'PROBLEM' THEN
+        PERFORM 1 FROM public.problem p
+            JOIN public.team_result l ON l.result_id = p.result_id AND l.workspace_id = p.workspace_id
+            WHERE p.id = target AND p.workspace_id = NEW.workspace_id AND l.team_id = NEW.team_id
+            FOR SHARE OF p;
+    WHEN 'REVIEW' THEN
+        PERFORM 1 FROM public.review r
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id
+                AND r.audience = 'TEAM' AND r.audience_team_id = NEW.team_id
+            FOR SHARE;
+    WHEN 'DECISION' THEN
+        PERFORM 1 FROM public.team_decision d
+            WHERE d.id = target AND d.team_id = NEW.team_id AND d.workspace_id = NEW.workspace_id
+            FOR SHARE;
+    WHEN 'ADVICE' THEN
+        -- Only the team's current guidance: the latest revision of a current entry, with its text.
+        PERFORM 1 FROM public.team_advice_revision r
+            JOIN public.team_advice a ON a.id = r.advice_id AND a.team_id = r.team_id AND a.workspace_id = r.workspace_id
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id AND r.team_id = NEW.team_id
+                AND r.text IS NOT NULL AND a.state = 'CURRENT' AND a.latest_revision = r.number
+            FOR SHARE OF r;
+    ELSE
+        RAISE EXCEPTION 'this kind of team message source has no admission rule' USING ERRCODE = '23514';
+    END CASE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source names a standing target of the team of its message' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.admit_team_message_source() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    target uuid;
+BEGIN
+    PERFORM 1 FROM public.team_message m
+        WHERE m.id = NEW.message_id AND m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id
+            AND m.status = 'COMPOSED' AND m.redacted_at IS NULL
+        FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source belongs to a composed mentor message of its team that has its content'
+            USING ERRCODE = '23514';
+    END IF;
+    IF NEW.ref_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        RAISE EXCEPTION 'a source names its target by the canonical id' USING ERRCODE = '23514';
+    END IF;
+    target := NEW.ref_id::uuid;
+    CASE NEW.kind
+    WHEN 'MESSAGE' THEN
+        PERFORM 1 FROM public.team_message m
+            WHERE m.id = target AND m.team_id = NEW.team_id AND m.workspace_id = NEW.workspace_id
+                AND m.redacted_at IS NULL
+            FOR SHARE;
+    WHEN 'VERSION' THEN
+        PERFORM 1 FROM public.team_item_version v
+            JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+            WHERE v.id = target AND v.workspace_id = NEW.workspace_id AND i.team_id = NEW.team_id
+                AND i.removed_at IS NULL AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()
+            FOR SHARE OF v;
+    WHEN 'RESULT' THEN
+        PERFORM 1 FROM public.result r
+            JOIN public.team_result l ON l.result_id = r.id AND l.workspace_id = r.workspace_id
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id AND l.team_id = NEW.team_id
+            FOR SHARE OF r;
+    WHEN 'PROBLEM' THEN
+        PERFORM 1 FROM public.problem p
+            JOIN public.team_result l ON l.result_id = p.result_id AND l.workspace_id = p.workspace_id
+            WHERE p.id = target AND p.workspace_id = NEW.workspace_id AND l.team_id = NEW.team_id
+            FOR SHARE OF p;
+    WHEN 'REVIEW' THEN
+        PERFORM 1 FROM public.review r
+            WHERE r.id = target AND r.workspace_id = NEW.workspace_id
+                AND r.audience = 'TEAM' AND r.audience_team_id = NEW.team_id
+            FOR SHARE;
+    WHEN 'DECISION' THEN
+        PERFORM 1 FROM public.team_decision d
+            WHERE d.id = target AND d.team_id = NEW.team_id AND d.workspace_id = NEW.workspace_id
+            FOR SHARE;
+    ELSE
+        RAISE EXCEPTION 'this kind of team message source has no admission rule' USING ERRCODE = '23514';
+    END CASE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a source names a standing target of the team of its message' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796037680000-2" author="hephaestus">
+        <comment>A guidance revision that loses its text or goes redacts what rests on it. Every statement that empties a revision already holds the team redaction lock. Retiring or replacing the guidance keeps the text, so it redacts nothing.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <sql>
+CREATE TRIGGER team_advice_revision_stale_redacts AFTER UPDATE OF text ON public.team_advice_revision
+    FOR EACH ROW WHEN (OLD.text IS NOT NULL AND NEW.text IS NULL)
+    EXECUTE FUNCTION public.redact_team_messages_resting_on_source('ADVICE');
+CREATE TRIGGER team_advice_revision_delete_redacts AFTER DELETE ON public.team_advice_revision
+    FOR EACH ROW EXECUTE FUNCTION public.redact_team_messages_resting_on_source('ADVICE');
+COMMENT ON FUNCTION public.lock_team_redaction() IS 'The team redaction lock, held until the transaction ends. Rule: a transaction takes every version and result lock it needs before its first redaction, and every team redactor takes this lock before its first team message or team guidance revision lock, and only when a message or a revision with text rests on what is going; the person-data stores and the workspace purge take it whenever they may reach one. When the transaction''s own statement locks a team message or revision (an update, a delete or a cascade), it takes the lock before that statement, not in a trigger it fires. Takers: every caller of redact_team_mentor_messages (the version-end, version-delete, result-delete, problem-delete, review-delete, message-delete, message-tombstone, guidance-stale and guidance-delete triggers); the team guidance redactions on a version end, a version delete and a source delete; the person-data stores of team guidance and of team messages, before their update; a practice delete, before the delete that cascades into its team guidance; and the workspace purge. A writer of a message that rests on another message takes the lock in shared mode instead, through lock_team_redaction_shared(). No transaction that holds the lock, in either mode, then waits for the person-data copy fence. A user-facing request that can reach a taker, such as removing a team or deleting a workspace, sets a short lock_timeout; the wait then ends in SQLSTATE 55P03, the whole transaction rolls back, and the caller retries. The workspace purge is one transaction and takes the lock right before its first team message or revision lock; during a workspace purge, other redacting requests may get 55P03 and retry. A wait above one second is logged where the lock is taken; a wait that ends in 55P03 logs the lock timeout error instead.';
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER team_advice_revision_delete_redacts ON public.team_advice_revision ;
+DROP TRIGGER team_advice_revision_stale_redacts ON public.team_advice_revision ;
+COMMENT ON FUNCTION public.lock_team_redaction() IS 'The team redaction lock, held until the transaction ends. Rule: a transaction takes every version and result lock it needs before its first redaction, and every team redactor takes this lock before its first team message or team guidance revision lock, and only when a message or a revision with text rests on what is going. When the transaction''s own statement locks a team message or revision (an update, a delete or a cascade), it takes the lock before that statement, not in a trigger it fires. Takers: every caller of redact_team_mentor_messages (the version-end, version-delete, result-delete, problem-delete, review-delete, message-delete and message-tombstone triggers); the team guidance redactions on a version end, a version delete and a source delete; the person-data stores of team guidance and of team messages, before their update; and the workspace purge. A writer of a message that rests on another message takes the lock in shared mode instead, through lock_team_redaction_shared(). No transaction that holds the lock, in either mode, then waits for the person-data copy fence. A user-facing request that can reach a taker, such as removing a team or deleting a workspace, sets a short lock_timeout; the wait then ends in SQLSTATE 55P03, the whole transaction rolls back, and the caller retries. The workspace purge is one transaction and takes the lock right before its first team message or revision lock; during a workspace purge, other redacting requests may get 55P03 and retry. A wait above one second is logged where the lock is taken; a wait that ends in 55P03 logs the lock timeout error instead.';
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
