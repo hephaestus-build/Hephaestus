@@ -82,6 +82,8 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         var kind = new ItemKind("scm.pull_request");
         for (var entry : seeded.properties()) {
             var restored = (ObjectNode) entry.getValue().deepCopy();
+            // The seeds pin the contract of release 1.0. Bringing one back is an edit, which saves the current one.
+            ((ObjectNode) restored.path("reads")).put("contract", "3.1.0");
             if (entry.getKey().equals("review-thoroughness")) {
                 // It listens for an event of another kind of work, so it never ran. Bringing it back needs a valid
                 // event.
