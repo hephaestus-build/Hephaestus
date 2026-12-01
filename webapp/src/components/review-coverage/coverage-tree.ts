@@ -1,4 +1,4 @@
-import { type TreeItemData, treeFromPaths } from "@ui-sdk/core";
+import { type TreeItemData, treeFromPaths } from "@/components/ui/tree";
 
 import type { ReviewCoverageFile, ReviewPair } from "@/api/types.gen";
 
