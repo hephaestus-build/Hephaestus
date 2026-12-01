@@ -286,7 +286,8 @@ export const OverAnOpenDialog: Story = {
 		await userEvent.keyboard(APPLE ? "{Meta>}k{/Meta}" : "{Control>}k{/Control}");
 		const field = await search();
 		await waitFor(async () => expect(field).toHaveFocus());
-		await expect(underlying.closest("[inert]")).not.toBeNull();
+		// The palette makes the page inert as it opens, which can land a frame after its focus.
+		await waitFor(async () => expect(underlying.closest("[inert]")).not.toBeNull());
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () =>
 			expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull(),
