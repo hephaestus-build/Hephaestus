@@ -35,6 +35,9 @@ trustLockfile: true
 minimumReleaseAgeExclude:
   # DOMPurify 3.5.0 fixes security issues. Its signed release bundles match the npm files.
   - dompurify@3.5.0
+  # CVE-2026-137199 (CRITICAL) in cross-spawn 7.0.6 blocks every merge; Felix 2026-12-01.
+  # Remove after 2026-12-01T18:48Z, when 7.1.0 passes the release age on its own.
+  - cross-spawn@7.1.0
 # Astro takes `sharp` as an optional dependency. No docs build transforms an image (docs/astro.config.ts),
 # and the libvips binaries that `sharp` brings are LGPL.
 ignoredOptionalDependencies:
@@ -50,15 +53,15 @@ allowBuilds:
 # The first entries restate the tools vite-plus bundles, at the versions it bundles;
 # `vp run sync:toolchain-pins` writes them.
 catalog:
-  oxfmt: 0.74.0
-  oxlint: 1.89.0
-  oxlint-tsgolint: 7.0.2004
-  "@oxlint/plugins": 1.89.0
-  vitest: 5.0.5
-  "@vitest/browser": 5.0.5
-  "@vitest/browser-playwright": 5.0.5
-  "@vitest/coverage-v8": 5.0.5
-  vite: npm:@voidzero-dev/vite-plus-core@1.4.0
+  oxfmt: 0.76.0
+  oxlint: 1.91.0
+  oxlint-tsgolint: 7.0.2005
+  "@oxlint/plugins": 1.91.0
+  vitest: 5.1.0
+  "@vitest/browser": 5.1.0
+  "@vitest/browser-playwright": 5.1.0
+  "@vitest/coverage-v8": 5.1.0
+  vite: npm:@voidzero-dev/vite-plus-core@1.5.1
   # Shared by several workspace packages at one version. `scripts/api-generator`
   # (docs/contributor/local-development.mdx § OpenAPI client) and `docs` keep their own TypeScript 6 pins.
   typescript: 7.0.2
@@ -95,6 +98,8 @@ overrides:
   "postcss-selector-parser@<6.1.5": 6.1.6
   # CVE-2026-103923 (GHSA-238p-pmpm-9mq7). micromark-extension-math requires ^0.16.
   "katex@<0.18.2": 0.19.1
+  # CVE-2026-137199 (CRITICAL).
+  "cross-spawn@>=7.0.0 <7.1.0": 7.1.0
 patchedDependencies:
   "@earendil-works/pi-ai@1.6.0": docker/agents/pi/patches/@earendil-works__pi-ai@1.6.0.patch
   "@earendil-works/pi-coding-agent@1.6.0": docker/agents/pi/patches/@earendil-works__pi-coding-agent@1.6.0.patch

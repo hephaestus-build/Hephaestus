@@ -6,6 +6,10 @@
 minimumReleaseAge: 4320
 # A registry response without release times fails the install instead of skipping the age check.
 minimumReleaseAgeIgnoreMissingTime: false
+minimumReleaseAgeExclude:
+  # CVE-2026-137199 (CRITICAL) in cross-spawn 7.0.6 blocks every merge; Felix 2026-12-01.
+  # Remove after 2026-12-01T18:48Z, when 7.1.0 passes the release age on its own.
+  - cross-spawn@7.1.0
 # A version published with less evidence than an earlier one, such as no provenance after trusted
 # publishing, fails: a taken-over account usually publishes from outside the project's pipeline.
 trustPolicy: no-downgrade
@@ -21,6 +25,8 @@ blockExoticSubdeps: true
 overrides:
   "undici@>=8.0.0 <8.13.0": 8.13.0
   "minimatch@>=11.0.0 <11.0.9": 11.0.9
+  # CVE-2026-137199 (CRITICAL).
+  "cross-spawn@>=7.0.0 <7.1.0": 7.1.0
 
 # The repository root workspace applies the same SDK patches.
 patchedDependencies:

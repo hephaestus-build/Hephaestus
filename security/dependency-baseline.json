@@ -30,7 +30,7 @@
 				},
 				"transitive": {
 					"prod": 14,
-					"all": 889
+					"all": 890
 				}
 			},
 			"scripts/api-generator": {
@@ -50,7 +50,7 @@
 				},
 				"transitive": {
 					"prod": 216,
-					"all": 1178
+					"all": 1179
 				}
 			},
 			"figma-plugin": {
