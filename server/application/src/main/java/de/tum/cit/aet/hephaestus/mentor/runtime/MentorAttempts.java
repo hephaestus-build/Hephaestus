@@ -238,7 +238,7 @@ public class MentorAttempts {
             }
             state = settled;
         }
-        if (rules != null) rules.committed(request, attempt, outcome, end.attempt());
+        if (rules != null) rules.committed(request, attempt, outcome, state);
         return new CommitResult.Settled(end.attempt(), state);
     }
 

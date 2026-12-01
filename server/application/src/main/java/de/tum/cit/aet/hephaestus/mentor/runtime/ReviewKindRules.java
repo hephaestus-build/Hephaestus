@@ -56,7 +56,7 @@ class ReviewKindRules implements MentorRequestKindRules {
 
     /** A silent decision writes nothing but the request's outcome codes, which the commit records. */
     @Override
-    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorAttempt.EndReason end) {}
+    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {}
 
     private @Nullable SealedReviewRef sealed(MentorRequest request) {
         if (!(request.owner() instanceof ReviewScope.Personal(long account))) {
