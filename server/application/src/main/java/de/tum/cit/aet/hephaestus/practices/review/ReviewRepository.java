@@ -177,13 +177,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     /**
      * Clears the report of each trial that ended at or before the cutoff: the report is what cites someone's work. The
-     * trial's row stays, as every review's does, and job retention removes its jobs and runs.
+     * trial's row stays, as every review's does, and job retention removes its jobs and runs. It locks the trials in id
+     * order first, the order a workspace purge locks them in.
      */
     @Modifying
-    @Query(
-            value = "UPDATE review SET report=NULL WHERE workspace_id=:workspaceId AND origin='TRIAL'"
-                    + " AND report IS NOT NULL AND completed_at<=:cutoff",
-            nativeQuery = true)
+    @Query(value = """
+        UPDATE review SET report=NULL WHERE workspace_id=:workspaceId AND id IN (SELECT id FROM review
+        WHERE workspace_id=:workspaceId AND origin='TRIAL' AND report IS NOT NULL AND completed_at<=:cutoff
+        ORDER BY id FOR UPDATE)
+        """, nativeQuery = true)
     int clearExpiredTrialReports(long workspaceId, Instant cutoff);
 
     // A call counts its measured cost, or its upper bound while it has no price (agent.usage

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialProperties;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportRepository;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceStaleCause;
 import java.time.Clock;
@@ -45,6 +46,7 @@ public class ResultRetentionService {
     private final FeedbackRepository feedback;
     private final FeedbackCopyCleanupCustody custody;
     private final ScanReportService reports;
+    private final ScanReportRepository reportRows;
     private final AdviceRedaction advice;
     private final FeedbackRetentionProperties retention;
     private final PracticeTrialProperties trials;
@@ -94,13 +96,15 @@ public class ResultRetentionService {
             erased = transaction.execute(status -> {
                 var ids = results.expiredUnreferencedIds(workspaceId, cutoff, RESULT_BATCH);
                 if (ids.isEmpty()) return 0;
-                var parents = results.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
-                        .map(r -> r.getReviewId())
-                        .distinct()
-                        .sorted(Comparator.comparing(UUID::toString))
-                        .toList();
-                for (var parent : parents)
-                    if (reviews.lockByIdAndWorkspaceId(parent, workspaceId).isEmpty())
+                // Every review that the batch writes, before its results and in id order, as a workspace purge takes
+                // them: the reviews that recorded the results, and those that cite them, whose reports change below.
+                var touched = new TreeSet<UUID>(Comparator.comparing(UUID::toString));
+                for (var result : results.findByWorkspaceIdAndIdIn(workspaceId, ids)) touched.add(result.getReviewId());
+                reportRows.affectedReviewCounts(workspaceId, ids.toArray(UUID[]::new)).stream()
+                        .map(ScanReportRepository.ReviewCount::getReviewId)
+                        .forEach(touched::add);
+                for (var review : touched)
+                    if (reviews.lockByIdAndWorkspaceId(review, workspaceId).isEmpty())
                         throw new IllegalStateException("The retained review is missing.");
                 // FOR UPDATE, in the id order of every advice redaction: unlike the JPA write lock (FOR NO KEY UPDATE),
                 // it keeps a new feedback citation out until commit, so the set chosen below is the set deleted.

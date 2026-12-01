@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialProperties;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportRepository;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -57,6 +58,7 @@ class ResultRetentionLockOrderTest extends BaseUnitTest {
                 feedback,
                 mock(FeedbackCopyCleanupCustody.class),
                 mock(ScanReportService.class),
+                mock(ScanReportRepository.class),
                 advice,
                 new FeedbackRetentionProperties(Duration.ofDays(400)),
                 new PracticeTrialProperties(Duration.ofDays(30), 1),

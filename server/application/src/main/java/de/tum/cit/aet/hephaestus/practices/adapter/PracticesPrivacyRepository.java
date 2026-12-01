@@ -75,6 +75,10 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "SELECT id FROM feedback WHERE workspace_id=:ws ORDER BY id", nativeQuery = true)
     List<UUID> workspaceFeedbackIds(long ws);
 
+    /** Locks the workspace's reviews in id order, the order result retention takes them in. */
+    @Query(value = "SELECT id FROM review WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
+    List<UUID> lockWorkspaceReviews(long ws);
+
     /** Locks the workspace's results in id order, the order every advice redaction takes them in. */
     @Query(value = "SELECT id FROM result WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
     List<UUID> lockWorkspaceResults(long ws);
