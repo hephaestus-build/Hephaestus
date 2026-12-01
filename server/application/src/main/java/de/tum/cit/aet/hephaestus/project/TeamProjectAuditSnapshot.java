@@ -7,8 +7,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A team project on the audit trail. It names no member: an account's erasure rewrites no subject of this kind. The
- * count tells one membership change from the state before it. The join link's creation time tells a new link from
- * none, and never holds the link itself; it is left out while the team has no link.
+ * count tells one membership change from the state before it. A join link change records the link's creation time,
+ * never the link itself, so a new link differs from none. Every other row leaves the time out.
  */
 record TeamProjectAuditSnapshot(
         String name,

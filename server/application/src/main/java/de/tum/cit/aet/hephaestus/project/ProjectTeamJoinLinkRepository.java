@@ -24,7 +24,7 @@ public interface ProjectTeamJoinLinkRepository extends JpaRepository<ProjectTeam
     @Query("SELECT l.teamId FROM ProjectTeamJoinLink l WHERE l.workspaceId = :workspaceId AND l.token = :token")
     Optional<UUID> findTeamOfToken(@Param("workspaceId") long workspaceId, @Param("token") String token);
 
-    /** Holds the team's link while it is still this token, so a revoke waits for the join that read it. */
+    /** The team's link while it is still this token. The caller holds the team, which a revoke also takes first. */
     @Query(
             value = "SELECT team_id FROM project_team_join_link"
                     + " WHERE workspace_id = :workspaceId AND team_id = :teamId AND token = :token FOR SHARE",

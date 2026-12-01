@@ -37,9 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * What a workspace admin does with team projects, and how a member joins one through its link and leaves it. Each change takes the workspace row first, reads the team mentoring
- * setting again under it, and then takes the team: a purge, a suspension and the setting turned off come before the
- * change or after it, never in the middle. No change waits for another longer than the database's lock bound.
+ * What a workspace admin does with team projects, and how a member joins one through its link and leaves it. Each
+ * change takes the workspace row first, reads the team mentoring setting again under it, and then takes the team: a
+ * purge, a suspension and the setting turned off come before the change or after it, never in the middle. No change
+ * waits for another longer than the database's lock bound.
  */
 @Service
 @ConditionalOnServerRole

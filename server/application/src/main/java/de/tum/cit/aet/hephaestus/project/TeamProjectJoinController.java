@@ -51,6 +51,10 @@ public class TeamProjectJoinController {
             description = "Where the link leads",
             content = @Content(schema = @Schema(implementation = TeamProjectJoinPreviewDTO.class)))
     @ApiResponse(
+            responseCode = "400",
+            description = "The body holds no well-formed token",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
             responseCode = "404",
             description = "The link leads to no team project that the caller can join",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
@@ -69,6 +73,10 @@ public class TeamProjectJoinController {
             responseCode = "200",
             description = "The caller is a member of the team project",
             content = @Content(schema = @Schema(implementation = TeamProjectJoinDTO.class)))
+    @ApiResponse(
+            responseCode = "400",
+            description = "The body holds no well-formed token",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
             description = "The link leads to no team project that the caller can join",
