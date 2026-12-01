@@ -51,6 +51,32 @@ class PersonDataSelectionRebuildTest {
         assertThat(scope.outlineDocumentIds()).containsExactly(100L, 101L);
     }
 
+    /**
+     * An administrator added an Outline identity next to the account that the account does not link. Resume resolves
+     * the account from the account, and that identity on its own, so a document that names it since is found too.
+     */
+    @Test
+    void shouldFindNewMatchesOfAnIdentityAddedNextToTheAccountWhenItResolvesTheAccountFromTheAccount() {
+        var linked = new PersonIdentity(7L, "42", null);
+        var added = new PersonIdentity(8L, "outline-person", "team");
+        var frozenScope = new PersonScope(1L, List.of(linked, added), List.of(), List.of(), List.of(100L), List.of());
+        when(scopes.resolve(1L, List.of()))
+                .thenReturn(new PersonScope(1L, List.of(linked), List.of(), List.of(), List.of(100L), List.of()));
+        when(scopes.resolve(1L, List.of(added)))
+                .thenReturn(new PersonScope(
+                        1L, List.of(linked, added), List.of(), List.of(), List.of(100L, 200L), List.of()));
+        when(registry.stores()).thenReturn(List.of());
+        when(registry.select(any())).thenReturn(Map.of());
+        when(registry.counts(any())).thenReturn(Map.of());
+        var request = new PersonDataRequest();
+
+        PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, request, frozenScope, Map.of());
+
+        var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
+        assertThat(scope.identities()).containsExactly(linked, added);
+        assertThat(scope.outlineDocumentIds()).containsExactly(100L, 200L);
+    }
+
     private static PersonDataContributor store(String name) {
         var store = mock(PersonDataContributor.class);
         when(store.store()).thenReturn(name);

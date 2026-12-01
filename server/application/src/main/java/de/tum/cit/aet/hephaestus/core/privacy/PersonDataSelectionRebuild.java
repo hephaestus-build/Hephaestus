@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import tools.jackson.databind.ObjectMapper;
 
@@ -33,18 +34,16 @@ final class PersonDataSelectionRebuild {
             PersonDataRequest request,
             PersonScope frozenScope,
             Map<String, PersonDataSelection> frozen) {
-        // An account's identities resolve from the account. Supplying the frozen closure would hit the resolver's
-        // limit on supplied identities for a person with many links.
-        PersonScope current = scopes.resolve(
-                frozenScope.accountId(), frozenScope.accountId() == null ? frozenScope.identities() : List.of());
+        var resolved = Stream.concat(Stream.of(frozenScope), current(scopes, frozenScope).stream())
+                .toList();
         var scope = new PersonScope(
                 frozenScope.accountId(),
                 frozenScope.identities(),
-                union(frozenScope.userIds(), current.userIds()),
-                union(frozenScope.conversationIds(), current.conversationIds()),
-                union(frozenScope.outlineDocumentIds(), current.outlineDocumentIds()),
-                union(frozenScope.scmArtifactIds(), current.scmArtifactIds()),
-                union(frozenScope.derivedJobIds(), current.derivedJobIds()));
+                union(resolved, PersonScope::userIds),
+                union(resolved, PersonScope::conversationIds),
+                union(resolved, PersonScope::outlineDocumentIds),
+                union(resolved, PersonScope::scmArtifactIds),
+                union(resolved, PersonScope::derivedJobIds));
         var fresh = registry.select(scope);
         // A store that a newer release froze keeps its selection: that release erases it.
         Map<String, PersonDataSelection> merged = new TreeMap<>(frozen);
@@ -63,6 +62,26 @@ final class PersonDataSelectionRebuild {
         request.setCountsJson(mapper.writeValueAsString(registry.counts(merged)));
         request.setCompletedJson(mapper.writeValueAsString(receipts));
         return merged;
+    }
+
+    /**
+     * The scope as it resolves now. An account resolves from the account: supplying the frozen closure would hit the
+     * resolver's limit on supplied identities for a person with many links. An identity that the administrator added
+     * next to the account, and that the account does not link, resolves too, so its new matches are found as well.
+     */
+    private static List<PersonScope> current(PersonDataScopeResolver scopes, PersonScope frozen) {
+        if (frozen.accountId() == null) return List.of(scopes.resolve(null, frozen.identities()));
+        var account = scopes.resolve(frozen.accountId(), List.of());
+        var added = frozen.identities().stream()
+                .filter(identity -> !account.identities().contains(identity))
+                .toList();
+        return added.isEmpty() ? List.of(account) : List.of(account, scopes.resolve(frozen.accountId(), added));
+    }
+
+    private static <T> List<T> union(List<PersonScope> scopes, Function<PersonScope, List<T>> ids) {
+        return union(
+                List.of(),
+                scopes.stream().flatMap(scope -> ids.apply(scope).stream()).toList());
     }
 
     private static <T> List<T> union(List<T> frozen, List<T> current) {
