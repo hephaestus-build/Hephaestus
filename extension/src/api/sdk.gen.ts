@@ -238,6 +238,9 @@ import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
+	ClearTeamWorkRetentionData,
+	ClearTeamWorkRetentionErrors,
+	ClearTeamWorkRetentionResponses,
 	CloseResearchDisclosureData,
 	CloseResearchDisclosureErrors,
 	CloseResearchDisclosureResponses,
@@ -640,6 +643,9 @@ import type {
 	GetTeamReviewFileCoverageErrors,
 	GetTeamReviewFileCoverageResponses,
 	GetTeamReviewResponses,
+	GetTeamWorkRetentionData,
+	GetTeamWorkRetentionErrors,
+	GetTeamWorkRetentionResponses,
 	GetUserFeaturesData,
 	GetUserFeaturesErrors,
 	GetUserFeaturesResponses,
@@ -1060,6 +1066,9 @@ import type {
 	SetReviewScheduleEnabledData,
 	SetReviewScheduleEnabledErrors,
 	SetReviewScheduleEnabledResponses,
+	SetTeamWorkRetentionData,
+	SetTeamWorkRetentionErrors,
+	SetTeamWorkRetentionResponses,
 	StartPracticeTrialData,
 	StartPracticeTrialErrors,
 	StartPracticeTrialResponses,
@@ -4713,6 +4722,62 @@ export const offerTeamReviewSetup = <ThrowOnError extends boolean = false>(
 	>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Clear the course end
+ *
+ * Later submissions end 365 days after they are submitted. Stored ends stay as they are.
+ */
+export const clearTeamWorkRetention = <ThrowOnError extends boolean = false>(
+	options: Options<ClearTeamWorkRetentionData, ThrowOnError>,
+): RequestResult<ClearTeamWorkRetentionResponses, ClearTeamWorkRetentionErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		ClearTeamWorkRetentionResponses,
+		ClearTeamWorkRetentionErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-work/retention",
+		...options,
+	});
+
+/**
+ * Read how long team work is kept
+ */
+export const getTeamWorkRetention = <ThrowOnError extends boolean = false>(
+	options: Options<GetTeamWorkRetentionData, ThrowOnError>,
+): RequestResult<GetTeamWorkRetentionResponses, GetTeamWorkRetentionErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetTeamWorkRetentionResponses,
+		GetTeamWorkRetentionErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-work/retention",
+		...options,
+	});
+
+/**
+ * Set the course end
+ *
+ * Each submitted version ends at the start of the day after the course end plus the keep period, or 365 days after its submission if that is earlier. A stored end only moves earlier: a later course end applies to later submissions only.
+ */
+export const setTeamWorkRetention = <ThrowOnError extends boolean = false>(
+	options: Options<SetTeamWorkRetentionData, ThrowOnError>,
+): RequestResult<SetTeamWorkRetentionResponses, SetTeamWorkRetentionErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetTeamWorkRetentionResponses,
+		SetTeamWorkRetentionErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-work/retention",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

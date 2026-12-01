@@ -106,6 +106,7 @@ import type {
 	GetScanResponse,
 	GetTeamProjectJoinLinkResponse,
 	GetTeamReviewResponse,
+	GetTeamWorkRetentionResponse,
 	GetWorkspaceResponse,
 	JoinTeamProjectResponse,
 	JudgedScanReportItem,
@@ -185,6 +186,7 @@ import type {
 	SetPracticeFeedbackModeResponse,
 	SetPracticeRepositoryResponse,
 	SetReviewScheduleEnabledResponse,
+	SetTeamWorkRetentionResponse,
 	StartPracticeTrialResponse,
 	StartScanResponse,
 	SubmitConversationTurnResponse,
@@ -1259,6 +1261,33 @@ export const createTeamProjectJoinLinkResponseTransformer = async (
 	data: any,
 ): Promise<CreateTeamProjectJoinLinkResponse> => {
 	data = teamProjectJoinLinkSchemaResponseTransformer(data);
+	return data;
+};
+
+const teamWorkRetentionSchemaResponseTransformer = (data: any) => {
+	if (data.courseEndsOn) {
+		data.courseEndsOn = new Date(data.courseEndsOn);
+	}
+	if (data.earliestStoredEnd) {
+		data.earliestStoredEnd = new Date(data.earliestStoredEnd);
+	}
+	if (data.keepUntil) {
+		data.keepUntil = new Date(data.keepUntil);
+	}
+	return data;
+};
+
+export const getTeamWorkRetentionResponseTransformer = async (
+	data: any,
+): Promise<GetTeamWorkRetentionResponse> => {
+	data = teamWorkRetentionSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setTeamWorkRetentionResponseTransformer = async (
+	data: any,
+): Promise<SetTeamWorkRetentionResponse> => {
+	data = teamWorkRetentionSchemaResponseTransformer(data);
 	return data;
 };
 

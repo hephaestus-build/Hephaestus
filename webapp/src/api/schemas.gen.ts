@@ -1845,6 +1845,7 @@ export const ConfigAuditEntityTypeSchema = {
 		"ACTIVITY_AUTOMATION",
 		"WORKSPACE_FEATURES",
 		"TEAM_PROJECT",
+		"TEAM_WORK_RETENTION",
 		"WORKSPACE_STATUS",
 		"WORKSPACE_TOKEN",
 		"WORKSPACE_VISIBILITY",
@@ -10574,6 +10575,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
+		"https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#step-up-required",
@@ -17038,6 +17040,23 @@ export const SetReviewScheduleEnabledRequestSchema = {
 	},
 } as const;
 
+export const SetTeamWorkRetentionRequestSchema = {
+	type: "object",
+	properties: {
+		confirm: {
+			type: "boolean",
+			description:
+				"Set to true to apply a change that ends submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
+		},
+		courseEndsOn: {
+			type: "string",
+			format: "date",
+			description: "The day the course ends.",
+		},
+	},
+	required: ["courseEndsOn"],
+} as const;
+
 export const SeveritySchema = {
 	type: "string",
 	enum: ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"],
@@ -18190,6 +18209,36 @@ export const TeamSummarySchema = {
 		},
 	},
 	required: ["hidden", "id", "name"],
+} as const;
+
+export const TeamWorkRetentionSchema = {
+	type: "object",
+	description: "How long a workspace keeps its project teams' submitted work.",
+	properties: {
+		courseEndsOn: {
+			type: "string",
+			format: "date",
+			description:
+				"The course end. Absent while none is set: each version then ends 365 days after it was submitted.",
+		},
+		earliestStoredEnd: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The earliest end of a version that members can still read. It can be earlier than keepUntil, because a stored end never moves later. Absent when no such version exists.",
+		},
+		keepAfterCourseEnd: {
+			type: "string",
+			description: "How long the instance keeps work after the course end, as an ISO-8601 period.",
+		},
+		keepUntil: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the work ends: the start of the day after the course end plus the keep period, in UTC. Absent while no course end is set. A version never ends later than 365 days after it was submitted.",
+		},
+	},
+	required: ["keepAfterCourseEnd"],
 } as const;
 
 export const TimeBucketSizeSchema = {

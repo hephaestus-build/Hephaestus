@@ -15,4 +15,5 @@
 | `config.releaseCheckEnabled` | boolean | `true` | yes | — |
 | `config.researchOrganization` | string | `""` | yes | — |
 | `config.scmPrivateHosts` | array | `[]` | yes | `maxItems: 32` |
+| `config.teamWorkKeepAfterCourseEnd` | string | `"P6M"` | yes | How long after a course ends its team work is kept, as an ISO-8601 period of years, months, weeks and days, such as P6M or P0D.<br />`pattern: "^P([0-9]+Y([0-9]+M)?([0-9]+W)?([0-9]+D)?\|[0-9]+M([0-9]+W)?([0-9]+D)?\|[0-9]+W([0-9]+D)?\|[0-9]+D)$"` |
 | `config.workspaceCreationPolicy` | string | `"ADMIN_ONLY"` | yes | `enum: ["ADMIN_ONLY","SELF_SERVICE"]` |

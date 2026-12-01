@@ -202,6 +202,10 @@ tags:
     A workspace admin offers a team project the practice that reviews its work (ADR 0165). Every route answers 404 while
      team mentoring is off in the workspace, as the other team project routes do.
   name: team-review-setup
+- description: |-
+    A workspace admin's course end, which ends the time the workspace's project teams' submitted work is kept (ADR 0165,
+     policy P4). Every route answers 404 while team mentoring is off in the workspace, as the team project routes do.
+  name: team-work-retention
 - name: workspace
 - name: workspace-onboarding
 - name: workspace-passkey-policy
@@ -8015,6 +8019,149 @@ paths:
       summary: Offer a team project one practice as its review setup
       tags:
       - team-review-setup
+  /workspaces/{workspaceSlug}/admin/team-work/retention:
+    delete:
+      description: Later submissions end 365 days after they are submitted. Stored
+        ends stay as they are.
+      operationId: clearTeamWorkRetention
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "204":
+          description: The workspace has no course end
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Team mentoring is off in the workspace
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change got in the way (problem type concurrent-modification)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Clear the course end
+      tags:
+      - team-work-retention
+    get:
+      operationId: getTeamWorkRetention
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamWorkRetention"
+          description: The course end and when the team work it covers ends
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Team mentoring is off in the workspace
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read how long team work is kept
+      tags:
+      - team-work-retention
+    put:
+      description: "Each submitted version ends at the start of the day after the\
+        \ course end plus the keep period, or 365 days after its submission if that\
+        \ is earlier. A stored end only moves earlier: a later course end applies\
+        \ to later submissions only."
+      operationId: setTeamWorkRetention
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetTeamWorkRetentionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamWorkRetention"
+          description: The course end is set
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Team mentoring is off in the workspace
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The change would end submitted work earlier than planned and\
+            \ was sent without confirm (problem type retention-shortens), or another\
+            \ change got in the way (concurrent-modification)"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Set the course end
+      tags:
+      - team-work-retention
   /workspaces/{workspaceSlug}/config-audit:
     get:
       operationId: listWorkspaceConfigAuditEvents
@@ -19983,6 +20130,7 @@ components:
       - ACTIVITY_AUTOMATION
       - WORKSPACE_FEATURES
       - TEAM_PROJECT
+      - TEAM_WORK_RETENTION
       - WORKSPACE_STATUS
       - WORKSPACE_TOKEN
       - WORKSPACE_VISIBILITY
@@ -27308,6 +27456,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
+      - https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens
       - https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#step-up-required
@@ -32513,6 +32662,20 @@ components:
       properties:
         enabled:
           type: boolean
+    SetTeamWorkRetentionRequest:
+      type: object
+      properties:
+        confirm:
+          type: boolean
+          description: Set to true to apply a change that ends submitted work earlier
+            than planned. Such a change cannot be undone; without it the request answers
+            409 retention-shortens.
+        courseEndsOn:
+          type: string
+          format: date
+          description: The day the course ends.
+      required:
+      - courseEndsOn
     Severity:
       type: string
       enum:
@@ -33500,6 +33663,33 @@ components:
       - hidden
       - id
       - name
+    TeamWorkRetention:
+      type: object
+      description: How long a workspace keeps its project teams' submitted work.
+      properties:
+        courseEndsOn:
+          type: string
+          format: date
+          description: "The course end. Absent while none is set: each version then\
+            \ ends 365 days after it was submitted."
+        earliestStoredEnd:
+          type: string
+          format: date-time
+          description: "The earliest end of a version that members can still read.\
+            \ It can be earlier than keepUntil, because a stored end never moves later.\
+            \ Absent when no such version exists."
+        keepAfterCourseEnd:
+          type: string
+          description: "How long the instance keeps work after the course end, as\
+            \ an ISO-8601 period."
+        keepUntil:
+          type: string
+          format: date-time
+          description: "When the work ends: the start of the day after the course\
+            \ end plus the keep period, in UTC. Absent while no course end is set.\
+            \ A version never ends later than 365 days after it was submitted."
+      required:
+      - keepAfterCourseEnd
     TimeBucketSize:
       type: string
       enum:
