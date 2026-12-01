@@ -57,8 +57,8 @@ public class TeamMessagePersonDataCatalog implements PersonDataCatalog {
         /**
          * The update locks the person's messages, and its trigger redacts what rests on them, so the team redaction
          * lock comes first (lock_team_redaction): a writer that holds it shared and waits for one of these messages
-         * would otherwise deadlock with the trigger. It is taken whenever the person has a message: a narrower test of
-         * the citers could turn false before the update while a citer commits. The pass holds the person-data copy fence,
+         * would otherwise deadlock with the trigger. It is taken whenever the person has a message: a test for citers
+         * could find none, and then a citer could commit before the update. The pass holds the person-data copy fence,
          * so the wait is bounded: a held lock leaves the step for a later pass.
          */
         @Override
