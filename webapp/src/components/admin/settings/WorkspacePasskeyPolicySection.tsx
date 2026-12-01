@@ -84,7 +84,11 @@ export function WorkspacePasskeyPolicySection({
 									aria-busy={pending}
 									checked={required || instanceEnforced}
 									disabled={pending || !owner || instanceEnforced}
-									onCheckedChange={(checked) => onChange(checked)}
+									// The switch shows the saved value, so it refuses the change and asks for it instead.
+									onCheckedChange={(checked, details) => {
+										details.cancel();
+										onChange(checked);
+									}}
 								/>
 							</Field>
 						</FieldGroup>

@@ -185,7 +185,11 @@ export function LoginProvidersTable({
 											pending={busy}
 											aria-busy={busy}
 											aria-label={`${provider.enabled === true ? "Disable" : "Enable"} ${provider.displayName}`}
-											onCheckedChange={(checked) => onToggleEnabled(provider, checked)}
+											// The switch shows the saved value, so it refuses the change and asks for it instead.
+											onCheckedChange={(checked, details) => {
+												details.cancel();
+												onToggleEnabled(provider, checked);
+											}}
 										/>
 									</div>
 								</TableCell>

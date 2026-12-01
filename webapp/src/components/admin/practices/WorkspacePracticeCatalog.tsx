@@ -434,7 +434,11 @@ function GroupActions({
 			<Switch
 				className="hidden sm:inline-flex"
 				checked={group.shownToPeople}
-				onCheckedChange={(shownToPeople) => onSetShownToDevelopers(group.slug, shownToPeople)}
+				// The switch shows the saved value, so it refuses the change and asks for it instead.
+				onCheckedChange={(shownToPeople, details) => {
+					details.cancel();
+					onSetShownToDevelopers(group.slug, shownToPeople);
+				}}
 				disabled={pending}
 				aria-label={`Show ${group.name} on practice profiles`}
 			/>

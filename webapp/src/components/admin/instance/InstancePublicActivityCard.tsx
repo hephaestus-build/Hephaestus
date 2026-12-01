@@ -69,7 +69,11 @@ export function InstancePublicActivityCard({
 							<Switch
 								id={id}
 								checked={state.allowed}
-								onCheckedChange={(next) => onAllowedChange(next)}
+								// The switch shows the saved value, so it refuses the change and asks for it instead.
+								onCheckedChange={(next, details) => {
+									details.cancel();
+									onAllowedChange(next);
+								}}
 								pending={state.pending}
 							/>
 						</Field>

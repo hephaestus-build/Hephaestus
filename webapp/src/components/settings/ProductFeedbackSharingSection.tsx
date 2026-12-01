@@ -80,7 +80,11 @@ function SharingSwitches({
 					id="product-feedback-public"
 					checked={allowPublic}
 					readOnly={pending}
-					onCheckedChange={(next) => onChange({ allowPublic: next, mention: sharing.mention })}
+					// The switch shows the saved value, so it refuses the change and asks for it instead.
+					onCheckedChange={(next, details) => {
+						details.cancel();
+						onChange({ allowPublic: next, mention: sharing.mention });
+					}}
 				/>
 			</Field>
 			{hasText(sharing.githubLogin) && (
@@ -100,7 +104,10 @@ function SharingSwitches({
 						checked={sharing.mention}
 						disabled={sharing.allowPublic === undefined}
 						readOnly={pending}
-						onCheckedChange={(next) => onChange({ allowPublic, mention: next })}
+						onCheckedChange={(next, details) => {
+							details.cancel();
+							onChange({ allowPublic, mention: next });
+						}}
 					/>
 				</Field>
 			)}

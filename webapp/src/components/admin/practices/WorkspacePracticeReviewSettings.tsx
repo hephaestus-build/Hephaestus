@@ -117,7 +117,11 @@ function ReviewStatusSection({
 					id="practice-reviews-enabled"
 					checked={workspace.enabled}
 					disabled={workspace.isSaving || (!workspace.enabled && modelUnavailable)}
-					onCheckedChange={(checked) => workspace.onUpdate({ practicesEnabled: checked })}
+					// The switch shows the saved value, so it refuses the change and asks for it instead.
+					onCheckedChange={(checked, details) => {
+						details.cancel();
+						workspace.onUpdate({ practicesEnabled: checked });
+					}}
 				/>
 			</Field>
 			<ModelReadiness workspaceSlug={workspaceSlug} model={model} runnable={modelRunnable} />
@@ -221,7 +225,11 @@ function ReviewTimingSection({
 					id="start-from-activity"
 					checked={workspace.startsFromActivity}
 					disabled={workspace.isSaving}
-					onCheckedChange={(checked) => workspace.onUpdate({ practiceReviewEventEnabled: checked })}
+					// The switch shows the saved value, so it refuses the change and asks for it instead.
+					onCheckedChange={(checked, details) => {
+						details.cancel();
+						workspace.onUpdate({ practiceReviewEventEnabled: checked });
+					}}
 				/>
 			</Field>
 			<Field orientation="horizontal">
@@ -237,9 +245,11 @@ function ReviewTimingSection({
 					id="start-on-request"
 					checked={workspace.startsOnRequest}
 					disabled={workspace.isSaving}
-					onCheckedChange={(checked) =>
-						workspace.onUpdate({ practiceReviewRequestEnabled: checked })
-					}
+					// The switch shows the saved value, so it refuses the change and asks for it instead.
+					onCheckedChange={(checked, details) => {
+						details.cancel();
+						workspace.onUpdate({ practiceReviewRequestEnabled: checked });
+					}}
 				/>
 			</Field>
 			<CooldownField

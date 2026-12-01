@@ -40,7 +40,7 @@ export const Enabled: Story = {
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText(/AET, may use your data for research/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("switch", { name: "Allow research use of my data" }));
-		await expect(args.onToggleResearch).toHaveBeenCalledWith(false, expect.anything());
+		await expect(args.onToggleResearch).toHaveBeenCalledWith(false);
 	},
 };
 

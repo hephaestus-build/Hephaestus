@@ -57,7 +57,11 @@ export function ResearchParticipationSection({
 						<Switch
 							id="research-participation"
 							checked={participateInResearch}
-							onCheckedChange={onToggleResearch}
+							// The switch shows the saved value, so it refuses the change and asks for it instead.
+							onCheckedChange={(checked, details) => {
+								details.cancel();
+								onToggleResearch(checked);
+							}}
 							disabled={isLoading}
 							aria-busy={isLoading}
 							aria-describedby="research-summary"

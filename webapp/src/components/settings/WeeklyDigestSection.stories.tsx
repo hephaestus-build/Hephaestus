@@ -42,7 +42,7 @@ export const Default: Story = {
 		const toggle = canvas.getByRole("switch", { name: "Weekly digest" });
 		await expect(toggle).not.toBeChecked();
 		await userEvent.click(toggle);
-		await expect(onToggle).toHaveBeenCalledWith(true, expect.anything());
+		await expect(onToggle).toHaveBeenCalledWith(true);
 	},
 };
 

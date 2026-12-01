@@ -109,7 +109,9 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 							<Switch
 								id={id}
 								checked={state.allowed}
-								onCheckedChange={(next) => {
+								// The switch shows the saved value, so it refuses the change and asks for it instead.
+								onCheckedChange={(next, details) => {
+									details.cancel();
 									if (next) {
 										setConfirming(true);
 									} else {

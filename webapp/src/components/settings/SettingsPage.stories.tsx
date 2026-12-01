@@ -280,10 +280,7 @@ export const PreferencesUnavailable: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("switch", { name: "Comments on your work" })).toBeNull();
 		await userEvent.click(canvas.getByRole("switch", { name: "Allow research use of my data" }));
-		await expect(args.researchProps.onToggleResearch).toHaveBeenCalledWith(
-			false,
-			expect.anything(),
-		);
+		await expect(args.researchProps.onToggleResearch).toHaveBeenCalledWith(false);
 	},
 };
 

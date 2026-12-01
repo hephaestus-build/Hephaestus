@@ -52,7 +52,11 @@ export function PublicActivitySection({ state }: PublicActivitySectionProps) {
 					<Switch
 						id="public-activity-visible"
 						checked={state.visible}
-						onCheckedChange={(next) => state.onVisibleChange(next)}
+						// The switch shows the saved value, so it refuses the change and asks for it instead.
+						onCheckedChange={(next, details) => {
+							details.cancel();
+							state.onVisibleChange(next);
+						}}
 						readOnly={state.pending}
 					/>
 				</Field>
