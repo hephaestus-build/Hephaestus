@@ -26,6 +26,7 @@ import { hasText } from "@/lib/text";
 
 import {
 	freshnessTone,
+	neverSyncedLabel,
 	nextRunLabel,
 	relativeTime,
 	type SyncTriggerType,
@@ -318,7 +319,11 @@ export function WorkspaceSyncStatusHeader({
 		<ConnectionCard>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 				{!credentialsUnreadableSince && (
-					<WorkspaceConnectionHealthBadge health={status.health} isSyncing={activeJob != null} />
+					<WorkspaceConnectionHealthBadge
+						health={status.health}
+						synced={status.lastSuccessfulSyncAt != null}
+						isSyncing={activeJob != null}
+					/>
 				)}
 				<p className="text-sm">
 					{status.lastSuccessfulSyncAt ? (
@@ -333,7 +338,9 @@ export function WorkspaceSyncStatusHeader({
 						/* "Never synced" on a connection with nothing to sync yet is an accusation the
 						   facts don't support — a fresh Slack workspace has no activated channels. */
 						<span className="text-muted-foreground">
-							{status.resourceCounts.total === 0 ? "No resources to sync yet" : "Never synced"}
+							{status.resourceCounts.total === 0
+								? "No resources to sync yet"
+								: neverSyncedLabel(status.health)}
 						</span>
 					)}
 					{hasText(nextRun) && (

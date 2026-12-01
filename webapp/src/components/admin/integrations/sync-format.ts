@@ -52,6 +52,21 @@ export const HEALTH_LABEL: Record<ConnectionHealth, string> = {
 	SUSPENDED: "Suspended",
 };
 
+/**
+ * The server reports an active connection as `HEALTHY` while none of its jobs failed, also before its
+ * first sync. "Healthy" would claim a sync that nobody has seen succeed, so until one has, the
+ * badge says "Not synced yet". "Connected" is not used here: the Slack page shows it for the bot
+ * token's state beside this badge. The server's value stays: it answers "did anything fail".
+ */
+export function connectionHealthLabel(health: ConnectionHealth, synced: boolean): string {
+	return health === "HEALTHY" && !synced ? "Not synced yet" : HEALTH_LABEL[health];
+}
+
+/** What a connection with no successful sync yet says in place of its last sync time. */
+export function neverSyncedLabel(health: ConnectionHealth): string {
+	return health === "HEALTHY" ? "Waiting for first sync" : "Never synced";
+}
+
 export type ConnectionState = NonNullable<IntegrationCatalogEntry["connectionState"]>;
 
 /**
