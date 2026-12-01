@@ -17,6 +17,7 @@ import jakarta.persistence.EntityManager;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -357,6 +358,68 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(stored(written).isRedacted()).isFalse();
         assertThat(stored(written).getText()).isEqualTo("Nothing secret");
+    }
+
+    /**
+     * A named summary that an earlier batch of the same erasure already erased as a copy still has its own copies
+     * erased, as one statement would: here the summary that covers it (#5784).
+     */
+    @Test
+    void shouldEraseTheSummaryOfASummaryThatAnEarlierBatchErased() {
+        ConversationEntry answer =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Secret"));
+        long seq = stored(answer).getSeq();
+        UUID summary = summary(main, seq + 1, seq);
+        UUID summaryOfSummary = summary(main, seq + 2, seq + 1);
+        Conversation other =
+                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-batch-filler")));
+        List<UUID> fillers = jdbcTemplate.query(
+                """
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                                                created_at)
+                SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', 'filler', now()
+                FROM generate_series(1, ?) s
+                RETURNING id
+                """,
+                (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
+                workspace.getId(),
+                other.getId(),
+                other.getAccountId(),
+                ConversationRedaction.REDACTION_BATCH - 1);
+        // The answer and the fillers fill the first batch, which erases the summary as the answer's copy. The summary
+        // is named in the second batch.
+        var named = new ArrayList<UUID>();
+        named.add(answer.getId());
+        named.addAll(fillers);
+        named.add(summary);
+
+        redaction.redact(named);
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT redacted_at IS NOT NULL FROM conversation_entry WHERE id = ?",
+                        Boolean.class,
+                        summaryOfSummary))
+                .isTrue();
+    }
+
+    /** A summary in the conversation that covers exactly the entry at {@code covered}. */
+    private UUID summary(Conversation conversation, long seq, long covered) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                                                payload, created_at)
+                VALUES (?, ?, ?, ?, ?, 'SUMMARY', 'APP', 'summary',
+                        jsonb_build_object('fromSeq', CAST(? AS bigint), 'toSeq', CAST(? AS bigint)), now())
+                """,
+                id,
+                conversation.getWorkspaceId(),
+                conversation.getId(),
+                conversation.getAccountId(),
+                seq,
+                covered,
+                covered);
+        return id;
     }
 
     /**

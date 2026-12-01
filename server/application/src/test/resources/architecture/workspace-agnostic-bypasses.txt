@@ -124,6 +124,7 @@ de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findDueForRet
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findOwnMessages(long)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.lockTreesOf([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.redactWithCopies([Ljava.util.UUID;, java.lang.String, boolean, boolean, boolean)
+de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.unredactedAmong([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.findMemberWorkspaceIds(long)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.lockScope(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.shareHistory(java.lang.String)
