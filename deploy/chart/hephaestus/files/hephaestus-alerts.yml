@@ -434,6 +434,25 @@ groups:
         annotations:
           summary: A sandbox gateway holds more than 80 percent of the connections it allows
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The server's own disk gauge reads the node's file system: an emptyDir and the container layer share it. Below 15
+      # percent free on that file system, the kubelet's default hard threshold, it starts to evict Pods, the largest user
+      # first. Production runs no node-exporter, so HephaestusNodeDiskFilling cannot see this disk there.
+      - alert: HephaestusNodeDiskLow
+        expr: min(disk_free_bytes{job="hephaestus"} / disk_total_bytes{job="hephaestus"}) < 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The node's disk has less than 20 percent free; below 15 percent the kubelet starts to evict Pods
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusNodeDiskEvictionNear
+        expr: min(disk_free_bytes{job="hephaestus"} / disk_total_bytes{job="hephaestus"}) < 0.17
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: The node's disk has less than 17 percent free; at 15 percent the kubelet starts to evict Pods
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusGitCacheNearlyFull
         expr: git_cache_bytes{job="hephaestus"} / git_cache_limit_bytes{job="hephaestus"} > 0.9
         for: 10m
@@ -450,7 +469,7 @@ groups:
           summary: Git fetches stopped because the provider went silent or a mirror stayed busy; those reviews record the repository as unavailable
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusGitMirrorsEvicted
-        expr: sum(increase(git_mirror_evictions_total{job="hephaestus"}[1h])) >= 5
+        expr: sum(increase(git_mirror_evictions_total{job="hephaestus",cause="volume"}[1h])) >= 5
         labels:
           severity: warning
         annotations:

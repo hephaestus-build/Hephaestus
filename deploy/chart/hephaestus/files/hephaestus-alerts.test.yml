@@ -913,11 +913,14 @@ tests:
               summary: Git fetches stopped because the provider went silent or a mirror stayed busy; those reviews record the repository as unavailable
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: five evictions in one hour fire, a few do not
+  # Evictions for a low node disk belong to the node disk alerts: a larger volume would make them worse.
+  - name: five evictions in one hour for the volume fire, a few do not, and node disk evictions do not count
     interval: 1m
     input_series:
-      - series: 'git_mirror_evictions_total{job="hephaestus",instance="server-b:9090"}'
+      - series: 'git_mirror_evictions_total{job="hephaestus",instance="server-b:9090",cause="volume"}'
         values: "0x10 2x10 6x20"
+      - series: 'git_mirror_evictions_total{job="hephaestus",instance="server-b:9090",cause="node"}'
+        values: "0x10 20x30"
     alert_rule_test:
       - eval_time: 15m
         alertname: HephaestusGitMirrorsEvicted
@@ -1381,6 +1384,54 @@ tests:
             exp_annotations:
               summary: An agent run that can start has waited for more than one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  # As on November 30: the node's free share fell from 23 to 16 percent while a server's Git cache grew, and the kubelet
+  # evicted the only server at 15 percent. The warning fires first, and the critical alert before the eviction.
+  - name: a node disk that falls toward the eviction threshold warns, then pages
+    interval: 1m
+    input_series:
+      - series: 'disk_free_bytes{job="hephaestus",instance="server:9090",path="/workspace/."}'
+        values: "23x4 19x14 16x6"
+      - series: 'disk_total_bytes{job="hephaestus",instance="server:9090",path="/workspace/."}'
+        values: "100x25"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusNodeDiskLow
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: HephaestusNodeDiskLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The node's disk has less than 20 percent free; below 15 percent the kubelet starts to evict Pods
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 18m
+        alertname: HephaestusNodeDiskEvictionNear
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: HephaestusNodeDiskEvictionNear
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: The node's disk has less than 17 percent free; at 15 percent the kubelet starts to evict Pods
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a node disk with room, or a short dip, does not fire
+    interval: 1m
+    input_series:
+      - series: 'disk_free_bytes{job="hephaestus",instance="server:9090",path="/workspace/."}'
+        values: "30x5 18 30x5 16 30x10"
+      - series: 'disk_total_bytes{job="hephaestus",instance="server:9090",path="/workspace/."}'
+        values: "100x25"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusNodeDiskLow
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusNodeDiskEvictionNear
+        exp_alerts: []
 
   - name: an empty queue does not fire
     interval: 1m

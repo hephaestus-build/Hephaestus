@@ -32,6 +32,7 @@ import org.eclipse.jgit.util.FileUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.config.FixedDelayTask;
@@ -46,7 +47,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>A kept mirror is still a cache. When the volume nears its budget, the mirrors that a capture used longest ago go too,
  * because the kubelet would otherwise evict the whole Pod with its running attempts, and the next Pod would fill the same
- * mirrors again. Its next capture fetches it again, as after a restart.
+ * mirrors again. Its next capture fetches it again, as after a restart. The node's own disk counts too: an emptyDir
+ * volume shares it with images, other Pods and the host. When that disk runs low, the kubelet starts to evict Pods,
+ * the one that uses the most of it first, whatever room the volume has left.
  *
  * <p>It also holds the inventory of those mirrors: which ones are on the volume, when a capture last used each one,
  * what they take on disk, and the deletion of one mirror under its write lock.
@@ -73,14 +76,31 @@ public class GitMirrorRetention {
      */
     private static final Duration IN_USE_FOR = Duration.ofMinutes(10);
 
+    /**
+     * The share of the node's disk that mirrors give back. The kubelet's default hard eviction starts below 15 percent
+     * free on the image file system, which an emptyDir shares; five more points leave a fetch between two passes.
+     */
+    static final double NODE_FREE_SHARE = 0.2;
+
+    /** The size and the free space of the file system that holds a path. */
+    @FunctionalInterface
+    interface NodeDisk {
+        Space read(Path path) throws IOException;
+
+        record Space(long total, long usable) {}
+    }
+
     private final GitRepositoryManager mirrors;
     private final GitRepositoryLockManager locks;
     private final FabricLayout layout;
     private final RepositoryRepository repositories;
     private final long maxCacheBytes;
     private final AtomicLong cacheBytes = new AtomicLong();
-    private final Counter evictions;
+    private final Counter volumeEvictions;
+    private final Counter nodeEvictions;
+    private final NodeDisk nodeDisk;
 
+    @Autowired
     public GitMirrorRetention(
             GitRepositoryManager mirrors,
             GitRepositoryLockManager locks,
@@ -88,6 +108,21 @@ public class GitMirrorRetention {
             RepositoryRepository repositories,
             GitRepositoryProperties properties,
             MeterRegistry meterRegistry) {
+        this(mirrors, locks, layout, repositories, properties, meterRegistry, path -> {
+            var store = Files.getFileStore(path);
+            return new NodeDisk.Space(store.getTotalSpace(), store.getUsableSpace());
+        });
+    }
+
+    GitMirrorRetention(
+            GitRepositoryManager mirrors,
+            GitRepositoryLockManager locks,
+            FabricLayout layout,
+            RepositoryRepository repositories,
+            GitRepositoryProperties properties,
+            MeterRegistry meterRegistry,
+            NodeDisk nodeDisk) {
+        this.nodeDisk = nodeDisk;
         this.mirrors = mirrors;
         this.locks = locks;
         this.layout = layout;
@@ -102,8 +137,16 @@ public class GitMirrorRetention {
                         "The eviction budget on the volume: its size minus the room kept for the snapshots that run at once")
                 .baseUnit("bytes")
                 .register(meterRegistry);
-        this.evictions = Counter.builder(ScmMetrics.GIT_MIRROR_EVICTIONS)
-                .description("Kept Git mirrors deleted because their volume neared its budget")
+        this.volumeEvictions = evictions(meterRegistry, "volume");
+        this.nodeEvictions = evictions(meterRegistry, "node");
+    }
+
+    /** Evictions by cause: the volume neared its budget, or the node's disk ran low. */
+    private static Counter evictions(MeterRegistry meterRegistry, String cause) {
+        return Counter.builder(ScmMetrics.GIT_MIRROR_EVICTIONS)
+                .description(
+                        "Kept Git mirrors deleted because their volume neared its budget or the node's disk ran low")
+                .tag("cause", cause)
                 .register(meterRegistry);
     }
 
@@ -132,7 +175,10 @@ public class GitMirrorRetention {
     public int evictLeastRecentlyUsedMirrors() {
         if (!mirrors.isEnabled()) return 0;
         long used = cacheBytes();
-        long allowed = (long) (maxCacheBytes * EVICTION_SHARE);
+        long volumeAllowed = (long) (maxCacheBytes * EVICTION_SHARE);
+        long allowed = volumeAllowed;
+        long shortfall = nodeShortfall();
+        if (shortfall > 0) allowed = Math.min(allowed, Math.max(0, used - shortfall));
         cacheBytes.set(used);
         Instant inUseSince = Instant.now().minus(IN_USE_FOR);
         int evicted = 0;
@@ -154,13 +200,41 @@ public class GitMirrorRetention {
                             e);
                     continue;
                 }
+                // The volume's budget names the cause while it is exceeded; past it, only the node's disk asks.
+                (used > volumeAllowed ? volumeEvictions : nodeEvictions).increment();
                 used -= size;
                 evicted++;
-                evictions.increment();
             }
         }
         cacheBytes.set(used);
         return evicted;
+    }
+
+    /**
+     * The bytes that the node's disk lacks to keep {@link #NODE_FREE_SHARE} free. 0 while it has room, or when its file
+     * system cannot be read: the volume's own budget still applies.
+     */
+    private long nodeShortfall() {
+        Path root = layout.root();
+        if (!Files.isDirectory(root)) return 0;
+        try {
+            var space = nodeDisk.read(root);
+            long shortfall = (long) (space.total() * NODE_FREE_SHARE) - space.usable();
+            if (shortfall <= 0) return 0;
+            log.atWarn()
+                    .addKeyValue("event.name", "git.cache.node_disk_low")
+                    .addKeyValue("disk.total_bytes", space.total())
+                    .addKeyValue("disk.usable_bytes", space.usable())
+                    .log(
+                            "The node's disk runs low; least recently used Git mirrors go before the kubelet evicts the Pod");
+            return shortfall;
+        } catch (IOException | RuntimeException e) {
+            log.atWarn()
+                    .addKeyValue("event.name", "git.cache.node_disk_unread")
+                    .addKeyValue("error.type", e.getClass().getName())
+                    .log("Could not read the node's free disk space; only the volume's budget applies");
+            return 0;
+        }
     }
 
     private boolean isRetained(RepositoryKey repository) {

@@ -29,6 +29,10 @@ class GitMirrorRetentionTest extends BaseUnitTest {
     private static final RepositoryKey MIDDLE = new RepositoryKey(1L, 2L);
     private static final RepositoryKey NEWEST = new RepositoryKey(2L, 3L);
 
+    /** A node with half of its disk free, so only the volume's budget decides. */
+    private static final GitMirrorRetention.NodeDisk ROOMY_NODE =
+            path -> new GitMirrorRetention.NodeDisk.Space(100L * BLOCK, 50L * BLOCK);
+
     @TempDir
     private Path fabric;
 
@@ -52,13 +56,62 @@ class GitMirrorRetentionTest extends BaseUnitTest {
 
             assertThat(inventory().localRepositories()).containsExactlyInAnyOrder(MIDDLE, NEWEST);
             assertThat(checkout).exists();
-            assertThat(meters.get("git.mirror.evictions").counter().count()).isEqualTo(1);
+            assertThat(meters.get("git.mirror.evictions")
+                            .tag("cause", "volume")
+                            .counter()
+                            .count())
+                    .isEqualTo(1);
             assertThat(meters.get("git.cache.bytes").gauge().value()).isLessThanOrEqualTo(VOLUME * 0.8);
             assertThat(meters.get("git.cache.limit.bytes").gauge().value()).isEqualTo(VOLUME);
         } finally {
             // Micrometer holds a gauge's state by weak reference, and the retention owns that state.
             Reference.reachabilityFence(retention);
         }
+    }
+
+    /**
+     * As on November 30: the volume had room, but the node's disk fell toward the kubelet's eviction threshold, and the
+     * kubelet evicted the only server. The least recently used mirror goes first, so the node keeps its free share.
+     */
+    @Test
+    void shouldEvictTheLeastRecentlyUsedMirrorWhenTheNodeRunsLowThoughTheVolumeHasRoom() throws Exception {
+        mirror(OLDEST, BLOCK, 1);
+        mirror(MIDDLE, BLOCK, 2);
+        mirror(NEWEST, BLOCK, 3);
+        // 100 blocks on the node, half a block short of the 20 that it keeps free.
+        var lowNode = (GitMirrorRetention.NodeDisk)
+                path -> new GitMirrorRetention.NodeDisk.Space(100L * BLOCK, 19L * BLOCK + BLOCK / 2);
+
+        assertThat(retentionOf(VOLUME * 4, lowNode).evictLeastRecentlyUsedMirrors())
+                .isEqualTo(1);
+
+        assertThat(inventory().localRepositories()).containsExactlyInAnyOrder(MIDDLE, NEWEST);
+        assertThat(meters.get("git.mirror.evictions")
+                        .tag("cause", "node")
+                        .counter()
+                        .count())
+                .as("the volume had room, so the node's disk is the cause")
+                .isEqualTo(1);
+        assertThat(meters.get("git.mirror.evictions")
+                        .tag("cause", "volume")
+                        .counter()
+                        .count())
+                .isZero();
+    }
+
+    /** A node that cannot report its disk leaves the volume's own budget in charge, as before. */
+    @Test
+    void shouldKeepEveryMirrorWhenTheNodeDiskCannotBeReadAndTheVolumeHasRoom() throws Exception {
+        mirror(OLDEST, BLOCK, 1);
+        mirror(MIDDLE, BLOCK, 2);
+        var unreadable = (GitMirrorRetention.NodeDisk) path -> {
+            throw new IOException("statfs failed");
+        };
+
+        assertThat(retentionOf(VOLUME * 4, unreadable).evictLeastRecentlyUsedMirrors())
+                .isZero();
+
+        assertThat(inventory().localRepositories()).containsExactlyInAnyOrder(OLDEST, MIDDLE);
     }
 
     @Test
@@ -147,8 +200,12 @@ class GitMirrorRetentionTest extends BaseUnitTest {
     }
 
     private GitMirrorRetention retentionOf(long volume) {
+        return retentionOf(volume, ROOMY_NODE);
+    }
+
+    private GitMirrorRetention retentionOf(long volume, GitMirrorRetention.NodeDisk node) {
         return new GitMirrorRetention(
-                manager(), locks, new FabricLayout(fabric.toString()), repositories, properties(volume), meters);
+                manager(), locks, new FabricLayout(fabric.toString()), repositories, properties(volume), meters, node);
     }
 
     /** The mirrors on the volume, read with meters of their own, so that the asserted meters stay those of the pass. */
@@ -159,7 +216,8 @@ class GitMirrorRetentionTest extends BaseUnitTest {
                 new FabricLayout(fabric.toString()),
                 repositories,
                 properties(VOLUME),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                ROOMY_NODE);
     }
 
     private GitRepositoryManager manager() {
