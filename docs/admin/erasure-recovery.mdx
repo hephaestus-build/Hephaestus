@@ -319,9 +319,19 @@ Silence it in your Alertmanager for the time of the recovery.
    The `person_data.recovery.completed` record counts the declared facts and the replayed facts.
    A fact that the restored journal already held, or that was recorded before its prune boundary, did not replay.
 2. The recovery Pod log has no `person_data.recovery.failed` record.
-3. At least one instance admin account is active.
-   An unblock after the recovery point has no fact, so recovery blocks that account again.
+3. Check the accounts that an administrator unblocked after the recovery point.
+   An unblock has no fact, so recovery blocks each such account again.
    Unblock it again in the instance admin console.
+   If no instance admin account is active, nobody can sign in to that console.
+   Then unblock one admin account in the bundled database, with its account ID from the incident record:
+
+   ```bash
+   kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
+     sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+   UPDATE account SET status = 'ACTIVE' WHERE id = <admin account ID> AND status = 'BLOCKED' AND app_role = 'APP_ADMIN';
+   SQL
+   ```
+
 4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
 
 ## Troubleshooting
