@@ -498,6 +498,8 @@ base.describe("complete processes, keyboard only", () => {
 		await tabTo(page, confirm.getByRole("button", { name: /^Delete/u }));
 		await page.keyboard.press("Enter");
 
+		// The confirmation's title names the group too, and it stays through its exit transition.
+		await expect(confirm).toBeHidden();
 		await expect(page.getByRole("heading", { level: 2, name })).toBeHidden();
 	});
 
