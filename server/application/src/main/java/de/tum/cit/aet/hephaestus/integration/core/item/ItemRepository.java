@@ -30,6 +30,19 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     boolean existsWithKindPrefix(
             @Param("workspaceId") long workspaceId, @Param("ids") Long[] ids, @Param("prefix") String prefix);
 
+    /** The path of each of the workspace's items among {@code ids}, in one read however many there are. */
+    @Query(
+            value = "SELECT id, COALESCE(path, '') AS path FROM item WHERE workspace_id = :workspaceId"
+                    + " AND id = ANY(CAST(:ids AS bigint[]))",
+            nativeQuery = true)
+    List<ItemPath> paths(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+
+    interface ItemPath {
+        long getId();
+
+        String getPath();
+    }
+
     @Query(
             value = "SELECT * FROM item WHERE workspace_id = :workspaceId AND kind = :kind AND source_id = :sourceId",
             nativeQuery = true)

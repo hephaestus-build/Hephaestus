@@ -445,18 +445,10 @@ public class ReviewSummaryQueryService {
                 .map(a -> {
                     var p = Objects.requireNonNull(reads.practicesById.get(a.getPracticeId()));
                     var v = a.getPracticeVersionId() == null ? null : reads.versionById.get(a.getPracticeVersionId());
-                    var stored = counts.get(a.getPracticeId());
-                    var itemCounts = stored == null
-                            ? new ReviewItemCountsDTO(0, 0, 0, 0, 0)
-                            : new ReviewItemCountsDTO(
-                                    Math.toIntExact(stored.getListed()),
-                                    Math.toIntExact(stored.getReviewed()),
-                                    Math.toIntExact(stored.getReused()),
-                                    Math.toIntExact(stored.getWithheld()),
-                                    review.getStatus().isTerminal() ? Math.toIntExact(stored.getPending()) : 0);
+                    var itemCounts = itemCounts(review, counts.get(a.getPracticeId()));
                     return new ReviewPracticeDTO(
                             p.getSlug(),
-                            v == null || v.getName() == null ? "Unknown practice version" : v.getName(),
+                            practiceName(v),
                             p.getEditedIn(),
                             a.getPracticeVersionId() == null
                                     ? null
@@ -474,6 +466,23 @@ public class ReviewSummaryQueryService {
                             PracticeLevel.ofOlder(review.getKind()));
                 })
                 .toList();
+    }
+
+    /** One practice's planned pairs by what became of them: a pending pair is not reviewed once the review closed. */
+    static ReviewItemCountsDTO itemCounts(Review review, ReviewItemRepository.@Nullable PracticeCounts stored) {
+        return stored == null
+                ? new ReviewItemCountsDTO(0, 0, 0, 0, 0)
+                : new ReviewItemCountsDTO(
+                        Math.toIntExact(stored.getListed()),
+                        Math.toIntExact(stored.getReviewed()),
+                        Math.toIntExact(stored.getReused()),
+                        Math.toIntExact(stored.getWithheld()),
+                        review.getStatus().isTerminal() ? Math.toIntExact(stored.getPending()) : 0);
+    }
+
+    /** The name of the practice version that a review pinned. */
+    static String practiceName(@Nullable PracticeVersion version) {
+        return version == null || version.getName() == null ? "Unknown practice version" : version.getName();
     }
 
     public ItemRefDTO item(Review r) {

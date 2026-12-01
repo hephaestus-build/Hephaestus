@@ -13134,6 +13134,58 @@ export const ReviewCoverageSchema = {
 	required: ["counts", "level"],
 } as const;
 
+export const ReviewCoverageFileSchema = {
+	type: "object",
+	description: "One file of a review and its MEMBER-level pairs. It carries no file content.",
+	properties: {
+		pairs: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewPair",
+			},
+		},
+		path: {
+			type: "string",
+		},
+	},
+	required: ["pairs", "path"],
+} as const;
+
+export const ReviewCoveragePracticeSchema = {
+	type: "object",
+	description:
+		"One practice of a review in its coverage by file. Its counts equal the review's coverage for this practice.",
+	properties: {
+		counts: {
+			$ref: "#/components/schemas/ReviewItemCounts",
+		},
+		item: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewPair",
+					description:
+						"The single pair of an ITEM-level practice, shown as one row and never as a file. Null for a MEMBER-level practice, whose pairs are in files.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The single pair of an ITEM-level practice, shown as one row and never as a file. Null for a MEMBER-level practice, whose pairs are in files.",
+		},
+		level: {
+			$ref: "#/components/schemas/PracticeLevel",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+	},
+	required: ["counts", "item", "level", "practiceName", "practiceSlug"],
+} as const;
+
 export const ReviewDecisionSchema = {
 	type: "string",
 	enum: ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"],
@@ -13379,6 +13431,20 @@ export const ReviewEvidenceStateSchema = {
 	description:
 		"What the server read for one evidence source when it created the review. A missing or incomplete source leaves its criteria Could not determine.",
 	enum: ["PRESENT", "INCOMPLETE", "MISSING"],
+} as const;
+
+export const ReviewExcludedFileSchema = {
+	type: "object",
+	description: "A file that the inventory left out before planning. It has no pairs.",
+	properties: {
+		path: {
+			type: "string",
+		},
+		reason: {
+			$ref: "#/components/schemas/ItemExclusionReason",
+		},
+	},
+	required: ["path", "reason"],
 } as const;
 
 export const ReviewFeedbackSchema = {
@@ -13728,6 +13794,76 @@ export const ReviewFeedbackSortSchema = {
 	enum: ["NEWEST", "OLDEST"],
 } as const;
 
+export const ReviewFileCoverageSchema = {
+	type: "object",
+	description:
+		"Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>HIDDEN</code> and\n <code>UNAVAILABLE</code> carry empty lists and no counts. Files and excluded files each list at most 10,000 entries in path\n order.",
+	properties: {
+		contentState: {
+			$ref: "#/components/schemas/ReviewContentState",
+		},
+		excluded: {
+			type: ["null", "array"],
+			description:
+				"The files that the inventory left out before planning, sorted by path. Null when the review has no inventory, and once the scan's raw proof expired: then it is not known which files were left out.",
+			items: {
+				$ref: "#/components/schemas/ReviewExcludedFile",
+			},
+		},
+		excludedCount: {
+			type: ["null", "integer"],
+			format: "int32",
+			description:
+				"How many files the inventory left out, before the cap. Null unless the content is SHOWN and the exclusions are known.",
+		},
+		excludedTruncated: {
+			type: ["boolean", "null"],
+			description: "Whether excluded stops at the cap. Null when the exclusions are not known.",
+		},
+		fileCount: {
+			type: ["null", "integer"],
+			format: "int32",
+			description: "How many files have pairs, before the cap. Null unless the content is SHOWN.",
+		},
+		files: {
+			type: "array",
+			description: "The files with pairs, sorted by path",
+			items: {
+				$ref: "#/components/schemas/ReviewCoverageFile",
+			},
+		},
+		practices: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewCoveragePractice",
+			},
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewStatus",
+		},
+		truncated: {
+			type: "boolean",
+			description: "Whether files stops at the cap",
+		},
+	},
+	required: [
+		"contentState",
+		"excluded",
+		"excludedCount",
+		"excludedTruncated",
+		"fileCount",
+		"files",
+		"practices",
+		"reviewId",
+		"status",
+		"truncated",
+	],
+} as const;
+
 export const ReviewItemCountsSchema = {
 	type: "object",
 	description:
@@ -14064,6 +14200,36 @@ export const ReviewOverviewSchema = {
 		"reviews",
 		"to",
 	],
+} as const;
+
+export const ReviewPairSchema = {
+	type: "object",
+	description: "One planned pair of a review: what became of one practice on one item.",
+	properties: {
+		practiceSlug: {
+			type: "string",
+		},
+		reason: {
+			type: ["string", "null"],
+			description:
+				"The stored code of why the pair is withheld, still listed or not reviewed: a candidate refusal, a staging code or the review's stop reason. Null for a judged or reused pair. Map each known code to a fixed line and every other code to one generic line. A reason is never a claim about the work.",
+		},
+		resultId: {
+			type: ["string", "null"],
+			format: "uuid",
+			description:
+				"The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation of a team review that the reader may not read.",
+		},
+		status: {
+			$ref: "#/components/schemas/ReviewPairStatus",
+		},
+	},
+	required: ["practiceSlug", "reason", "resultId", "status"],
+} as const;
+
+export const ReviewPairStatusSchema = {
+	type: "string",
+	enum: ["LISTED", "JUDGED", "REUSED", "WITHHELD", "NOT_REVIEWED"],
 } as const;
 
 export const ReviewPersonSchema = {

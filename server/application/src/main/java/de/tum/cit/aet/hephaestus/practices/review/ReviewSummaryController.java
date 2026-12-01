@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.AuditExempt;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDetailDTO;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewFileCoverageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
@@ -48,6 +50,7 @@ public class ReviewSummaryController {
 
     private final ReviewSummaryQueryService queryService;
     private final ReviewService reviews;
+    private final ReviewFileCoverageService coverage;
 
     @PostMapping("/{reviewId}/cancel")
     @Operation(operationId = "cancelReview", summary = "Cancel a practice review")
@@ -95,5 +98,25 @@ public class ReviewSummaryController {
     @Operation(operationId = "getReview", summary = "Get a review")
     public ReviewDetailDTO get(WorkspaceContext ws, @PathVariable UUID reviewId) {
         return queryService.detail(ws.id(), reviewId);
+    }
+
+    @GetMapping("/{reviewId}/coverage")
+    @Operation(
+            operationId = "getReviewFileCoverage",
+            summary = "Get which files a review covered",
+            description = "Each practice with its counts, and each file with what became of each of its practices,"
+                    + " sorted by path. A team review reads only for the workspace's owner and admins; for every"
+                    + " other reader it reads as an unknown review.")
+    @ApiResponse(responseCode = "200", description = "The review's coverage by file")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No review that the reader may read",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    public ReviewFileCoverageDTO getReviewFileCoverage(WorkspaceContext ws, @PathVariable UUID reviewId) {
+        return coverage.coverage(
+                ws.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

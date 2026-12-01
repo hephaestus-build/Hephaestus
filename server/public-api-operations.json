@@ -922,6 +922,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/coverage",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/feedback-checks",
 		"access": "internal"
 	},

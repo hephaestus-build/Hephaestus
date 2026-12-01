@@ -91,6 +91,7 @@ getPublicUsagePolicy	/admin/settings/public-usage
 getRepositoriesToMonitor	/workspaces/{workspaceSlug}/repositories
 getReview	/workspaces/{workspaceSlug}/practices/reviews/{reviewId}
 getReviewFeedback	/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}
+getReviewFileCoverage	/workspaces/{scanWorkspaceSlug}/practices/reviews/{scanId}/coverage
 getReviewLineage	/workspaces/{workspaceSlug}/practices/reviews/lineage?kind=REVIEW&reviewId={reviewId}
 getReviewOverview	/workspaces/{workspaceSlug}/practices/reviews/overview
 getReviewProblem	/workspaces/{workspaceSlug}/practices/reviews/problems/{problemId}

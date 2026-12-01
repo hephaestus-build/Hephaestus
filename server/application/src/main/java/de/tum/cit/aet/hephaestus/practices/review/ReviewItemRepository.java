@@ -88,6 +88,34 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         UUID getReviewId();
     }
 
+    /**
+     * Every planned pair of one review except a trial's, in one statement. {@code onReviewedItem} tells a pair on the
+     * reviewed item itself from a pair on one of its members, such as a file of a repository.
+     */
+    @Query(value = """
+        SELECT m.item_id AS itemId,m.practice_id AS practiceId,m.state,m.reason,m.result_id AS resultId,
+          m.item_id=v.item_id AS onReviewedItem
+        FROM review_item m JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
+        WHERE m.workspace_id=:ws AND m.review_id=:id AND m.state<>'TRIED'
+        """, nativeQuery = true)
+    List<CoveragePair> coveragePairs(long ws, UUID id);
+
+    interface CoveragePair {
+        long getItemId();
+
+        long getPracticeId();
+
+        String getState();
+
+        @Nullable
+        String getReason();
+
+        @Nullable
+        UUID getResultId();
+
+        boolean getOnReviewedItem();
+    }
+
     interface PracticeCounts {
         long getPracticeId();
 

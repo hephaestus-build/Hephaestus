@@ -6240,6 +6240,28 @@ export type ReviewCoverage = {
 	level: PracticeLevel;
 };
 
+/**
+ * One file of a review and its MEMBER-level pairs. It carries no file content.
+ */
+export type ReviewCoverageFile = {
+	pairs: Array<ReviewPair>;
+	path: string;
+};
+
+/**
+ * One practice of a review in its coverage by file. Its counts equal the review's coverage for this practice.
+ */
+export type ReviewCoveragePractice = {
+	counts: ReviewItemCounts;
+	/**
+	 * The single pair of an ITEM-level practice, shown as one row and never as a file. Null for a MEMBER-level practice, whose pairs are in files.
+	 */
+	item: ReviewPair | null;
+	level: PracticeLevel;
+	practiceName: string;
+	practiceSlug: string;
+};
+
 export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED";
 
 export type ReviewDetail = {
@@ -6297,6 +6319,14 @@ export type ReviewEvidence = {
  * What the server read for one evidence source when it created the review. A missing or incomplete source leaves its criteria Could not determine.
  */
 export type ReviewEvidenceState = "PRESENT" | "INCOMPLETE" | "MISSING";
+
+/**
+ * A file that the inventory left out before planning. It has no pairs.
+ */
+export type ReviewExcludedFile = {
+	path: string;
+	reason: ItemExclusionReason;
+};
 
 export type ReviewFeedback = {
 	bodyPreview: string | null;
@@ -6377,6 +6407,42 @@ export type ReviewFeedbackDetail = {
 };
 
 export type ReviewFeedbackSort = "NEWEST" | "OLDEST";
+
+/**
+ * Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>HIDDEN</code> and
+ * <code>UNAVAILABLE</code> carry empty lists and no counts. Files and excluded files each list at most 10,000 entries in path
+ * order.
+ */
+export type ReviewFileCoverage = {
+	contentState: ReviewContentState;
+	/**
+	 * The files that the inventory left out before planning, sorted by path. Null when the review has no inventory, and once the scan's raw proof expired: then it is not known which files were left out.
+	 */
+	excluded: null | Array<ReviewExcludedFile>;
+	/**
+	 * How many files the inventory left out, before the cap. Null unless the content is SHOWN and the exclusions are known.
+	 */
+	excludedCount: null | number;
+	/**
+	 * Whether excluded stops at the cap. Null when the exclusions are not known.
+	 */
+	excludedTruncated: boolean | null;
+	/**
+	 * How many files have pairs, before the cap. Null unless the content is SHOWN.
+	 */
+	fileCount: null | number;
+	/**
+	 * The files with pairs, sorted by path
+	 */
+	files: Array<ReviewCoverageFile>;
+	practices: Array<ReviewCoveragePractice>;
+	reviewId: string;
+	status: ReviewStatus;
+	/**
+	 * Whether files stops at the cap
+	 */
+	truncated: boolean;
+};
 
 /**
  * The planned pairs of one practice, or of one practice level, by what became of them. Each planned pair is reviewed,
@@ -6481,6 +6547,24 @@ export type ReviewOverview = {
 	reviews: ReviewStatusCounts;
 	to: Date;
 };
+
+/**
+ * One planned pair of a review: what became of one practice on one item.
+ */
+export type ReviewPair = {
+	practiceSlug: string;
+	/**
+	 * The stored code of why the pair is withheld, still listed or not reviewed: a candidate refusal, a staging code or the review's stop reason. Null for a judged or reused pair. Map each known code to a fixed line and every other code to one generic line. A reason is never a claim about the work.
+	 */
+	reason: string | null;
+	/**
+	 * The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation of a team review that the reader may not read.
+	 */
+	resultId: string | null;
+	status: ReviewPairStatus;
+};
+
+export type ReviewPairStatus = "LISTED" | "JUDGED" | "REUSED" | "WITHHELD" | "NOT_REVIEWED";
 
 export type ReviewPerson = {
 	accountId: string;
@@ -22500,6 +22584,47 @@ export type CancelReviewResponses = {
 };
 
 export type CancelReviewResponse = CancelReviewResponses[keyof CancelReviewResponses];
+
+export type GetReviewFileCoverageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/coverage";
+};
+
+export type GetReviewFileCoverageErrors = {
+	/**
+	 * No review that the reader may read
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewFileCoverageError =
+	GetReviewFileCoverageErrors[keyof GetReviewFileCoverageErrors];
+
+export type GetReviewFileCoverageResponses = {
+	/**
+	 * The review's coverage by file
+	 */
+	200: ReviewFileCoverage;
+};
+
+export type GetReviewFileCoverageResponse =
+	GetReviewFileCoverageResponses[keyof GetReviewFileCoverageResponses];
 
 export type ListReviewFeedbackChecksData = {
 	body?: never;

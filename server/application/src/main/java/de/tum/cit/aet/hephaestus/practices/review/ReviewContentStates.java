@@ -20,8 +20,8 @@ import org.springframework.stereotype.Component;
 /**
  * What a read shows of each review's content (ADR 0167 decision 3; REVIEWS-CONTRACT W1 and W5). A review of a submitted
  * version that no longer reads {@code AVAILABLE} is {@code UNAVAILABLE} on every route. On today's routes, a team
- * review is {@code HIDDEN} otherwise. Unavailable comes first: once the ended version's rows are deleted, a hidden row
- * would show zero coverage.
+ * review is {@code HIDDEN} otherwise; the coverage by file admits it only through the audience guard. Unavailable
+ * comes first: once the ended version's rows are deleted, a hidden row would show zero coverage.
  */
 @Component
 @ConditionalOnServerRole
