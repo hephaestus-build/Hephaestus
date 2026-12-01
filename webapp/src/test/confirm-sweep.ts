@@ -283,8 +283,9 @@ export function sweepEach(routes: Record<string, SweptRoute>, handlers: () => Re
 	const swept = Object.values(routes);
 	// The sweep asks every control for values that a person rarely picks, such as an empty selection on
 	// a toggle group that needs one, so some controls refuse a value without `details.cancel()`. UI SDK
-	// warns about each refusal a second later; this file counts writes, not refusals, so the warnings
-	// do not fail it here. Their owners fix each refusal: hephaestus-build/Hephaestus#5864.
+	// warns about each refusal a second later. Its documented strict switch has no filter by warning
+	// or component, so these files turn it off as a whole and count writes only; this also hides an
+	// unrelated warning here. Remove the switch when hephaestus-build/Hephaestus#5864 is done.
 	let strict: boolean | undefined;
 	beforeAll(async () => {
 		strict = globalThis.__UI_SDK_STRICT__;
