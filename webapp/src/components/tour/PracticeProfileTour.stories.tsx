@@ -595,6 +595,20 @@ export const EscapeCloses: Story = {
 	},
 };
 
+/** Escape closes the tour over an example level too, where the level is the top popup. */
+export const EscapeClosesOverALevel: Story = {
+	args: { startChapter: "going-deeper" },
+	play: async ({ args }) => {
+		for (let step = 0; step < 2; step += 1) {
+			await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+		}
+		await screen.findByRole("heading", { level: 3, name: "All practice groups" });
+		await waitFor(async () => expect(document.querySelector("[data-detail-depth]")).not.toBeNull());
+		await userEvent.keyboard("{Escape}");
+		await expect(args.onClose).toHaveBeenCalledOnce();
+	},
+};
+
 /** On a phone the guide is a sheet over or under the lit part, and nothing scrolls sideways. */
 export const SmallScreen: Story = {
 	args: { startChapter: "your-profile", page: READER_WITH_CARDS },

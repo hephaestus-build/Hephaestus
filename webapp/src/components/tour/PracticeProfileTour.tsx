@@ -261,6 +261,15 @@ export function PracticeProfileTour({
 		}
 	};
 
+	// The example's levels open after the tour, so UI SDK hands Escape to the top level, which is inert
+	// and stays open. Escape closes the tour before that, over a level as over the page.
+	const onKeyDownCapture = (event: KeyboardEvent<HTMLElement>) => {
+		if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+			event.preventDefault();
+			onClose();
+		}
+	};
+
 	// A link in the tour leads to the reader's own data, so the tour gets out of its way.
 	const onClickCapture = (event: MouseEvent<HTMLElement>) => {
 		// A modified click opens the link elsewhere, so the reader stays here.
@@ -292,7 +301,7 @@ export function PracticeProfileTour({
 					}
 				}}
 			>
-				{/* Over the page and its levels, so a press outside the guide reaches nothing under it. */}
+				{/* Over the page, and under the levels, which are inert: a press outside the guide reaches nothing. */}
 				<DialogBackdrop className="fixed inset-0 z-[1000]" />
 				<DialogContent
 					// The backdrop takes every press, so the page is not usable and the tour is modal. UI SDK
@@ -304,6 +313,7 @@ export function PracticeProfileTour({
 					initialFocus={() => primary.current}
 					finalFocus={closedByLink ? "none" : () => returnFocusTo(opener)}
 					onKeyDown={onKeyDown}
+					onKeyDownCapture={onKeyDownCapture}
 					onClickCapture={onClickCapture}
 					className="pointer-events-none fixed inset-0 z-[1000] focus-visible:outline-hidden"
 				>
@@ -418,18 +428,17 @@ export function PracticeProfileTour({
  * popup. UI SDK shows a persistent layer again above each popup that opens, and keeps it out of
  * `inert`; only an open popover can be one.
  */
+function raiseAboveLevels(element: HTMLDivElement) {
+	element.showPopover();
+	return bindPersistentLayer(element);
+}
+
 function AboveTheLevels({ children }: { children: ReactNode }) {
 	return (
 		<div
 			popover="manual"
 			className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 text-foreground"
-			ref={(element) => {
-				if (element === null) {
-					return;
-				}
-				element.showPopover();
-				return bindPersistentLayer(element);
-			}}
+			ref={raiseAboveLevels}
 		>
 			{children}
 		</div>
