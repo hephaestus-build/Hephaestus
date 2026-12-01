@@ -18,4 +18,7 @@ public interface RestoredTeamProjects {
 
     /** Takes the account out of every team of the workspace, as its departure did. */
     void removeDepartedAgain(long workspaceId, long accountId);
+
+    /** Deletes every join link: staff may have revoked one after the restore point. Staff make new links. */
+    void forgetJoinLinks();
 }

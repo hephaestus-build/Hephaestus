@@ -41,6 +41,8 @@ final class RestoredOwnerContent {
             List<PersonDataRecovery.TeamRemoval> removed, List<PersonDataRecovery.TeamMemberRemoval> members) {
         for (var team : removed) teams.removeAgain(team.workspaceId(), team.teamId());
         for (var member : members) teams.removeMemberAgain(member.workspaceId(), member.teamId(), member.accountId());
+        // Every start, whatever the manifest lists: no record tells which links staff revoked after the restore point.
+        teams.forgetJoinLinks();
     }
 
     void withdrawAgain(

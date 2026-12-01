@@ -404,6 +404,129 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         assertThat(rows.teams(workspace)).isZero();
     }
 
+    @Test
+    void shouldRefuseAJoinByLinkThatWaitedForTheLinksRevoke() throws Exception {
+        long classmate = classmate();
+        String token = link();
+        var held = hold(() -> teamProjects.revokeJoinLink(workspace, team));
+
+        assertRefusedAfter(held, () -> teamProjects.join(workspace, classmate, token));
+
+        assertThat(rows.members(team)).containsExactly(student);
+    }
+
+    @Test
+    void shouldRevokeALinkAfterAJoinThatHeldIt() throws Exception {
+        long classmate = classmate();
+        String token = link();
+        var held = hold(() -> teamProjects.join(workspace, classmate, token));
+
+        var revoking = CompletableFuture.runAsync(() -> teamProjects.revokeJoinLink(workspace, team));
+        held.commitAfter(revoking, () -> assertThat(revoking).isNotDone());
+        revoking.get(20, TimeUnit.SECONDS);
+
+        assertThat(rows.members(team)).containsExactlyInAnyOrder(student, classmate);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM project_team_join_link WHERE team_id = ?", Long.class, team))
+                .isZero();
+    }
+
+    @Test
+    void shouldRefuseAJoinByLinkThatWaitedForTheTeamsRemoval() throws Exception {
+        long classmate = classmate();
+        String token = link();
+        var held = hold(() -> teamProjects.remove(workspace, team));
+
+        assertRefusedAfter(held, () -> teamProjects.join(workspace, classmate, token));
+
+        assertThat(rows.members(team)).containsExactly(student);
+    }
+
+    @Test
+    void shouldRemoveATeamAfterAJoinByLinkThatRanBeside() throws Exception {
+        long classmate = classmate();
+        String token = link();
+        var held = hold(() -> teamProjects.join(workspace, classmate, token));
+
+        removeBeside(held);
+    }
+
+    @Test
+    void shouldRefuseAJoinByLinkThatWaitedForThePersonsLeave() throws Exception {
+        long classmate = classmate();
+        String token = link();
+        var held = hold(() -> memberships.leave(workspace, classmate));
+
+        assertRefusedAfter(held, () -> teamProjects.join(workspace, classmate, token));
+
+        assertThat(rows.members(team)).containsExactly(student);
+    }
+
+    @Test
+    void shouldRefuseAJoinByLinkThatWaitedForThePersonsErasure() throws Exception {
+        long classmate = classmate();
+        String token = link();
+        PersonIdentity identity = identity(classmate);
+        var held = hold(() -> {
+            fence.holdForErasure(List.of(identity));
+            jdbc.update("UPDATE account SET status = 'DELETING', deleted_at = now() WHERE id = ?", classmate);
+        });
+
+        assertRefusedAfter(held, () -> teamProjects.join(workspace, classmate, token));
+
+        assertThat(rows.members(team)).containsExactly(student);
+    }
+
+    @Test
+    void shouldMakeOneMembershipOfAJoinByLinkBesideAStaffAdd() throws Exception {
+        long classmate = classmate();
+        String token = link();
+        var held = hold(() -> teamProjects.addMember(workspace, team, classmate));
+
+        var joining = CompletableFuture.supplyAsync(() -> teamProjects.join(workspace, classmate, token));
+        held.commitAfter(joining, () -> assertThat(joining).isNotDone());
+
+        assertThat(joining.get(20, TimeUnit.SECONDS).joinedAt()).isEqualTo(rows.joinedAt(team, classmate));
+        assertThat(rows.members(team)).containsExactlyInAnyOrder(student, classmate);
+    }
+
+    @Test
+    void shouldLetAMemberLeaveAfterASubmissionThatCameBefore() throws Exception {
+        var held = hold(() -> rows.version(workspace, board, 1, student, "30 days"));
+
+        var leaving = CompletableFuture.runAsync(() -> teamProjects.leave(workspace, team, student));
+        held.commitAfter(leaving, () -> assertThat(leaving).isNotDone());
+        leaving.get(20, TimeUnit.SECONDS);
+
+        assertThat(rows.members(team)).isEmpty();
+        assertThat(rows.versionStates(workspace, board)).hasSize(1);
+    }
+
+    @Test
+    void shouldRemoveATeamAfterAMemberLeftItByOwnActBeside() throws Exception {
+        var held = hold(() -> teamProjects.leave(workspace, team, student));
+
+        removeBeside(held);
+
+        assertThat(rows.members(team)).isEmpty();
+    }
+
+    @Test
+    void shouldPurgeAWorkspaceWithAJoinLink() {
+        link();
+
+        lifecycle.purgeWorkspace(course.getWorkspaceSlug());
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM project_team_join_link WHERE workspace_id = ?", Long.class, workspace))
+                .isZero();
+    }
+
+    /** The team's join link, made in its own transaction as an admin's call does. */
+    private String link() {
+        return teamProjects.createJoinLink(workspace, team).link().token();
+    }
+
     private HeldTransaction hold(Runnable work) throws InterruptedException {
         return HeldTransaction.holdIn(transactions, jdbc, work);
     }

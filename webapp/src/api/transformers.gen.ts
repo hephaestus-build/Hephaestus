@@ -47,6 +47,7 @@ import type {
 	CreateReviewBatchResponse,
 	CreateReviewScheduleResponse,
 	CreateSupportShareResponse,
+	CreateTeamProjectJoinLinkResponse,
 	CreateWorkspaceResponse,
 	DeclineGitHubInstallationResponse,
 	EditMyProductFeedbackDraftResponse,
@@ -102,7 +103,9 @@ import type {
 	GetReviewTimingResponse,
 	GetScanReportResponse,
 	GetScanResponse,
+	GetTeamProjectJoinLinkResponse,
 	GetWorkspaceResponse,
+	JoinTeamProjectResponse,
 	JudgedScanReportItem,
 	KeepMyProductFeedbackPrivateResponse,
 	ListConnectionProviderRepairsResponse,
@@ -1233,6 +1236,25 @@ export const getActivityWorkResponseTransformer = async (
 	data: any,
 ): Promise<GetActivityWorkResponse> => {
 	data = cursorPageDtoActivityWorkSchemaResponseTransformer(data);
+	return data;
+};
+
+const teamProjectJoinLinkSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+export const getTeamProjectJoinLinkResponseTransformer = async (
+	data: any,
+): Promise<GetTeamProjectJoinLinkResponse> => {
+	data = teamProjectJoinLinkSchemaResponseTransformer(data);
+	return data;
+};
+
+export const createTeamProjectJoinLinkResponseTransformer = async (
+	data: any,
+): Promise<CreateTeamProjectJoinLinkResponse> => {
+	data = teamProjectJoinLinkSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3297,6 +3319,18 @@ export const previewSupportShareResponseTransformer = async (
 	data: any,
 ): Promise<PreviewSupportShareResponse> => {
 	data = supportSharePreviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const teamProjectJoinSchemaResponseTransformer = (data: any) => {
+	data.joinedAt = new Date(data.joinedAt);
+	return data;
+};
+
+export const joinTeamProjectResponseTransformer = async (
+	data: any,
+): Promise<JoinTeamProjectResponse> => {
+	data = teamProjectJoinSchemaResponseTransformer(data);
 	return data;
 };
 

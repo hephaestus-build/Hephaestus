@@ -72,6 +72,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
 		"access": "internal"
 	},
@@ -164,6 +168,10 @@
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
 		"access": "internal"
 	},
 	{
@@ -575,6 +583,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/admin/team-projects",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
 		"access": "internal"
 	},
 	{
@@ -1450,6 +1462,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections",
 		"access": "public",
 		"callers": [
@@ -1595,6 +1611,14 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/team-projects/join-preview",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/team-projects/joins",
 		"access": "internal"
 	},
 	{

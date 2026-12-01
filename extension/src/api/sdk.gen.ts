@@ -288,6 +288,9 @@ import type {
 	CreateSupportShareResponses,
 	CreateTeamProjectData,
 	CreateTeamProjectErrors,
+	CreateTeamProjectJoinLinkData,
+	CreateTeamProjectJoinLinkErrors,
+	CreateTeamProjectJoinLinkResponses,
 	CreateTeamProjectResponses,
 	CreateWorkspaceData,
 	CreateWorkspaceErrors,
@@ -622,6 +625,9 @@ import type {
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
+	GetTeamProjectJoinLinkData,
+	GetTeamProjectJoinLinkErrors,
+	GetTeamProjectJoinLinkResponses,
 	GetUserFeaturesData,
 	GetUserFeaturesErrors,
 	GetUserFeaturesResponses,
@@ -652,9 +658,15 @@ import type {
 	InitiateData,
 	InitiateErrors,
 	InitiateResponses,
+	JoinTeamProjectData,
+	JoinTeamProjectErrors,
+	JoinTeamProjectResponses,
 	KeepMyProductFeedbackPrivateData,
 	KeepMyProductFeedbackPrivateErrors,
 	KeepMyProductFeedbackPrivateResponses,
+	LeaveTeamProjectData,
+	LeaveTeamProjectErrors,
+	LeaveTeamProjectResponses,
 	LeaveWorkspaceData,
 	LeaveWorkspaceErrors,
 	LeaveWorkspaceResponses,
@@ -853,6 +865,9 @@ import type {
 	PreviewSupportShareData,
 	PreviewSupportShareErrors,
 	PreviewSupportShareResponses,
+	PreviewTeamProjectJoinData,
+	PreviewTeamProjectJoinErrors,
+	PreviewTeamProjectJoinResponses,
 	PurgeWorkspaceData,
 	PurgeWorkspaceErrors,
 	PurgeWorkspaceResponses,
@@ -991,6 +1006,9 @@ import type {
 	RevokeSupportShareData,
 	RevokeSupportShareErrors,
 	RevokeSupportShareResponses,
+	RevokeTeamProjectJoinLinkData,
+	RevokeTeamProjectJoinLinkErrors,
+	RevokeTeamProjectJoinLinkResponses,
 	SavePersonalGoalData,
 	SavePersonalGoalErrors,
 	SavePersonalGoalResponses,
@@ -4543,6 +4561,66 @@ export const removeTeamProject = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Revoke a team project's join link
+ *
+ * The link stops working at once. People who joined through it stay members.
+ */
+export const revokeTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
+	options: Options<RevokeTeamProjectJoinLinkData, ThrowOnError>,
+): RequestResult<
+	RevokeTeamProjectJoinLinkResponses,
+	RevokeTeamProjectJoinLinkErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		RevokeTeamProjectJoinLinkResponses,
+		RevokeTeamProjectJoinLinkErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
+		...options,
+	});
+
+/**
+ * Read a team project's join link
+ */
+export const getTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
+	options: Options<GetTeamProjectJoinLinkData, ThrowOnError>,
+): RequestResult<GetTeamProjectJoinLinkResponses, GetTeamProjectJoinLinkErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetTeamProjectJoinLinkResponses,
+		GetTeamProjectJoinLinkErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
+		...options,
+	});
+
+/**
+ * Make a team project's join link
+ *
+ * Any current member of the workspace who has the link can join the team. A team has one link; a repeated call answers it unchanged. To replace a link, revoke it and make a new one.
+ */
+export const createTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
+	options: Options<CreateTeamProjectJoinLinkData, ThrowOnError>,
+): RequestResult<
+	CreateTeamProjectJoinLinkResponses,
+	CreateTeamProjectJoinLinkErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		CreateTeamProjectJoinLinkResponses,
+		CreateTeamProjectJoinLinkErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
+		...options,
+	});
+
+/**
  * Remove a member from a team project
  *
  * The person loses access at once. Adding them again restores nothing.
@@ -7894,6 +7972,64 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 	>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/sync/progress",
+		...options,
+	});
+
+/**
+ * See the team project that a join link leads to
+ *
+ * Answers the team's name and what joining it means. It joins nothing and records nothing.
+ */
+export const previewTeamProjectJoin = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewTeamProjectJoinData, ThrowOnError>,
+): RequestResult<PreviewTeamProjectJoinResponses, PreviewTeamProjectJoinErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewTeamProjectJoinResponses,
+		PreviewTeamProjectJoinErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/team-projects/join-preview",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Join a team project through its join link
+ *
+ * The caller becomes a member of the team now. Joining again changes nothing and answers the same membership.
+ */
+export const joinTeamProject = <ThrowOnError extends boolean = false>(
+	options: Options<JoinTeamProjectData, ThrowOnError>,
+): RequestResult<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError> =>
+	(options.client ?? client).post<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/team-projects/joins",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Leave a team project
+ *
+ * The caller loses access to the team at once. Joining again is a new act and restores nothing.
+ */
+export const leaveTeamProject = <ThrowOnError extends boolean = false>(
+	options: Options<LeaveTeamProjectData, ThrowOnError>,
+): RequestResult<LeaveTeamProjectResponses, LeaveTeamProjectErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		LeaveTeamProjectResponses,
+		LeaveTeamProjectErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
 		...options,
 	});
 

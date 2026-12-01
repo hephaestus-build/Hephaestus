@@ -5619,6 +5619,50 @@ export const zSyncResourceState = z.object({
 export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
 
 /**
+ * A fact that the page states before and after a person joins a team project
+ */
+export const zTeamProjectDisclosure = z.enum([
+	"STAFF_CAN_READ_TEAM_WORK",
+	"TEAM_HISTORY_IS_SHARED",
+	"COURSE_AI_RULE",
+	"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
+]);
+
+/**
+ * The team project that the person is a member of now, and what that means
+ */
+export const zTeamProjectJoin = z.object({
+	disclosures: z.array(zTeamProjectDisclosure),
+	joinedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	name: z.string(),
+	teamId: z.uuid(),
+});
+
+/**
+ * A team project's join link. Any current member of the workspace who has it can join the team
+ */
+export const zTeamProjectJoinLink = z.object({
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	token: z.string(),
+});
+
+/**
+ * The team project that a join link leads to, and what joining it means. Reading it joins nothing
+ */
+export const zTeamProjectJoinPreview = z.object({
+	disclosures: z.array(zTeamProjectDisclosure),
+	name: z.string(),
+	teamId: z.uuid(),
+});
+
+/**
+ * The token of a team project's join link
+ */
+export const zTeamProjectJoinRequest = z.object({
+	token: z.string().regex(/[A-Za-z0-9_-]{43}/),
+});
+
+/**
  * A current member of a team project
  */
 export const zTeamProjectMember = z.object({

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.project.dto.CreateTeamProjectRequestDTO;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectDTO;
+import de.tum.cit.aet.hephaestus.project.dto.TeamProjectJoinLinkDTO;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -158,6 +159,71 @@ public class TeamProjectController {
     public ResponseEntity<Void> removeMember(
             WorkspaceContext workspace, @PathVariable UUID teamId, @PathVariable long accountId) {
         teamProjects.removeMember(workspace.id(), teamId, accountId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{teamId}/join-link")
+    @Operation(operationId = "getTeamProjectJoinLink", summary = "Read a team project's join link")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The team's join link",
+            content = @Content(schema = @Schema(implementation = TeamProjectJoinLinkDTO.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The team project has no join link or does not exist, or team mentoring is off",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public TeamProjectJoinLinkDTO joinLink(WorkspaceContext workspace, @PathVariable UUID teamId) {
+        return teamProjects.joinLink(workspace.id(), teamId);
+    }
+
+    @PostMapping("/{teamId}/join-link")
+    @Operation(
+            operationId = "createTeamProjectJoinLink",
+            summary = "Make a team project's join link",
+            description = "Any current member of the workspace who has the link can join the team. A team has one link;"
+                    + " a repeated call answers it unchanged. To replace a link, revoke it and make a new one.")
+    @ApiResponse(
+            responseCode = "201",
+            description = "The new join link",
+            content = @Content(schema = @Schema(implementation = TeamProjectJoinLinkDTO.class)))
+    @ApiResponse(
+            responseCode = "200",
+            description = "The team's existing join link",
+            content = @Content(schema = @Schema(implementation = TeamProjectJoinLinkDTO.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no such team project, or team mentoring is off",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "Another change got in the way (problem type concurrent-modification)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_PROJECT")
+    public ResponseEntity<TeamProjectJoinLinkDTO> createJoinLink(
+            WorkspaceContext workspace, @PathVariable UUID teamId) {
+        var made = teamProjects.createJoinLink(workspace.id(), teamId);
+        return ResponseEntity.status(made.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(made.link());
+    }
+
+    @DeleteMapping("/{teamId}/join-link")
+    @Operation(
+            operationId = "revokeTeamProjectJoinLink",
+            summary = "Revoke a team project's join link",
+            description = "The link stops working at once. People who joined through it stay members.")
+    @ApiResponse(responseCode = "204", description = "The team project has no join link, now or earlier")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no such team project, or team mentoring is off",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "Another change got in the way (problem type concurrent-modification)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_PROJECT")
+    @RecentSignInExempt(reason = "ends a join link; it grants no access and staff can make a new one")
+    public ResponseEntity<Void> revokeJoinLink(WorkspaceContext workspace, @PathVariable UUID teamId) {
+        teamProjects.revokeJoinLink(workspace.id(), teamId);
         return ResponseEntity.noContent().build();
     }
 

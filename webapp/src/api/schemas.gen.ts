@@ -17676,6 +17676,96 @@ export const TeamProjectSchema = {
 	required: ["id", "members", "name"],
 } as const;
 
+export const TeamProjectDisclosureSchema = {
+	type: "string",
+	description: "A fact that the page states before and after a person joins a team project",
+	enum: [
+		"STAFF_CAN_READ_TEAM_WORK",
+		"TEAM_HISTORY_IS_SHARED",
+		"COURSE_AI_RULE",
+		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
+	],
+} as const;
+
+export const TeamProjectJoinSchema = {
+	type: "object",
+	description: "The team project that the person is a member of now, and what that means",
+	properties: {
+		disclosures: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamProjectDisclosure",
+			},
+		},
+		joinedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When this membership began; the same on every repeat of the join",
+		},
+		name: {
+			type: "string",
+		},
+		teamId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["disclosures", "joinedAt", "name", "teamId"],
+} as const;
+
+export const TeamProjectJoinLinkSchema = {
+	type: "object",
+	description:
+		"A team project's join link. Any current member of the workspace who has it can join the team",
+	properties: {
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		token: {
+			type: "string",
+			description:
+				"The secret part of the link. Put it in the link's fragment, never in its path or query",
+		},
+	},
+	required: ["createdAt", "token"],
+} as const;
+
+export const TeamProjectJoinPreviewSchema = {
+	type: "object",
+	description:
+		"The team project that a join link leads to, and what joining it means. Reading it joins nothing",
+	properties: {
+		disclosures: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamProjectDisclosure",
+			},
+		},
+		name: {
+			type: "string",
+		},
+		teamId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["disclosures", "name", "teamId"],
+} as const;
+
+export const TeamProjectJoinRequestSchema = {
+	type: "object",
+	description: "The token of a team project's join link",
+	properties: {
+		token: {
+			type: "string",
+			description: "The secret part of the join link",
+			pattern: "[A-Za-z0-9_-]{43}",
+		},
+	},
+	required: ["token"],
+} as const;
+
 export const TeamProjectMemberSchema = {
 	type: "object",
 	description: "A current member of a team project",

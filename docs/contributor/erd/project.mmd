@@ -41,6 +41,13 @@ erDiagram
         UUID request_key
     }
 
+    ProjectTeamJoinLink {
+        UUID team_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        VARCHAR(43) token UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
     ProjectTeamMember {
         UUID id PK
         BIGINT workspace_id FK "NOT NULL"
@@ -78,6 +85,7 @@ erDiagram
 
     %% Relationships
     %% One-to-One relationships
+    ProjectTeam ||--|| ProjectTeamJoinLink : has
     TeamDecision ||--|| TeamDecision : references
 
     %% One-to-Many relationships

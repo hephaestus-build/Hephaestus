@@ -90,6 +90,14 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
         """)
     List<Long> findStandingTeamAccounts(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
+    /** When the account's membership of the team began. */
+    @Query("""
+        SELECT m.joinedAt FROM ProjectTeamMember m
+        WHERE m.workspaceId = :workspaceId AND m.teamId = :teamId AND m.accountId = :accountId
+        """)
+    Optional<Instant> findJoinedAt(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
+
     /** Holds the team's key until the transaction ends, which a delete of the team waits for. */
     @Query(
             value = "SELECT id FROM project_team WHERE id = :teamId AND workspace_id = :workspaceId FOR KEY SHARE",
