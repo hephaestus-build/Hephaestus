@@ -371,21 +371,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         long seq = stored(answer).getSeq();
         UUID summary = summary(main, seq + 1, seq);
         UUID summaryOfSummary = summary(main, seq + 2, seq + 1);
-        Conversation other =
-                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-batch-filler")));
-        List<UUID> fillers = jdbcTemplate.query(
-                """
-                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
-                                                created_at)
-                SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', 'filler', now()
-                FROM generate_series(1, ?) s
-                RETURNING id
-                """,
-                (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
-                workspace.getId(),
-                other.getId(),
-                other.getAccountId(),
-                ConversationRedaction.REDACTION_BATCH - 1);
+        List<UUID> fillers = fillers(ConversationRedaction.REDACTION_BATCH - 1);
         // The answer and the fillers fill the first batch, which erases the summary as the answer's copy. The summary
         // is named in the second batch.
         var named = new ArrayList<UUID>();
@@ -400,6 +386,61 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         Boolean.class,
                         summaryOfSummary))
                 .isTrue();
+    }
+
+    /**
+     * An answer whose basis read a summary that only the second batch reaches is erased with it, as one statement
+     * would erase it (#5784).
+     */
+    @Test
+    void shouldEraseAnAnswerThatReadASummaryOnlyALaterBatchReaches() {
+        ConversationEntry answer =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Secret"));
+        long seq = stored(answer).getSeq();
+        UUID summary = summary(main, seq + 1, seq);
+        UUID summaryOfSummary = summary(main, seq + 2, seq + 1);
+        // A later answer whose basis read the summary of the summary.
+        ConversationEntry reader =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Derived"));
+        UUID basis = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                        + " VALUES (?, ?, 'ENTRY', 0, ?)",
+                basis,
+                summaryOfSummary,
+                workspace.getId());
+        jdbcTemplate.update("UPDATE conversation_entry SET basis_id = ? WHERE id = ?", basis, reader.getId());
+        var named = new ArrayList<UUID>();
+        named.add(answer.getId());
+        named.addAll(fillers(ConversationRedaction.REDACTION_BATCH - 1));
+        named.add(summary);
+
+        redaction.redactWithDerived(named);
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT redacted_at IS NOT NULL FROM conversation_entry WHERE id = ?",
+                        Boolean.class,
+                        reader.getId()))
+                .isTrue();
+    }
+
+    /** Unredacted answers in another person's conversation: they fill a redaction batch and change nothing else. */
+    private List<UUID> fillers(int count) {
+        Conversation other = conversations.findOrCreateMain(
+                workspace.getId(), accountId(persistUser("ask-entries-batch-filler-" + UUID.randomUUID())));
+        return jdbcTemplate.query(
+                """
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                                                created_at)
+                SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', 'filler', now()
+                FROM generate_series(1, ?) s
+                RETURNING id
+                """,
+                (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
+                workspace.getId(),
+                other.getId(),
+                other.getAccountId(),
+                count);
     }
 
     /** A summary in the conversation that covers exactly the entry at {@code covered}. */
