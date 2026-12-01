@@ -113,10 +113,15 @@ function cited(
 	};
 }
 
+/**
+ * A problem as the server sends it: the capture refuses one without a citation (`CandidateProblem`).
+ * `basis` stays null because no component reads it yet.
+ */
 function problem(
-	fields: Pick<Problem, "id" | "resultId" | "position" | "severity" | "summary"> & Partial<Problem>,
+	fields: Pick<Problem, "id" | "resultId" | "position" | "severity" | "summary" | "citations"> &
+		Partial<Problem>,
 ): Problem {
-	return { key: null, explanation: null, citations: [], basis: null, nextStep: null, ...fields };
+	return { key: null, explanation: null, basis: null, nextStep: null, ...fields };
 }
 
 export function ownFeedback(id: string, fields: Partial<OwnFeedbackRef> = {}): OwnFeedbackRef {
@@ -190,6 +195,15 @@ const LOADER_PATH =
  * serialised context, which is why the row folds them into one block named for the source rather
  * than into two blocks pointing at `metadata.json`.
  */
+const pullRequestBody = cited({
+	sourceKind: "scm.pull-request.core",
+	sourcePath: PULL_REQUEST_902,
+	path: "inputs/context/metadata.json",
+	startLine: 9,
+	endLine: 9,
+	quote: '"body" : "Move the loader into the catalogue package so catalogue code lives together."',
+});
+
 const pullRequestItself: EvidenceCitation[] = [
 	cited({
 		sourceKind: "scm.pull-request.core",
@@ -199,15 +213,7 @@ const pullRequestItself: EvidenceCitation[] = [
 		endLine: 4,
 		quote: `"title" : ${JSON.stringify(pullRequest902.title)}`,
 	}),
-	cited({
-		sourceKind: "scm.pull-request.core",
-		sourcePath: PULL_REQUEST_902,
-		path: "inputs/context/metadata.json",
-		startLine: 9,
-		endLine: 9,
-		quote:
-			'"body" : "Move the loader into the catalogue package so catalogue code lives together."',
-	}),
+	pullRequestBody,
 ];
 
 const DETAIL_REVIEW = "00000000-0000-0000-0000-000000000101";
@@ -295,6 +301,7 @@ export const detailResult: ResultDetail = recorded({
 			summary: "The description names only the move",
 			explanation: "A reviewer reading the description would not look for a behaviour change.",
 			nextStep: "Say in the description that the loader now caches per workspace.",
+			citations: [pullRequestBody],
 		}),
 	],
 	evidence: {
@@ -315,6 +322,12 @@ export const metWithoutSummary: ResultDetail = recorded({
 	outcome: "MET",
 	recordedAt: daysBefore(2),
 	explanation: "The description opens with why the loader moved, before it says what moved.",
+	evidence: {
+		citations: [pullRequestBody],
+		openQuestions: [],
+		search: null,
+		inapplicability: null,
+	},
 });
 
 export const detailReview: ProfileReview = {
@@ -427,6 +440,17 @@ export const searchedAndFoundNothing: ResultDetail = recorded({
 			severity: "MAJOR",
 			summary: "The cache hit path has no test",
 			explanation: "Every test in the diff starts from an empty cache.",
+			citations: [
+				cited({
+					sourceKind: "scm.pull-request.diff",
+					sourcePath: PULL_REQUEST_902,
+					path: "server/application/src/main/java/de/tum/cit/aet/hephaestus/documents/DocumentLoader.java",
+					side: "NEW",
+					startLine: 57,
+					endLine: 59,
+					quote: "if (cache.contains(key)) {\n    return loadFromCache(key);\n}",
+				}),
+			],
 		}),
 	],
 	evidence: {
@@ -450,7 +474,7 @@ export const undeterminedResult: ResultDetail = recorded({
 	explanation:
 		"The description links an issue the review could not read, and the diff alone does not say whether the move was requested.",
 	evidence: {
-		citations: [],
+		citations: [pullRequestBody],
 		search: null,
 		inapplicability: null,
 		openQuestions: [
@@ -493,5 +517,20 @@ export const metWithExample: ResultDetail = recorded({
 			quote: "package de.tum.cit.aet.hephaestus.practices.catalog;",
 		}),
 	},
-	evidence: { citations: [], openQuestions: [], search: null, inapplicability: null },
+	evidence: {
+		citations: [
+			cited({
+				sourceKind: "scm.pull-request.diff",
+				sourcePath: PULL_REQUEST_902,
+				path: LOADER_PATH,
+				side: "NEW",
+				startLine: 41,
+				endLine: 41,
+				quote: '@Cacheable(cacheNames = "practice-catalog", key = "#workspaceId")',
+			}),
+		],
+		openQuestions: [],
+		search: null,
+		inapplicability: null,
+	},
 });

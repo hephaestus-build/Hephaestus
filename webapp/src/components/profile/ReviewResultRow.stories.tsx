@@ -20,6 +20,15 @@ import { daysBefore } from "@/stories/story-clock";
 
 import { ObservationDetailSkeleton, ReviewResultRow } from "./ReviewResultRow";
 
+/** The section a detail label heads. */
+function sectionOf(label: HTMLElement): HTMLElement {
+	const section = label.parentElement;
+	if (section === null) {
+		throw new Error(`"${label.textContent}" has no section around it.`);
+	}
+	return section;
+}
+
 const strength: ResultDetail = {
 	...metWithExample,
 	id: "00000000-0000-0000-0000-000000000101",
@@ -357,16 +366,18 @@ export const CouldNotDetermine: Story = {
 		await expect(within(questions).getByText('"body" : "Closes #880"')).toBeVisible();
 		await expect(canvas.queryByText("Problems")).toBeNull();
 		await expect(canvas.queryByText("What was checked")).toBeNull();
+		// A Could not determine cites what it rests on, beside the questions it leaves open.
+		const evidence = sectionOf(canvas.getByText("Evidence"));
+		await expect(
+			within(evidence).getByText(/Move the loader into the catalogue package/u),
+		).toBeVisible();
 	},
 };
 
 export const ExampleFromThisWork: Story = {
 	args: { result: metWithExample },
 	play: async ({ canvas }) => {
-		const example = canvas.getByText("Example from this work").parentElement;
-		if (example === null) {
-			throw new Error("The example has no section around its label.");
-		}
+		const example = sectionOf(canvas.getByText("Example from this work"));
 		await expect(
 			within(example).getByText(
 				"This commit moves the loader and changes nothing else, so it can be reverted on its own.",
@@ -377,6 +388,13 @@ export const ExampleFromThisWork: Story = {
 		).toBeVisible();
 		await expect(example.querySelector("[class*='success']")).toBeNull();
 		await expect(canvas.queryByText(/great|well done|nice work/iu)).toBeNull();
+		// A Met cites what it rests on; the example is one instance, not the whole evidence.
+		const evidence = sectionOf(canvas.getByText("Evidence"));
+		await expect(
+			within(evidence).getByText(
+				'@Cacheable(cacheNames = "practice-catalog", key = "#workspaceId")',
+			),
+		).toBeVisible();
 	},
 };
 
@@ -416,7 +434,10 @@ export const DoesNotApplyByPathCheck: Story = {
 	},
 };
 
-/** A result whose source check refused its text: the facts stay, the words do not. */
+/**
+ * A migrated observation: the server cannot verify its record (`RECORD_MISSING`, no capture time)
+ * and so never shows its words. The facts stay, the words do not.
+ */
 export const HiddenHistoryText: Story = {
 	args: {
 		result: {
@@ -426,11 +447,53 @@ export const HiddenHistoryText: Story = {
 			evidence: null,
 			problems: [],
 			currentness: "UNVERIFIABLE",
+			unverifiableReason: "RECORD_MISSING",
+			capturedAt: null,
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Observation text unavailable");
-		canvas.getByText(metWithoutSummary.practiceName);
+		await expect(canvas.getByText("Observation text unavailable")).toBeVisible();
+		await expect(canvas.getByText(metWithoutSummary.practiceName)).toBeVisible();
+		await expect(canvas.getByRole("note")).toHaveTextContent(
+			"We cannot verify what this observation was based on.",
+		);
+	},
+};
+
+/**
+ * A Not met whose source check refused its text. The server keeps each problem's place and severity
+ * and replaces its words with "Evidence hidden": no explanation, no next step, no citation.
+ */
+export const NotMetEvidenceHidden: Story = {
+	args: {
+		result: {
+			...detailResult,
+			summary: null,
+			explanation: null,
+			evidence: null,
+			example: null,
+			feedback: [],
+			problems: detailResult.problems.map((problem) => ({
+				...problem,
+				summary: "Evidence hidden",
+				key: null,
+				explanation: null,
+				citations: [],
+				basis: null,
+				nextStep: null,
+			})),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Observation text unavailable")).toBeVisible();
+		const problems = canvas.getByRole("list", { name: "Problems" });
+		const items = within(problems).getAllByRole("listitem");
+		await expect(items).toHaveLength(detailResult.problems.length);
+		for (const item of items) {
+			await expect(within(item).getByText("Evidence hidden")).toBeVisible();
+		}
+		await expect(canvas.queryByText("PracticeCatalogLoader")).toBeNull();
+		await expect(canvas.queryByText("Evidence")).toBeNull();
 	},
 };
 
