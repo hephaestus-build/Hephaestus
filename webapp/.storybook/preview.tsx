@@ -144,6 +144,14 @@ const preview: Preview = {
 		a11y: {
 			test: "error",
 			context: { exclude: "[data-base-ui-focus-guard]" },
+			config: {
+				rules: [
+					// A tree item holds its open children, as the WAI-ARIA tree pattern nests them, so its
+					// visible text runs past its name, which its label alone gives. The name still starts
+					// with the visible label, which is what WCAG 2.5.3 asks.
+					{ id: "label-content-name-mismatch", selector: ":not([role='treeitem'])" },
+				],
+			},
 		},
 		controls: {
 			matchers: {

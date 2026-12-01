@@ -1,0 +1,196 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { checkPattern } from "@ui-sdk/core/testing";
+import { FolderXIcon } from "lucide-react";
+import { expect, fn, waitFor } from "storybook/test";
+
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+	Empty,
+	EmptyDescription,
+	EmptyHeader,
+	EmptyMedia,
+	EmptyTitle,
+} from "@/components/ui/empty";
+import { Tree, type TreeItemData, TreeSkeleton, treeFromPaths } from "@/components/ui/tree";
+
+const files = treeFromPaths([
+	"src/review/pipeline.ts",
+	"src/review/selection.ts",
+	"src/review/delivery/github.ts",
+	"src/review/delivery/slack.ts",
+	"docs/practice-review-pipeline.mdx",
+	"README.md",
+]);
+
+/** How much of each file a review read, as a coverage tree shows it. */
+const COVERAGE: Record<string, string> = {
+	"src/review/pipeline.ts": "12 of 14",
+	"src/review/selection.ts": "3 of 9",
+	"README.md": "1 of 1",
+};
+
+const meta = {
+	component: Tree,
+	parameters: { layout: "padded" },
+	args: { "aria-label": "Files", items: files, defaultExpanded: ["src", "src/review"] },
+	decorators: [(Story) => <div className="w-80">{Story()}</div>],
+} satisfies Meta<typeof Tree>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** The WAI-ARIA tree pattern, checked on the tree with every branch closed. */
+export const FollowsTheTreePattern: Story = {
+	args: { defaultExpanded: [] },
+	play: async ({ canvas }) => {
+		await checkPattern(canvas.getByRole("tree", { name: "Files" }), "tree");
+	},
+};
+
+/** One tab stop, arrow keys between rows, Right opens a branch and Left closes it. */
+export const Default: Story = {
+	play: async ({ canvas, userEvent }) => {
+		const review = canvas.getByRole("treeitem", { name: "review" });
+		await expect(review).toHaveAttribute("aria-expanded", "true");
+		review.focus();
+		await userEvent.keyboard("{ArrowLeft}");
+		await expect(review).toHaveAttribute("aria-expanded", "false");
+		await userEvent.keyboard("{ArrowRight}{ArrowDown}");
+		await expect(canvas.getByRole("treeitem", { name: "delivery" })).toHaveFocus();
+	},
+};
+
+/** A trailing count stays out of the row's name, and screen readers hear it as its description. */
+export const WithTrailingContent: Story = {
+	args: {
+		renderEnd: (item) => {
+			const read = COVERAGE[item.value];
+			return read === undefined ? null : `${read} lines`;
+		},
+	},
+	play: async ({ canvas }) => {
+		const pipeline = canvas.getByRole("treeitem", { name: "pipeline.ts" });
+		await expect(pipeline).toHaveAccessibleDescription("12 of 14 lines");
+		await expect(
+			canvas.getByRole("treeitem", { name: "selection.ts" }),
+		).toHaveAccessibleDescription("3 of 9 lines");
+		await expect(canvas.getByRole("treeitem", { name: "delivery" })).not.toHaveAttribute(
+			"aria-describedby",
+		);
+	},
+};
+
+const linked: TreeItemData[] = [
+	{
+		value: "src",
+		label: "src",
+		children: [
+			{ value: "src/index.ts", label: "index.ts", href: "#src/index.ts" },
+			{ value: "src/routes.ts", label: "routes.ts", href: "#src/routes.ts" },
+		],
+	},
+	{ value: "README.md", label: "README.md", href: "#README.md" },
+];
+
+/** A leaf with `href` is a link: Enter runs the tree's action on it, and a branch stays a plain row. */
+export const Links: Story = {
+	args: {
+		items: linked,
+		defaultExpanded: ["src"],
+		mode: "none",
+		// A caller routes the link itself; the story keeps the frame where it is.
+		onAction: fn((_value: string, details: { event?: Event }) => details.event?.preventDefault()),
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		const readme = canvas.getByRole("treeitem", { name: "README.md" });
+		await expect(readme.querySelector("a")).toHaveAttribute("href", "#README.md");
+		readme.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onAction).toHaveBeenCalledWith("README.md", expect.anything());
+		await expect(
+			canvas.getByRole("treeitem", { name: "src" }).querySelector(":scope > * > a"),
+		).toBeNull();
+	},
+};
+
+const archive: TreeItemData[] = Array.from({ length: 100 }, (_, folder) => ({
+	value: `folder-${folder + 1}`,
+	label: `folder-${folder + 1}`,
+	children: [...Array.from({ length: 100 }).keys()].map((file) => ({
+		value: `folder-${folder + 1}/file-${file + 1}.ts`,
+		label: `file-${file + 1}.ts`,
+	})),
+}));
+
+/** Ten thousand files: only the rows near the scroll position render, and End still reaches the last one. */
+export const TenThousandFiles: Story = {
+	args: {
+		"aria-label": "Archive",
+		items: archive,
+		defaultExpanded: ["folder-1", "folder-100"],
+		windowed: { rowHeight: 32, height: 320 },
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getAllByRole("treeitem").length).toBeLessThan(40);
+		const first = canvas.getByRole("treeitem", { name: "folder-1" });
+		first.focus();
+		await userEvent.keyboard("{End}");
+		await waitFor(async () =>
+			expect(canvas.getByRole("treeitem", { name: "file-100.ts" })).toHaveFocus(),
+		);
+		await expect(canvas.getAllByRole("treeitem").length).toBeLessThan(40);
+	},
+};
+
+/** While the tree loads: rows at the height and indent of real ones, hidden from screen readers. */
+export const Loading: Story = {
+	render: () => (
+		<div aria-busy="true">
+			<span className="sr-only">Loading files…</span>
+			<TreeSkeleton />
+		</div>
+	),
+	play: async ({ canvas }) => {
+		canvas.getByText("Loading files…");
+		await expect(canvas.queryByRole("tree")).toBeNull();
+	},
+};
+
+/** No files to show: the caller says so with `Empty`, not an empty tree. */
+export const EmptyState: Story = {
+	render: () => (
+		<Empty>
+			<EmptyHeader>
+				<EmptyMedia variant="icon">
+					<FolderXIcon />
+				</EmptyMedia>
+				<EmptyTitle>No files yet</EmptyTitle>
+				<EmptyDescription>A review lists the files it read here.</EmptyDescription>
+			</EmptyHeader>
+		</Empty>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No files yet")).toBeVisible();
+	},
+};
+
+/** The files could not load: the caller shows an alert with a way to try again. */
+export const Error: Story = {
+	render: () => (
+		<Alert variant="destructive">
+			<AlertTitle>We could not load the files</AlertTitle>
+			<AlertDescription>Check your connection, then try again.</AlertDescription>
+			<AlertAction>
+				<Button size="sm" variant="outline">
+					Retry
+				</Button>
+			</AlertAction>
+		</Alert>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load the files");
+	},
+};
+
+export const DarkMode: Story = { globals: { theme: "dark" } };
