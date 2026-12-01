@@ -40,17 +40,23 @@ export const WithLead: Story = {
 	args: { lead: "These figures describe your reviewed work." },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: args.label }));
-		const panel = within(await settledPopup());
+		const popup = await settledPopup();
+		await expect(within(document.body).getByRole("dialog", { name: args.label })).toBe(popup);
+		const panel = within(popup);
 		await expect(panel.getByText("These figures describe your reviewed work.")).toBeVisible();
 		await expect(panel.getByText("Counted over the last 30 days.")).toBeVisible();
 		await expect(panel.queryByText(args.label, { exact: true, ignore: ".sr-only" })).toBeNull();
 	},
 };
 
+/** Without a lead, the short label heads the panel, above the explanation. */
 export const DefaultLead: Story = {
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: args.label }));
-		const panel = within(await settledPopup());
+		const popup = await settledPopup();
+		await expect(within(document.body).getByRole("dialog", { name: args.label })).toBe(popup);
+		const panel = within(popup);
 		await expect(panel.getByText(args.label, { exact: true })).toBeVisible();
+		await expect(panel.getByText("Counted over the last 30 days.")).toBeVisible();
 	},
 };
