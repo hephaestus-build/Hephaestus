@@ -85,7 +85,10 @@
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-work/retention",
-		"access": "internal"
+		"access": "public",
+		"callers": [
+			"operator"
+		]
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/conversation/entries/{entryId}",
@@ -599,7 +602,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/admin/team-work/retention",
-		"access": "internal"
+		"access": "public",
+		"callers": [
+			"operator"
+		]
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/config-audit",
@@ -1787,7 +1793,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/admin/team-work/retention",
-		"access": "internal"
+		"access": "public",
+		"callers": [
+			"operator"
+		]
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/connections/outline/token",
