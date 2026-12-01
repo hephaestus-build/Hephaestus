@@ -18,12 +18,23 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "cn";
+import {
+	InstantProvider,
+	POPUP_MOTION,
+	useInstant,
+	useInstantOpenChange,
+} from "@/components/ui/popup-motion";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-function DropdownMenu(props: React.ComponentProps<typeof MenuPrimitive>) {
-	return <MenuPrimitive {...props} />;
+function DropdownMenu({ onOpenChange, ...props }: React.ComponentProps<typeof MenuPrimitive>) {
+	const motion = useInstantOpenChange(onOpenChange);
+	return (
+		<InstantProvider instant={motion.instant}>
+			<MenuPrimitive onOpenChange={motion.onOpenChange} {...props} />
+		</InstantProvider>
+	);
 }
 
 function DropdownMenuTrigger(props: React.ComponentProps<typeof MenuTrigger>) {
@@ -31,10 +42,8 @@ function DropdownMenuTrigger(props: React.ComponentProps<typeof MenuTrigger>) {
 }
 
 /**
- * ⚠️ Diverges from the shadcn registry: the popup is capped to `--available-width` instead of pinned
- * to `--anchor-width`, so a wide menu reflows inside the viewport — pinned in
- * `overlay-reflow.stories.tsx`. It scales from the trigger in 150 ms with no slide
- * (`webapp/DESIGN.md` § Motion).
+ * Capped to `--available-width`, so a wide menu reflows inside the viewport
+ * (`overlay-reflow.stories.tsx`). It scales from its trigger in 150 ms (`webapp/DESIGN.md` § Motion).
  */
 function DropdownMenuContent({
 	align = "start",
@@ -46,12 +55,14 @@ function DropdownMenuContent({
 }: Styled<React.ComponentProps<typeof MenuContent>>) {
 	return (
 		<MenuContent
+			data-instant={useInstant() ? "" : undefined}
 			align={align}
 			alignOffset={alignOffset}
 			side={side}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-150 outline-none motion-safe:zoom-in-95 motion-safe:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0",
+				"z-50 max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none",
+				POPUP_MOTION,
 				className,
 			)}
 			{...props}

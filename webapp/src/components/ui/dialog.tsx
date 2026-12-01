@@ -54,22 +54,41 @@ function markFirstField(content: HTMLDivElement | null) {
 	}
 }
 
+/** `none` for a dialog the keyboard summons, such as the command palette, which appears at once. */
+const DIALOG_MOTION = {
+	default: {
+		backdrop:
+			"transition-opacity duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0",
+		content:
+			"transition-[opacity,scale] duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-95 motion-safe:data-starting-style:scale-95",
+	},
+	none: { backdrop: "", content: "" },
+} as const;
+
 function DialogContent({
 	className,
 	children,
 	showCloseButton = true,
+	motion = "default",
 	...props
 }: Omit<Styled<React.ComponentProps<typeof DialogContentPrimitive>>, "children"> & {
 	children?: React.ReactNode;
 	showCloseButton?: boolean;
+	motion?: keyof typeof DIALOG_MOTION;
 }) {
 	return (
 		<>
-			<DialogBackdrop className="fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+			<DialogBackdrop
+				className={cn(
+					"fixed inset-0 isolate z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs",
+					DIALOG_MOTION[motion].backdrop,
+				)}
+			/>
 			<DialogContentPrimitive
 				ref={markFirstField}
 				className={cn(
-					"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 duration-100 outline-none motion-safe:zoom-in-95 motion-safe:zoom-out-95 sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+					"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 outline-none sm:max-w-sm",
+					DIALOG_MOTION[motion].content,
 					// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
 					// resize the dialog under the user's finger.
 					"max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",

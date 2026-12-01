@@ -1,8 +1,3 @@
-/**
- * ⚠️ Diverges from the shadcn registry. Preserve these when re-vendoring with `vp exec shadcn add popover`:
- * 1. TipPopover's fade option uses an opacity fade without zoom.
- * 2. The default scales from the trigger with no slide (`webapp/DESIGN.md` § Motion).
- */
 import {
 	PopoverContent as PopoverContentPrimitive,
 	PopoverDescription as PopoverDescriptionPrimitive,
@@ -13,26 +8,33 @@ import {
 import type * as React from "react";
 
 import { cn } from "cn";
+import {
+	InstantProvider,
+	POPUP_MOTION,
+	useInstant,
+	useInstantOpenChange,
+} from "@/components/ui/popup-motion";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-function Popover(props: React.ComponentProps<typeof PopoverPrimitive>) {
-	return <PopoverPrimitive {...props} />;
+function Popover({ onOpenChange, ...props }: React.ComponentProps<typeof PopoverPrimitive>) {
+	const motion = useInstantOpenChange(onOpenChange);
+	return (
+		<InstantProvider instant={motion.instant}>
+			<PopoverPrimitive onOpenChange={motion.onOpenChange} {...props} />
+		</InstantProvider>
+	);
 }
 
 function PopoverTrigger(props: React.ComponentProps<typeof PopoverTriggerPrimitive>) {
 	return <PopoverTriggerPrimitive {...props} />;
 }
 
-/**
- * How a panel enters, in 150 ms. `default`: a fade and a scale from the trigger. `fade`: a fade with no
- * zoom, for a tip a reader moves across quickly (`TipPopover`); none where the reader asks for less motion.
- */
+/** `fade`: no scale, for a tip a reader moves across quickly (`TipPopover`). */
 const POPOVER_MOTION = {
-	default:
-		"data-open:animate-in data-open:fade-in-0 motion-safe:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 motion-safe:zoom-out-95",
-	fade: "transition-opacity ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none",
+	default: POPUP_MOTION,
+	fade: "transition-opacity duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:transition-none",
 } as const;
 
 function PopoverContent({
@@ -48,12 +50,13 @@ function PopoverContent({
 }) {
 	return (
 		<PopoverContentPrimitive
+			data-instant={useInstant() ? "" : undefined}
 			align={align}
 			alignOffset={alignOffset}
 			side={side}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-150",
+				"z-50 flex w-72 origin-(--transform-origin) flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden",
 				POPOVER_MOTION[motion],
 				className,
 			)}

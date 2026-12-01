@@ -81,10 +81,11 @@ export function SlackChannelCombobox({
 		>
 			<ComboboxTrigger
 				id={id}
-				aria-label={hasText(id) ? undefined : "Slack channel"}
 				aria-invalid={invalid}
 				className={cn("w-full justify-between font-normal", className)}
 			>
+				{/* The visible value stays in the name, so a voice command that reads it finds the control. */}
+				{!hasText(id) && <span className="sr-only">Slack channel </span>}
 				{triggerLabel}
 				<ComboboxIcon>
 					<ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" />

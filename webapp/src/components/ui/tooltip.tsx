@@ -7,6 +7,7 @@ import {
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
+import { POPUP_MOTION } from "@/components/ui/popup-motion";
 
 /**
  * ⚠️ Diverges from the shadcn registry, whose provider sets `delay={0}` and whose `Tooltip` wraps
@@ -40,7 +41,8 @@ function TooltipContent({
 			side={side}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 w-fit max-w-xs origin-(--transform-origin) rounded-md bg-foreground px-3 py-1.5 text-xs text-background duration-150 data-instant:animate-none motion-safe:zoom-in-95 motion-safe:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+				"z-50 w-fit max-w-xs origin-(--transform-origin) rounded-md bg-foreground px-3 py-1.5 text-xs text-background",
+				POPUP_MOTION,
 				className,
 			)}
 			{...props}

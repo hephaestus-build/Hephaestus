@@ -5,7 +5,6 @@ import {
 	SelectGroupLabel,
 	SelectItem as SelectItemPrimitive,
 	SelectItemIndicator,
-	SelectItemText,
 	Select as SelectPrimitive,
 	SelectSeparator as SelectSeparatorPrimitive,
 	SelectTrigger as SelectTriggerPrimitive,
@@ -187,9 +186,7 @@ function SelectItem({
 			)}
 			{...props}
 		>
-			<SelectItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
-				{children}
-			</SelectItemText>
+			<span className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{children}</span>
 			<SelectItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
 				<CheckIcon className="pointer-events-none" />
 			</SelectItemIndicator>
