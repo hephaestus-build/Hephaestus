@@ -253,6 +253,30 @@ export const BesideExpandedSidebarWide: Story = {
 	},
 };
 
+/**
+ * A long environment name is cut short, so the tag never pushes the header past its room. The
+ * tag still carries the whole name for screen readers and in its tooltip.
+ */
+export const LongEnvironmentName: Story = {
+	args: {
+		session: "signed-in",
+		environmentName: "Staging pre-release candidate eu-central",
+		isProduction: false,
+	},
+	decorators: [
+		(Story) => (
+			<div className="w-[56rem]">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas, canvasElement }) => {
+		const header = canvasElement.querySelector("header");
+		await expect(header?.scrollWidth).toBeLessThanOrEqual(header?.clientWidth ?? 0);
+		await expect(canvas.getByText("Staging pre-release candidate eu-central")).toBeVisible();
+	},
+};
+
 export const Mobile: Story = {
 	args: {
 		session: "signed-in",

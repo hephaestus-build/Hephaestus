@@ -143,10 +143,13 @@ export default function Header({
 					) : (
 						<Tooltip>
 							<TooltipTrigger
-								render={<Badge variant="muted" className="hidden @4xl/header:inline-flex" />}
+								render={
+									<Badge variant="muted" className="hidden max-w-48 @4xl/header:inline-flex" />
+								}
 							>
-								<span className={cn("size-1.5 rounded-full", ENV_DOT[badge.tone])} />
-								{badge.label}
+								<span className={cn("size-1.5 shrink-0 rounded-full", ENV_DOT[badge.tone])} />
+								{/* A long name is cut short here; the tooltip and the accessible name keep all of it. */}
+								<span className="min-w-0 truncate">{badge.label}</span>
 							</TooltipTrigger>
 							<TooltipContent>{badge.tooltip}</TooltipContent>
 						</Tooltip>
