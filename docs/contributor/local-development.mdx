@@ -625,8 +625,9 @@ vp run generate:api   # regenerates server/openapi.yaml from the packaged JAR, t
 ```
 
 `vp run generate:api:client` regenerates the clients alone from the committed
-spec: this one and the Chrome extension's `extension/src/api/**`. Commit the spec and both clients
-with the change.
+spec: this one and the Chrome extension's `extension/src/api/**`.
+It empties both `src/api/` directories first, so nothing hand-written survives there.
+Commit the spec and both clients with the change.
 CI fails a change that breaks a client of the previous release.
 See [API compatibility](./ci-cd.mdx#api-compatibility).
 
