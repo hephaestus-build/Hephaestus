@@ -8,6 +8,10 @@ function getAbsolutePath(value: string): string {
 	return path.dirname(require.resolve(path.join(value, "package.json")));
 }
 
+/**
+ * Titles start below `src/components`, as in the webapp: `context/ContextView`. The stories render
+ * presentational components with fixtures and no worker, no Chrome API and no network.
+ */
 export default defineMain({
 	stories: [{ directory: "../src/components", files: "**/*.stories.@(ts|tsx)" }],
 	addons: [

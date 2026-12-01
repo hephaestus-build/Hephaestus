@@ -197,3 +197,16 @@ export const Ready = meta.story();
 		{},
 	);
 });
+
+await test("a CSF 4 story file without a state still misses it", async () => {
+	assert.deepEqual(
+		await missingOf({
+			[`${COMPONENTS}/Panel.tsx`]: PANEL,
+			[`${COMPONENTS}/Panel.stories.tsx`]: `
+const meta = preview.meta({ component: Panel, args: { state: { status: "ready" } } });
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
+`,
+		}),
+		{ [`${COMPONENTS}/Panel.tsx`]: ["error", "empty"] },
+	);
+});

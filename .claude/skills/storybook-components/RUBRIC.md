@@ -126,9 +126,9 @@ is the shape that survives: spread `{...args}`, call the spy, patch only the pro
   Only a story with `globals: { theme: "dark" }` renders dark.
   Without one, nothing asserts that component's dark contrast.
 
-`grep -c "^export const .*: Story" <file>`, against
-`grep -rc "^export const .*: Story" webapp/src --include="*.stories.tsx"` for the distribution it sits
-in. A file far above the median is a maintenance question, not an achievement.
+`grep -cE "^export const .*(: Story| = meta\.story\()" <file>`, against
+`grep -rcE "^export const .*(: Story| = meta\.story\()" webapp/src --include="*.stories.tsx"` for the
+distribution it sits in. A file far above the median is a maintenance question, not an achievement.
 
 **Anti-criterion — coverage percentage.** A story count over `webapp/src/components/ui/**` is not a
 gap however low it is. Those are a shadcn registry install that re-vendoring overwrites, so a story per
