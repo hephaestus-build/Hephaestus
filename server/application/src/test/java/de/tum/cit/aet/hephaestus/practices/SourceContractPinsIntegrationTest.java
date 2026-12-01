@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import java.util.Objects;
@@ -104,6 +105,60 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(saved.criteria()).isEqualTo("Edited here");
         assertThat(saved.reads().sources())
                 .isEqualTo(document.definition().reads().sources());
+    }
+
+    @Test
+    void shouldKeepThePredecessorPinOfACatalogPracticeThatAnInstanceCustomized() {
+        var document = first();
+        var customized = withCriteria(document.definition(), "Customized before the current contract");
+
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "customized",
+                document.kind(),
+                customized,
+                null,
+                0,
+                null,
+                PracticeState.ACTIVE,
+                null,
+                "customized"));
+
+        assertThat(versions.definitionOf(practice.getCurrentVersion()).reads().contract())
+                .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
+    }
+
+    @Test
+    void shouldSaveAFolderOfThePracticeRepositoryAtTheCurrentContract() {
+        var document = first();
+        var folder = withCriteria(document.definition(), "Written in the practice repository");
+
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "from-folder",
+                document.kind(),
+                folder,
+                null,
+                0,
+                null,
+                PracticeState.ACTIVE,
+                "0123456789abcdef0123456789abcdef01234567",
+                null));
+
+        assertThat(versions.definitionOf(practice.getCurrentVersion()).reads().contract())
+                .isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
+    }
+
+    @Test
+    void shouldTakeAnUnchangedTrialOfAPredecessorPracticeAsItsCurrentVersion() {
+        var document = first();
+        var customized = withCriteria(document.definition(), "Customized before the current contract");
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "trial", document.kind(), customized, null, 0, null, PracticeState.ACTIVE, null, "trial"));
+
+        var tried = versions.tryOut(practice, customized, null);
+
+        assertThat(tried.getId()).isEqualTo(practice.getCurrentVersion().getId());
     }
 
     private CatalogPracticeDocument first() {

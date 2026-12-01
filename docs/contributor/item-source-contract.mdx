@@ -451,12 +451,14 @@ A minor version can accept a pin to the version before it.
 The registry declares one predecessor in `ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE`.
 Version 3.1.0 declares 3.0.0.
 
-- The runtime accepts a predecessor pin only when every source that it reads is byte-identical in both versions.
-  A source counts as identical when its catalog entry and every use decision that the entry names are identical.
+- The runtime accepts a predecessor pin only when every source that it reads is identical in both versions.
+  A source is identical when its catalog entry and the use decisions that it names hold the same JSON values.
 - A changed source ends the acceptance.
   A practice that pins the predecessor and reads that source is withheld as `source_contract_unsupported`.
 - A saved definition keeps a predecessor pin only when it equals a bundled catalog definition.
   An unchanged adoption copy is such a definition.
+  A catalog definition that an instance customized before the current version keeps its pin when it installs or is adopted.
+  A folder of the practice repository that pins the predecessor reads and compares as unchanged. A change to it saves at the current version.
   An edit saves the definition at the current version.
   A new authored definition must pin the current version.
 - The bundled catalog keeps the predecessor pin until its next real content change.

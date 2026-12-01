@@ -94,6 +94,9 @@ public class PracticeVersionService {
         Practice locked = practices
                 .findByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
+        // A definition that equals the current version is that version, whatever contract it pins.
+        if (locked.getCurrentVersion().getDefinition().equals(mapper.valueToTree(requested)))
+            return locked.getCurrentVersion();
         var definition = pins.forEdit(requested);
         pins.validate(locked.getKind(), definition);
         JsonNode tree = mapper.valueToTree(definition);
@@ -135,11 +138,14 @@ public class PracticeVersionService {
         var workspace = request.workspaceId();
         var slug = request.slug();
         var kind = request.kind();
-        var definition = request.definition();
         var groupId = request.groupId();
         var position = request.position();
         var createdByAccountId = request.createdByAccountId();
-        pins.validate(kind, definition);
+        // A catalog practice is a definition that the catalog already holds, so it keeps its pin while its sources
+        // match. A folder of the practice repository is read as an edit: it saves at the current contract.
+        var definition = request.sourceCommit() == null ? request.definition() : pins.forEdit(request.definition());
+        if (request.catalogSlug() == null) pins.validate(kind, definition);
+        else pins.validateCatalog(kind, definition);
         // The deferred current-version link permits reserving both identities before inserting
         // the practice and its first version.
         Long practiceId = (Long) Objects.requireNonNull(entityManager)

@@ -145,24 +145,15 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
                 item.workspaceId(), sourceId, item.kind().value(), versionId);
         if (lines.isEmpty()) throw removed();
 
-        var snapshots = snapshots(lines);
         var capture = new Capture(versionId.toString(), clock);
         if (elements) {
-            var main = snapshots.stream()
-                    .filter(snapshot -> snapshot.role() == TeamSnapshotRole.MAIN)
-                    .toList();
+            var main = snapshots(lines, TeamSnapshotRole.MAIN);
             if (main.size() != 1)
                 throw new ItemCaptureException(
                         ItemCaptureCode.CAPTURE_FAILED, "A submitted version has exactly one main snapshot");
             capture.add(ELEMENTS, SNAPSHOT_PREFIX, main);
         }
-        if (supporting)
-            capture.add(
-                    SUPPORTING,
-                    SUPPORTING_PREFIX,
-                    snapshots.stream()
-                            .filter(snapshot -> snapshot.role() == TeamSnapshotRole.SUPPORTING)
-                            .toList());
+        if (supporting) capture.add(SUPPORTING, SUPPORTING_PREFIX, snapshots(lines, TeamSnapshotRole.SUPPORTING));
         return capture.contribution();
     }
 
@@ -207,12 +198,14 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
 
     private record Snapshot(String key, TeamSnapshotRole role, List<String> limitations, List<SnapshotLine> elements) {}
 
-    /** The rows grouped by snapshot, in key order, each with its elements in line order. */
-    private List<Snapshot> snapshots(List<SnapshotLine> lines) {
+    /** The rows of the snapshots of one role, grouped by snapshot in key order, each with its elements in line order. */
+    private List<Snapshot> snapshots(List<SnapshotLine> lines, TeamSnapshotRole role) {
         var grouped = new LinkedHashMap<String, List<SnapshotLine>>();
-        for (var line : lines)
+        for (var line : lines) {
+            if (!role.name().equals(line.getRole())) continue;
             grouped.computeIfAbsent(line.getSnapshotKey(), key -> new ArrayList<>())
                     .add(line);
+        }
         var snapshots = new ArrayList<Snapshot>(grouped.size());
         grouped.forEach((key, rows) -> {
             if (!SNAPSHOT_KEY.matcher(key).matches())
@@ -220,7 +213,7 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
             var first = rows.getFirst();
             snapshots.add(new Snapshot(
                     key,
-                    TeamSnapshotRole.valueOf(first.getRole()),
+                    role,
                     limitations(first.getLimitations()),
                     rows.stream().filter(row -> row.getText() != null).toList()));
         });

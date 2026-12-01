@@ -35,6 +35,14 @@ public class SourceContractPins {
         else validator.validate(kind, definition);
     }
 
+    /**
+     * Validates a definition that the catalog holds, as installed or adopted: a stored customization saved before the
+     * current contract keeps the predecessor pin while its sources are unchanged.
+     */
+    public void validateCatalog(ItemKind kind, PracticeDefinition definition) {
+        validator.validateBundled(kind, definition);
+    }
+
     /** The definition that an edit saves: a predecessor pin moves to the current contract unless nothing changed. */
     public PracticeDefinition forEdit(PracticeDefinition definition) {
         if (!pinsPredecessor(definition) || isBundled(definition)) return definition;

@@ -261,6 +261,25 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAVersionOfAnItemStoredAsAnotherKind() {
+        var submitted = submit(course, team, student, document("figma-v1.json"));
+        var ref = ref(course, submitted);
+        jdbc.update("UPDATE team_item SET kind = 'team.model' WHERE id = ?", submitted.itemId());
+
+        assertRemoved(() -> source.pin(ref, version(submitted)));
+        assertThat(source.permits(ref, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .isFalse();
+    }
+
+    @Test
+    void shouldRefuseAVersionIdWithSurroundingSpace() {
+        var submitted = submit(course, team, student, document("figma-v1.json"));
+
+        assertRemoved(
+                () -> source.pin(ref(course, submitted), new ItemVersion(" " + submitted.versionId() + " ", null)));
+    }
+
+    @Test
     void shouldRefuseToCaptureAVersionThatEndedAfterItsPin() {
         var submitted = submit(course, team, student, document("figma-v1.json"));
         var pinned = source.pin(ref(course, submitted), version(submitted));

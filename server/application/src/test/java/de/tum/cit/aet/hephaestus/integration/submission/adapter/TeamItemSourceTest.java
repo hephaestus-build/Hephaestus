@@ -108,6 +108,17 @@ class TeamItemSourceTest extends BaseUnitTest {
         assertFailed(() -> source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null)));
     }
 
+    @Test
+    void shouldNotReadASupportingSnapshotWhenOnlyTheElementsSourceIsCaptured() {
+        stored(
+                new Line("main", "MAIN", "[]", "Board", 1, 1),
+                new Line("../research", "SUPPORTING", "not json", "Notes", 1, 1));
+
+        var capture = source.capture(pinned, ItemSource.recordRequest(TeamItemSource.ELEMENTS, null));
+
+        assertThat(capture.files()).containsOnlyKeys("inputs/context/snapshot/main.txt");
+    }
+
     private void stored(Line... lines) {
         when(versions.findAvailableSnapshotLines(WORKSPACE, TEAM_ITEM, "team.board", VERSION))
                 .thenReturn(List.of(lines));

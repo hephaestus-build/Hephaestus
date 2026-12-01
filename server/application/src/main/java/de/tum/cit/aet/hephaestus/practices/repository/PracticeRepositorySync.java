@@ -145,7 +145,9 @@ class PracticeRepositorySync {
                     ctx, slug, PracticeSyncStatus.TAKEN_OVER, practices.takeOverDraft(ctx, practice, document, commit));
         // The definition compares as moveToRepository compares it, so an equal folder adds no version.
         var group = practice.getGroup();
-        if (practice.getCurrentVersion().getDefinition().equals(mapper.valueToTree(document.definition()))
+        var stored = practice.getCurrentVersion().getDefinition();
+        if ((stored.equals(mapper.valueToTree(document.definition()))
+                        || stored.equals(mapper.valueToTree(pins.forEdit(document.definition()))))
                 && Objects.equals(group == null ? null : group.getSlug(), document.groupSlug()))
             return result(slug, PracticeSyncStatus.UNCHANGED);
         var before = practice.getCurrentVersion().getId();
