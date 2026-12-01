@@ -1032,6 +1032,8 @@ export const WithFiles = meta.story({
 		const panel = within(await settledDrawerPanel());
 		panel.getByRole("heading", { name: "Files" });
 		const server = await panel.findByRole("treeitem", { name: "server" });
+		// Its own headings sit under the section's.
+		panel.getByRole("heading", { level: 4, name: "Per file" });
 		await expect(server).toHaveTextContent("Partly reviewed");
 		await userEvent.click(panel.getByRole("button", { name: "Files" }));
 		await expect(panel.getByRole("button", { name: "Files" })).toHaveAttribute(
