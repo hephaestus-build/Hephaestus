@@ -24,7 +24,8 @@ const GRANT_KEY = `hephaestus:browser-assistant:${ACCOUNT}`;
 const PAGE_TOOLS = new Set(["act", "open_page", "query", "snapshot"]);
 
 beforeAll(async () => {
-	await loadRouteCode("/settings", "/w/acme/teams");
+	// A switch of the workspace lands on its Activity page, so its code loads here too.
+	await loadRouteCode("/settings", "/w/acme/teams", "/w/acme/activity");
 	await import("@/lib/page-tools/browser-tools");
 	await pageBridge();
 }, ROUTE_RENDER_WAIT.timeout);
