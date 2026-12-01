@@ -8000,6 +8000,12 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "The request key offered another setup or one that has changed\
             \ since, or another change got in the way (problem type concurrent-modification)"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The practice does not review team work
         "4XX":
           content:
             application/problem+json:
