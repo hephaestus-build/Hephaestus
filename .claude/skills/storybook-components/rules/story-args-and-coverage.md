@@ -17,9 +17,8 @@ nothing else. One story and no play, for a component with branches, is the actua
 This is the only form the tree uses.
 Set it on the meta to cover a whole file, or on the one story that needs it. Pair it with `chromatic: { viewports: [320] }` when the snapshot is the point.
 
-**Not a gap:** `webapp/src/components/ui/**` primitives with no story. They are a registry install
-that re-vendoring overwrites, so a story per primitive documents upstream's API as if it were ours. Do
-not open that as work.
+**A primitive is not an exception.** `webapp/src/components/ui/` is our primitive layer (ADR 0171).
+Its story proves the keyboard and ARIA contract (`webapp/DESIGN.md` § Component contract).
 
 `gate:stories` (`scripts/check-story-states.ts`) enforces the loading, error and empty part.
 It requires a sibling story that sets each state that a component's props carry:

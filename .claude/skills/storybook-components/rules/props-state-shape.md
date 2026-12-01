@@ -110,8 +110,8 @@ the component. Never both: a `value` that is ignored unless `onChange` is presen
 its story. Say which it is in the doc comment.
 <https://react.dev/learn/sharing-state-between-components>
 
-**Naming.** `value`/`onValueChange` **only** when the component is a thin wrapper over a Base UI
-primitive that already uses that pair. Everything we write uses `value`/`onChange`. A blanket
+**Naming.** `value`/`onValueChange` **only** when the component is a thin wrapper over a UI SDK
+part that already uses that pair. Everything we write uses `value`/`onChange`. A blanket
 `onValueChange` mandate has been proposed and rejected: nothing in the tree followed it, and a rule
 nothing follows is not a rule.
 
@@ -146,8 +146,8 @@ The same test applies to a whole component: delete it and inline it.
    (`composition-and-slots.md`), and are exempt.
 2. One caller justifies a prop when it *derives* the value from data instead of typing a literal.
    Deleting that prop just moves the branch somewhere worse.
-3. **Registry code is out of scope.** `webapp/src/components/ui/` is re-vendored from upstream, so this
-   rule cannot fire there however many call sites a prop has. Curtis supports the direction but explicitly *retains* `state`/`appearance`/`size` as
+3. **A primitive's system axes are out of scope.** In `webapp/src/components/ui/`, a `variant` or a `size` names a
+   system axis (`webapp/AGENTS.md`), so this rule cannot fire there however few call sites it has. Curtis supports the direction but explicitly *retains* `state`/`appearance`/`size` as
 
 *"the component's essential, top-level API"*
 

@@ -63,15 +63,15 @@ duplication with no context and no subcomponents. The compound API is the follow
 
 `/composition-patterns` has the generic pattern. Do not restate it here.
 
-## 4. Slots go through Base UI's `render=`, never `asChild`
+## 4. Slots go through `render=`, never `asChild`
 
-This kit is Base UI (`@base-ui/react`), not Radix. `<Item render={<Link to="…" />}>`,
+This kit takes its behavior from UI SDK (`@ui-sdk/react`, ADR 0171), not Radix. `<Item render={<Link to="…" />}>`,
 `<PopoverTrigger render={<Button …/>} />`. Anything copied from a Radix-based registry — including
 most "shadcn Timeline" snippets — will not drop in. Port the markup and rewire the slot.
 
-base-ui.com documents whatever Base UI released last, which is not necessarily what is installed. A
+ui-sdk.dev documents whatever UI SDK released last, which is not necessarily what is installed. A
 `render={(props, state) => …}` copied from the live docs may not exist at the pinned version — read the
-pin in `webapp/package.json`, or the installed `.d.ts`, before copying.
+pinned docs in `node_modules/@ui-sdk/react/docs/`, or the installed `.d.ts`, before copying.
 
 Zero `asChild` in the tree is the baseline, not an achievement — `react/forbid-component-props` in
 `webapp/.oxlintrc.json` fails the build on the prop and says so in the message. Do not credit it in

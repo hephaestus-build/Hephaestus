@@ -76,6 +76,33 @@ The existing system is the starting point:
 
 These owners define the values. A CLI fallback preset or an external design reference does not replace them.
 
+### Layers
+
+Each layer uses only the layers above it.
+
+| Layer | Where | What it holds |
+| --- | --- | --- |
+| Tokens | `src/styles/theme-tokens.css`, `src/styles.css` | A color role with its light and dark values, the radius, the fonts and the easing curves |
+| Primitives | `src/components/ui/` | One control or surface, with UI SDK's shape and our look (§ Behavior layer). It knows no product word and no API type. |
+| Shared components | `common/`, `layout/`, `practice-vocabulary/`, `icons/` and `brand/` in `src/components/` | A composite that more than one product area renders, such as `StatusBadge`, `ConfirmDialog` or `PageHeader` |
+| Patterns | This document | A recipe for one need, such as a standard page, a drawer level or a loading region. § Composition owners lists them. |
+| Product workflows | `src/components/<area>/` and `src/routes/` | The screens. A route owns the data, and its components take props (`AGENTS.md` § Container/presentation split). |
+
+Two rules keep the layers apart:
+
+- **A product component takes its behavior from a primitive.**
+  Only `ui/` and the shared components import a behavior library (`@ui-sdk/react` or `@base-ui/react`).
+  `GetStarted`, `ProductFeedbackDialog`, `PracticeProfileTour` and `PracticeFeedbackCard` import Base UI directly.
+  Thus, each one has its own focus, Escape and motion behavior, and a fix in `ui/` does not reach it.
+  Check: after these four move, `no-restricted-imports` refuses both packages in a product area.
+- **A color role that a component restates for dark mode is a missing token or variant.**
+  `PracticeFeedbackCard` and `ReviewsTable` both write the accent wash as `bg-highlight/5 dark:bg-highlight/10`.
+  `ActionButton`, `ResponseButton` and `ReviewsTable` each restyle a pressed button, and repeat each class under `dark:` to win (§ Styling).
+  Put the value in a token, or the state in a primitive variant, and use it from there.
+  An image or prose that inverts (`dark:invert`, `dark:prose-invert`) restates no role.
+  Neither does `ModeToggle`, because the theme is its subject.
+  Check: a review question. "Does a `dark:` class outside `ui/` restate a color role?"
+
 ## Reading data
 
 A table should let someone identify a row, interpret a figure, and inspect the associated work. Identity deserves readable space at a narrow width. A pinned name must still leave room to discover the scrolling figures. A truncated visible name retains its full accessible label.
@@ -96,6 +123,68 @@ Use the available page width for data and the existing prose measure for explana
 | Observable component states | Existing feature stories and `design-system-axes.stories.tsx` |
 
 Standard page recipes apply where the route uses the standard surface. Fullscreen and existing specialized surfaces keep their own layout owners. Contextual navigation follows the individual level's supported contract. This document does not add URL or parent-navigation behavior.
+
+## Component contract
+
+A component is ready when four readers can use it without its source.
+They are a developer who renders it, a person who uses it, a keyboard or screen-reader user, and an agent.
+Each rule has one owner and one check:
+
+| Rule | Owner | Check |
+| --- | --- | --- |
+| Empty, loading and error regions | § Loading and errors | `gate:stories` (`scripts/check-story-states.ts`) |
+| Props: shape, controlled or uncontrolled, composition, slots | `storybook-components` skill, `rules/` | Its `RUBRIC.md`, in review |
+| Variants name a system axis | `AGENTS.md` § `src/components/ui/` is our primitive layer | `shadcn/no-restyle` |
+| Hide or disable a control for a role | `AGENTS.md` § Role-based gating | `admin/-route.test.ts`, then a review question |
+| Long content, reflow at 320px, dark | `storybook-components` skill, `rules/story-args-and-coverage.md` | A story at the `reflow` viewport, a story with `globals: { theme: "dark" }` |
+| UI text and accessible names | [Writing standard](../docs/contributor/simplified-technical-english.mdx) § UI and user-facing text | `hephaestus/ui-text-voice` |
+| Words, colors and icons of a status | § Status vocabularies | The `StatusDefs` type requires an icon |
+| Motion and reduced motion | § Motion | The story suite runs under reduced motion |
+| Undo or confirm a write | § Design principles, item 3 | A route test: an action that offers Undo opens no dialog first |
+| Where the outcome of a write appears | ADR 0027 | A route test |
+| Agent marks and the agent bridge | ADR 0170 | `no-restricted-imports`, the tests in `src/lib/page-tools/` |
+
+The rules below have no other owner.
+
+**Name a prop for its meaning, from this list.**
+
+| Meaning | Prop |
+| --- | --- |
+| A write that this control started is in flight | `pending` |
+| A region has no data yet | `loading` |
+| Shown data is being refreshed | `busy` |
+| Open state | `open`, `defaultOpen` and `onOpenChange` |
+
+These are the names that UI SDK and HTML use: a state is an adjective, as in `disabled`.
+A product component uses the names of the primitive that it renders, so a route passes `pending={mutation.isPending}`.
+Today, the first meaning has five names: `pending`, `isPending`, `isSubmitting`, `isSaving` and `saving`.
+A reader of one component cannot predict the name in the next one.
+
+Check: a review question until the rename lands. After the rename, `check-story-states` reads only `loading`.
+
+**A wrapper keeps the shape of the part that it wraps.**
+§ Behavior layer gives the shape. A primitive or a shared component that wraps a part keeps `render`.
+It passes `className` and `ref` to its root and passes the change details through.
+`ui/checkbox` and `ui/radio-group` drop the details today.
+Thus, a caller cannot tell a keyboard change from an agent change (`details.source`).
+
+Check: the callback has the part's own type, and the primitive's story asserts `details`.
+
+**A primitive's story proves its keyboard and ARIA contract.**
+ADR 0171 makes the primitive stories the proof of UI SDK's behavior in our look.
+Each primitive has a story file that names its [APG pattern](https://www.w3.org/WAI/ARIA/apg/patterns/).
+Its play functions assert the keys, the name, the role and the state attributes of that pattern.
+Today, 37 of the 52 primitives have no story file, among them `checkbox`, `tabs`, `radio-group` and `dialog`.
+
+Check: a gate that lists each `ui/*.tsx` file with no story, with a shrink-only allowlist.
+
+**A story names the component that it shows.**
+`meta.component` is the real component, so the docs page and the [Storybook manifest](https://storybook.js.org/docs/ai/best-practices) publish its props.
+A developer and an agent then read one API.
+`common/DataTableHeader` and `create-workspace/CreateWorkspaceSkeletons` name no component, although each shows real components.
+A gallery that shows a cross-cutting rule, such as `keyboard-focus` or `motion`, names no component and says why in its meta.
+
+Check: the docgen output lists each story file. An entry with no component is a gallery.
 
 ## Styling
 
@@ -254,11 +343,9 @@ Choose by **region**, not by feel.
 Below 1s a reader perceives the result as immediate and
 [needs no feedback at all](https://www.nngroup.com/articles/response-times-3-important-limits/).
 A state that appears and vanishes inside that window reads as a fault.
-[Polaris](https://polaris.shopify.com/components/feedback-indicators/spinner) restricts spinners to this exact source wording:
-
-<!-- vale STE.Contractions = NO -->
-"content that can't be represented with skeleton loading components".
-<!-- vale STE.Contractions = YES -->
+[Primer](https://primer.style/product/ui-patterns/loading/) shows nothing under one second.
+[Carbon](https://carbondesignsystem.com/patterns/loading-pattern/#skeleton-states) puts a skeleton only on the first load of a container or data region.
+It never puts one on a toast, a menu, a dialog or a loader.
 
 **Never** use these patterns:
 
