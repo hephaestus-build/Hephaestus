@@ -297,6 +297,10 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         // One pull request: the fixture names each repository alike, and a workspace monitors a name once.
         var merged = onMergedPullRequest(recent);
         var mine = data.result(merged, ResultOutcome.NOT_MET, recent);
+        // One open result per practice and item; the timing route reads reviews and feedback, not results.
+        jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :id")
+                .param("id", mine.getId())
+                .update();
         var theirs = data.result(merged, ResultOutcome.NOT_MET, recent);
         rows.readBy(theirs.getReviewId(), team);
         withheldAfterMerge(mine, recent);
