@@ -28,6 +28,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -144,19 +145,41 @@ class ProxyRoutingService {
         UUID runId = Objects.requireNonNull(attempt.runId());
         var scope = conversationTurns
                 .runningScope(workspaceId, attempt.sourceId(), attempt.epoch(), runId)
-                .orElseThrow(ModelRequestRefused::new);
-        BooleanSupplier current = () -> revocations.admitsModelCall(workspaceId, runId) && ownsAttempt(routing);
-        if (!scopeFence.admit(scope, current, handoff)) throw new ModelRequestRefused();
+                .orElseThrow(() -> new ModelRequestRefused(false));
+        BooleanSupplier current = () -> switch (revocations.admitModelCall(workspaceId, runId)) {
+            case BUSY -> throw new ModelRequestRefused(true);
+            case ENDED -> false;
+            case ADMITTED -> ownsAttempt(routing);
+        };
+        try {
+            if (!scopeFence.admit(scope, current, handoff)) throw new ModelRequestRefused(false);
+        } catch (PessimisticLockingFailureException waitedTooLong) {
+            // A history removal held the scope past the lock bound: the attempt still holds its lease.
+            throw new ModelRequestRefused(true, waitedTooLong);
+        }
     }
 
+    /**
+     * The model request may not go to its provider. A busy refusal leaves the attempt running, and its call may ask
+     * again; otherwise the attempt has ended.
+     */
     static final class ModelRequestRefused extends RuntimeException {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        ModelRequestRefused() {}
+        private final boolean busy;
 
-        ModelRequestRefused(Throwable cause) {
+        ModelRequestRefused(boolean busy) {
+            this.busy = busy;
+        }
+
+        ModelRequestRefused(boolean busy, Throwable cause) {
             super(cause);
+            this.busy = busy;
+        }
+
+        boolean busy() {
+            return busy;
         }
     }
 

@@ -30,6 +30,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
@@ -360,6 +361,14 @@ class LlmProxyService {
             unmeasured = LlmUsageRecorder.CallUsage.NONE;
         }
 
+        /**
+         * The send was refused before any byte of the last request left, so its provider billed nothing. A busy call
+         * asks again, and each refused try must not keep a cost bound against the workspace's spend.
+         */
+        void notSent() {
+            unmeasured = LlmUsageRecorder.CallUsage.NONE;
+        }
+
         /** A served answer, with the usage it reported or {@code null} when it reported none. */
         void measured(@Nullable ProxyTokenUsage usage) {
             unmeasured = usage == null ? null : ProxyCallLedger.usage(usage);
@@ -683,8 +692,17 @@ class LlmProxyService {
                             reviewStream);
                 }
             } catch (Exception e) {
-                if (e instanceof ProxyRoutingService.ModelRequestRefused) {
+                if (e instanceof ProxyRoutingService.ModelRequestRefused refused) {
                     permit.released();
+                    row.notSent();
+                    if (refused.busy()) {
+                        accounting.refused(ProxyRefusal.CONTEXT_BUSY);
+                        // 503, so the runtime asks again, as it does for a provider outage; the attempt still runs.
+                        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                                .header(HttpHeaders.RETRY_AFTER, "1")
+                                .header(REFUSAL_HEADER, ProxyRefusal.CONTEXT_BUSY.name())
+                                .body("Conversation context is being erased. Ask again.");
+                    }
                     return refusal(
                             HttpStatus.CONFLICT,
                             ProxyRefusal.ATTEMPT_ENDED,
@@ -991,7 +1009,7 @@ class LlmProxyService {
                 : stream -> ProxyStreamingUtils.endingWhenIdle(stream.takeUntilOther(stop), bounds.idle());
         AtomicBoolean answered = new AtomicBoolean();
         AtomicBoolean cancelledFirst = new AtomicBoolean();
-        AtomicBoolean sendRefused = new AtomicBoolean();
+        AtomicReference<ProxyRoutingService.@Nullable ModelRequestRefused> sendRefused = new AtomicReference<>();
         var admit = exchange.admitSend();
         var sending = admit == null
                 ? request.bodyValue(outgoingBody)
@@ -1005,8 +1023,8 @@ class LlmProxyService {
                                             sink.success(output.bufferFactory().wrap(outgoingBody)));
                                 } catch (RuntimeException failure) {
                                     // A pooled connection can report its close before the request-body error.
-                                    if (failure instanceof ProxyRoutingService.ModelRequestRefused)
-                                        sendRefused.set(true);
+                                    if (failure instanceof ProxyRoutingService.ModelRequestRefused refused)
+                                        sendRefused.set(refused);
                                     sink.error(failure);
                                 }
                             });
@@ -1044,13 +1062,15 @@ class LlmProxyService {
         try {
             UpstreamResult result =
                     ProxyStreamingUtils.forward(parts, limit, response, capture == null ? tap : both(tap, capture));
-            if (sendRefused.get()) throw new ProxyRoutingService.ModelRequestRefused();
+            var refused = sendRefused.get();
+            if (refused != null) throw new ProxyRoutingService.ModelRequestRefused(refused.busy());
             completed = !cancelled.get()
                     && (result.streamOutcome() == null || result.streamOutcome() == StreamOutcome.COMPLETED);
             return cancelled.get() && !result.streamed() ? null : result;
         } catch (RuntimeException failure) {
-            if (sendRefused.get() && !(failure instanceof ProxyRoutingService.ModelRequestRefused)) {
-                throw new ProxyRoutingService.ModelRequestRefused(failure);
+            var refused = sendRefused.get();
+            if (refused != null && !(failure instanceof ProxyRoutingService.ModelRequestRefused)) {
+                throw new ProxyRoutingService.ModelRequestRefused(refused.busy(), failure);
             }
             if (failure instanceof IllegalStateException && cancelledFirst.get()) return null;
             throw failure;

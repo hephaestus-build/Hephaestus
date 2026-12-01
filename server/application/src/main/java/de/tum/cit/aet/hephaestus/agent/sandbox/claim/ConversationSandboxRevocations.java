@@ -62,13 +62,23 @@ public class ConversationSandboxRevocations {
         }
     }
 
+    /** Whether a conversation turn's model request may go to its provider now. */
+    public enum ModelCallAdmission {
+        /** No eraser holds the context fence, and the run's sandbox is live. */
+        ADMITTED,
+        /** An erasure of what the workspace's turns read holds the context fence: the call may ask again. */
+        BUSY,
+        /** A change revoked the run's sandbox, though the attempt's lease still runs: the attempt has ended. */
+        ENDED
+    }
+
     /**
-     * Whether a conversation turn's model request may go to its provider now. No erasure of what the workspace's turns
-     * read holds the context fence, and the run's sandbox is not revoked, though the attempt's lease still runs. The
-     * caller's transaction keeps the fence shared through the handoff, so an erasure waits for it.
+     * Decides a conversation turn's model request. The caller's transaction keeps the fence shared through the
+     * handoff, so an erasure waits for it.
      */
-    public boolean admitsModelCall(long workspaceId, UUID runId) {
-        return conversations.tryShareContext(workspaceId) && sandboxes.servesRunLive(workspaceId, runId);
+    public ModelCallAdmission admitModelCall(long workspaceId, UUID runId) {
+        if (!conversations.tryShareContext(workspaceId)) return ModelCallAdmission.BUSY;
+        return sandboxes.servesRunLive(workspaceId, runId) ? ModelCallAdmission.ADMITTED : ModelCallAdmission.ENDED;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)

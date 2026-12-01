@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocations;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocations.ModelCallAdmission;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
@@ -532,9 +533,9 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         SandboxRun run = claim();
         UUID runId = run.fence().runId();
         int epoch = run.fence().epoch();
-        Boolean before = transactions.execute(status ->
-                beans.getBean(ConversationSandboxRevocations.class).admitsModelCall(workspace.getId(), runId));
-        assertThat(before).isTrue();
+        var before = transactions.execute(
+                status -> beans.getBean(ConversationSandboxRevocations.class).admitModelCall(workspace.getId(), runId));
+        assertThat(before).isEqualTo(ModelCallAdmission.ADMITTED);
 
         transactions.executeWithoutResult(
                 status -> beans.publishEvent(new AgentContextChangedEvent(workspace.getId())));
@@ -542,9 +543,46 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(turnAccess.hasLiveLease(workspace.getId(), turn.getId(), epoch, runId))
                 .as("the lease runs until it expires")
                 .isTrue();
-        Boolean after = transactions.execute(status ->
-                beans.getBean(ConversationSandboxRevocations.class).admitsModelCall(workspace.getId(), runId));
-        assertThat(after).isFalse();
+        var after = transactions.execute(
+                status -> beans.getBean(ConversationSandboxRevocations.class).admitModelCall(workspace.getId(), runId));
+        assertThat(after).isEqualTo(ModelCallAdmission.ENDED);
+    }
+
+    /**
+     * While an erasure holds the workspace's context fence, a model call of a live attempt is busy, not ended: it may
+     * ask again. Once the erasure ends without a change, the call is admitted.
+     */
+    @Test
+    void shouldAnswerBusyNotEndedWhileAnErasureHoldsTheContextFence() throws Exception {
+        ask("Question");
+        SandboxRun run = claim();
+        UUID runId = run.fence().runId();
+        var revocations = beans.getBean(ConversationSandboxRevocations.class);
+        var fence = beans.getBean(ConversationContextFence.class);
+        var holding = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var eraser = Executors.newSingleThreadExecutor()) {
+            var erasure = eraser.submit(() -> transactions.executeWithoutResult(status -> {
+                fence.exclude(List.of(workspace.getId()));
+                holding.countDown();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            assertThat(holding.await(30, TimeUnit.SECONDS)).isTrue();
+            try {
+                var busy = transactions.execute(status -> revocations.admitModelCall(workspace.getId(), runId));
+                assertThat(busy).isEqualTo(ModelCallAdmission.BUSY);
+            } finally {
+                release.countDown();
+            }
+            erasure.get(30, TimeUnit.SECONDS);
+        }
+
+        var admitted = transactions.execute(status -> revocations.admitModelCall(workspace.getId(), runId));
+        assertThat(admitted).isEqualTo(ModelCallAdmission.ADMITTED);
     }
 
     @Test
