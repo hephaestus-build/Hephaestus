@@ -578,7 +578,7 @@
 				"vitest/no-restricted-vi-methods": [
 					"error",
 					{
-						"setConfig": "A longer timeout hides slow setup and still fails under load. Wait for the event the test needs, and do slow setup in `beforeAll`, such as `loadRouteCode` for a route test (docs/contributor/testing.mdx § Web app route tests)."
+						"setConfig": "A longer timeout hides slow setup and still fails under load. Wait for the event the test needs, and do slow setup in `beforeAll`, such as `loadRouteCode` for a route test. A route test already has its execution limit from the router harness, which is the one exception (docs/contributor/testing.mdx § Web app route tests)."
 					}
 				]
 			}
