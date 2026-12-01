@@ -7,6 +7,14 @@ const meta = {
 	component: CommandPaletteButton,
 	args: { onOpen: fn(), onPrepare: fn() },
 	tags: ["autodocs"],
+	// The button lives in the header and shows its words by the header's width, not the window's.
+	decorators: [
+		(Story) => (
+			<div className="@container/header">
+				<Story />
+			</div>
+		),
+	],
 } satisfies Meta<typeof CommandPaletteButton>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -24,7 +32,7 @@ export const Default: Story = {
 	},
 };
 
-/** Below the large breakpoint, the button shows the icon only, under the same name. */
+/** In a narrow header, under 768 CSS pixels, the button shows the icon only, under the same name. */
 export const Compact: Story = {
 	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
 	play: async ({ canvas }) => {

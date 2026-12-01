@@ -189,6 +189,70 @@ export const GetStartedInMenu: Story = {
 	},
 };
 
+/**
+ * Beside the expanded sidebar, the header gets the room left over, not the window's width: at a
+ * 768 px window that is 512 px. Its words follow that room, so nothing scrolls sideways.
+ */
+export const BesideExpandedSidebar: Story = {
+	args: {
+		session: "signed-in",
+	},
+	decorators: [
+		(Story) => (
+			<div className="w-[32rem]">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas, canvasElement }) => {
+		const header = canvasElement.querySelector("header");
+		await expect(header).not.toBeNull();
+		await expect(header?.scrollWidth).toBeLessThanOrEqual(header?.clientWidth ?? 0);
+		await expect(canvas.getByRole("button", { name: /^Account, /u })).toBeVisible();
+	},
+};
+
+/** A little more room (an 868 px window beside the sidebar) still fits, with the words of the buttons hidden. */
+export const BesideExpandedSidebarWider: Story = {
+	args: {
+		session: "signed-in",
+	},
+	decorators: [
+		(Story) => (
+			<div className="w-[38.25rem]">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvasElement }) => {
+		const header = canvasElement.querySelector("header");
+		await expect(header?.scrollWidth).toBeLessThanOrEqual(header?.clientWidth ?? 0);
+	},
+};
+
+/**
+ * Beside the sidebar on a 1024 px window, the header has 768 px. Search shows its word and key, and
+ * the release tag waits for more room, so the row keeps space to spare in every browser.
+ */
+export const BesideExpandedSidebarWide: Story = {
+	args: {
+		session: "signed-in",
+	},
+	decorators: [
+		(Story) => (
+			<div className="w-[48rem]">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas, canvasElement }) => {
+		const header = canvasElement.querySelector("header");
+		await expect(header?.scrollWidth).toBeLessThanOrEqual(header?.clientWidth ?? 0);
+		await expect(canvas.getByText("Search")).toBeVisible();
+		await expect(canvas.getByText("Send feedback")).toBeVisible();
+	},
+};
+
 export const Mobile: Story = {
 	args: {
 		session: "signed-in",

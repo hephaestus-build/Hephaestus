@@ -26,7 +26,7 @@ export function ProductFeedbackButton({
 					<Button
 						ref={ref}
 						variant="ghost"
-						className="w-8 sm:w-auto"
+						className="w-8 @2xl/header:w-auto"
 						aria-label="Send feedback about Hephaestus"
 						aria-keyshortcuts={shortcutAria(FEEDBACK_SHORTCUT)}
 						onClick={onSendFeedback}
@@ -36,7 +36,7 @@ export function ProductFeedbackButton({
 				}
 			>
 				<MessageSquarePlus data-icon="inline-start" aria-hidden />
-				<span className="hidden sm:inline">Send feedback</span>
+				<span className="hidden @2xl/header:inline">Send feedback</span>
 			</TooltipTrigger>
 			<TooltipContent>
 				<span className="flex items-center gap-2">

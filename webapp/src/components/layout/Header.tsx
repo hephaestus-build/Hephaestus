@@ -91,7 +91,7 @@ export default function Header({
 			<HephaestusLogo
 				className="gap-1 sm:gap-2"
 				markClassName="size-8"
-				wordmarkClassName="text-base max-[400px]:sr-only sm:text-xl"
+				wordmarkClassName="text-base max-[400px]:sr-only @2xl/header:text-xl"
 			/>
 		</span>
 	);
@@ -99,7 +99,7 @@ export default function Header({
 	const isAuthenticated = session === "signed-in";
 
 	return (
-		<header className="flex h-16 shrink-0 items-center justify-between gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+		<header className="@container/header flex h-16 shrink-0 items-center justify-between gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
 			<div className="flex items-center gap-1 px-2 sm:gap-2 sm:px-4">
 				{sidebarTrigger}
 				<div className="flex items-center gap-2">
@@ -130,7 +130,7 @@ export default function Header({
 										target="_blank"
 										rel="noopener noreferrer"
 										aria-label={badge.ariaLabel}
-										className="mt-1 hidden items-center gap-1 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground sm:flex"
+										className="mt-1 hidden items-center gap-1 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground @4xl/header:flex"
 									/>
 								}
 							>
@@ -142,7 +142,9 @@ export default function Header({
 						</Tooltip>
 					) : (
 						<Tooltip>
-							<TooltipTrigger render={<Badge variant="muted" className="hidden sm:inline-flex" />}>
+							<TooltipTrigger
+								render={<Badge variant="muted" className="hidden @4xl/header:inline-flex" />}
+							>
 								<span className={cn("size-1.5 rounded-full", ENV_DOT[badge.tone])} />
 								{badge.label}
 							</TooltipTrigger>

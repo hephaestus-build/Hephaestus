@@ -7,6 +7,14 @@ const meta = {
 	component: ProductFeedbackButton,
 	args: { onSendFeedback: fn() },
 	tags: ["autodocs"],
+	// The button lives in the header and shows its words by the header's width, not the window's.
+	decorators: [
+		(Story) => (
+			<div className="@container/header">
+				<Story />
+			</div>
+		),
+	],
 } satisfies Meta<typeof ProductFeedbackButton>;
 export default meta;
 type Story = StoryObj<typeof meta>;
