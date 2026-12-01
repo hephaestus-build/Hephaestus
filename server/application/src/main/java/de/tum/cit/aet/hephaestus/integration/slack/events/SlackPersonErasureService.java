@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.slack.events;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.conversation.SlackConversatio
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationFeedbackErasure;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +31,7 @@ public class SlackPersonErasureService {
     private final AgentActions actions;
     private final ConnectionService connections;
     private final GitProviderRegistry providers;
+    private final ConversationContextFence contextFence;
 
     public SlackPersonErasureService(
             SlackMessageRepository messageRepository,
@@ -36,13 +39,15 @@ public class SlackPersonErasureService {
             ConversationFeedbackErasure conversationFeedbackErasure,
             AgentActions actions,
             ConnectionService connections,
-            GitProviderRegistry providers) {
+            GitProviderRegistry providers,
+            ConversationContextFence contextFence) {
         this.messageRepository = messageRepository;
         this.threadRepository = threadRepository;
         this.conversationFeedbackErasure = conversationFeedbackErasure;
         this.actions = actions;
         this.connections = connections;
         this.providers = providers;
+        this.contextFence = contextFence;
     }
 
     @Transactional
@@ -72,11 +77,12 @@ public class SlackPersonErasureService {
     }
 
     private void erasePersonInternal(long workspaceId, @Nullable Long accountId, @Nullable String slackUserId) {
-        int messagesBySlackId = 0;
-        if (slackUserId != null && !slackUserId.isBlank()) {
-            eraseRecipient(workspaceId, slackUserId);
-            messagesBySlackId = messageRepository.deleteByWorkspaceIdAndAuthorSlackUserId(workspaceId, slackUserId);
-        }
+        if (slackUserId != null && !slackUserId.isBlank()) eraseRecipient(workspaceId, slackUserId);
+        // The outbox actions come before the fence, and the fence before the messages and the derived results.
+        contextFence.exclude(List.of(workspaceId));
+        int messagesBySlackId = slackUserId == null || slackUserId.isBlank()
+                ? 0
+                : messageRepository.deleteByWorkspaceIdAndAuthorSlackUserId(workspaceId, slackUserId);
         int messagesByAccountId =
                 accountId == null ? 0 : messageRepository.deleteByWorkspaceIdAndAuthorAccountId(workspaceId, accountId);
         int threadsPruned = accountId == null ? 0 : threadRepository.pruneParticipant(workspaceId, accountId);

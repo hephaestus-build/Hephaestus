@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
@@ -32,6 +34,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -46,6 +49,8 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
     private final DerivedResultEraser eraser = mock(DerivedResultEraser.class);
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
+    private final ConversationContextLocks context = mock(ConversationContextLocks.class);
+    private final ReviewRuntimeQuery runtime = mock(ReviewRuntimeQuery.class);
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     @Test
@@ -129,6 +134,37 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         assertThat(runs("success")).isOne();
     }
 
+    /** The fence comes before the review, as every eraser takes it (case 2-S of #5523). */
+    @Test
+    void shouldTakeTheContextFenceBeforeItLocksAReviewWhoseResultsItErases() {
+        var ended = ended(review(1));
+        states(ended);
+
+        sweeper().sweepNow();
+
+        var order = inOrder(context, reviews, eraser);
+        order.verify(context).exclude(List.of(WORKSPACE));
+        order.verify(reviews).lockReviewAndReusers(WORKSPACE, ended.row().getReviewId());
+        order.verify(eraser).erase(WORKSPACE, List.of(ended.result()), AdviceStaleCause.WITHDRAWAL);
+    }
+
+    /** A review that erases no result does not refuse the workspace's turns, even for a moment (case 2-S of #5523). */
+    @Test
+    void shouldTakeNoContextFenceForAReviewWithNoResultsOrWithAnUnfinishedJob() {
+        var empty = ended(review(1));
+        var running = ended(review(2));
+        UUID emptyId = empty.row().getReviewId();
+        UUID runningId = running.row().getReviewId();
+        when(reviews.resultIds(WORKSPACE, emptyId)).thenReturn(List.of());
+        when(runtime.activeJobIds(WORKSPACE, runningId)).thenReturn(Set.of(UUID.randomUUID()));
+        states(empty, running);
+
+        sweeper().sweepNow();
+
+        verify(context, never()).exclude(anyCollection());
+        verify(eraser, never()).erase(anyLong(), any(), any());
+    }
+
     private record Ended(ReviewedVersion row, SubmittedVersions.Ref ref, UUID result) {}
 
     private ReviewedVersion review(long item) {
@@ -183,9 +219,10 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
                 reviews,
                 mock(ResultRepository.class),
                 eraser,
+                context,
                 items,
                 versions,
-                mock(ReviewRuntimeQuery.class),
+                runtime,
                 mock(ReviewJobOutputs.class),
                 new PrivacyJobMetrics(registry),
                 mock(PlatformTransactionManager.class),

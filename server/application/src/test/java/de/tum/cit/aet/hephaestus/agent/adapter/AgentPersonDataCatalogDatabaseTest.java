@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.core.database.PracticeMigrationFixture;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -79,7 +80,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 mock(PersonIdentityResolver.class),
                 mock(ScanReportService.class),
                 mock(AdviceRedaction.class),
-                mock(FeedbackResultErasure.class));
+                mock(FeedbackResultErasure.class),
+                mock(ConversationContextLocks.class));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         var frozen = stores.stream()

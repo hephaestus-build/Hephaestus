@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -28,11 +29,13 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
     private final PersonConversationReplies replies;
+    private final ConversationContextLocks context;
 
     ExternalFeedbackPersonDataStore(
             FeedbackCopyCleanupCustody custody,
             PersonFeedbackAnswerRedaction answers,
             PersonConversationReplies replies,
+            ConversationContextLocks context,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
             String store,
@@ -46,14 +49,22 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
         this.custody = custody;
         this.answers = answers;
         this.replies = replies;
+        this.context = context;
     }
 
     /**
      * Redacts the answers that each copy names, then deletes the copies, in one transaction. A copy names its answer
-     * by the receipt's entry and by the turn that claimed it, also when no receipt bound an entry (#5150).
+     * by the receipt's entry and by the turn that claimed it, also when no receipt bound an entry (#5150). It holds the
+     * context fence of the copies' workspaces before it reads the answers, as a channel erasure does before it reads
+     * the copies, so the two never lock the trees and the copies in opposite orders.
      */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+        context.exclude(querySelected(
+                        "jsonb_build_object('workspaceId',t.workspace_id)::text", "feedback_copy t", selection)
+                .stream()
+                .map(row -> row.path("workspaceId").longValue())
+                .toList());
         var turns = new LinkedHashMap<Long, Set<UUID>>();
         var entries = new LinkedHashSet<UUID>();
         for (var row : querySelected(

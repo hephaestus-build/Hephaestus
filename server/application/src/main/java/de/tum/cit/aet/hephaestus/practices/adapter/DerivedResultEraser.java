@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
+import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceStaleCause;
 import java.util.LinkedHashSet;
@@ -18,6 +20,11 @@ import org.springframework.stereotype.Component;
  * the same rows whether a disconnect, an uninstall or a person's erasure asks (ADR 0024). Callers select the results.
  * The advice written from them loses its text in the same transaction (ADR 0160). Unless the results reach their
  * retention, so do the Hephaestus answers that showed the feedback in a conversation, with what derives from them.
+ *
+ * <p>It locks the reviews, then the results in id order, then reads and locks their feedback, then the copies, as
+ * feedback composition takes them. A composer that cites a selected result shares its key, so its feedback commits
+ * before the read or waits until the results are gone. Unless the results reach their retention, the caller already
+ * holds the workspace's context fence: a caller that takes it too late is refused here.
  */
 @Component
 @ConditionalOnServerRole
@@ -26,6 +33,8 @@ class DerivedResultEraser {
     private final PracticesPrivacyRepository rows;
     private final FeedbackCopyCleanupCustody custody;
     private final ScanReportService reports;
+    private final ResultRepository results;
+    private final ConversationContextLocks context;
     private final AdviceRedaction advice;
     private final PersonFeedbackAnswerRedaction answers;
 
@@ -34,11 +43,13 @@ class DerivedResultEraser {
      * tells the conversation side whether the answers that read advice from them go too.
      */
     int erase(long ws, List<UUID> ids, AdviceStaleCause cause) {
+        if (cause != AdviceStaleCause.RETENTION) context.requireExcluded(ws);
         if (ids.isEmpty()) return 0;
         var selected = ids.toArray(UUID[]::new);
+        reports.eraseResultReferences(ws, ids);
+        results.lockInIdOrder(ws, selected);
         var feedback = rows.feedbackForResults(ws, selected);
         custody.requireAcknowledged(ws, feedback);
-        reports.eraseResultReferences(ws, ids);
         advice.beforeResultsDeleted(ws, ids, cause);
         if (cause != AdviceStaleCause.RETENTION && !feedback.isEmpty()) redactChatAnswers(ws, feedback);
         int erased = rows.deleteFeedbackForResults(ws, selected);

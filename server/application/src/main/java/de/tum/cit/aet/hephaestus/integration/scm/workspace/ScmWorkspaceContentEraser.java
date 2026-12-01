@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.core.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
@@ -47,6 +48,7 @@ public class ScmWorkspaceContentEraser {
     private final OrganizationMembershipRepository organizationMembershipRepository;
 
     private final ApplicationEventPublisher eventPublisher;
+    private final ConversationContextLocks context;
 
     public ScmWorkspaceContentEraser(
             WorkspaceRoots workspaces,
@@ -59,7 +61,8 @@ public class ScmWorkspaceContentEraser {
             WorkspaceRepositoryMonitorService repositoryMonitorService,
             TeamRepository teamRepository,
             OrganizationMembershipRepository organizationMembershipRepository,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            ConversationContextLocks context) {
         this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
@@ -71,6 +74,7 @@ public class ScmWorkspaceContentEraser {
         this.teamRepository = teamRepository;
         this.organizationMembershipRepository = organizationMembershipRepository;
         this.eventPublisher = eventPublisher;
+        this.context = context;
     }
 
     /**
@@ -87,6 +91,8 @@ public class ScmWorkspaceContentEraser {
             return;
         }
 
+        // The event's listeners run in no fixed order, so the fence comes before all of them.
+        context.exclude(List.of(workspaceId));
         // Delete dependent rows before the work they reference.
         eventPublisher.publishEvent(new ScmMirrorErasedEvent(workspaceId));
 

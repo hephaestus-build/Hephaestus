@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.event.ScmMirrorErasedEvent;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -108,6 +109,9 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private ConversationFeedbackErasure slack;
+
+    @Autowired
+    private ConversationContextLocks context;
 
     private Workspace workspace;
     private long teammate;
@@ -220,11 +224,11 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
         long ws = workspace.getId();
         switch (withdrawal) {
-            case SCM_MIRROR_ERASURE ->
-                transactions.executeWithoutResult(status -> events.publishEvent(new ScmMirrorErasedEvent(ws)));
+            // Each withdrawal's production caller holds the workspace's context fence; a retention takes none.
+            case SCM_MIRROR_ERASURE -> underTheFence(ws, () -> events.publishEvent(new ScmMirrorErasedEvent(ws)));
             case OUTLINE_DISCONNECT -> documents.eraseAllDocumentsForWorkspace(ws);
-            case SLACK_DISCONNECT -> slack.eraseAllConversationForWorkspace(ws);
-            case SLACK_CHANNEL_ERASURE -> slack.eraseForThreads(ws, List.of(source));
+            case SLACK_DISCONNECT -> underTheFence(ws, () -> slack.eraseAllConversationForWorkspace(ws));
+            case SLACK_CHANNEL_ERASURE -> underTheFence(ws, () -> slack.eraseForThreads(ws, List.of(source)));
             case SLACK_RETENTION -> slack.expireForThreads(ws, List.of(source));
         }
 
@@ -349,6 +353,13 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
 
         assertThat(answers(turn)).hasSize(2).allSatisfy(this::assertRedacted);
         assertNoEntryHoldsTheWordsAndTheQuestionsStay();
+    }
+
+    private void underTheFence(long ws, Runnable erasure) {
+        transactions.executeWithoutResult(status -> {
+            context.exclude(List.of(ws));
+            erasure.run();
+        });
     }
 
     private static PersonDataContributor step(PersonDataCatalog catalog, String store) {

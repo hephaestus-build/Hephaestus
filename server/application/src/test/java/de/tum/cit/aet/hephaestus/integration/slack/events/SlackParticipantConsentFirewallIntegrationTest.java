@@ -97,6 +97,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private ConversationFeedbackErasure conversationFeedbackErasure;
 
     @Autowired
+    private ConversationContextFence contextFence;
+
+    @Autowired
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
@@ -177,7 +180,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         conversationFeedbackErasure,
                         messages,
                         mock(ConversationEntryService.class),
-                        mock(ConversationContextFence.class),
+                        contextFence,
                         event -> {},
                         (kind, refs) -> {}),
                 /* conversationIngestEnabled */ true,
@@ -241,7 +244,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         conversationFeedbackErasure,
                         mock(AgentActions.class),
                         mock(ConnectionService.class),
-                        mock(GitProviderRegistry.class)),
+                        mock(GitProviderRegistry.class),
+                        contextFence),
                 personWriteFence,
                 subjects);
         var withdrawal = CompletableFuture.runAsync(() -> tx.executeWithoutResult(

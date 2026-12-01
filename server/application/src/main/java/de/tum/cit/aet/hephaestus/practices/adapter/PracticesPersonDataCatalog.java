@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationCopySource;
@@ -90,6 +91,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
     private final ScanReportService reports;
     private final AdviceRedaction advice;
     private final FeedbackResultErasure lateFeedback;
+    private final ConversationContextLocks context;
 
     @Override
     public List<ConversationCopy> conversationCopies(PersonScope person) {
@@ -213,6 +215,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                 custody,
                                 answers,
                                 replies,
+                                context,
                                 jdbc,
                                 mapper,
                                 "feedback_copy",
@@ -318,10 +321,11 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                 "",
                                 -150) {
                             // In this step's transaction, before the delete: feedback and advice written from these
-                            // results, also after the request was admitted, go with them (#5350, ADR 0160).
+                            // results, also after the request was admitted, go with them (#5350, ADR 0160). The fence
+                            // of every workspace comes first, before the first workspace's results.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                                selection.rows().stream()
+                                var byWorkspace = selection.rows().stream()
                                         .collect(Collectors.groupingBy(
                                                 row -> Long.parseLong(Objects.requireNonNull(
                                                         row.columns().get("workspace_id"))),
@@ -329,11 +333,12 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                                 Collectors.mapping(
                                                         row -> UUID.fromString(Objects.requireNonNull(
                                                                 row.columns().get("id"))),
-                                                        Collectors.toList())))
-                                        .forEach((workspace, ids) -> {
-                                            lateFeedback.beforeResultsDeleted(workspace, ids);
-                                            advice.beforeResultsDeleted(workspace, ids, AdviceStaleCause.ERASURE);
-                                        });
+                                                        Collectors.toList())));
+                                context.exclude(byWorkspace.keySet());
+                                byWorkspace.forEach((workspace, ids) -> {
+                                    lateFeedback.beforeResultsDeleted(workspace, ids);
+                                    advice.beforeResultsDeleted(workspace, ids, AdviceStaleCause.ERASURE);
+                                });
                                 return super.erase(selection, frozenScope);
                             }
                         },

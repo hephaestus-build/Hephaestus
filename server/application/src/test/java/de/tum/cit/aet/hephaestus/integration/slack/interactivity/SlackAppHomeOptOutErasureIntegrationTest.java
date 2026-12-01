@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.WeeklyDigestSubscriptions;
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
@@ -109,6 +110,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     private ConversationFeedbackErasure conversationFeedbackErasure;
 
     @Autowired
+    private ConversationContextFence contextFence;
+
+    @Autowired
     private ResultRepository practiceResultRepository;
 
     @Autowired
@@ -198,7 +202,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                                 conversationFeedbackErasure,
                                 mock(AgentActions.class),
                                 mock(ConnectionService.class),
-                                mock(GitProviderRegistry.class)),
+                                mock(GitProviderRegistry.class),
+                                contextFence),
                         personWriteFence,
                         identityResolver),
                 journal,

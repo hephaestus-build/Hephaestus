@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -54,6 +55,9 @@ class PracticeAdviceCustodyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private ConversationContextLocks context;
 
     @Autowired
     private PlatformTransactionManager platformTransactions;
@@ -177,8 +181,10 @@ class PracticeAdviceCustodyIntegrationTest extends BaseIntegrationTest {
         UUID seen = revision(entry, 2, List.of(kept.getId()), List.of(withdrawn.getId()));
         UUID unrelated = revision(entry, 3, List.of(kept.getId()), List.of());
 
-        transactions.executeWithoutResult(
-                status -> withdrawal.erase(ws, List.of(withdrawn.getId()), AdviceStaleCause.WITHDRAWAL));
+        transactions.executeWithoutResult(status -> {
+            context.exclude(List.of(ws));
+            withdrawal.erase(ws, List.of(withdrawn.getId()), AdviceStaleCause.WITHDRAWAL);
+        });
 
         assertThat(exists("result", withdrawn.getId())).isFalse();
         assertStale(cited);

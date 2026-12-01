@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
@@ -34,7 +35,8 @@ class CopiedIdentityErasureOrderTest {
                         mock(PersonIdentityResolver.class),
                         mock(ScanReportService.class),
                         mock(AdviceRedaction.class),
-                        mock(FeedbackResultErasure.class))
+                        mock(FeedbackResultErasure.class),
+                        mock(ConversationContextLocks.class))
                 .contributors();
         int identities = stores.stream()
                 .filter(store -> store.store().equals("review_item_copied_identity"))
