@@ -13824,7 +13824,7 @@ export const ReviewFeedbackSortSchema = {
 export const ReviewFileCoverageSchema = {
 	type: "object",
 	description:
-		"Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>HIDDEN</code> and\n <code>UNAVAILABLE</code> carry empty lists and no counts. Files and excluded files each list at most 10,000 entries in path\n order.",
+		"Which files a review covered, practice by practice. Only <code>SHOWN</code> carries rows: <code>UNAVAILABLE</code> carries empty\n lists and no counts. A team review that the reader may not read answers as an unknown review, so this read never\n answers <code>HIDDEN</code>. Files and excluded files each list at most 10,000 entries in path order.",
 	properties: {
 		contentState: {
 			$ref: "#/components/schemas/ReviewContentState",

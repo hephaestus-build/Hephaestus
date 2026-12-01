@@ -13,7 +13,7 @@ describe("withheldContentWords", () => {
 	});
 
 	// A public operation's enum is open (ADR 0103 rule 3): a newer server may send a state this client does not know.
-	it("shows no content for a state it does not know", () => {
+	it("reads a state it does not know as the line that claims no cause", () => {
 		expect(withheldContentWords("RESTRICTED")).toBe(WITHHELD_CONTENT.HIDDEN);
 	});
 });

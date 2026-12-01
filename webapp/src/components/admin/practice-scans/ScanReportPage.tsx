@@ -12,7 +12,7 @@ import {
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
+import { withheldContentWords } from "@/components/practice-vocabulary/review-content-state";
 import {
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
@@ -162,7 +162,7 @@ function ScanHeading({ scan }: { scan: ScanDetail }) {
 	);
 }
 
-/** A team scan shows where it stands and how far it got, and none of what it found. */
+/** A scan whose content the read does not show tells where it stands and how far it got, and nothing more. */
 function WithheldScan({ workspaceSlug, scan }: { workspaceSlug: string; scan: ScanDetail }) {
 	return (
 		<PageLayout>
@@ -173,7 +173,7 @@ function WithheldScan({ workspaceSlug, scan }: { workspaceSlug: string; scan: Sc
 				</header>
 			</div>
 			<p className="text-sm text-muted-foreground">{progressSentence(scan)}</p>
-			<p className="text-sm text-muted-foreground">{WITHHELD_CONTENT.HIDDEN}</p>
+			<p className="text-sm text-muted-foreground">{withheldContentWords(scan.contentState)}</p>
 		</PageLayout>
 	);
 }
