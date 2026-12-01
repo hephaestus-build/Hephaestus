@@ -311,10 +311,13 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
             @Param("conversationIdleSeconds") long conversationIdleSeconds,
             @Param("batch") int batch);
 
-    /** The ready sandboxes of every workspace. A ready sandbox called the gateway, so its claim existed then. */
-    @WorkspaceAgnostic("The reaper compares the ready sandboxes of every workspace with the claims of the namespace")
-    @Query(value = "SELECT" + COLUMNS + "FROM agent_sandbox WHERE state = 'READY' ORDER BY id", nativeQuery = true)
-    List<SandboxRow> findReady();
+    /**
+     * The sandboxes of every workspace, in every state; the sandbox capacity bounds them. A ready sandbox called the
+     * gateway, so its claim existed then.
+     */
+    @WorkspaceAgnostic("The reaper compares the sandboxes of every workspace with the claims of the namespace")
+    @Query(value = "SELECT" + COLUMNS + "FROM agent_sandbox ORDER BY id", nativeQuery = true)
+    List<SandboxRow> findRows();
 
     /** Takes back a ready sandbox whose claim is gone, if it is still ready with that claim. */
     @Query(value = """

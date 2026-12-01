@@ -97,7 +97,7 @@ de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.countLive(j
 de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.findClaimNames(java.util.Collection)
 de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.findDeleting(int)
 de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.findLiveSubjects(java.util.Collection)
-de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.findReady()
+de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.findRows()
 de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.limitClaimTransaction(long)
 de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.maintenanceBarrierLifted()
 de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxRepository.retire(long, long, long, int)

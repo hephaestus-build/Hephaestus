@@ -1443,6 +1443,50 @@ tests:
         alertname: HephaestusAgentQueueStalled
         exp_alerts: []
 
+  # As after the November 30 rollout: the pool holds its reviews for starting sandboxes whose Pods exited, and no review
+  # sandbox has a running claim. Another pool that is only full stays quiet.
+  - name: a pool held for a starting sandbox while no review sandbox runs fires after ten minutes
+    interval: 1m
+    input_series:
+      - series: 'agent_review_pool_held{job="hephaestus",instance="server:9090",pool="own-model-1",reason="starting"}'
+        values: "734x14"
+      - series: 'agent_review_pool_held{job="hephaestus",instance="server:9090",pool="shared-1",reason="full"}'
+        values: "12x14"
+      - series: 'agent_sandbox_sandboxes{job="hephaestus",instance="server:9090",kind="review",state="ready",claim="finished"}'
+        values: "3x14"
+      - series: 'agent_sandbox_sandboxes{job="hephaestus",instance="server:9090",kind="review",state="ready",claim="running"}'
+        values: "0x14"
+      - series: 'agent_sandbox_sandboxes{job="hephaestus",instance="server:9090",kind="review",state="requested",claim="running"}'
+        values: "0x14"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: HephaestusReviewPoolHeldWithoutSandbox
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: HephaestusReviewPoolHeldWithoutSandbox
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              pool: own-model-1
+            exp_annotations:
+              summary: A model pool holds its reviews for a starting sandbox while no review sandbox runs
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  # A review sandbox that starts has a running claim, on one of two servers: the pool waits for it, and nothing fires.
+  - name: a pool held for a sandbox that is really starting does not fire
+    interval: 1m
+    input_series:
+      - series: 'agent_review_pool_held{job="hephaestus",instance="server:9090",pool="own-model-1",reason="starting"}'
+        values: "40x14"
+      - series: 'agent_sandbox_sandboxes{job="hephaestus",instance="server:9090",kind="review",state="requested",claim="running"}'
+        values: "1x14"
+      - series: 'agent_sandbox_sandboxes{job="hephaestus",instance="server-b:9090",kind="review",state="requested",claim="running"}'
+        values: "0x14"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: HephaestusReviewPoolHeldWithoutSandbox
+        exp_alerts: []
+
   # A turn waits more than a minute from minute 2 on, on one of two servers. The other server and the other bands do not
   # change the answer.
   - name: an interactive run that waits more than a minute fires after a minute

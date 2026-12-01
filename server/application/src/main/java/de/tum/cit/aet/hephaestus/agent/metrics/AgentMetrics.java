@@ -31,8 +31,14 @@ public final class AgentMetrics {
      * holds its domain row, {@code model_pool} while its model pool has no room for another review.
      */
     public static final String AGENT_RUN_DEFERRED = "agent.run.deferred";
-    /** Due measuring reviews that the last dispatch pass held for their model pool, by pool. */
+    /**
+     * Due measuring reviews that the last dispatch pass held for their model pool, by pool and reason: {@code starting}
+     * while a started sandbox of the pool has not claimed its run, {@code admitted} after the pass admitted one,
+     * {@code full}, {@code congested} or {@code spacing}.
+     */
     public static final String AGENT_REVIEW_POOL_HELD = "agent.review.pool.held";
+    /** Seconds that the oldest starting sandbox of each pool has kept the pool's place; 0 when none does. */
+    public static final String AGENT_REVIEW_POOL_STARTING_AGE_SECONDS = "agent.review.pool.starting_age_seconds";
     /** From a measuring review's submission to its first admission by its model pool, by pool. */
     public static final String AGENT_REVIEW_POOL_ADMISSION_WAIT = "agent.review.pool.admission.wait";
 
@@ -45,6 +51,8 @@ public final class AgentMetrics {
      * for a live sandbox whose claim reports that its Pod exited, or {@code orphan}.
      */
     public static final String AGENT_SANDBOX_REAPED = "agent.sandbox.reaped";
+    /** Sandbox rows by kind, state and claim phase ({@code running}, {@code finished} or {@code missing}). */
+    public static final String AGENT_SANDBOX_SANDBOXES = "agent.sandbox.sandboxes";
     /** Ticks or claim deletes of the sandbox reaper that failed; each is tried again on the next tick. */
     public static final String AGENT_SANDBOX_REAPER_FAILURE = "agent.sandbox.reaper.failure";
     /** Dispatch passes that failed to request a due run's sandbox; each is tried again at the next pass. */

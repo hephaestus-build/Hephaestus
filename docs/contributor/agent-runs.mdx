@@ -374,7 +374,7 @@ The sandbox's next pull answers `410`, and its driver stops. The dispatch starts
 A composition, a conversation and product feedback do not count and are not held.
 A held review starts no clock: its deadline, lease and work deadline start at its claim, and a review run has no start window.
 Its provider outage window counts from its first admission, not from its submission.
-`agent_review_pool_held` shows the reviews that the last dispatch pass with room held for each pool, and `agent_review_pool_admission_wait_seconds` how long reviews waited for their first admission.
+`agent_review_pool_held` shows the reviews that the last dispatch pass with room held for each pool, by the reason of the refusal (`practices.spi.ReviewHoldReason`). `agent_review_pool_starting_age_seconds` shows how long the oldest starting sandbox of each pool has kept its place. `ReviewDispatchHolds` gives the same reasons for the due reviews of one workspace. It reads the rows at call time, so every server gives the same answer, and it names no pool. A pool that would admit a review takes one in each pass, so it counts its reviews as `ADMITTED`. `agent_review_pool_admission_wait_seconds` shows how long reviews waited for their first admission.
 
 An unavailable observation leaves the review queued.
 The Kubernetes readiness check also fails while a namespace informer cannot list or watch its resources.
@@ -889,7 +889,7 @@ The alert `HephaestusAgentSandboxUnisolated` fires on each such sandbox.
   The claim holds a run before its attempt starts, so the sandbox has nothing of that attempt.
   When the hold lifts or runs out, the run is due again, and the dispatch starts a new sandbox for it.
 
-Next, the reaper lists the claims of the namespace once. It reads the `READY` rows before the list.
+Next, the reaper lists the claims of the namespace once. It reads the rows before the list. It counts the rows by kind, state and claim phase in `agent_sandbox_sandboxes` (`SandboxCensus`), before the pass changes them.
 It takes back a `READY` sandbox whose claim is not in the list (`lost`). A `REQUESTED` sandbox can still be creating its claim, so only the start limit takes it back.
 It also takes back a `REQUESTED` or `READY` sandbox whose claim has the condition `Finished=True` (`finished`).
 The controller sets this condition only when the sandbox's Pod is in a terminal phase, as when the Pod exited at a server rollout.

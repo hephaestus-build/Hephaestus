@@ -35,6 +35,7 @@ public class AgentSandboxReaper {
     private final AgentCapacityProperties capacity;
     private final TransactionTemplate transactions;
     private final MeterRegistry meters;
+    private final SandboxCensus census;
 
     AgentSandboxReaper(
             AgentSandboxRepository sandboxes,
@@ -49,6 +50,7 @@ public class AgentSandboxReaper {
         this.capacity = capacity;
         this.transactions = transactions;
         this.meters = meters;
+        this.census = new SandboxCensus(meters);
         // Registered at start, so an alert on a count that is still zero has a series to read.
         meters.counter(AgentMetrics.AGENT_SANDBOX_REAPER_FAILURE);
         for (String reason : REASONS) meters.counter(AgentMetrics.AGENT_SANDBOX_REAPED, "reason", reason);
@@ -59,8 +61,12 @@ public class AgentSandboxReaper {
             retire();
             // Read before the claims: a row that was ready then had its claim, so a claim missing from the later list
             // is gone, not still being created.
-            var ready = sandboxes.findReady();
+            var rows = sandboxes.findRows();
             var listed = claims.list();
+            census.record(rows, listed);
+            var ready = rows.stream()
+                    .filter(row -> AgentSandboxState.READY.name().equals(row.getState()))
+                    .toList();
             var names = listed.stream().map(SandboxClaims.ListedClaim::name).toList();
             var lost = takeBackLost(ready, names);
             takeBackFinished(listed);

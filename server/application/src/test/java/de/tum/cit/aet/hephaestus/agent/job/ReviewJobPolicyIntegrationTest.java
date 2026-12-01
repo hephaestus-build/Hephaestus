@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -89,6 +90,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentProgress;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
@@ -105,6 +107,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.sql.Timestamp;
@@ -1892,6 +1895,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         pass.ended();
         assertThat(held(meters, pool)).isEqualTo(1);
+        assertThat(held(meters, pool, "admitted")).isEqualTo(1);
 
         // The first review's sandbox starts but has not claimed its run yet: it still holds the pool's place.
         startSandbox(first);
@@ -1900,6 +1904,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(next.admits(due(third))).isFalse();
         next.ended();
         assertThat(held(meters, pool)).isEqualTo(2);
+        assertThat(held(meters, pool, "starting"))
+                .as("the reason names the starting sandbox")
+                .isEqualTo(2);
+        assertThat(held(meters, pool, "admitted")).isZero();
+        assertThat(startingAge(meters, pool))
+                .as("the starting sandbox's place has an age")
+                .isNotNull();
 
         var empty = admission.pass(reviews);
         empty.ended();
@@ -1960,6 +1971,44 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_sandbox WHERE claim_name = ?", Long.class, claim))
                 .isZero();
+    }
+
+    @Test
+    void shouldTellAWorkspaceWhyItsDueReviewsWaitFromTheRowsAndNothingOfAnotherWorkspace() {
+        var pool = poolScenario();
+        var first = queued(pool.selected());
+        queued(pool.selected());
+        var other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("other-" + UUID.randomUUID()));
+        // A fresh admission, as a server that ran no dispatch pass answers.
+        var holds = SandboxReviewClaims.poolAdmission(context, pool.pools());
+
+        assertThat(holds.heldByReason(workspace.getId()))
+                .as("an idle pool takes one review in each pass, so both wait for their turn")
+                .containsExactly(entry(ReviewHoldReason.ADMITTED, 2L));
+        assertThat(holds.oldestStartingHold(workspace.getId())).isEmpty();
+
+        // As on November 30: the first review's sandbox started, and it never claimed its run.
+        startSandbox(first, "READY");
+
+        assertThat(holds.heldByReason(workspace.getId()))
+                .as("the review with its own sandbox is not held; the other waits for that sandbox")
+                .containsExactly(entry(ReviewHoldReason.STARTING, 1L));
+        assertThat(holds.oldestStartingHold(workspace.getId())).isPresent();
+        assertThat(holds.heldByReason(other.getId()))
+                .as("another workspace that has no due review sees nothing of this pool")
+                .isEmpty();
+        assertThat(holds.oldestStartingHold(other.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldTellAWorkspaceThatItsReviewWaitsForAFullPool() {
+        var pool = poolScenario();
+        var job = queued(pool.selected());
+        // Another workspace's review holds more sessions than the pool has.
+        runningMeasurement(pool, job, Instant.now().minus(Duration.ofMinutes(2)), 32);
+
+        assertThat(SandboxReviewClaims.poolAdmission(context, pool.pools()).heldByReason(workspace.getId()))
+                .containsExactly(entry(ReviewHoldReason.FULL, 1L));
     }
 
     @Test
@@ -2024,11 +2073,26 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "review:" + job.getId());
     }
 
+    /** The held reviews of the pool, over every reason. */
     private static double held(SimpleMeterRegistry meters, PoolScenario pool) {
+        return meters.find(AgentMetrics.AGENT_REVIEW_POOL_HELD).tag("pool", pool.slug()).gauges().stream()
+                .mapToDouble(Gauge::value)
+                .sum();
+    }
+
+    private static double held(SimpleMeterRegistry meters, PoolScenario pool, String reason) {
         var gauge = meters.find(AgentMetrics.AGENT_REVIEW_POOL_HELD)
                 .tag("pool", pool.slug())
+                .tag("reason", reason)
                 .gauge();
         return gauge == null ? 0 : gauge.value();
+    }
+
+    private static @Nullable Double startingAge(SimpleMeterRegistry meters, PoolScenario pool) {
+        var gauge = meters.find(AgentMetrics.AGENT_REVIEW_POOL_STARTING_AGE_SECONDS)
+                .tag("pool", pool.slug())
+                .gauge();
+        return gauge == null ? null : gauge.value();
     }
 
     @Test
