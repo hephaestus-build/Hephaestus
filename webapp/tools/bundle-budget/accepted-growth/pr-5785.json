@@ -4,7 +4,7 @@
 			"load": "entry",
 			"gzipBytes": 403500,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5785",
-			"reason": "The command palette: the entry adds the header button, the Cmd+K listener and UI SDK's live-region announcer, which now loads with every page; UI SDK Command loads in its own chunk on the first open."
+			"reason": "The command palette: the entry adds the header button, the Cmd+K listener and the palette's lazy-load wiring; UI SDK Command and its announcer load in their own chunks on the first open."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
