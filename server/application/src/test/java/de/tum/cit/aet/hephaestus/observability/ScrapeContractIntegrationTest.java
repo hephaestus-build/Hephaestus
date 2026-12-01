@@ -37,7 +37,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
         properties = {
             "hephaestus.test.context=scrape-contract",
             "hephaestus.database.backup.namespace=hephaestus",
-            "hephaestus.database.backup.cron-jobs=hephaestus-postgresql-backup-full,hephaestus-postgresql-backup-diff"
+            "hephaestus.database.backup.cron-jobs=hephaestus-postgresql-backup-full,hephaestus-postgresql-backup-diff",
+            "hephaestus.database.backup.coverage=SCHEDULED"
         })
 class ScrapeContractIntegrationTest extends BaseIntegrationTest {
 

@@ -126,6 +126,9 @@ postgresql:
   # same CA as PostgreSQL. docs/admin/backup-restore.mdx § Back up the database.
   backup:
     enabled: false
+    # true states that you back up the bundled PostgreSQL another way. Without enabled or this, the install notes
+    # warn and HephaestusBackupNotConfigured fires: the database then has no recovery point.
+    externallyManaged: false
     # A cert-manager TLS Secret for CN hephaestus-backup, signed by the PostgreSQL CA.
     clientTlsSecret: ""
     s3:

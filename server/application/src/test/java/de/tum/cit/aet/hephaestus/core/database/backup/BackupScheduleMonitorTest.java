@@ -40,8 +40,9 @@ class BackupScheduleMonitorTest extends BaseUnitTest {
             }
             return Optional.ofNullable(schedules.get(name));
         };
-        monitor = new BackupScheduleMonitor(
-                reader, new BackupScheduleProperties("hephaestus", List.of(FULL, DIFF)), clock, registry);
+        var properties = new BackupScheduleProperties(
+                "hephaestus", List.of(FULL, DIFF), BackupScheduleProperties.Coverage.SCHEDULED);
+        monitor = new BackupScheduleMonitor(reader, properties, clock, registry);
     }
 
     @Test

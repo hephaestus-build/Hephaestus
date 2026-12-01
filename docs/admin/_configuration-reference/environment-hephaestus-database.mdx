@@ -2,6 +2,7 @@
 
 | Variable | Setting | Application default | Containers | Description |
 | --- | --- | --- | --- | --- |
+| `HEPHAESTUS_DATABASE_BACKUP_COVERAGE` | `hephaestus.database.backup.coverage` |  | `server` | Who backs up the database. The chart sets it from whether it runs the bundled PostgreSQL, takes its scheduled backups, or the operator backs the database up another way. Without it, the server reports a backup: only the chart knows that a bundled database has none. |
 | `HEPHAESTUS_DATABASE_BACKUP_CRONJOBS` | `hephaestus.database.backup.cron-jobs` |  | `server` | Names of the backup CronJobs, comma-separated. The chart sets them with backups on; unset, the server reads no schedule and reports no backup age. |
 | `HEPHAESTUS_DATABASE_BACKUP_NAMESPACE` | `hephaestus.database.backup.namespace` |  | `server` | The namespace of the backup CronJobs. The chart sets it to the release namespace with backups on. |
 | `HEPHAESTUS_DATABASE_VOLUME_SIZE` | `hephaestus.database.volume-size` |  | `server` | Size of the bundled PostgreSQL's volume. The chart sets it; empty reports no volume capacity. |

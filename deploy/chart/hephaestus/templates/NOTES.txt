@@ -14,10 +14,11 @@ Run the sandbox isolation gate against each sandbox template before you connect 
 {{ else -}}
 The sandboxes are off (sandbox.enabled=false), so practice reviews and conversation turns do not run.
 {{ end -}}
-{{ if and .Values.postgresql.bundled (not .Values.postgresql.backup.enabled) }}
+{{ if eq (include "hephaestus.backupCoverage" .) "NONE" }}
 WARNING: the bundled PostgreSQL has no backup. postgresql.backup.enabled is false, so the chart does
 not archive the WAL and takes no backup. If the PostgreSQL volume is lost, all data of every
-workspace is lost. Enable the chart's pgBackRest backup, or back up the volume yourself:
+workspace is lost, and the alert HephaestusBackupNotConfigured fires. Enable the chart's pgBackRest
+backup. If you back up the database another way, set postgresql.backup.externallyManaged=true:
 
   https://docs.hephaestus.build/admin/backup-restore#back-up-the-database
 

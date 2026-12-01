@@ -844,6 +844,23 @@ groups:
           summary: A privacy fact has waited over five minutes for its journal bucket copy
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  # Whether the database has a backup. Every server reports it, so the chart renders this group with backups off too.
+  - name: hephaestus-backup-coverage
+    rules:
+      # 0 only when the chart runs the bundled PostgreSQL with neither postgresql.backup.enabled nor
+      # postgresql.backup.externallyManaged (BackupCoverageGauge). An hour lets an upgrade that enables backups roll out.
+      - alert: HephaestusBackupNotConfigured
+        expr: max by (namespace) (database_backup_configured{job="hephaestus"}) == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: The bundled PostgreSQL has no scheduled backup
+          description: >-
+            No recovery point exists. Enable postgresql.backup, or set postgresql.backup.externallyManaged: true if
+            you back up the database another way.
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   # The bundled PostgreSQL's backups. The server reports their age only when the chart gives it the backup CronJobs,
   # and the chart renders this group only then (hephaestus.backupsRead), so the rule and its metric exist together.
   - name: hephaestus-backups

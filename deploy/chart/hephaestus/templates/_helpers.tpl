@@ -1204,6 +1204,19 @@ needs the Kubernetes API, with only the Role of templates/postgresql-backup.yaml
 {{- end -}}
 
 {{/*
+Who backs up the database, for the server's database_backup_configured: SCHEDULED with the chart's backups, EXTERNAL
+when the operator states another backup or runs the database outside the chart, NONE when nobody backs up the bundled
+PostgreSQL.
+*/}}
+{{- define "hephaestus.backupCoverage" -}}
+{{- if not .Values.postgresql.bundled -}}EXTERNAL
+{{- else if .Values.postgresql.backup.enabled -}}SCHEDULED
+{{- else if .Values.postgresql.backup.externallyManaged -}}EXTERNAL
+{{- else -}}NONE
+{{- end -}}
+{{- end -}}
+
+{{/*
 "true" when the server reaches the Kubernetes API: for the sandboxes, for the backup schedules, or, once the operator
 states the API endpoint, for the revision of its rollout (docs/admin/instance-admin.mdx § Update checks).
 */}}

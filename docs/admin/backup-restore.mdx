@@ -38,8 +38,18 @@ The backup Jobs do not mount the PostgreSQL volume.
 They read the data directory through the pgBackRest TLS server in the PostgreSQL Pod.
 That server admits only a client certificate for the common name `hephaestus-backup` that `ca.crt` signed.
 
+Backups are off by default, because they need a bucket and its credentials.
+While they are off, the chart archives no WAL and takes no backup, so no recovery point exists.
+If the PostgreSQL volume is lost, all data of every workspace is lost.
 While the bundled PostgreSQL runs without backups, each `helm install` and `helm upgrade` prints a warning that links to this section.
-The chart cannot see a backup that you take yourself, for example a volume snapshot. In that case, the warning stays.
+After one hour, the alert `HephaestusBackupNotConfigured` also fires ([Alert rules](./alert-rules)).
+
+The chart cannot see a backup that you take yourself, for example a volume snapshot.
+If you back up the database another way, set `postgresql.backup.externallyManaged: true`.
+This value states that the backup is your responsibility.
+It stops the warning and the alert, and it changes nothing else.
+Test a restore of your own backup, as [Isolated restore drill](#isolated-restore-drill) describes.
+With an external database (`postgresql.bundled: false`), the backup is also your responsibility, and the chart gives no warning.
 
 1. Create a bucket for this instance alone, and an identity with read, write and delete rights in it.
 2. Add `BACKUP_S3_KEY` and `BACKUP_S3_KEY_SECRET` to the release Secret.

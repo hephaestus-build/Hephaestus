@@ -38,6 +38,10 @@ They need these target labels from the scrape configuration:
 The rule of the group `hephaestus-backups`, `HephaestusBackupStale`, reads the server's metrics with the same labels.
 The server reports the backup age only with the bundled PostgreSQL's backups on, and the chart renders the group only then.
 
+The rule of the group `hephaestus-backup-coverage`, `HephaestusBackupNotConfigured`, also reads the server's metrics with the same labels.
+Each server reports whether the database has a backup, so the chart always renders this group.
+The rule also groups by `namespace`, so that one alert names each release.
+
 The rules of the group `hephaestus-postgresql` need `job="postgresql"` on the PostgreSQL exporter target.
 
 `HephaestusMetricsUnavailable` fires only for a target that Prometheus still discovers.
@@ -197,6 +201,7 @@ For the volume rules, change their name patterns.
 | `HephaestusServerDown` | `kube_deployment_status_replicas_available` of the server Deployment, while its desired replicas are above 0 | No available server means that the API is down and every provider delivery fails. The wait covers the start of a replacement pod. A Deployment scaled to 0 for maintenance does not fire. A server that is unavailable for a shorter time than the wait does not fire. `HephaestusWebhookRedeliveriesRequested` can then fire for the GitHub deliveries that it lost, when they reach its threshold. Deliveries of other providers have no such alert |
 | `HephaestusServerUnready` | `kube_deployment_status_replicas_unavailable` of the server Deployment, while another replica is available | The other replicas serve, so this is a warning. The wait is longer than the 10 minutes that a new pod waits for the schema |
 | `HephaestusBackupStale` | The server's age of the newest successful full or differential backup, `database_backup_age_seconds`, for 15 minutes. Before the first success, the age counts from the creation of the backup CronJobs. A failed read or a missing CronJob reports an infinite age ([Backup metrics](./metrics#backup-metrics)) | A differential backup runs each day. The hours above one day let a full backup run |
+| `HephaestusBackupNotConfigured` | `database_backup_configured` is 0 on every server of a namespace, for one hour. It is 0 only for the bundled PostgreSQL with neither `postgresql.backup.enabled` nor `postgresql.backup.externallyManaged` ([Back up the database](./backup-restore#back-up-the-database)) | With no backup, a lost volume loses all data. This is a warning, because no data is lost yet. The hour lets an upgrade that turns on the backups roll out |
 | `HephaestusPostgresVolumeFilling` | Free space of the PostgreSQL volume | A failed WAL archive fills the volume. The warning gives time to repair the archive. The critical level comes shortly before PostgreSQL stops. The warning covers only the band above the critical level, so the two never fire together |
 | `HephaestusNodeMetricsUnavailable` | `up` of each target with `job="node"` | Without the target's series, the disk and memory rules cannot fire for its node. Five minutes let a restart of node-exporter or of the host pass |
 | `HephaestusHostFirewallPolicyDrift` | `host_firewall_policy_ok == 0` | Two minutes of failed checks indicate policy drift or a broken check |
