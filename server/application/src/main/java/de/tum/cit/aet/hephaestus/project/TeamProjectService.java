@@ -209,7 +209,8 @@ public class TeamProjectService {
 
     /**
      * The team that the link leads to, and what joining it means. It locks and writes nothing. The person's own
-     * standing is checked at the join; a person outside the workspace never reaches this.
+     * standing is checked at the join: an instance admin whom the workspace filter lets in sees the team here, and the
+     * join refuses them.
      */
     @Transactional(readOnly = true)
     public TeamProjectJoinPreviewDTO previewJoin(long workspaceId, String token) {

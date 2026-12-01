@@ -18,5 +18,9 @@
         </createTable>
         <addUniqueConstraint tableName="project_team_join_link" columnNames="token" constraintName="uk_project_team_join_link_token"/>
         <addForeignKeyConstraint baseTableName="project_team_join_link" baseColumnNames="team_id,workspace_id" constraintName="sfk_project_team_join_link_team" onDelete="CASCADE" referencedTableName="project_team" referencedColumnNames="id,workspace_id"/>
+        <createIndex tableName="project_team_join_link" indexName="idx_project_team_join_link_team">
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
     </changeSet>
 </databaseChangeLog>

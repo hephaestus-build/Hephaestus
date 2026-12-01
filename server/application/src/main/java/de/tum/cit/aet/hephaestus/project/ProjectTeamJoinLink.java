@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.project;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -19,7 +20,8 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(
         name = "project_team_join_link",
-        uniqueConstraints = @UniqueConstraint(name = "uk_project_team_join_link_token", columnNames = "token"))
+        uniqueConstraints = @UniqueConstraint(name = "uk_project_team_join_link_token", columnNames = "token"),
+        indexes = @Index(name = "idx_project_team_join_link_team", columnList = "team_id, workspace_id"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProjectTeamJoinLink {
