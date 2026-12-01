@@ -20,6 +20,7 @@ import {
 	expectSectionLines,
 	expectSectionsFold,
 } from "@/stories/section-lines";
+import { Stateful } from "@/stories/stateful";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { expectGenuinelyDisabled } from "@/test/controls";
 import { levelsOpenedBy } from "@/test/detail-stack";
@@ -28,7 +29,7 @@ import { precedes } from "@/test/dom";
 import { resultDetail, reviewResultDetail } from "./fixtures";
 import { forgetLevelFolds } from "./level-folds";
 import { SHEET_SECTIONS } from "./RecordSheet";
-import { ResultLevel } from "./ResultLevel";
+import { ResultLevel, type ResultLevelProps } from "./ResultLevel";
 import { resultLevel } from "./review-levels";
 
 const ready = (result: ReviewResultDetail) => ({ status: "ready" as const, result });
@@ -418,6 +419,83 @@ export const MarkIncorrect: Story = {
 			"The 404 comes from the router, not the cache.",
 		);
 		await waitFor(async () => expect(screen.queryByRole("textbox", { name: "Reason" })).toBeNull());
+	},
+};
+
+const unmarked: ReviewResultDetail = { ...reviewResultDetail, disagreements: [], marks: [] };
+const markByKeyboard = fn<ResultLevelProps["onMark"]>(async () => undefined);
+
+/**
+ * Marking from the keyboard. Escape closes only the popover, not the level under it. A mark that
+ * saves turns the same trigger into Remove mark, so focus stays where the reader was.
+ */
+export const MarkIncorrectByKeyboard: Story = {
+	args: { result: ready(unmarked), onMark: markByKeyboard },
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<Stateful initial={unmarked}>
+			{(result, setResult) => (
+				<InLevelStack entry={resultLevel(result.id)} path={args.path}>
+					{(level) => (
+						<ResultLevel
+							{...args}
+							{...level}
+							result={ready(result)}
+							onMark={async (kind, reason) => {
+								await markByKeyboard(kind, reason);
+								// The route's answer: the result read again with its new mark.
+								setResult({
+									...result,
+									markedIncorrectAt: hoursBefore(0),
+									marks: [mark({ id: "mark-new", kind, reason, createdAt: hoursBefore(0) })],
+								});
+							}}
+						/>
+					)}
+				</InLevelStack>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, userEvent }) => {
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		const trigger = panel.getByRole("button", { name: "Mark incorrect" });
+		trigger.focus();
+		await userEvent.keyboard("{Enter}");
+		const popover = await screen.findByRole("dialog", {
+			name: "Mark this observation incorrect",
+		});
+		const reason = within(popover).getByRole("textbox", { name: "Reason" });
+		await waitFor(async () => expect(reason).toHaveFocus());
+
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () =>
+			expect(screen.queryByRole("dialog", { name: "Mark this observation incorrect" })).toBeNull(),
+		);
+		await expect(panelElement).toBeVisible();
+		await expect(args.path.onClose).not.toHaveBeenCalled();
+		await waitFor(async () => expect(trigger).toHaveFocus());
+
+		await userEvent.keyboard("{Enter}");
+		const again = await screen.findByRole("dialog", { name: "Mark this observation incorrect" });
+		await waitFor(async () =>
+			expect(within(again).getByRole("textbox", { name: "Reason" })).toHaveFocus(),
+		);
+		await userEvent.keyboard("The 404 comes from the router.");
+		await userEvent.tab();
+		await userEvent.tab();
+		await expect(within(again).getByRole("button", { name: "Mark incorrect" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(markByKeyboard).toHaveBeenCalledWith(
+			"INCORRECT",
+			"The 404 comes from the router.",
+		);
+
+		await waitFor(async () =>
+			expect(screen.queryByRole("dialog", { name: "Mark this observation incorrect" })).toBeNull(),
+		);
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		await expect(trigger).toHaveAccessibleName("Remove mark");
 	},
 };
 

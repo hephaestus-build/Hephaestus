@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 
 import type { PracticeScriptRun, ReviewDetail, ReviewJob } from "@/api/types.gen";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
@@ -16,6 +16,7 @@ import {
 	expectSectionLines,
 	expectSectionsFold,
 } from "@/stories/section-lines";
+import { Stateful } from "@/stories/stateful";
 import { minutesBefore } from "@/stories/story-clock";
 import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 
@@ -407,6 +408,76 @@ export const Running: Story = {
 		const execution = within(panel.getByRole("list", { name: "Timing" }));
 		execution.getByText("Running");
 		await expect(execution.queryByText("Nothing to process")).toBeNull();
+	},
+};
+
+/**
+ * Cancel review from the keyboard. The dialog opens on its safe choice, and Escape closes only the
+ * dialog, not the level under it. A confirmed cancel holds focus on the action while it runs. When the
+ * review stops, the action and its dialog go, and focus goes to the action that takes its place.
+ */
+export const CancelByKeyboard: Story = {
+	args: { review: ready(reviewDetailRunning) },
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<Stateful initial={{ review: reviewDetailRunning, cancelling: false }}>
+			{({ review, cancelling }, set) => (
+				<InLevelStack entry={reviewLevel(review.id)} path={args.path}>
+					{(level) => (
+						<ReviewLevel
+							{...args}
+							{...level}
+							review={ready(review)}
+							cancelPending={cancelling}
+							onCancel={() => {
+								args.onCancel();
+								set({ review, cancelling: true });
+								// The route's answer: the review stopped, read again a moment later.
+								setTimeout(() => {
+									set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
+								}, 50);
+							}}
+						/>
+					)}
+				</InLevelStack>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, userEvent }) => {
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		const cancel = panel.getByRole("button", { name: "Cancel review" });
+		cancel.focus();
+		await userEvent.keyboard("{Enter}");
+		const confirm = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
+		await expect(confirm).toHaveAccessibleDescription(
+			"The running review stops and cannot be resumed.",
+		);
+		const keep = within(confirm).getByRole("button", { name: "Keep review running" });
+		await waitFor(async () => expect(keep).toHaveFocus());
+
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await expect(panelElement).toBeVisible();
+		await expect(args.path.onClose).not.toHaveBeenCalled();
+		await waitFor(async () => expect(cancel).toHaveFocus());
+
+		await userEvent.keyboard("{Enter}");
+		const again = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
+		await waitFor(async () =>
+			expect(within(again).getByRole("button", { name: "Keep review running" })).toHaveFocus(),
+		);
+		await userEvent.tab();
+		const confirmCancel = within(again).getByRole("button", { name: "Cancel review" });
+		await expect(confirmCancel).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onCancel).toHaveBeenCalledOnce();
+		await expect(confirmCancel).toHaveFocus();
+
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(async () =>
+			expect(panel.getByRole("button", { name: "Request another review" })).toHaveFocus(),
+		);
 	},
 };
 
