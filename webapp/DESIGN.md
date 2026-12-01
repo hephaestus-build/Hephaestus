@@ -431,10 +431,10 @@ The overlays (dialog, alert dialog, sheet, drawer, popover, hover card, tooltip,
 
 Never import these:
 
-- `@ui-sdk/*/agent`. ADR 0170 decides the agent bridge and the `data-agent-*` marks.
+- `@ui-sdk/*/agent`, outside `src/lib/page-tools/`. That module is the one bridge with the one `allow` (ADR 0170 decision 1). ADR 0170 also decides the `data-agent-*` marks.
 - `@ui-sdk/core/web.css`. Its default focus ring has about 1.3:1 contrast, and our tokens style the parts.
 - `@ui-sdk/web`. Its web components have no JSX types.
 
-`no-restricted-imports` in `.oxlintrc.json` refuses all three.
+`no-restricted-imports` in `.oxlintrc.json` refuses all three, and allows the agent entry only in `src/lib/page-tools/`.
 Pin `@ui-sdk/react` and `@ui-sdk/core` to one exact version that the release age in `pnpm-workspace.yaml` accepts.
 Take the version from the npm registry, not from the UI SDK website.

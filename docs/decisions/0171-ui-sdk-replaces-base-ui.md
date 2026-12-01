@@ -47,7 +47,7 @@ UI SDK also has primitives that we build by hand today, such as date input, numb
 
 ## Confirmation
 
-- `no-restricted-imports` in `webapp/.oxlintrc.json` refuses `@ui-sdk/web` and `@ui-sdk/core/web.css`. It also refuses `@ui-sdk/*/agent` until a change under ADR 0170 lifts that entry.
+- `no-restricted-imports` in `webapp/.oxlintrc.json` refuses `@ui-sdk/web` and `@ui-sdk/core/web.css`. It also refuses `@ui-sdk/*/agent` outside `src/lib/page-tools/`, the one bridge of ADR 0170 decision 1.
 - The stories of each primitive assert its keyboard and ARIA behavior. `vp run test:webapp:stories` runs them in CI.
 - After the last family moves, the lockfile has no `@base-ui/react`, and `no-restricted-imports` refuses it.
 

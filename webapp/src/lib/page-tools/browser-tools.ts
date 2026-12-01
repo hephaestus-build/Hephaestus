@@ -14,15 +14,15 @@ export interface PageToOpen {
 export interface BrowserToolsOptions {
 	/** The pages of the current workspace and the person's own settings, without the deny list. */
 	pages: readonly PageToOpen[];
-	/** Navigates to the page with this id, as a click on its link does. */
-	openPage: (id: string) => void;
+	/** Navigates to the page with this id, as a click on its link does. False when it no longer can. */
+	openPage: (id: string) => boolean;
 	/** Aborting it unregisters every tool, also one whose registration is still on its way. */
 	signal: AbortSignal;
 }
 
 function openPageTool(
 	pages: readonly PageToOpen[],
-	openPage: (id: string) => void,
+	openPage: (id: string) => boolean,
 ): ModelContextTool {
 	return {
 		name: "open_page",
@@ -49,7 +49,12 @@ function openPageTool(
 			if (page === undefined) {
 				return { ok: false, error: "No such page. Use one of the listed page ids." };
 			}
-			openPage(page.id);
+			if (!openPage(page.id)) {
+				return {
+					ok: false,
+					error: "This page is no longer offered here. Ask for the page list again.",
+				};
+			}
 			return { ok: true, opened: page.label };
 		},
 	};

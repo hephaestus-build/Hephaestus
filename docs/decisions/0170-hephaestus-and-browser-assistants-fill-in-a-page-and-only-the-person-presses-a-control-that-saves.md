@@ -152,7 +152,7 @@ A page proposal is not an action of ADR 0148: it writes nothing, and the person 
 
 ## Confirmation
 
-Not enforced. The page side does not exist yet.
+Partly enforced. The page side for browser assistants has the lint rules and the tests of the first list below, except two groups. The two route sweeps come with the pull request that adds the marks. The composer test and the proposal stories come with **Attach this page** and the model side.
 The flag `PAGE_TOOLS` stays off until the page side has these checks and the existing controls that save on a change carry their marks.
 Examples are research participation, the weekly digest, product feedback sharing, practice feedback, login providers, the passkey policy and the conversation drawer of the header.
 

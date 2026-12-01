@@ -11,15 +11,11 @@ import type { AiChoice } from "@/api/types.gen";
 import { isRecord } from "@/lib/is-record";
 import { pageBridge } from "@/lib/page-tools/bridge";
 import { setBrowserAssistantGrant } from "@/lib/page-tools/browser-grant";
-import {
-	installModelContext,
-	liveTools,
-	type RegisteredTool,
-} from "@/lib/page-tools/fake-model-context";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mockFeatureFlags } from "@/runtime/feature-flags/testing";
 import { nextFrame } from "@/test/async";
+import { installModelContext, liveTools, type RegisteredTool } from "@/test/model-context";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 /** `currentUser` in the mock fixtures has the id 42. */

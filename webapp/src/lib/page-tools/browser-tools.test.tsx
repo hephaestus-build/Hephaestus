@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { server } from "@/mocks/server";
 
+import { installModelContext, liveTools } from "@/test/model-context";
 import { type BrowserToolsOptions, registerBrowserTools } from "./browser-tools";
-import { installModelContext, liveTools } from "./fake-model-context";
 
 afterEach(() => {
 	delete document.modelContext;
@@ -20,7 +20,7 @@ const PAGES = [
 function options(overrides: Partial<BrowserToolsOptions> = {}): BrowserToolsOptions {
 	return {
 		pages: PAGES,
-		openPage: vi.fn<(id: string) => void>(),
+		openPage: vi.fn<(id: string) => boolean>(() => true),
 		signal: new AbortController().signal,
 		...overrides,
 	};
@@ -88,7 +88,7 @@ describe("registerBrowserTools", () => {
 describe("open_page", () => {
 	it("opens a listed page by its id and sends no request", async () => {
 		const registered = installModelContext();
-		const openPage = vi.fn<(id: string) => void>();
+		const openPage = vi.fn<(id: string) => boolean>(() => true);
 		await registerBrowserTools(options({ openPage }));
 		const openTool = registered.find((tool) => tool.name === "open_page");
 
@@ -118,7 +118,7 @@ describe("open_page", () => {
 
 	it("refuses a page that is not in its list", async () => {
 		const registered = installModelContext();
-		const openPage = vi.fn<(id: string) => void>();
+		const openPage = vi.fn<(id: string) => boolean>(() => true);
 		await registerBrowserTools(options({ openPage }));
 		const openTool = registered.find((tool) => tool.name === "open_page");
 
@@ -126,6 +126,16 @@ describe("open_page", () => {
 		expect(openTool?.execute("activity")).toMatchObject({ ok: false });
 		expect(openTool?.execute(undefined)).toMatchObject({ ok: false });
 		expect(openPage).not.toHaveBeenCalled();
+	});
+});
+
+describe("open_page after the list changed", () => {
+	it("says so when the page is no longer offered, instead of reporting an open", async () => {
+		const registered = installModelContext();
+		await registerBrowserTools(options({ openPage: () => false }));
+		const openTool = registered.find((tool) => tool.name === "open_page");
+
+		expect(openTool?.execute({ page: "activity" })).toMatchObject({ ok: false });
 	});
 });
 

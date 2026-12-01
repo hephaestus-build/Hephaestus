@@ -1,4 +1,4 @@
-import type { ModelContextTool } from "./model-context";
+import type { ModelContextTool } from "@/lib/page-tools/model-context";
 
 export interface RegisteredTool extends ModelContextTool {
 	signal: AbortSignal;

@@ -50,9 +50,11 @@ export function BrowserPageTools() {
 			openPage={(id) => {
 				// The link of the command as it is now: the AI choice returns to the current page.
 				const command = commands.find((each) => each.kind === "page" && each.id === id);
-				if (command?.kind === "page") {
-					void navigate(command.link);
+				if (command?.kind !== "page" || !pages.some((page) => page.id === id)) {
+					return false;
 				}
+				void navigate(command.link);
+				return true;
 			}}
 		/>
 	);
@@ -64,7 +66,7 @@ function Registration({
 	openPage,
 }: {
 	pages: readonly PageToOpen[];
-	openPage: (id: string) => void;
+	openPage: (id: string) => boolean;
 }) {
 	const mountedPages = useEffectEvent(() => pages);
 	const open = useEffectEvent((id: string) => openPage(id));
