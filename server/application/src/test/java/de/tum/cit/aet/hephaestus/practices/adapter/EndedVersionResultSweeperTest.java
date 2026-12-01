@@ -138,13 +138,15 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
     @Test
     void shouldTakeTheContextFenceBeforeItLocksAReviewWhoseResultsItErases() {
         var ended = ended(review(1));
+        // Read from the row before a verification starts: Mockito counts a call on a mock inside one as part of it.
+        UUID review = ended.row().getReviewId();
         states(ended);
 
         sweeper().sweepNow();
 
         var order = inOrder(context, reviews, eraser);
         order.verify(context).exclude(List.of(WORKSPACE));
-        order.verify(reviews).lockReviewAndReusers(WORKSPACE, ended.row().getReviewId());
+        order.verify(reviews).lockReviewAndReusers(WORKSPACE, review);
         order.verify(eraser).erase(WORKSPACE, List.of(ended.result()), AdviceStaleCause.WITHDRAWAL);
     }
 
