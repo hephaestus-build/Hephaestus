@@ -256,11 +256,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     /**
-     * #5795 N11: a later turn of the account read an answer that an earlier attempt wrote from the document. The erasure
-     * redacts that answer and revokes the later turn too, though its own archive never named the document.
+     * #5795 N11: an earlier attempt of the account wrote an answer from the document, and a later turn of the account
+     * runs without binding it. The erasure redacts the answer and revokes the account's conversations, so the later
+     * turn, whose history may hold that answer, stops too. Another account's turn runs on.
      */
     @Test
-    void shouldRevokeATurnThatReadAnAnswerDerivedFromAnErasedDocument() {
+    void shouldRevokeTheAccountWhoseAnswerDerivedFromAnErasedDocument() {
         OutlineDocument document = document("Release guide");
         ConversationTurn first = claims.claim(ask("How do we release?"));
         String prompt =

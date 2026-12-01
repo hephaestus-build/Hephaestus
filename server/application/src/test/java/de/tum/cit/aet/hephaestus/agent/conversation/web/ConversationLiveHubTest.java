@@ -215,14 +215,35 @@ class ConversationLiveHubTest extends BaseUnitTest {
         verify(timeline, timeout(WAIT.toMillis())).liveTurn(WORKSPACE, ACCOUNT, turnId);
         // The notifications dropped the partial answer before the hub hears of the change.
         kept.set(false);
-        // A change of another account's conversations leaves this stream alone: no extra snapshot.
-        hub.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE, List.of(ACCOUNT + 1)));
         hub.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE));
         emitter.release();
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).hasSize(2));
         assertThat(emitter.names()).containsExactly("snapshot", "snapshot");
         assertThat(emitter.frames()).noneMatch(frame -> frame.contains("Alex reviews it."));
+    }
+
+    /**
+     * #5795: a change of another account's conversations leaves this stream as it is. A frame queued behind a held
+     * snapshot is still sent; a change that reached this account would clear it.
+     */
+    @Test
+    void shouldKeepAStreamsQueuedFramesWhenOnlyAnotherAccountsContextChanges() throws InterruptedException {
+        UUID committed = UUID.randomUUID();
+        when(timeline.conversation(anyLong(), anyLong()))
+                .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null));
+        emitter.holdSends();
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        assertThat(emitter.awaitHeld()).isTrue();
+        hub.entryChanged(
+                new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(committed)));
+
+        hub.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE, List.of(ACCOUNT + 1)));
+        emitter.release();
+
+        await().atMost(WAIT)
+                .untilAsserted(
+                        () -> assertThat(emitter.frames()).anyMatch(frame -> frame.contains(committed.toString())));
     }
 
     @Test
