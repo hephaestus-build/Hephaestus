@@ -2,27 +2,27 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"gzipBytes": 405908,
+			"gzipBytes": 407857,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5807",
-			"reason": "Page tools for a browser assistant (ADR 0170): the authenticated layout gains the gate and the open_page list of the command list; the lazy agent bridge shares UI SDK core with the entry, so that code moves to a shared chunk. The bridge and the tools load only for a person who turned the Browser assistant on."
+			"reason": "The page tools behind PAGE_TOOLS: Vite's preload map in the entry names the new lazy chunks of the signed-in layout and the browser tools."
 		},
 		{
 			"load": "@ui-sdk/react/dist/agent.js",
-			"gzipBytes": 20202,
+			"gzipBytes": 18865,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5807",
-			"reason": "Page tools for a browser assistant (ADR 0170): the authenticated layout gains the gate and the open_page list of the command list; the lazy agent bridge shares UI SDK core with the entry, so that code moves to a shared chunk. The bridge and the tools load only for a person who turned the Browser assistant on."
+			"reason": "The page tools behind PAGE_TOOLS: the gate in the signed-in layout reads the flag, the grant and WebMCP, and Vite's preload map for the lazy browser-tools chunk lists its dependencies; the bridge itself loads only for a person who granted it."
 		},
 		{
 			"load": "src/routes/_authenticated.tsx?tsr-split=component",
-			"gzipBytes": 4042,
+			"gzipBytes": 4168,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5807",
-			"reason": "Page tools for a browser assistant (ADR 0170): the authenticated layout gains the gate and the open_page list of the command list; the lazy agent bridge shares UI SDK core with the entry, so that code moves to a shared chunk. The bridge and the tools load only for a person who turned the Browser assistant on."
+			"reason": "The signed-in layout now has its own chunk: the gate that reads the flag, the person's grant and WebMCP, and Vite's preload map for the browser-tools chunk. The bridge itself loads only for a person who granted it."
 		},
 		{
 			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
-			"gzipBytes": 92566,
+			"gzipBytes": 92562,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5807",
-			"reason": "Page tools for a browser assistant (ADR 0170): the authenticated layout gains the gate and the open_page list of the command list; the lazy agent bridge shares UI SDK core with the entry, so that code moves to a shared chunk. The bridge and the tools load only for a person who turned the Browser assistant on."
+			"reason": "User settings shows the Browser assistant setting, while PAGE_TOOLS is on and the browser has WebMCP."
 		}
 	]
 }
