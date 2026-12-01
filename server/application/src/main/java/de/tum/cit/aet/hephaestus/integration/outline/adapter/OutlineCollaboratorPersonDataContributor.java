@@ -84,7 +84,8 @@ final class OutlineCollaboratorPersonDataContributor implements PersonDataContri
         for (var key : selection.rows()) rows += jdbc.update("""
             UPDATE outline_document SET collaborator_subjects=(
               SELECT jsonb_agg(value) FROM jsonb_array_elements(collaborator_subjects)
-              WHERE value NOT IN (SELECT value FROM jsonb_array_elements(CAST(:subjects AS jsonb))))
+              WHERE value NOT IN (SELECT value FROM jsonb_array_elements(CAST(:subjects AS jsonb)))),
+              version=version+1
             WHERE id=:id
             """, parameters(key));
         return rows;

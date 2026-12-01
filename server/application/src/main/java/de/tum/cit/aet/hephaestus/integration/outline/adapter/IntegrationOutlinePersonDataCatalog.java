@@ -44,7 +44,7 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog {
                         "outline_document",
                         DOCUMENT_AUTHOR_SCOPE + " AND t.created_by_subject=i.subject)",
                         "id,workspace_id,connection_id,document_id,collection_id,collection_slug,parent_document_id,title,slug,body_markdown,content_hash,outline_updated_at,deleted_at,last_materialized_at,created_at,updated_at,created_by_subject,created_by_name,outline_created_at,body_evicted_at,archived_at,version",
-                        "created_by_subject=NULL,created_by_name=NULL,title=NULL,slug=NULL,body_markdown=NULL,content_hash=NULL",
+                        "created_by_subject=NULL,created_by_name=NULL,title=NULL,slug=NULL,body_markdown=NULL,content_hash=NULL,version=version+1",
                         300),
                 new JdbcPersonDataStore(
                         jdbc,
@@ -60,17 +60,19 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog {
                         "outline_document_editor",
                         DOCUMENT_AUTHOR_SCOPE + " AND t.updated_by_subject=i.subject)",
                         "id,workspace_id,connection_id,document_id,updated_by_subject,updated_by_name,outline_updated_at",
-                        "updated_by_subject=NULL,updated_by_name=NULL",
+                        "updated_by_subject=NULL,updated_by_name=NULL,version=version+1",
                         280),
                 documentStore(
                         "outline_document_content",
                         "t.id = ANY(:documents)",
                         "id,workspace_id,connection_id,document_id,title,slug,body_markdown,content_hash,outline_updated_at,outline_created_at",
-                        "title=NULL,slug=NULL,body_markdown=NULL,content_hash=NULL",
+                        "title=NULL,slug=NULL,body_markdown=NULL,content_hash=NULL,version=version+1",
                         270),
                 new OutlineCollaboratorPersonDataContributor(jdbc, mapper));
     }
 
+    // Each redaction bumps the row version: a sync write that read the row before the erasure then fails its version
+    // check and reads the erased row again, instead of writing the erased columns back.
     private JdbcPersonDataStore documentStore(
             String store, String predicate, String columns, String redact, int order) {
         return new JdbcPersonDataStore(

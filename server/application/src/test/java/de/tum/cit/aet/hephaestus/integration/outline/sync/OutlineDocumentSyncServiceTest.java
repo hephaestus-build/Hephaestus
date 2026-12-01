@@ -99,6 +99,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
     @Mock
     private Connection connection;
 
+    @Mock
+    private OutlineRosterIdentityResolver people;
+
     private OutlineCollection collection;
 
     private OutlineDocumentSyncService service(int exportBudget) {
@@ -111,10 +114,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 new OutlineProperties.Cache(cacheMaxSizeMb),
                 Duration.ofDays(30));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
-                documentRepository,
-                collectionRepository,
-                mock(OutlineRosterIdentityResolver.class),
-                mock(ApplicationEventPublisher.class)));
+                documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
                 connectionService,
                 outlineApiClient,
@@ -124,7 +124,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 properties,
                 mirrorWriter,
                 new OutlineMirrorRetentionService(documentRepository, mirrorWriter, properties),
-                mock(OutlineDocumentEventRecorder.class));
+                mock(OutlineDocumentEventRecorder.class),
+                people);
     }
 
     @BeforeEach
@@ -288,6 +289,96 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         assertThat(staleRow.isDeleted()).isTrue();
         assertThat(staleRow.getBodyMarkdown()).isNull();
         assertThat(staleRow.getCreatedBySubject()).isNull();
+    }
+
+    /**
+     * #5774 A10: a tree-only node carries no authorship, so the sync reads {@code documents.info} first. A document of an
+     * erased person is then not exported.
+     */
+    @Test
+    void treeOnlyNode_ofAnErasedPerson_readsItsAuthorshipAndIsNotExported() {
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of());
+        when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenReturn(List.of(OutlineClientModels.node("doc-tree", "Tree only", "/doc/doc-tree", List.of())));
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-tree"))
+                .thenReturn(Optional.of(OutlineClientModels.document(
+                        "doc-tree",
+                        "/doc/doc-tree",
+                        "Tree only",
+                        T1,
+                        T2,
+                        "doc-tree",
+                        null,
+                        COLLECTION_ID,
+                        null,
+                        null,
+                        List.of("erased-person"),
+                        null)));
+        when(people.withheld(eq(WORKSPACE), eq(CONNECTION), any(), any(), eq(List.of("erased-person"))))
+                .thenReturn(true);
+
+        service(10).syncWorkspace(WORKSPACE);
+
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
+        verify(documentRepository).saveAndFlush(argThat(d -> {
+            List<String> collaborators = d.getCollaboratorSubjects();
+            // The listed people reach the write, which admits them and strips the erased one.
+            return "doc-tree".equals(d.getDocumentId())
+                    && d.getBodyMarkdown() == null
+                    && collaborators != null
+                    && collaborators.contains("erased-person");
+        }));
+    }
+
+    /** A tree-only node whose authorship cannot be read is skipped in this pass: no body without its people. */
+    @Test
+    void treeOnlyNode_withoutReadableAuthorship_isNotWritten() {
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of());
+        when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenReturn(List.of(OutlineClientModels.node("doc-tree", "Tree only", "/doc/doc-tree", List.of())));
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-tree")).thenReturn(Optional.empty());
+
+        service(10).syncWorkspace(WORKSPACE);
+
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
+        verify(documentRepository, never()).saveAndFlush(argThat(d -> "doc-tree".equals(d.getDocumentId())));
+    }
+
+    /**
+     * An archived document of an erased person is not exported and uses no budget. Its listed people reach the write,
+     * which strips them with the words.
+     */
+    @Test
+    void archivedDocument_ofAnErasedPerson_isNotExportedAndKeepsTheBudget() {
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of());
+        when(outlineApiClient.listArchivedDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenReturn(List.of(OutlineClientModels.document(
+                        "doc-archived",
+                        "/doc/doc-archived",
+                        "Archived",
+                        T1,
+                        T2,
+                        "doc-archived",
+                        null,
+                        COLLECTION_ID,
+                        null,
+                        null,
+                        List.of("erased-person"),
+                        T2)));
+        when(people.withheld(eq(WORKSPACE), eq(CONNECTION), any(), any(), eq(List.of("erased-person"))))
+                .thenReturn(true);
+
+        service(0).syncWorkspace(WORKSPACE);
+
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-archived"));
+        assertThat(collection.getExportsSkippedForBudget()).isZero();
+        verify(documentRepository).saveAndFlush(argThat(d -> {
+            List<String> collaborators = d.getCollaboratorSubjects();
+            return "doc-archived".equals(d.getDocumentId())
+                    && d.getBodyMarkdown() == null
+                    && collaborators != null
+                    && collaborators.contains("erased-person");
+        }));
     }
 
     // Upstream deletion is inferred only on RECONCILIATION, in every integration (ADR 0024).
@@ -734,6 +825,24 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
 
         verify(documentRepository)
                 .saveAndFlush(argThat(d -> "doc-1".equals(d.getDocumentId()) && "# fresh".equals(d.getBodyMarkdown())));
+    }
+
+    /** #5774 A9: a document of an erased person is not exported, and the budget stays for the others. */
+    @Test
+    void refreshDocument_withheldDocument_isNotExported() {
+        when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
+                .thenReturn(Optional.empty());
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
+        when(people.withheld(eq(WORKSPACE), eq(CONNECTION), any(), any(), any()))
+                .thenReturn(true);
+
+        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1");
+
+        verify(outlineApiClient, never()).exportDocument(any(), any(), any());
+        verify(documentRepository)
+                .saveAndFlush(argThat(d -> "doc-1".equals(d.getDocumentId())
+                        && d.getBodyMarkdown() == null
+                        && d.getContentHash() == null));
     }
 
     @Test
