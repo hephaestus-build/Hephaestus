@@ -28,6 +28,7 @@ public class PracticeVersionService {
     private final PracticeVersionRepository versions;
     private final JsonMapper mapper;
     private final PracticeDefinitionValidator validator;
+    private final SourceContractPins pins;
     private final PracticeDrafts drafts;
     private final PracticeIdentities identities;
     private final PracticeReviewDigest digests;
@@ -56,13 +57,14 @@ public class PracticeVersionService {
 
     private PracticeVersion appendVersion(
             Practice practice,
-            PracticeDefinition definition,
+            PracticeDefinition requested,
             @Nullable Long createdByAccountId,
             @Nullable String sourceCommit) {
         Practice locked = practices
                 .findByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
-        validator.validate(locked.getKind(), definition);
+        var definition = pins.forEdit(requested);
+        pins.validate(locked.getKind(), definition);
         int number = versions.findFirstByPracticeIdOrderByNumberDesc(locked.getId())
                 .map(version -> version.getNumber() + 1)
                 .orElse(1);
@@ -89,11 +91,12 @@ public class PracticeVersionService {
      * current.
      */
     @Transactional
-    public PracticeVersion tryOut(Practice practice, PracticeDefinition definition, @Nullable Long createdByAccountId) {
+    public PracticeVersion tryOut(Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId) {
         Practice locked = practices
                 .findByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
-        validator.validate(locked.getKind(), definition);
+        var definition = pins.forEdit(requested);
+        pins.validate(locked.getKind(), definition);
         JsonNode tree = mapper.valueToTree(definition);
         if (locked.getCurrentVersion().getDefinition().equals(tree)) return locked.getCurrentVersion();
         var known = versions
@@ -137,7 +140,7 @@ public class PracticeVersionService {
         var groupId = request.groupId();
         var position = request.position();
         var createdByAccountId = request.createdByAccountId();
-        validator.validate(kind, definition);
+        pins.validate(kind, definition);
         // The deferred current-version link permits reserving both identities before inserting
         // the practice and its first version.
         Long practiceId = (Long) Objects.requireNonNull(entityManager)

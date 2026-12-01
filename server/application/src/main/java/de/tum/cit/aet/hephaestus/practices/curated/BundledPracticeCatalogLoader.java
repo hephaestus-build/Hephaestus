@@ -94,7 +94,7 @@ public class BundledPracticeCatalogLoader {
                     guidance.set("guide", rendered);
                 }
                 PracticeDefinition authored = mapper.treeToValue(definition, PracticeDefinition.class);
-                validator.validate(kind, authored);
+                validator.validateBundled(kind, authored);
                 practices.add(new BundledPracticeCatalog.BundledEntry<>(
                         slug, new CatalogPracticeDocument(kind, groupSlug, authored), position++));
             }

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionValidator;
+import de.tum.cit.aet.hephaestus.practices.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
@@ -61,7 +61,7 @@ class PracticeRepositorySync {
     private final PracticeGroupRepository groups;
     private final PracticeVersionService versions;
     private final PracticeVersionRepository versionRows;
-    private final PracticeDefinitionValidator validator;
+    private final SourceContractPins pins;
     private final WorkspaceQueries workspaces;
     private final JsonMapper mapper;
     private final Clock clock;
@@ -178,7 +178,8 @@ class PracticeRepositorySync {
         var slug = practice.getSlug();
         var current = versions.definitionOf(practice.getCurrentVersion());
         if (current.reviewedBy().by() == ReviewedByKind.NOBODY) return result(slug, PracticeSyncStatus.RETIRED);
-        var retired = new PracticeDefinition(
+        // Retiring is an edit of the current version: a predecessor contract pin moves to the current contract.
+        var retired = pins.forEdit(new PracticeDefinition(
                 current.name(),
                 current.reviewOn(),
                 current.appliesWhen(),
@@ -189,10 +190,10 @@ class PracticeRepositorySync {
                 current.script(),
                 current.scan(),
                 current.lineNotes(),
-                current.guidance());
+                current.guidance()));
         // Checked here, outside the transactional write: a refusal inside it would roll back the whole sync.
         try {
-            validator.validate(practice.getKind(), retired);
+            pins.validate(practice.getKind(), retired);
         } catch (InvalidInputException refused) {
             return new PracticeSyncResultDTO(
                     slug,

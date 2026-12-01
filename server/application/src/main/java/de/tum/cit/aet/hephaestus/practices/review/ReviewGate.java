@@ -140,8 +140,7 @@ public class ReviewGate {
     private Optional<PracticeDefinition> selectable(PracticeDefinition definition, ItemDescriptor descriptor) {
         if (definition.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return Optional.empty();
         if (UnofferedItemCapabilities.of(descriptor, definition) != null) return Optional.empty();
-        if (UncapturableReads.of(
-                        sources.current(), definition.reads(), descriptor.kind().value())
+        if (UncapturableReads.of(sources, definition.reads(), descriptor.kind().value())
                 != null) return Optional.empty();
         return Optional.of(definition);
     }

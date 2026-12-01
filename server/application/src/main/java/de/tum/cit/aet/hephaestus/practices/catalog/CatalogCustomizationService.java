@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionMerge;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionValidator;
+import de.tum.cit.aet.hephaestus.practices.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.dto.CatalogGroupInputDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.CatalogGroupUpdateDTO;
@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class CatalogCustomizationService {
     private final CatalogService catalogService;
     private final CatalogEntryRepository entries;
-    private final PracticeDefinitionValidator validator;
+    private final SourceContractPins pins;
     private final CatalogLock lock;
     private final JsonMapper mapper;
     private final ConfigAuditPort audit;
@@ -76,12 +76,14 @@ public class CatalogCustomizationService {
     }
 
     private CatalogOffer<CatalogPracticeDocument> writePractice(
-            EffectiveCatalog catalog, String slug, CatalogPracticeDocument document, @Nullable Integer position) {
+            EffectiveCatalog catalog, String slug, CatalogPracticeDocument requested, @Nullable Integer position) {
         var current = catalog.practice(slug);
-        ItemKind kind = document.kind();
+        ItemKind kind = requested.kind();
         if (current.isPresent() && !current.get().effective().kind().equals(kind))
             throw new InvalidInputException("A catalog practice keeps its item kind.");
-        validator.validate(kind, document.definition());
+        // An edit moves a predecessor contract pin; an unchanged bundled definition keeps it.
+        var document = new CatalogPracticeDocument(kind, requested.groupSlug(), pins.forEdit(requested.definition()));
+        pins.validate(kind, document.definition());
         if (document.groupSlug() != null) group(catalog, document.groupSlug());
         var entry = authoredEntry(catalog, CatalogEntryType.PRACTICE, slug, position, document.groupSlug());
         entry.setKind(kind);
@@ -270,7 +272,8 @@ public class CatalogCustomizationService {
                 current.effective().definition(),
                 shipped.definition(),
                 choices);
-        validator.validate(current.effective().kind(), definition);
+        definition = pins.forEdit(definition);
+        pins.validate(current.effective().kind(), definition);
         var before = snapshot(current);
         var entry = row(CatalogEntryType.PRACTICE, slug);
         entry.setKind(current.effective().kind());
