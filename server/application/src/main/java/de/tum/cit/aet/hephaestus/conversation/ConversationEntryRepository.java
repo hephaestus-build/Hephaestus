@@ -793,17 +793,17 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
      * one, because what derived from them before that redaction still holds their words. Only entries that still hold
      * words change.
      *
-     * <p>The caller names only entries that held words when it locked their trees ({@link #unredactedAmong}), so the
-     * targets are not tested for {@code redacted_at IS NULL} here. The planner would estimate that test from the
-     * statistics, which say that almost no entry holds words once retention has erased most history, and plan for
-     * almost no targets (#5784). A named entry that an earlier batch of the same erasure redacted stays a target, so its
-     * copies are still found.
+     * <p>{@code targets} are the entries among {@code ids} that held words when the caller locked their trees
+     * ({@link #unredactedAmong}), so they are not tested for {@code redacted_at IS NULL} here. The planner would estimate
+     * that test from the statistics, which say that almost no entry holds words once retention has erased most history,
+     * and plan for almost no targets (#5784). A target that an earlier batch of the same erasure redacted stays a target,
+     * so its copies are still found. The walk to derived entries starts from all of {@code ids}.
      */
     @WorkspaceAgnostic("Person erasure and Slack removal redact entries by id across the workspaces they name")
     @Query(value = """
             WITH RECURSIVE target AS (
                 SELECT id, conversation_id, seq, kind, turn_id, payload, created_at FROM conversation_entry
-                WHERE id = ANY(CAST(:ids AS uuid[]))
+                WHERE id = ANY(CAST(:targets AS uuid[]))
             ), derived AS (
                 SELECT a.id, a.conversation_id, a.seq, a.kind
                 FROM target e
@@ -901,6 +901,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<EntryRef> redactWithCopies(
             @Param("ids") UUID[] ids,
+            @Param("targets") UUID[] targets,
             @Param("erased") String erased,
             @Param("withTargets") boolean withTargets,
             @Param("withCopiedAnswers") boolean withCopiedAnswers,

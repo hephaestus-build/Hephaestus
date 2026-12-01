@@ -138,13 +138,15 @@ public class ConversationRedaction {
         entries.lockTreesOf(locked);
         entries.flush();
         Set<UUID> holdingWords = new HashSet<>(entries.unredactedAmong(locked));
-        UUID[] ids = Arrays.stream(locked).filter(holdingWords::contains).toArray(UUID[]::new);
-        // The batches redact what one statement would: every named entry is a target of its batch, also when an earlier
-        // batch redacted it as a copy, so its own copies and readers are found. Such an entry is reported again.
+        // The batches redact what one statement would: every named entry that held words is a target of its batch, also
+        // when an earlier batch redacted it as a copy, so its own copies and readers are found, and such an entry is
+        // reported again. The walk to derived entries starts from every named entry, as it does for one statement.
         Map<UUID, ConversationEntryRepository.EntryRef> redacted = new LinkedHashMap<>();
-        for (int from = 0; from < ids.length; from += REDACTION_BATCH) {
+        for (int from = 0; from < locked.length; from += REDACTION_BATCH) {
+            UUID[] batch = Arrays.copyOfRange(locked, from, Math.min(locked.length, from + REDACTION_BATCH));
             for (var ref : entries.redactWithCopies(
-                    Arrays.copyOfRange(ids, from, Math.min(ids.length, from + REDACTION_BATCH)),
+                    batch,
+                    Arrays.stream(batch).filter(holdingWords::contains).toArray(UUID[]::new),
                     ERASED,
                     true,
                     withCopiedAnswers,
@@ -194,8 +196,9 @@ public class ConversationRedaction {
     public void eraseCopiesOf(Collection<UUID> entryIds) {
         if (!entryIds.isEmpty()) {
             entries.flush();
-            UUID[] ids = entries.unredactedAmong(entryIds.toArray(UUID[]::new)).toArray(UUID[]::new);
-            if (ids.length > 0) entries.redactWithCopies(ids, ERASED, false, false, false);
+            UUID[] ids = entryIds.toArray(UUID[]::new);
+            entries.redactWithCopies(
+                    ids, entries.unredactedAmong(ids).toArray(UUID[]::new), ERASED, false, false, false);
         }
     }
 
