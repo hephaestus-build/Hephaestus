@@ -553,10 +553,4 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private String root() {
         return "/workspaces/" + scm.workspace().getWorkspaceSlug();
     }
-
-    private void removeTeam() {
-        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
-                .param("team", team)
-                .update();
-    }
 }
