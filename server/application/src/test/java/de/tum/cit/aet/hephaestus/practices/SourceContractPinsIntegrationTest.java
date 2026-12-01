@@ -1,0 +1,128 @@
+package de.tum.cit.aet.hephaestus.practices;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
+import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalog;
+import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
+import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * The source contract 3.1.0 accepts the bundled catalog's 3.0.0 pins while their sources are unchanged: nothing an
+ * instance already runs is withheld, an unchanged adoption keeps its pin, an edit moves it, and a newly authored
+ * definition must pin 3.1.0.
+ */
+class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private PracticeVersionService versions;
+
+    @Autowired
+    private BundledPracticeCatalogLoader bundled;
+
+    @Autowired
+    private ClasspathSourceCatalogRegistry sources;
+
+    private long workspace;
+
+    @BeforeEach
+    void setUp() {
+        var owner = persistUser("pins-" + UUID.randomUUID().toString().substring(0, 8));
+        var created = createWorkspace(
+                "pins-" + UUID.randomUUID().toString().substring(0, 8),
+                "Pins",
+                "pins-org-" + UUID.randomUUID().toString().substring(0, 8),
+                AccountType.ORG,
+                owner);
+        workspace = Objects.requireNonNull(created.getId());
+    }
+
+    @Test
+    void shouldKeepEveryBundledPracticeCapturableUnderTheCurrentContract() {
+        var practices = bundled.catalog().practices();
+
+        assertThat(practices).isNotEmpty();
+        for (var entry : practices) {
+            var document = entry.definition();
+            var definition = document.definition();
+            assertThat(definition.reads().contract())
+                    .as(entry.slug())
+                    .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
+            assertThat(UncapturableReads.of(sources, definition.reads(), document.kind().value()))
+                    .as(entry.slug())
+                    .isNull();
+            var scan = definition.scan();
+            if (scan != null) {
+                assertThat(UncapturableReads.of(sources, scan.reads(), scan.itemKind().value()))
+                        .as(entry.slug())
+                        .isNull();
+            }
+        }
+    }
+
+    @Test
+    void shouldKeepThePredecessorPinOfAnUnchangedAdoption() {
+        var document = first();
+
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "unchanged", document.kind(), document.definition(), null, 0, null));
+
+        assertThat(versions.definitionOf(practice.getCurrentVersion()).reads().contract())
+                .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
+    }
+
+    @Test
+    void shouldRefuseANewAuthoredDefinitionPinnedToThePredecessor() {
+        var document = first();
+        var authored = withCriteria(document.definition(), "Authored here");
+
+        assertThatThrownBy(() -> versions.create(new PracticeVersionService.NewPractice(
+                        workspace, "authored", document.kind(), authored, null, 0, null)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldMoveThePinToTheCurrentContractWhenAPredecessorPracticeIsEdited() {
+        var document = first();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "edited", document.kind(), document.definition(), null, 0, null));
+
+        var edited = versions.append(practice, withCriteria(document.definition(), "Edited here"), null);
+
+        var saved = versions.definitionOf(edited);
+        assertThat(saved.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
+        assertThat(saved.criteria()).isEqualTo("Edited here");
+        assertThat(saved.reads().sources()).isEqualTo(document.definition().reads().sources());
+    }
+
+    private CatalogPracticeDocument first() {
+        return bundled.catalog().practices().stream()
+                .map(BundledPracticeCatalog.BundledEntry::definition)
+                .filter(document -> document.definition().scan() == null)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static PracticeDefinition withCriteria(PracticeDefinition definition, String criteria) {
+        return new PracticeDefinition(
+                definition.name(),
+                definition.reviewOn(),
+                definition.appliesWhen(),
+                definition.about(),
+                definition.reads(),
+                definition.reviewedBy(),
+                criteria,
+                definition.script(),
+                definition.scan(),
+                definition.lineNotes(),
+                definition.guidance());
+    }
+}

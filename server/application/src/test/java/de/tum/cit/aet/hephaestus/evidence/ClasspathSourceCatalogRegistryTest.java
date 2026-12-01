@@ -9,6 +9,8 @@ import java.io.InputStream;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
@@ -115,6 +117,62 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
         assertThat(decision.permitsAt(expiry, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .isFalse();
         assertThat(decision.permitsAt(clock.instant(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+    }
+
+    /** A future change to an old source fails here: it then needs a new cut and an explicit upgrade. */
+    @Test
+    void shouldKeepEveryPredecessorSourceIdenticalSoItsPinsStillRun() throws IOException {
+        var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
+        var predecessor = read("contracts/source-use/3.0.0/catalog.json");
+
+        var kinds = new ArrayList<SourceKind>();
+        predecessor.path("sources").forEach(source -> kinds.add(new SourceKind(source.path("kind").asString())));
+
+        assertThat(kinds).isNotEmpty();
+        assertThat(registry.predecessorSources()).containsExactlyInAnyOrderElementsOf(kinds);
+        assertThat(registry.acceptsPin(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE, kinds))
+                .isTrue();
+    }
+
+    @Test
+    void shouldAcceptTheCurrentPinAndThePredecessorPinOnlyForItsOwnSources() {
+        var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
+        var team = new SourceKind("team.work.elements");
+        var core = new SourceKind("scm.pull-request.core");
+
+        assertThat(registry.acceptsPin(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, List.of(team, core)))
+                .isTrue();
+        assertThat(registry.acceptsPin("3.0.0", List.of(core))).isTrue();
+        assertThat(registry.acceptsPin("3.0.0", List.of(core, team))).isFalse();
+        assertThat(registry.acceptsPin("2.0.0", List.of(core))).isFalse();
+    }
+
+    @Test
+    void shouldEndThePredecessorPinForASourceWhoseEntryOrDecisionChanged() throws IOException {
+        var catalog = read(ClasspathSourceCatalogRegistry.CATALOG_RESOURCE);
+        var decisions = read(ClasspathSourceCatalogRegistry.USE_DECISIONS_RESOURCE);
+        for (var source : catalog.path("sources")) {
+            if (source.path("kind").asString().equals("scm.issue.core"))
+                ((ObjectNode) source).put("description", "Another description");
+        }
+        for (var decision : decisions.path("decisions")) {
+            if (decision.path("id").asString().equals("use-slack-conversation-thread-operator-review"))
+                ((ObjectNode) decision).put("reviewer", "Another reviewer");
+        }
+
+        var registry = new ClasspathSourceCatalogRegistry(
+                mapper,
+                clock,
+                new ByteArrayResource(mapper.writeValueAsBytes(catalog)),
+                new ByteArrayResource(mapper.writeValueAsBytes(decisions)),
+                new ClassPathResource(ClasspathSourceCatalogRegistry.PREDECESSOR_CATALOG_RESOURCE),
+                new ClassPathResource(ClasspathSourceCatalogRegistry.PREDECESSOR_USE_DECISIONS_RESOURCE));
+
+        assertThat(registry.predecessorSources())
+                .doesNotContain(new SourceKind("scm.issue.core"), new SourceKind("slack.conversation.thread"))
+                .contains(new SourceKind("scm.pull-request.core"));
+        assertThat(registry.acceptsPin("3.0.0", List.of(new SourceKind("scm.issue.core"))))
                 .isFalse();
     }
 
