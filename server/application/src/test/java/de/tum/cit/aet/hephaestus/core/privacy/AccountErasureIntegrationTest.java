@@ -426,7 +426,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 beans.getBean(MeterRegistry.class),
                 journal,
-                shipping);
+                shipping,
+                mock(PersonDataReplyDeletions.class));
         return PersonDataService.class.cast(
                 beans.getAutowireCapableBeanFactory().initializeBean(service, "personDataWithPausedJournal"));
     }

@@ -445,7 +445,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 jdbc,
                 beans.getBean(MeterRegistry.class),
                 beans.getBean(PrivacyJournal.class),
-                beans.getBean(PrivacyJournalShipping.class));
+                beans.getBean(PrivacyJournalShipping.class),
+                mock(PersonDataReplyDeletions.class));
     }
 
     private ConversationPersonDataCatalog conversationCatalog(ConversationSandboxCopies copies) {
@@ -484,7 +485,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 jdbc,
                 beans.getBean(MeterRegistry.class),
                 mock(PrivacyJournal.class),
-                mock(PrivacyJournalShipping.class));
+                mock(PrivacyJournalShipping.class),
+                mock(PersonDataReplyDeletions.class));
     }
 
     @PersonDataStores(ConversationEntryRepository.COPIES_PERSON_DATA_STORE)

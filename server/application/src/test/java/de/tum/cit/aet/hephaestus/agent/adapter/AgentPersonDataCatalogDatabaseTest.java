@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.core.database.PracticeMigrationFixture;
@@ -79,7 +81,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 mock(PersonIdentityResolver.class),
                 mock(ScanReportService.class),
                 mock(AdviceRedaction.class),
-                mock(FeedbackResultErasure.class));
+                mock(FeedbackResultErasure.class),
+                new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         var frozen = stores.stream()

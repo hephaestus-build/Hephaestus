@@ -721,7 +721,8 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 meters,
                 mock(PrivacyJournal.class),
-                mock(PrivacyJournalShipping.class));
+                mock(PrivacyJournalShipping.class),
+                mock(PersonDataReplyDeletions.class));
     }
 
     /** The account linked to the user's provider identity, so an erasure by that identity resolves it. */

@@ -224,7 +224,8 @@ class PersonDataRollingReleaseIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 meters,
                 mock(PrivacyJournal.class),
-                mock(PrivacyJournalShipping.class));
+                mock(PrivacyJournalShipping.class),
+                mock(PersonDataReplyDeletions.class));
     }
 
     private @Nullable String profileName() {
