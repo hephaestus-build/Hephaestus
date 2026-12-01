@@ -31,9 +31,9 @@ public interface ProjectTeamMembership {
     /**
      * Holds the team against every other change of it until the caller's transaction ends, as a staff change of the
      * team does, and says whether it is a standing team of the workspace. A removal of the team then comes before the
-     * caller's change or after it. A writer of the team's work holds only its key, so it does not wait. The caller holds
-     * the workspace first. False for an unknown id, a team of another workspace and a removed team. Requires a
-     * transaction.
+     * caller's change or after it. A writer that holds the team {@code FOR SHARE}, such as a post in the team place,
+     * waits for the caller, as it waits for a staff change of the team. The caller holds the workspace first. False for
+     * an unknown id, a team of another workspace and a removed team. Requires a transaction.
      */
     boolean holdForChange(long workspaceId, UUID teamId);
 }

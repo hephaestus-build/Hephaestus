@@ -13,4 +13,11 @@
             <sql>DROP INDEX uk_review_setup_request_key</sql>
         </rollback>
     </changeSet>
+    <changeSet id="1796083407000-3" author="hephaestus">
+        <comment>An offer and a withdrawal find the setups that name a team.</comment>
+        <createIndex tableName="review_setup_team" indexName="idx_review_setup_team_team">
+            <column name="team_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+    </changeSet>
 </databaseChangeLog>

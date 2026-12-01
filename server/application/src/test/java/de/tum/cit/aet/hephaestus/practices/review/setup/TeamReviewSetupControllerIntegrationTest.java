@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -232,8 +233,11 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
                 .isForbidden()
                 .expectBody(Void.class);
         withdraw(member, team).expectStatus().isForbidden().expectBody(Void.class);
+        // Without a token the CSRF pair is needed, or the CSRF check answers first.
+        String csrf = TestAuthUtils.fetchCsrfToken(client);
         client.post()
                 .uri(ROUTE, course.workspace().getWorkspaceSlug(), team)
+                .headers(TestAuthUtils.withCsrf(csrf))
                 .bodyValue(Map.of("practiceId", practice, "requestKey", UUID.randomUUID()))
                 .exchange()
                 .expectStatus()
