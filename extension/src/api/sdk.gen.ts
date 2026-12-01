@@ -633,6 +633,9 @@ import type {
 	GetTeamProjectJoinLinkResponses,
 	GetTeamReviewData,
 	GetTeamReviewErrors,
+	GetTeamReviewFileCoverageData,
+	GetTeamReviewFileCoverageErrors,
+	GetTeamReviewFileCoverageResponses,
 	GetTeamReviewResponses,
 	GetUserFeaturesData,
 	GetUserFeaturesErrors,
@@ -7267,7 +7270,7 @@ export const cancelReview = <ThrowOnError extends boolean = false>(
 /**
  * Get which files a review covered
  *
- * Each practice with its counts, and each file with what became of each of its practices, sorted by path. A team review reads only for the workspace's owner and admins; for every other reader it reads as an unknown review.
+ * Each practice with its counts, and each file with what became of each of its practices, sorted by path. Only the workspace's owner and admins read this route; any other reader gets 403. A team review that the content audience guard does not let the reader read, such as one of a removed team, reads as an unknown review. A team's members read their reviews through getTeamReviewFileCoverage.
  */
 export const getReviewFileCoverage = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewFileCoverageData, ThrowOnError>,
@@ -8129,6 +8132,28 @@ export const listTeamReviews = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).get<ListTeamReviewsResponses, ListTeamReviewsErrors, ThrowOnError>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
+		...options,
+	});
+
+/**
+ * Get which files a review of your team project covered
+ *
+ * Each practice with its counts, and each file with what became of each of its practices, sorted by path. A current member of the team and the workspace's staff read it. Any other reader, a review of another team project and an unknown review get the same 404.
+ */
+export const getTeamReviewFileCoverage = <ThrowOnError extends boolean = false>(
+	options: Options<GetTeamReviewFileCoverageData, ThrowOnError>,
+): RequestResult<
+	GetTeamReviewFileCoverageResponses,
+	GetTeamReviewFileCoverageErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetTeamReviewFileCoverageResponses,
+		GetTeamReviewFileCoverageErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage",
 		...options,
 	});
 
