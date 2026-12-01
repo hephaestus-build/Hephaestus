@@ -38,7 +38,7 @@ let requests: { url: URL }[] = [];
 
 beforeEach(() => {
 	// A reader who finished Get started: the reads below are this page's own, and the corner makes none.
-	writeGetStartedRecord(String(currentUser.id), "acme", "finished");
+	writeGetStartedRecord(String(currentUser.id), "acme", "hidden");
 	requests = [];
 	server.events.on("request:start", ({ request }) => {
 		requests.push({ url: new URL(request.url) });

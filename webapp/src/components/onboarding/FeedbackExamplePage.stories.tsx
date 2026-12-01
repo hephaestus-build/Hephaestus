@@ -1,0 +1,138 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, waitFor, within } from "storybook/test";
+
+import { expectNoPageOverflow, expectTargetSize } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
+import { STORY_NOW } from "@/stories/story-clock";
+
+import { feedbackExample } from "./feedback-example";
+import { FeedbackExamplePage, type FeedbackExampleView } from "./FeedbackExamplePage";
+
+const EXAMPLE = feedbackExample(new Date(STORY_NOW), "GITHUB");
+
+/**
+ * A made-up piece of feedback that a new member follows before their own first review: the card, the
+ * review behind it with the lines it cites, and the revised work. The route gives each view its own
+ * address; here a story's state stands in for it. It has no loading or error state: the example is
+ * the page's own data, and it reads nothing.
+ */
+const meta = {
+	component: FeedbackExamplePage,
+	tags: ["autodocs"],
+	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
+	args: {
+		example: EXAMPLE,
+		view: "card",
+		viewLink: () => <a href="#step" />,
+		leaveLink: <a href="#leave" />,
+	},
+	render: (args) => (
+		<Stateful initial={args.view}>
+			{(view, setView) => (
+				<FeedbackExamplePage
+					{...args}
+					view={view}
+					viewLink={(step: FeedbackExampleView) => (
+						<a
+							href={`#${step}`}
+							onClick={(event) => {
+								event.preventDefault();
+								setView(step);
+							}}
+						/>
+					)}
+				/>
+			)}
+		</Stateful>
+	),
+} satisfies Meta<typeof FeedbackExamplePage>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** The card: labeled as an example on every view, with no rating to press, so nothing can be saved. */
+export const Card: Story = {
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("region", { name: "This is an example, not your work" }),
+		).toBeVisible();
+		await expect(
+			canvas.getByText("Bug fixes arrive without a test that would catch the bug again"),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /useful/iu })).toBeNull();
+		await expect(
+			canvas.getByText("The feedback card", { selector: "[aria-current]" }),
+		).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Leave the example" })).toHaveAttribute(
+			"href",
+			"#leave",
+		);
+	},
+};
+
+/** What the review found: the problem, the lines it cites, and where the review looked for a test. */
+export const Evidence: Story = {
+	args: { view: "evidence" },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { level: 2, name: "What the review found on #34" }),
+		).toBeVisible();
+		await expect(canvas.getByText("No test covers a discounted total")).toBeVisible();
+		await expect(canvas.getByRole("figure", { name: /total\.ts/u })).toBeVisible();
+		await expect(canvas.getByText(/a test that checks a discounted cart total/u)).toBeVisible();
+	},
+};
+
+/** The revised work: the next review found the test and cites it; the way out ends the example. */
+export const Revision: Story = {
+	args: { view: "revision" },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("A test now checks the discounted total from the bug report"),
+		).toBeVisible();
+		await expect(canvas.getByRole("figure", { name: /total\.test\.ts/u })).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /^Next:/u })).toBeNull();
+		await expect(canvas.getAllByRole("link", { name: "Leave the example" })).toHaveLength(2);
+	},
+};
+
+/**
+ * Keyboard only, at 320px: Enter on Next moves to the next step and puts focus on its heading, and
+ * the page is never wider than the screen. The card's timeline scrolls inside itself, as it does on
+ * the Practice profile.
+ */
+export const KeyboardAt320: Story = {
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, userEvent }) => {
+		await expectNoPageOverflow();
+		for (const [next, heading] of [
+			["Next: What the review found", "What the review found on #34"],
+			["Next: The revised work", "The revised work: #34 after the new commit"],
+		] as const) {
+			const link = canvas.getByRole("link", { name: next });
+			await expectTargetSize(link);
+			link.focus();
+			await userEvent.keyboard("{Enter}");
+			const title = await canvas.findByRole("heading", { level: 2, name: heading });
+			await waitFor(async () => expect(title).toHaveFocus());
+			await expectNoPageOverflow();
+		}
+		// Back to the first step from the step list, still by keyboard.
+		const steps = canvas.getByRole("navigation", { name: "Steps of the example" });
+		within(steps).getByRole("link", { name: "The feedback card" }).focus();
+		await userEvent.keyboard("{Enter}");
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { level: 2, name: "The feedback card" })).toHaveFocus(),
+		);
+	},
+};
+
+/** Dark mode: the label, the card and the cited code keep their contrast. */
+export const Dark: Story = {
+	args: { view: "evidence" },
+	globals: { theme: "dark" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("figure", { name: /total\.ts/u })).toBeVisible();
+	},
+};

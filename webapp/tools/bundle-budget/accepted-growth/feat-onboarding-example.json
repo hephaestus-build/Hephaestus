@@ -1,0 +1,22 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
+			"gzipBytes": 52938,
+			"acceptedBy": "branch feat/onboarding-example",
+			"reason": "The example of feedback is a new page with the real feedback card and result rows, and the AI choice page now holds the Get started list; both move shared feedback components into chunks that these pages load."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
+			"gzipBytes": 48828,
+			"acceptedBy": "branch feat/onboarding-example",
+			"reason": "The example of feedback is a new page with the real feedback card and result rows, and the AI choice page now holds the Get started list; both move shared feedback components into chunks that these pages load."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/onboarding.tsx?tsr-split=component",
+			"gzipBytes": 42736,
+			"acceptedBy": "branch feat/onboarding-example",
+			"reason": "The example of feedback is a new page with the real feedback card and result rows, and the AI choice page now holds the Get started list; both move shared feedback components into chunks that these pages load."
+		}
+	]
+}

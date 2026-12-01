@@ -5,7 +5,6 @@ import { hasText } from "@/lib/text";
 import type { WorkspaceAiModel, WorkspaceOnboarding } from "@/api/types.gen";
 import { LegalLinks } from "@/components/auth/LegalLinks";
 import { StepMarker } from "@/components/auth/StepMarker";
-import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { HephaestusSays } from "@/components/conversation/HephaestusSays";
 import { AI_CONNECTION_PLATFORM_META } from "@/components/icons/ai-connection-platform-logos";
@@ -158,11 +157,9 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 	}
 
 	return (
-		<div className="min-h-svh bg-background">
+		<div className="bg-background">
 			<Questionnaire onSubmit={submit}>
 				<PageLayout className="max-w-4xl px-6 py-10">
-					<HephaestusLogo markClassName="size-7" wordmarkClassName="text-lg" />
-
 					<header className="space-y-4">
 						<h1 className="text-2xl font-semibold tracking-tight break-words">{heading}</h1>
 						{/* Hephaestus speaks only where a conversation model is ready; until that is known, the page does. */}

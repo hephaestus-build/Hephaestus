@@ -305,14 +305,9 @@ export function PracticeDetailLevel({
 				className="gap-4"
 			>
 				<PracticeTabsRail>
-					<PracticeTabsList aria-label="Practice" data-tour-slot="practice-tabs">
+					<PracticeTabsList aria-label="Practice">
 						{tabs.map((candidate) => (
-							<PracticeTabsTrigger
-								key={candidate}
-								value={candidate}
-								count={counts[candidate]}
-								data-tour-slot={`tab-${candidate}`}
-							>
+							<PracticeTabsTrigger key={candidate} value={candidate} count={counts[candidate]}>
 								{TAB_LABELS[candidate]}
 							</PracticeTabsTrigger>
 						))}

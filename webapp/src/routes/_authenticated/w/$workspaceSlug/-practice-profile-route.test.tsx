@@ -21,7 +21,6 @@ import {
 	writeGetStartedRecord,
 } from "@/components/onboarding/get-started-record";
 import { reviewRangeStart } from "@/components/practice-profile/practice-profile-search";
-import { tourRecordKey } from "@/components/tour/tour-start";
 import { formatDayTime } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
@@ -45,14 +44,12 @@ import {
 	profileReviews,
 } from "@/stories/profile-reviews-story-mock-data";
 import { STORY_NOW } from "@/stories/story-clock";
-import { nextFrame, pending } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";
 
 // Mounting the real route pulls in the whole app shell and its lazy modules.
 
 const PAGE = "/w/acme/practice-profile";
-const TOUR_PROGRESS = tourRecordKey("progress", String(currentUser.id));
 
 beforeAll(
 	async () =>
@@ -189,7 +186,7 @@ beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	// A returning reader, who finished Get started here: the cases about the page meet no card over
 	// it. The cases about Get started start from no record.
-	writeGetStartedRecord(String(currentUser.id), "acme", "finished");
+	writeGetStartedRecord(String(currentUser.id), "acme", "hidden");
 	server.use(
 		// The surface exists only where practices review the work, and the shared fixture has them
 		// off, so every case below has to say that this workspace reviews.
@@ -339,164 +336,6 @@ describe("practice profile route", () => {
 		expect(practicePage).not.toHaveBeenCalled();
 	});
 
-	it("opens no tour by itself on a first visit", async () => {
-		localStorage.clear();
-		await renderProfile();
-		await screen.findByRole("button", { name: "Take the tour" }, ROUTE_RENDER_WAIT);
-		await screen.findByRole("link", { name: /^Latest review/u }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("dialog", { name: "Guided tour" })).toBeNull();
-		expect(Object.keys(localStorage).filter((key) => key.includes("guided-tour"))).toStrictEqual(
-			[],
-		);
-	});
-
-	it("keeps another account's tour records on a shared browser out of the reader's tour", async () => {
-		localStorage.clear();
-		const finished = JSON.stringify({
-			place: { chapter: "your-profile", step: "why" },
-			done: ["how-it-works"],
-		});
-		// Another account on this browser, and a record from before records named their account.
-		localStorage.setItem(tourRecordKey("progress", "7"), finished);
-		localStorage.setItem("hephaestus:guided-tour:practice-profile", finished);
-		await renderProfile();
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Take the tour" }, ROUTE_RENDER_WAIT),
-		);
-		// Neither record counts as the reader's: the tour starts afresh for them.
-		const dialog = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
-		within(dialog).getByRole("button", { name: /How it works.*Start here/u });
-		expect(within(dialog).queryByText(/Continue at step/u)).toBeNull();
-		expect(within(dialog).queryByText("Done")).toBeNull();
-	});
-
-	it("opens the guided tour when asked, and a link in it hands over to the real level", async () => {
-		localStorage.setItem(
-			TOUR_PROGRESS,
-			JSON.stringify({ place: { chapter: "going-deeper", step: "try" }, done: [] }),
-		);
-		const router = await renderProfile();
-		expect(screen.queryByRole("dialog", { name: "Guided tour" })).toBeNull();
-
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Take the tour" }, ROUTE_RENDER_WAIT),
-		);
-		const dialog = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
-		// Going deeper ends on the step that hands over to the reader's own data.
-		fireEvent.click(within(dialog).getByRole("button", { name: /Going deeper.*Continue/u }));
-		fireEvent.click(await within(dialog).findByRole("link", { name: "See all practice groups" }));
-
-		await waitFor(() => expect(screen.queryByRole("dialog", { name: "Guided tour" })).toBeNull());
-		await waitFor(() =>
-			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-				"practice-groups:all",
-			]),
-		);
-	});
-
-	it("returns focus to what started the tour, and to Take the tour after a click that left none", async () => {
-		await renderProfile();
-		const start = await screen.findByRole("button", { name: "Take the tour" }, ROUTE_RENDER_WAIT);
-		start.focus();
-		fireEvent.click(start);
-		await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
-		fireEvent.click(screen.getByRole("button", { name: "Close the tour" }));
-		await waitFor(() => expect(document.activeElement).toBe(start));
-
-		// Safari leaves focus on the body after a click on a button.
-		start.blur();
-		fireEvent.click(start);
-		await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
-		fireEvent.click(screen.getByRole("button", { name: "Close the tour" }));
-		await waitFor(() => expect(document.activeElement).toBe(start));
-	});
-
-	it("keeps the tour in front when a global shortcut is pressed in it", async () => {
-		// Both overlays load their code first, so it is here before the presses.
-		await Promise.all([
-			import("@/routes/-CommandPaletteContainer"),
-			import("@/routes/-ProductFeedbackComposer"),
-		]);
-		await renderProfile();
-		fireEvent.click(
-			await screen.findByRole("button", { name: "Take the tour" }, ROUTE_RENDER_WAIT),
-		);
-		const tour = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(tour.contains(document.activeElement)).toBe(true));
-		const inTour = document.activeElement;
-		assert(inTour instanceof HTMLElement);
-
-		let search = false;
-		let feedback = false;
-		await act(async () => {
-			search = fireEvent.keyDown(inTour, { key: "k", code: "KeyK", ctrlKey: true });
-			feedback = fireEvent.keyDown(inTour, {
-				key: "F",
-				code: "KeyF",
-				ctrlKey: true,
-				shiftKey: true,
-			});
-			await nextFrame();
-		});
-
-		expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
-		expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
-		expect(tour.contains(document.activeElement)).toBe(true);
-		// Taken, so the browser's own binding does not move focus out of the tour.
-		expect([search, feedback]).toStrictEqual([false, false]);
-
-		// A press on the dimmed page leaves focus on the body, and the tour still holds the keys.
-		inTour.blur();
-		await act(async () => {
-			search = fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true });
-			feedback = fireEvent.keyDown(document.body, {
-				key: "F",
-				code: "KeyF",
-				ctrlKey: true,
-				shiftKey: true,
-			});
-			await nextFrame();
-		});
-
-		expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
-		expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
-		expect([search, feedback]).toStrictEqual([false, false]);
-	});
-
-	it("runs no plain-key shortcut under the tour after a press on its dimmed area", async () => {
-		const user = userEvent.setup();
-		const router = await renderProfile();
-		// The listener arrives with its own chunk, after the page. The sheet shows it is there.
-		await waitFor(async () => {
-			await user.keyboard("?");
-			expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeNull();
-		}, ROUTE_RENDER_WAIT);
-		await user.keyboard("{Escape}");
-		await waitFor(() =>
-			expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull(),
-		);
-
-		await user.click(screen.getByRole("button", { name: "Take the tour" }));
-		const tour = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(tour.contains(document.activeElement)).toBe(true));
-		// A press on the dimmed page leaves focus on the body.
-		assert(document.activeElement instanceof HTMLElement);
-		document.activeElement.blur();
-		// G first: an open sheet would take focus and hold the letters, so the order keeps both checks.
-		await user.keyboard("ga");
-		await act(async () => {
-			await nextFrame();
-		});
-		expect(router.state.location.pathname).toBe(PAGE);
-
-		await user.keyboard("?");
-		await act(async () => {
-			await nextFrame();
-		});
-		expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
-		expect(screen.getByRole("dialog", { name: "Guided tour" })).toBe(tour);
-	});
-
 	it("still opens the palette from a detail level", async () => {
 		renderRouteAtWithRouter(
 			`${PAGE}?detail=${encodeURIComponent(JSON.stringify(["practice-groups:all"]))}`,
@@ -524,14 +363,6 @@ describe("practice profile route", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Who can see this page" }));
 		await screen.findByText(/No admin can open it\./u);
 		expect(screen.queryByText(/read-only view/u)).toBeNull();
-	});
-
-	it("does not offer the guided tour until the page has loaded", async () => {
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/practice-profile/overview", async () => pending()),
-		);
-		await renderProfile();
-		expect(screen.queryByRole("button", { name: "Take the tour" })).toBeNull();
 	});
 
 	it("stacks the list, a group and a practice in the detail param, one history entry each", async () => {
@@ -2031,290 +1862,65 @@ const GITLAB_LINK = {
 /** The reader's Get started record in this browser, for the acme workspace. */
 const GET_STARTED_RECORD = getStartedRecordKey(String(currentUser.id), "acme");
 
-/** The Get started card, once it is open. */
+/** The Get started popover, once it is open. */
 const getStartedCard = async () =>
 	screen.findByRole("dialog", { name: "Get started" }, ROUTE_RENDER_WAIT);
 
-/** The pill in the corner, by the count it names. */
+/** The corner button, by the count it names. */
 const getStartedPill = async (count: string) =>
 	screen.findByRole("button", { name: `Get started ${count} done` }, ROUTE_RENDER_WAIT);
 
-/** Presses Next until the chapter's last step, where the primary button is no longer Next. */
-async function clickThroughChapter(dialog: HTMLElement) {
-	const next = within(dialog).queryByRole("button", { name: "Next" });
-	if (next !== null) {
-		fireEvent.click(next);
-		await clickThroughChapter(dialog);
-	}
-}
-
-/** Opens the card from the pill, as a reader does. */
+/** Opens the popover from the corner button, as a reader does. */
 async function openGetStarted(count: string) {
 	fireEvent.click(await getStartedPill(count));
 	return getStartedCard();
 }
 
 describe("Get started", () => {
-	// Every case starts as a first visit to the corner; a case that needs a later one writes the record.
+	// Every case starts with no record in this browser; a case that needs one writes it.
 	beforeEach(() => localStorage.removeItem(GET_STARTED_RECORD));
 
-	it("opens the card once on a first visit, without taking focus, and opens no tour", async () => {
+	it("waits in the corner while a step is open, opens nothing by itself, and Continue leads to the step", async () => {
 		server.use(
 			dayOneOverview({ ...READY_REVIEW_READINESS, blocker: "CHOICE_REQUIRED" }),
 			onboardingAnswers({ enabled: true, aiChoiceRequired: true, links: [GITLAB_LINK] }),
 		);
 		await renderProfile();
-		const card = await getStartedCard();
-		// Base UI moves focus a frame after the open, so the check waits past it.
-		await nextFrame();
-		await nextFrame();
-		expect(card.contains(document.activeElement)).toBe(false);
-		await screen.findByText(
-			"Get started opened in the corner. 0 of 3 steps are done.",
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
-		expect(screen.queryByRole("dialog", { name: "Guided tour" })).toBeNull();
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBe("open");
-		within(card).getByText("0 of 3 done");
-		const choose = within(card).getByRole("link", { name: "Choose your AI" });
-		const href = new URL(String(choose.getAttribute("href")), "https://app.invalid");
-		expect(href.pathname).toBe("/w/acme/onboarding");
-		expect(href.searchParams.get("returnTo")).toBe("/w/acme/practice-profile");
-		within(card).getByRole("link", { name: "Connect GitLab" });
-		// The review cannot start before the choice, and the choice has one way on, above it.
-		within(card).getByText("Cannot start yet");
-		expect(within(card).getAllByRole("link", { name: /Choose your AI/u })).toHaveLength(1);
-		// The page keeps its own first-run words: the card is not part of it.
-		await screen.findByText("Choose your AI to get reviews", { selector: "main *" });
-
-		// The next visit shows the pill and opens nothing.
-		cleanup();
-		await renderProfile();
 		await getStartedPill("0 of 3");
 		expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull();
-	});
-
-	it("does not open the card over a level that a link opened", async () => {
-		server.use(dayOneOverview(READY_REVIEW_READINESS));
-		renderRouteAtWithRouter(
-			`${PAGE}?detail=${encodeURIComponent(JSON.stringify(["practice-groups:all"]))}`,
-		);
-		await screen.findByRole("table", { name: "All practice groups" }, ROUTE_RENDER_WAIT);
-		await getStartedPill("0 of 1");
-		expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull();
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBeNull();
-	});
-
-	it("records the card as seen when the reader opens it before it opened by itself", async () => {
-		server.use(dayOneOverview(READY_REVIEW_READINESS));
-		renderRouteAtWithRouter(
-			`${PAGE}?detail=${encodeURIComponent(JSON.stringify(["practice-groups:all"]))}`,
-		);
-		await screen.findByRole("table", { name: "All practice groups" }, ROUTE_RENDER_WAIT);
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBeNull();
-		await openGetStarted("0 of 1");
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBe("open");
-	});
-
-	it.each([
-		{ blocker: "NO_AI", reason: "Hephaestus does not review your work here" },
-		{ blocker: "REVIEWS_OFF", reason: "Practice reviews are off here" },
-	] as const)(
-		"keeps saying why no review runs ($blocker) while an open account step keeps the list",
-		async ({ blocker, reason }) => {
-			server.use(
-				dayOneOverview({ ...READY_REVIEW_READINESS, blocker }),
-				onboardingAnswers({ enabled: true, links: [GITLAB_LINK] }),
-			);
-			await renderProfile();
-			const card = await getStartedCard();
-			within(card).getByRole("link", { name: "Connect GitLab" });
-			// A decision is no step, so the list has no first-review step and the page says the reason.
-			expect(within(card).queryByText("Your first practice review")).toBeNull();
-			await screen.findByText(reason, undefined, ROUTE_RENDER_WAIT);
-		},
-	);
-
-	it("starts afresh in another workspace, so no step there is announced as just done", async () => {
-		const overviews = new Map([
-			[
-				"acme",
-				{ ...OVERVIEW_FIXTURE, latestReview: null, reviewReadiness: READY_REVIEW_READINESS },
-			],
-			["beta", { ...OVERVIEW_FIXTURE, reviewReadiness: READY_REVIEW_READINESS }],
-		]);
-		localStorage.setItem(GET_STARTED_RECORD, "open");
-		localStorage.setItem(getStartedRecordKey(String(currentUser.id), "beta"), "open");
-		server.use(
-			http.get("*/workspaces", () =>
-				HttpResponse.json([
-					workspaceListItem("acme", { practicesEnabled: true }),
-					workspaceListItem("beta", { practicesEnabled: true }),
-				]),
-			),
-			http.get("*/workspaces/:workspaceSlug/practice-profile/overview", ({ params }) =>
-				HttpResponse.json(overviews.get(String(params.workspaceSlug))),
-			),
-			onboardingAnswers({ enabled: true, links: [GITLAB_LINK] }),
-		);
-		const router = await renderProfile();
-		await getStartedPill("0 of 2");
-
-		await router.navigate({
-			to: "/w/$workspaceSlug/practice-profile",
-			params: { workspaceSlug: "beta" },
+		const card = await openGetStarted("0 of 3");
+		const next = within(card).getByRole("link", {
+			name: "Continue: Choose how AI handles your work",
 		});
-		// Beta's first review is done, and acme's was not: that is no news about this workspace.
-		await getStartedPill("1 of 2");
-		expect(screen.queryByText(/^Done: /u)).toBeNull();
+		const href = new URL(String(next.getAttribute("href")), "https://app.invalid");
+		expect(href.pathname).toBe("/w/acme/onboarding");
+		expect(href.searchParams.get("returnTo")).toBe(PAGE);
+		// The review waits for the choice above it, so it offers no second way on.
+		within(card).getByText("Cannot start yet");
 	});
 
-	it("marks a step done only from the server's facts, and stays away while nothing is open", async () => {
-		server.use(
-			onboardingAnswers({
-				enabled: true,
-				aiChoiceRequired: true,
-				aiChoice: "IN_HOUSE_ONLY",
-				links: [{ ...GITLAB_LINK, linked: true }],
-			}),
-		);
-		await renderProfile();
-		await openReviewsChip();
-		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
-		// Nothing was ever open, so nothing is recorded: a step that opens later still shows the list.
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBeNull();
-
-		cleanup();
+	it("hides when the reader says so, comes back with Undo, and the Get started page shows it again", async () => {
 		server.use(dayOneOverview(READY_REVIEW_READINESS));
-		await renderProfile();
-		const card = await getStartedCard();
-		within(card).getByText("2 of 3 done");
-		within(card).getByText("You chose In-house.");
-		await getStartedPill("2 of 3");
-	});
-
-	it("leaves the corner for good once every step is done and the reader closes it", async () => {
-		localStorage.setItem(GET_STARTED_RECORD, "open");
-		await renderProfile();
-		const card = await openGetStarted("1 of 1");
-		within(card).getByText(/^Every step is done\./u);
-		fireEvent.click(within(card).getByRole("button", { name: "Close" }));
-		await waitFor(() => expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull());
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBe("finished");
-		expect(document.activeElement).toBe(screen.getByRole("main"));
-	});
-
-	it("offers Undo after Hide, which brings the pill back", async () => {
-		localStorage.setItem(GET_STARTED_RECORD, "open");
-		server.use(dayOneOverview(READY_REVIEW_READINESS));
-		await renderProfile();
+		const { router } = renderRouteAtWithRouter(PAGE);
 		const card = await openGetStarted("0 of 1");
-		fireEvent.click(within(card).getByRole("button", { name: "Hide this list" }));
-		fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-		await getStartedPill("0 of 1");
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBe("open");
-	});
-
-	it("keeps the list when the reader presses on the page with every step done", async () => {
-		localStorage.setItem(GET_STARTED_RECORD, "open");
-		await renderProfile();
-		await openGetStarted("1 of 1");
-		const heading = screen.getByRole("heading", { level: 1, name: "Practice profile" });
-		fireEvent.pointerDown(heading);
-		fireEvent.mouseDown(heading);
-		fireEvent.click(heading);
-		await waitFor(() => expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull());
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBe("open");
-		await getStartedPill("1 of 1");
-	});
-
-	it("hides on request, and the account menu shows it again with focus in it", async () => {
-		localStorage.setItem(GET_STARTED_RECORD, "open");
-		server.use(dayOneOverview(READY_REVIEW_READINESS));
-		await renderProfile();
-		const card = await openGetStarted("0 of 1");
-		fireEvent.click(within(card).getByRole("button", { name: "Hide this list" }));
+		fireEvent.click(within(card).getByRole("button", { name: "Hide" }));
 		await waitFor(() => expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull());
 		expect(localStorage.getItem(GET_STARTED_RECORD)).toBe("hidden");
-		await screen.findByText(/Get started is hidden\./u);
-
-		// Hidden lasts: the next visit shows no pill.
-		cleanup();
-		await renderProfile();
-		await screen.findByText("No review of your work yet", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
-
-		const user = userEvent.setup();
-		await user.click(screen.getByRole("button", { name: /^Account/u }));
-		await user.click(await screen.findByRole("menuitem", { name: "Get started" }));
-		const again = await getStartedCard();
-		await waitFor(() => expect(again.contains(document.activeElement)).toBe(true));
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBe("open");
+		fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
 		await getStartedPill("0 of 1");
+		expect(localStorage.getItem(GET_STARTED_RECORD)).toBeNull();
+
+		localStorage.setItem(GET_STARTED_RECORD, "hidden");
+		await router.navigate({
+			to: "/w/$workspaceSlug/onboarding",
+			params: { workspaceSlug: "acme" },
+		});
+		const section = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
+		fireEvent.click(within(section).getByRole("button", { name: "Show it again" }));
+		expect(localStorage.getItem(GET_STARTED_RECORD)).toBeNull();
 	});
 
-	it("opens a chapter from a step, ends with it, and opens the card again with the step marked", async () => {
-		localStorage.setItem(TOUR_PROGRESS, JSON.stringify({ place: null, done: ["your-profile"] }));
-		localStorage.setItem(
-			tourRecordKey("progress", "7"),
-			JSON.stringify({ place: null, done: ["how-it-works"] }),
-		);
-		localStorage.setItem(GET_STARTED_RECORD, "open");
-		server.use(dayOneOverview(READY_REVIEW_READINESS));
-		const router = await renderProfile();
-		const card = await openGetStarted("0 of 1");
-		const read = within(card).getByRole("link", { name: "Learn to read a feedback card" });
-		expect(read.closest("li")?.textContent).toMatch(/Finished/u);
-		const how = within(card).getByRole("link", { name: "See how your work becomes feedback" });
-		expect(how.closest("li")?.textContent).not.toMatch(/Finished/u);
-		expect(new URL(String(how.getAttribute("href")), "https://app.invalid").search).toBe(
-			"?tour=how-it-works",
-		);
-
-		fireEvent.click(how);
-		const dialog = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
-		await within(dialog).findByRole("heading", { name: "From your work to your profile" });
-		expect(router.state.location.search.tour).toBe("how-it-works");
-		// Through the chapter to its last step, which ends the tour rather than leading on.
-		await clickThroughChapter(dialog);
-		expect(within(dialog).queryByRole("button", { name: /^Next chapter/u })).toBeNull();
-		fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
-
-		await waitFor(() => expect(screen.queryByRole("dialog", { name: "Guided tour" })).toBeNull());
-		await waitFor(() => expect(router.state.location.search.tour).toBeUndefined());
-		const again = await getStartedCard();
-		const marked = within(again).getByRole("link", { name: "See how your work becomes feedback" });
-		expect(marked.closest("li")?.textContent).toMatch(/Finished/u);
-		await nextFrame();
-		await nextFrame();
-		expect(again.contains(document.activeElement)).toBe(false);
-	});
-
-	it("opens the chapter that the address names, and the address lets go of it when the tour closes", async () => {
-		const router = await renderProfile(`${PAGE}?tour=your-profile`);
-		const dialog = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
-		expect(within(dialog).queryByRole("button", { name: /How it works.*Start here/u })).toBeNull();
-		fireEvent.click(within(dialog).getByRole("button", { name: "Close the tour" }));
-		await waitFor(() => expect(screen.queryByRole("dialog", { name: "Guided tour" })).toBeNull());
-		await waitFor(() => expect(router.state.location.search.tour).toBeUndefined());
-		// The tour does not open again from the same address.
-		expect(screen.queryByRole("dialog", { name: "Guided tour" })).toBeNull();
-	});
-
-	it("leads from a step on another page to the chapter on the Practice profile", async () => {
-		localStorage.setItem(GET_STARTED_RECORD, "open");
-		server.use(dayOneOverview(READY_REVIEW_READINESS));
-		const { router } = renderRouteAtWithRouter("/w/acme/activity");
-		const card = await openGetStarted("0 of 1");
-		fireEvent.click(within(card).getByRole("link", { name: "Learn to read a feedback card" }));
-		const dialog = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.pathname).toBe(PAGE);
-		expect(router.state.location.search.tour).toBe("your-profile");
-		expect(within(dialog).queryByRole("button", { name: /How it works.*Start here/u })).toBeNull();
-	});
-
-	it("leaves no pill for a review that only an admin can unblock", async () => {
+	it("leaves no corner for a review that only an admin can unblock", async () => {
 		server.use(dayOneOverview({ ...READY_REVIEW_READINESS, blocker: "REVIEWS_OFF" }));
 		await renderProfile();
 		await screen.findByText("Practice reviews are off here", undefined, ROUTE_RENDER_WAIT);
@@ -2322,7 +1928,6 @@ describe("Get started", () => {
 	});
 
 	it("offers Ask Hephaestus only where Hephaestus can answer", async () => {
-		localStorage.setItem(GET_STARTED_RECORD, "open");
 		server.use(dayOneOverview(READY_REVIEW_READINESS));
 		await renderProfile();
 		const ask = within(await openGetStarted("0 of 1")).getByRole("link", {
@@ -2335,6 +1940,98 @@ describe("Get started", () => {
 		await renderProfile();
 		const card = await openGetStarted("0 of 1");
 		expect(within(card).queryByRole("link", { name: "Ask Hephaestus a question" })).toBeNull();
+	});
+
+	it("walks a new member through the example from a deep link and back, without opening their feedback", async () => {
+		server.use(dayOneOverview(READY_REVIEW_READINESS));
+		const seen: { method: string; path: string }[] = [];
+		const record = ({ request }: { request: Request }) => {
+			seen.push({ method: request.method, path: new URL(request.url).pathname });
+		};
+		server.events.on("request:start", record);
+		try {
+			// A deep link to Activity: the member has no review yet, and Get started waits in the corner.
+			const { router } = renderRouteAtWithRouter("/w/acme/activity?range=all");
+			const card = await openGetStarted("0 of 1");
+			// The first review waits for the member's own work, so Continue offers the example.
+			const enter = within(card).getByRole("link", {
+				name: "Continue: Follow an example of feedback",
+			});
+			const entry = new URL(String(enter.getAttribute("href")), "https://app.invalid");
+			expect(entry.pathname).toBe("/w/acme/example");
+			expect(entry.searchParams.get("returnTo")).toBe("/w/acme/activity?range=all");
+			// The link preloads on intent; the example's route has no loader, so a preload reads nothing.
+			await router.preloadRoute({
+				to: "/w/$workspaceSlug/example",
+				params: { workspaceSlug: "acme" },
+				search: { returnTo: "/w/acme/activity?range=all" },
+			});
+			fireEvent.click(enter);
+
+			await screen.findByRole(
+				"heading",
+				{ level: 2, name: "The feedback card" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(router.state.location.pathname).toBe("/w/acme/example");
+			expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull();
+			screen.getByRole("region", { name: "This is an example, not your work" });
+			screen.getByText("Bug fixes arrive without a test that would catch the bug again");
+			// The example's card draws no rating: nothing in it can write.
+			expect(screen.queryByRole("button", { name: /useful/iu })).toBeNull();
+
+			fireEvent.click(screen.getByRole("link", { name: /^Next: What the review found/u }));
+			const found = await screen.findByRole("heading", {
+				level: 2,
+				name: /^What the review found on #34/u,
+			});
+			await waitFor(() => expect(document.activeElement).toBe(found));
+			screen.getByText("No test covers a discounted total");
+			// The problem cites the changed lines, as a figure named by its file.
+			screen.getByRole("figure", { name: /total\.ts/u });
+
+			fireEvent.click(screen.getByRole("link", { name: /^Next: The revised work/u }));
+			await screen.findByRole("heading", { level: 2, name: /^The revised work/u });
+			screen.getByText("A test now checks the discounted total from the bug report");
+			screen.getByRole("figure", { name: /total\.test\.ts/u });
+
+			// Browser Back through the example's steps, then out of it, to the member's real page.
+			for (const _ of ["revision", "evidence", "card"]) {
+				router.history.back();
+			}
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/activity"));
+			expect(router.state.location.search).toMatchObject({ range: "all" });
+			// The real waiting state is unchanged: the first review is still the step to take.
+			const again = await openGetStarted("0 of 1");
+			const review = within(again).getByText("Your first practice review").closest("li");
+			expect(review?.textContent).toMatch(/To do/u);
+		} finally {
+			server.events.removeListener("request:start", record);
+		}
+		// Reading the feedback feed delivers it, so it is never read; nothing is written or sent.
+		expect(seen.filter(({ path }) => path.includes("/practices/feedback"))).toStrictEqual([]);
+		expect(seen.filter(({ method }) => method !== "GET")).toStrictEqual([]);
+	});
+
+	it("leaves the example by its own link for the page it came from", async () => {
+		server.use(dayOneOverview(READY_REVIEW_READINESS));
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/example?view=evidence&returnTo=%2Fw%2Facme%2Factivity%3Frange%3Dall",
+		);
+		await screen.findByRole(
+			"heading",
+			{ level: 2, name: /^What the review found/u },
+			ROUTE_RENDER_WAIT,
+		);
+		fireEvent.click(screen.getByRole("link", { name: "Leave the example" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/activity"));
+		expect(router.state.location.search).toMatchObject({ range: "all" });
+
+		cleanup();
+		// An address outside the workspace, or the example itself, leads to the workspace's home.
+		renderRouteAtWithRouter("/w/acme/example?returnTo=https%3A%2F%2Fevil.example%2F");
+		const leave = await screen.findByRole("link", { name: "Leave the example" }, ROUTE_RENDER_WAIT);
+		expect(leave.getAttribute("href")).toBe("/w/acme");
 	});
 });
 

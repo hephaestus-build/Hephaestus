@@ -1,9 +1,11 @@
 import { type ComponentProps, Fragment, type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { cn } from "cn";
+import { FOCUS_RING } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor, statusToneClass } from "@/components/common/status-def";
 import { formatDay, formatShortDay } from "@/lib/dates";
+import { hasText } from "@/lib/text";
 
 import { OUTCOME_DEFS, type Outcome } from "./outcome-defs";
 import type { TimelinePiece } from "./practice-feedback-timeline";
@@ -196,8 +198,15 @@ export function FeedbackWorkTimeline({
 	if (pieces.length === 0) {
 		return null;
 	}
+	const linked = pieces.some((piece) => hasText(piece.ref.url));
 	return (
-		<div ref={scroller} className="relative z-10 -mx-1 overflow-x-auto px-1 pt-0.5 pb-1">
+		<div
+			ref={scroller}
+			// Work without an address, such as an example's, has no link to Tab to, so the line itself
+			// takes focus and the arrow keys scroll it (axe scrollable-region-focusable).
+			tabIndex={linked ? undefined : 0}
+			className={cn("relative z-10 -mx-1 overflow-x-auto px-1 pt-0.5 pb-1", !linked && FOCUS_RING)}
+		>
 			<ol aria-label="Where it happened" className="flex w-max min-w-full">
 				{earlier > 0 && <EarlierWork />}
 				{pieces.map((piece, index) => {

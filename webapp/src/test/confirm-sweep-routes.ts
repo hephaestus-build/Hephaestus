@@ -181,6 +181,10 @@ export const MEMBER_ROUTES = {
 		url: "/w/acme/conversation",
 		heading: "Ask Hephaestus",
 	},
+	"/_authenticated/w/$workspaceSlug/example": {
+		url: "/w/acme/example",
+		heading: "Example: from feedback to its evidence",
+	},
 	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
 		url: "/w/acme/feedback/101",
 		heading: "Your feedback on this work",

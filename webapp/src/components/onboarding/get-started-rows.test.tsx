@@ -17,9 +17,12 @@ import { minutesBefore } from "@/stories/story-clock";
 import { reviewFromOverview } from "./get-started-open";
 import { getStartedState } from "./get-started-rows";
 
+const EXAMPLE = <a href="/example" />;
+
 const LINKS = {
 	setup: <a href="/setup" />,
-	startChapter: () => <button type="button" />,
+	requestReview: <a href="/activity" />,
+	example: EXAMPLE,
 	conversation: <a href="/conversation" />,
 };
 
@@ -46,7 +49,6 @@ const overviewOf = (
 function listFor(
 	overview: Overview | undefined,
 	onboarding: WorkspaceOnboarding = workspaceOnboarding(),
-	finished: readonly string[] = [],
 ) {
 	const state = getStartedState({
 		workspaceName: "Acme",
@@ -68,7 +70,6 @@ function listFor(
 							"GITHUB",
 						),
 					},
-		finished,
 		links: LINKS,
 	});
 	if (state.status !== "ready") {
@@ -133,12 +134,10 @@ describe("Get started's rows", () => {
 		expect(setup.map((row) => [row.id, row.status])).toStrictEqual([["account:1", "done"]]);
 	});
 
-	it("marks a chapter finished only from this account's record, and has no tour where practices are off", () => {
-		const { learn } = listFor(overviewOf(null), workspaceOnboarding(), ["your-profile"]);
-		expect(learn.map((row) => [row.id, row.finished])).toStrictEqual([
-			["how-it-works", false],
-			["your-profile", true],
-			["conversation", false],
+	it("offers the example only where practices are on, before Ask Hephaestus", () => {
+		expect(listFor(overviewOf(null)).learn.map((row) => row.id)).toStrictEqual([
+			"feedback-example",
+			"conversation",
 		]);
 		expect(listFor(undefined).learn.map((row) => row.id)).toStrictEqual(["conversation"]);
 	});
@@ -149,5 +148,32 @@ describe("Get started's rows", () => {
 			conversationRefusal: "UNAVAILABLE",
 		});
 		expect(refused.learn).toStrictEqual([]);
+	});
+});
+
+describe("Get started's Continue", () => {
+	it("leads to the first setup step the reader can take now, never to one that waits", () => {
+		const { next } = listFor(overviewOf("CHOICE_REQUIRED"), {
+			...workspaceOnboarding(),
+			aiChoiceRequired: true,
+		});
+		expect(next?.about).toBe("Choose how AI handles your work");
+		expect(next?.render).toBe(LINKS.setup);
+	});
+
+	it("leads to Activity for a review that runs only on request", () => {
+		const { next } = listFor(overviewOf("ON_REQUEST_ONLY"));
+		expect(next?.render).toBe(LINKS.requestReview);
+	});
+
+	it("offers the example while the first review waits for the reader's own work", () => {
+		expect(listFor(overviewOf(null)).next).toStrictEqual({
+			about: "Follow an example of feedback",
+			render: EXAMPLE,
+		});
+	});
+
+	it("offers nothing once setup is done", () => {
+		expect(listFor(overviewOf(null, { reviewed: true })).next).toBeUndefined();
 	});
 });

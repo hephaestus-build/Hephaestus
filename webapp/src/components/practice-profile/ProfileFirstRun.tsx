@@ -43,8 +43,6 @@ export interface ProfileFirstRunProps {
 	 * workspace, so the member page itself makes no admin read.
 	 */
 	adminLinks?: Record<AdminFix, (label: string) => ReactElement>;
-	/** The offer of the guided tour's first chapter; absent where the reader cannot take it, and inside the tour. */
-	tourOffer?: ReactElement;
 }
 
 /** The admin page that removes a blocker: the setup summary, or the review scope it does not show. */
@@ -215,7 +213,7 @@ export function firstRunContent(
 		aiChoiceLink,
 		requestReviewLink,
 		adminLinks,
-	}: Omit<ProfileFirstRunProps, "tourOffer">,
+	}: ProfileFirstRunProps,
 	provider: ReturnType<typeof useWorkProvider>,
 ): FirstRunContent | undefined {
 	const approval = readiness.approvalBeforePosting
@@ -330,21 +328,15 @@ function blockedNotes(
 	);
 }
 
-/** The first-run state as the empty feedback list and the tour show it. */
-export function ProfileFirstRun({ tourOffer, ...props }: ProfileFirstRunProps) {
+/** The first-run state as the empty feedback list shows it. */
+export function ProfileFirstRun(props: ProfileFirstRunProps) {
 	const content = firstRunContent(props, useWorkProvider());
 	if (content === undefined) {
 		return null;
 	}
 	const { icon, title, description, action, notes } = content;
 	return (
-		<FirstRunEmpty
-			offer={tourOffer}
-			icon={icon}
-			title={title}
-			description={description}
-			action={action}
-		>
+		<FirstRunEmpty icon={icon} title={title} description={description} action={action}>
 			{notes}
 		</FirstRunEmpty>
 	);
@@ -370,14 +362,12 @@ function FirstRunEmpty({
 	title,
 	description,
 	action,
-	offer,
 	children,
 }: {
 	icon: ReactElement;
 	title: string;
 	description: ReactNode;
 	action?: ReactElement;
-	offer?: ReactElement;
 	children?: ReactNode;
 }) {
 	return (
@@ -387,13 +377,12 @@ function FirstRunEmpty({
 				<EmptyTitle>{title}</EmptyTitle>
 				<EmptyDescription>{description}</EmptyDescription>
 			</EmptyHeader>
-			{(children !== undefined || action !== undefined || offer !== undefined) && (
+			{(children !== undefined || action !== undefined) && (
 				<EmptyContent>
 					{children !== undefined && (
 						<div className="flex flex-col gap-2 text-sm text-muted-foreground">{children}</div>
 					)}
 					{action}
-					{offer}
 				</EmptyContent>
 			)}
 		</Empty>

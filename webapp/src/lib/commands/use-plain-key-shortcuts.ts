@@ -15,8 +15,8 @@ const SEQUENCE_WINDOW_MS = 1500;
 /**
  * Runs the commands whose shortcut has no modifier: `?`, and G then a page's letter. A key that a
  * field, a combobox, a menu or an open dialog takes is theirs, and so is a key that an input method
- * composes. A modal dialog also holds a key pressed on the body, as after a press on the guided
- * tour's dimmed area. Any other key between G and the letter cancels the sequence.
+ * composes. A modal dialog also holds a key pressed on the body, as after a press outside it.
+ * Any other key between G and the letter cancels the sequence.
  */
 export function usePlainKeyShortcuts(
 	commands: readonly Command[],

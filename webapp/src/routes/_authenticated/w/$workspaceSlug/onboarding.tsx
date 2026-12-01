@@ -10,6 +10,12 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import {
+	useGetStartedRecord,
+	writeGetStartedRecord,
+} from "@/components/onboarding/get-started-record";
+import type { GetStartedState } from "@/components/onboarding/GetStarted";
+import { GetStartedPageSection } from "@/components/onboarding/GetStartedPageSection";
+import {
 	type OnboardingAction,
 	type OnboardingSubmission,
 	type WorkspaceOnboardingPageProps,
@@ -17,16 +23,16 @@ import {
 } from "@/components/onboarding/WorkspaceOnboardingPage";
 import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
 import { practiceProfileOverviewQueryScope } from "@/hooks/practice-profile-overview-scope";
+import { useGetStartedState } from "@/hooks/use-get-started-state";
 import { memberOnboardingQueryScope } from "@/hooks/use-member-onboarding";
 import { openRequiredLinks } from "@/lib/onboarding-links";
 import { pageHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { workspaceReturnTo } from "@/lib/workspace-return-to";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { safeReturnTo } from "@/runtime/auth/return-to";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/onboarding")({
 	head: pageHead("Your AI choice"),
-	staticData: { surface: "auth" },
 	validateSearch: (search): { returnTo?: string; step?: "accounts" } => ({
 		returnTo: typeof search.returnTo === "string" ? search.returnTo : undefined,
 		step: search.step === "accounts" ? "accounts" : undefined,
@@ -34,32 +40,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/onboardin
 	remountDeps: ({ params }) => params.workspaceSlug,
 	component: OnboardingRoute,
 });
-
-/** A setup return must stay in this workspace, including after URL path normalization. */
-function workspaceReturnTo(value: string | undefined, workspaceSlug: string) {
-	const base = `/w/${encodeURIComponent(workspaceSlug)}`;
-	const url = new URL(safeReturnTo(value), "https://workspace.invalid");
-	let pathname: string;
-	try {
-		pathname = decodeURIComponent(url.pathname);
-	} catch {
-		return base;
-	}
-	const workspacePath = `/w/${workspaceSlug}`;
-	if (
-		// A second layer of encoding survives the one decode above, so `%252e%252e` is still a dot
-		// segment in waiting; `safeReturnTo` only checks the fully decoded prefix, not the segments.
-		pathname.includes("\\") ||
-		pathname.includes("%") ||
-		pathname.split("/").some((segment) => segment === "." || segment === "..") ||
-		(pathname !== workspacePath && !pathname.startsWith(`${workspacePath}/`)) ||
-		pathname === `${workspacePath}/onboarding` ||
-		pathname.startsWith(`${workspacePath}/onboarding/`)
-	) {
-		return base;
-	}
-	return `${url.pathname}${url.search}${url.hash}`;
-}
 
 interface Tracked {
 	action: OnboardingAction;
@@ -91,7 +71,7 @@ function OnboardingRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const navigate = Route.useNavigate();
 	const { returnTo, step } = Route.useSearch();
-	const destination = workspaceReturnTo(returnTo, workspaceSlug);
+	const destination = workspaceReturnTo(returnTo, workspaceSlug, "onboarding");
 	const queryClient = useQueryClient();
 	const { linkAccount } = useAuth();
 	const path = { workspaceSlug };
@@ -180,6 +160,39 @@ function OnboardingRoute() {
 		state = { status: "loading" };
 	}
 	return (
-		<WorkspaceOnboardingPage focus={step === "accounts" ? "accounts" : undefined} state={state} />
+		<>
+			<WorkspaceOnboardingPage focus={step === "accounts" ? "accounts" : undefined} state={state} />
+			{/* Setup comes first, in its own flow; the rest of Get started follows once nothing is owed. */}
+			{data !== undefined && !data.needsSetup && (
+				<GetStartedSection workspaceSlug={workspaceSlug} />
+			)}
+		</>
+	);
+}
+
+/**
+ * The rest of Get started on this page: the first review and the ways to learn, from the same model
+ * as the corner. The AI choice and the accounts are this page's own form above, so their rows are not
+ * repeated here. A reader who hid the corner shows it again here.
+ */
+function GetStartedSection({ workspaceSlug }: { workspaceSlug: string }) {
+	const { getUserId } = useAuth();
+	const accountId = getUserId();
+	const record = useGetStartedRecord(accountId, workspaceSlug);
+	const state = useGetStartedState(workspaceSlug, `/w/${workspaceSlug}/onboarding`);
+	const rest: GetStartedState =
+		state.status === "ready"
+			? { ...state, setup: state.setup.filter((row) => row.id === "first-review"), next: undefined }
+			: state;
+	return (
+		<GetStartedPageSection
+			state={rest}
+			hidden={record === "hidden"}
+			onShow={
+				accountId === undefined
+					? undefined
+					: () => writeGetStartedRecord(accountId, workspaceSlug, undefined)
+			}
+		/>
 	);
 }

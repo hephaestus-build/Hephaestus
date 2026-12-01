@@ -169,15 +169,16 @@ export const AccountMenu: Story = {
 };
 
 /**
- * Get started, after the reader hid it or finished it: the account menu shows it in the corner again.
- * It is the first account task, so a reader who hid the list finds it where the toast said.
+ * Get started in the account menu: a link to the reader's Get started page in this workspace, which
+ * also shows the corner again after the reader hid it.
  */
 export const GetStartedInMenu: Story = {
 	args: {
 		session: "signed-in",
-		onShowGetStarted: fn(),
+		workspaceSlug: "acme",
+		showGetStarted: true,
 	},
-	play: async ({ args, canvas }) => {
+	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Account/u }));
 		const menu = within(await screen.findByRole("menu"));
 		const getStarted = menu.getByRole("menuitem", { name: "Get started" });
@@ -189,8 +190,7 @@ export const GetStartedInMenu: Story = {
 			"Your reports",
 			"Sign out",
 		]);
-		await userEvent.click(getStarted);
-		await expect(args.onShowGetStarted).toHaveBeenCalledOnce();
+		await expect(getStarted).toHaveAttribute("href", "/w/acme/onboarding#get-started");
 	},
 };
 

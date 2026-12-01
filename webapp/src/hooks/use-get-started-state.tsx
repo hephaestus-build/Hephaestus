@@ -1,0 +1,82 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+
+import {
+	getMemberOnboardingOptions,
+	getOwnPracticeProfileOverviewOptions,
+} from "@/api/@tanstack/react-query.gen";
+import { queryLoadState } from "@/components/common/panel-state";
+import { reviewFromOverview } from "@/components/onboarding/get-started-open";
+import { getStartedState } from "@/components/onboarding/get-started-rows";
+import type { GetStartedState } from "@/components/onboarding/GetStarted";
+import { firstRunContent } from "@/components/practice-profile/ProfileFirstRun";
+import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { useWorkProvider } from "@/lib/work-provider-context";
+import { firstRunLinks } from "@/routes/_authenticated/w/$workspaceSlug/-first-run-links";
+
+/**
+ * Get started for the reader in one workspace, from the member onboarding read and, where practices
+ * are on, the Practice profile's overview: the one model that the corner, the narrow entry and the
+ * Get started page show. `here` is the address the reader is on, which the AI choice page and the
+ * example lead back to. It never reads the feedback cards, because reading them delivers them.
+ */
+export function useGetStartedState(workspaceSlug: string, here: string): GetStartedState {
+	const workspace = useActiveWorkspaceSlug().workspaces.find(
+		(each) => each.workspaceSlug === workspaceSlug,
+	);
+	const practicesEnabled = workspace?.practicesEnabled === true;
+	const workspaceName = workspace?.displayName ?? workspaceSlug;
+	// From the reader's own membership: an admin read here would ask an admin for a passkey step-up.
+	const { isAdmin } = useWorkspaceAccess();
+	const provider = useWorkProvider();
+	// The workspace layout holds this read already.
+	const onboarding = useQuery(getMemberOnboardingOptions({ path: { workspaceSlug } }));
+	// No poll of its own: the Practice profile polls the same read, and the list follows it there.
+	const overview = useQuery({
+		...getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug } }),
+		enabled: practicesEnabled,
+	});
+	const readiness = overview.data?.reviewReadiness ?? null;
+	return getStartedState({
+		workspaceName,
+		onboarding: { state: queryLoadState(onboarding), data: onboarding.data },
+		review: practicesEnabled
+			? {
+					state: queryLoadState(overview),
+					facts: overview.data === undefined ? undefined : reviewFromOverview(overview.data),
+					content:
+						readiness === null
+							? undefined
+							: firstRunContent(
+									{
+										workspaceName,
+										readiness,
+										activeReview: overview.data?.activeReview ?? undefined,
+										reviewed: false,
+										...firstRunLinks({ workspaceSlug, isAdmin, returnTo: here }),
+									},
+									provider,
+								),
+				}
+			: undefined,
+		links: {
+			setup: (
+				<Link
+					to="/w/$workspaceSlug/onboarding"
+					params={{ workspaceSlug }}
+					search={{ returnTo: here }}
+				/>
+			),
+			requestReview: <Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug }} />,
+			example: practicesEnabled ? (
+				<Link
+					to="/w/$workspaceSlug/example"
+					params={{ workspaceSlug }}
+					search={{ returnTo: here }}
+				/>
+			) : undefined,
+			conversation: <Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />,
+		},
+	});
+}

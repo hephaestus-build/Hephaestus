@@ -45,11 +45,8 @@ export interface HeaderProps {
 	feedbackDialog?: React.ReactNode;
 	/** The Ask Hephaestus button and its panel, where Hephaestus can answer the reader on this page. */
 	conversation?: React.ReactNode;
-	/**
-	 * Shows the reader's Get started list in the corner again, after they hid it or finished it.
-	 * Absent where the list cannot show, such as in a user view or on an admin page.
-	 */
-	onShowGetStarted?: () => void;
+	/** Whether the account menu links to the reader's Get started page in this workspace. */
+	showGetStarted?: boolean;
 	onLogin: () => void;
 	onLogout: () => void;
 	/** Reads the session again when the server could not answer. */
@@ -76,7 +73,7 @@ export default function Header({
 	commandPalette,
 	feedbackDialog,
 	conversation,
-	onShowGetStarted,
+	showGetStarted = false,
 	avatarUrl,
 	onLogin,
 	onLogout,
@@ -197,8 +194,17 @@ export default function Header({
 									</DropdownMenuGroup>
 									<DropdownMenuSeparator />
 									<DropdownMenuGroup>
-										{onShowGetStarted !== undefined && (
-											<DropdownMenuItem onSelect={onShowGetStarted}>
+										{showGetStarted && workspaceSlug !== undefined && (
+											<DropdownMenuItem
+												render={
+													<Link
+														to="/w/$workspaceSlug/onboarding"
+														params={{ workspaceSlug }}
+														hash="get-started"
+														className="[&]:no-underline"
+													/>
+												}
+											>
 												<ListChecks aria-hidden />
 												<span>Get started</span>
 											</DropdownMenuItem>

@@ -1,15 +1,11 @@
 import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import {
-	CatchBoundary,
 	createFileRoute,
 	Link,
 	Navigate,
 	retainSearchParams,
 	stripSearchParams,
-	useNavigate,
 } from "@tanstack/react-router";
-import { CompassIcon } from "lucide-react";
-import { lazy, type ReactNode, Suspense, use, useState, useTransition } from "react";
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
@@ -19,7 +15,6 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
-import { GetStartedCornerContext } from "@/components/onboarding/get-started-record";
 import { isFocusSwitchStep } from "@/components/practice-focus/practice-focus";
 import { ProfileFocusFooter } from "@/components/practice-focus/profile-focus-footer";
 import { usePracticeFocusSwitch } from "@/components/practice-focus/use-practice-focus-switch";
@@ -59,9 +54,6 @@ import {
 	ObservationDetailSkeleton,
 	ReviewResultDetails,
 } from "@/components/profile/ReviewResultRow";
-import type { TourChapterId } from "@/components/tour/tour-chapters";
-import { TOUR_START_PROPS } from "@/components/tour/tour-start";
-import { Button } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { REVIEW_PAGE_SIZE, usePracticeGroupDetail } from "@/hooks/use-practice-group-detail";
 import { usePracticePageFeedback } from "@/hooks/use-practice-page-feedback";
@@ -72,18 +64,8 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import { pageHead } from "@/lib/page-title";
 import { hasText } from "@/lib/text";
-import { toast } from "@/lib/toast";
-import { useWorkProvider } from "@/lib/work-provider-context";
-import { useAuth } from "@/runtime/auth/AuthContext";
 
 import { firstRunLinks } from "./-first-run-links";
-
-/** The tour and its example load when someone starts it, so the page and the entry carry none of it. */
-const loadTour = async () => import("@/components/tour/PracticeProfileTour");
-const PracticeProfileTour = lazy(async () => {
-	const { PracticeProfileTour: component } = await loadTour();
-	return { default: component };
-});
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practice-profile")({
 	component: PracticeProfile,
@@ -102,58 +84,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practice-
 	},
 });
 
-/** Loads the tour ahead of the press, so it opens at once. A failed load shows when the reader presses. */
-function preloadTour() {
-	loadTour().catch(() => undefined);
-}
-
-/** The quiet offer of a tour chapter at the moment it helps. It goes when the state that shows it ends. */
-function TourOffer({
-	onSelect,
-	pending,
-	children,
-}: {
-	onSelect: () => void;
-	pending: boolean;
-	children: ReactNode;
-}) {
-	return (
-		<Button
-			pending={pending}
-			variant="quiet"
-			size="sm"
-			className="w-fit self-center"
-			onClick={onSelect}
-			onPointerEnter={preloadTour}
-			onFocus={preloadTour}
-			aria-busy={pending}
-		>
-			<CompassIcon aria-hidden />
-			{children}
-		</Button>
-	);
-}
-
-/**
- * The tour as it shows: a chapter or the menu, and whether a step of Get started asked for it. Only
- * that one closes into the list again.
- */
-interface OpenTour {
-	startChapter?: TourChapterId;
-	fromGetStarted?: true;
-}
-
 function PracticeProfile() {
-	const auth = useAuth();
-	// The tour's records in this browser belong to this account, never to whoever used it before.
-	const accountId = auth.getUserId();
-	const [tour, setTour] = useState<OpenTour | null>(null);
-	// The chapter that the address asked for and that has opened, so the same address never opens it twice.
-	const [askedTour, setAskedTour] = useState<TourChapterId>();
-	const getStartedCorner = use(GetStartedCornerContext);
-	const navigate = useNavigate();
-	const [tourLoading, startTourTransition] = useTransition();
-	const workProvider = useWorkProvider();
 	// From the reader's own membership: an admin read here would ask an admin for a passkey step-up.
 	const { isAdmin } = useWorkspaceAccess();
 	const { workspaceSlug } = Route.useParams();
@@ -239,21 +170,6 @@ function PracticeProfile() {
 		feedback.state,
 	]);
 
-	// A step of Get started asked for a chapter: it opens once the page has loaded, because the tour
-	// speaks from the reader's real data. Once it opens, the tour holds its own state, so a later
-	// change here cannot close it.
-	if (search.tour === undefined && askedTour !== undefined) {
-		setAskedTour(undefined);
-	}
-	if (
-		search.tour !== undefined &&
-		search.tour !== askedTour &&
-		tour === null &&
-		page.status === "ready"
-	) {
-		setAskedTour(search.tour);
-		setTour({ startChapter: search.tour, fromGetStarted: true });
-	}
 	// Only a definite "off" redirects: the surface exists only where practices review the work, and
 	// sending someone away before the answer arrives would bounce them out of a workspace that does.
 	if (featureState.practicesEnabled === false) {
@@ -317,88 +233,9 @@ function PracticeProfile() {
 		state: page,
 	} satisfies PracticeProfilePageProps;
 
-	const startTour = (chapter?: TourChapterId) => {
-		startTourTransition(() => setTour({ startChapter: chapter }));
-	};
-	const closeTour = () => {
-		setTour(null);
-		// The address no longer asks for the tour, so a reload or a shared link opens the page alone.
-		if (search.tour !== undefined) {
-			void navigate({
-				to: ".",
-				search: (previous) => ({ ...previous, tour: undefined }),
-				replace: true,
-				resetScroll: false,
-			});
-		}
-		// The end of a chapter that Get started started opens the list again, with that step marked.
-		if (tour?.fromGetStarted === true) {
-			getStartedCorner?.reopen();
-		}
-	};
-
 	return (
 		<>
-			<PracticeProfilePage
-				{...pageProps}
-				firstRun={
-					pageProps.firstRun && {
-						...pageProps.firstRun,
-						tourOffer: (
-							<TourOffer onSelect={() => startTour("how-it-works")} pending={tourLoading}>
-								See how feedback comes about
-							</TourOffer>
-						),
-					}
-				}
-				tourAction={
-					// The page header offers it once the page has loaded: until then the tour has no real data
-					// to speak from.
-					<Button
-						pending={tourLoading}
-						variant="quiet"
-						size="sm"
-						{...TOUR_START_PROPS}
-						onClick={() => startTour()}
-						onPointerEnter={preloadTour}
-						onFocus={preloadTour}
-						aria-busy={tourLoading}
-					>
-						<CompassIcon aria-hidden />
-						Take the tour
-					</Button>
-				}
-				firstCardOffer={
-					<TourOffer onSelect={() => startTour("your-profile")} pending={tourLoading}>
-						See how to read a feedback card
-					</TourOffer>
-				}
-			/>
-			<CatchBoundary
-				getResetKey={() => (tour === null ? "closed" : "open")}
-				onCatch={() => {
-					closeTour();
-					toast.error("The tour could not load. Reload the page to try again.");
-				}}
-				errorComponent={() => null}
-			>
-				{/* Stays mounted: a transition holds its pending state only for a boundary that already exists. */}
-				<Suspense fallback={null}>
-					{tour !== null && (
-						<PracticeProfileTour
-							accountId={accountId}
-							workspaceSlug={workspaceSlug}
-							workspaceName={workspaceName}
-							provider={workProvider}
-							page={pageProps}
-							practicesByGroup={practicesByGroup}
-							startChapter={tour.startChapter}
-							oneChapter={tour.fromGetStarted}
-							onClose={closeTour}
-						/>
-					)}
-				</Suspense>
-			</CatchBoundary>
+			<PracticeProfilePage {...pageProps} />
 			<PracticeGroupDetailDrawer
 				detail={detail}
 				detailStack={detailStack}
