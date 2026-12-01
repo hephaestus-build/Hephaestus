@@ -609,7 +609,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "figma.board",
+          "kind": "team.board",
           "label": "Checkout flow",
           "title": "Checkout flow"
         },
@@ -708,7 +708,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "figma.board",
+          "kind": "team.board",
           "label": "Checkout flow",
           "title": "Checkout flow"
         },
@@ -821,7 +821,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "figma.board",
+          "kind": "team.board",
           "label": "Checkout flow",
           "title": "Checkout flow"
         },
@@ -925,7 +925,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "figma.board",
+          "kind": "team.board",
           "label": "Checkout flow",
           "title": "Checkout flow"
         },
@@ -1243,7 +1243,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "figma.board",
+          "kind": "team.board",
           "label": "Team work"
         },
         "itemVersion": null,
@@ -1307,7 +1307,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "figma.board",
+          "kind": "team.board",
           "label": "Team work"
         },
         "itemVersion": null,
@@ -1385,7 +1385,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "figma.board",
+          "kind": "team.board",
           "label": "Team work"
         },
         "itemVersion": null,
@@ -1438,7 +1438,7 @@
         "kind": "ITEM",
         "item": {
           "id": "9001",
-          "kind": "figma.board",
+          "kind": "team.board",
           "label": "Team work"
         },
         "itemVersion": null,
@@ -1497,6 +1497,488 @@
         "change": null,
         "evidence": []
       }
+    },
+    "submittedVersionNextRequest": {
+      "summary": {
+        "id": "bbbb0000-0000-4000-8000-000000000023",
+        "contentState": "SHOWN",
+        "kind": "ITEM",
+        "item": {
+          "id": "9001",
+          "kind": "team.board",
+          "label": "Checkout flow",
+          "title": "Checkout flow"
+        },
+        "itemVersion": "0e510000-0000-4000-8000-000000000006",
+        "origin": "REQUEST",
+        "status": "COMPLETE",
+        "createdAt": "2026-12-01T09:00:00Z",
+        "completedAt": "2026-12-01T09:20:00Z",
+        "sealedAt": "2026-12-01T09:10:00Z",
+        "startedBy": null,
+        "batchId": null,
+        "orderedAt": "2026-12-01T09:00:00Z",
+        "stopReason": null,
+        "practices": [
+          {
+            "practiceSlug": "flows-name-their-goal",
+            "practiceName": "flows-name-their-goal",
+            "editedIn": "HEPHAESTUS",
+            "practiceVersionId": "1",
+            "number": 1,
+            "status": "DONE",
+            "reason": null,
+            "itemCounts": {
+              "listed": 1,
+              "reviewed": 1,
+              "reused": 0,
+              "withheld": 0,
+              "notReviewed": 0
+            },
+            "results": {
+              "met": 1,
+              "notMet": 0,
+              "doesNotApply": 0,
+              "couldNotDetermine": 0
+            },
+            "script": null,
+            "level": "ITEM"
+          }
+        ],
+        "results": {
+          "met": 1,
+          "notMet": 0,
+          "doesNotApply": 0,
+          "couldNotDetermine": 0
+        },
+        "feedback": {
+          "awaitingApproval": 0,
+          "ready": 0,
+          "delivered": 0,
+          "unconfirmed": 0,
+          "withheld": 0,
+          "rejected": 0,
+          "replaced": 0,
+          "failed": 0
+        },
+        "jobCount": 1,
+        "activeJobCount": 0,
+        "model": "review-model",
+        "progress": {
+          "practicesEnded": 1,
+          "practicesTotal": 1,
+          "continuing": false,
+          "stage": "READY"
+        },
+        "setup": {
+          "id": "5e7a0000-0000-4000-8000-000000000001",
+          "name": "Team practices"
+        },
+        "versionKind": "SUBMITTED_VERSION",
+        "audience": {
+          "kind": "TEAM",
+          "teamProjectId": "7ea30000-0000-4000-8000-000000000002"
+        },
+        "reviewedVersion": {
+          "kind": "SUBMITTED_VERSION",
+          "versionId": "0e510000-0000-4000-8000-000000000006",
+          "number": 3
+        },
+        "coverage": [
+          {
+            "level": "ITEM",
+            "counts": {
+              "listed": 1,
+              "reviewed": 1,
+              "reused": 0,
+              "withheld": 0,
+              "notReviewed": 0
+            }
+          }
+        ],
+        "change": {
+          "baselineReviewId": "bbbb0000-0000-4000-8000-000000000021",
+          "version": "CHANGED",
+          "evidence": "SAME",
+          "setup": "SAME"
+        }
+      },
+      "detail": {
+        "id": "bbbb0000-0000-4000-8000-000000000023",
+        "contentState": "SHOWN",
+        "kind": "ITEM",
+        "item": {
+          "id": "9001",
+          "kind": "team.board",
+          "label": "Checkout flow",
+          "title": "Checkout flow"
+        },
+        "itemVersion": "0e510000-0000-4000-8000-000000000006",
+        "origin": "REQUEST",
+        "status": "COMPLETE",
+        "createdAt": "2026-12-01T09:00:00Z",
+        "completedAt": "2026-12-01T09:20:00Z",
+        "sealedAt": "2026-12-01T09:10:00Z",
+        "startedBy": null,
+        "batchId": null,
+        "orderedAt": "2026-12-01T09:00:00Z",
+        "stopReason": null,
+        "practices": [
+          {
+            "practiceSlug": "flows-name-their-goal",
+            "practiceName": "flows-name-their-goal",
+            "editedIn": "HEPHAESTUS",
+            "practiceVersionId": "1",
+            "number": 1,
+            "status": "DONE",
+            "reason": null,
+            "itemCounts": {
+              "listed": 1,
+              "reviewed": 1,
+              "reused": 0,
+              "withheld": 0,
+              "notReviewed": 0
+            },
+            "results": {
+              "met": 1,
+              "notMet": 0,
+              "doesNotApply": 0,
+              "couldNotDetermine": 0
+            },
+            "script": null,
+            "level": "ITEM"
+          }
+        ],
+        "results": {
+          "met": 1,
+          "notMet": 0,
+          "doesNotApply": 0,
+          "couldNotDetermine": 0
+        },
+        "feedback": {
+          "awaitingApproval": 0,
+          "ready": 0,
+          "delivered": 0,
+          "unconfirmed": 0,
+          "withheld": 0,
+          "rejected": 0,
+          "replaced": 0,
+          "failed": 0
+        },
+        "jobCount": 1,
+        "activeJobCount": 0,
+        "model": "review-model",
+        "runtime": null,
+        "usage": {
+          "costUsd": "0.42",
+          "priced": true,
+          "includesUpperBound": false,
+          "calls": 12,
+          "inputTokens": 48000,
+          "outputTokens": 3200,
+          "attempts": []
+        },
+        "generatedPaths": null,
+        "progress": {
+          "practicesEnded": 1,
+          "practicesTotal": 1,
+          "continuing": false,
+          "stage": "READY"
+        },
+        "setup": {
+          "id": "5e7a0000-0000-4000-8000-000000000001",
+          "name": "Team practices"
+        },
+        "versionKind": "SUBMITTED_VERSION",
+        "audience": {
+          "kind": "TEAM",
+          "teamProjectId": "7ea30000-0000-4000-8000-000000000002"
+        },
+        "reviewedVersion": {
+          "kind": "SUBMITTED_VERSION",
+          "versionId": "0e510000-0000-4000-8000-000000000006",
+          "number": 3
+        },
+        "coverage": [
+          {
+            "level": "ITEM",
+            "counts": {
+              "listed": 1,
+              "reviewed": 1,
+              "reused": 0,
+              "withheld": 0,
+              "notReviewed": 0
+            }
+          }
+        ],
+        "change": {
+          "baselineReviewId": "bbbb0000-0000-4000-8000-000000000021",
+          "version": "CHANGED",
+          "evidence": "SAME",
+          "setup": "SAME"
+        },
+        "evidence": []
+      }
+    },
+    "submittedVersionRefused": {
+      "summary": {
+        "id": "bbbb0000-0000-4000-8000-000000000024",
+        "contentState": "SHOWN",
+        "kind": "ITEM",
+        "item": {
+          "id": "9001",
+          "kind": "team.board",
+          "label": "Checkout flow",
+          "title": "Checkout flow"
+        },
+        "itemVersion": "0e510000-0000-4000-8000-000000000006",
+        "origin": "REQUEST",
+        "status": "CANCELLED",
+        "createdAt": "2026-12-01T09:00:00Z",
+        "completedAt": "2026-12-01T09:20:00Z",
+        "sealedAt": null,
+        "startedBy": null,
+        "batchId": null,
+        "orderedAt": "2026-12-01T09:00:00Z",
+        "stopReason": "TEAM_AI_NOT_PERMITTED",
+        "practices": [
+          {
+            "practiceSlug": "flows-name-their-goal",
+            "practiceName": "flows-name-their-goal",
+            "editedIn": "HEPHAESTUS",
+            "practiceVersionId": "1",
+            "number": 1,
+            "status": "WITHHELD",
+            "reason": "TEAM_AI_NOT_PERMITTED",
+            "itemCounts": {
+              "listed": 1,
+              "reviewed": 0,
+              "reused": 0,
+              "withheld": 1,
+              "notReviewed": 0
+            },
+            "results": {
+              "met": 0,
+              "notMet": 0,
+              "doesNotApply": 0,
+              "couldNotDetermine": 0
+            },
+            "script": null,
+            "level": "ITEM"
+          }
+        ],
+        "results": {
+          "met": 0,
+          "notMet": 0,
+          "doesNotApply": 0,
+          "couldNotDetermine": 0
+        },
+        "feedback": {
+          "awaitingApproval": 0,
+          "ready": 0,
+          "delivered": 0,
+          "unconfirmed": 0,
+          "withheld": 0,
+          "rejected": 0,
+          "replaced": 0,
+          "failed": 0
+        },
+        "jobCount": 1,
+        "activeJobCount": 0,
+        "model": null,
+        "progress": {
+          "practicesEnded": 1,
+          "practicesTotal": 1,
+          "continuing": false,
+          "stage": "READY"
+        },
+        "setup": {
+          "id": "5e7a0000-0000-4000-8000-000000000001",
+          "name": "Team practices"
+        },
+        "versionKind": "SUBMITTED_VERSION",
+        "audience": {
+          "kind": "TEAM",
+          "teamProjectId": "7ea30000-0000-4000-8000-000000000002"
+        },
+        "reviewedVersion": {
+          "kind": "SUBMITTED_VERSION",
+          "versionId": "0e510000-0000-4000-8000-000000000006",
+          "number": 3
+        },
+        "coverage": [
+          {
+            "level": "ITEM",
+            "counts": {
+              "listed": 1,
+              "reviewed": 0,
+              "reused": 0,
+              "withheld": 1,
+              "notReviewed": 0
+            }
+          }
+        ],
+        "change": null
+      },
+      "detail": {
+        "id": "bbbb0000-0000-4000-8000-000000000024",
+        "contentState": "SHOWN",
+        "kind": "ITEM",
+        "item": {
+          "id": "9001",
+          "kind": "team.board",
+          "label": "Checkout flow",
+          "title": "Checkout flow"
+        },
+        "itemVersion": "0e510000-0000-4000-8000-000000000006",
+        "origin": "REQUEST",
+        "status": "CANCELLED",
+        "createdAt": "2026-12-01T09:00:00Z",
+        "completedAt": "2026-12-01T09:20:00Z",
+        "sealedAt": null,
+        "startedBy": null,
+        "batchId": null,
+        "orderedAt": "2026-12-01T09:00:00Z",
+        "stopReason": "TEAM_AI_NOT_PERMITTED",
+        "practices": [
+          {
+            "practiceSlug": "flows-name-their-goal",
+            "practiceName": "flows-name-their-goal",
+            "editedIn": "HEPHAESTUS",
+            "practiceVersionId": "1",
+            "number": 1,
+            "status": "WITHHELD",
+            "reason": "TEAM_AI_NOT_PERMITTED",
+            "itemCounts": {
+              "listed": 1,
+              "reviewed": 0,
+              "reused": 0,
+              "withheld": 1,
+              "notReviewed": 0
+            },
+            "results": {
+              "met": 0,
+              "notMet": 0,
+              "doesNotApply": 0,
+              "couldNotDetermine": 0
+            },
+            "script": null,
+            "level": "ITEM"
+          }
+        ],
+        "results": {
+          "met": 0,
+          "notMet": 0,
+          "doesNotApply": 0,
+          "couldNotDetermine": 0
+        },
+        "feedback": {
+          "awaitingApproval": 0,
+          "ready": 0,
+          "delivered": 0,
+          "unconfirmed": 0,
+          "withheld": 0,
+          "rejected": 0,
+          "replaced": 0,
+          "failed": 0
+        },
+        "jobCount": 1,
+        "activeJobCount": 0,
+        "model": null,
+        "runtime": null,
+        "usage": {
+          "costUsd": null,
+          "priced": true,
+          "includesUpperBound": false,
+          "calls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "attempts": []
+        },
+        "generatedPaths": null,
+        "progress": {
+          "practicesEnded": 1,
+          "practicesTotal": 1,
+          "continuing": false,
+          "stage": "READY"
+        },
+        "setup": {
+          "id": "5e7a0000-0000-4000-8000-000000000001",
+          "name": "Team practices"
+        },
+        "versionKind": "SUBMITTED_VERSION",
+        "audience": {
+          "kind": "TEAM",
+          "teamProjectId": "7ea30000-0000-4000-8000-000000000002"
+        },
+        "reviewedVersion": {
+          "kind": "SUBMITTED_VERSION",
+          "versionId": "0e510000-0000-4000-8000-000000000006",
+          "number": 3
+        },
+        "coverage": [
+          {
+            "level": "ITEM",
+            "counts": {
+              "listed": 1,
+              "reviewed": 0,
+              "reused": 0,
+              "withheld": 1,
+              "notReviewed": 0
+            }
+          }
+        ],
+        "change": null,
+        "evidence": []
+      }
+    }
+  },
+  "comparisons": {
+    "nextAfterFirst": {
+      "reviewId": "bbbb0000-0000-4000-8000-000000000023",
+      "baselineReviewId": "bbbb0000-0000-4000-8000-000000000021",
+      "comparison": "COMPARABLE",
+      "problems": [
+        {
+          "state": "UNCHANGED",
+          "problem": {
+            "id": "9a0b0000-0000-4000-8000-000000000051",
+            "resultId": "9a0b0000-0000-4000-8000-000000000052",
+            "reviewId": "bbbb0000-0000-4000-8000-000000000023",
+            "item": {
+              "id": "9001",
+              "kind": "team.board",
+              "label": "Checkout flow",
+              "title": "Checkout flow"
+            },
+            "practiceSlug": "flows-name-their-goal",
+            "practiceName": "flows-name-their-goal",
+            "group": null,
+            "severity": "MINOR",
+            "summary": "The payment step does not say what it is for.",
+            "path": null,
+            "startLine": null,
+            "endLine": null,
+            "side": null,
+            "sourceKind": null,
+            "evidenceHidden": false,
+            "currentness": "CURRENT",
+            "unverifiableReason": null,
+            "capturedAt": "2026-12-01T09:00:00Z",
+            "markedIncorrectAt": null,
+            "acceptedAt": null,
+            "disagreedAt": null,
+            "recordedAt": "2026-12-01T09:10:00Z"
+          },
+          "priorProblemId": "9a0b0000-0000-4000-8000-000000000053"
+        }
+      ]
+    },
+    "nextAfterFirstEnded": {
+      "reviewId": "bbbb0000-0000-4000-8000-000000000023",
+      "baselineReviewId": "bbbb0000-0000-4000-8000-000000000021",
+      "comparison": "NOT_COMPARABLE",
+      "problems": []
     }
   },
   "schedules": [

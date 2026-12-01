@@ -17211,6 +17211,131 @@ paths:
       summary: Get a review of your team project
       tags:
       - Team reviews
+  /workspaces/{workspaceSlug}/reviews/{reviewId}/compare:
+    get:
+      description: "NOT_COMPARABLE names no problem: the work that either review read\
+        \ ended, the reader may not read one of them, or the baseline is not the review's\
+        \ own."
+      operationId: compareTeamReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: baseline
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewComparison"
+          description: The problem changes
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No review that the reader may read
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Compare a review of your team project with its baseline
+      tags:
+      - Team reviews
+  /workspaces/{workspaceSlug}/reviews/{reviewId}/results:
+    get:
+      description: Newest first.
+      operationId: listTeamReviewResults
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 25
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOReviewResult"
+          description: A page of the review's observations
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No review that the reader may read
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Evidence no longer available: the work that the review read\
+            \ ended"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the observations of a review of your team project
+      tags:
+      - Team reviews
   /workspaces/{workspaceSlug}/slack/channels:
     get:
       operationId: listSlackChannels
@@ -19753,6 +19878,7 @@ components:
       - STANDARD_CHANGED
       - INCOMPLETE
       - MIXED
+      - NOT_COMPARABLE
     ConfigAuditAction:
       type: string
       enum:
@@ -21360,6 +21486,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicActivityWork"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOReviewResult:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewResult"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -29235,6 +29374,31 @@ components:
       - evidence
       - setup
       - version
+    ReviewComparison:
+      type: object
+      description: |-
+        The problem changes between a team review and its baseline: the newest earlier closed review of the same setup and
+         item (ADR 0167 decision 6). <code>NOT_COMPARABLE</code> carries no problem: the version that either review read is no
+         longer available, the reader may not read one of them, or the baseline is not that review. <code>MIXED</code> carries the
+         problems of the practices that compare.
+      properties:
+        baselineReviewId:
+          type: string
+          format: uuid
+        comparison:
+          $ref: "#/components/schemas/Comparison"
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewProblemChange"
+        reviewId:
+          type: string
+          format: uuid
+      required:
+      - baselineReviewId
+      - comparison
+      - problems
+      - reviewId
     ReviewContentState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -30377,6 +30541,25 @@ components:
       - startLine
       - summary
       - unverifiableReason
+    ReviewProblemChange:
+      type: object
+      description: |-
+        How one problem changed between a team review and its baseline. An absent problem is the baseline's problem; any
+         other is the newer review's problem, with the baseline's problem it matched, if any.
+      properties:
+        priorProblemId:
+          type:
+          - string
+          - "null"
+          format: uuid
+        problem:
+          $ref: "#/components/schemas/ReviewProblem"
+        state:
+          $ref: "#/components/schemas/ProblemBaselineState"
+      required:
+      - priorProblemId
+      - problem
+      - state
     ReviewProblemDetail:
       type: object
       properties:

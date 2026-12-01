@@ -1,0 +1,77 @@
+package de.tum.cit.aet.hephaestus.integration.core.spi;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A team review and the observations of it that one reader may read, for a module that does not own reviews (ADR 0167
+ * decision 3). It takes the team from the review and asks the content audience guard for the review at every call. A
+ * reader who may read the review reads each of its observations: reuse never crosses a team boundary. The member routes
+ * of the team's reviews read through it too. The guard reads the account's status, so a caller adds no status check.
+ */
+public interface TeamReviewObservations {
+    /**
+     * The names that {@link Page#status()} takes: those of the review status. They stay stable. This module cannot name
+     * the practices enums, so a practices test holds each of these sets equal to its enum's names, and a rename fails
+     * the build, not a caller's wire.
+     */
+    Set<String> STATUSES = Set.of("QUEUED", "RUNNING", "COMPLETE", "PARTIAL", "FAILED", "CANCELLED");
+
+    /** The names that {@link Observation#outcome()} takes: those of the result outcome. */
+    Set<String> OUTCOMES = Set.of("MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE");
+
+    /** The names that {@link Problem#severity()} takes: those of the problem severity. */
+    Set<String> SEVERITIES = Set.of("CRITICAL", "MAJOR", "MINOR", "TRIVIAL");
+
+    /** The most observations on one page, here and on the member route. */
+    int MAX_PAGE_SIZE = 100;
+
+    /**
+     * The review and one page of its observations, newest first, or empty for a review that the account may not read,
+     * of another workspace, unknown, or not a team review: the caller answers it as for an unknown review. Once the
+     * version that the review read ended, the page has no observation and {@link Page#evidenceAvailable()} is false.
+     *
+     * @param cursor {@link Page#nextCursor()} of the page before, or null for the first page
+     * @param size the most observations on the page, from 1 to {@link #MAX_PAGE_SIZE}
+     */
+    Optional<Page> read(long workspaceId, UUID reviewId, long accountId, @Nullable String cursor, int size);
+
+    /** @param status the review's status, one of {@link #STATUSES} */
+    record Page(
+            UUID reviewId,
+            String status,
+            boolean evidenceAvailable,
+            List<Observation> observations,
+            @Nullable String nextCursor) {
+        public Page {
+            observations = List.copyOf(observations);
+        }
+    }
+
+    /**
+     * One observation. The summaries are null where the sources that the observation rests on may not be used for
+     * delivered feedback.
+     *
+     * @param outcome one of {@link #OUTCOMES}
+     */
+    record Observation(
+            UUID observationId,
+            String practiceSlug,
+            String practiceName,
+            String outcome,
+            @Nullable String summary,
+            Instant recordedAt,
+            List<Problem> problems) {
+        public Observation {
+            problems = List.copyOf(problems);
+        }
+    }
+
+    /** @param severity one of {@link #SEVERITIES} */
+    record Problem(
+            UUID problemId, String severity, @Nullable String summary) {}
+}

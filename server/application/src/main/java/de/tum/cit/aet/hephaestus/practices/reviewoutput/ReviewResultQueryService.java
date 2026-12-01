@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultSort;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -63,9 +64,42 @@ public class ReviewResultQueryService {
         var rows =
                 results.list(workspaceId, filter.readableBy(teamReaders.readableTeams(workspaceId)), sort, false, page);
         if (rows.isEmpty()) return new PageImpl<>(List.of(), page, rows.getTotalElements());
-        var facts = rows.getContent().stream().map(Result::facts).toList();
-        var permitted = authorization.permitsAll(workspaceId, facts, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
-        var ids = rows.getContent().stream().map(Result::getId).toList();
+        return new PageImpl<>(
+                rows(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, false),
+                page,
+                rows.getTotalElements());
+    }
+
+    /**
+     * The observations of a team review that the reader may read, in the given order (ADR 0167 decision 3). The
+     * caller asked the content audience guard for the review; the sources are checked here as for delivered feedback.
+     */
+    public List<ReviewResultDTO> memberResults(long workspaceId, List<Result> readable) {
+        return readable.isEmpty()
+                ? List.of()
+                : rows(workspaceId, readable, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, true);
+    }
+
+    /** The problems among {@code problemIds} of observations that the caller found readable, keyed by id. */
+    public Map<UUID, ReviewProblemDTO> memberProblems(long ws, Collection<UUID> problemIds) {
+        if (problemIds.isEmpty()) return Map.of();
+        var rows = problems.findByWorkspaceIdAndIdIn(ws, problemIds);
+        var parents = parents(ws, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        return rows.stream()
+                .collect(Collectors.toMap(
+                        Problem::getId,
+                        problem -> problemRow(problem, Objects.requireNonNull(parents.get(problem.getResultId())))));
+    }
+
+    /**
+     * The rows of {@code content}. A member reads the feedback counts only for the states that a developer may learn
+     * of: staff read the rest on their own routes.
+     */
+    private List<ReviewResultDTO> rows(
+            long workspaceId, List<Result> content, SourceUsePurpose purpose, boolean member) {
+        var facts = content.stream().map(Result::facts).toList();
+        var permitted = authorization.permitsAll(workspaceId, facts, purpose);
+        var ids = content.stream().map(Result::getId).toList();
         var marked = listRows.markTimes(workspaceId, ids).stream()
                 .collect(Collectors.groupingBy(
                         ReviewResultListRepository.MarkTime::resultId,
@@ -87,40 +121,40 @@ public class ReviewResultQueryService {
                                         Collectors.toList())));
         var feedback = listRows.feedbackCounts(workspaceId, ids).stream()
                 .collect(Collectors.groupingBy(ReviewResultListRepository.FeedbackCount::resultId));
-        return new PageImpl<>(
-                views.operatorViews(workspaceId, facts).stream()
-                        .map(v -> {
-                            var r = v.result();
-                            var activeMarks = marked.getOrDefault(r.id(), Map.of());
-                            var freshness = presentation.freshness(v);
-                            return new ReviewResultDTO(
-                                    r.id(),
-                                    r.reviewId(),
-                                    v.item(),
-                                    v.practice().getSlug(),
-                                    presentation.name(v),
-                                    r.outcome(),
-                                    r.severity(),
-                                    permitted.contains(r.id()) ? r.summary() : null,
-                                    v.review().getOrigin(),
-                                    r.recordedAt(),
-                                    freshness.currentness(),
-                                    freshness.unverifiableReason(),
-                                    freshness.capturedAt(),
-                                    activeMarks.get(ResultMarkKind.INCORRECT),
-                                    activeMarks.get(ResultMarkKind.ACCEPTED),
-                                    summaries.getOrDefault(r.id(), List.of()),
-                                    Math.toIntExact(counts.getOrDefault(r.id(), 0L)),
-                                    feedbackCounts(feedback.getOrDefault(r.id(), List.of())));
-                        })
-                        .toList(),
-                page,
-                rows.getTotalElements());
+        return views.operatorViews(workspaceId, facts).stream()
+                .map(v -> {
+                    var r = v.result();
+                    var activeMarks = marked.getOrDefault(r.id(), Map.of());
+                    var freshness = presentation.freshness(v);
+                    return new ReviewResultDTO(
+                            r.id(),
+                            r.reviewId(),
+                            v.item(),
+                            v.practice().getSlug(),
+                            presentation.name(v),
+                            r.outcome(),
+                            r.severity(),
+                            permitted.contains(r.id()) ? r.summary() : null,
+                            v.review().getOrigin(),
+                            r.recordedAt(),
+                            freshness.currentness(),
+                            freshness.unverifiableReason(),
+                            freshness.capturedAt(),
+                            activeMarks.get(ResultMarkKind.INCORRECT),
+                            activeMarks.get(ResultMarkKind.ACCEPTED),
+                            summaries.getOrDefault(r.id(), List.of()),
+                            Math.toIntExact(counts.getOrDefault(r.id(), 0L)),
+                            feedbackCounts(feedback.getOrDefault(r.id(), List.of()), member));
+                })
+                .toList();
     }
 
-    private static ReviewFeedbackCountsDTO feedbackCounts(List<ReviewResultListRepository.FeedbackCount> rows) {
+    private static ReviewFeedbackCountsDTO feedbackCounts(
+            List<ReviewResultListRepository.FeedbackCount> rows, boolean member) {
         var counts = new EnumMap<FeedbackState, Integer>(FeedbackState.class);
-        rows.forEach(row -> counts.put(row.state(), Math.toIntExact(row.count())));
+        rows.stream()
+                .filter(row -> !member || FeedbackState.VISIBLE_TO_DEVELOPER.contains(row.state()))
+                .forEach(row -> counts.put(row.state(), Math.toIntExact(row.count())));
         return ReviewFeedbackCountsDTO.from(counts);
     }
 
@@ -178,7 +212,7 @@ public class ReviewResultQueryService {
             long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
         var rows =
                 results.problems(workspaceId, filter.readableBy(teamReaders.readableTeams(workspaceId)), child, page);
-        var parents = parents(workspaceId, rows.getContent());
+        var parents = parents(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         return rows.map(p -> problemRow(p, Objects.requireNonNull(parents.get(p.getResultId()))));
     }
 
@@ -188,7 +222,8 @@ public class ReviewResultQueryService {
                                 problem.getResultId(), ws, TeamReaders.parameter(teamReaders.readableTeams(ws)))
                         .isPresent())
                 .orElseThrow(() -> new EntityNotFoundException("Problem", id.toString()));
-        var parent = Objects.requireNonNull(parents(ws, List.of(p)).get(p.getResultId()));
+        var parent = Objects.requireNonNull(parents(ws, List.of(p), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)
+                .get(p.getResultId()));
         var row = problemRow(p, parent);
         var v = parent.view();
         return new ReviewProblemDetailDTO(
@@ -248,7 +283,7 @@ public class ReviewResultQueryService {
      * The results of {@code rows}, each with its view, its evidence permission, its active marks and its latest
      * disagreement, read for all of them at once and keyed by result id.
      */
-    private Map<UUID, Parent> parents(long ws, List<Problem> rows) {
+    private Map<UUID, Parent> parents(long ws, List<Problem> rows, SourceUsePurpose purpose) {
         if (rows.isEmpty()) return Map.of();
         var ids = rows.stream().map(Problem::getResultId).distinct().toList();
         var byId = results.findByWorkspaceIdAndIdIn(ws, ids).stream()
@@ -258,7 +293,7 @@ public class ReviewResultQueryService {
                         byId.get(id), () -> "Result " + id + " of a problem is not in the workspace"))
                 .toList();
         var facts = loaded.stream().map(Result::facts).toList();
-        var permitted = authorization.permitsAll(ws, facts, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
+        var permitted = authorization.permitsAll(ws, facts, purpose);
         var viewById = views.operatorViews(ws, facts).stream()
                 .collect(Collectors.toMap(v -> v.result().id(), Function.identity()));
         Map<UUID, Map<ResultMarkKind, Instant>> marked = new HashMap<>();
