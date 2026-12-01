@@ -442,8 +442,8 @@ describe("practice profile route", () => {
 		expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
 		expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
 		expect(tour.contains(document.activeElement)).toBe(true);
-		// Not taken, so the browser or the tour may still use the keys.
-		expect([search, feedback]).toStrictEqual([true, true]);
+		// Taken, so the browser's own binding does not move focus out of the tour.
+		expect([search, feedback]).toStrictEqual([false, false]);
 
 		// A press on the dimmed page leaves focus on the body, and the tour still holds the keys.
 		inTour.blur();
@@ -460,7 +460,7 @@ describe("practice profile route", () => {
 
 		expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
 		expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
-		expect([search, feedback]).toStrictEqual([true, true]);
+		expect([search, feedback]).toStrictEqual([false, false]);
 	});
 
 	it("still opens the palette from a detail level", async () => {

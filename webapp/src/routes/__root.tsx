@@ -376,8 +376,12 @@ function ProductFeedbackControls({
 	}
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (isShortcut(event, FEEDBACK_SHORTCUT) && !isInModalDialog(event)) {
+			if (isShortcut(event, FEEDBACK_SHORTCUT)) {
+				// Taken also when a modal dialog holds it, so the browser's own binding does not take focus.
 				event.preventDefault();
+				if (isInModalDialog(event)) {
+					return;
+				}
 				setFeedbackView("open");
 				setFocusRequest((previous) => previous + 1);
 				setComposerLoaded(true);
@@ -476,22 +480,20 @@ function CommandPaletteControls({ onSendFeedback }: { onSendFeedback: () => void
 			// The boundary below reports it.
 			.catch(() => undefined);
 	};
-	// True when the shortcut acts: it closes an open palette, and opens one only outside a modal dialog.
+	// The palette opens only outside a modal dialog. The key is taken either way, so the browser's own
+	// Ctrl+K does not move focus out of the dialog to its search bar.
 	const onShortcut = useEffectEvent((event: KeyboardEvent) => {
 		if (open && ready) {
 			setOpen(false);
-			return true;
+		} else if (!isInModalDialog(event)) {
+			openPalette();
 		}
-		if (isInModalDialog(event)) {
-			return false;
-		}
-		openPalette();
-		return true;
 	});
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (isShortcut(event, COMMAND_PALETTE_SHORTCUT) && !event.repeat && onShortcut(event)) {
+			if (isShortcut(event, COMMAND_PALETTE_SHORTCUT) && !event.repeat) {
 				event.preventDefault();
+				onShortcut(event);
 			}
 		};
 		window.addEventListener("keydown", onKeyDown);

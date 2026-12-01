@@ -218,6 +218,21 @@ describe("isInModalDialog", () => {
 		expect(pressInDialog({ role: "dialog", "aria-modal": "true" })).toBe(true);
 	});
 
+	it("holds it in a modal dialog opened inside a detail level", () => {
+		const level = document.createElement("div");
+		level.setAttribute("aria-modal", "true");
+		level.dataset.detailDepth = "0";
+		const dialog = document.createElement("div");
+		dialog.setAttribute("aria-modal", "true");
+		const button = document.createElement("button");
+		dialog.append(button);
+		level.append(dialog);
+		document.body.replaceChildren(level);
+		const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true });
+		button.dispatchEvent(event);
+		expect(isInModalDialog(event)).toBe(true);
+	});
+
 	it("holds one pressed on the body while a modal dialog is open, and only then", () => {
 		const dialog = document.createElement("div");
 		dialog.setAttribute("aria-modal", "true");
