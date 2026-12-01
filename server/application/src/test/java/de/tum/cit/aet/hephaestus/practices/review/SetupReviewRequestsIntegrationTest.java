@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSandboxStub.Judged;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSandboxStub.Judgement;
+import de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduleBatchOpener;
+import de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewScheduler;
+import de.tum.cit.aet.hephaestus.practices.review.setup.SetupReviewScheduler;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.practices.spi.SetupReviewRequest;
@@ -18,6 +21,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -29,6 +34,17 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
 
     private static final String REPOSITORY = "scm.repository";
     private static final BigDecimal BUDGET = new BigDecimal("7.5");
+
+    @Autowired
+    private ApplicationContext context;
+
+    /** A fresh install or an upgrade keeps today's dispatch: the setup scheduler is off unless an operator turns it on. */
+    @Test
+    void shouldLeaveTodaysRecurringCheckTheOnlyDispatcherOfScheduledScansByDefault() {
+        assertThat(context.getBeanNamesForType(SetupReviewScheduler.class)).isEmpty();
+        assertThat(context.getBeanNamesForType(ReviewScheduler.class)).hasSize(1);
+        assertThat(context.getBeanNamesForType(ReviewScheduleBatchOpener.class)).hasSize(1);
+    }
 
     @Test
     void shouldRecordTheSetupOnARequestedReviewWhenItClosesWithItsReport() throws Exception {

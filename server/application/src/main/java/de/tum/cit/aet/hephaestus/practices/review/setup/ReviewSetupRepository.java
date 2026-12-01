@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.review.setup;
 
+import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewCadence;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +24,9 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
             @Nullable BigDecimal budgetUsd,
             boolean enabled,
             @Nullable Instant removedAt) {}
+
+    /** A setup that its cadence schedules, with what its due time is computed from. */
+    record ScheduledSetup(UUID id, long workspaceId, ReviewCadence cadence, Instant createdAt, BigDecimal budgetUsd) {}
 
     /** A practice that the caller's transaction holds against its delete. */
     interface HeldPractice {
@@ -50,6 +55,22 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
          WHERE s.id = :setupId AND s.workspaceId = :workspaceId
         """)
     Optional<SetupForRequest> findForRequest(@Param("workspaceId") long workspaceId, @Param("setupId") UUID setupId);
+
+    /**
+     * Every setup that a schedule starts, in one statement: enabled, not removed, with a cadence. Only an operational
+     * setup of a repository with a budget: the request command refuses every other setup that a schedule could start.
+     */
+    @WorkspaceAgnostic("The setup scheduler reads scheduled setups across workspaces")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.review.setup.ReviewSetupRepository$ScheduledSetup(
+               s.id, s.workspaceId, s.cadence, s.createdAt, s.budgetUsd)
+          FROM ReviewSetup s
+         WHERE s.cadence IS NOT NULL AND s.enabled = TRUE AND s.removedAt IS NULL AND s.budgetUsd IS NOT NULL
+           AND s.itemKind = 'scm.repository'
+           AND s.audience = de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience.OPERATIONAL
+         ORDER BY s.workspaceId, s.id
+        """)
+    List<ScheduledSetup> findScheduled();
 
     @Query("""
         SELECT p.practiceId FROM ReviewSetupPractice p

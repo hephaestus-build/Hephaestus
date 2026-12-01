@@ -41,6 +41,21 @@ class SetupReviewRequestTest {
     }
 
     @Test
+    void shouldGiveEachRepositoryOfADueTimeItsOwnKeyInTheNamespaceOfTheDueTime() {
+        UUID setup = UUID.randomUUID();
+        Instant due = Instant.parse("2026-12-07T06:00:00Z");
+
+        UUID key = SetupReviewRequest.scheduleKey(setup, due, 11);
+
+        assertThat(SetupReviewRequest.scheduleKey(setup, Instant.parse("2026-12-07T06:00:00Z"), 11))
+                .isEqualTo(key)
+                .isEqualTo(SetupReviewRequest.nameBased(SetupReviewRequest.scheduleKey(setup, due), "11"));
+        assertThat(key.version()).isEqualTo(5);
+        assertThat(SetupReviewRequest.scheduleKey(setup, due, 12)).isNotEqualTo(key);
+        assertThat(SetupReviewRequest.scheduleKey(setup, due)).isNotEqualTo(key);
+    }
+
+    @Test
     void shouldRefuseTheRequestWhenItsOriginAndRequesterDisagree() {
         assertThatCode(() -> request(ReviewOrigin.REQUEST, 7L)).doesNotThrowAnyException();
         assertThatCode(() -> request(ReviewOrigin.SCHEDULE, null)).doesNotThrowAnyException();
