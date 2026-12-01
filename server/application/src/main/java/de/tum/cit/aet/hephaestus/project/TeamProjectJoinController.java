@@ -45,8 +45,9 @@ public class TeamProjectJoinController {
     @Operation(
             operationId = "previewTeamProjectJoin",
             summary = "See the team project that a join link leads to",
-            description = "Answers the team's name and what joining it means. It joins nothing and changes nothing for the"
-                    + " team. An instance admin's elevation is audited, as on every workspace route.")
+            description =
+                    "Answers the team's name and what joining it means. It joins nothing and changes nothing for the"
+                            + " team. An instance admin's elevation is audited, as on every workspace route.")
     @ApiResponse(
             responseCode = "200",
             description = "Where the link leads",
