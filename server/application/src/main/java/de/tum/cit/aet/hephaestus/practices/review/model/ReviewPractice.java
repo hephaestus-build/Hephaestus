@@ -59,8 +59,9 @@ public class ReviewPractice {
     private @Nullable Long practiceVersionId;
 
     /** Whether the practice reviews the reviewed item or each listed member of it, fixed when the review is recorded. */
+    @Setter(AccessLevel.NONE)
     @Enumerated(EnumType.STRING)
-    @Column(name = "level", nullable = false, length = 8)
+    @Column(name = "level", nullable = false, updatable = false, length = 8)
     private PracticeLevel level;
 
     @Default
