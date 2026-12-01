@@ -199,6 +199,10 @@
 		// module-level icons. `react/no-unstable-nested-components` still catches a component defined
 		// inside another's body.
 		"react/static-components": "off",
+		// New in oxlint 1.91: it reports where the React Compiler skips a component because a closure
+		// reassigns a local, also the effect-local state of a timer or an observer. The components
+		// behave the same; making them compile again is separate work from the toolchain update.
+		"react/immutability": "off",
 
 		// -- House rules, defined in `tools/oxlint/` --------------------------------------------------
 		// Each states in its own `meta.docs.description` what it asks.
