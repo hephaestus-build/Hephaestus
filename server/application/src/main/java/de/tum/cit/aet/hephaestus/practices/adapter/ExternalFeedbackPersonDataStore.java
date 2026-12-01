@@ -60,11 +60,11 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
      */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-        context.exclude(querySelected(
-                        "jsonb_build_object('workspaceId',t.workspace_id)::text", "feedback_copy t", selection)
-                .stream()
-                .map(row -> row.path("workspaceId").longValue())
-                .toList());
+        context.exclude(
+                querySelected("jsonb_build_object('workspaceId',t.workspace_id)::text", "feedback_copy t", selection)
+                        .stream()
+                        .map(row -> row.path("workspaceId").longValue())
+                        .toList());
         var turns = new LinkedHashMap<Long, Set<UUID>>();
         var entries = new LinkedHashSet<UUID>();
         for (var row : querySelected(

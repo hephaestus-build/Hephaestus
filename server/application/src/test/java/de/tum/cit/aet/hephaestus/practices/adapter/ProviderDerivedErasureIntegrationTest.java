@@ -87,9 +87,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEraseOnlyThePullRequestRowsWhenTheScmMirrorIsErased() {
-        assertErases(
-                PULL_REQUEST,
-                ws -> underTheFence(ws, () -> events.publishEvent(new ScmMirrorErasedEvent(ws))));
+        assertErases(PULL_REQUEST, ws -> underTheFence(ws, () -> events.publishEvent(new ScmMirrorErasedEvent(ws))));
     }
 
     @Test

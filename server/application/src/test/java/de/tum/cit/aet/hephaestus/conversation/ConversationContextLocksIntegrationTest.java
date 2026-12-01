@@ -67,13 +67,10 @@ class ConversationContextLocksIntegrationTest extends BaseIntegrationTest {
     }
 
     private long workspaceWhoseKeyHashesNegative(boolean negative) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                """
+        return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT n FROM generate_series(9000000, 9001000) n
                 WHERE (hashtextextended('conversation-context:' || n, 0) < 0) = ? LIMIT 1
-                """,
-                Long.class,
-                negative));
+                """, Long.class, negative));
     }
 
     private long holds() {

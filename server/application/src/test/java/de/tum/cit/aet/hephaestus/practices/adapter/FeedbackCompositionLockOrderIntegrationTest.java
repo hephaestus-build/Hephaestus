@@ -87,8 +87,12 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                 }),
                 order -> {
                     var thread = current.get();
-                    assertThat(exists("feedback", thread.feedback())).as("feedback, %s", order).isFalse();
-                    assertThat(exists("result", thread.result())).as("result, %s", order).isFalse();
+                    assertThat(exists("feedback", thread.feedback()))
+                            .as("feedback, %s", order)
+                            .isFalse();
+                    assertThat(exists("result", thread.result()))
+                            .as("result, %s", order)
+                            .isFalse();
                     current.set(thread(scenario));
                 });
     }
