@@ -312,7 +312,8 @@ async function walkTabOrder(page: Page) {
 			document.activeElement.blur();
 		}
 	});
-	await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
+	// UI SDK keeps a closed tooltip in the page with `hidden`; one without it is still showing or fading.
+	await expect(page.locator('[data-slot="tooltip-content"]:not([hidden])')).toHaveCount(0);
 	return { problems, leftDocument };
 }
 
@@ -394,7 +395,7 @@ base.describe("keyboard", () => {
 			await page.getByRole("banner").getByRole("button", { name: "Toggle sidebar" }).click();
 			// The header slides under the pointer as the sidebar narrows and would open its tooltip.
 			await page.mouse.move(640, 600);
-			await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
+			await expect(page.locator('[data-slot="tooltip-content"]:not([hidden])')).toHaveCount(0);
 			// The group labels fade out, and contrast measured mid-fade is the fade's.
 			await page.waitForFunction(() => document.getAnimations().length === 0);
 			expect(await axeViolations(page)).toEqual([]);
@@ -408,7 +409,7 @@ base.describe("keyboard", () => {
 			await page.keyboard.press("Tab");
 			await expect(link).toBeFocused();
 			// Focus alone shows it, the pointer may rest on it, and Escape dismisses it without moving
-			// focus (SC 1.4.13). Base UI gives the popup no role, since it repeats the control's name.
+			// focus (SC 1.4.13).
 			const tooltip = page.locator('[data-slot="tooltip-content"][data-open]', {
 				hasText: /^Activity$/u,
 			});
