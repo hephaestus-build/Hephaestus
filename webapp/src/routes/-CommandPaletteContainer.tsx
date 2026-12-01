@@ -1,5 +1,25 @@
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+
+import {
+	getOwnPracticeStandingsOptions,
+	getRepositoriesToMonitorOptions,
+	listPracticesOptions,
+} from "@/api/@tanstack/react-query.gen";
 import { CommandPalette } from "@/components/command-palette/CommandPalette";
+import {
+	type DataPage,
+	type DataPageGroup,
+	dataPages,
+	memberSearchPage,
+	type PalettePage,
+} from "@/components/command-palette/palette-pages";
 import { useCommands } from "@/hooks/use-commands";
+import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import type { Command } from "@/lib/commands/command-list";
+import { recordRecentPage, useRecentPageIds } from "@/lib/commands/recent-pages";
+import { useAuth } from "@/runtime/auth/AuthContext";
 
 interface CommandPaletteContainerProps {
 	open: boolean;
@@ -8,15 +28,101 @@ interface CommandPaletteContainerProps {
 	onSendFeedback: () => void;
 	/** Opens the keyboard shortcuts sheet. */
 	onShowKeyboardShortcuts: () => void;
+	/** Opens the conversation with the question in its draft. Absent where the palette offers none. */
+	onAskHephaestus?: (draft: string) => void;
 }
 
-/** The palette with the commands of the signed-in person. */
+/**
+ * The palette with the commands of the signed-in person, and the pages that their workspace's data
+ * names: their practices, and for an admin each practice's settings, the repositories and the members.
+ */
 export default function CommandPaletteContainer({
 	open,
 	onOpenChange,
 	onSendFeedback,
 	onShowKeyboardShortcuts,
+	onAskHephaestus,
 }: CommandPaletteContainerProps) {
 	const { commands, run } = useCommands({ onSendFeedback, onShowKeyboardShortcuts });
-	return <CommandPalette open={open} onOpenChange={onOpenChange} commands={commands} onRun={run} />;
+	const navigate = useNavigate();
+	const accountId = useAuth().getUserId() ?? undefined;
+	const { chromeWorkspace, role, isAdmin } = useWorkspaceAccess();
+	const answers = useConversationAnswers();
+	const workspaceSlug = chromeWorkspace?.workspaceSlug ?? "";
+	const practicesEnabled = chromeWorkspace?.practicesEnabled === true;
+	const workspaceAdmin = chromeWorkspace !== undefined && isAdmin;
+	const providerType = chromeWorkspace?.providerType;
+
+	// Read once the palette opens, through the same queries as the pages that list them, so a page
+	// already visited answers from its cache.
+	const path = { path: { workspaceSlug } };
+	const practices = useQuery({
+		...getOwnPracticeStandingsOptions(path),
+		enabled: open && chromeWorkspace !== undefined && role !== undefined && practicesEnabled,
+	});
+	const practiceSettings = useQuery({
+		...listPracticesOptions(path),
+		enabled: open && workspaceAdmin,
+	});
+	const repositories = useQuery({
+		...getRepositoriesToMonitorOptions(path),
+		enabled: open && workspaceAdmin && (providerType === "GITHUB" || providerType === "GITLAB"),
+	});
+
+	const named =
+		chromeWorkspace === undefined
+			? []
+			: dataPages({
+					workspaceSlug,
+					isAdmin: workspaceAdmin,
+					practicesEnabled,
+					practices: practices.data,
+					practiceSettings: practiceSettings.data,
+					repositories: repositories.data,
+				});
+	const failed: DataPageGroup[] = [
+		...(practices.isError ? (["Practices"] as const) : []),
+		...(practiceSettings.isError ? (["Practice settings"] as const) : []),
+		...(repositories.isError ? (["Repositories"] as const) : []),
+	];
+
+	// A page that the person can no longer open is in neither list, so its recent entry drops out.
+	const pages = new Map<string, PalettePage>();
+	for (const command of commands) {
+		if (command.kind === "page") {
+			pages.set(command.id, command);
+		}
+	}
+	for (const page of named) {
+		pages.set(page.id, page);
+	}
+	const recent = useRecentPageIds(accountId).flatMap((id) => pages.get(id) ?? []);
+
+	const runEntry = (entry: Command | DataPage) => {
+		if (accountId !== undefined && pages.has(entry.id)) {
+			recordRecentPage(accountId, entry.id);
+		}
+		if (entry.kind === "data-page") {
+			void navigate(entry.link);
+		} else {
+			run(entry);
+		}
+	};
+
+	return (
+		<CommandPalette
+			open={open}
+			onOpenChange={onOpenChange}
+			commands={commands}
+			dataPages={named}
+			dataPagesLoading={[practices, practiceSettings, repositories].some(
+				(query) => query.isLoading,
+			)}
+			dataPagesFailed={failed}
+			searchPages={workspaceAdmin ? (query) => [memberSearchPage(workspaceSlug, query)] : undefined}
+			recent={recent}
+			onRun={runEntry}
+			onAsk={answers ? onAskHephaestus : undefined}
+		/>
+	);
 }

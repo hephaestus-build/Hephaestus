@@ -27,7 +27,7 @@ import {
 } from "@/hooks/use-conversation";
 import { useSupportShare } from "@/hooks/use-support-share";
 import { copyToClipboard } from "@/lib/clipboard";
-import { readDraft, writeDraft } from "@/lib/composer-drafts";
+import { mainConversationDraftKey, readDraft, writeDraft } from "@/lib/composer-drafts";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
@@ -135,7 +135,7 @@ export function MainConversation({
 	// header button's dot, for answers in its threads too.
 	useMarkConversationRead(workspaceSlug);
 	const stoppable = stoppableTurn(state);
-	const draftKey = `${workspaceSlug}:main`;
+	const draftKey = mainConversationDraftKey(workspaceSlug);
 	// An example question goes into an empty draft, and the composer remounts to read it and take
 	// focus. Examples show only while nothing is typed, so one never replaces the developer's words.
 	const [composerMount, setComposerMount] = useState(0);
