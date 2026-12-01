@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanExcludedFileDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanPracticeReportDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.practices.spi.RemovalGuardState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
@@ -360,9 +361,12 @@ public class ScanReportService {
         var version = versions.findByIdAndWorkspaceId(assignment.getPracticeVersionId(), assignment.getWorkspaceId())
                 .orElseThrow();
         var definition = json.convertValue(version.getDefinition(), PracticeDefinition.class);
+        // What a practice selects: the files it scans, or for a practice of the repository itself what it reads.
+        Object selector = assignment.getLevel() == PracticeLevel.MEMBER
+                ? Objects.requireNonNull(definition.scan())
+                : definition.reads();
         return new ProblemComparison.Standard(
-                ProblemComparison.sha256(
-                        json.writeValueAsString(comparison.canonical(json.valueToTree(definition.scan())))),
+                ProblemComparison.sha256(json.writeValueAsString(comparison.canonical(json.valueToTree(selector)))),
                 version.getReviewDigest(),
                 assignment.getMethod().modelDigest(),
                 assignment.getMethod().epoch());

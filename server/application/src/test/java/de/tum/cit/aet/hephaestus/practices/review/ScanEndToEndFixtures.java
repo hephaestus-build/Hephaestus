@@ -330,6 +330,28 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
         return practices.saveAndFlush(practice);
     }
 
+    /** A practice of the repository itself: it names no files to scan, and reviews the repository at the commit. */
+    protected Practice repositoryPractice(Workspace workspace, String slug) {
+        var reads = new PracticeReads(
+                "3.0.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
+        var definition = new PracticeDefinition(
+                "Run the tests in continuous integration",
+                new ReviewOn(List.of(), Map.of()),
+                null,
+                null,
+                reads,
+                new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
+                "The repository runs its tests on every change.",
+                null,
+                null,
+                false,
+                new PracticeGuidance(null, null, null, null, null));
+        Practice practice = practiceVersions.create(
+                new PracticeVersionService.NewPractice(workspace.getId(), slug, REPOSITORY, definition, null, 0, null));
+        practice.setFeedbackMode(FeedbackMode.OFF);
+        return practices.saveAndFlush(practice);
+    }
+
     /**
      * Requests a scan of the default branch through today's {@link ScanRequestService}, as an admin does: of the
      * {@code selected} practices, or of every scan practice when none is selected.

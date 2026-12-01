@@ -13,7 +13,10 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ProblemRepository;
@@ -75,6 +78,7 @@ public class ScanReportTestData {
     private final ResultRepository results;
     private final ProblemRepository problems;
     private final ScanReportService reports;
+    private final PracticeVersionService versions;
     private final JdbcClient jdbc;
     private final JsonMapper json;
     private final IdentityProviderRepository providers;
@@ -285,6 +289,97 @@ public class ScanReportTestData {
         members.saveAndFlush(member);
         reports.freeze(review.getWorkspaceId(), review.getId());
         return result;
+    }
+
+    /**
+     * Adds to {@code review} a practice of the repository itself with its one pair on the repository at the commit.
+     * When {@code notMet}, the pair is judged Not met with one keyed problem; otherwise it stays listed.
+     */
+    @Transactional
+    public Practice repositoryPractice(Scenario scenario, Review review, boolean notMet) {
+        var fixture = DefinitionTestFixtures.definition(
+                new ItemKind("scm.repository"), "Run the tests", "The repository runs its tests.", null);
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                review.getWorkspaceId(),
+                "ci-" + UUID.randomUUID().toString().substring(0, 8),
+                new ItemKind("scm.repository"),
+                new PracticeDefinition(
+                        fixture.name(),
+                        new ReviewOn(List.of(), Map.of()),
+                        null,
+                        null,
+                        fixture.reads(),
+                        fixture.reviewedBy(),
+                        fixture.criteria(),
+                        null,
+                        null,
+                        false,
+                        fixture.guidance()),
+                null,
+                0,
+                null));
+        assignments.saveAndFlush(ReviewPractice.builder()
+                .reviewId(review.getId())
+                .workspaceId(review.getWorkspaceId())
+                .practiceId(practice.getId())
+                .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
+                .status(notMet ? ReviewPracticeStatus.DONE : ReviewPracticeStatus.READY)
+                .itemsListed(1)
+                .listingComplete(true)
+                .build());
+        var member = members.saveAndFlush(ReviewItem.builder()
+                .workspaceId(review.getWorkspaceId())
+                .reviewId(review.getId())
+                .practiceId(practice.getId())
+                .itemId(scenario.repository().getId())
+                .itemVersion(review.getItemVersion())
+                .detail(json.createObjectNode().putNull("developerId"))
+                .build());
+        if (!notMet) return practice;
+        var quote = "unsafe();";
+        var hash = ProblemComparison.sha256(quote);
+        var citation = new EvidenceCitation(
+                new SourceKind("scm.repository.tree"),
+                "inputs/sources/tree",
+                "src/Main.java",
+                CitationSide.NEW,
+                review.getItemVersion(),
+                1,
+                1,
+                quote,
+                new CitationProof(CitationVerificationStatus.VERIFIED, hash, hash));
+        var result = results.saveAndFlush(Result.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(review.getWorkspaceId())
+                .reviewId(review.getId())
+                .practiceId(practice.getId())
+                .practiceVersionId(practice.getCurrentVersion().getId())
+                .itemId(scenario.repository().getId())
+                .itemVersion(review.getItemVersion())
+                .outcome(ResultOutcome.NOT_MET)
+                .severity(Severity.MAJOR)
+                .summary("The tests do not run")
+                .explanation("No workflow runs the tests.")
+                .evidence(json.valueToTree(new ResultEvidence(List.of(citation), null, null, List.of())))
+                .coverage(json.createObjectNode())
+                .recordedAt(review.getCreatedAt())
+                .build());
+        problems.save(Problem.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(review.getWorkspaceId())
+                .resultId(result.getId())
+                .position(0)
+                .key("ci-missing")
+                .severity(Severity.MAJOR)
+                .summary("Run the tests on every change")
+                .explanation("No workflow runs the tests.")
+                .citations(json.valueToTree(List.of(citation)))
+                .basis(json.valueToTree(new StateBasis("No workflow runs the tests.")))
+                .build());
+        member.judge(result.getId());
+        members.saveAndFlush(member);
+        return practice;
     }
 
     @Transactional

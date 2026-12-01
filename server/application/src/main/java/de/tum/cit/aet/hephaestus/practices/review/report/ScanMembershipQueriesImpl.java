@@ -207,9 +207,12 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
     public List<ScanReportCursor> comparisonPairs(
             Review review, @Nullable UUID baseline, @Nullable ScanReportCursor after, int limit) {
         var params = params(review, limit);
+        // A problem is compared by the file that it names. A pair on the repository itself has no file, so the scan
+        // compares only the pairs of its files (ADR 0167 decision 5).
+        params.put("repository", review.getItemId());
         var where = new StringBuilder(
-                " WHERE m.workspace_id=:ws AND m.review_id=:scan AND (r.outcome='NOT_MET' OR (r.outcome='MET' AND"
-                        + " m.state='JUDGED' AND old.outcome='NOT_MET')) ");
+                " WHERE m.workspace_id=:ws AND m.review_id=:scan AND m.item_id<>:repository AND (r.outcome='NOT_MET' OR"
+                        + " (r.outcome='MET' AND m.state='JUDGED' AND old.outcome='NOT_MET')) ");
         if (after != null) {
             where.append(" AND (m.practice_id,m.item_id)>(:lastPractice,:lastItem)");
             params.put("lastPractice", after.practiceId());

@@ -3,12 +3,22 @@ package de.tum.cit.aet.hephaestus.practices.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSandboxStub.Judged;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSandboxStub.Judgement;
+import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.JudgedScanReportItemDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.StateBasis;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -74,6 +84,96 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             assertThat(result.path("properties").path("problemId").asString()).isEqualTo("problemId");
             assertThat(result.path("properties").path("resultId").asString()).isEqualTo("resultId");
         });
+    }
+
+    /**
+     * SARIF locates each problem in a file. A practice of the repository itself has none, so its problem stays in the
+     * report, and the export counts it apart and lists the same results as without it (ADR 0167 decision 5).
+     */
+    @Test
+    void shouldExportOnlyTheFileProblemsWhenTheScanAlsoJudgedTheRepository() throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
+        var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
+        sandbox.judgeFiles((slug, path) ->
+                path.equals("src/Util.java") ? Judgement.notMet("Name what the helper is for") : Judgement.met());
+        var scan = scan(upstream, false, practice);
+        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        var filesOnly = mapper.readTree(sarif(scan)).path("runs").path(0);
+
+        notMetOnTheRepository(scan, repositoryPractice(upstream.workspace(), "ci-runs-the-tests"));
+
+        var both = mapper.readTree(sarif(scan)).path("runs").path(0);
+        assertThat(both.path("results")).isEqualTo(filesOnly.path("results"));
+        assertThat(both.path("tool"))
+                .as("the rules name the file practice only")
+                .isEqualTo(filesOnly.path("tool"));
+        var counts = both.path("properties").path("hephaestus").path("counts");
+        assertThat(counts.path("excludedItemLevelProblems").asLong()).isOne();
+        assertThat(counts.path("exportedProblems").asLong()).isOne();
+        assertThat(filesOnly
+                        .path("properties")
+                        .path("hephaestus")
+                        .path("counts")
+                        .has("excludedItemLevelProblems"))
+                .as("a scan of files only exports what it did before")
+                .isFalse();
+        assertThat(items(scan))
+                .as("the report lists the repository's pair, which names no file")
+                .filteredOn(JudgedScanReportItemDTO.class::isInstance)
+                .map(JudgedScanReportItemDTO.class::cast)
+                .filteredOn(item -> item.item().kind().equals("scm.repository"))
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.item().path()).isNull();
+                    assertThat(item.outcome()).isEqualTo(ResultOutcome.NOT_MET);
+                });
+    }
+
+    /** Adds to the closed scan a practice of the repository itself, judged Not met with one problem. */
+    private void notMetOnTheRepository(Scan scan, Practice practice) {
+        var review = jdbc.queryForMap("SELECT item_id, item_version FROM review WHERE id = ?", scan.id());
+        long repository = ((Number) Objects.requireNonNull(review.get("item_id"))).longValue();
+        var commit = (String) Objects.requireNonNull(review.get("item_version"));
+        var source = new SourceKind("scm.repository.tree");
+        var quote = "class Main {}";
+        var hash = ProblemComparison.sha256(quote);
+        var citation = new EvidenceCitation(
+                source,
+                "inputs/sources/tree",
+                "src/Main.java",
+                CitationSide.NEW,
+                commit,
+                1,
+                1,
+                quote,
+                new CitationProof(CitationVerificationStatus.VERIFIED, hash, hash));
+        var result = UUID.randomUUID();
+        // One statement list is one transaction, so the result has its problem when the deferred checks run.
+        jdbc.execute("""
+                INSERT INTO review_practice(review_id, workspace_id, practice_id, practice_version_id, status, level)
+                VALUES ('%1$s', %2$d, %3$d, %4$d, 'DONE', 'ITEM');
+                INSERT INTO review_item(review_id, workspace_id, practice_id, item_id, item_version)
+                VALUES ('%1$s', %2$d, %3$d, %5$d, '%6$s');
+                INSERT INTO result(id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_version,
+                                   outcome, severity, summary, coverage, recorded_at)
+                VALUES ('%7$s', %2$d, '%1$s', %3$d, %4$d, %5$d, '%6$s', 'NOT_MET', 'MAJOR',
+                        'The tests do not run', '{}', now());
+                INSERT INTO problem(id, workspace_id, result_id, position, key, severity, summary, explanation,
+                                    citations, basis)
+                VALUES (gen_random_uuid(), %2$d, '%7$s', 0, 'ci-missing', 'MAJOR', 'Run the tests on every change',
+                        'No workflow runs the tests.', '%8$s'::jsonb, '%9$s'::jsonb);
+                UPDATE review_item SET state = 'JUDGED', result_id = '%7$s'
+                WHERE review_id = '%1$s' AND practice_id = %3$d AND item_id = %5$d;
+                """.formatted(
+                        scan.id(),
+                        scan.workspaceId(),
+                        practice.getId(),
+                        practice.getCurrentVersion().getId(),
+                        repository,
+                        commit,
+                        result,
+                        mapper.writeValueAsString(List.of(citation)),
+                        mapper.writeValueAsString(new StateBasis("No workflow runs the tests."))));
     }
 
     @Test

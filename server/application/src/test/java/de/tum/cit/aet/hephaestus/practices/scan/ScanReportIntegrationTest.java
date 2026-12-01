@@ -59,11 +59,13 @@ import de.tum.cit.aet.hephaestus.practices.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ReusedScanReportItemDTO;
+import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanReportProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.RemovalGuardState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
@@ -929,6 +931,54 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 20,
                                 new ScanMembershipQueries.ProblemFilter(null, null, null, null, false))
                         .content())
+                .hasSize(2);
+    }
+
+    /** A practice of the repository itself plans one pair on the repository: it is a pair, and the repository no file. */
+    @Test
+    void shouldCountTheRepositoryPairOfAScanAsAPairAndNotAsAFile() {
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        data.repositoryPractice(scenario, scan, false);
+        data.terminal(scan, ReviewStatus.COMPLETE, null);
+
+        var report = query.report(scan.getWorkspaceId(), scan.getId());
+
+        assertThat(report.counts().files()).as("src/Main.java only").isOne();
+        assertThat(report.counts().practiceItemPairs()).isEqualTo(2);
+    }
+
+    /**
+     * A problem is compared with the baseline by the file that it names. The repository's own problem names none, so it
+     * carries no baseline state, while the file's problems compare as before.
+     */
+    @Test
+    void shouldCompareTheFileProblemsWithTheBaselineAndLeaveTheRepositoryProblemWithoutAState() {
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, earlier);
+        var later = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
+        var repository = data.repositoryPractice(scenario, later, true);
+        data.result(scenario, later);
+
+        var problems = reportItems
+                .problems(
+                        later.getWorkspaceId(),
+                        later.getId(),
+                        null,
+                        20,
+                        new ScanMembershipQueries.ProblemFilter(null, null, null, null, false))
+                .content();
+
+        assertThat(problems)
+                .filteredOn(problem -> problem.practiceSlug().equals(repository.getSlug()))
+                .singleElement()
+                .satisfies(problem -> {
+                    assertThat(problem.item().path()).isNull();
+                    assertThat(problem.baselineState()).isNull();
+                });
+        assertThat(problems)
+                .filteredOn(problem -> !problem.practiceSlug().equals(repository.getSlug()))
+                .extracting(ScanReportProblemDTO::baselineState)
+                .containsOnly(ProblemBaselineState.UNCHANGED)
                 .hasSize(2);
     }
 
