@@ -424,7 +424,7 @@ describe("practice profile route", () => {
 		const tour = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(tour.contains(document.activeElement)).toBe(true));
 		const inTour = document.activeElement;
-		assert(inTour !== null);
+		assert(inTour instanceof HTMLElement);
 
 		let search = false;
 		let feedback = false;
@@ -444,6 +444,44 @@ describe("practice profile route", () => {
 		expect(tour.contains(document.activeElement)).toBe(true);
 		// Not taken, so the browser or the tour may still use the keys.
 		expect([search, feedback]).toStrictEqual([true, true]);
+
+		// A press on the dimmed page leaves focus on the body, and the tour still holds the keys.
+		inTour.blur();
+		await act(async () => {
+			search = fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true });
+			feedback = fireEvent.keyDown(document.body, {
+				key: "F",
+				code: "KeyF",
+				ctrlKey: true,
+				shiftKey: true,
+			});
+			await nextFrame();
+		});
+
+		expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
+		expect([search, feedback]).toStrictEqual([true, true]);
+	});
+
+	it("still opens the palette from a detail level", async () => {
+		renderRouteAtWithRouter(
+			`${PAGE}?detail=${encodeURIComponent(JSON.stringify(["practice-groups:all"]))}`,
+		);
+		const table = await screen.findByRole(
+			"table",
+			{ name: "All practice groups" },
+			ROUTE_RENDER_WAIT,
+		);
+		const inLevel = await within(table).findByRole(
+			"button",
+			{ name: `Open group ${packagingGroup.name}` },
+			ROUTE_RENDER_WAIT,
+		);
+
+		const search = fireEvent.keyDown(inLevel, { key: "k", code: "KeyK", ctrlKey: true });
+
+		expect(search).toBe(false);
+		await screen.findByRole("combobox", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT);
 	});
 
 	it("tells the reader that no admin opens the page and admins see results with no name", async () => {

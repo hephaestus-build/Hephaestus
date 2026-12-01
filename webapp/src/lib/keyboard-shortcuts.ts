@@ -120,13 +120,22 @@ export function isKeyForFocusedControl(event: KeyboardEvent): boolean {
 	);
 }
 
+/** A modal dialog. A detail level is modal only to keep focus in it: it is a page of its own. */
+const MODAL_DIALOG = '[aria-modal="true"]:not([data-detail-depth])';
+
 /**
- * Whether the key press comes from inside a modal dialog, such as the guided tour or the palette itself.
- * A global shortcut then does nothing, so no overlay opens over a dialog that the person must finish or
- * close first. A non-modal panel, such as a detail level or the feedback panel, does not stop one.
+ * Whether a modal dialog holds the key press, such as the guided tour or the palette itself. A global
+ * shortcut then does nothing, so no overlay opens over a dialog that the person must finish or close
+ * first. A detail level does not hold one, and neither does a panel that is not modal, such as the
+ * feedback panel. A press outside a dialog that keeps the page from use, such as the tour's dimmed
+ * area, leaves focus on the body, so a press there is held while such a dialog is open.
  */
 export function isInModalDialog(event: KeyboardEvent): boolean {
-	return event.target instanceof Element && event.target.closest('[aria-modal="true"]') !== null;
+	const { target } = event;
+	if (target === document.body || target === document.documentElement) {
+		return document.querySelector(MODAL_DIALOG) !== null;
+	}
+	return target instanceof Element && target.closest(MODAL_DIALOG) !== null;
 }
 
 /**
