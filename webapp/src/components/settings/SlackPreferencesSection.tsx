@@ -241,7 +241,8 @@ function WorkspacePreferenceRow({
 					id={switchId}
 					checked={channelMessagesAllowed}
 					onCheckedChange={handleCheckedChange}
-					disabled={isUpdating}
+					// Pending, not disabled: a confirmed turn-off gives focus back to this switch.
+					pending={isUpdating}
 					aria-busy={isUpdating}
 				/>
 			</Field>
@@ -270,7 +271,7 @@ function WorkspacePreferenceRow({
 						<AlertDialogCancel disabled={isUpdating}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
 							variant="destructive"
-							disabled={isUpdating}
+							pending={isUpdating}
 							onClick={() => {
 								onToggleChannelMessages(workspace.workspaceSlug, false);
 								setConfirmingOff(false);

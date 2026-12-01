@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 import { SlackPreferencesSection } from "./SlackPreferencesSection";
 
@@ -60,6 +61,58 @@ export const ConfirmTurningOff: Story = {
 	},
 };
 
+/**
+ * Turning message use off from the keyboard. The confirmation closes at once, and focus goes back to
+ * the switch, which stays focusable while the change is saved: it is pending, not disabled.
+ */
+export const TurnOffByKeyboard: Story = {
+	args: {
+		workspaces: [workspace],
+		isSlackLinked: true,
+		canConnectSlack: true,
+	},
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<Stateful initial={{ allowed: true, saving: false }}>
+			{({ allowed, saving }, set) => (
+				<SlackPreferencesSection
+					{...args}
+					workspaces={[{ ...workspace, channelMessagesAllowed: allowed }]}
+					updatingWorkspaceSlugs={new Set(saving ? [workspace.workspaceSlug] : [])}
+					onToggleChannelMessages={(slug, next) => {
+						args.onToggleChannelMessages(slug, next);
+						set({ allowed, saving: true });
+						// The route's answer: the saved value, read again a moment later.
+						setTimeout(() => set({ allowed: next, saving: false }), 50);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, canvas }) => {
+		const messageUse = canvas.getByRole("switch", { name: "Use your new channel messages" });
+		messageUse.focus();
+		await userEvent.keyboard(" ");
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Stop using your channel messages?",
+		});
+		await waitFor(async () =>
+			expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
+		);
+		await userEvent.tab();
+		await expect(
+			within(dialog).getByRole("button", { name: "Stop using and delete" }),
+		).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onToggleChannelMessages).toHaveBeenCalledWith("hephaestustest", false);
+
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await waitFor(async () => expect(messageUse).toHaveFocus());
+		await waitFor(async () => expect(messageUse).not.toBeChecked());
+		await expect(messageUse).toHaveFocus();
+	},
+};
+
 /** Message use already off — switching it back ON is not destructive, so it fires immediately. */
 export const MessageUseOff: Story = {
 	args: {
@@ -94,11 +147,13 @@ export const SavingTwoWorkspaces: Story = {
 				"switch",
 				{ name: "Use your new channel messages" },
 			);
+		// Pending, not disabled: a saving switch is read-only and keeps its place in the tab order.
 		for (const saving of ["Hephaestus Test", "Research"]) {
-			await expect(channelMessages(saving)).toHaveAttribute("aria-disabled", "true");
+			await expect(channelMessages(saving)).toHaveAttribute("aria-readonly", "true");
 			await expect(channelMessages(saving)).toHaveAttribute("aria-busy", "true");
+			await expect(channelMessages(saving)).not.toHaveAttribute("aria-disabled", "true");
 		}
-		await expect(channelMessages("Teaching")).not.toHaveAttribute("aria-disabled", "true");
+		await expect(channelMessages("Teaching")).not.toHaveAttribute("aria-readonly", "true");
 		await expect(channelMessages("Teaching")).not.toHaveAttribute("aria-busy", "true");
 	},
 };
