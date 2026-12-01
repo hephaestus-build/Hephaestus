@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.handler.EventPayloadDeserializer;
@@ -97,6 +98,8 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         conversationFeedbackErasure,
                         messageRepository,
                         mock(ConversationEntryService.class),
+                        mock(ConversationContextFence.class),
+                        event -> {},
                         (kind, refs) -> {}),
                 true, // conversation-ingest capability on
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
@@ -134,6 +137,8 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         conversationFeedbackErasure,
                         messageRepository,
                         mock(ConversationEntryService.class),
+                        mock(ConversationContextFence.class),
+                        event -> {},
                         (kind, refs) -> {}),
                 false, // conversation-ingest capability OFF
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),

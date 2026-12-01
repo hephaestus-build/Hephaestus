@@ -1,7 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.slack.retention;
 
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
@@ -38,6 +42,9 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
 
     @Mock
     private ConversationService conversations;
+
+    @Mock
+    private ConversationContextFence contextFence;
 
     @Mock
     private SlackParticipantConsentRepository slackParticipantConsentRepository;
@@ -86,5 +93,20 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
         verify(conversations).clearSlackIdentities(42L);
         // The mentor's intake rows of the workspace, of every account.
         verify(mentorRows).eraseSlackRows(42L);
+    }
+
+    /**
+     * A channel erasure locks its channel row and then the context fence. The workspace erasure locks all channel rows
+     * before the fence too, and the fence before the first conversation row, so the two take these locks in one order.
+     */
+    @Test
+    void eraseWorkspace_locksTheChannelsBeforeTheContextFenceAndTheFenceBeforeTheConversations() {
+        eraser.eraseWorkspace(42L);
+
+        var order = inOrder(actions, slackMonitoredChannelRepository, contextFence, conversationFeedbackErasure);
+        order.verify(actions).eraseKinds(eq(42L), anyList());
+        order.verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
+        order.verify(contextFence).exclude(List.of(42L));
+        order.verify(conversationFeedbackErasure).eraseAllConversationForWorkspace(42L);
     }
 }

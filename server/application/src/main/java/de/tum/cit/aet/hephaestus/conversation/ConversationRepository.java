@@ -79,6 +79,21 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             nativeQuery = true)
     Optional<UUID> shareByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
 
+    /**
+     * Shares the main conversation row of the turn's tree until the transaction ends. A redaction locks it before it
+     * changes an entry of the tree ({@code ConversationEntryRepository#lockTreesOf}), so it waits.
+     */
+    @Query(value = """
+            SELECT c.id FROM conversation c
+            WHERE c.workspace_id = :workspaceId
+              AND c.id = (
+                SELECT COALESCE(t.parent_conversation_id, t.id)
+                FROM conversation_turn ct JOIN conversation t ON t.id = ct.conversation_id
+                WHERE ct.id = :turnId AND ct.workspace_id = :workspaceId)
+            FOR SHARE
+            """, nativeQuery = true)
+    Optional<UUID> shareTreeOfTurn(@Param("workspaceId") long workspaceId, @Param("turnId") UUID turnId);
+
     /** A transaction-scoped advisory lock on {@code key}; reads no rows. */
     @WorkspaceAgnostic("Takes an advisory lock and reads no table")
     @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))) locked", nativeQuery = true)

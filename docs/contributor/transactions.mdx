@@ -150,6 +150,10 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A turn locks no row of step 3, with one exception: its inserts take `FOR KEY SHARE` on the workspace row through their foreign keys.
   So an eraser locks the rows of step 3 before the fence.
   Before the fence, it takes the workspace row only in a mode that does not conflict with `FOR KEY SHARE`, such as `FOR SHARE` (`WorkspaceLocks.holdForErasure`).
+  A Slack workspace erasure therefore locks all channel rows of the workspace before the fence, as a channel erasure locks its one row.
+  A change that selects nothing, such as a paused channel, publishes its context change without the fence.
+  A Slack reply's admission shares the main conversation row of step 7 before it locks the question.
+  It then checks that no answer that the reply read is redacted since.
 - Use `pg_advisory_xact_lock`. It is "automatically released at the end of the transaction".
   Use a session lock only on a dedicated connection that you release in `finally`.
 - Work that calls a network service and must run one at a time takes a `ClusterLock`, not `synchronized`.

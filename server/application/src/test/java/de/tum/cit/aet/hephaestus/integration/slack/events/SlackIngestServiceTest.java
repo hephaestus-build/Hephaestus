@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
@@ -98,6 +99,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
                         conversationFeedbackErasure,
                         messageRepository,
                         mock(ConversationEntryService.class),
+                        mock(ConversationContextFence.class),
+                        event -> {},
                         journal),
                 conversationIngestEnabled,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),

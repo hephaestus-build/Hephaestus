@@ -152,14 +152,29 @@ public class ConversationSlackMessages {
         return !entries.findUnredactedIds(workspaceId, List.of(questionId)).isEmpty();
     }
 
-    /** Checks delivery while the question is locked in the transaction that admits the Slack reply. */
+    /**
+     * Checks delivery while the question is locked in the transaction that admits the Slack reply. It shares the tree
+     * first, so no redaction of the reply's answer commits before the send is admitted ({@link #stillShown}).
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean admitReply(long workspaceId, UUID questionId, UUID turnId, Runnable requireDeliveryAllowed) {
+        conversations.shareTreeOfTurn(workspaceId, turnId);
         boolean unchanged =
                 entries.lockUnredactedQuestion(workspaceId, questionId, turnId).isPresent();
         if (!unchanged) return false;
         requireDeliveryAllowed.run();
         return true;
+    }
+
+    /**
+     * Whether none of the messages that a reply read is erased since, in the transaction that admitted the reply. A
+     * reply that read a message an erasure redacted since reads the turn again.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean stillShown(long workspaceId, List<UUID> entryIds) {
+        if (entryIds.isEmpty()) return true;
+        return entries.findUnredactedIds(workspaceId, entryIds).size()
+                == entryIds.stream().distinct().count();
     }
 
     /** Binds an admitted ledger message to the Slack message that confirmed it. */

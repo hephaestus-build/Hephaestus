@@ -157,6 +157,15 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             nativeQuery = true)
     List<Long> findDistinctWorkspaceIdsByConsentState(@Param("consentState") String consentState);
 
+    /**
+     * Locks every allow-list row of the workspace, in id order, before a workspace erasure takes the context fence:
+     * a channel erasure locks its row first too.
+     */
+    @Query(
+            value = "SELECT id FROM slack_monitored_channel WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE",
+            nativeQuery = true)
+    List<Long> lockByWorkspaceId(@Param("workspaceId") long workspaceId);
+
     /** Workspace purge: delete every allow-list row for one workspace. */
     long deleteByWorkspaceId(Long workspaceId);
 
