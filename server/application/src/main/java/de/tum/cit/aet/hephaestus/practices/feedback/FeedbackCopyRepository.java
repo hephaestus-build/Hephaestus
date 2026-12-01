@@ -35,7 +35,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
      */
     String UNRESOLVED = " " + """
         (c.posted_at IS NULL AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
-         AND NOT (c.state IN ('FAILED','WITHHELD') AND c.readback = 'ABSENT')
+         AND NOT (c.state IN ('FAILED','WITHHELD') AND c.readback IS NOT DISTINCT FROM 'ABSENT')
          AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL))
         """;
 
