@@ -15,7 +15,8 @@ Startup stops if a setting turns background work on beside the profile.
 The profile then reapplies each privacy fact in a manifest, in order.
 
 The order is disconnects, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
-Then come removed teams and team members, erased Slack channels, changed Slack messages and, last, people.
+Then come removed teams and team members, erased Slack channels, changed Slack messages and people.
+Last come account blocks, session revocations and research consent withdrawals.
 Within a kind, facts replay in the order that the journal recorded them.
 Each step is idempotent, so a restart with the same manifest is safe.
 After the last step, the journal holds each replayed fact, so a later restart replays nothing.
@@ -78,10 +79,13 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
+| `ACCOUNT_SUSPENDED` | `accountId` | the journal event |
+| `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
+| `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
 
 Each ID in the references is the internal ID that the event names.
 A workspace, connection, account or Slack message ID is a whole number.
-An entry, record, version or team ID is a UUID.
+An entry, record, version, team, session, token or grant ID is a UUID.
 The log events never carry the words of a message, a goal or a document.
 
 Rules for these kinds:
@@ -98,6 +102,9 @@ Rules for these kinds:
   Without either time, recovery uses the recovery point as the copy cutoff.
   If an admin registered the channel again after `erasedAt`, recovery preserves its new consent and channel data.
 - `SLACK_MESSAGE_CHANGED`: a stored Slack message that its author edited or deleted in Slack. `change` is `EDITED` or `DELETED`.
+- `SESSION_REVOKED`: `target` is `ACCOUNT`, `SESSION`, `TOKEN` or `MCP_GRANT`.
+  For `SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `tokenId` or `grantId`.
+  For `ACCOUNT`, give `keepTokenId` or `keepSessionId` when the fact has one.
 - `MEMBERSHIP_ENDED`: recovery takes the person out of every team project of that workspace.
   It deletes their notes on the team work that they submitted there. The work stays with its team.
   It does not end the workspace membership itself.
@@ -191,6 +198,11 @@ What each fact does:
 - A team removal removes the team project again, which withdraws the work that it submitted.
 - A team member removal takes the person out of the team project again.
   That deletes their notes on the work that they submitted there. The work stays.
+- An account block blocks the account again. It changes nothing for an account that is deleted or being deleted.
+- A session revocation ends again what the revocation ended, at its original time.
+  An account-wide revocation ends only the sessions and tokens that existed at `through`.
+- A consent withdrawal withdraws research participation again.
+  It changes nothing when the person granted it again after the withdrawal.
 - A fact needs nothing more if the restored database does not have its target.
   The same applies when the target is erased already.
 
@@ -307,7 +319,20 @@ Silence it in your Alertmanager for the time of the recovery.
    The `person_data.recovery.completed` record counts the declared facts and the replayed facts.
    A fact that the restored journal already held, or that was recorded before its prune boundary, did not replay.
 2. The recovery Pod log has no `person_data.recovery.failed` record.
-3. The server Deployment has no `erasure-recovery` profile and no manifest mount.
+3. Check the accounts that an administrator unblocked after the recovery point.
+   An unblock has no fact, so recovery blocks each such account again.
+   Unblock it again in the instance admin console.
+   If no instance admin account is active, nobody can sign in to that console.
+   Then unblock one admin account in the bundled database, with its account ID from the incident record:
+
+   ```bash
+   kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
+     sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+   UPDATE account SET status = 'ACTIVE' WHERE id = <admin account ID> AND status = 'BLOCKED' AND app_role = 'APP_ADMIN';
+   SQL
+   ```
+
+4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
 
 ## Troubleshooting
 

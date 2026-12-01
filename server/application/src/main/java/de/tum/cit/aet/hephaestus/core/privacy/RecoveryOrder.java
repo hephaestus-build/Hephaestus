@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ACCOUNT_SUSPENDED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.COLLECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONNECTION_ERASED;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONSENT_WITHDRAWN;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.RECORD_DELETED;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SESSION_REVOKED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SLACK_CHANNEL_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.SLACK_MESSAGE_CHANGED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.TEAM_MEMBER_REMOVED;
@@ -42,7 +45,10 @@ final class RecoveryOrder {
             TEAM_MEMBER_REMOVED,
             SLACK_CHANNEL_ERASED,
             SLACK_MESSAGE_CHANGED,
-            PERSON_ERASED);
+            PERSON_ERASED,
+            ACCOUNT_SUSPENDED,
+            SESSION_REVOKED,
+            CONSENT_WITHDRAWN);
 
     private static final Comparator<Replay> ORDER = Comparator.<Replay>comparingInt(
                     replay -> STEPS.indexOf(replay.kind()))

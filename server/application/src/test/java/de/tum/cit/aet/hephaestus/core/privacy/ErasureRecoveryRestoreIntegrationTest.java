@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
@@ -1020,7 +1021,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                             beans.getBean(RestoredTeamWork.class),
                                             beans.getBean(RestoredTeamProjects.class)),
                                     beans.getBean(RestoredSlackChannelErasures.class),
-                                    beans.getBean(RestoredSlackMessageChanges.class)),
+                                    beans.getBean(RestoredSlackMessageChanges.class),
+                                    beans.getBean(RestoredAccounts.class)),
                             new RecoveryJournal(
                                     jdbc,
                                     new TransactionTemplate(transactions),
