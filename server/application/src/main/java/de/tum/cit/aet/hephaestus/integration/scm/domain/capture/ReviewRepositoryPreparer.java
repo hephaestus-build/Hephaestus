@@ -81,7 +81,7 @@ public class ReviewRepositoryPreparer {
     private Remote authorized(ItemSnapshot pinned, ScmCapturedWork work) {
         var key = new AccessKey(
                 pinned.item().workspaceId(),
-                pinned.integration(),
+                scmIntegration(pinned),
                 work.sourceId(),
                 work.repositoryId(),
                 work.repositoryPath());
@@ -109,7 +109,7 @@ public class ReviewRepositoryPreparer {
                 || !repositories.isMonitored(workspaceId, repository.getId()))
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Workspace does not monitor the pinned repository");
-        var integration = pinned.integration();
+        var integration = scmIntegration(pinned);
         var connection = connections
                 .findActive(workspaceId, integration.kind())
                 .orElseThrow(() ->
@@ -182,5 +182,13 @@ public class ReviewRepositoryPreparer {
             throw new ItemCaptureException(
                     ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned SCM version has invalid Git object ids");
         return new Range(head, base);
+    }
+
+    /** SCM work always arrives through a connection; a snapshot without one is not this source's. */
+    private static IntegrationRef scmIntegration(ItemSnapshot pinned) {
+        var integration = pinned.integration();
+        if (integration == null)
+            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "The pinned work has no SCM connection");
+        return integration;
     }
 }

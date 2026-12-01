@@ -111,7 +111,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         Files.write(staging.resolve("src/a.ts"), bytes);
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY)).thenReturn(holder);
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));
-        when(access.authorize(1, repository)).thenReturn(pinned.integration());
+        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
                         key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class)));
@@ -171,7 +171,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         Files.write(staging.resolve("src/a.ts"), bytes);
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY)).thenReturn(holder);
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));
-        when(access.authorize(1, repository)).thenReturn(pinned.integration());
+        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
                         key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class)));
@@ -243,7 +243,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY))
                 .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null));
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));
-        when(access.authorize(1, repository)).thenReturn(pinned.integration());
+        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(
                         key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class)));
@@ -286,7 +286,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY))
                 .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null));
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));
-        when(access.authorize(1, repository)).thenReturn(pinned.integration());
+        when(access.authorize(1, repository)).thenReturn(Objects.requireNonNull(pinned.integration()));
         var key = new RepositoryKey(1, 3);
         when(access.remote(1, repository))
                 .thenReturn(new ScmRepositoryAccess.Remote(

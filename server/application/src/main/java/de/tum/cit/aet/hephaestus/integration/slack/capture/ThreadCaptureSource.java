@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
@@ -64,15 +65,16 @@ public class ThreadCaptureSource {
             return contribution(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
         }
         if (!ThreadEvents.THREAD.equals(pinned.item().kind())
-                || pinned.integration().kind() != IntegrationKind.SLACK
-                || pinned.integration().workspaceId() != pinned.item().workspaceId())
+                || !(pinned.integration() instanceof IntegrationRef integration)
+                || integration.kind() != IntegrationKind.SLACK
+                || integration.workspaceId() != pinned.item().workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread source does not match the pinned item");
         boolean connected =
                 connections.findActiveConnections(pinned.item().workspaceId(), IntegrationKind.SLACK).stream()
                         .anyMatch(connection -> Objects.equals(
                                 connection.getInstanceKey(),
-                                pinned.integration().instanceKey()));
+                                integration.instanceKey()));
         if (!connected) {
             return contribution(
                     Map.of(),

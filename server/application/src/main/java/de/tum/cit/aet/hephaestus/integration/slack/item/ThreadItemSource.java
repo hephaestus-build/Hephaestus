@@ -230,8 +230,9 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
     @Override
     public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
         if (!supports(pinned.item())
-                || pinned.integration().kind() != IntegrationKind.SLACK
-                || pinned.item().workspaceId() != pinned.integration().workspaceId())
+                || !(pinned.integration() instanceof IntegrationRef integration)
+                || integration.kind() != IntegrationKind.SLACK
+                || pinned.item().workspaceId() != integration.workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Captured thread source does not match the pinned item");
         byte[] bytes = capturedFiles.get(ThreadCaptureSource.OUTPUT_KEY);

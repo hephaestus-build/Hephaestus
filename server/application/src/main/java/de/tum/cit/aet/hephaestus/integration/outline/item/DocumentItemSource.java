@@ -202,8 +202,9 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
     @Override
     public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
         if (!supports(pinned.item())
-                || pinned.integration().kind() != IntegrationKind.OUTLINE
-                || pinned.item().workspaceId() != pinned.integration().workspaceId())
+                || !(pinned.integration() instanceof IntegrationRef integration)
+                || integration.kind() != IntegrationKind.OUTLINE
+                || pinned.item().workspaceId() != integration.workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Captured document source does not match the pinned item");
         byte[] bytes = capturedFiles.get(DocumentContentSource.METADATA_KEY);
@@ -227,8 +228,9 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
     public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
         if (!DocumentEvents.DOCUMENT.equals(pinned.item().kind())
-                || pinned.integration().kind() != IntegrationKind.OUTLINE
-                || pinned.item().workspaceId() != pinned.integration().workspaceId())
+                || !(pinned.integration() instanceof IntegrationRef integration)
+                || integration.kind() != IntegrationKind.OUTLINE
+                || pinned.item().workspaceId() != integration.workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Document source does not match the pinned item");
         if (!request.sources().contains(DocumentContentSource.SOURCE))

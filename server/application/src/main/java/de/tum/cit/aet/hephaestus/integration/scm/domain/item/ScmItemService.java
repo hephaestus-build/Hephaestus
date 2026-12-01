@@ -444,7 +444,7 @@ public class ScmItemService implements ItemSource {
         return new ItemSnapshot(
                 item,
                 version,
-                holder.integration(),
+                integrationOf(holder),
                 Map.of("mode", file.mode()),
                 List.of(),
                 new ItemLabel(
@@ -455,7 +455,7 @@ public class ScmItemService implements ItemSource {
                         null,
                         repository.getNameWithOwner(),
                         null,
-                        holder.integration().kind()));
+                        integrationOf(holder).kind()));
     }
 
     /**
@@ -498,7 +498,7 @@ public class ScmItemService implements ItemSource {
                             ? null
                             : occasion(pinned.item(), pinned.version(), eventId);
             ItemSnapshot verified = occasion != null ? occasion.snapshot() : pinItem(pinned.item(), pinned.version());
-            if (!verified.integration().equals(pinned.integration())
+            if (!Objects.equals(verified.integration(), pinned.integration())
                     || !verified.roles().equals(pinned.roles())) throw versionUnavailable();
             if (requests.stream()
                     .anyMatch(request -> !request.sourceContractVersion()
@@ -696,6 +696,13 @@ public class ScmItemService implements ItemSource {
 
     static ItemCaptureException gone() {
         return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "SCM item is unavailable");
+    }
+
+    /** SCM work always arrives through a connection; a snapshot without one is not this source's. */
+    private static IntegrationRef integrationOf(ItemSnapshot snapshot) {
+        var integration = snapshot.integration();
+        if (integration == null) throw invisible();
+        return integration;
     }
 
     static ItemCaptureException invisible() {
