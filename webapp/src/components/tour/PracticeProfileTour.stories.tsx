@@ -402,7 +402,10 @@ export const GoingDeeper: Story = {
 	args: { startChapter: "going-deeper", page: READER_WITH_CARDS },
 	play: async () => {
 		await walkChapter(READER_WITH_CARDS, "going-deeper");
-		await expect(screen.getByRole("link", { name: "See all practice groups" })).toBeVisible();
+		// The page keeps its own link under the guide: a tour that traps focus leaves the page readable.
+		await expect(
+			within(guide()).getByRole("link", { name: "See all practice groups" }),
+		).toBeVisible();
 	},
 };
 

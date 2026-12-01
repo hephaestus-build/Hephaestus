@@ -1,4 +1,11 @@
-import { Dialog } from "@base-ui/react/dialog";
+import {
+	Dialog,
+	DialogBackdrop,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+} from "@ui-sdk/react/dialog";
 import {
 	ArrowLeftIcon,
 	ArrowRightIcon,
@@ -175,7 +182,8 @@ export function PracticeProfileTour({
 	const primary = useRef<HTMLButtonElement>(null);
 	// Read at mount, while focus is still on what started the tour.
 	const [opener] = useState(() => document.activeElement);
-	const closedByLink = useRef(false);
+	// A link the reader followed takes the focus where it goes, so the tour gives none back.
+	const [closedByLink, setClosedByLink] = useState(false);
 	const body = useRef<HTMLDivElement>(null);
 	const [examplePage, setExamplePage] = useState<HTMLDivElement | null>(null);
 
@@ -259,7 +267,7 @@ export function PracticeProfileTour({
 			return;
 		}
 		if (event.target instanceof Element && event.target.closest("a[href]:not([target])")) {
-			closedByLink.current = true;
+			setClosedByLink(true);
 			onClose();
 		}
 	};
@@ -273,132 +281,126 @@ export function PracticeProfileTour({
 			{step?.example !== undefined && (
 				<TourExampleLayer view={step.example} example={example} pageRef={setExamplePage} />
 			)}
-			<Dialog.Root
+			<Dialog
 				open
 				modal="trap-focus"
-				disablePointerDismissal
+				closeOnOutsidePress={false}
 				onOpenChange={(open) => {
 					if (!open) {
 						onClose();
 					}
 				}}
 			>
-				<Dialog.Portal>
-					{/* Over the page and its levels, so a press outside the guide reaches nothing under it. */}
-					<Dialog.Backdrop className="fixed inset-0 z-[1000]" />
-					{/* Modal although Base UI only traps focus here: the backdrop takes every press outside the
-					    guide, so nothing else on the page is usable. The mark also keeps the global shortcuts
-					    from opening an overlay over the tour. */}
-					<Dialog.Popup
-						aria-modal
-						data-tour-guide=""
-						data-spot={spot.status}
-						initialFocus={primary}
-						finalFocus={() => (closedByLink.current ? false : returnFocusTo(opener))}
-						onKeyDown={onKeyDown}
-						onClickCapture={onClickCapture}
-						className="pointer-events-none fixed inset-0 z-[1000] focus-visible:outline-hidden"
-					>
-						<Spotlight box={lit} still={still} />
-						{/* Over the dimming and the example's levels, so the caption stays in sight on every
+				{/* Over the page and its levels, so a press outside the guide reaches nothing under it. */}
+				<DialogBackdrop className="fixed inset-0 z-[1000]" />
+				<DialogContent
+					data-tour-guide=""
+					data-spot={spot.status}
+					initialFocus={() => primary.current}
+					finalFocus={closedByLink ? "none" : () => returnFocusTo(opener)}
+					onKeyDown={onKeyDown}
+					onClickCapture={onClickCapture}
+					className="pointer-events-none fixed inset-0 z-[1000] focus-visible:outline-hidden"
+				>
+					<Spotlight box={lit} still={still} />
+					{/* Over the dimming and the example's levels, so the caption stays in sight on every
 						    example step. Top left, over the dimmed page, where no level's path sits. The step's
 						    words say it too, for a screen reader. */}
-						{step?.example !== undefined && (
-							<p
-								aria-hidden
-								data-tour-example-caption=""
-								className="pointer-events-auto absolute top-2 left-4 rounded-full bg-highlight px-3 py-1 text-xs font-medium whitespace-nowrap text-highlight-foreground shadow-md"
-							>
-								{EXAMPLE_CAPTION}
-							</p>
-						)}
-						{step?.clickHint === true && lit !== null && <ClickHint box={lit} />}
-						<Guide
-							step={step}
-							lit={lit}
-							settling={settling}
-							still={still}
-							reserveTop={step?.example !== undefined}
+					{step?.example !== undefined && (
+						<p
+							aria-hidden
+							data-tour-example-caption=""
+							className="pointer-events-auto absolute top-2 left-4 rounded-full bg-highlight px-3 py-1 text-xs font-medium whitespace-nowrap text-highlight-foreground shadow-md"
 						>
-							{/* A div, not a header: a header outside a sectioning element is a second banner landmark. */}
-							<div className="flex items-start justify-between gap-3 border-b px-4 py-3">
-								<div className="flex min-w-0 flex-col gap-2">
-									<Dialog.Title className="font-semibold">Guided tour</Dialog.Title>
-									{step && chapter && (
-										<ChapterNav
-											chapters={chapters}
-											current={chapter.id}
-											done={tour.progress.done}
-											onChoose={openChapter}
-										/>
-									)}
-								</div>
-								<Dialog.Close
-									render={<Button variant="ghost" size="icon-sm" />}
-									aria-label="Close the tour"
-								>
-									<XIcon aria-hidden />
-								</Dialog.Close>
-							</div>
-							<div
-								ref={body}
-								// A keyboard reaches the words of a long step, where the guide scrolls (WCAG 2.1.1).
-								tabIndex={step === undefined ? undefined : 0}
-								role={step === undefined ? undefined : "region"}
-								aria-label={step?.title}
-								className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset"
-							>
-								{/*
-								 * One live region for the whole life of the guide, so the first step of a chapter is
-								 * announced as well: a region that mounts with its text says nothing.
-								 */}
-								<Dialog.Description
-									render={<div />}
-									aria-live="polite"
-									aria-atomic
-									className="flex flex-col gap-3"
-								>
-									{chapter && step ? (
-										<StepWords chapter={chapter} step={step} stepKey={stepKey} index={stepIndex} />
-									) : (
-										<span className="text-muted-foreground">{menuWords}</span>
-									)}
-								</Dialog.Description>
-								{step?.scene !== undefined && <StepScene step={step} still={still} />}
-								{step === undefined && (
-									<MenuView
-										status={facts.page.state}
+							{EXAMPLE_CAPTION}
+						</p>
+					)}
+					{step?.clickHint === true && lit !== null && <ClickHint box={lit} />}
+					<Guide
+						step={step}
+						lit={lit}
+						settling={settling}
+						still={still}
+						reserveTop={step?.example !== undefined}
+					>
+						{/* A div, not a header: a header outside a sectioning element is a second banner landmark. */}
+						<div className="flex items-start justify-between gap-3 border-b px-4 py-3">
+							<div className="flex min-w-0 flex-col gap-2">
+								<DialogTitle className="font-semibold">Guided tour</DialogTitle>
+								{step && chapter && (
+									<ChapterNav
 										chapters={chapters}
-										suggested={suggestedChapter(facts.page.feedbackCards)}
-										progress={tour.progress}
-										onReset={tour.reset}
-										onChoose={showStep}
-										firstRef={primary}
+										current={chapter.id}
+										done={tour.progress.done}
+										onChoose={openChapter}
 									/>
 								)}
 							</div>
-							{chapter && step ? (
-								<StepFooter
-									index={stepIndex}
-									total={chapter.steps.length}
-									primaryLabel={primaryLabel(onLastStep, nextChapter)}
-									onward={!onLastStep || nextChapter !== undefined}
-									onMenu={() => setView({ kind: "menu" })}
-									onBack={goBack}
-									onNext={goOn}
-									primary={primary}
+							<DialogClose
+								render={<Button variant="ghost" size="icon-sm" />}
+								aria-label="Close the tour"
+							>
+								<XIcon aria-hidden />
+							</DialogClose>
+						</div>
+						<div
+							ref={body}
+							// A keyboard reaches the words of a long step, where the guide scrolls (WCAG 2.1.1).
+							tabIndex={step === undefined ? undefined : 0}
+							role={step === undefined ? undefined : "region"}
+							aria-label={step?.title}
+							className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset"
+						>
+							{/*
+							 * One live region for the whole life of the guide, so the first step of a chapter is
+							 * announced as well: a region that mounts with its text says nothing.
+							 */}
+							<DialogDescription
+								render={<div />}
+								aria-live="polite"
+								aria-atomic
+								className="flex flex-col gap-3"
+							>
+								{chapter && step ? (
+									<StepWords chapter={chapter} step={step} stepKey={stepKey} index={stepIndex} />
+								) : (
+									<span className="text-muted-foreground">{menuWords}</span>
+								)}
+							</DialogDescription>
+							{step?.scene !== undefined && <StepScene step={step} still={still} />}
+							{step === undefined && (
+								<MenuView
+									status={facts.page.state}
+									chapters={chapters}
+									suggested={suggestedChapter(facts.page.feedbackCards)}
+									progress={tour.progress}
+									onReset={tour.reset}
+									onChoose={showStep}
+									firstRef={primary}
 								/>
-							) : (
-								<footer className="flex border-t px-4 py-3">
-									<Dialog.Close render={<Button variant="ghost" size="sm" className="ml-auto" />}>
-										Close
-									</Dialog.Close>
-								</footer>
 							)}
-						</Guide>
-					</Dialog.Popup>
-				</Dialog.Portal>
-			</Dialog.Root>
+						</div>
+						{chapter && step ? (
+							<StepFooter
+								index={stepIndex}
+								total={chapter.steps.length}
+								primaryLabel={primaryLabel(onLastStep, nextChapter)}
+								onward={!onLastStep || nextChapter !== undefined}
+								onMenu={() => setView({ kind: "menu" })}
+								onBack={goBack}
+								onNext={goOn}
+								primary={primary}
+							/>
+						) : (
+							<footer className="flex border-t px-4 py-3">
+								<DialogClose render={<Button variant="ghost" size="sm" className="ml-auto" />}>
+									Close
+								</DialogClose>
+							</footer>
+						)}
+					</Guide>
+				</DialogContent>
+			</Dialog>
 		</>
 	);
 }
