@@ -18,11 +18,16 @@ UPDATE workspace SET team_mentor_enabled = (id = 987100) WHERE id IN (987100, 98
 INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected, onboarding_seen_revision, public_activity_seen, joined_at)
 SELECT w.id, a.id, 'OWNER', 'PERSON', false, false, 0, false, now()
 FROM workspace w CROSS JOIN account a
-WHERE w.id IN (987100, 987101) AND a.display_name = 'capacity-bench-000'
+WHERE w.id IN (987100, 987101) AND a.display_name IN ('capacity-bench-000', 'capacity-bench-001')
 ON CONFLICT DO NOTHING;
 DO $$ BEGIN
     IF (SELECT count(*) FROM workspace WHERE id IN (987100, 987101) AND status = 'ACTIVE') <> 2 THEN
         RAISE EXCEPTION 'Proof workspaces missing';
+    END IF;
+    IF (SELECT count(*) FROM membership m JOIN account a ON a.id = m.account_id
+        WHERE m.workspace_id IN (987100, 987101) AND m.role = 'OWNER' AND a.display_name = 'capacity-bench-001'
+          AND a.app_role <> 'APP_ADMIN') <> 2 THEN
+        RAISE EXCEPTION 'The proof staff must own both workspaces without instance administration';
     END IF;
     IF EXISTS (SELECT FROM workspace WHERE team_mentor_enabled AND id <> 987100)
         OR NOT (SELECT team_mentor_enabled FROM workspace WHERE id = 987100) THEN
