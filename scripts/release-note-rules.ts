@@ -52,8 +52,20 @@ export function changeIsLinkOnly(before: string, after: string): boolean {
 	return old.length === next.length && old.every((line, index) => line === next[index]);
 }
 
-const isPendingChangeset = (file: string) =>
-	!file.startsWith(".changeset/pre/") && !file.endsWith("README.md");
+/** The Markdown files at the top of `.changeset/` that `@changesets/read` skips. */
+const NOT_CHANGESETS = [
+	/^README\.md$/iu,
+	/^AGENTS\.md$/u,
+	/^CLAUDE\.md$/u,
+	/^GEMINI\.md$/u,
+	/^\./u,
+];
+
+/** Whether Changesets reads this path as a pending changeset: a top-level `.changeset/*.md` that it does not skip. */
+const isPendingChangeset = (file: string) => {
+	const name = /^\.changeset\/(?<name>[^/]+\.md)$/u.exec(file)?.groups?.name;
+	return name !== undefined && !NOT_CHANGESETS.some((pattern) => pattern.test(name));
+};
 
 /** The changesets that `base...HEAD` deletes. Only an unchanged move between pending names keeps a note. */
 function removedChangesets(base: string, cwd: string): string[] {
@@ -84,6 +96,26 @@ function removedChangesets(base: string, cwd: string): string[] {
 		}
 	}
 	return removed;
+}
+
+/** The pending changesets that `base...HEAD` adds, copies or renames into place. */
+function arrivedChangesets(base: string, cwd: string): string[] {
+	return execFileSync(
+		"git",
+		[
+			"diff",
+			"--diff-filter=ACR",
+			"--find-renames",
+			"--name-only",
+			"-z",
+			`${base}...HEAD`,
+			"--",
+			".changeset/*.md",
+		],
+		{ cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+	)
+		.split("\0")
+		.filter(isPendingChangeset);
 }
 
 /**
@@ -171,12 +203,10 @@ export function releaseNoteProblems(base: string, cwd = process.cwd()): string[]
 			`Pending changesets may be edited, converted to explained empty changesets, or renamed unchanged, but not deleted: ${changesetsRemoved.join(", ")}. Restore them with \`git checkout ${base} -- ${changesetsRemoved.join(" ")}\`, and add a new changeset for this change.`,
 		);
 	}
-	const reusedNames = changed("AR", ".changeset/*.md", ":!.changeset/pre/**").filter((file) =>
-		isReleasedName(file, cwd),
-	);
+	const reusedNames = arrivedChangesets(base, cwd).filter((file) => isReleasedName(file, cwd));
 	if (reusedNames.length > 0) {
 		problems.push(
-			`A released changeset in .changeset/pre/ already has this name: ${reusedNames.join(", ")}. Versioning would replace that released note. Rename the new changeset with \`git mv\`, and rename its .migration fragment too if it has one.`,
+			`A released changeset in .changeset/pre/ already has this name: ${reusedNames.join(", ")}. Versioning would replace that released note. Rename the new changeset with \`git mv\`, and its .migration fragment too if this branch adds one.`,
 		);
 	}
 	const shipped = changed("ACDMRT", ...SHIPPED_PATHS);

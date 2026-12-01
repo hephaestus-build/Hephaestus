@@ -646,6 +646,7 @@ A changeset summary becomes the `CHANGELOG.md` entry **verbatim** — write it i
   missing one is invisible.
 - Once a changeset reaches `main`, revise it in place. If it should not become a release note, convert it to an explained empty changeset.
   Do not delete it. Rename it only unchanged, and only to free its name.
+  A changeset with a migration fragment cannot be renamed, because its fragment cannot be renamed.
 - **Choose a slug that no released changeset uses.** In pre mode, versioning moves a consumed changeset to
   `.changeset/pre/<slug>.md` and replaces a released changeset of the same slug there. `verify-changesets` refuses a
   new slug that `.changeset/pre/` already holds.
