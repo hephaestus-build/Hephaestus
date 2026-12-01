@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -47,7 +48,8 @@ class ResultRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
     void shouldFinishRetentionAndThePurgeWhenTheyRunOnTheSameWorkspaceAtOnce() throws Exception {
         var scenario = data.scenario();
         long ws = scenario.workspace().getId();
-        Instant recorded = Instant.now().minus(Duration.ofDays(2));
+        // PostgreSQL keeps microseconds and rounds, so a finer time could be stored after the end that reuses it.
+        Instant recorded = Instant.now().minus(Duration.ofDays(2)).truncatedTo(ChronoUnit.MICROS);
         var created = new ArrayList<Result>();
         for (int i = 0; i < 3; i++) {
             var result = data.result(scenario, ResultOutcome.MET, recorded);
