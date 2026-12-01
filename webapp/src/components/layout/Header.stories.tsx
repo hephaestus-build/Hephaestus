@@ -273,7 +273,10 @@ export const LongEnvironmentName: Story = {
 	play: async ({ canvas, canvasElement }) => {
 		const header = canvasElement.querySelector("header");
 		await expect(header?.scrollWidth).toBeLessThanOrEqual(header?.clientWidth ?? 0);
-		await expect(canvas.getByText("Staging pre-release candidate eu-central")).toBeVisible();
+		const name = canvas.getByText("Staging pre-release candidate eu-central");
+		await expect(name).toBeVisible();
+		// A keyboard reader reaches the tag, which opens the tooltip with the whole name.
+		await expect(name.closest('[tabindex="0"]')).not.toBeNull();
 	},
 };
 

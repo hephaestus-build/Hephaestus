@@ -144,7 +144,12 @@ export default function Header({
 						<Tooltip>
 							<TooltipTrigger
 								render={
-									<Badge variant="muted" className="hidden max-w-48 @4xl/header:inline-flex" />
+									// Focusable, so a keyboard reader can open the tooltip and read a name cut short.
+									<Badge
+										variant="muted"
+										tabIndex={0}
+										className="hidden max-w-48 @4xl/header:inline-flex"
+									/>
 								}
 							>
 								<span className={cn("size-1.5 shrink-0 rounded-full", ENV_DOT[badge.tone])} />
