@@ -288,15 +288,16 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The timing route asks the guard for the reader: staff count a team's withheld feedback until the team is removed.
-     * Both reviews are on merged pull requests, and the range leaves out the setup's reviews, whose work has no merge
-     * facts.
+     * Both reviews are on one merged pull request, and the range leaves out the setup's reviews, whose work has no
+     * merge facts.
      */
     @Test
     void shouldCountTeamFeedbackWithheldAfterMergeOnTheTimingRouteForStaffAndNotOnceTheTeamIsRemoved() {
         var recent = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(60);
-        var mine = data.result(onMergedPullRequest(IdentityProviderType.GITHUB, recent), ResultOutcome.NOT_MET, recent);
-        var theirs =
-                data.result(onMergedPullRequest(IdentityProviderType.GITLAB, recent), ResultOutcome.NOT_MET, recent);
+        // One pull request: the fixture names each repository alike, and a workspace monitors a name once.
+        var merged = onMergedPullRequest(recent);
+        var mine = data.result(merged, ResultOutcome.NOT_MET, recent);
+        var theirs = data.result(merged, ResultOutcome.NOT_MET, recent);
         rows.readBy(theirs.getReviewId(), team);
         withheldAfterMerge(mine, recent);
         withheldAfterMerge(theirs, recent);
@@ -492,8 +493,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .update();
     }
 
-    private Scenario onMergedPullRequest(IdentityProviderType provider, Instant reviewedAt) {
-        var ref = lookup.work(scm.workspace(), provider, true);
+    private Scenario onMergedPullRequest(Instant reviewedAt) {
+        var ref = lookup.work(scm.workspace(), IdentityProviderType.GITHUB, true);
         var pull = pulls.findById(Objects.requireNonNull(ref.sourceId())).orElseThrow();
         pull.setMerged(true);
         pull.setMergedAt(reviewedAt.minusSeconds(30));
