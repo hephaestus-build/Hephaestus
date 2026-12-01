@@ -6,8 +6,9 @@ import java.util.List;
 import org.jspecify.annotations.NonNull;
 
 /**
- * What Hephaestus used for one answer (ADR 0157 decision 8), from what its turn stored. Every turn also reads the
- * conversation before it answers, and the page that the person asked from, if any, so the app says that in a fixed line.
+ * What Hephaestus used for one answer (ADR 0157 decision 8), from what its turn stored and from the sources that its
+ * attempt recorded. Every turn also reads the conversation before it answers, and the page that the person asked from,
+ * if any, so the app says that in a fixed line.
  */
 @Schema(description = "What Hephaestus opened for one answer, and what it could not open")
 public record ConversationAnswerUseDTO(
@@ -32,10 +33,17 @@ public record ConversationAnswerUseDTO(
         @Schema(
                 description = "Whether the person asked from a page of the app, which the answer also read",
                 requiredMode = RequiredMode.REQUIRED)
-        boolean askedFromPage) {
+        boolean askedFromPage,
 
-    /** A turn that stored no record of what it did. */
-    static ConversationAnswerUseDTO unrecorded(boolean cited, boolean askedFromPage) {
-        return new ConversationAnswerUseDTO(false, List.of(), List.of(), cited, askedFromPage);
+        @Schema(
+                description = "The sources that the answer read, in the order of their first use, each once;"
+                        + " empty when it read none")
+        @NonNull
+        List<ConversationAnswerRefDTO> refs) {
+
+    /** A turn that stored no record of what it did. Its sources are recorded apart from its tool calls. */
+    static ConversationAnswerUseDTO unrecorded(
+            boolean cited, boolean askedFromPage, List<ConversationAnswerRefDTO> refs) {
+        return new ConversationAnswerUseDTO(false, List.of(), List.of(), cited, askedFromPage, refs);
     }
 }

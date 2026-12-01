@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796037207123-1" author="hephaestus">
+        <comment>An attempt can record that it read the account goal, by its goal id and never its words. Nothing records it yet.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt_basis_edge
+    DROP CONSTRAINT ck_mentor_attempt_basis_edge_kind,
+    ADD CONSTRAINT ck_mentor_attempt_basis_edge_kind CHECK (kind IN ('RESULT', 'PROBLEM', 'REVIEW', 'DECISION',
+        'MESSAGE', 'SUMMARY', 'ADVICE', 'HANDOFF', 'VERSION', 'GOAL')) NOT VALID;
+        </sql>
+        <rollback>
+SET LOCAL lock_timeout = '5s';
+DELETE FROM public.mentor_attempt_basis_edge WHERE kind = 'GOAL';
+ALTER TABLE public.mentor_attempt_basis_edge
+    DROP CONSTRAINT ck_mentor_attempt_basis_edge_kind,
+    ADD CONSTRAINT ck_mentor_attempt_basis_edge_kind CHECK (kind IN ('RESULT', 'PROBLEM', 'REVIEW', 'DECISION',
+        'MESSAGE', 'SUMMARY', 'ADVICE', 'HANDOFF', 'VERSION')) NOT VALID;
+        </rollback>
+    </changeSet>
+    <changeSet id="1796037207123-2" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.mentor_attempt_basis_edge VALIDATE CONSTRAINT ck_mentor_attempt_basis_edge_kind;</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

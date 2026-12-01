@@ -63,7 +63,14 @@ export const AnswersWithMatchingOpenings: Story = {
 		message: {
 			...ANSWER,
 			text: "I checked your recent work and found one thing to change. Add a test for the retry.",
-			used: { recorded: true, cited: false, askedFromPage: false, read: [], couldNotCheck: [] },
+			used: {
+				recorded: true,
+				cited: false,
+				askedFromPage: false,
+				read: [],
+				couldNotCheck: [],
+				refs: [],
+			},
 		},
 	},
 	render: (args) => {

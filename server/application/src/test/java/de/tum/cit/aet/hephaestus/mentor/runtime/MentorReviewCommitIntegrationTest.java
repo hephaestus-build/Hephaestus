@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
+import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
@@ -339,12 +340,12 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             owners.ofJob(seeds.account());
             MentorAttempt attempt = Objects.requireNonNull(entities.find(MentorAttempt.class, lease.attemptId()));
-            basis.record(attempt, List.of(new BasisEdge(MentorAttemptBasisEdge.Kind.REVIEW, "r1", null, read)));
+            basis.record(attempt, List.of(new BasisEdge(BasisKind.REVIEW, "r1", null, read)));
             basis.record(
                     attempt,
                     List.of(
-                            new BasisEdge(MentorAttemptBasisEdge.Kind.RESULT, "x1", "3", read),
-                            new BasisEdge(MentorAttemptBasisEdge.Kind.PROBLEM, "p1", null, null)));
+                            new BasisEdge(BasisKind.RESULT, "x1", "3", read),
+                            new BasisEdge(BasisKind.PROBLEM, "p1", null, null)));
         });
 
         assertThat(owner.queryForMap("SELECT * FROM mentor_attempt_basis WHERE attempt_id = ?", lease.attemptId()))

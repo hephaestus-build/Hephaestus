@@ -15,6 +15,7 @@ const meta = {
 			recorded: true,
 			cited: true,
 			askedFromPage: true,
+			refs: [],
 			read: [
 				{ kind: "CONTEXT_DOCUMENT", document: "RESULTS_HISTORY", count: 1 },
 				{ kind: "REPOSITORY", count: 1 },
@@ -59,6 +60,7 @@ export const CouldNotCheck: Story = {
 			recorded: true,
 			cited: false,
 			askedFromPage: true,
+			refs: [],
 			read: [{ kind: "CONTEXT_DOCUMENT", document: "MERGE_READINESS", count: 1 }],
 			couldNotCheck: [
 				{ kind: "REPOSITORY", count: 1 },
@@ -78,7 +80,14 @@ export const CouldNotCheck: Story = {
 /** An answer that opened nothing says so, and does not pretend to list the conversation it read. */
 export const NothingOpened: Story = {
 	args: {
-		used: { recorded: true, cited: false, askedFromPage: true, read: [], couldNotCheck: [] },
+		used: {
+			recorded: true,
+			cited: false,
+			askedFromPage: true,
+			read: [],
+			couldNotCheck: [],
+			refs: [],
+		},
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
@@ -97,6 +106,7 @@ export const AskedInSlack: Story = {
 			recorded: true,
 			cited: false,
 			askedFromPage: false,
+			refs: [],
 			read: [{ kind: "COMMAND", count: 2 }],
 			couldNotCheck: [],
 		},
@@ -112,7 +122,14 @@ export const AskedInSlack: Story = {
 /** An answer whose turn stored no entries says that nothing was recorded, and still says what it links to. */
 export const NotRecorded: Story = {
 	args: {
-		used: { recorded: false, cited: true, askedFromPage: false, read: [], couldNotCheck: [] },
+		used: {
+			recorded: false,
+			cited: true,
+			askedFromPage: false,
+			read: [],
+			couldNotCheck: [],
+			refs: [],
+		},
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
@@ -130,6 +147,7 @@ export const UnknownKinds: Story = {
 			recorded: true,
 			cited: false,
 			askedFromPage: false,
+			refs: [],
 			read: [
 				{ kind: "A_KIND_FROM_A_NEWER_SERVER", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "toString", count: 2 },
@@ -151,6 +169,7 @@ export const ManySources: Story = {
 			recorded: true,
 			cited: true,
 			askedFromPage: true,
+			refs: [],
 			read: [
 				{ kind: "CONTEXT_DOCUMENT", document: "RECENT_AUTHORED_WORK", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "DELIVERED_FEEDBACK", count: 1 },

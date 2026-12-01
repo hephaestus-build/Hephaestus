@@ -19,8 +19,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Only the owner's route and the owner's export read a personal goal (#4924). No mentor, conversation, agent or Slack
- * module may reach the words: not through the service or the export port, not by calling the controller, not through
+ * Only the owner's route and the owner's export read a personal goal (#4924). The mentor's answer sources learn only
+ * whether the owner still keeps a goal, by its id. No mentor, conversation, agent or Slack module may reach the words: not through the service or the export port, not by calling the controller, not through
  * the entity with an {@code EntityManager}, not through a second mapping of the table, and not with SQL or JPQL.
  */
 class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
@@ -56,17 +56,25 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
+    /**
+     * The owner's route, the owner's export, and the mentor's answer sources. The answer sources read only whether the
+     * person's own goal is still kept, as its id and never its words, under owner row-level security, as the owner
+     * route does.
+     */
     @Test
-    void shouldLetOnlyTheOwnerRouteAndTheExportAdapterUseTheService() {
+    void shouldLetOnlyTheOwnerRouteTheExportAdapterAndTheAnswerSourcesUseTheService() {
         noClasses()
                 .that()
                 .doNotBelongToAnyOf(PersonalGoalController.class)
                 .and()
                 .doNotHaveFullyQualifiedName(ACCOUNT + "adapter.PersonalGoalExportAdapter")
+                .and()
+                .doNotHaveFullyQualifiedName(ACCOUNT + "adapter.KeptGoalsAdapter")
                 .should()
                 .dependOnClassesThat()
                 .belongToAnyOf(PersonalGoals.class)
-                .because("a personal goal is read and changed only by its owner's route and the owner's export")
+                .because("a personal goal is read only by its owner's route and export, and by an answer source"
+                        + " that checks whether the owner still keeps it")
                 .check(classes);
     }
 

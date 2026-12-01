@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationUsedSourceDTO.ContextDocument;
 import de.tum.cit.aet.hephaestus.conversation.ConversationUsedSourceDTO.Kind;
+import de.tum.cit.aet.hephaestus.conversation.spi.AnswerSources;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -45,10 +46,18 @@ final class ConversationAnswerUses {
      * @param outcomes the outcomes of those calls, paired with a call by its id and tool
      * @param cited whether a message of the answer links an observation, a problem or feedback
      * @param askedFromPage whether the person asked from a page of the app
+     * @param sources the sources that the answer's attempt recorded, in the order of their first use ({@link
+     *     AnswerSources})
      */
     static ConversationAnswerUseDTO of(
-            boolean recorded, List<ToolUse> uses, List<Outcome> outcomes, boolean cited, boolean askedFromPage) {
-        if (!recorded) return ConversationAnswerUseDTO.unrecorded(cited, askedFromPage);
+            boolean recorded,
+            List<ToolUse> uses,
+            List<Outcome> outcomes,
+            boolean cited,
+            boolean askedFromPage,
+            List<AnswerSources.Source> sources) {
+        List<ConversationAnswerRefDTO> refs = refs(sources);
+        if (!recorded) return ConversationAnswerUseDTO.unrecorded(cited, askedFromPage, refs);
         Map<String, Boolean> failed = new LinkedHashMap<>();
         for (Outcome outcome : outcomes) failed.put(outcome.callId() + ":" + outcome.tool(), outcome.error());
         Sources read = new Sources();
@@ -75,7 +84,14 @@ final class ConversationAnswerUses {
                 default -> {}
             }
         }
-        return new ConversationAnswerUseDTO(true, read.list(), couldNot.list(), cited, askedFromPage);
+        return new ConversationAnswerUseDTO(true, read.list(), couldNot.list(), cited, askedFromPage, refs);
+    }
+
+    /** The sources as the app shows them, in the order of their first use. */
+    private static List<ConversationAnswerRefDTO> refs(List<AnswerSources.Source> sources) {
+        return sources.stream()
+                .map(source -> new ConversationAnswerRefDTO(source.kind(), source.available()))
+                .toList();
     }
 
     /** The repository that a {@code load_context} call named, without its {@code @ref}, only to count it once. */
