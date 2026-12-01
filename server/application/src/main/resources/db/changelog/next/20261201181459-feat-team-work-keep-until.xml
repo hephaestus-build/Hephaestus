@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796148899000-1" author="hephaestus">
+        <comment>The course end of a workspace, which ends the time its project teams' submitted work is kept (ADR 0165, policy P4). One row for each workspace that has one; it names no person.</comment>
+        <createTable tableName="team_work_retention">
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="team_work_retentionPK"/>
+            </column>
+            <column name="course_ends_on" type="DATE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="team_work_retention" baseColumnNames="workspace_id" constraintName="sfk_team_work_retention_workspace" onDelete="CASCADE" referencedTableName="workspace" referencedColumnNames="id"/>
+    </changeSet>
+    <changeSet id="1796148899000-2" author="hephaestus">
+        <comment>The configuration audit admits a change of a workspace's course end.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES', 'TEAM_WORK_RETENTION')) NOT VALID</sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $team_work_retention_config_audit_event_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE config_audit_event IN SHARE ROW EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM config_audit_event WHERE entity_type = 'TEAM_WORK_RETENTION') THEN
+        RAISE EXCEPTION 'The configuration audit holds course end changes; keep the check that admits them';
+    END IF;
+    ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES'));
+END
+$team_work_retention_config_audit_event_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1796148899000-3" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event VALIDATE CONSTRAINT ck_config_audit_event_entity_type</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

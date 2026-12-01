@@ -36,7 +36,9 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.Period;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -93,6 +95,9 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private TeamWorkRetentionService retention;
 
     private Workspace course;
     private Workspace otherCourse;
@@ -704,6 +709,47 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
             holding.commitAfter(submitting);
         }
         assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
+    }
+
+    /** R2: a course end ends a new version at its keep-until, or 365 days after submission if that is earlier. */
+    @Test
+    void shouldEndANewVersionAtTheKeepUntilOfTheCourseEndOrAfter365DaysIfEarlier() {
+        LocalDate soon = LocalDate.now(ZoneOffset.UTC).plusDays(10);
+        retention.set(id(course), soon, true);
+
+        var bounded = submit(student, null, "figma-v1.json");
+
+        assertThat(bounded.expiresAt()).isEqualTo(TeamWorkRetentionService.keepUntil(soon, Period.ofMonths(6)));
+        LocalDate late = LocalDate.now(ZoneOffset.UTC).plusYears(2);
+        retention.set(id(course), late, true);
+        var ceiling = submit(student, null, "figma-v2.json");
+        assertThat(Duration.between(ceiling.submittedAt(), ceiling.expiresAt())).isEqualTo(Duration.ofDays(365));
+    }
+
+    /** R8: once the keep-until has passed, the course keeps no new work and nothing is stored. */
+    @Test
+    void shouldRefuseASubmissionAndStoreNothingWhenTheKeepUntilHasPassed() {
+        retention.set(id(course), LocalDate.now(ZoneOffset.UTC).minusYears(2), true);
+
+        assertRefused(() -> submit(student, null, "figma-v1.json"), Reason.RETENTION_ENDED);
+
+        assertThat(count("SELECT count(*) FROM team_item_version WHERE workspace_id = ?", id(course)))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM team_item WHERE workspace_id = ?", id(course)))
+                .isZero();
+    }
+
+    /** R11: a submit waits for a change of the course end, and then reads the new keep-until. */
+    @Test
+    void shouldWaitForAChangeOfTheCourseEndAndThenEndTheVersionAtItsKeepUntil() throws Exception {
+        LocalDate soon = LocalDate.now(ZoneOffset.UTC).plusDays(3);
+        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> retention.set(id(course), soon, true));
+
+        var submitting = CompletableFuture.supplyAsync(() -> submit(student, null, "figma-v1.json"));
+        holding.commitAfter(submitting);
+
+        assertThat(submitting.get(20, TimeUnit.SECONDS).expiresAt())
+                .isEqualTo(TeamWorkRetentionService.keepUntil(soon, Period.ofMonths(6)));
     }
 
     /** The port the review side reads an ended version through, so a stored version is one it knows. */
