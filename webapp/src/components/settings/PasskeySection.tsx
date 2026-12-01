@@ -354,6 +354,7 @@ export function PasskeySection({
 								checked={status.protectionEnabled}
 								disabled={unavailable}
 								aria-describedby={lockedReasonId}
+								data-agent-confirm="Turns passkey verification for your admin access on or off."
 								// The switch shows the saved value, so it refuses the change and asks for it instead.
 								onCheckedChange={(checked, details) => {
 									details.cancel();

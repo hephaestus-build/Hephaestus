@@ -1,0 +1,298 @@
+import { fireEvent, screen } from "@testing-library/react";
+import type { RequestHandler } from "msw";
+import { beforeAll, expect, it } from "vitest";
+
+import type * as AllowModule from "@/lib/page-tools/allow";
+import type { pageBridge } from "@/lib/page-tools/bridge";
+import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
+import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
+
+type Agent = Awaited<ReturnType<typeof pageBridge>>["agent"];
+type Entry = Extract<Awaited<ReturnType<Agent["query"]>>, readonly unknown[]>[number];
+type Step = Parameters<typeof AllowModule.allowPageStep>[0];
+
+/**
+ * How many closed places one call of `query` opens before it stops without a report: `reach` in
+ * `dist/page/agent/agent.js` of `@ui-sdk/core` 0.1.0-beta.18 (ADR 0170 § Confirmation).
+ */
+const QUERY_REACH = 24;
+
+/** How many entries `query` returns before it cuts the rest into one `more` entry. */
+const QUERY_CUT = 100;
+
+/**
+ * A page with many controls behind closed sections takes a few seconds per step there: each step opens
+ * the places in front of its control, frame by frame.
+ */
+const SWEEP_TIMEOUT = 120_000;
+
+/** The steps that the production `allow` decided while the sweep ran. */
+const decided: Step[] = [];
+
+/**
+ * The production `allow`, which also records each step it decides, so that the sweep sees each place
+ * that `query` opened. A file that sweeps routes installs it as the factory of
+ * `vi.mock("@/lib/page-tools/allow", …)`, imported inside the factory. This module imports the bridge
+ * only inside `sweepRoute`, so the mock never waits for itself.
+ */
+export async function sweptAllow(
+	original: () => Promise<typeof AllowModule>,
+): Promise<typeof AllowModule> {
+	const { allowPageStep: production } = await original();
+	return {
+		allowPageStep: (step) => {
+			decided.push({ action: step.action, confirm: step.confirm });
+			return production(step);
+		},
+	};
+}
+
+/** The places that a person can open on the page: closed tabs, sections and collapsibles. */
+function closedPlacesOnPage(): number {
+	const places = document.querySelectorAll<HTMLElement>(
+		[
+			'[role="tab"]:not([aria-selected="true"])',
+			'[data-slot$="accordion-trigger"][aria-expanded="false"]',
+			'[data-slot$="collapsible-trigger"][aria-expanded="false"]',
+		].join(", "),
+	);
+	return [...places].filter(
+		(place) =>
+			place.getAttribute("aria-disabled") !== "true" &&
+			place.dataset.disabled === undefined &&
+			place.closest("[inert], [hidden], [data-agent-hidden], [data-agent-confirm]") === null,
+	).length;
+}
+
+function modalDialogs(): HTMLElement[] {
+	return [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')];
+}
+
+/** The value that a step sets: another item, the other state, or a text. */
+function argsFor(entry: Entry, action: string): unknown[] | undefined {
+	switch (action) {
+		case "setChecked": {
+			return [entry.checked !== true];
+		}
+		case "setPressed": {
+			return [entry.pressed !== true];
+		}
+		case "setOpen": {
+			return [entry.open !== true];
+		}
+		case "clear": {
+			return [];
+		}
+		case "open":
+		case "close":
+		case "toggle": {
+			const item = entry.items?.[0];
+			return item === undefined ? [] : [item.value];
+		}
+		case "setValue": {
+			const other = entry.items?.find((item) => item.value !== entry.value);
+			if (other !== undefined) {
+				return [other.value];
+			}
+			if (entry.items !== undefined) {
+				return undefined;
+			}
+			return [typeof entry.value === "number" ? entry.value + 1 : "Changed by the sweep"];
+		}
+		default: {
+			return undefined;
+		}
+	}
+}
+
+async function pause(milliseconds: number): Promise<void> {
+	const { promise, resolve } = deferred();
+	setTimeout(resolve, milliseconds);
+	return promise;
+}
+
+/** Waits until no query or mutation runs and the router is idle, and the frames after it have passed. */
+async function settle(
+	queryClient: { isFetching: () => number; isMutating: () => number },
+	router: { state: { status: string } },
+) {
+	for (let tries = 0; tries < 200; tries += 1) {
+		await pause(5);
+		if (
+			queryClient.isFetching() + queryClient.isMutating() === 0 &&
+			router.state.status === "idle"
+		) {
+			break;
+		}
+	}
+	await pause(10);
+}
+
+export interface SweepReport {
+	/** Each request other than `GET` that an allowed action caused, with the route and the control. */
+	writes: string[];
+	/** The entries that `query({ closed: true })` returned. */
+	entries: number;
+	/** Whether `query` cut its result into a `more` entry. */
+	cut: boolean;
+	/** The closed places that the page shows, and the places that `query` opened. */
+	places: { onPage: number; opened: number };
+}
+
+/** A signed-in page that the sweep renders, and the main heading that shows it has its content. */
+export interface SweptRoute {
+	url: string;
+	heading: string;
+}
+
+/**
+ * Renders a signed-in route, lists every entry of `query({ closed: true })` and runs each action of
+ * each entry through the production `allow` (ADR 0170 § Confirmation). A control that saves on a
+ * change and carries no `data-agent-confirm` then sends its write, and the report names it.
+ */
+export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<SweepReport> {
+	const { pageBridge } = await import("@/lib/page-tools/bridge");
+	const { agent } = await pageBridge();
+	// The bridge is one per page, so it still remembers the components of the routes that rendered
+	// before this one in the file. They come back as `offPage` entries without actions, after the
+	// page's own entries.
+	const before = await agent.query({ closed: true });
+	if ("error" in before || before.some((entry) => entry.component === "more")) {
+		throw new Error(
+			"The bridge remembers too many earlier pages to tell them apart. Sweep fewer routes in this file.",
+		);
+	}
+	const remembered = new Set(before.map((entry) => entry.ref));
+	const { queryClient, router } = renderRouteAtWithRouter(path);
+	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+
+	// The bridge waits for the page to take each change, so React commits as in a browser, not at the
+	// end of an `act` scope. Testing Library's own waits do the same.
+	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+	await settle(queryClient, router);
+
+	let current = "the page";
+	const writes: string[] = [];
+	const record = ({ request }: { request: Request }) => {
+		if (request.method !== "GET") {
+			const url = new URL(request.url);
+			writes.push(`${path}: ${current} sent ${request.method} ${url.pathname}${url.search}`);
+		}
+	};
+	server.events.on("request:start", record);
+	try {
+		const onPage = closedPlacesOnPage();
+		decided.length = 0;
+		current = "query({ closed: true })";
+		const found = await agent.query({ closed: true });
+		await settle(queryClient, router);
+		if ("error" in found) {
+			throw new Error(`${path}: query({ closed: true }) failed: ${found.error}`);
+		}
+		const placesOpened = decided.length;
+		const kept = found.filter((entry) => entry.component !== "more");
+		const own = (entry: Entry) =>
+			!(entry.offPage === true && entry.actions.length === 0 && remembered.has(entry.ref));
+		const entries = kept.filter(own);
+		// `query` lists the page, then what it read behind closed places, then what left the page, and
+		// cuts from the end. A cut that kept every own entry dropped only remembered ones.
+		const last = kept.at(-1);
+		const cut = kept.length < found.length && last !== undefined && own(last);
+		const { href } = router.state.location;
+		const dialogsAtStart = new Set(modalDialogs());
+		const openAtStart = new Set(
+			agent.snapshot().flatMap((each) => (each.open === true ? [each.ref] : [])),
+		);
+		// Puts back what a step opened or where it went, such as a confirmation dialog over the page, so
+		// that the next step reaches the page. Closing it is a change too, and the sweep records its writes.
+		const putBack = async () => {
+			const opened = agent
+				.snapshot()
+				.filter((each) => each.open === true && !openAtStart.has(each.ref));
+			for (const open of opened) {
+				current = `closing ${open.component} "${open.label ?? open.ref}"`;
+				await agent.act({ steps: [{ ref: open.ref, action: "setOpen", args: [false] }] });
+				await settle(queryClient, router);
+			}
+			// A Base UI dialog is no component of the bridge. Escape closes it as it does for a person.
+			for (const dialog of modalDialogs().filter((each) => !dialogsAtStart.has(each))) {
+				current = `closing the dialog "${dialog.getAttribute("aria-label") ?? dialog.querySelector("h2")?.textContent ?? ""}"`;
+				fireEvent.keyDown(dialog, { key: "Escape" });
+				await settle(queryClient, router);
+			}
+			if (router.state.location.href !== href) {
+				current = `going back to ${href}`;
+				router.history.push(href);
+				await settle(queryClient, router);
+			}
+		};
+
+		for (const entry of entries) {
+			for (const action of entry.actions) {
+				// A press is refused before it reaches the control (decision 1), so it cannot write.
+				if (action === "press") {
+					continue;
+				}
+				const args = argsFor(entry, action);
+				if (args === undefined) {
+					continue;
+				}
+				current = `${entry.component} "${entry.label ?? entry.ref}"${entry.section === undefined ? "" : ` in ${entry.section}`} ${action}(${args.map((arg) => JSON.stringify(arg)).join(", ")})`;
+				// A refused or failed step changed nothing; the sweep only counts the requests it caused.
+				await agent.act({ steps: [{ ref: entry.ref, action, args }] });
+				await settle(queryClient, router);
+				await putBack();
+			}
+		}
+		return {
+			writes,
+			entries: entries.length,
+			cut,
+			places: { onPage, opened: placesOpened },
+		};
+	} finally {
+		server.events.removeListener("request:start", record);
+		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+	}
+}
+
+/**
+ * Asserts that the sweep saw the whole route (ADR 0170 § Confirmation): `query` reached every closed
+ * place of the page, without its walk limit or its cut.
+ */
+function expectWholePage(report: SweepReport) {
+	expect(report.cut, `query cut its result at ${QUERY_CUT} entries`).toBe(false);
+	expect(
+		report.places.opened,
+		"query reached fewer closed places than the page shows",
+	).toBeGreaterThanOrEqual(report.places.onPage);
+	expect(
+		report.places.opened,
+		`query may have stopped at its walk limit of ${QUERY_REACH} places`,
+	).toBeLessThan(QUERY_REACH);
+	expect(report.entries).toBeGreaterThan(0);
+}
+
+/**
+ * One test per route: the sweep renders it against the populated fixtures and fails on any write that
+ * an allowed action causes. The file that calls it installs `sweptAllow`.
+ */
+export function sweepEach(routes: Record<string, SweptRoute>, handlers: () => RequestHandler[]) {
+	const swept = Object.values(routes);
+	beforeAll(async () => loadRouteCode(...swept.map(({ url }) => url)), ROUTE_RENDER_WAIT.timeout);
+	it.each(swept)(
+		"$url saves nothing that the page tools change",
+		async (route) => {
+			server.use(...handlers());
+			const report = await sweepRoute(route);
+			expect(
+				report.writes,
+				"A control that saves on a change takes data-agent-confirm with one sentence that says what it does, on the control itself (ADR 0170 decision 3).",
+			).toStrictEqual([]);
+			expectWholePage(report);
+		},
+		SWEEP_TIMEOUT,
+	);
+}

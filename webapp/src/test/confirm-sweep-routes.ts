@@ -1,0 +1,225 @@
+import { createRouter } from "@tanstack/react-router";
+
+import { isRecord } from "@/lib/is-record";
+import { ROUTER_SEARCH } from "@/lib/router-search";
+import { type FileRoutesById, routeTree } from "@/routeTree.gen";
+import type { SweptRoute } from "@/test/confirm-sweep";
+import { MCP_REQUEST } from "@/test/confirm-sweep-fixtures";
+import { testQueryClient } from "@/test/router-harness";
+
+type RouteId = keyof FileRoutesById;
+
+/**
+ * Every signed-in page, by its route, in the groups that the confirm sweep files render (ADR 0170
+ * § Confirmation). A group is one test file, so the files run in parallel. Each page that a new route
+ * adds belongs in one group: `-confirm-sweep-account-route.test.tsx` fails until it is.
+ */
+export const ACCOUNT_ROUTES = {
+	"/_authenticated/settings": { url: "/settings", heading: "User settings" },
+	"/_authenticated/product-feedback": { url: "/product-feedback", heading: "Your reports" },
+	"/_authenticated/our-work": { url: "/our-work", heading: "Our work" },
+	"/_authenticated/integrations": {
+		url: "/integrations",
+		heading: "Open an integration from workspace administration",
+	},
+	"/_authenticated/workspaces/new/": { url: "/workspaces/new", heading: "Create workspace" },
+	"/_authenticated/workspaces/new/github": {
+		url: "/workspaces/new/github",
+		heading: "Connect GitHub",
+	},
+	"/_authenticated/workspaces/new/gitlab": {
+		url: "/workspaces/new/gitlab",
+		heading: "Create workspace",
+	},
+	"/_authenticated/mcp/authorize": {
+		url: `/mcp/authorize?request=${MCP_REQUEST}`,
+		heading: "Connect an MCP client",
+	},
+	"/_authenticated/verify-passkey": {
+		url: "/verify-passkey",
+		heading: "Confirm with your passkey",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+export const INSTANCE_ROUTES = {
+	"/_authenticated/admin/": { url: "/admin", heading: "Instance overview" },
+	"/_authenticated/admin/audit": { url: "/admin/audit", heading: "Audit log" },
+	"/_authenticated/admin/catalog/": { url: "/admin/catalog", heading: "Practice catalog" },
+	"/_authenticated/admin/feedback": { url: "/admin/feedback", heading: "Product feedback" },
+	"/_authenticated/admin/github-installations": {
+		url: "/admin/github-installations",
+		heading: "GitHub installations",
+	},
+	"/_authenticated/admin/login-providers": {
+		url: "/admin/login-providers",
+		heading: "Login providers",
+	},
+	"/_authenticated/admin/models": { url: "/admin/models", heading: "AI models" },
+	"/_authenticated/admin/person-data": { url: "/admin/person-data", heading: "Person data" },
+	"/_authenticated/admin/provider-removals": {
+		url: "/admin/provider-removals",
+		heading: "Provider removals",
+	},
+	"/_authenticated/admin/research": { url: "/admin/research", heading: "Research datasets" },
+	"/_authenticated/admin/settings": { url: "/admin/settings", heading: "Instance settings" },
+	"/_authenticated/admin/support-shares": {
+		url: "/admin/support-shares",
+		heading: "Support shares",
+	},
+	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI usage" },
+	"/_authenticated/admin/users": { url: "/admin/users", heading: "Users" },
+	"/_authenticated/admin/workspaces": { url: "/admin/workspaces", heading: "Workspaces" },
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+export const WORKSPACE_ADMIN_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/admin/": {
+		url: "/w/acme/admin",
+		heading: "Workspace settings",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/settings": {
+		url: "/w/acme/admin/settings",
+		heading: "Workspace settings",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/audit": {
+		url: "/w/acme/admin/audit",
+		heading: "Audit log",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/integrations/": {
+		url: "/w/acme/admin/integrations",
+		heading: "Integrations",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/integrations/scm": {
+		url: "/w/acme/admin/integrations/scm",
+		heading: "Source control",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/integrations/slack": {
+		url: "/w/acme/admin/integrations/slack",
+		heading: "Slack",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/integrations/outline": {
+		url: "/w/acme/admin/integrations/outline",
+		heading: "Outline",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/members": {
+		url: "/w/acme/admin/members",
+		heading: "Members",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/models": {
+		url: "/w/acme/admin/models",
+		heading: "AI models",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/onboarding": {
+		url: "/w/acme/admin/onboarding",
+		heading: "Member onboarding",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/teams": {
+		url: "/w/acme/admin/teams",
+		heading: "Team setup",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/usage": {
+		url: "/w/acme/admin/usage",
+		heading: "AI usage",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+export const PRACTICE_ADMIN_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/admin/practices/": {
+		url: "/w/acme/admin/practices",
+		heading: "Practice setup",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/releases": {
+		url: "/w/acme/admin/practices/releases",
+		heading: "Catalog updates",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/review": {
+		url: "/w/acme/admin/practices/review",
+		heading: "Review settings",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/": {
+		url: "/w/acme/admin/practices/reviews",
+		heading: "Practice reviews",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview": {
+		url: "/w/acme/admin/practices/reviews/overview",
+		heading: "Practice reviews",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback": {
+		url: "/w/acme/admin/practices/reviews/feedback",
+		heading: "Practice reviews",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems": {
+		url: "/w/acme/admin/practices/reviews/problems",
+		heading: "Practice reviews",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/results": {
+		url: "/w/acme/admin/practices/reviews/results",
+		heading: "Practice reviews",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/scans/": {
+		url: "/w/acme/admin/practices/scans",
+		heading: "Scans",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/practices/scans/$scanId": {
+		url: "/w/acme/admin/practices/scans/a0000000-0000-4000-8000-000000000004",
+		heading: "ls1intum/hephaestus",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+export const MEMBER_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/activity": { url: "/w/acme/activity", heading: "Activity" },
+	"/_authenticated/w/$workspaceSlug/conversation": {
+		url: "/w/acme/conversation",
+		heading: "Ask Hephaestus",
+	},
+	"/_authenticated/w/$workspaceSlug/feedback/$itemId": {
+		url: "/w/acme/feedback/101",
+		heading: "Your feedback on this work",
+	},
+	"/_authenticated/w/$workspaceSlug/onboarding": {
+		url: "/w/acme/onboarding",
+		heading: "Your AI choice",
+	},
+	"/_authenticated/w/$workspaceSlug/practice-profile": {
+		url: "/w/acme/practice-profile",
+		heading: "Practice profile",
+	},
+	"/_authenticated/w/$workspaceSlug/practices-across-the-workspace": {
+		url: "/w/acme/practices-across-the-workspace",
+		heading: "Practices across the workspace",
+	},
+	"/_authenticated/w/$workspaceSlug/teams/": { url: "/w/acme/teams", heading: "Teams" },
+	"/_authenticated/w/$workspaceSlug/workspace-activity": {
+		url: "/w/acme/workspace-activity",
+		heading: "Workspace activity",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
+/** Every swept route, for the check that no signed-in page is left out. */
+export const SWEPT_ROUTE_IDS: readonly string[] = [
+	ACCOUNT_ROUTES,
+	INSTANCE_ROUTES,
+	WORKSPACE_ADMIN_ROUTES,
+	PRACTICE_ADMIN_ROUTES,
+	MEMBER_ROUTES,
+].flatMap((group) => Object.keys(group));
+
+/** The ids of the routes under `route` that render a page, not a layout around other routes. */
+function pageIds(route: unknown): string[] {
+	if (!isRecord(route) || typeof route.id !== "string") {
+		return [];
+	}
+	const { children } = route;
+	const nested = isRecord(children) || Array.isArray(children) ? Object.values(children) : [];
+	return nested.length === 0 ? [route.id] : nested.flatMap(pageIds);
+}
+
+/** Every page that only a signed-in person reaches, by its route id. */
+export function signedInPageIds(): string[] {
+	// A router gives each route its id.
+	createRouter({
+		...ROUTER_SEARCH,
+		routeTree,
+		context: { queryClient: testQueryClient(), auth: undefined },
+	});
+	return pageIds(routeTree).filter((id) => id.startsWith("/_authenticated/"));
+}

@@ -80,6 +80,8 @@ function SharingSwitches({
 					id="product-feedback-public"
 					checked={allowPublic}
 					readOnly={pending}
+					data-agent-hidden
+					data-agent-confirm="Allows or stops public GitHub issues for your product feedback."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(next, details) => {
 						details.cancel();
@@ -104,6 +106,8 @@ function SharingSwitches({
 						checked={sharing.mention}
 						disabled={sharing.allowPublic === undefined}
 						readOnly={pending}
+						data-agent-hidden
+						data-agent-confirm="Adds or removes the mention of your GitHub account on public issues for your product feedback."
 						onCheckedChange={(next, details) => {
 							details.cancel();
 							onChange({ allowPublic, mention: next });

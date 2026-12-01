@@ -73,6 +73,7 @@ export function WorkspaceFeedbackSendingSettings({
 						id="policy-delivery-active"
 						checked={!paused}
 						disabled={saving}
+						data-agent-confirm="Sends or pauses all feedback from Hephaestus in this workspace."
 						// The switch shows the saved value, so it refuses the change and asks for it instead.
 						onCheckedChange={(checked, details) => {
 							details.cancel();
@@ -99,6 +100,7 @@ export function WorkspaceFeedbackSendingSettings({
 						id="policy-deliver-merged"
 						checked={settings.deliverToMerged}
 						disabled={saving}
+						data-agent-confirm="Lets feedback post on merged and closed work in this workspace, or stops it."
 						onCheckedChange={(checked, details) => {
 							details.cancel();
 							onSet({ deliverToMerged: checked });

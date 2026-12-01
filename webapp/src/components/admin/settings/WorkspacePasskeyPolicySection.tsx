@@ -84,6 +84,7 @@ export function WorkspacePasskeyPolicySection({
 									aria-busy={pending}
 									checked={required || instanceEnforced}
 									disabled={pending || !owner || instanceEnforced}
+									data-agent-confirm="Requires passkeys for the admins and owners of this workspace, or stops requiring them."
 									// The switch shows the saved value, so it refuses the change and asks for it instead.
 									onCheckedChange={(checked, details) => {
 										details.cancel();

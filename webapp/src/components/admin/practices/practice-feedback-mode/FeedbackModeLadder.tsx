@@ -13,6 +13,11 @@ import {
 
 export interface FeedbackModeLadderProps {
 	label: string;
+	/**
+	 * What a change saves, in one sentence. A change saves at once, so only the person makes it
+	 * (ADR 0170 decision 3).
+	 */
+	confirm: string;
 	value: FeedbackMode;
 	onChange: (feedbackMode: FeedbackMode) => void;
 	disabled?: boolean;
@@ -23,6 +28,7 @@ export interface FeedbackModeLadderProps {
 
 export function FeedbackModeLadder({
 	label,
+	confirm,
 	value,
 	onChange,
 	disabled = false,
@@ -36,6 +42,7 @@ export function FeedbackModeLadder({
 	return (
 		<RadioGroup
 			aria-label={label}
+			data-agent-confirm={confirm}
 			value={value}
 			disabled={disabled}
 			onValueChange={(next) => {
