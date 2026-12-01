@@ -100,6 +100,7 @@ export const handlers = [
 	http.get("*/user/features", () =>
 		HttpResponse.json({
 			PAGE_EXPERIENCE_METRICS: false,
+			PAGE_TOOLS: false,
 		} satisfies FeatureFlags),
 	),
 	http.get("*/admin/product-feedback", () =>

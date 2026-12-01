@@ -18,6 +18,7 @@ export type FeatureFlagName = keyof FeatureFlags;
  */
 const featureFlagsSchema = z.object({
 	PAGE_EXPERIENCE_METRICS: z.boolean(),
+	PAGE_TOOLS: z.boolean(),
 }) satisfies z.ZodType<FeatureFlags>;
 
 /** A malformed answer is a failed read, never a set of closed gates. */

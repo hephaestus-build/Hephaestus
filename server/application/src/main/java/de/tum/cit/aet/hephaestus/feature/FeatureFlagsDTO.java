@@ -25,7 +25,12 @@ public record FeatureFlagsDTO(
         @Schema(
                 description = "The browser measures and reports how page visits feel to the reader",
                 requiredMode = Schema.RequiredMode.REQUIRED)
-        boolean PAGE_EXPERIENCE_METRICS) {
+        boolean PAGE_EXPERIENCE_METRICS,
+
+        @Schema(
+                description = "Shows the Browser assistant setting and its page tools",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        boolean PAGE_TOOLS) {
     /**
      * Evaluate all feature flags against the given service and build the DTO.
      *
@@ -33,6 +38,7 @@ public record FeatureFlagsDTO(
      * @return a fully populated DTO
      */
     public static FeatureFlagsDTO from(FeatureFlagService service) {
-        return new FeatureFlagsDTO(service.isEnabled(FeatureFlag.PAGE_EXPERIENCE_METRICS));
+        return new FeatureFlagsDTO(
+                service.isEnabled(FeatureFlag.PAGE_EXPERIENCE_METRICS), service.isEnabled(FeatureFlag.PAGE_TOOLS));
     }
 }
