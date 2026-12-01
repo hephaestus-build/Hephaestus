@@ -2,20 +2,20 @@
 	"accepted": [
 		{
 			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
-			"gzipBytes": 217163,
-			"acceptedBy": "branch refactor/design-system-controls",
+			"gzipBytes": 225417,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5855",
 			"reason": "Single-choice filters become UI SDK segmented controls, a radio group with a moving indicator, in place of hand-rolled toggle rows"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeRepositorySetting.tsx",
-			"gzipBytes": 257343,
-			"acceptedBy": "branch refactor/design-system-controls",
+			"gzipBytes": 265554,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5855",
 			"reason": "Single-choice filters become UI SDK segmented controls, a radio group with a moving indicator, in place of hand-rolled toggle rows"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
-			"gzipBytes": 247851,
-			"acceptedBy": "branch refactor/design-system-controls",
+			"gzipBytes": 256070,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5855",
 			"reason": "Single-choice filters become UI SDK segmented controls, a radio group with a moving indicator, in place of hand-rolled toggle rows"
 		}
 	]
