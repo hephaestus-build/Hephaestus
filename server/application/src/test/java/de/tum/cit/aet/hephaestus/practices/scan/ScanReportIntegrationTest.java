@@ -49,7 +49,6 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewChangeDTO;
-import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewDifference;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewItemCountsDTO;
@@ -104,6 +103,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -111,6 +111,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -122,12 +123,16 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class ScanReportIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ScanReportTestData data;
+
+    @Autowired
+    ReviewIntegrationData members;
 
     @Autowired
     ReviewItemCustody custodies;
@@ -296,53 +301,75 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 });
     }
 
-    /** ADR 0167 decision 3: a team scan shows its metadata only, and its report and cancel read as an unknown scan's. */
+    /**
+     * ADR 0167 decision 3: staff read a team scan as its team does. Once the guard no longer lets them read the team,
+     * here because the team was removed, the scan shows its metadata only, and its report and cancel read as an unknown
+     * scan's.
+     */
     @Test
-    void shouldShowATeamScanAsMetadataOnlyAndAnswerItsReportAndCancelAsUnknown() {
+    void shouldShowATeamScanToStaffAndOnlyItsMetadataWithAnUnknownReportOnceTheTeamIsRemoved() {
         var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
         data.result(scenario, scan);
         var running = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(60));
         long ws = scan.getWorkspaceId();
         var rows = new TeamReviewRows(jdbc);
-        var team = rows.team(ws, scenarioAccountId);
+        var team = rows.team(ws, Objects.requireNonNull(members.member(ws).getId()));
         for (var ofTeam : List.of(scan.getId(), running.getId()))
             rows.audience(ofTeam, "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
         var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, mock(ReviewTimingFactsQuery.class));
         when(runtime.usage(anyLong(), any()))
                 .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
-        var other = data.scenario();
-        var twin = data.scan(other, ReviewStatus.COMPLETE, Instant.now());
-        data.result(other, twin);
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
 
-        var listed = query.list(ws, null, null, PageRequest.of(0, 20)).getContent().stream()
-                .filter(row -> row.id().equals(scan.getId()))
+        var staffDetail = scanJson(root + scan.getId());
+        assertThat(staffDetail.get("contentState").asString()).isEqualTo("SHOWN");
+        assertThat(staffDetail.get("counts").isNull()).isFalse();
+        assertThat(staffDetail.get("practices")).isNotEmpty();
+        var staffRow = StreamSupport.stream(
+                        scanJson(root.substring(0, root.length() - 1) + "?size=20")
+                                .get("content")
+                                .spliterator(),
+                        false)
+                .filter(item -> item.get("id").asString().equals(scan.getId().toString()))
                 .findFirst()
                 .orElseThrow();
-        assertThat(listed.contentState()).isEqualTo(ReviewContentState.HIDDEN);
-        assertThat(listed.counts()).isNull();
-        assertThat(listed.repository().label()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
-        assertThat(listed.repository().title()).isNull();
-        assertThat(listed.requestedBy()).isNull();
-        var detail = query.detail(ws, scan.getId());
-        assertThat(detail.summary().contentState()).isEqualTo(ReviewContentState.HIDDEN);
-        assertThat(detail.practices()).isEmpty();
-        assertThat(detail.progress().terminalPairs()).isOne();
-        var shown = query.detail(twin.getWorkspaceId(), twin.getId());
-        assertThat(shown.summary().contentState()).isEqualTo(ReviewContentState.SHOWN);
-        assertThat(shown.summary().counts()).isNotNull();
-        assertThat(shown.summary().requestedBy()).isNotNull();
-        assertThat(shown.practices()).isNotEmpty();
+        assertThat(staffRow.get("contentState").asString()).isEqualTo("SHOWN");
+        assertThat(staffRow.get("requestedBy").isNull()).isFalse();
+        assertThat(scanJson(root + scan.getId() + "/report/items").get("content"))
+                .as("the team scan's items")
+                .isNotEmpty();
+        for (var path : List.of("/report", "/report/problems"))
+            ownerGet(root + scan.getId() + path).expectStatus().isOk();
+        // The export passes the guard first; this fixture's repository has no source, so it then answers 409, not 404.
+        ownerGet(root + scan.getId() + "/report/sarif")
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("The repository source is unavailable for export.");
 
-        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
+        jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
+                .param("team", team)
+                .update();
+        var listed = scanJson(root.substring(0, root.length() - 1) + "?size=20");
+        var row = StreamSupport.stream(listed.get("content").spliterator(), false)
+                .filter(item -> item.get("id").asString().equals(scan.getId().toString()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(row.get("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(row.path("counts").isMissingNode() || row.get("counts").isNull())
+                .isTrue();
+        assertThat(row.get("repository").get("label").asString()).isEqualTo(ReviewContentStates.WITHHELD_LABEL);
+        assertThat(row.path("requestedBy").isMissingNode()
+                        || row.get("requestedBy").isNull())
+                .isTrue();
+        var detail = scanJson(root + scan.getId());
+        assertThat(detail.get("contentState").asString()).isEqualTo("HIDDEN");
+        assertThat(detail.get("practices")).isEmpty();
+        assertThat(detail.get("progress").get("terminalPairs").asInt()).isOne();
         for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
             for (var id : List.of(scan.getId(), UUID.randomUUID()))
-                http.get()
-                        .uri(root + id + path)
-                        .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario.owner())))
-                        .exchange()
-                        .expectStatus()
-                        .isNotFound()
-                        .expectBody(Void.class);
+                ownerGet(root + id + path).expectStatus().isNotFound().expectBody(Void.class);
         http.patch()
                 .uri(root + running.getId() + "/status")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario.owner())))
@@ -357,6 +384,40 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .query(Boolean.class)
                         .single())
                 .isFalse();
+    }
+
+    /** The scan routes are for admins: a member who is neither staff nor in the team is refused, as before. */
+    @Test
+    void shouldRefuseAMemberWhoIsNotStaffOnATeamScanAsBefore() {
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        long ws = scan.getWorkspaceId();
+        var rows = new TeamReviewRows(jdbc);
+        rows.audience(scan.getId(), "REPOSITORY_COMMIT", ReviewAudience.TEAM, rows.team(ws, scenarioAccountId));
+        String token = "mock-jwt-member-" + members.member(ws).getId();
+        String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/";
+        for (var path : List.of("", "/report", "/report/sarif"))
+            http.get()
+                    .uri(root + scan.getId() + path)
+                    .headers(h -> h.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden();
+    }
+
+    private WebTestClient.ResponseSpec ownerGet(String uri) {
+        return http.get()
+                .uri(uri)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario.owner())))
+                .exchange();
+    }
+
+    private JsonNode scanJson(String uri) {
+        return json.readTree(Objects.requireNonNull(ownerGet(uri)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody()));
     }
 
     @ParameterizedTest

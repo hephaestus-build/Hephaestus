@@ -39,7 +39,12 @@ class ReviewReferences {
                 ? Map.of()
                 : events.events(ws, eventIds).stream()
                         .collect(Collectors.toMap(ItemTraceRepository.EventRow::getId, ReviewReferences::eventOf));
-        return new PageRefs(items, eventById, contentStates.onTodaysRoutes(ws, page));
+        return new PageRefs(items, eventById, contentStates.forReader(ws, page));
+    }
+
+    /** Whether the reader reads {@code review}'s content (ADR 0167 decision 3). */
+    boolean shows(long ws, Review review) {
+        return contentStates.shows(ws, review);
     }
 
     record PageRefs(

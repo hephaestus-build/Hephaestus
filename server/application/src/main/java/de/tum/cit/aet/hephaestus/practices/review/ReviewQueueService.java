@@ -41,7 +41,7 @@ class ReviewQueueService {
                                         ? ReviewStatus.QUEUED
                                         : ReviewStatus.RUNNING,
                                 (first, second) -> first)));
-        var states = contentStates.onTodaysRoutes(
+        var states = contentStates.forReader(
                 workspaceId,
                 reviews.findByWorkspaceIdAndIdIn(
                         workspaceId,

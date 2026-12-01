@@ -81,10 +81,13 @@ public class ReviewSummaryQueryService {
                 .orElseThrow(() -> new EntityNotFoundException("Review", id.toString()));
     }
 
-    /** The review, if today's routes show its content; a team review reads as unknown, as one of another workspace. */
+    /**
+     * The review, if the reader reads its content. A team review that the guard does not let the reader read reads as
+     * unknown, as one of another workspace.
+     */
     public Review requireShown(long ws, UUID id) {
         var review = require(ws, id);
-        if (!TeamAudience.shown(review)) throw new EntityNotFoundException("Review", id.toString());
+        if (!pageReferences.shows(ws, review)) throw new EntityNotFoundException("Review", id.toString());
         return review;
     }
 

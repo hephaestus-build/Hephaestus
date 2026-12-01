@@ -46,8 +46,7 @@ class ReviewQueueServiceTest extends BaseUnitTest {
                 .thenReturn(new ReviewQueueSnapshot(now, 0, 1, now, 0, List.of(job), 0, 0));
         when(references.items(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(5L, item()));
         when(progress.progress(anyLong(), any())).thenReturn(Map.of());
-        when(states.onTodaysRoutes(eq(WORKSPACE), anyCollection()))
-                .thenReturn(Map.of(review, ReviewContentState.SHOWN));
+        when(states.forReader(eq(WORKSPACE), anyCollection())).thenReturn(Map.of(review, ReviewContentState.SHOWN));
     }
 
     /** ADR 0125: the queue shows the waiting work, never whose work it is. */
@@ -62,7 +61,7 @@ class ReviewQueueServiceTest extends BaseUnitTest {
     /** A job whose review row is gone, or of another workspace, names no work: it reads as a team review would. */
     @Test
     void shouldNameNoWorkForAJobWhoseReviewWasNotRead() {
-        when(states.onTodaysRoutes(eq(WORKSPACE), anyCollection())).thenReturn(Map.of());
+        when(states.forReader(eq(WORKSPACE), anyCollection())).thenReturn(Map.of());
 
         var item = service.queue(WORKSPACE).head().getFirst().item();
 

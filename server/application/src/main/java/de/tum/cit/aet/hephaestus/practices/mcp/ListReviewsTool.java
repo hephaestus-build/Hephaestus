@@ -66,7 +66,7 @@ class ListReviewsTool implements McpTool {
     static final String REVIEW_SCHEMA = """
             {"type": "object", "required": ["id", "contentState", "kind", "origin", "status", "createdAt", "completedAt", "stopReason", "item", "practiceCounts"],
              "additionalProperties": false,
-             "properties": {"id": {"type": "string"}, "contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN", "UNAVAILABLE"], "description": "HIDDEN: a team review, whose practices only its team reads. UNAVAILABLE: the submitted version it read is no longer available. Both count no practices."},
+             "properties": {"id": {"type": "string"}, "contentState": {"type": "string", "enum": ["SHOWN", "HIDDEN", "UNAVAILABLE"], "description": "HIDDEN: a team review whose team the caller may not read. UNAVAILABLE: the submitted version it read is no longer available. Both count no practices."},
                  "kind": {"type": "string"}, "origin": {"type": "string"}, "status": {"type": "string"},
                  "createdAt": {"type": "string"}, "completedAt": {"type": ["string", "null"]}, "stopReason": {"type": ["string", "null"]},
                  "item": %s,

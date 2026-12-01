@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewOrder;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.practices.review.dto.BoundModelSlotDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.FrozenModelDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewMethodDTO;
@@ -68,6 +68,7 @@ public class ScanReportService {
     private final JsonMapper json;
     private final FeedbackRetentionProperties retention;
     private final Clock clock;
+    private final ReviewContentStates contentStates;
 
     @PersistenceContext
     private @Nullable EntityManager entities;
@@ -94,12 +95,13 @@ public class ScanReportService {
     }
 
     /**
-     * The scan, if today's routes show its content. A team scan's report, items, problems and SARIF read as an unknown
-     * scan (ADR 0167 decision 3); its list row and detail show its metadata only.
+     * The scan, if the reader reads its content. A team scan that the guard does not let the reader read has a report,
+     * items, problems and SARIF that read as an unknown scan (ADR 0167 decision 3); its list row and detail show its
+     * metadata only.
      */
     public Review requireShown(long workspaceId, UUID reviewId) {
         var review = require(workspaceId, reviewId);
-        if (!TeamAudience.shown(review))
+        if (!contentStates.shows(workspaceId, review))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The scan does not exist.");
         return review;
     }

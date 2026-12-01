@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import java.util.Collection;
 import java.util.HashSet;
@@ -19,9 +20,11 @@ import org.springframework.stereotype.Component;
 
 /**
  * What a read shows of each review's content (ADR 0167 decision 3; REVIEWS-CONTRACT W1 and W5). A review of a submitted
- * version that no longer reads {@code AVAILABLE} is {@code UNAVAILABLE} on every route. On today's routes, a team
- * review is {@code HIDDEN} otherwise; the coverage by file admits it only through the audience guard. Unavailable
- * comes first: once the ended version's rows are deleted, a hidden row would show zero coverage.
+ * version that no longer reads {@code AVAILABLE} is {@code UNAVAILABLE} on every route. Otherwise a team review is
+ * {@code SHOWN} to a reader whom the content audience guard lets read its team, such as the workspace's staff, and
+ * {@code HIDDEN} to anyone else; the coverage by file asks the guard itself. Unavailable comes first: once the ended
+ * version's rows are deleted, a hidden row would show zero coverage. The reader is the signed-in account of the
+ * request; a read without one shows no team content.
  */
 @Component
 @ConditionalOnServerRole
@@ -32,18 +35,33 @@ public class ReviewContentStates {
 
     private final ItemIndexService items;
     private final SubmittedVersions versions;
+    private final TeamReaders readers;
 
-    /** The state of each review of {@code page} on today's routes, keyed by review id. */
-    public Map<UUID, ReviewContentState> onTodaysRoutes(long workspaceId, Collection<Review> page) {
+    /**
+     * The state of each review of {@code page} for the reader, keyed by review id. A page with a team review asks the
+     * guard once for every team the reader may read.
+     */
+    public Map<UUID, ReviewContentState> forReader(long workspaceId, Collection<Review> page) {
         var unavailable = unavailable(workspaceId, page);
+        Set<UUID> teams = page.stream().anyMatch(review -> review.getAudience() == ReviewAudience.TEAM)
+                ? readers.readableTeams(workspaceId)
+                : Set.of();
         Map<UUID, ReviewContentState> states = new LinkedHashMap<>();
         for (var review : page)
             states.put(
                     review.getId(),
                     unavailable.contains(review.getId())
                             ? ReviewContentState.UNAVAILABLE
-                            : TeamAudience.shown(review) ? ReviewContentState.SHOWN : ReviewContentState.HIDDEN);
+                            : TeamReaders.readable(review, teams)
+                                    ? ReviewContentState.SHOWN
+                                    : ReviewContentState.HIDDEN);
         return states;
+    }
+
+    /** Whether the reader reads {@code review}'s content: any review but a team's, and a team's through the guard. */
+    public boolean shows(long workspaceId, Review review) {
+        return review.getAudience() != ReviewAudience.TEAM
+                || TeamReaders.readable(review, readers.readableTeams(workspaceId));
     }
 
     /**

@@ -160,7 +160,7 @@ export const TeamReview: Story = {
 	},
 };
 
-/** A running team review offers no cancel here: only the team's members act on it. */
+/** A running team review that the reader may not read offers no cancel here. */
 export const TeamReviewRunning: Story = {
 	args: { review: ready(withheldReview(reviewDetailRunning, "HIDDEN")) },
 	play: async () => {

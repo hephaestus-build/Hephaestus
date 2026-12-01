@@ -127,8 +127,7 @@ public class ReviewBatchService {
             @Nullable EntityTagPrecondition precondition) {
         var batch = require(context.id(), id);
         var ofBatch = reviews.findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(context.id(), id);
-        // Acting on a team review is a member's action; a batch that holds one reads as an unknown batch here, as a
-        // single cancel does (ADR 0167 decision 3).
+        // No batch holds a team review (ADR 0167 decision 1), so a batch that does reads as an unknown batch.
         if (!ofBatch.stream().allMatch(TeamAudience::shown))
             throw new EntityNotFoundException("Review batch", id.toString());
         checkVersion(batch.getVersion(), precondition);
