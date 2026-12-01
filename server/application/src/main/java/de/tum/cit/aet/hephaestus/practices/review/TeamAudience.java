@@ -10,8 +10,10 @@ import org.springframework.data.jpa.domain.Specification;
 
 /**
  * The one spelling of "not the content of a {@code TEAM} review", for every route, job and export that exists today
- * (ADR 0167 decision 3). Only the member routes read a team's content, through the audience guard; this class is what
- * every other reader leaves out with.
+ * (ADR 0167 decision 3). The readers that the content audience guard admits, the team's members and its workspace's
+ * staff, read a team's content: the admin readers bind the guard's answer to {@link #RESULT_READABLE} and
+ * {@link #FEEDBACK_READABLE} through {@link TeamReaders}. Every other reader leaves a team's content out with the
+ * fragments below.
  *
  * <p>Each fragment drops only {@code TEAM}: a review of every other audience is shown as before. The fragments are
  * constants, so a {@code @Query} can concatenate them. A correlated subquery has to name

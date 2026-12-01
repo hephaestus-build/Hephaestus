@@ -33,15 +33,11 @@ public class ResultMarkService {
     private final Clock clock;
     private final PracticeTrustMeters trust;
 
-    @Transactional(readOnly = true)
-    public List<ResultMark> list(long workspaceId, UUID resultId) {
-        return list(workspaceId, resultId, Set.of());
-    }
-
     /**
      * The marks of a result that a reader of {@code readableTeams} may read (ADR 0167 decision 3). Only a read takes
      * the teams: a mark changes the team's trust signals, so a write keeps refusing a team review's result.
      */
+    @Transactional(readOnly = true)
     public List<ResultMark> list(long workspaceId, UUID resultId, Set<UUID> readableTeams) {
         if (results.findReadable(resultId, workspaceId, TeamReaders.parameter(readableTeams))
                 .isEmpty()) throw new EntityNotFoundException("Result", resultId.toString());

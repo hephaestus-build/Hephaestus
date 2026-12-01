@@ -110,7 +110,7 @@ public class FeedbackReadService {
                 bound,
                 actualCopies,
                 activeSend,
-                decisionHistory(workspaceId, id),
+                history(workspaceId, id),
                 // As disagreedAt: the developer's answer is theirs, and the field stays for one release.
                 null,
                 checks(row),
@@ -119,6 +119,11 @@ public class FeedbackReadService {
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {
         readable(workspaceId, id, readableTeams(workspaceId));
+        return history(workspaceId, id);
+    }
+
+    /** The decisions on feedback that the caller already found readable. */
+    private List<FeedbackDecisionDTO> history(long workspaceId, UUID id) {
         var rows = decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, id);
         var actors = references.accounts(
                 workspaceId,

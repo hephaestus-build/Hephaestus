@@ -115,6 +115,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 total("/practices/reviews/results?reviewId=" + ofTeam.getReviewId() + "&", 1);
                 counts.add(statistics.getPrepareStatementCount() - before);
             }
+            assertThat(counts.getFirst()).as("statements of one read").isPositive();
             assertThat(counts.getLast()).isEqualTo(counts.getFirst());
         } finally {
             statistics.setStatisticsEnabled(enabled);
