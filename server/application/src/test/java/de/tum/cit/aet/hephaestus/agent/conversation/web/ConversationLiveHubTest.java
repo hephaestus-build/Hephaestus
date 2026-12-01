@@ -224,26 +224,27 @@ class ConversationLiveHubTest extends BaseUnitTest {
     }
 
     /**
-     * #5795: a change of another account's conversations leaves this stream as it is. A frame queued behind a held
-     * snapshot is still sent; a change that reached this account would clear it.
+     * #5795: a change of another account's conversations leaves this stream as it is. The hub's one reader thread orders
+     * the two entries and the change between them, so the stream sends both entries and no snapshot between them; a
+     * change that reached this account would send one.
      */
     @Test
-    void shouldKeepAStreamsQueuedFramesWhenOnlyAnotherAccountsContextChanges() throws InterruptedException {
-        UUID committed = UUID.randomUUID();
+    void shouldSendNoSnapshotWhenOnlyAnotherAccountsContextChanges() throws InterruptedException {
         when(timeline.conversation(anyLong(), anyLong()))
                 .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null));
         emitter.holdSends();
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         assertThat(emitter.awaitHeld()).isTrue();
-        hub.entryChanged(
-                new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(committed)));
 
+        hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
+                WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(UUID.randomUUID())));
         hub.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE, List.of(ACCOUNT + 1)));
+        hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
+                WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(UUID.randomUUID())));
         emitter.release();
 
         await().atMost(WAIT)
-                .untilAsserted(
-                        () -> assertThat(emitter.frames()).anyMatch(frame -> frame.contains(committed.toString())));
+                .untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry", "entry"));
     }
 
     @Test
