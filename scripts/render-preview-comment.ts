@@ -33,6 +33,10 @@ const changedFiles = new Set(
 
 const baseUrl = new URL(previewUrl);
 
+function webappPath(indexPath: string): string {
+	return `webapp/${indexPath.replace(/^\.\//u, "")}`;
+}
+
 async function renderStorybook(): Promise<string[]> {
 	const index = asRecord(
 		await readJsonFile(path.resolve(artifactDirectory, "index.json")),
@@ -47,7 +51,15 @@ async function renderStorybook(): Promise<string[]> {
 			const importPath = asString(entry.importPath, `Storybook entry ${id}.importPath`);
 			const name = asString(entry.name, `Storybook entry ${id}.name`);
 			const title = asString(entry.title, `Storybook entry ${id}.title`);
-			if (!changedFiles.has(`webapp/${importPath.replace(/^\.\//u, "")}`)) {
+			// Storybook sets `componentPath` only for a meta that names its component.
+			const componentPath =
+				entry.componentPath === undefined
+					? undefined
+					: asString(entry.componentPath, `Storybook entry ${id}.componentPath`);
+			if (
+				!changedFiles.has(webappPath(importPath)) &&
+				(componentPath === undefined || !changedFiles.has(webappPath(componentPath)))
+			) {
 				return [];
 			}
 			return [
@@ -63,8 +75,8 @@ async function renderStorybook(): Promise<string[]> {
 		"🧩 Storybook preview",
 		"Open full Storybook preview",
 		links,
-		"Stories in changed files",
-		"No published stories found in changed files.",
+		"Stories of changed files",
+		"No published stories found for changed files.",
 	);
 }
 

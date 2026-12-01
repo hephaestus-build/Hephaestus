@@ -101,7 +101,7 @@ void test("links only stories from changed files to their canvases", async () =>
 		}),
 	);
 	const comment = await render(root, base, "build");
-	assert.match(comment, /Stories in changed files/u);
+	assert.match(comment, /Stories of changed files/u);
 	assert.ok(comment.includes("#### UI/Button (2)"));
 	assert.ok(comment.includes(String.raw`[Primary \[default\]]`));
 	assert.match(comment, /\?path=\/story\/button--primary/u);
@@ -119,6 +119,42 @@ void test("links only stories from changed files to their canvases", async () =>
 		comment.includes("[Build logs](<https://github.com/example/project/actions/runs/123>)"),
 	);
 	assert.doesNotMatch(comment, /not-the-checked-out-commit/u);
+});
+
+void test("links the stories of a changed component whose story file did not change", async () => {
+	const { base, root } = await repository("webapp/src/Button.tsx");
+	await mkdir(path.resolve(root, "build"));
+	await writeFile(
+		path.resolve(root, "build/index.json"),
+		JSON.stringify({
+			entries: {
+				"button--primary": {
+					importPath: "./src/Button.stories.tsx",
+					componentPath: "./src/Button.tsx",
+					name: "Primary",
+					title: "UI/Button",
+					type: "story",
+				},
+				"gallery--all": {
+					importPath: "./src/Gallery.stories.tsx",
+					name: "All",
+					title: "Gallery",
+					type: "story",
+				},
+				"card--default": {
+					importPath: "./src/Card.stories.tsx",
+					componentPath: "./src/Card.tsx",
+					name: "Default",
+					title: "UI/Card",
+					type: "story",
+				},
+			},
+		}),
+	);
+	const comment = await render(root, base, "build");
+	assert.match(comment, /Stories of changed files \(1\)/u);
+	assert.match(comment, /\?path=\/story\/button--primary/u);
+	assert.doesNotMatch(comment, /gallery--all|card--default/u);
 });
 
 void test("shows all 106 stories without truncation or disclosure controls", async () => {
@@ -141,7 +177,7 @@ void test("shows all 106 stories without truncation or disclosure controls", asy
 		}),
 	);
 	const comment = await render(root, base, "build");
-	assert.match(comment, /Stories in changed files \(106\)/u);
+	assert.match(comment, /Stories of changed files \(106\)/u);
 	assert.match(comment, /#### Button \(106\)/u);
 	for (let index = 0; index < 106; index += 1) {
 		assert.equal(comment.split(`?path=/story/button--${index}>`).length - 1, 1);
@@ -156,7 +192,7 @@ void test("does not claim files are unchanged when they have no published storie
 	const comment = await render(root, base, "build");
 	assert.match(
 		comment,
-		/Stories in changed files\n\nNo published stories found in changed files\./u,
+		/Stories of changed files\n\nNo published stories found for changed files\./u,
 	);
 });
 
@@ -168,11 +204,22 @@ void test("rejects an invalid Storybook index instead of publishing an empty res
 		{ entries: [] },
 		{ entries: null },
 		{ entries: { "button--primary": { type: "story" } } },
+		{
+			entries: {
+				"button--primary": {
+					importPath: "./src/Button.stories.tsx",
+					componentPath: 42,
+					name: "Primary",
+					title: "UI/Button",
+					type: "story",
+				},
+			},
+		},
 	]) {
 		await writeFile(path.resolve(root, "build/index.json"), JSON.stringify(index));
 		await assert.rejects(
 			render(root, base, "build"),
-			/Storybook (?:index\.entries|entry button--primary\.importPath) must be/u,
+			/Storybook (?:index\.entries|entry button--primary\.(?:importPath|componentPath)) must be/u,
 		);
 	}
 });
