@@ -16,6 +16,14 @@ export interface Verdict {
 	reported: string[];
 }
 
+/**
+ * OpenSSF's published assessment is a third-party answer: the API can be down, slow, or behind the
+ * baseline. This is the one error that says so, as opposed to a regression or an invalid baseline.
+ */
+export class AssessmentUnavailableError extends Error {
+	override name = "AssessmentUnavailableError";
+}
+
 function classifications(value: unknown): Map<string, Scoring> {
 	const result = new Map<string, Scoring>();
 	for (const item of asArray(value, "checks")) {
@@ -54,6 +62,31 @@ function scores(value: unknown): Map<string, number> {
 	return result;
 }
 
+function publishedScores(
+	value: unknown,
+	repository: string,
+	baselineDate: number,
+	now: number,
+): Map<string, number> {
+	try {
+		const assessment = asRecord(value, "assessment");
+		if (asRecord(assessment.repo, "repo").name !== repository) {
+			throw new Error("Assessment belongs to a different repository");
+		}
+		const date = Date.parse(asString(assessment.date, "assessment.date"));
+		// The published assessment refreshes on each push to main; eight days tolerates a quiet week.
+		if (!Number.isFinite(date) || date > now + 5 * 60_000 || now - date > 8 * 86_400_000) {
+			throw new Error("Assessment is stale or has an invalid/future date");
+		}
+		if (date < baselineDate) {
+			throw new Error("Assessment predates the baseline");
+		}
+		return scores(assessment.checks);
+	} catch (error) {
+		throw new AssessmentUnavailableError(error instanceof Error ? error.message : String(error));
+	}
+}
+
 /**
  * A push is answerable only for the repository the commit it carries leaves behind. Any other event
  * asks the same question again later, by which time a score computed over a window of history has
@@ -66,25 +99,13 @@ export function checkScorecard(
 	event?: string,
 ): Verdict {
 	const baseline = asRecord(baselineValue, "baseline");
-	const assessment = asRecord(assessmentValue, "assessment");
 	const repository = asString(baseline.repository, "baseline.repository");
-	if (asRecord(assessment.repo, "repo").name !== repository) {
-		throw new Error("Assessment belongs to a different repository");
-	}
-	const date = Date.parse(asString(assessment.date, "assessment.date"));
-	// The published assessment refreshes on each push to main; eight days tolerates a quiet week.
-	if (!Number.isFinite(date) || date > now + 5 * 60_000 || now - date > 8 * 86_400_000) {
-		throw new Error("Assessment is stale or has an invalid/future date");
-	}
 	const baselineDate = Date.parse(asString(baseline.date, "baseline.date"));
 	if (!Number.isFinite(baselineDate)) {
 		throw new Error("Invalid baseline date");
 	}
-	if (date < baselineDate) {
-		throw new Error("Assessment predates the baseline");
-	}
 	const expected = scores(baseline.checks);
-	const actual = scores(assessment.checks);
+	const actual = publishedScores(assessmentValue, repository, baselineDate, now);
 	const excluded = asRecord(baseline.excluded, "baseline.excluded");
 	for (const [name, reason] of Object.entries(excluded)) {
 		if (!expected.has(name) || !asString(reason, `exclusion ${name}`).trim()) {
@@ -131,26 +152,55 @@ function summarize({ failures, reported }: Verdict): string {
 	return `## Scorecard ratchet\n\n${sections.join("\n\n")}\n`;
 }
 
+async function fetchAssessment(repository: string): Promise<unknown> {
+	let response: Response;
+	let body: unknown;
+	try {
+		response = await fetch(`https://api.scorecard.dev/projects/${repository}`, {
+			signal: AbortSignal.timeout(30_000),
+		});
+		body = response.ok ? await response.json() : undefined;
+	} catch (error) {
+		throw new AssessmentUnavailableError(
+			`Scorecard API gave no usable answer: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
+	if (!response.ok) {
+		throw new AssessmentUnavailableError(`Scorecard API returned HTTP ${response.status}`);
+	}
+	await mkdir("tmp", { recursive: true });
+	await writeFile("tmp/scorecard-assessment.json", `${JSON.stringify(body, null, 2)}\n`);
+	return body;
+}
+
+/**
+ * A push asks whether its commit regressed the repository. An outage of OpenSSF's API cannot answer
+ * that either way, so a push reports it and the weekly run, which enforces everything, asks again.
+ */
 async function main() {
 	const baseline = asRecord(await readJsonFile("security/scorecard-baseline.json"), "baseline");
 	const repository = asString(baseline.repository, "baseline.repository");
-	const response = await fetch(`https://api.scorecard.dev/projects/${repository}`, {
-		signal: AbortSignal.timeout(30_000),
-	});
-	if (!response.ok) {
-		throw new Error(`Scorecard API returned HTTP ${response.status}`);
+	const event = process.env.GITHUB_EVENT_NAME;
+	let summary: string;
+	let failed: boolean;
+	try {
+		const verdict = checkScorecard(baseline, await fetchAssessment(repository), Date.now(), event);
+		summary = summarize(verdict);
+		failed = verdict.failures.length > 0;
+	} catch (error) {
+		if (!(error instanceof AssessmentUnavailableError) || event !== "push") {
+			throw error;
+		}
+		process.stdout.write(`::warning title=Scorecard assessment unavailable::${error.message}\n`);
+		summary = `## Scorecard ratchet\n\nThe published assessment is unavailable: ${error.message}. A push does not fail on it; the weekly run enforces the baseline.\n`;
+		failed = false;
 	}
-	const assessment: unknown = await response.json();
-	await mkdir("tmp", { recursive: true });
-	await writeFile("tmp/scorecard-assessment.json", `${JSON.stringify(assessment, null, 2)}\n`);
-	const verdict = checkScorecard(baseline, assessment, Date.now(), process.env.GITHUB_EVENT_NAME);
-	const summary = summarize(verdict);
 	process.stdout.write(summary);
 	const stepSummary = process.env.GITHUB_STEP_SUMMARY;
 	if (isSet(stepSummary)) {
 		await appendFile(stepSummary, summary);
 	}
-	if (verdict.failures.length > 0) {
+	if (failed) {
 		process.exitCode = 1;
 	}
 }
