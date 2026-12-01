@@ -1,17 +1,14 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,19 +35,24 @@ public class ReviewContentStates {
 
     private final ItemIndexService items;
     private final SubmittedVersions versions;
-    private final ContentAudienceGuard audience;
+    private final TeamReaders readers;
 
-    /** The state of each review of {@code page} for the reader, keyed by review id. The guard reads each team once. */
+    /**
+     * The state of each review of {@code page} for the reader, keyed by review id. A page with a team review asks the
+     * guard once for every team the reader may read.
+     */
     public Map<UUID, ReviewContentState> forReader(long workspaceId, Collection<Review> page) {
         var unavailable = unavailable(workspaceId, page);
-        Map<UUID, Boolean> readableTeams = new HashMap<>();
+        Set<UUID> teams = page.stream().anyMatch(review -> review.getAudience() == ReviewAudience.TEAM)
+                ? readers.readableTeams(workspaceId)
+                : Set.of();
         Map<UUID, ReviewContentState> states = new LinkedHashMap<>();
         for (var review : page)
             states.put(
                     review.getId(),
                     unavailable.contains(review.getId())
                             ? ReviewContentState.UNAVAILABLE
-                            : shows(workspaceId, review, readableTeams)
+                            : TeamReaders.readable(review, teams)
                                     ? ReviewContentState.SHOWN
                                     : ReviewContentState.HIDDEN);
         return states;
@@ -58,15 +60,8 @@ public class ReviewContentStates {
 
     /** Whether the reader reads {@code review}'s content: any review but a team's, and a team's through the guard. */
     public boolean shows(long workspaceId, Review review) {
-        return shows(workspaceId, review, new HashMap<>());
-    }
-
-    private boolean shows(long workspaceId, Review review, Map<UUID, Boolean> readableTeams) {
-        if (review.getAudience() != ReviewAudience.TEAM) return true;
-        var team = review.getAudienceTeamId();
-        var reader = SecurityUtils.getCurrentAccountId();
-        if (team == null || reader.isEmpty()) return false;
-        return readableTeams.computeIfAbsent(team, id -> audience.mayReadTeam(workspaceId, id, reader.get()));
+        return review.getAudience() != ReviewAudience.TEAM
+                || TeamReaders.readable(review, readers.readableTeams(workspaceId));
     }
 
     /**

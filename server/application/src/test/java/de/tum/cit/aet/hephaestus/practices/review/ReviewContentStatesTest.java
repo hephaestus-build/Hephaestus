@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -26,6 +25,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +43,7 @@ class ReviewContentStatesTest extends BaseUnitTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
     private final ContentAudienceGuard audience = mock(ContentAudienceGuard.class);
-    private final ReviewContentStates states = new ReviewContentStates(items, versions, audience);
+    private final ReviewContentStates states = new ReviewContentStates(items, versions, new TeamReaders(audience));
 
     @BeforeEach
     void signIn() {
@@ -75,7 +75,7 @@ class ReviewContentStatesTest extends BaseUnitTest {
         assertThat(read.get(first.getId())).isEqualTo(ReviewContentState.HIDDEN);
         assertThat(read.get(again.getId())).isEqualTo(ReviewContentState.HIDDEN);
         assertThat(read.get(endedReview.getId())).isEqualTo(ReviewContentState.UNAVAILABLE);
-        verify(audience, times(1)).mayReadTeam(WORKSPACE, TEAM, READER);
+        verify(audience, times(1)).readableTeams(WORKSPACE, READER);
         verify(items, times(1)).findAll(eq(WORKSPACE), anyCollection());
         @SuppressWarnings("unchecked") // Mockito's captor cannot name a generic type.
         ArgumentCaptor<Collection<SubmittedVersions.Ref>> asked = ArgumentCaptor.forClass(Collection.class);
@@ -122,14 +122,14 @@ class ReviewContentStatesTest extends BaseUnitTest {
     void shouldShowATeamReviewOnlyToAReaderWhomTheGuardLetsReadItsTeam() {
         var team = repository(ReviewAudience.TEAM);
         var operational = repository(ReviewAudience.OPERATIONAL);
-        when(audience.mayReadTeam(WORKSPACE, TEAM, READER)).thenReturn(true);
+        when(audience.readableTeams(WORKSPACE, READER)).thenReturn(Set.of(TEAM));
 
         assertThat(states.forReader(WORKSPACE, List.of(team, operational)))
                 .containsEntry(team.getId(), ReviewContentState.SHOWN)
                 .containsEntry(operational.getId(), ReviewContentState.SHOWN);
         assertThat(states.shows(WORKSPACE, team)).isTrue();
 
-        when(audience.mayReadTeam(WORKSPACE, TEAM, READER)).thenReturn(false);
+        when(audience.readableTeams(WORKSPACE, READER)).thenReturn(Set.of());
         assertThat(states.shows(WORKSPACE, team)).isFalse();
         assertThat(states.shows(WORKSPACE, operational)).isTrue();
     }
@@ -140,7 +140,7 @@ class ReviewContentStatesTest extends BaseUnitTest {
         var team = repository(ReviewAudience.TEAM);
 
         assertThat(states.forReader(WORKSPACE, List.of(team))).containsEntry(team.getId(), ReviewContentState.HIDDEN);
-        verify(audience, never()).mayReadTeam(anyLong(), any(), anyLong());
+        verify(audience, never()).readableTeams(anyLong(), anyLong());
     }
 
     private static void signInAs(String subject) {
