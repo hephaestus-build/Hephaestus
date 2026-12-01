@@ -280,9 +280,12 @@ If an animation has no job, remove it.
 
 **Frequency decides motion.**
 An action that a person repeats many times a day, or starts from the keyboard, gets no animation.
-A popup that the keyboard opened or that Escape closed shows and hides at once.
-Base UI marks that popup with `data-instant`, and the popup's classes include `data-instant:animate-none`.
 A select, a combobox and a submenu open at once, because a person goes through them many times in one task.
+
+A popup that the keyboard opened or that Escape closed shows and hides at once.
+UI SDK says where a change came from in `details.source`.
+`useInstantOpenChange` (`src/components/ui/popup-motion.tsx`) turns a keyboard open or an Escape close into `data-instant` on the content.
+`POPUP_MOTION` holds `data-instant:transition-none`.
 
 **Durations go by size, and all are less than 300ms:**
 
@@ -304,6 +307,11 @@ panel takes standard out, not accelerate — it can come back.
 **A popup enters from `scale(0.95)`, never from `scale(0)`.**
 A popover, a menu or a tooltip scales from its trigger: `origin-(--transform-origin)`.
 A button scales to 0.97 while it is pressed (`:active`).
+
+**A popup moves by transitions on UI SDK's own states, not by keyframes.**
+It transitions from `data-starting-style` as it opens and to `data-ending-style` as it closes.
+`POPUP_MOTION` holds these classes for a positioned popup, and `DIALOG_MOTION` (`src/components/ui/dialog.tsx`) holds them for a dialog.
+A dialog that the keyboard summons, such as the command palette, takes `motion="none"` on `DialogContent`.
 
 **A hover effect needs a pointer that can hover.**
 `src/styles.css` redefines `hover:` to `@media (hover: hover) and (pointer: fine)`. Write the plain `hover:` variant.
@@ -336,10 +344,10 @@ Reduced motion zeroes those values.
 Pin a motion regression on something reduced motion leaves alone.
 Examples include the presence of `data-starting-style`, an attribute's sequence over frames, or the class list itself.
 
-**A drawer that mounts already open never animates in.** Base UI's `useTransitionStatus` seeds `mounted` from `open`.
-Thus, `open && !mounted` — the branch that sets `starting` — cannot run on the first render.
-The popup gets no `data-starting-style` frame. Anything mounted by URL state hits
-this.
+**A popup that mounts already open never animates in, and takes no focus.**
+UI SDK shows it at rest, with no `data-starting-style` frame, and moves no focus into it.
+A drawer level mounted by URL state hits this.
+So does a popup that a press elsewhere mounts open, such as Get started from the account menu.
 
 Mount it closed and open it one layout effect later.
 `useArrived` (`src/components/layout/detail-drawer/use-arrived.ts`) does this and explains why.

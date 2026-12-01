@@ -11,7 +11,9 @@
 @plugin "@tailwindcss/typography";
 
 /* § Motion in DESIGN.md owns both variants. Tailwind's own `hover:` checks only `(hover: hover)`. A
-   popup renders inside its trigger's row or card, so hovering the popup does not hover them. */
+   popup renders inside its trigger's row or card, so hovering the popup does not hover them.
+   Write `no-hover:`, never `not-hover:`: Tailwind's `not-` cannot negate this variant, and it emits
+   a `:not(:hover)` rule for every pointer and a media query that no browser matches. */
 @custom-variant hover {
 	@media (hover: hover) and (pointer: fine) {
 		&:hover:not(:has([popover]:hover)) {
