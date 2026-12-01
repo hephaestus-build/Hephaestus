@@ -150,15 +150,19 @@ export function TeamsPage({ teams, state }: TeamsPageProps) {
 				return false;
 			}
 			const id = hash.slice(1);
+			// A long smooth scroll is the motion that reduced motion asks to drop; the jump keeps the meaning.
+			const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+				? "auto"
+				: "smooth";
 			const el = document.getElementById(id);
 			if (el) {
-				el.scrollIntoView({ behavior: "smooth", block: "center" });
+				el.scrollIntoView({ behavior, block: "center" });
 				return true;
 			}
 			requestAnimationFrame(() => {
 				const elNext = document.getElementById(id);
 				if (elNext) {
-					elNext.scrollIntoView({ behavior: "smooth", block: "center" });
+					elNext.scrollIntoView({ behavior, block: "center" });
 				}
 			});
 			return false;
