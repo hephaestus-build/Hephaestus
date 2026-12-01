@@ -65,6 +65,45 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         long getItemId();
     }
 
+    /**
+     * The title of each version of the workspace among {@code versionIds} that is available now, by the database clock,
+     * on a team item that is not removed, and that has a title. One statement, so an end that commits beside it is
+     * either read or not. A public constant, so the database tier runs this statement itself.
+     */
+    String AVAILABLE_TITLES = "SELECT v.id AS \"versionId\", v.item_id AS \"itemId\", v.title AS \"title\""
+            + " FROM team_item_version v"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " WHERE v.workspace_id = :workspaceId AND v.id IN (:versionIds) AND v.title <> ''"
+            + " AND v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp() AND i.removed_at IS NULL";
+
+    @Query(value = AVAILABLE_TITLES, nativeQuery = true)
+    List<VersionTitle> findAvailableTitles(
+            @Param("workspaceId") long workspaceId, @Param("versionIds") Collection<UUID> versionIds);
+
+    interface VersionTitle {
+        UUID getVersionId();
+
+        long getItemId();
+
+        String getTitle();
+    }
+
+    /** The number of each version of the workspace among {@code versionIds} in its item, in any state. */
+    @Query(
+            value = "SELECT id AS \"versionId\", item_id AS \"itemId\", sequence_number AS \"number\""
+                    + " FROM team_item_version WHERE workspace_id = :workspaceId AND id IN (:versionIds)",
+            nativeQuery = true)
+    List<VersionNumber> findNumbers(
+            @Param("workspaceId") long workspaceId, @Param("versionIds") Collection<UUID> versionIds);
+
+    interface VersionNumber {
+        UUID getVersionId();
+
+        long getItemId();
+
+        int getNumber();
+    }
+
     interface VersionEnd {
         UUID getVersionId();
 

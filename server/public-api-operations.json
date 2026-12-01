@@ -1005,6 +1005,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/reviews/{reviewId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/slack/channels",
 		"access": "internal"
 	},
@@ -1026,6 +1030,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/sync/progress",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
 		"access": "internal"
 	},
 	{

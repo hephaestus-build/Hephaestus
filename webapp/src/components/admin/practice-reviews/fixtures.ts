@@ -2460,6 +2460,7 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		createdAt,
 		orderedAt: createdAt,
 		completedAt: finishedAt(review),
+		sealedAt: review.results.length > 0 ? createdAt : null,
 		practices,
 		results: resultCounts(review.results.map((result) => result.outcome)),
 		feedback: feedbackCounts(review.feedback.map((item) => item.state)),

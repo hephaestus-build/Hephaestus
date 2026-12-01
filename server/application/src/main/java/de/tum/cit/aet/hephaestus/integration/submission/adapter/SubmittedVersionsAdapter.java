@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -47,6 +48,37 @@ class SubmittedVersionsAdapter implements SubmittedVersions {
     @Transactional(readOnly = true)
     public Map<Ref, State> states(long workspaceId, Collection<Ref> refs) {
         return read(workspaceId, refs);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Ref, String> titles(long workspaceId, Collection<Ref> refs) {
+        if (refs.isEmpty()) return Map.of();
+        return only(
+                refs,
+                versions.findAvailableTitles(workspaceId, versionIds(refs)).stream()
+                        .map(row -> Map.entry(new Ref(row.getItemId(), row.getVersionId()), row.getTitle())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Ref, Integer> numbers(long workspaceId, Collection<Ref> refs) {
+        if (refs.isEmpty()) return Map.of();
+        return only(
+                refs,
+                versions.findNumbers(workspaceId, versionIds(refs)).stream()
+                        .map(row -> Map.entry(new Ref(row.getItemId(), row.getVersionId()), row.getNumber())));
+    }
+
+    private static List<UUID> versionIds(Collection<Ref> refs) {
+        return refs.stream().map(Ref::versionId).distinct().toList();
+    }
+
+    /** The rows whose version belongs to the item that the caller named: a version of another item is absent. */
+    private static <T> Map<Ref, T> only(Collection<Ref> refs, Stream<Map.Entry<Ref, T>> rows) {
+        var wanted = Set.copyOf(refs);
+        return rows.filter(row -> wanted.contains(row.getKey()))
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     @Override

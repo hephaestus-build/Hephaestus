@@ -631,6 +631,9 @@ import type {
 	GetTeamProjectJoinLinkData,
 	GetTeamProjectJoinLinkErrors,
 	GetTeamProjectJoinLinkResponses,
+	GetTeamReviewData,
+	GetTeamReviewErrors,
+	GetTeamReviewResponses,
 	GetUserFeaturesData,
 	GetUserFeaturesErrors,
 	GetUserFeaturesResponses,
@@ -832,6 +835,9 @@ import type {
 	ListTeamProjectsData,
 	ListTeamProjectsErrors,
 	ListTeamProjectsResponses,
+	ListTeamReviewsData,
+	ListTeamReviewsErrors,
+	ListTeamReviewsResponses,
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
@@ -7817,6 +7823,18 @@ export const removeStoppedGitLabProject = <ThrowOnError extends boolean = false>
 	});
 
 /**
+ * Get a review of your team project
+ */
+export const getTeamReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetTeamReviewData, ThrowOnError>,
+): RequestResult<GetTeamReviewResponses, GetTeamReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetTeamReviewResponses, GetTeamReviewErrors, ThrowOnError>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}",
+		...options,
+	});
+
+/**
  * List the workspace's allow-listed Slack channels with their consent state
  */
 export const listSlackChannels = <ThrowOnError extends boolean = false>(
@@ -8097,6 +8115,20 @@ export const leaveTeamProject = <ThrowOnError extends boolean = false>(
 	>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
+		...options,
+	});
+
+/**
+ * List a team project's reviews
+ *
+ * Open reviews come first, then the others by when they sealed, else closed, newest first. A current member of the team and the workspace's staff read every review of the team.
+ */
+export const listTeamReviews = <ThrowOnError extends boolean = false>(
+	options: Options<ListTeamReviewsData, ThrowOnError>,
+): RequestResult<ListTeamReviewsResponses, ListTeamReviewsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListTeamReviewsResponses, ListTeamReviewsErrors, ThrowOnError>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
 		...options,
 	});
 

@@ -1915,6 +1915,17 @@ export type CursorPageDtoPublicActivityWork = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoReviewSummary = {
+	content: Array<ReviewSummary>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoScanReportItem = {
 	content: Array<ScanReportItem>;
 	/**
@@ -6311,6 +6322,10 @@ export type ReviewDetail = {
 	results: ReviewResultCounts | null;
 	reviewedVersion: ReviewedVersion | null;
 	runtime: ReviewRuntime | null;
+	/**
+	 * When the review recorded its first observation. Null while it has none.
+	 */
+	sealedAt: string | null;
 	setup: ReviewSetupRef | null;
 	startedBy: ItemEvent | null;
 	status: ReviewStatus;
@@ -6940,6 +6955,10 @@ export type ReviewSummary = {
 	 */
 	results: ReviewResultCounts | null;
 	reviewedVersion: ReviewedVersion | null;
+	/**
+	 * When the review recorded its first observation. Null while it has none.
+	 */
+	sealedAt: string | null;
 	setup: ReviewSetupRef | null;
 	startedBy: ItemEvent | null;
 	status: ReviewStatus;
@@ -23971,6 +23990,45 @@ export type RemoveStoppedGitLabProjectResponses = {
 export type RemoveStoppedGitLabProjectResponse =
 	RemoveStoppedGitLabProjectResponses[keyof RemoveStoppedGitLabProjectResponses];
 
+export type GetTeamReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}";
+};
+
+export type GetTeamReviewErrors = {
+	/**
+	 * No review that the reader may read
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamReviewError = GetTeamReviewErrors[keyof GetTeamReviewErrors];
+
+export type GetTeamReviewResponses = {
+	/**
+	 * The review
+	 */
+	200: ReviewDetail;
+};
+
+export type GetTeamReviewResponse = GetTeamReviewResponses[keyof GetTeamReviewResponses];
+
 export type ListSlackChannelsData = {
 	body?: never;
 	path: {
@@ -24544,6 +24602,48 @@ export type LeaveTeamProjectResponses = {
 };
 
 export type LeaveTeamProjectResponse = LeaveTeamProjectResponses[keyof LeaveTeamProjectResponses];
+
+export type ListTeamReviewsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews";
+};
+
+export type ListTeamReviewsErrors = {
+	/**
+	 * No team project that the reader may read
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListTeamReviewsError = ListTeamReviewsErrors[keyof ListTeamReviewsErrors];
+
+export type ListTeamReviewsResponses = {
+	/**
+	 * A page of the team's reviews
+	 */
+	200: CursorPageDtoReviewSummary;
+};
+
+export type ListTeamReviewsResponse = ListTeamReviewsResponses[keyof ListTeamReviewsResponses];
 
 export type GetAllTeamsData = {
 	body?: never;

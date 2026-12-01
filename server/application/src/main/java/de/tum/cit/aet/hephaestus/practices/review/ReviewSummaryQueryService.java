@@ -151,8 +151,21 @@ public class ReviewSummaryQueryService {
      * reviews and practices the page holds.
      */
     public Map<UUID, ReviewSummaryDTO> summaries(long ws, List<Review> page) {
+        return summaries(ws, page, false);
+    }
+
+    /**
+     * Each team review's summary on its team's member routes (ADR 0167 decision 3), for a reader whom the content
+     * audience guard admitted to every review of {@code page}. A review shows the version it read and that version's
+     * title until the version ends; then it reads {@code UNAVAILABLE}.
+     */
+    public Map<UUID, ReviewSummaryDTO> memberSummaries(long ws, List<Review> page) {
+        return summaries(ws, page, true);
+    }
+
+    private Map<UUID, ReviewSummaryDTO> summaries(long ws, List<Review> page, boolean member) {
         if (page.isEmpty()) return Map.of();
-        var reads = new SummaryReads(ws, page);
+        var reads = new SummaryReads(ws, page, member);
         Map<UUID, ReviewSummaryDTO> summaries = new LinkedHashMap<>();
         for (var review : page) {
             var jobs = reads.jobCounts.getOrDefault(review.getId(), Map.of());
@@ -168,9 +181,20 @@ public class ReviewSummaryQueryService {
             var eventId = review.getEventId();
             var event = eventId == null ? null : reads.refs.events().get(eventId);
             var practices = practices(review, rows, reads);
-            var state = Objects.requireNonNull(reads.refs.states().get(review.getId()));
+            var view = reads.member;
+            // The page references read the versions again after the counts: a version that ended in between, and whose
+            // rows the job deleted, must not read as shown with zero counts.
+            var later = Objects.requireNonNull(reads.refs.states().get(review.getId()));
+            var state = view == null || later == ReviewContentState.UNAVAILABLE
+                    ? later
+                    : Objects.requireNonNull(view.states().get(review.getId()));
             boolean shown = state == ReviewContentState.SHOWN;
             var item = Objects.requireNonNull(reads.refs.items().get(review.getItemId()));
+            if (view != null) item = view.titled(review.getId(), item);
+            var feedback = reads.feedback.getOrDefault(review.getId(), Map.of());
+            // A team member learns only of the feedback states that a developer may learn of: staff read the rest on
+            // their own routes.
+            if (view != null) feedback = visibleToDeveloper(feedback);
             summaries.put(
                     review.getId(),
                     new ReviewSummaryDTO(
@@ -183,13 +207,14 @@ public class ReviewSummaryQueryService {
                             review.getStatus(),
                             review.getCreatedAt(),
                             review.getCompletedAt(),
+                            review.getSealedAt(),
                             shown ? event : null,
                             review.getBatchId(),
                             review.getOrderedAt(),
                             review.getStopReason(),
                             shown ? practices : List.of(),
                             shown ? reads.resultCounts(review.getId(), null) : null,
-                            ReviewFeedbackCountsDTO.from(reads.feedback.getOrDefault(review.getId(), Map.of())),
+                            ReviewFeedbackCountsDTO.from(feedback),
                             Math.toIntExact(jobs.values().stream()
                                     .mapToLong(Long::longValue)
                                     .sum()),
@@ -202,7 +227,7 @@ public class ReviewSummaryQueryService {
                                     .orElse(null),
                             review.getVersionKind(),
                             audience(review),
-                            null,
+                            view == null ? null : view.versions().get(review.getId()),
                             // An admin outside the team reads a team review's coverage (ADR 0167 decision 3); once
                             // the version ended, its rows go, and coverage would read as zero.
                             state == ReviewContentState.UNAVAILABLE ? List.of() : coverage(practices),
@@ -243,9 +268,12 @@ public class ReviewSummaryQueryService {
         final Map<UUID, ReviewSetupRefDTO> setups;
         /** How each closed scan with a baseline differs from it. */
         final Map<UUID, ReviewChangeDTO> changes = new HashMap<>();
+        /** On the member routes, what the reader reads beyond today's routes; null there. */
+        final ReviewReferences.@Nullable MemberView member;
 
-        SummaryReads(long ws, List<Review> page) {
+        SummaryReads(long ws, List<Review> page, boolean onMemberRoutes) {
             var ids = page.stream().map(Review::getId).toList();
+            member = onMemberRoutes ? pageReferences.member(ws, page) : null;
             jobCounts = runtime.jobCounts(ws, ids);
             progress = progressService.progress(
                     ws, page.stream().collect(Collectors.toMap(Review::getId, Review::getStatus)));
@@ -365,9 +393,28 @@ public class ReviewSummaryQueryService {
         }
     }
 
+    /** The counts of {@code counts} whose state the developer that feedback is about may learn of. */
+    private static Map<FeedbackState, Integer> visibleToDeveloper(Map<FeedbackState, Integer> counts) {
+        var visible = new EnumMap<FeedbackState, Integer>(FeedbackState.class);
+        counts.forEach((state, count) -> {
+            if (FeedbackState.VISIBLE_TO_DEVELOPER.contains(state)) visible.put(state, count);
+        });
+        return visible;
+    }
+
     public ReviewDetailDTO detail(long ws, UUID id) {
-        var r = require(ws, id);
-        var s = summary(r);
+        return detail(ws, id, summary(require(ws, id)));
+    }
+
+    /** The detail of a team review on its team's member routes, as {@link #memberSummaries} reads it. */
+    public ReviewDetailDTO memberDetail(long ws, Review review) {
+        return detail(
+                ws,
+                review.getId(),
+                Objects.requireNonNull(memberSummaries(ws, List.of(review)).get(review.getId())));
+    }
+
+    private ReviewDetailDTO detail(long ws, UUID id, ReviewSummaryDTO s) {
         var snapshot = runtime.runtime(ws, id).orElse(null);
         // A job's error text can quote the reviewed work.
         boolean shown = s.contentState() == ReviewContentState.SHOWN;
@@ -396,6 +443,7 @@ public class ReviewSummaryQueryService {
                 s.status(),
                 s.createdAt(),
                 s.completedAt(),
+                s.sealedAt(),
                 s.startedBy(),
                 s.batchId(),
                 s.orderedAt(),

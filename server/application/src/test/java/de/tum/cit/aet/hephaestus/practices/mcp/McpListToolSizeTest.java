@@ -172,6 +172,7 @@ class McpListToolSizeTest {
                 AT.plusSeconds(60),
                 null,
                 null,
+                null,
                 AT,
                 null,
                 practices,

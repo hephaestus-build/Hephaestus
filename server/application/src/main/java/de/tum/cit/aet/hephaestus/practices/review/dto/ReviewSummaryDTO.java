@@ -31,6 +31,12 @@ public record ReviewSummaryDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Instant completedAt,
 
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "When the review recorded its first observation. Null while it has none.")
+        @Nullable
+        Instant sealedAt,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ItemEventDTO startedBy,
 
