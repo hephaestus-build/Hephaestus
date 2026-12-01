@@ -67,6 +67,7 @@ public class ReviewFileCoverageService {
     private final ContentAudienceGuard audience;
     private final ItemIndexService items;
     private final ScanReportService scanReports;
+    private final TeamReviewQueryService teamReviews;
 
     public ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
@@ -144,6 +145,17 @@ public class ReviewFileCoverageService {
             readable.addAll(audience.readableObservations(
                     workspaceId, resultIds.subList(from, Math.min(from + CAP, resultIds.size())), readerAccountId));
         return readable;
+    }
+
+    /**
+     * The coverage of a review of the team project {@code teamId}, on the team's member routes. A review that the reader
+     * may not read, a review of another team project and an unknown review read alike, as an unknown review.
+     */
+    public ReviewFileCoverageDTO teamCoverage(long workspaceId, UUID teamId, UUID reviewId, long readerAccountId) {
+        var review = teamReviews.readable(workspaceId, reviewId, readerAccountId);
+        if (!teamId.equals(review.getAudienceTeamId()))
+            throw new EntityNotFoundException("Review", reviewId.toString());
+        return coverage(workspaceId, reviewId, readerAccountId);
     }
 
     /** Whether the reader may read the review's coverage: a team review only through the guard. */

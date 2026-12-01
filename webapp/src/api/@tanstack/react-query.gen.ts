@@ -604,6 +604,10 @@ export {
 } from "./react-query/getTeamProjectJoinLink.gen.js";
 export { getTeamReviewOptions, getTeamReviewQueryKey } from "./react-query/getTeamReview.gen.js";
 export {
+	getTeamReviewFileCoverageOptions,
+	getTeamReviewFileCoverageQueryKey,
+} from "./react-query/getTeamReviewFileCoverage.gen.js";
+export {
 	getUserFeaturesOptions,
 	getUserFeaturesQueryKey,
 } from "./react-query/getUserFeatures.gen.js";

@@ -24790,6 +24790,48 @@ export type ListTeamReviewsResponses = {
 
 export type ListTeamReviewsResponse = ListTeamReviewsResponses[keyof ListTeamReviewsResponses];
 
+export type GetTeamReviewFileCoverageData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage";
+};
+
+export type GetTeamReviewFileCoverageErrors = {
+	/**
+	 * No review of this team project that the reader may read
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamReviewFileCoverageError =
+	GetTeamReviewFileCoverageErrors[keyof GetTeamReviewFileCoverageErrors];
+
+export type GetTeamReviewFileCoverageResponses = {
+	/**
+	 * The review's coverage by file
+	 */
+	200: ReviewFileCoverage;
+};
+
+export type GetTeamReviewFileCoverageResponse =
+	GetTeamReviewFileCoverageResponses[keyof GetTeamReviewFileCoverageResponses];
+
 export type GetAllTeamsData = {
 	body?: never;
 	path: {
