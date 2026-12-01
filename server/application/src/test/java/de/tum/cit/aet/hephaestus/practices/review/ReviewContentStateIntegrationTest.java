@@ -35,8 +35,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The admin review routes show a team review's content to the readers whom the content audience guard lets read its
  * team, and its metadata only to anyone else; no route shows the content of a review whose submitted version ended (ADR
- * 0167 decision 3; REVIEWS-CONTRACT W1, W5). The reader is a workspace owner outside the team: staff. Once the team is
- * removed, the guard no longer lets staff read it. Each case keeps a person's review as its control.
+ * 0167 decision 3; REVIEWS-CONTRACT W1, W5). The reader is a workspace owner outside the team: staff, for whom the
+ * aggregates also count the team's results. Once the team is removed, the guard no longer lets staff read it. Each case
+ * keeps a person's review as its control.
  */
 class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
@@ -233,10 +234,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                     .filteredOn(row -> row.getPracticeId() == null)
                     .singleElement()
                     .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected));
-            assertThat(overview.incorrect(ws, from, to, teams))
+            var incorrect = assertThat(overview.incorrect(ws, from, to, teams))
                     .as(teams)
-                    .filteredOn(row -> row.getPracticeId() == null)
-                    .allSatisfy(row -> assertThat(row.getCount()).isEqualTo(expected - 1));
+                    .filteredOn(row -> row.getPracticeId() == null);
+            if (expected == 2)
+                incorrect
+                        .singleElement()
+                        .satisfies(total -> assertThat(total.getCount()).isOne());
+            else incorrect.isEmpty();
             assertThat(overview.buckets(ws, from, to, new Long[] {from.getEpochSecond()}, teams))
                     .as(teams)
                     .singleElement()
