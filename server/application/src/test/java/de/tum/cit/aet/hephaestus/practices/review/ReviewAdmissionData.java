@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.practices.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.spi.OpenQuestion;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceiptStatus;
@@ -128,6 +129,7 @@ public class ReviewAdmissionData {
                 .reviewId(review.getId())
                 .practiceId(scenario.practice().getId())
                 .practiceVersionId(scenario.practice().getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.READY)
                 .captureDecision(resultData.capturedSources(scenario))
                 .itemsListed(1)
@@ -193,6 +195,7 @@ public class ReviewAdmissionData {
                 .reviewId(pending.review().getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.WITHHELD)
                 .reason(reason)
                 .itemsListed(1)
@@ -226,6 +229,7 @@ public class ReviewAdmissionData {
                 .reviewId(pending.review().getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.READY)
                 .itemsListed(1)
                 .listingComplete(true)

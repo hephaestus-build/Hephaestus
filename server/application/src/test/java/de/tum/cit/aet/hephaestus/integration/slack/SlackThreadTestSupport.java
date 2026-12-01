@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
@@ -172,6 +173,7 @@ public final class SlackThreadTestSupport {
                 .reviewId(review.getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.DONE)
                 .itemsListed(1)
                 .listingComplete(true)

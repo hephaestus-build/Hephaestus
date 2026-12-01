@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.scan.ScanReportTestData;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
@@ -234,6 +235,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .reviewId(review.getId())
                 .practiceId(scenario.practice().getId())
                 .practiceVersionId(scenario.practice().getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .build());
         if (boundJob != null) retainedRun(boundJob, review.getId(), List.of());
         items.saveAndFlush(ReviewItem.builder()
@@ -327,6 +329,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .reviewId(reviewId)
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .build());
         var member = items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(workspace())

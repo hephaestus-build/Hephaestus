@@ -74,11 +74,13 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         assertThat(jdbc.queryForObject("SELECT budget_usd FROM review WHERE id = ?", BigDecimal.class, scan.id()))
                 .isEqualByComparingTo(BUDGET);
         assertThat(jdbc.queryForList(
-                        "SELECT practice_id FROM review_practice WHERE review_id = ? AND workspace_id = ?",
-                        Long.class,
+                        "SELECT practice_id || ' ' || level FROM review_practice"
+                                + " WHERE review_id = ? AND workspace_id = ?",
+                        String.class,
                         scan.id(),
                         scan.workspaceId()))
-                .containsExactly(selected.getId());
+                .as("a scan reviews each listed file with a practice that names its files")
+                .containsExactly(selected.getId() + " MEMBER");
         assertThat(sandbox.judged)
                 .containsExactlyInAnyOrder(
                         new Judged("clear-files", "src/Main.java"), new Judged("clear-files", "src/Util.java"));

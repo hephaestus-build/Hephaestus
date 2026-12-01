@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.practices.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.spi.OpenQuestion;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
@@ -346,6 +347,7 @@ public class ReviewIntegrationData {
                 .reviewId(review.getId())
                 .practiceId(s.practice().getId())
                 .practiceVersionId(s.practice().getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.DONE)
                 .itemsListed(1)
                 .listingComplete(true)
@@ -462,6 +464,7 @@ public class ReviewIntegrationData {
                 .reviewId(review.getId())
                 .practiceId(s.practice().getId())
                 .practiceVersionId(s.practice().getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.QUEUED)
                 .itemsListed(1)
                 .listingComplete(true)
@@ -504,6 +507,7 @@ public class ReviewIntegrationData {
                     .reviewId(review.getId())
                     .practiceId(practice.getId())
                     .practiceVersionId(practice.getCurrentVersion().getId())
+                    .level(PracticeLevel.ITEM)
                     .status(ReviewPracticeStatus.QUEUED)
                     .itemsListed(1)
                     .listingComplete(true)
@@ -602,6 +606,7 @@ public class ReviewIntegrationData {
                 .reviewId(review.getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.QUEUED)
                 .itemsListed(1)
                 .listingComplete(true)

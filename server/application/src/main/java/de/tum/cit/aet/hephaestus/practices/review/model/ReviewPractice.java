@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review.model;
 
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
@@ -56,6 +57,11 @@ public class ReviewPractice {
 
     @Column(name = "practice_version_id")
     private @Nullable Long practiceVersionId;
+
+    /** Whether the practice reviews the reviewed item or each listed member of it, fixed when the review is recorded. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "level", nullable = false, length = 8)
+    private PracticeLevel level;
 
     @Default
     @Setter(AccessLevel.NONE)

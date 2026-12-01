@@ -218,7 +218,6 @@ class ReviewsContractTest {
         assertThat(ReviewAudience.withoutSetup(ReviewKind.ITEM, ReviewOrigin.EVENT))
                 .isEqualTo(ReviewAudience.PERSONAL);
         assertThat(ReviewVersionKind.of(ReviewKind.SCAN)).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
-        assertThat(PracticeLevel.ofOlder(ReviewKind.SCAN)).isEqualTo(PracticeLevel.MEMBER);
     }
 
     private static JsonNode fixture() throws IOException {

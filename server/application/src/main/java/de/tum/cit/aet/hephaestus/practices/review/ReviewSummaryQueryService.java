@@ -518,7 +518,7 @@ public class ReviewSummaryQueryService {
                                             run.practiceId().equals(p.getId().toString()))
                                     .max(Comparator.comparingInt(PracticeScriptRunDTO::attempt))
                                     .orElse(null),
-                            PracticeLevel.ofOlder(review.getKind()));
+                            a.getLevel());
                 })
                 .toList();
     }

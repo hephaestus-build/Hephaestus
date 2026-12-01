@@ -48,10 +48,23 @@ BEGIN
     END IF;
 END
 $$;
-INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id, status)
-VALUES ('00000000-0000-0000-0000-000000979411', 979400, 979404, 979405, 'READY'),
-       ('00000000-0000-0000-0000-000000979412', 979400, 979404, 979405, 'READY'),
-       ('00000000-0000-0000-0000-000000979413', 979400, 979404, 979405, 'READY');
+-- A release that stores the level of a review's practice: an item review reviews the item itself.
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM information_schema.columns
+               WHERE table_schema = 'public' AND table_name = 'review_practice' AND column_name = 'level') THEN
+        INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id, status, level)
+        VALUES ('00000000-0000-0000-0000-000000979411', 979400, 979404, 979405, 'READY', 'ITEM'),
+               ('00000000-0000-0000-0000-000000979412', 979400, 979404, 979405, 'READY', 'ITEM'),
+               ('00000000-0000-0000-0000-000000979413', 979400, 979404, 979405, 'READY', 'ITEM');
+    ELSE
+        INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id, status)
+        VALUES ('00000000-0000-0000-0000-000000979411', 979400, 979404, 979405, 'READY'),
+               ('00000000-0000-0000-0000-000000979412', 979400, 979404, 979405, 'READY'),
+               ('00000000-0000-0000-0000-000000979413', 979400, 979404, 979405, 'READY');
+    END IF;
+END
+$$;
 INSERT INTO review_item (review_id, workspace_id, practice_id, item_id, item_version, detail)
 VALUES ('00000000-0000-0000-0000-000000979411', 979400, 979404, 979406, 'cutover-v1',
         '{"custody":{"complete":true,"refused":false,"repositoryIds":[],"sourceJobIds":[],"copiedIdentities":[

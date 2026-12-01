@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
@@ -105,6 +106,7 @@ public class PracticeModelTestFixtures {
                 .reviewId(review.getId())
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.READY)
                 .method(new ReviewMethod(1, digest, models))
                 .build());
@@ -160,6 +162,7 @@ public class PracticeModelTestFixtures {
                 .reviewId(review.getId())
                 .practiceId(work.practice().getId())
                 .practiceVersionId(original.getPracticeVersionId())
+                .level(original.getLevel())
                 .status(ReviewPracticeStatus.READY)
                 .method(original.getMethod())
                 .build());

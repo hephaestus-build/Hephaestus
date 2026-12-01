@@ -29,8 +29,8 @@ class PracticeV1ScanMembershipDatabaseTest {
             SELECT '00000000-0000-0000-0000-000000999811',978001,id,'SCAN','repository-head','REQUEST','QUEUED',0.125,now(),
               'REPOSITORY_COMMIT','OPERATIONAL'
             FROM item WHERE workspace_id=978001 AND kind='scm.repository' AND source_id=42;
-            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,items_listed,listing_complete)
-            VALUES('00000000-0000-0000-0000-000000999811',978001,978004,999831,'READY',2,true);
+            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,items_listed,listing_complete,level)
+            VALUES('00000000-0000-0000-0000-000000999811',978001,978004,999831,'READY',2,true,'MEMBER');
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
             VALUES('00000000-0000-0000-0000-000000999811',978001,978004,999841,'file-a-head'),
                 ('00000000-0000-0000-0000-000000999811',978001,978004,999842,'file-b-head');
@@ -71,8 +71,8 @@ class PracticeV1ScanMembershipDatabaseTest {
             SELECT '00000000-0000-0000-0000-000000999812',workspace_id,item_id,kind,item_version,origin,'QUEUED',budget_usd,now(),
               version_kind,audience
             FROM review WHERE id='00000000-0000-0000-0000-000000999811';
-            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
-            VALUES('00000000-0000-0000-0000-000000999812',978001,978004,999831,'READY');
+            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
+            VALUES('00000000-0000-0000-0000-000000999812',978001,978004,999831,'READY','MEMBER');
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,state,result_id)
             VALUES('00000000-0000-0000-0000-000000999812',978001,978004,999841,'file-a-head','REUSED','00000000-0000-0000-0000-000000999851');
             """);
@@ -83,8 +83,8 @@ class PracticeV1ScanMembershipDatabaseTest {
             SELECT '00000000-0000-0000-0000-000000999813',workspace_id,item_id,'SCAN','repository-head-v2',
               origin,'QUEUED',budget_usd,now(),version_kind,audience FROM review
             WHERE id='00000000-0000-0000-0000-000000999811';
-            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
-            VALUES('00000000-0000-0000-0000-000000999813',978001,978004,999831,'READY');
+            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
+            VALUES('00000000-0000-0000-0000-000000999813',978001,978004,999831,'READY','MEMBER');
             """);
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, """
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,state,result_id)

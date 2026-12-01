@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796148086016-1" author="hephaestus">
+        <comment>Each practice of a review stores its level (ADR 0167 decision 5): it reviews the reviewed item itself, or each listed member of it, such as a file of a repository.</comment>
+        <addColumn tableName="review_practice">
+            <column name="level" type="VARCHAR(8)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796148086016-2" author="hephaestus">
+        <comment>Every review so far has practices of one level, which the server read from the kind of review: a scan reviews each listed file, and any other review the item itself. The backfill stores that level, so no review reads differently.</comment>
+        <sql>
+UPDATE public.review_practice p
+SET level = CASE WHEN r.kind = 'SCAN' THEN 'MEMBER' ELSE 'ITEM' END
+FROM public.review r
+WHERE r.id = p.review_id AND r.workspace_id = p.workspace_id AND p.level IS NULL;
+        </sql>
+        <!-- The rollback of the change set before it drops the column with its values. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1796148086016-3" author="hephaestus">
+        <comment>The backfill left no practice without a level, and every review that the server records names one. The previous release does not write it, so the upgrade stops every role.</comment>
+        <addNotNullConstraint tableName="review_practice" columnName="level" columnDataType="VARCHAR(8)"/>
+        <sql>ALTER TABLE public.review_practice ADD CONSTRAINT ck_review_practice_level CHECK (level IN ('ITEM', 'MEMBER'));</sql>
+        <rollback>
+            <sql>ALTER TABLE public.review_practice DROP CONSTRAINT ck_review_practice_level;</sql>
+            <dropNotNullConstraint tableName="review_practice" columnName="level" columnDataType="VARCHAR(8)"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796148086016-4" author="hephaestus">
+        <comment>A pair is in the scope of its review by the level of its practice: an item-level practice reviews the reviewed item itself, and a member-level practice of a scan each listed file of the scanned repository. Until now the kind of review decided it, so a scan could hold no pair on the repository itself.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.check_review_item_scope(p_review uuid, p_practice bigint, p_item bigint)
+ RETURNS void
+ LANGUAGE plpgsql
+AS $function$
+DECLARE a public.review_item%ROWTYPE; v public.review%ROWTYPE; r public.result%ROWTYPE; pinned bigint; lvl varchar(8);
+BEGIN
+ SELECT * INTO a FROM public.review_item WHERE review_id=p_review AND practice_id=p_practice AND item_id=p_item;
+ IF NOT FOUND THEN RETURN; END IF;
+ SELECT * INTO v FROM public.review WHERE id=a.review_id AND workspace_id=a.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'assignment review is outside workspace' USING ERRCODE='23503'; END IF;
+ SELECT level INTO lvl FROM public.review_practice WHERE review_id=a.review_id AND practice_id=a.practice_id
+   AND workspace_id=a.workspace_id;
+ IF (lvl IS DISTINCT FROM 'MEMBER' AND a.item_id<>v.item_id) OR (lvl='MEMBER' AND (v.kind<>'SCAN' OR NOT EXISTS(
+   SELECT 1 FROM public.item i JOIN public.review_practice p
+     ON p.review_id=a.review_id AND p.practice_id=a.practice_id AND p.workspace_id=a.workspace_id
+     JOIN public.practice_version pv ON pv.id=p.practice_version_id AND pv.practice_id=p.practice_id AND pv.workspace_id=p.workspace_id
+     WHERE i.id=a.item_id AND i.workspace_id=a.workspace_id
+       AND i.kind=(pv.definition->'scan'->>'itemKind') AND i.parent_id=v.item_id))) THEN
+  RAISE EXCEPTION 'assignment is outside review scope' USING ERRCODE='23514'; END IF;
+ IF a.job_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.review_job j WHERE j.id=a.job_id
+   AND j.workspace_id=a.workspace_id AND j.review_id=a.review_id) THEN
+  RAISE EXCEPTION 'assignment job belongs to another review' USING ERRCODE='23514'; END IF;
+ IF a.result_id IS NOT NULL THEN
+  SELECT * INTO r FROM public.result WHERE id=a.result_id AND workspace_id=a.workspace_id;
+  SELECT practice_version_id INTO pinned FROM public.review_practice WHERE review_id=a.review_id
+    AND practice_id=a.practice_id AND workspace_id=a.workspace_id;
+  IF (r.item_version IS DISTINCT FROM a.item_version AND NOT (
+       a.state='REUSED' AND v.kind='ITEM' AND EXISTS(
+         SELECT 1 FROM public.review prior WHERE prior.id=r.review_id
+           AND prior.workspace_id=a.workspace_id AND prior.kind='ITEM')))
+    OR r.practice_version_id IS DISTINCT FROM pinned
+    OR (a.state='JUDGED' AND r.review_id<>a.review_id) THEN
+   RAISE EXCEPTION 'assignment result differs from frozen work/practice' USING ERRCODE='23514'; END IF;
+ END IF;
+END $function$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.check_review_item_scope(p_review uuid, p_practice bigint, p_item bigint)
+ RETURNS void
+ LANGUAGE plpgsql
+AS $function$
+DECLARE a public.review_item%ROWTYPE; v public.review%ROWTYPE; r public.result%ROWTYPE; pinned bigint;
+BEGIN
+ SELECT * INTO a FROM public.review_item WHERE review_id=p_review AND practice_id=p_practice AND item_id=p_item;
+ IF NOT FOUND THEN RETURN; END IF;
+ SELECT * INTO v FROM public.review WHERE id=a.review_id AND workspace_id=a.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'assignment review is outside workspace' USING ERRCODE='23503'; END IF;
+ IF (v.kind='ITEM' AND a.item_id<>v.item_id) OR (v.kind='SCAN' AND NOT EXISTS(
+   SELECT 1 FROM public.item i JOIN public.review_practice p
+     ON p.review_id=a.review_id AND p.practice_id=a.practice_id AND p.workspace_id=a.workspace_id
+     JOIN public.practice_version pv ON pv.id=p.practice_version_id AND pv.practice_id=p.practice_id AND pv.workspace_id=p.workspace_id
+     WHERE i.id=a.item_id AND i.workspace_id=a.workspace_id
+       AND i.kind=(pv.definition->'scan'->>'itemKind') AND i.parent_id=v.item_id)) THEN
+  RAISE EXCEPTION 'assignment is outside review scope' USING ERRCODE='23514'; END IF;
+ IF a.job_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.review_job j WHERE j.id=a.job_id
+   AND j.workspace_id=a.workspace_id AND j.review_id=a.review_id) THEN
+  RAISE EXCEPTION 'assignment job belongs to another review' USING ERRCODE='23514'; END IF;
+ IF a.result_id IS NOT NULL THEN
+  SELECT * INTO r FROM public.result WHERE id=a.result_id AND workspace_id=a.workspace_id;
+  SELECT practice_version_id INTO pinned FROM public.review_practice WHERE review_id=a.review_id
+    AND practice_id=a.practice_id AND workspace_id=a.workspace_id;
+  IF (r.item_version IS DISTINCT FROM a.item_version AND NOT (
+       a.state='REUSED' AND v.kind='ITEM' AND EXISTS(
+         SELECT 1 FROM public.review prior WHERE prior.id=r.review_id
+           AND prior.workspace_id=a.workspace_id AND prior.kind='ITEM')))
+    OR r.practice_version_id IS DISTINCT FROM pinned
+    OR (a.state='JUDGED' AND r.review_id<>a.review_id) THEN
+   RAISE EXCEPTION 'assignment result differs from frozen work/practice' USING ERRCODE='23514'; END IF;
+ END IF;
+END $function$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

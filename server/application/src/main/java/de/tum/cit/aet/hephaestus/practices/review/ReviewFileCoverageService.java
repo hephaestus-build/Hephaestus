@@ -194,7 +194,6 @@ public class ReviewFileCoverageService {
             Map<Long, Practice> practicesById,
             Map<Long, ReviewItemRepository.ReviewPracticeCounts> counts,
             Map<Long, ReviewPairDTO> itemPairs) {
-        var level = PracticeLevel.ofOlder(review.getKind());
         var versionIds = rows.stream()
                 .map(ReviewPractice::getPracticeVersionId)
                 .filter(Objects::nonNull)
@@ -208,6 +207,7 @@ public class ReviewFileCoverageService {
                     var practice = Objects.requireNonNull(practicesById.get(row.getPracticeId()));
                     var versionId = row.getPracticeVersionId();
                     var version = versionId == null ? null : versionsById.get(versionId);
+                    var level = row.getLevel();
                     return new ReviewCoveragePracticeDTO(
                             practice.getSlug(),
                             ReviewSummaryQueryService.practiceName(version),
