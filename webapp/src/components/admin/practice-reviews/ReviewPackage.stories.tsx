@@ -52,9 +52,9 @@ const meta = {
 	component: ReviewPackage,
 	parameters: {
 		layout: "padded",
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	tags: ["autodocs"],
 	args: { feedback, defaultExpanded: true },
 	decorators: [

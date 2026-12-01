@@ -705,9 +705,9 @@ export const Failed: Story = {
 
 export const MobileReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},

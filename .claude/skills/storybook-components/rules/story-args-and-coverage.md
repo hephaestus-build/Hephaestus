@@ -13,9 +13,9 @@ does not apply to any given component. Enumerate what the component can actually
 A fifth variant story that reaches no new branch adds a Chromatic snapshot and a maintenance edge and
 nothing else. One story and no play, for a component with branches, is the actual defect.
 
-**Reflow viewport, house form:** `parameters: { viewport: { defaultViewport: "reflow" } }`.
-This is the only form the tree uses.
-Set it on the meta to cover a whole file, or on the one story that needs it. Pair it with `chromatic: { viewports: [320] }` when the snapshot is the point.
+**Reflow viewport, house form:** `globals: { viewport: { value: "reflow" } }`.
+This is the only form the tree uses. The preview starts every story on `desktop` (1440 px), so a story-level `parameters.viewport.defaultViewport` never applies.
+Set it on the meta to cover a whole file, or on the one story that needs it. Pair it with `parameters: { chromatic: { viewports: [320] } }` when the snapshot is the point.
 
 **Not a gap:** `webapp/src/components/ui/**` primitives with no story. They are a registry install
 that re-vendoring overwrites, so a story per primitive documents upstream's API as if it were ours. Do

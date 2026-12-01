@@ -148,8 +148,8 @@ const meta = {
 	parameters: {
 		layout: "padded",
 		chromatic: { viewports: [320, 1440] },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		workspaceSlug: "demo",
 		...from(small),

@@ -338,7 +338,7 @@ export const FilteredByTeam: Story = {
 };
 
 export const AtTwoHundredPercentZoom: Story = {
-	parameters: { viewport: { defaultViewport: "zoom200" } },
+	globals: { viewport: { value: "zoom200" } },
 	play: expectNoPageOverflow,
 };
 

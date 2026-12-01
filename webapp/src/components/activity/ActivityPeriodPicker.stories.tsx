@@ -56,7 +56,7 @@ export const Default: Story = {
  * drops the draft, and on a wide screen both months and Apply fit beside each other.
  */
 export const PickCustomRange: Story = {
-	parameters: { viewport: { defaultViewport: "desktop" } },
+	globals: { viewport: { value: "desktop" } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect([window.innerWidth, window.innerHeight]).toStrictEqual([1440, 900]);
 		const trigger = canvas.getByRole("button", { name: "Custom range" });
@@ -150,7 +150,8 @@ export const Updating: Story = {
  * scroll, and Apply stays on screen.
  */
 export const Reflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	decorators: [
 		(Story) => (
 			<div className="pt-64">

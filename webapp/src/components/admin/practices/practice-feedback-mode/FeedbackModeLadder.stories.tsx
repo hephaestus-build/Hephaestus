@@ -45,8 +45,8 @@ const meta = {
 	component: FeedbackModeLadder,
 	parameters: {
 		layout: "padded",
-		viewport: { defaultViewport: "desktop" },
 	},
+	globals: { viewport: { value: "desktop" } },
 	args: {
 		label: "Workspace feedback mode",
 		value: "AUTOMATIC",
@@ -102,9 +102,9 @@ export const FullInDarkMode: Story = {
 export const Narrow: Story = {
 	args: { variant: "full" },
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const radios = canvas.getAllByRole("radio");
 		await expect(canvas.getByRole("radio", { name: "Automatic" })).toBeChecked();
@@ -135,9 +135,9 @@ export const Compact: Story = {
 export const CompactNarrow: Story = {
 	args: { variant: "compact", value: "APPROVE_FIRST" },
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expectRungsConnected(rungsOf(canvas.getAllByRole("radio")));
 		await expectNoPageOverflow();

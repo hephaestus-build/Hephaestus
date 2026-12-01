@@ -86,9 +86,9 @@ export const LongTitle: Story = {
 		},
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},

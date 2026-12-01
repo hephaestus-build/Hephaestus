@@ -174,7 +174,7 @@ export const Phone: Story = {
 			search: "",
 		},
 	},
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	play: async (context) => {
 		await expect(window.innerWidth).toBe(320);
 		await expect(context.canvas.getByRole("checkbox", { name: "Infrastructure" })).toBeVisible();

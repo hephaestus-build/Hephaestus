@@ -210,7 +210,8 @@ export const BesideAFeedbackDraft: Story = {
 
 export const BesideAFeedbackDraftNarrow: Story = {
 	...BesideAFeedbackDraft,
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 };
 
 /** A choice and an account still to do. The review waits for them, so it has no way on of its own. */
@@ -371,7 +372,8 @@ export const MobileReflow: Story = {
 			REVIEW_TO_DO,
 		]),
 	},
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const pill = canvas.getByRole("button", { name: "Get started 0 of 3 done" });
 		// The words are visually hidden at this width, and the name still carries them.

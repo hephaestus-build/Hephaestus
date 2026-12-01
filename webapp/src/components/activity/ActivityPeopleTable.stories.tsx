@@ -124,7 +124,8 @@ export const ByName: Story = {
 
 /** A first name sort runs A to Z even when a search currently leaves no rows. */
 export const NameAfterNoMatches: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		const search = canvas.getByRole("searchbox", { name: "Search people" });
 		await userEvent.type(search, "zz");
@@ -545,9 +546,9 @@ async function expectKeyboardSortReveal(
 export const NarrowScroll: Story = {
 	parameters: {
 		layout: "fullscreen",
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	args: { state: busyPeople },
 	play: async (context) => {
 		await expectNarrowTable(context, {
@@ -567,7 +568,8 @@ export const NarrowScrollNested: Story = {
 			</div>
 		),
 	],
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	args: { state: busyPeople },
 	play: async (context) => {
 		await expectNarrowTable(context, {
@@ -583,10 +585,10 @@ export const NarrowScroll390: Story = {
 		layout: "fullscreen",
 		viewport: {
 			options: { phone390: { name: "Phone (390px)", styles: { width: "390px", height: "844px" } } },
-			defaultViewport: "phone390",
 		},
 		chromatic: { viewports: [390] },
 	},
+	globals: { viewport: { value: "phone390" } },
 	args: { state: busyPeople },
 	play: async (context) => {
 		await expectNarrowTable(context, {
@@ -601,9 +603,9 @@ export const NarrowScrollGitLab: Story = {
 	decorators: [withProvider("GITLAB")],
 	parameters: {
 		layout: "fullscreen",
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	args: { state: busyPeople, providerType: "GITLAB" },
 	play: async (context) => {
 		await expectNarrowTable(context, {
@@ -615,7 +617,8 @@ export const NarrowScrollGitLab: Story = {
 };
 
 export const Reflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
@@ -625,9 +628,9 @@ export const LoadingNarrow: Story = {
 	...Loading,
 	parameters: {
 		layout: "fullscreen",
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "People" })).toHaveAttribute(
 			"aria-busy",
@@ -646,9 +649,9 @@ export const KeyboardFocusWide: Story = {
 			options: {
 				narrowDesktop: { name: "Narrow desktop", styles: { width: "700px", height: "900px" } },
 			},
-			defaultViewport: "narrowDesktop",
 		},
 	},
+	globals: { viewport: { value: "narrowDesktop" } },
 	args: { state: busyPeople },
 	play: async (context) => {
 		await expect(window.innerWidth).toBe(700);
@@ -666,9 +669,9 @@ export const KeyboardFocusWideSparse: Story = {
 			options: {
 				narrowDesktop: { name: "Narrow desktop", styles: { width: "700px", height: "900px" } },
 			},
-			defaultViewport: "narrowDesktop",
 		},
 	},
+	globals: { viewport: { value: "narrowDesktop" } },
 	args: { state: readyPeople(peopleOf(PEOPLE)) },
 	play: async (context) => {
 		await expect(window.innerWidth).toBe(700);

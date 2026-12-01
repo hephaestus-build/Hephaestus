@@ -513,9 +513,9 @@ export const MobileReflow: Story = {
 	args: { bindings: reviewsOnBothTiers },
 	parameters: {
 		layout: "fullscreen",
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 375, 768] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const reviews = await openPurpose(canvas, "Practice reviews");
 		await expectNoPageOverflow();

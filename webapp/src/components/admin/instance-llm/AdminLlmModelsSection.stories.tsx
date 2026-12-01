@@ -173,7 +173,7 @@ export const Loading: Story = {
 
 /** At 320px the table scrolls inside itself, and the page around it does not. */
 export const Reflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };
 

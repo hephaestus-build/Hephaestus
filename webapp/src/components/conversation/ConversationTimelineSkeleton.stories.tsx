@@ -38,7 +38,7 @@ export const Thread: Story = {
 
 /** In a 320 px window every stand-in line stays inside the text column beside its avatar. */
 export const Reflow320: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, canvasElement }) => {
 		await canvas.findByText("Loading the conversation…", undefined, SHOWN);
 		const columns = [...canvasElement.querySelectorAll<HTMLElement>("[data-slot=message-content]")];

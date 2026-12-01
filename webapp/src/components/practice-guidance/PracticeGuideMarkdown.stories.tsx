@@ -70,7 +70,8 @@ export const Dark: Story = { globals: { theme: "dark" } };
 
 /** At 320px the figure scales down with the column; nothing leaves it. */
 export const MobileReflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, canvasElement }) => {
 		await expectFigureAtTextSize(canvas);
 		const root = canvasElement.firstElementChild ?? canvasElement;

@@ -131,7 +131,8 @@ export const GitLab: Story = {
 /** At 320 px a long workspace name wraps inside the notice, and nothing scrolls sideways. */
 export const LongWorkspaceName: Story = {
 	args: { workspaceName: "Technical University of Munich Applied Education Technologies Lab" },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const notice = canvas.getByRole("region", {
 			name: "Technical University of Munich Applied Education Technologies Lab has a public activity page",

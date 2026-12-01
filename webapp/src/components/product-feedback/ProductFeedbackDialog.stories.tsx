@@ -178,7 +178,8 @@ export const SharingError: Story = {
 
 export const Narrow: Story = {
 	args: { sharing: { status: "public", remembered: false } },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await screen.findByRole("checkbox", { name: "Post as a public GitHub issue" });
 		await expectNoPageOverflow();

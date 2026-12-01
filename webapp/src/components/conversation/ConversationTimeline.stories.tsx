@@ -1389,5 +1389,5 @@ export const UnderPageHeadings: Story = {
 
 export const Reflow320: Story = {
 	args: { state: ready({ entries: [ANSWER_WITH_FEEDBACK] }) },
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 };

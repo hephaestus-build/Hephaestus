@@ -237,8 +237,8 @@ export const SortByActionability: Story = {
 export const MobileAppliedFilters: Story = {
 	parameters: {
 		chromatic: { viewports: [320] },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("16 observations.");
 		await pickFacet(canvas, userEvent, "Severity", /Major/u);
@@ -316,8 +316,8 @@ export const LoadingMoreByActionability: Story = {
 export const Mobile: Story = {
 	parameters: {
 		chromatic: { disableSnapshot: true },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await canvas.findByText("16 observations.");
 		await expectNoPageOverflow();

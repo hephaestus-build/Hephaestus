@@ -139,4 +139,6 @@ export const Default: Story = {};
 export const Dark: Story = { globals: { theme: "dark" } };
 
 /** About 340px of text column: the shapes, not the labels, must carry each picture here. */
-export const Phone: Story = { parameters: { viewport: { defaultViewport: "mobile" } } };
+export const Phone: Story = {
+	globals: { viewport: { value: "mobile" } },
+};

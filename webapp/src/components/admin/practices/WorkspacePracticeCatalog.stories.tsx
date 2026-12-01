@@ -110,8 +110,8 @@ const meta = {
 	parameters: {
 		layout: "padded",
 		chromatic: { viewports: [320, 1440] },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		workspaceSlug: "demo",
 		groups,
@@ -855,8 +855,8 @@ export const FeedbackModeIsReadOnlyHere: Story = {
 	},
 	parameters: {
 		chromatic: { disableSnapshot: true },
-		viewport: { defaultViewport: "desktop" },
 	},
+	globals: { viewport: { value: "desktop" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "More actions for Set here" }));
 		const menu = within(await screen.findByRole("menu"));

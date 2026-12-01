@@ -345,7 +345,8 @@ export const TilesLoadError: Story = {
 
 export const Reflow: Story = {
 	args: { state: { status: "ready", overview: EARLIER_REVIEWS_WORKSPACE } },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async (context) => {
 		await expectNoPageOverflow();
 		// The page cannot overflow past a table's own frame, so each table is checked inside it.

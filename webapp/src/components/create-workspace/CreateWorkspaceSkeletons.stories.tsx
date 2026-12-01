@@ -70,7 +70,8 @@ export const GitLabWizardDark: Story = {
 /** In a 320 px window no outline pushes the page wider than the window. */
 export const GitLabWizardOnAPhone: Story = {
 	...GitLabWizard,
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await canvas.findByText("Loading the GitLab setup…", undefined, SHOWN);
 		await expectNoPageOverflow();

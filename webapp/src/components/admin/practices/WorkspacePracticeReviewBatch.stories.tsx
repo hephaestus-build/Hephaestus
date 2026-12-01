@@ -39,9 +39,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Empty: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/nothing is reviewed until you confirm/iu)).toBeVisible();
 		await expectClosedSelectShows(canvas, /Kind of work/u, "Pull or merge requests");
@@ -108,9 +108,9 @@ export const PausedOnBudget: Story = {
 		],
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(/nothing has been skipped/iu)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Resume" }));

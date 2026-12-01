@@ -192,5 +192,6 @@ export const PasskeyStatusFailed: Story = {
 };
 
 export const NarrowScreen: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 };

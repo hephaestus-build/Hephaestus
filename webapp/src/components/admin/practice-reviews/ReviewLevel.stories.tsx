@@ -1034,7 +1034,8 @@ export const LoadFailed: Story = {
 };
 
 export const Reflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { disableSnapshot: true } },
+	parameters: { chromatic: { disableSnapshot: true } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},

@@ -98,9 +98,9 @@ export const MobileReflow: Story = {
 	},
 	parameters: {
 		layout: "fullscreen",
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 375, 768, 1024] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoPageOverflow();
 		await expectTablesScrollInPlace(canvasElement);

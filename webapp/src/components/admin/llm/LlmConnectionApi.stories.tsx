@@ -39,7 +39,8 @@ export const LongNameReflow: Story = {
 			purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 		},
 	},
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Messages API (Anthropic)")).toBeVisible();
 		await expectNoPageOverflow();

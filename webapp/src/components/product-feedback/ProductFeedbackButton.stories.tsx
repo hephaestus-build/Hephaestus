@@ -29,7 +29,8 @@ export const Default: Story = {
 };
 
 export const Compact: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("button", { name: "Send feedback about Hephaestus" }),

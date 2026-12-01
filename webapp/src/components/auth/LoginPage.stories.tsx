@@ -73,7 +73,8 @@ export const DevelopmentSignIn: Story = {
 
 /** A provider name long enough to wrap, at the narrowest supported width. */
 export const Narrow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 	args: {
 		error: "idp_unavailable",

@@ -151,7 +151,8 @@ export const ErrorOutput: Story = {
 /** At 320px a wrapped block breaks its long lines, and a scrolling one scrolls inside itself. */
 export const LongLinesAtReflow: Story = {
 	args: { size: "sm" },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
 		<div className="flex flex-col gap-3">
 			<CodeBlock {...args}>

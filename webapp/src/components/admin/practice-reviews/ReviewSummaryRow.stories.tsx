@@ -186,7 +186,7 @@ export const PartialScan: Story = {
 };
 
 export const Narrow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},

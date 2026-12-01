@@ -327,7 +327,8 @@ export const LoadError: Story = {
 /** At 320 px the rows truncate the developer before the time, and nothing scrolls sideways. */
 export const Narrow: Story = {
 	args: { state: { status: "ready", queue: busyReviewQueue } },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(rowsOf(canvas)[0]).toHaveTextContent(/Running3 min$/u);
 		await expectNoPageOverflow();

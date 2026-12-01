@@ -192,7 +192,8 @@ export const LoadingRows: Story = {
 
 export const LoadingRowsReflow: Story = {
 	...LoadingRows,
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 };
 
 export const FirstPageLoading: Story = {

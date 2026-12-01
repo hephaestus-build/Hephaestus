@@ -122,9 +122,9 @@ export const ValidationError: Story = {
 /** At the WCAG 2.2 SC 1.4.10 reflow width (320 px): the dialog must stay inside the viewport. */
 export const MobileReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 375, 768] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await screen.findByRole("button", { name: "Add connection" });
 		await expectDialogFitsViewport();

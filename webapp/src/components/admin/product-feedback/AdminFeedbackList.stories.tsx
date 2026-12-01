@@ -262,5 +262,6 @@ export const Error: Story = {
 /** Full report text, the browser string and the issue copy wrap on a narrow screen. */
 export const Reflow: Story = {
 	args: { state: ready([heldFeedback, filedPrivateFeedback], "ALL") },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 };

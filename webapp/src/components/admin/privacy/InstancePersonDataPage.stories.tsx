@@ -249,5 +249,6 @@ export const SlackIdentity: Story = {
 
 export const Narrow: Story = {
 	args: { state: ready },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 };

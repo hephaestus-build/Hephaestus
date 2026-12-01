@@ -162,7 +162,8 @@ export const NothingCounted: Story = {
 /** The legend wraps rather than pushing the page sideways. */
 export const Reflow: Story = {
 	args: Feedback.args,
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("list", { name: "Feedback by delivery" });
 		await expectNoPageOverflow();

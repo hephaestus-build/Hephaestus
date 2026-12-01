@@ -103,7 +103,8 @@ export const BareFileName: Story = {
  * line, and the page around it keeps its width at 320px.
  */
 export const LongLines: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		location: {
 			path: "server/src/main/java/de/tum/cit/aet/hephaestus/practices/result/PracticeResultRepository.java",

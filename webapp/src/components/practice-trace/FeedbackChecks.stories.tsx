@@ -113,9 +113,9 @@ export const Reflow: Story = {
 		],
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await openCheck(canvas, /Automatic approval/u);
 		await expect(await canvas.findByText("In review scope")).toBeVisible();

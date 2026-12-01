@@ -120,7 +120,8 @@ export const LongProviderName: Story = {
 			},
 		],
 	},
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		const button = await screen.findByRole("button", {
 			name: "Continue with European engineering and platform operations GitLab",

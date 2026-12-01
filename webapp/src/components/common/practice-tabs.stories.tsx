@@ -93,8 +93,8 @@ export const Skeleton: Story = {
 /** At 320px the tabs wrap under the note beside them rather than widening the page. */
 export const MobileReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

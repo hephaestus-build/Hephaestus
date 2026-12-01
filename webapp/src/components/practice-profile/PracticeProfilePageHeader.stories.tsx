@@ -99,9 +99,9 @@ export const NothingReviewedYet: Story = {
  */
 export const LongWorkLabel: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		latestReview: {
 			reviewId: "5d1e2a3b-0000-4000-8000-000000000909",
@@ -259,8 +259,8 @@ export const FirstReviewContinuing: Story = {
  */
 export const MobileReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

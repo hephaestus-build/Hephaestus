@@ -125,7 +125,8 @@ export const Submitting: Story = {
 
 export const NarrowViewport: Story = {
 	args: { mode: "create" },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},

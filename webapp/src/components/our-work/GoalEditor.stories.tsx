@@ -169,6 +169,7 @@ export const Dark: Story = {
 
 export const Reflow: Story = {
 	args: { state: { status: "ready", goal: { revision: 3, words: WORDS } } },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };
