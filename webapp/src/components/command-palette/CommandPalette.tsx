@@ -1,3 +1,4 @@
+import { createCommandController } from "@ui-sdk/react/command";
 import {
 	Activity,
 	ArrowRightLeft,
@@ -190,6 +191,25 @@ export function CommandPalette({ open, onOpenChange, ...search }: CommandPalette
 /** The value of the question row, which no command id can take. */
 const ASK_VALUE = "ask-hephaestus:question";
 
+/** The highlight moves only where the person moves it: a key, the pointer or a controller. */
+const MOVED_BY_THE_PERSON: ReadonlySet<string> = new Set([
+	"list-navigation",
+	"item-hover",
+	"imperative",
+]);
+
+/**
+ * The row to highlight. While the person types, UI SDK highlights the first row that matches. A row
+ * for the typed words matches every search and lists after the pages, so it is first only when no
+ * page or practice matches: then the question to Hephaestus takes the highlight, and stays the last
+ * row, so ArrowUp reaches the row above it, such as the members search.
+ */
+function preferAsk(next: string | null, reason: string, asks: boolean): string | null {
+	return asks && next?.startsWith("search:") === true && !MOVED_BY_THE_PERSON.has(reason)
+		? ASK_VALUE
+		: next;
+}
+
 const NONE: readonly never[] = [];
 
 /** What runs a row, by its value. */
@@ -237,6 +257,7 @@ function PaletteSearch({
 	onChoose,
 }: Omit<CommandPaletteProps, "open" | "onOpenChange"> & { onChoose: (run: () => void) => void }) {
 	const [query, setQuery] = useState("");
+	const [controller] = useState(createCommandController);
 	const typed = query.trim();
 	// Filled here, not by the rows: a row that the compiler keeps from the last render would add nothing.
 	const runs: Runs = new Map();
@@ -319,6 +340,13 @@ function PaletteSearch({
 		<CommandRoot
 			query={query}
 			onQueryChange={setQuery}
+			controller={controller}
+			onValueChange={(next, details) => {
+				if (preferAsk(next, details.reason, runs.has(ASK_VALUE)) !== next) {
+					details.cancel();
+					controller.setValue(ASK_VALUE);
+				}
+			}}
 			status={dataPagesLoading ? "loading" : "idle"}
 			onAction={(value) => {
 				const run = runs.get(value);
