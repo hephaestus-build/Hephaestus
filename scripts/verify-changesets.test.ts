@@ -380,11 +380,16 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 	const changelog =
 		"## 1.0.0-rc.8\n\n- Read [Upgrade](https://docs.hephaestus.build/admin/kubernetes#upgrade).\n";
 	await write("CHANGELOG.md", changelog);
-	await write(".changeset/pending.md", "---\n---\n\nCI only. No shipped application changes.\n");
+	const pendingNote = "---\n---\n\nCI only. No shipped application changes.\n";
+	await write(".changeset/pending.md", pendingNote);
+	const longNote =
+		'---\n"hephaestus": patch\n---\n\nThe first line of a longer note.\nThe second line of it.\nThe third line of it.\nThe fourth line of it.\n';
+	await write(".changeset/long.md", longNote);
 	await write(".migration/pending.md", "#### Pending\n");
 	const released =
 		'---\n"hephaestus": minor\n---\n\nSee [Faults](https://docs.hephaestus.build/admin/observability#faults).\n';
 	await write(".changeset/pre/released.md", released);
+	await write(".changeset/pre/ünï.md", released);
 	await write("webapp/src/a.ts", "export const a = 1;\n");
 	git("add", ".");
 	git("commit", "--quiet", "-m", "base");
@@ -401,7 +406,59 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 	// What #3787 hit in CI after its local checks passed: a deleted pending changeset ...
 	await attempt(() => {
 		git("rm", "--quiet", ".changeset/pending.md");
-	}, /not deleted or renamed: \.changeset\/pending\.md\. Restore them with `git checkout [0-9a-f]{40} -- \.changeset\/pending\.md`/u);
+	}, /but not deleted: \.changeset\/pending\.md\. Restore them with `git checkout [0-9a-f]{40} -- \.changeset\/pending\.md`/u);
+	// A rename keeps its note only when the content is unchanged. Edits that Git would still pair as a rename are a deletion.
+	await attempt(async () => {
+		git("mv", ".changeset/long.md", ".changeset/longer.md");
+		await write(".changeset/longer.md", longNote.replace("third", "3rd"));
+	}, /but not deleted: \.changeset\/long\.md\./u);
+	await attempt(async () => {
+		git("mv", ".changeset/long.md", ".changeset/longer.md");
+		await write(".changeset/longer.md", longNote.replace("third line", "third  line"));
+	}, /but not deleted: \.changeset\/long\.md\./u);
+	// Released text never moves, and a pending note never moves into it.
+	await attempt(() => {
+		git("mv", ".changeset/pre/released.md", ".changeset/pre/moved.md");
+	}, /but not deleted: \.changeset\/pre\/released\.md\./u);
+	await attempt(() => {
+		git("mv", ".changeset/pre/released.md", ".changeset/out.md");
+	}, /but not deleted: \.changeset\/pre\/released\.md\./u);
+	await attempt(() => {
+		git("mv", ".changeset/pending.md", ".changeset/pre/pending.md");
+	}, /but not deleted: \.changeset\/pending\.md\./u);
+	// Changesets reads only the top of .changeset/, and skips dotfiles and agent files, so a move there loses the note.
+	for (const target of [
+		".changeset/sub/pending.md",
+		".changeset/.hidden.md",
+		".changeset/README.md",
+		".changeset/readme.md",
+		".changeset/AGENTS.md",
+		".changeset/CLAUDE.md",
+		".changeset/GEMINI.md",
+	]) {
+		await attempt(async () => {
+			await write(target, pendingNote);
+			git("rm", "--quiet", ".changeset/pending.md");
+		}, /but not deleted: \.changeset\/pending\.md\./u);
+	}
+	// Pre mode moves a consumed changeset to .changeset/pre/ under its name, over a released one there.
+	await attempt(
+		async () => write(".changeset/released.md", '---\n"hephaestus": patch\n---\n\nNew.\n'),
+		/A released changeset in \.changeset\/pre\/ already has this name: \.changeset\/released\.md\./u,
+	);
+	await attempt(() => {
+		git("mv", ".changeset/pending.md", ".changeset/released.md");
+	}, /already has this name: \.changeset\/released\.md\./u);
+	// Git quotes such a name unless it lists paths with -z.
+	await attempt(
+		async () => write(".changeset/ünï.md", '---\n"hephaestus": patch\n---\n\nNew.\n'),
+		/already has this name: \.changeset\/ünï\.md\./u,
+	);
+	// An unchanged rename to a free name keeps the note.
+	git("mv", ".changeset/long.md", ".changeset/longer.md");
+	git("commit", "--quiet", "-m", "rename only");
+	assert.equal(problems(), "");
+	git("reset", "--quiet", "--hard", "origin/main");
 	// ... and shipped code whose pull request only edits a changeset that main already has.
 	await attempt(async () => {
 		await write("webapp/src/a.ts", "export const a = 2;\n");

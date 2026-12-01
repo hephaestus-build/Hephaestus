@@ -222,7 +222,7 @@ Any other digest means that another writer moved the alias, and the job fails at
 
 Version-commit reverts are no longer part of recovery, but their exemption remains.
 `verify-changesets` normally freezes released text in feature PRs, except for its docs URLs (`.changeset/README.md`).
-It also prevents deletion of pending changesets or migration fragments.
+It also prevents deletion of pending changesets or migration fragments, and a pending changeset under a released slug.
 A **verified revert** lifts these restrictions.
 
 `scripts/verify-revert.ts` checks each added commit structurally.
@@ -645,7 +645,11 @@ A changeset summary becomes the `CHANGELOG.md` entry **verbatim** — write it i
   changeset files. Unsure whether it is visible? Add one. A reviewer can delete a superfluous note, but a
   missing one is invisible.
 - Once a changeset reaches `main`, revise it in place. If it should not become a release note, convert it to an explained empty changeset.
-  Do not delete or rename it.
+  Do not delete it. Rename it only unchanged, and only to free its name.
+  A changeset with a migration fragment cannot be renamed, because its fragment cannot be renamed.
+- **Choose a slug that no released changeset uses.** In pre mode, versioning moves a consumed changeset to
+  `.changeset/pre/<slug>.md` and replaces a released changeset of the same slug there. `verify-changesets` refuses a
+  new slug that `.changeset/pre/` already holds.
 - **Do not mention automatic migrations** — release notes automatically show a "back up before upgrading" banner for schema migrations.
   This applies when a release touches `server/application/src/main/resources/db/changelog/`.
   Thus, the changeset stays user-facing.

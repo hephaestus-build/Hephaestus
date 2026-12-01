@@ -17,7 +17,8 @@ Run `check` when you change a shared input, such as the lockfile, or before you 
 
 `check` validates the contents of all pending changeset files through `gate:changesets`.
 The pre-push hook also applies CI's release-note rules, on every push, against the merge base with `origin/main` as last fetched.
-A branch must not edit `MIGRATION.md`, or delete or rename a pending changeset or migration fragment.
+A branch must not edit `MIGRATION.md`, delete a pending changeset, or delete or rename a migration fragment.
+It may rename a pending changeset only unchanged, and never to a name that a released changeset in `.changeset/pre/` has.
 A change to shipped code needs an added changeset.
 CI applies the same rules against the tested merge base, and exempts drafts, bots and verified reverts.
 
