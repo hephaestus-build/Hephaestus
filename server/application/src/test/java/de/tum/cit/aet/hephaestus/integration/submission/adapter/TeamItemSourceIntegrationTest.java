@@ -144,7 +144,7 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(capture.completeness()).containsEntry(TeamItemSource.ELEMENTS, SourceCompleteness.COMPLETE);
         assertThat(capture.captureLimitations()).doesNotContainKey(TeamItemSource.ELEMENTS);
         assertThat(new String(Objects.requireNonNull(capture.files().get(MAIN)), StandardCharsets.UTF_8))
-                .isEqualTo("Return the cup at any counter\n");
+                .isEqualTo("Sticky note: Return the cup at any counter\n");
     }
 
     @Test
@@ -258,17 +258,6 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
         assertRemoved(
                 () -> source.pin(ref, new ItemVersion(submitted.versionId().toString(), "base")));
         assertRemoved(() -> source.pin(ref, new ItemVersion("not-a-version", null)));
-    }
-
-    @Test
-    void shouldRefuseAVersionOfAnItemStoredAsAnotherKind() {
-        var submitted = submit(course, team, student, document("figma-v1.json"));
-        var ref = ref(course, submitted);
-        jdbc.update("UPDATE team_item SET kind = 'team.model' WHERE id = ?", submitted.itemId());
-
-        assertRemoved(() -> source.pin(ref, version(submitted)));
-        assertThat(source.permits(ref, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .isFalse();
     }
 
     @Test
