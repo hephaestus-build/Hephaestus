@@ -69,7 +69,6 @@ class TeamReviewRequestService implements TeamReviewRequests {
 
     private Checked check(
             long workspaceId, UUID teamId, long accountId, UUID versionId, @Nullable UUID expectedSetupId) {
-        if (!teamAi.permitsTeamWork(workspaceId)) throw notFound();
         if (!accounts.find(accountId).map(AccountDirectory.AccountView::active).orElse(false)) throw notFound();
         if (!memberships.isCurrentMember(workspaceId, teamId, accountId)) throw notFound();
         Long teamItem = versions.itemsOf(workspaceId, List.of(versionId)).get(versionId);
@@ -81,6 +80,11 @@ class TeamReviewRequestService implements TeamReviewRequests {
             case ENDED -> throw ended();
             case UNKNOWN -> throw notFound();
         }
+        // The course's team AI rule (ADR 0165, P2), asked before any review, job or quota row exists.
+        if (!teamAi.permitsTeamWork(workspaceId))
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    "The review is team work, and no team AI rule lets a model read it.");
         UUID setupId = setups.findStandingOfTeam(workspaceId, teamId).stream()
                 .map(ReviewSetupRepository.Offered::getId)
                 .findFirst()

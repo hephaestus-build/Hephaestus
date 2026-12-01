@@ -17,9 +17,9 @@ public interface TeamReviewRequests {
      *
      * <p>A refusal is an {@link org.springframework.web.ErrorResponseException} that carries its status. Everything that
      * the caller may not see answers 404 with one body: the account is not an active current member of the team, the
-     * version is unknown or of another team, team work may not reach AI in the workspace, or the team has no setup
-     * that matches {@code expectedSetupId}. A withdrawn or expired version answers 422, the requester's quota and the
-     * workspace budget 429.
+     * version is unknown or of another team, or the team has no setup that matches {@code expectedSetupId}. A withdrawn
+     * or expired version answers 422, and so does a workspace whose team AI rule lets no model read team work; the
+     * requester's quota and the workspace budget answer 429.
      *
      * @param expectedSetupId the setup the caller saw; {@code null} takes the team's current setup
      * @return the review id
