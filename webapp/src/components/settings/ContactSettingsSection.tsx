@@ -257,7 +257,7 @@ function SettingSelect({
 			value={value}
 			disabled={disabled}
 			onValueChange={(next) => {
-				if (next !== null && next !== value) {
+				if (next !== value) {
 					onChange(next);
 				}
 			}}

@@ -136,6 +136,15 @@ function DetailDrawerLevelView<TKind extends string>({
 	// URL state can mount every level together. The parent takes native initial focus before its
 	// child opens, so the child has a return target even when no control opened it.
 	const [entered, setEntered] = useState(false);
+	// UI SDK reports an exit complete even when its drawer unmounted mid-exit, as a level swapped out
+	// while it closes does. That report must not close the level that replaced it.
+	const mounted = useRef(true);
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
 	if (!entry) {
 		return null;
 	}
@@ -168,7 +177,7 @@ function DetailDrawerLevelView<TKind extends string>({
 					setEntered(true);
 					return;
 				}
-				if (closingDepth === depth) {
+				if (mounted.current && closingDepth === depth) {
 					onClose(depth);
 				}
 			}}

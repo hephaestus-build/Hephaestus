@@ -4,6 +4,7 @@ import { type ReactElement, type ReactNode, useId, useRef, useState } from "reac
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { useArrived } from "@/components/layout/detail-drawer/use-arrived";
 import {
 	GET_STARTED_STATUS_DEFS,
 	type GetStartedStatus,
@@ -95,12 +96,15 @@ export function getStartedDone(state: GetStartedState): boolean {
 export function GetStarted({ state, open, onOpenChange, opening, onHide }: GetStartedProps) {
 	const announcement = useAnnouncement(state, open, opening);
 	const popup = useRef<HTMLDivElement>(null);
+	// The account menu shows a hidden list by mounting it open, and a popup that mounts open takes no
+	// focus: the card opens a render later, so the reader's open moves focus into it.
+	const arrived = useArrived();
 	const progress = progressOf(state);
 	const count = progress === undefined ? undefined : `${progress.done} of ${progress.total}`;
 	const done = getStartedDone(state);
 	return (
 		<Popover
-			open={open}
+			open={open && arrived}
 			onOpenChange={(next, details) =>
 				onOpenChange(next, details.reason !== "outside-press" && details.reason !== "focus-out")
 			}
