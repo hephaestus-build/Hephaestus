@@ -383,7 +383,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * The owner's authority, then what the attempt read, then whether another post already answers an answer's source:
      * the first end they call for, or null when all hold.
      */
-    private static @Nullable End guards(
+    static @Nullable End guards(
             MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt, Outcome outcome) {
         @Nullable End refused = authority(rules, request, attempt);
         if (refused != null) return refused;
@@ -394,7 +394,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return null;
     }
 
-    private static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
+    static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
         return rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
     }
 
@@ -443,7 +443,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         static End failed(MentorRequest.EndReason reason) {
             var attempt = switch (reason) {
                 case CONSENT_CHANGED -> MentorAttempt.EndReason.CONSENT_CHANGED;
-                case NOT_ADMITTED -> MentorAttempt.EndReason.NOT_ADMITTED;
+                case NOT_ADMITTED, TEAM_AI_NOT_PERMITTED -> MentorAttempt.EndReason.NOT_ADMITTED;
                 case BASIS_CHANGED -> MentorAttempt.EndReason.BASIS_CHANGED;
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
                 case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;

@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -77,6 +79,9 @@ class MentorReviewRunnerTest {
         }
     };
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
+    private final TeamReviewWork teamWork = mock(TeamReviewWork.class);
+    private final StaticListableBeanFactory beans = new StaticListableBeanFactory();
     private final MentorReviewRunner runner = new MentorReviewRunner(
             attempts,
             places,
@@ -88,7 +93,9 @@ class MentorReviewRunnerTest {
             calls,
             onWork,
             new MentorReviewProperties(true),
-            meters);
+            meters,
+            teamAttempts,
+            beans.getBeanProvider(TeamReviewWork.class));
     private final AttemptLease lease = new AttemptLease(
             ACCOUNT,
             UUID.randomUUID(),
@@ -492,11 +499,54 @@ class MentorReviewRunnerTest {
                 calls,
                 onWork,
                 new MentorReviewProperties(false),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                teamAttempts,
+                beans.getBeanProvider(TeamReviewWork.class));
 
         off.tick();
 
         verifyNoInteractions(intake, reviews, places);
+    }
+
+    /** While no team work is wired, the tick claims no team's review. */
+    @Test
+    void shouldClaimNoTeamReviewWhileNoWorkRunsIt() {
+        runner.tick();
+
+        verifyNoInteractions(teamAttempts);
+    }
+
+    /** Each listed team gets at most one claimed attempt, on its own thread; one team's failure does not stop the next. */
+    @Test
+    void shouldRunOneClaimedReviewPerTeamAndGoOnWhenOneTeamsWorkFails() {
+        beans.addBean("teamWork", teamWork);
+        var first = new ReviewScope.Team(1L, UUID.randomUUID());
+        var second = new ReviewScope.Team(1L, UUID.randomUUID());
+        when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(first, second));
+        var failing = teamLease(first);
+        var running = teamLease(second);
+        when(teamAttempts.claim(first, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(failing));
+        when(teamAttempts.claim(second, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(running));
+        when(teamWork.run(failing)).thenThrow(new IllegalStateException("work"));
+
+        runner.tick();
+
+        verify(teamWork, timeout(5_000)).run(failing);
+        verify(teamWork, timeout(5_000)).run(running);
+    }
+
+    private static TeamAttemptLease teamLease(ReviewScope.Team team) {
+        return new TeamAttemptLease(
+                team,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1,
+                WorkClass.BACKGROUND,
+                1,
+                UUID.randomUUID(),
+                Instant.now());
     }
 
     private long settled(ReviewOutcome work) {

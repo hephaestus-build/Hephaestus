@@ -44,6 +44,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -240,7 +241,9 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_REVIEW_REPOSITORY))
-                        .filter(call -> !call.getName().equals("sealedOf"))
+                        // The sealed-review reads, by account or by team, lock and write nothing.
+                        .filter(call -> !call.getName().equals("sealedOf")
+                                && !call.getName().equals("sealedOfTeam"))
                         .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorReviewIntakePass.class))
                         .map(call -> call.getDescription()))
                 .as("Open a sealed review's request through MentorReviewIntakePass")
@@ -320,6 +323,21 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .as("Write effect intents only in intake, the commit, a person's erasure, a coverage restore and a"
                         + " notice's re-arm")
                 .isEmpty();
+        // A team's prepare, commit and read take every current member's write fence after the team's binding.
+        var enter = teamAttempts.getMethod("enter", ReviewScope.Team.class);
+        teamBound(enter);
+        assertThat(enter.getMethodCallsFromSelf())
+                .anyMatch(call -> call.getTargetOwner().isAssignableTo(PersonDataWriteFence.class)
+                        && call.getName().equals("holdForAccountWrite"));
+        for (var method : List.of(
+                teamAttempts.getMethod("prepare", TeamAttemptLease.class),
+                teamAttempts.getMethod("commit", TeamAttemptLease.class, Outcome.class),
+                teamAttempts.getMethod("holdForRead", TeamAttemptLease.class, Collection.class))) {
+            assertThat(method.getMethodCallsFromSelf())
+                    .as(method.getFullName())
+                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(MentorTeamAttempts.class)
+                            && call.getName().equals("enter"));
+        }
         var attempts = classes.get(MentorAttempts.class);
         fenced(attempts.getMethod("prepare", AttemptLease.class));
         fenced(attempts.getMethod("commit", AttemptLease.class, Outcome.class));

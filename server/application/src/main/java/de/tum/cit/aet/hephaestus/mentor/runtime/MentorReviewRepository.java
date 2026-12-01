@@ -112,6 +112,18 @@ interface MentorReviewRepository extends Repository<MentorEvent, UUID> {
             """, nativeQuery = true)
     Optional<Sealed> sealedOf(@Param("account") long account, @Param("request") UUID request);
 
+    /** As {@link #sealedOf}, for a project team's review request. It locks nothing. */
+    @Query(value = """
+            SELECT e.workspace_id AS "workspaceId", e.review_id AS "reviewId", e.job_id AS "jobId",
+                e.admission_digest AS "admissionDigest"
+            FROM mentor_request r
+            JOIN mentor_event e ON e.id = r.event_id AND e.workspace_id = r.workspace_id AND e.team_id = r.team_id
+            WHERE r.workspace_id = :workspace AND r.team_id = :team AND r.owner_kind = 'TEAM' AND e.owner_kind = 'TEAM'
+                AND r.id = :request AND r.kind = 'REVIEW'
+            """, nativeQuery = true)
+    Optional<Sealed> sealedOfTeam(
+            @Param("workspace") long workspace, @Param("team") UUID team, @Param("request") UUID request);
+
     interface Sealed {
         long getWorkspaceId();
 

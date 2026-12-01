@@ -6,10 +6,13 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -17,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +31,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,7 +71,16 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     private OwnerScope owners;
 
     @Autowired
-    private TeamFeedbackPort teamFeedback;
+    private ReviewKeyLock reviewKeys;
+
+    @Autowired
+    private TeamAiReviewCheck teamAi;
+
+    @Autowired
+    private ProjectTeams projectTeams;
+
+    @Autowired
+    private PersonDataWriteFence writeFence;
 
     @Autowired
     private TeamReviewEndings endings;
@@ -87,6 +101,8 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         workspace = workspace();
         team = team(workspace);
+        // The team AI rule follows the team mentor setting; these tests are about leases and endings, not the rule.
+        owner.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace);
     }
 
     /** V7: a review request whose deadline passed expires, queued or leased, and the team sees the fixed line. */
@@ -228,8 +244,12 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                     workspaceLocks,
                     copies,
                     owners,
-                    teamFeedback,
-                    endings);
+                    endings,
+                    reviewKeys,
+                    teamAi,
+                    projectTeams,
+                    writeFence,
+                    List.of());
             return Objects.requireNonNull(new TransactionTemplate(transactions)
                     .execute(status -> pass.control(team, MentorRequest.Kind.REVIEW, LIMIT)));
         });
@@ -409,6 +429,72 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(row("mentor_request", others.request())).containsEntry("state", "OPEN");
         assertThat(row("mentor_request", personal)).containsEntry("state", "OPEN");
         assertThat(feedback(others)).isEmpty();
+    }
+
+    /** One pass ends at most one review, because nothing may lock after its thread; the next pass ends the next. */
+    @Test
+    void shouldEndOneTeamReviewPerPassWhenSeveralAreOverdue() {
+        var first = request(team, "now() - interval '2 seconds'");
+        attempt(first, WorkClass.BACKGROUND, "now() - interval '1 second'");
+        var second = request(team, "now() - interval '1 second'");
+        attempt(second, WorkClass.BACKGROUND, "now() - interval '1 second'");
+
+        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+        assertThat(lines(first)).hasSize(1);
+        assertThat(lines(second)).isEmpty();
+
+        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+        assertThat(lines(second)).hasSize(1);
+        assertThat(row("mentor_request", second.request())).containsEntry("state", "EXPIRED");
+    }
+
+    /**
+     * A renew holds the team's owner row until it commits. A claim beside it that sees the lease's old end as lapsed
+     * skips the team, so the team never runs two background leases.
+     */
+    @Test
+    void shouldLeaveOneBackgroundLeaseWhenARenewRunsBesideAClaim() throws Exception {
+        var running = request(team, "now() + interval '2 hours'");
+        UUID attempt = attempt(running, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+        lease(attempt, "now() + interval '2 seconds'", 1);
+        var waiting = request(team, "now() + interval '2 hours'");
+        attempt(waiting, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+        var lease = new TeamAttemptLease(
+                team,
+                attempt,
+                running.request(),
+                1,
+                WorkClass.BACKGROUND,
+                1,
+                (UUID) Objects.requireNonNull(row("mentor_attempt", attempt).get("lease_token")),
+                Instant.now());
+        var renewed = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var renewal = CompletableFuture.supplyAsync(() -> new TransactionTemplate(transactions).execute(status -> {
+            boolean held = attempts.renew(lease, LEASE);
+            renewed.countDown();
+            await(release);
+            return held;
+        }));
+        assertThat(renewed.await(10, TimeUnit.SECONDS)).isTrue();
+        try {
+            // The renew has not committed, so the lease's old end is what a claim reads.
+            Awaitility.await()
+                    .atMost(5, TimeUnit.SECONDS)
+                    .until(() -> Boolean.TRUE.equals(owner.queryForObject(
+                            "SELECT leased_until <= clock_timestamp() FROM mentor_attempt WHERE id = ?",
+                            Boolean.class,
+                            attempt)));
+            assertThat(soon(() -> attempts.claim(team, WorkClass.BACKGROUND, 2, LEASE)))
+                    .isEmpty();
+        } finally {
+            release.countDown();
+        }
+        assertThat(renewal.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(owner.queryForObject("""
+                        SELECT count(*) FROM mentor_attempt WHERE team_id = ? AND state = 'LEASED'
+                            AND work_class = 'BACKGROUND' AND leased_until > clock_timestamp()
+                        """, Integer.class, team.teamId())).isOne();
     }
 
     /** The pass lists a team while it has a live request or a sealed review that waits, in order, after a cursor. */

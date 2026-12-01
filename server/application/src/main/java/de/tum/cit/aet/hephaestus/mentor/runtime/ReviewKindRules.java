@@ -131,6 +131,14 @@ class ReviewKindRules implements MentorRequestKindRules {
     @Override
     public void settled(MentorRequest request, MentorRequest.State state) {}
 
+    /**
+     * The reviews that a team's commit locks before its request: the request's own review. A decision that rests on
+     * earlier reviews adds them.
+     */
+    List<UUID> teamReviews(@Nullable UUID review, Outcome outcome) {
+        return review == null ? List.of() : List.of(review);
+    }
+
     /** The sealed review that the request answers, read under the binding of the request's owner. */
     @Nullable
     SealedReviewRef sealed(MentorRequest request) {
@@ -138,8 +146,7 @@ class ReviewKindRules implements MentorRequestKindRules {
             case ReviewScope.Personal(long account) -> rows.sealedOf(account, request.getId());
             case ReviewScope.WorkPlace(long workspace, long place) ->
                 places.sealedOf(workspace, place, request.getId());
-            // No team's request is admitted yet.
-            case ReviewScope.Team ignored -> Optional.<MentorReviewRepository.Sealed>empty();
+            case ReviewScope.Team(long workspace, UUID team) -> rows.sealedOfTeam(workspace, team, request.getId());
         };
         return found.flatMap(ReviewKindRules::ref).orElse(null);
     }
@@ -157,6 +164,7 @@ class ReviewKindRules implements MentorRequestKindRules {
         return switch (refused) {
             case AUTHOR_NOT_CONSENTING -> MentorRequest.EndReason.CONSENT_CHANGED;
             case AUTHOR_NOT_MEMBER, OWNER_REFUSED -> MentorRequest.EndReason.OWNER_UNAVAILABLE;
+            case TEAM_NOT_ADMITTED -> MentorRequest.EndReason.TEAM_AI_NOT_PERMITTED;
             default -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
         };
     }

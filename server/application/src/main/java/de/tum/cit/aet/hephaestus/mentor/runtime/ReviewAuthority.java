@@ -11,6 +11,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSeals;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -23,6 +26,11 @@ import org.springframework.transaction.annotation.Transactional;
  * visible membership, and the review still pinned to the mentor by this event's own job. Comments on the work do not
  * count: they govern only the copy on the work, which the feedback gate checks. It takes the fence, then the membership
  * row, both shared, so a leave, a hide or a change of the AI choice commits after the caller or refuses it.
+ *
+ * <p>The team scope needs the team to stand, the workspace's team mentor on, the team AI rule ({@link
+ * TeamAiReviewCheck}, the review job's one read) permitting the review, and the review still pinned to the team
+ * producer by this event's own job. It reads no member's AI choice: team AI is the course's rule. The caller already
+ * holds the workspace row and the team's members (positions -1 and 7T), so these values hold until it commits.
  */
 @Component
 @ConditionalOnServerRole
@@ -32,20 +40,40 @@ class ReviewAuthority {
     private final CommittedConsentQuery consents;
     private final AccountMembershipQuery memberships;
     private final ReviewSeals seals;
+    private final ProjectTeams teams;
+    private final WorkspaceQueries workspaces;
+    private final TeamAiReviewCheck teamAi;
 
     /** Why the scope may not act on the review now, or empty when it may. MANDATORY. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Reason> refusal(ReviewScope scope, SealedReviewRef review) {
         return switch (scope) {
             case ReviewScope.Personal(long account) -> personal(account, review);
-            // The team's mentor has no authority check yet, so a team review is never admitted here.
-            case ReviewScope.Team ignored -> Optional.of(Reason.TEAM_NOT_ADMITTED);
+            case ReviewScope.Team team -> team(team, review);
             // A work place has no person to ask: only the pin of this event's own job admits it.
             case ReviewScope.WorkPlace ignored ->
                 seals.sealedFor(review, FeedbackProducer.WORK_PLACE)
                         ? Optional.empty()
                         : Optional.of(Reason.EVENT_MISMATCH);
         };
+    }
+
+    private Optional<Reason> team(ReviewScope.Team team, SealedReviewRef review) {
+        long workspace = team.workspaceId();
+        if (review.workspaceId() != workspace) return Optional.of(Reason.EVENT_MISMATCH);
+        if (teams.hold(workspace, team.teamId())
+                .filter(ProjectTeams.Hold.STANDING::equals)
+                .isEmpty()) return Optional.of(Reason.TEAM_GONE);
+        // The team AI rule first: where it follows the team mentor setting, both refusals end the request the same way
+        // as the claim's.
+        if (!teamAi.permits(workspace, review.reviewId())) return Optional.of(Reason.TEAM_NOT_ADMITTED);
+        boolean teamMentor = workspaces
+                .findById(workspace)
+                .map(found -> found.features().teamMentorEnabled())
+                .orElse(false);
+        if (!teamMentor) return Optional.of(Reason.FEATURE_OFF);
+        if (!seals.sealedFor(review, FeedbackProducer.TEAM)) return Optional.of(Reason.EVENT_MISMATCH);
+        return Optional.empty();
     }
 
     private Optional<Reason> personal(long account, SealedReviewRef review) {

@@ -39,6 +39,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,7 +49,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (ADR 0160). It has its own schedule, apart from the review pass, so a slow model call never delays intake, the
  * timeouts or the team endings. Each tick takes the accounts that have a review attempt to claim now, then the work
  * places, in each the one whose request ends first leading, and runs at most {@link #SLOTS} owners at once, each on its
- * own virtual thread. An owner that still runs is not started again. A failed listing is counted as the step
+ * own virtual thread. An owner that still runs is not started again. The slots that they leave free run the project
+ * teams' review attempts, one per team, through {@link TeamReviewWork}. A failed listing is counted as the step
  * {@code run} and tried again at the next tick.
  *
  * <p>Both owners take the same decision. A work place's runs with no personal context: it is bound to the work place
@@ -113,7 +115,10 @@ class MentorReviewRunner {
     private final OnWorkFeedback onWork;
     private final MentorReviewProperties properties;
     private final MeterRegistry meters;
+    private final MentorTeamAttempts teamAttempts;
+    private final ObjectProvider<TeamReviewWork> teamWork;
     private final Set<ReviewScope> running = ConcurrentHashMap.newKeySet();
+    private final Set<ReviewScope.Team> runningTeams = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
     /**
@@ -134,7 +139,7 @@ class MentorReviewRunner {
             if (due.isEmpty()) return;
         }
         for (var owner : due) {
-            if (running.size() >= SLOTS) return;
+            if (busy()) break;
             if (!running.add(owner)) continue;
             threads.execute(() -> {
                 try {
@@ -155,6 +160,57 @@ class MentorReviewRunner {
                 }
             });
         }
+        teams();
+    }
+
+    /**
+     * Starts the next project teams' review attempts in the slots that the accounts left free: for each team with
+     * mentor work, at most one attempt, claimed and run on its own thread through {@link TeamReviewWork}. While no bean
+     * implements it, nothing is claimed, and the review pass ends each team review at its deadline.
+     */
+    private void teams() {
+        @Nullable TeamReviewWork work = teamWork.getIfAvailable();
+        if (work == null) return;
+        ReviewScope.@Nullable Team after = null;
+        List<ReviewScope.Team> page;
+        do {
+            try {
+                page = teamAttempts.teams(after, MentorReviewPass.OWNERS_PER_PAGE);
+            } catch (RuntimeException failed) {
+                meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run")
+                        .increment();
+                log.warn("The mentor's review runner could not list the teams; the next tick tries again", failed);
+                return;
+            }
+            for (var team : page) {
+                if (busy()) return;
+                if (!runningTeams.add(team)) continue;
+                threads.execute(() -> {
+                    try {
+                        for (var lease : teamAttempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)) {
+                            var _ = work.run(lease);
+                        }
+                    } catch (TeamReviewEndings.Busy _) {
+                        log.debug("A team's refused review found its rows held; the next tick tries it again");
+                    } catch (RuntimeException failed) {
+                        meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run")
+                                .increment();
+                        log.warn(
+                                "The mentor's review attempt failed for one team; its lease lapses and a later claim"
+                                        + " tries it again",
+                                failed);
+                    } finally {
+                        runningTeams.remove(team);
+                    }
+                });
+            }
+            if (!page.isEmpty()) after = page.getLast();
+        } while (page.size() == MentorReviewPass.OWNERS_PER_PAGE);
+    }
+
+    /** Whether every slot runs an account's, a work place's or a team's attempt. */
+    private boolean busy() {
+        return running.size() + runningTeams.size() >= SLOTS;
     }
 
     /** The attempt step reads 0 from start on the runtime that runs it, so its alert has a series before a failure. */
