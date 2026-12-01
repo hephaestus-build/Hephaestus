@@ -1102,6 +1102,44 @@ it("counts every reply above the open thread and on its message, from Slack and 
 	screen.getByRole("button", { name: /^3 replies/u });
 });
 
+it("stops the live stream and shows why when the reader can no longer read the conversation, and opens it again once a read succeeds", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "USER", text: "Words the reader may no longer see" });
+	serve(fake);
+	const { queryClient } = renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText("Words the reader may no longer see", {}, ROUTE_RENDER_WAIT);
+	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
+
+	// The reader loses access: the server closes the stream, and every read answers the uniform 404.
+	server.use(
+		http.get("*/workspaces/acme/conversation*", () =>
+			HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
+	);
+	const streams = FakeEventSource.instances.length;
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+	try {
+		act(() => stream.fail());
+		await screen.findByText("We could not load these messages");
+		expect(screen.queryByText("Words the reader may no longer see")).toBeNull();
+		// Past the longest reconnect backoff, jitter included: no stream opens again.
+		await act(async () => vi.advanceTimersByTimeAsync(31_000));
+		expect(FakeEventSource.instances).toHaveLength(streams);
+	} finally {
+		vi.useRealTimers();
+	}
+
+	// Access comes back, and a refetch reads the conversation again: the stream opens again.
+	server.use(...fake.handlers());
+	await act(async () => queryClient.refetchQueries());
+	await screen.findByText("Words the reader may no longer see");
+	await waitFor(() => expect(FakeEventSource.instances).toHaveLength(streams + 1));
+});
+
 it("closes the live stream while the page is hidden, and reads back what landed meanwhile when it shows", async () => {
 	const fake = new ConversationFake();
 	fake.add({ kind: "USER", text: "Anything new?" });
