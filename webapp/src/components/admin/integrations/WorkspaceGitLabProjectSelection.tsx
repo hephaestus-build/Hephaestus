@@ -111,6 +111,7 @@ export function WorkspaceGitLabProjectSelection({
 					onValueChange={(value) => choose(value)}
 					disabled={isSaving}
 					aria-label="Projects to follow"
+					data-agent-confirm="Changes which projects of the GitLab group this workspace follows."
 				>
 					<Field orientation="horizontal">
 						<RadioGroupItem id={`${id}-all`} value="ALL" />

@@ -10,6 +10,7 @@ import type {
 	ProductFeedbackSharing,
 	SlackUserPreferences,
 	ActivityPersonDetail,
+	ConnectionDetail,
 	ConnectionSummary,
 	ConnectionSyncStatus,
 	OutlineCollection,
@@ -105,6 +106,12 @@ import { ConversationFake } from "@/test/conversation-server";
  * write in the state that triggers it.
  */
 export const WORKSPACE = "acme";
+
+/**
+ * A workspace that follows a GitLab group: only there the source control page has the choice of the
+ * projects to follow. Its other reads are those of `acme`.
+ */
+export const GITLAB_WORKSPACE = "lrz";
 
 /** A pending request of an MCP client to act for the reader in `acme`. */
 export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
@@ -265,6 +272,12 @@ export const accountHandlers = [
 	http.get("*/workspaces", () =>
 		HttpResponse.json([
 			workspaceListItem(WORKSPACE, { displayName: "Acme", practicesEnabled: true }),
+			workspaceListItem(GITLAB_WORKSPACE, {
+				id: 2,
+				displayName: "LRZ",
+				providerType: "GITLAB",
+				practicesEnabled: true,
+			}),
 		]),
 	),
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
@@ -405,6 +418,24 @@ const integrations = [
 		connectionState: "ACTIVE",
 	},
 ] satisfies Wire<IntegrationCatalogEntry>[];
+
+const gitLabWorkspace = {
+	...workspace,
+	id: 2,
+	workspaceSlug: GITLAB_WORKSPACE,
+	workspaceAddress: `https://hephaestus.build/w/${GITLAB_WORKSPACE}`,
+	displayName: "LRZ",
+	accountLogin: GITLAB_WORKSPACE,
+	providerType: "GITLAB",
+	kind: "GITLAB",
+	installationId: undefined,
+	serverUrl: "https://gitlab.lrz.de",
+	gitlabWebhookRegistered: true,
+} satisfies Wire<Workspace>;
+
+const gitLabIntegrations = integrations.map((entry) =>
+	entry.kind === "GITHUB" ? { ...entry, kind: "GITLAB", displayName: "GitLab" } : entry,
+);
 
 const connections = integrations.map(
 	({ kind, displayName, connectionId, connectionState }) =>
@@ -558,14 +589,34 @@ const ownActivity = {
  * answer that the reader has not read, the state in which opening the drawer writes the read.
  */
 export function workspaceHandlers() {
-	const conversation = new ConversationFake(WORKSPACE);
-	conversation.add({ kind: "USER", text: "How do I keep a pull request small?" });
-	conversation.add({ kind: "ANSWER", text: "Split it by the reason each change is needed." });
+	const conversations = [WORKSPACE, GITLAB_WORKSPACE].map((slug) => {
+		const conversation = new ConversationFake(slug);
+		conversation.add({ kind: "USER", text: "How do I keep a pull request small?" });
+		conversation.add({ kind: "ANSWER", text: "Split it by the reason each change is needed." });
+		return conversation;
+	});
+	const gitLab = (slug: unknown) => slug === GITLAB_WORKSPACE;
 	return [
-		...conversation.handlers(),
-		http.get("*/workspaces/:workspaceSlug", () => HttpResponse.json(workspace)),
-		http.get("*/workspaces/:workspaceSlug/connections/catalog", () =>
-			HttpResponse.json(integrations),
+		...conversations.flatMap((conversation) => conversation.handlers()),
+		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
+			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabWorkspace : workspace),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/catalog", ({ params }) =>
+			HttpResponse.json(gitLab(params.workspaceSlug) ? gitLabIntegrations : integrations),
+		),
+		// All projects: choosing only the listed ones saves at once, and widening asks first.
+		http.get("*/workspaces/:workspaceSlug/repositories/selection", () =>
+			HttpResponse.json({ repositorySelection: "ALL" }),
+		),
+		http.get("*/workspaces/:workspaceSlug/repositories/stopped", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId", ({ params }) =>
+			HttpResponse.json({
+				id: Number(params.connectionId),
+				kind: "GITLAB",
+				displayName: "GitLab",
+				state: "ACTIVE",
+				createdAt: CREATED,
+			} satisfies Wire<ConnectionDetail>),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json(connections)),
 		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json(["acme/app"])),

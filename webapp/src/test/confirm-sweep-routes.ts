@@ -4,7 +4,7 @@ import { isRecord } from "@/lib/is-record";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import type { SweptRoute } from "@/test/confirm-sweep";
-import { MCP_REQUEST } from "@/test/confirm-sweep-fixtures";
+import { GITLAB_WORKSPACE, MCP_REQUEST } from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
 
 type RouteId = keyof FileRoutesById;
@@ -122,6 +122,14 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
+/** The pages that differ in a workspace that follows a GitLab group. */
+export const GITLAB_WORKSPACE_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/admin/integrations/scm": {
+		url: `/w/${GITLAB_WORKSPACE}/admin/integrations/scm`,
+		heading: "Source control",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
 export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/": {
 		url: "/w/acme/admin/practices",
@@ -199,6 +207,7 @@ export const SWEPT_ROUTE_IDS: readonly string[] = [
 	ACCOUNT_ROUTES,
 	INSTANCE_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
+	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
 	MEMBER_ROUTES,
 ].flatMap((group) => Object.keys(group));

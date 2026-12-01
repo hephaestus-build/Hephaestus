@@ -226,7 +226,7 @@ function ReviewTimingSection({
 					id="start-from-activity"
 					checked={workspace.startsFromActivity}
 					disabled={workspace.isSaving}
-					data-agent-confirm="Starts or stops reviews when connected work reaches a reviewed event in this workspace."
+					data-agent-confirm="Starts or stops reviews when connected work reaches an event that a practice reviews on, in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
 						details.cancel();
