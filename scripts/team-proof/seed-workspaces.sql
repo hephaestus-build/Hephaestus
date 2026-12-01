@@ -20,7 +20,18 @@ SELECT w.id, a.id, 'OWNER', 'PERSON', false, false, 0, false, now()
 FROM workspace w CROSS JOIN account a
 WHERE w.id IN (987100, 987101) AND a.display_name IN ('capacity-bench-000', 'capacity-bench-001')
 ON CONFLICT DO NOTHING;
+-- A and B of the cast: current members of lf-proof.
+INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected, onboarding_seen_revision, public_activity_seen, joined_at)
+SELECT 987100, a.id, 'MEMBER', 'PERSON', false, false, 0, false, now()
+FROM account a
+WHERE a.display_name IN ('capacity-bench-002', 'capacity-bench-003')
+ON CONFLICT DO NOTHING;
 DO $$ BEGIN
+    IF (SELECT count(*) FROM membership m JOIN account a ON a.id = m.account_id
+        WHERE m.workspace_id = 987100 AND m.role = 'MEMBER' AND a.status = 'ACTIVE'
+          AND a.display_name IN ('capacity-bench-002', 'capacity-bench-003')) <> 2 THEN
+        RAISE EXCEPTION 'A and B must be active members of lf-proof';
+    END IF;
     IF (SELECT count(*) FROM workspace WHERE id IN (987100, 987101) AND status = 'ACTIVE') <> 2 THEN
         RAISE EXCEPTION 'Proof workspaces missing';
     END IF;
