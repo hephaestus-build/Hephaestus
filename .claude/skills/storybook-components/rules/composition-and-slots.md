@@ -140,9 +140,8 @@ The kit has no `timeline`, no `stepper`, and no `data-table`.
 None is worth a dependency.
 A vertical rail of steps is a border and rounded spans (`webapp/src/components/practice-vocabulary/DeliveryTrace.tsx`).
 
-Some primitives are vendored *and* locally modified.
-Each such file states this in a header comment.
-Thus, the next re-vendor restores the change instead of dropping it. Find them with
-`grep -rl "Diverges from the shadcn registry" webapp/src/components/ui` before you work around a
-defect — the divergence is fixed there once rather than hand-rolled at each call site. Editing
-anything under `ui/` is gated by `webapp/AGENTS.md` § Ask first.
+`webapp/src/components/ui/` is our primitive layer (ADR 0171), not a registry install.
+Fix a defect there once, with its story, rather than at each call site.
+A header comment that says "Diverges from the shadcn registry" predates ADR 0171.
+It still explains why the file differs from upstream shadcn.
+Editing anything under `ui/` is gated by `webapp/AGENTS.md` § Ask first.

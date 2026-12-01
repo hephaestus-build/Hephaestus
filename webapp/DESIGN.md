@@ -174,7 +174,7 @@ Check: the callback has the part's own type, and the primitive's story asserts `
 ADR 0171 makes the primitive stories the proof of UI SDK's behavior in our look.
 Each primitive has a story file that names its [APG pattern](https://www.w3.org/WAI/ARIA/apg/patterns/).
 Its play functions assert the keys, the name, the role and the state attributes of that pattern.
-Today, 37 of the 52 primitives have no story file, among them `checkbox`, `tabs`, `radio-group` and `dialog`.
+Today, 42 of the 52 primitives have no story file of their own, among them `checkbox`, `tabs`, `radio-group` and `dialog`.
 
 Check: a gate that lists each `ui/*.tsx` file with no story, with a shrink-only allowlist.
 
