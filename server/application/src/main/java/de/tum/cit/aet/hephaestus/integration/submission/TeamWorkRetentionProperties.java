@@ -15,9 +15,21 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties(prefix = "hephaestus.team-work")
 public record TeamWorkRetentionProperties(
         @DefaultValue("P6M") Period keepAfterCourseEnd) {
+    private static final long MAX_MONTHS = 120;
+    private static final int MAX_DAYS = 3660;
+
     public TeamWorkRetentionProperties {
         if (keepAfterCourseEnd.isNegative()) {
             throw new IllegalArgumentException("hephaestus.team-work.keep-after-course-end must not be negative");
         }
+        if (tooLong(keepAfterCourseEnd)) {
+            throw new IllegalArgumentException("hephaestus.team-work.keep-after-course-end must be at most 10 years");
+        }
+    }
+
+    /** The months part and the days part are checked apart, so no combination of them overflows a date. */
+    @SuppressWarnings("JavaPeriodGetDays") // The days part is bounded beside the months part on purpose.
+    private static boolean tooLong(Period period) {
+        return period.toTotalMonths() > MAX_MONTHS || period.getDays() > MAX_DAYS;
     }
 }

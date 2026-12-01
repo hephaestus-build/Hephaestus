@@ -240,6 +240,17 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(audit(course)).isEmpty();
     }
 
+    /** A date outside 2000 to 2100 is a typing mistake: 400, and nothing is stored or recorded. */
+    @Test
+    void shouldRefuseACourseEndOutsideTheSupportedRange() {
+        for (LocalDate date : List.of(LocalDate.of(1999, 12, 31), LocalDate.of(2101, 1, 1))) {
+            put(course, token(admin), date, true).expectStatus().isBadRequest().expectBody(Void.class);
+        }
+
+        assertThat(stored(course)).isNull();
+        assertThat(audit(course)).isEmpty();
+    }
+
     /** R12: without a course end, GET shows the instance's keep period and nothing else. */
     @Test
     void shouldReadNoCourseEndWhileNoneIsSet() {

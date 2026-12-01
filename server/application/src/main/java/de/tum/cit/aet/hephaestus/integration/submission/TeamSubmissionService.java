@@ -48,7 +48,7 @@ import tools.jackson.databind.ObjectMapper;
  * Stores the work that a project team submits as immutable versions (ADR 0165).
  *
  * <p>A submission locks, in this order: the person-data copy fence, the workspace, the account, the team's key, the
- * member row, the team, the team's submissions, the item and its versions. Only the first wait has no bound, and it
+ * member row, the team, the workspace's course end (shared), the team's submissions, the item and its versions. Only the first wait has no bound, and it
  * holds nothing. An erasure, a leave and a removal that run beside a submission then wait for it and end what it stored,
  * or came first and refuse it.
  */

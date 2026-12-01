@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.submission.dto.TeamWorkRetentionDTO;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
@@ -19,6 +20,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * A workspace's course end, which ends the time its project teams' submitted work is kept (ADR 0165, policy P4). Each
@@ -36,6 +39,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class TeamWorkRetentionService {
 
     private static final Logger log = LoggerFactory.getLogger(TeamWorkRetentionService.class);
+
+    /** The range of a course end: a date outside it is a typing mistake, and far dates overflow the date arithmetic. */
+    private static final LocalDate EARLIEST_COURSE_END = LocalDate.of(2000, 1, 1);
+
+    private static final LocalDate LATEST_COURSE_END = LocalDate.of(2100, 12, 31);
 
     private final TeamWorkRetentionRepository retention;
     private final TeamWorkRetentionProperties properties;
@@ -56,6 +64,10 @@ public class TeamWorkRetentionService {
      */
     public TeamWorkRetentionDTO set(long workspaceId, LocalDate courseEndsOn, boolean confirmed) {
         holdForChange(workspaceId);
+        if (courseEndsOn.isBefore(EARLIEST_COURSE_END) || courseEndsOn.isAfter(LATEST_COURSE_END)) {
+            throw new InvalidInputException(
+                    "The course end must be between " + EARLIEST_COURSE_END + " and " + LATEST_COURSE_END + ".");
+        }
         @Nullable LocalDate before = retention.findCourseEnd(workspaceId).orElse(null);
         Instant keepUntil = keepUntil(courseEndsOn);
         long shortened = retention.countShortened(workspaceId, keepUntil);
@@ -79,12 +91,13 @@ public class TeamWorkRetentionService {
                                     after));
         }
         // A restore from a backup taken before this change brings the later ends back; the recovery runbook reads this.
-        log.info(
+        // Written after the commit: a change that does not commit leaves no record.
+        afterCommit(() -> log.info(
                 "team_work.retention.changed: workspaceId={}, courseEndsOn={}, keepUntil={}, versionsShortened={}",
                 workspaceId,
                 courseEndsOn,
                 keepUntil,
-                moved);
+                moved));
         return describe(workspaceId, courseEndsOn);
     }
 
@@ -98,9 +111,18 @@ public class TeamWorkRetentionService {
                 workspaceId,
                 workspaceId,
                 new TeamWorkRetentionAuditSnapshot(before)));
-        log.info(
+        afterCommit(() -> log.info(
                 "team_work.retention.changed: workspaceId={}, courseEndsOn=null, keepUntil=null, versionsShortened=0",
-                workspaceId);
+                workspaceId));
+    }
+
+    private static void afterCommit(Runnable action) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     /**

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +24,17 @@ class TeamWorkRetentionTest {
     void shouldKeepWorkUntilTheEndOfTheCourseEndDayWhenTheKeepPeriodIsZero() {
         assertThat(TeamWorkRetentionService.keepUntil(LocalDate.of(2026, 12, 14), Period.ZERO))
                 .isEqualTo(Instant.parse("2026-12-15T00:00:00Z"));
+    }
+
+    @Test
+    void shouldAcceptTenYearsAndRefuseALongerPeriod() {
+        assertThat(new TeamWorkRetentionProperties(Period.ofYears(10)).keepAfterCourseEnd())
+                .isEqualTo(Period.ofYears(10));
+        for (Period tooLong : List.of(Period.of(10, 1, 0), Period.ofDays(3661), Period.ofYears(999_999_999))) {
+            assertThatThrownBy(() -> new TeamWorkRetentionProperties(tooLong))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("at most 10 years");
+        }
     }
 
     @Test
