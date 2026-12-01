@@ -280,11 +280,54 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 	}
 }
 
+/** What the page tools read on a route, and how much of it `query` reached. */
+export interface RouteRead extends Omit<SweepReport, "writes"> {
+	/** The serialized result of `snapshot()` and of `query({ closed: true })`, every field included. */
+	text: string;
+}
+
+/**
+ * Renders a signed-in route, lets `prepare` act as the person, such as opening every result, and
+ * returns everything that `snapshot` and `query({ closed: true })` give a page tool there. The
+ * other-person sweep (ADR 0170 § Confirmation) searches it for another person's text.
+ */
+export async function readRoute(
+	{ url: path, heading }: SweptRoute,
+	prepare?: () => Promise<void>,
+): Promise<RouteRead> {
+	const { pageBridge } = await import("@/lib/page-tools/bridge");
+	const { agent } = await pageBridge();
+	const { queryClient, router } = renderRouteAtWithRouter(path);
+	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	await prepare?.();
+	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+	try {
+		await settle(queryClient, router);
+		const onPage = closedPlacesOnPage();
+		const snapshot = agent.snapshot();
+		decided.length = 0;
+		const found = await agent.query({ closed: true });
+		await settle(queryClient, router);
+		if ("error" in found) {
+			throw new Error(`${path}: query({ closed: true }) failed: ${found.error}`);
+		}
+		return {
+			text: JSON.stringify([snapshot, found]),
+			entries: found.filter((entry) => entry.component !== "more" && entry.offPage !== true).length,
+			cut: found.some((entry) => entry.component === "more"),
+			places: { onPage, opened: decided.length },
+		};
+	} finally {
+		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+	}
+}
+
 /**
  * Asserts that the sweep saw the whole route (ADR 0170 § Confirmation): `query` reached every closed
  * place of the page, without its walk limit or its cut.
  */
-function expectWholePage(report: SweepReport) {
+export function expectWholePage(report: Omit<SweepReport, "writes">) {
 	expect(report.cut, `query cut its result at ${QUERY_CUT} entries`).toBe(false);
 	expect(
 		report.places.opened,

@@ -218,6 +218,22 @@ export const Default: Story = {
 };
 
 /**
+ * A question that carried the page it was asked on says so under its words (ADR 0170 decision 6). The
+ * others say nothing.
+ */
+export const QuestionThatCarriedThePage: Story = {
+	args: {
+		carriedPages: new Map([[FOLLOW_UP.requestId ?? "", "Your feedback on this work"]]),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText(/^Sent with the page/u)).toHaveLength(1);
+		await expect(canvas.getByText(/^Sent with the page/u)).toHaveTextContent(
+			"Sent with the page Your feedback on this work",
+		);
+	},
+};
+
+/**
  * Reply in thread opens the thread with its composer in focus. Each message's controls name the
  * message, so a screen reader's list of buttons tells them apart.
  */

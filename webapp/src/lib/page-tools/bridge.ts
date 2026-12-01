@@ -1,11 +1,20 @@
 import type { createAgent, registerTools } from "@ui-sdk/react/agent";
+import type { createHistory } from "@ui-sdk/react/history";
 
 import { allowPageStep } from "./allow";
 
 interface PageBridge {
 	agent: ReturnType<typeof createAgent>;
 	registerTools: typeof registerTools;
+	/**
+	 * The page's one history of values and open states (ADR 0170 decision 8). It records from the
+	 * bridge's start, so **Revert** covers what Hephaestus staged and what a browser assistant set alike.
+	 */
+	history: ReturnType<typeof createHistory>;
 }
+
+/** The state keys that a page tool can change and **Revert** puts back. */
+export const PAGE_TOOL_KEYS = ["value", "checked", "pressed", "open"] as const;
 
 let bridge: Promise<PageBridge> | undefined;
 
@@ -15,9 +24,15 @@ let bridge: Promise<PageBridge> | undefined;
  * reloads; it acts only when a tool is called.
  */
 export async function pageBridge(): Promise<PageBridge> {
-	bridge ??= import("@ui-sdk/react/agent").then(({ createAgent, registerTools }) => ({
-		agent: createAgent({ allow: allowPageStep }),
-		registerTools,
-	}));
+	bridge ??= Promise.all([import("@ui-sdk/react/agent"), import("@ui-sdk/react/history")]).then(
+		([{ createAgent, registerTools }, { createHistory }]) => {
+			const agent = createAgent({ allow: allowPageStep });
+			return {
+				agent,
+				registerTools,
+				history: createHistory(agent, { keys: [...PAGE_TOOL_KEYS] }),
+			};
+		},
+	);
 	return bridge;
 }
