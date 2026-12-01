@@ -3625,8 +3625,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     /**
      * Delivers each item's versions in order, as the serial consumer does, while different items and a manual request
-     * can compete for admission. Each worker holds two connections (delivery and synchronous listener), so four fit
-     * the test pool.
+     * can compete for admission.
      */
     private void burst(List<Prepared> items, int rounds) throws Exception {
         // Closing the pool waits for every delivery, also after one failed: a delivery still running would hold its
