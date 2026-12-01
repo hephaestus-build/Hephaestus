@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -311,7 +312,8 @@ public class PersonDataService {
     private void runSteps(UUID id, boolean recovery) {
         requireJournalProof(id, recovery);
         TransactionTemplate tx = new TransactionTemplate(transactions);
-        String activeStore = "inventory";
+        // The store whose call runs, so an event names a store only when the failure came from it.
+        var activeStore = new AtomicReference<@Nullable String>();
         try {
             var admission = hold.erase();
             try (admission) {
@@ -337,11 +339,11 @@ public class PersonDataService {
                 if (frozen.isEmpty() || !frozen.keySet().equals(inventory))
                     throw new IllegalStateException("Erasure contributor inventory changed");
                 for (var store : registry.stores()) {
-                    activeStore = store.store();
+                    activeStore.set(store.store());
                     store.prepareErasure(Objects.requireNonNull(frozen.get(store.store())), admitted.scope());
+                    activeStore.set(null);
                 }
                 for (var store : registry.stores()) {
-                    activeStore = store.store();
                     Boolean proceed = tx.execute(status -> {
                         PersonDataRequest r = lockAdmittedErasure(id);
                         if (r == null) return false;
@@ -349,9 +351,11 @@ public class PersonDataService {
                         // A newer replica erased a store of its own while this pass ran; leave the rest to it.
                         if (deferredToNewerRelease(id, inventory, Set.of(), completed.keySet())) return false;
                         if (!completed.containsKey(store.store()) || !store.selectionMustStayUnchanged()) {
+                            activeStore.set(store.store());
                             long count = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                     .call(() ->
                                             store.erase(Objects.requireNonNull(frozen.get(store.store())), scope(r)));
+                            activeStore.set(null);
                             // The database clock, which every runtime shares.
                             Instant erasedAt = Objects.requireNonNull(
                                             jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
@@ -385,16 +389,21 @@ public class PersonDataService {
         } catch (JournalPendingException pending) {
             throw pending;
         } catch (RuntimeException exception) {
+            @Nullable String store = activeStore.get();
             // Another transaction, such as a workspace purge, held a row or a lock past the bound. The pass ends
             // without a failure, and a later one continues from the store.
             if (isLockTimeout(exception)) {
                 meters.counter(CoreMetrics.PERSON_DATA_ERASURE_DEFERRALS).increment();
-                log.atWarn()
+                var deferred = log.atWarn()
                         .addKeyValue("event.name", "person_data.erasure.deferred")
-                        .addKeyValue("person_data.request.id", id)
-                        .addKeyValue("person_data.store", activeStore)
-                        .log("Person data erasure left for a later pass: another transaction holds a lock that the"
-                                + " store needs");
+                        .addKeyValue("person_data.request.id", id);
+                if (store == null)
+                    deferred.log("Person data erasure left for a later pass: another transaction holds a row that the"
+                            + " pass itself needs, such as the request or its accounts");
+                else
+                    deferred.addKeyValue("person_data.store", store)
+                            .log("Person data erasure left for a later pass: another transaction holds a lock that the"
+                                    + " store needs");
                 return;
             }
             boolean temporary = isTemporaryFailure(exception);
@@ -415,13 +424,13 @@ public class PersonDataService {
                 if (failed)
                     meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES).increment();
                 var event = failed ? log.atError() : log.atWarn();
+                if (store != null) event = event.addKeyValue("person_data.store", store);
                 event.addKeyValue(
                                 "event.name",
                                 retry
                                         ? "person_data.erasure.retry_pending"
                                         : failed ? "person_data.erasure.failed" : "person_data.erasure.cleanup_failed")
                         .addKeyValue("person_data.request.id", id)
-                        .addKeyValue("person_data.store", activeStore)
                         .addKeyValue("error.type", exception.getClass().getName())
                         .addKeyValue("person_data.failure_recorded", failureState != null)
                         .log(

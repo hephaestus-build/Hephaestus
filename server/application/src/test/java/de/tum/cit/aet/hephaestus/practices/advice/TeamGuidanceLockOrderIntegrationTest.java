@@ -6,10 +6,12 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
@@ -17,6 +19,8 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -58,6 +62,9 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private PersonDataService personData;
 
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
@@ -226,6 +233,49 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
             blocker.rollback();
             purge.get(30, TimeUnit.SECONDS);
         }
+    }
+
+    @Test
+    void shouldEndTheErasurePassAtThePoolBoundAndRemoveTheTextInALaterPass() throws Exception {
+        UUID revision = sourced(teams.version(course, board, student));
+        UUID request = admitErasure();
+
+        List<Map<String, Object>> deferred;
+        try (var holder = session()) {
+            number(holder, "SELECT 1 FROM (SELECT public.lock_team_redaction()) taken");
+            // The pool's lock bound is 10 s: the pass gives up on the lock, and the holder never ends during it.
+            deferred = LoggedEvents.during(
+                    PersonDataService.class,
+                    "person_data.erasure.deferred",
+                    () -> assertThat(CompletableFuture.runAsync(() -> personData.run(request)))
+                            .succeedsWithin(Duration.ofSeconds(30)));
+            assertThat(text(revision)).as("the step applied nothing").isEqualTo(TeamStorageData.GUIDANCE);
+            holder.rollback();
+        }
+
+        assertThat(deferred)
+                .singleElement()
+                .satisfies(event -> assertThat(event).containsEntry("person_data.store", "team_advice_revision"));
+        assertThat(jdbc.queryForMap("SELECT state, failure_code FROM person_data_request WHERE id = ?", request))
+                .containsEntry("state", "ERASING")
+                .containsEntry("failure_code", null);
+        personData.run(request);
+        assertThat(jdbc.queryForObject("SELECT state FROM person_data_request WHERE id = ?", String.class, request))
+                .isEqualTo("COMPLETE");
+        assertThat(text(revision)).isNull();
+    }
+
+    private UUID admitErasure() {
+        var administrator = AccountFixtures.withStatus("Operator", Account.Status.ACTIVE);
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        UUID id = personData
+                .preview(administratorId, student, List.of())
+                .request()
+                .getId();
+        personData.requestErasure(id, administratorId, true, false);
+        return id;
     }
 
     private static void execute(Connection session, String sql) throws SQLException {
