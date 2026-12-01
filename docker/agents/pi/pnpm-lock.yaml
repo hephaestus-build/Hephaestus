@@ -7,6 +7,7 @@ settings:
 overrides:
   undici@>=8.0.0 <8.13.0: 8.13.0
   minimatch@>=11.0.0 <11.0.9: 11.0.9
+  cross-spawn@>=7.0.0 <7.1.0: 7.1.0
 
 patchedDependencies:
   '@earendil-works/pi-ai@1.6.0': 27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7
@@ -386,8 +387,8 @@ packages:
     resolution: {integrity: sha512-2uNTXIuTTxk7ciZgAU1BQcgnchcG0xXnrs6jzkQfj9SsRa9M2s5zE8WT96hS6KmG4MzWHSrvH43DF1m4XRkrFg==}
     engines: {node: '>=22'}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.0:
+    resolution: {integrity: sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==}
     engines: {node: '>= 8'}
 
   data-uri-to-buffer@4.0.1:
@@ -911,7 +912,7 @@ snapshots:
       '@silvia-odwyer/photon-node': 0.3.4
       brace-expansion: 5.0.12
       chalk: 6.0.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.0
       diff: 8.0.4
       highlight.js: 10.7.3
       hosted-git-info: 9.0.3
@@ -940,7 +941,7 @@ snapshots:
 
   '@earendil-works/pi-mcp@1.6.0':
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.0
 
   '@earendil-works/pi-schema@1.6.0': {}
 
@@ -1108,7 +1109,7 @@ snapshots:
 
   chalk@6.0.0: {}
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.0:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
