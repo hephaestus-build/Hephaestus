@@ -670,8 +670,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         erasure.get(60, TimeUnit.SECONDS);
 
         assertThat(state(stored[0])).isEqualTo("AVAILABLE");
-        assertThat(count(
-                        "SELECT count(*) FROM team_item_version WHERE id = ? AND submitted_by IS NULL", stored[0]))
+        assertThat(count("SELECT count(*) FROM team_item_version WHERE id = ? AND submitted_by IS NULL", stored[0]))
                 .isOne();
         assertThat(count("SELECT count(*) FROM team_snapshot WHERE version_id = ?", stored[0]))
                 .isOne();
