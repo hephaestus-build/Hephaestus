@@ -17,6 +17,7 @@ const ready: WorkspaceSetupFacts = {
 	feedbackMode: {
 		status: "known",
 		approveFirst: 0,
+		onRequest: 0,
 		automatic: 3,
 		off: 0,
 		defaultMode: "APPROVE_FIRST",
@@ -99,6 +100,7 @@ describe("workspace setup summary", () => {
 			feedbackMode: {
 				status: "known",
 				approveFirst: 0,
+				onRequest: 0,
 				automatic: 0,
 				off: 0,
 				defaultMode: "APPROVE_FIRST",
@@ -111,7 +113,14 @@ describe("workspace setup summary", () => {
 	it("marks feedback off for every practice as incomplete", () => {
 		const row = workspaceSetupRows({
 			...ready,
-			feedbackMode: { status: "known", approveFirst: 0, automatic: 0, off: 3, defaultMode: "OFF" },
+			feedbackMode: {
+				status: "known",
+				approveFirst: 0,
+				onRequest: 0,
+				automatic: 0,
+				off: 3,
+				defaultMode: "OFF",
+			},
 		}).find((candidate) => candidate.id === "feedbackMode");
 		expect(row?.status).toBe("incomplete");
 	});

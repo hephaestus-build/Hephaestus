@@ -86,6 +86,9 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     WorkspaceRepository workspaces;
 
+    @Autowired
+    FeedbackModeRollupService rollups;
+
     @Test
     void shouldKeepReviewEligibilityWhenFeedbackIsOff() {
         var owner = persistUser("mode-owner");
@@ -143,6 +146,42 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(FeedbackMode.AUTOMATIC);
         assertThat(reloaded.getCurrentVersion().getId()).isEqualTo(versionId);
         assertThat(presenter.history(reloaded)).hasSize(1);
+    }
+
+    @Test
+    void shouldSetOnRequestOnAPracticeAndItsGroupCountItAndReturnToTheInheritedMode() {
+        var owner = persistUser("mode-owner");
+        var workspace = createWorkspace("mode-on-request", "Modes", "mode-on-request-org", AccountType.ORG, owner);
+        var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        var group = groups.createGroup(ctx, "asked", new GroupAttributes("Asked", null, null, null, null), true);
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(),
+                "asked-review",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                group.getId(),
+                0,
+                null));
+
+        service.setFeedbackMode(ctx, practice.getSlug(), FeedbackMode.ON_REQUEST);
+        assertThat(practices.findById(practice.getId()).orElseThrow().getFeedbackMode())
+                .isEqualTo(FeedbackMode.ON_REQUEST);
+        assertThat(rollups.rollup(workspace.getId()).onRequest()).isEqualTo(1);
+
+        // The group's On request reaches the practice once the practice stops setting its own mode.
+        groups.setFeedbackMode(ctx, group.getSlug(), FeedbackMode.ON_REQUEST);
+        service.setFeedbackMode(ctx, practice.getSlug(), null);
+        assertThat(FeedbackModeResolver.resolvePractice(
+                                service.getPractice(ctx, practice.getSlug()), FeedbackMode.AUTOMATIC)
+                        .mode())
+                .isEqualTo(FeedbackMode.ON_REQUEST);
+
+        groups.setFeedbackMode(ctx, group.getSlug(), null);
+        assertThat(FeedbackModeResolver.resolvePractice(
+                                service.getPractice(ctx, practice.getSlug()), FeedbackMode.AUTOMATIC)
+                        .mode())
+                .isEqualTo(FeedbackMode.AUTOMATIC);
+        assertThat(rollups.rollup(workspace.getId()).onRequest()).isZero();
     }
 
     @Test

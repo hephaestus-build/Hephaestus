@@ -96,7 +96,12 @@ function bucketOf(
 }
 
 function countByFeedbackMode(practices: readonly Practice[]): Record<FeedbackMode, number> {
-	const counts: Record<FeedbackMode, number> = { OFF: 0, APPROVE_FIRST: 0, AUTOMATIC: 0 };
+	const counts: Record<FeedbackMode, number> = {
+		OFF: 0,
+		ON_REQUEST: 0,
+		APPROVE_FIRST: 0,
+		AUTOMATIC: 0,
+	};
 	for (const practice of practices) {
 		counts[practice.feedbackMode.effective] += 1;
 	}

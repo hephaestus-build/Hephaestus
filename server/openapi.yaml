@@ -21445,6 +21445,7 @@ components:
       type: string
       enum:
       - "OFF"
+      - ON_REQUEST
       - APPROVE_FIRST
       - AUTOMATIC
     FeedbackModeAssignment:
@@ -21476,11 +21477,15 @@ components:
         "off":
           type: integer
           format: int32
+        onRequest:
+          type: integer
+          format: int32
       required:
       - approveFirst
       - automatic
       - defaultMode
       - "off"
+      - onRequest
     FeedbackModeSource:
       type: string
       enum:
@@ -21667,6 +21672,7 @@ components:
       - EMPTY_AFTER_SANITIZE
       - INSTANCE_SILENCED
       - FEEDBACK_OFF
+      - FEEDBACK_ON_REQUEST
       - WORKSPACE_DISABLED
       - WORKSPACE_DELIVERY_PAUSED
       - STALE_ROLLOUT_REVISION

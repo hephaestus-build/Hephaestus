@@ -35,7 +35,7 @@ class SetPracticeFeedbackModeTool implements McpTool {
             {"type": "object", "required": ["slug", "feedbackMode"], "additionalProperties": false,
              "properties": {
                "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
-               "feedbackMode": {"enum": ["OFF", "APPROVE_FIRST", "AUTOMATIC", null],
+               "feedbackMode": {"enum": ["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC", null],
                  "description": "null makes the practice inherit its group's or the workspace's mode"}}}
             """;
 
@@ -56,9 +56,10 @@ class SetPracticeFeedbackModeTool implements McpTool {
                 new McpTools.Text(
                         "set_practice_feedback_mode",
                         "Set a practice's feedback mode",
-                        "Sets how a practice's feedback reaches people: OFF, APPROVE_FIRST (an admin approves each one) or"
-                                + " AUTOMATIC, or null to inherit. Undo it with this tool and the earlier feedbackMode.override"
-                                + " from get_practice."),
+                        "Sets how a practice's feedback reaches people: OFF, ON_REQUEST (reviewed, but never sent on the"
+                                + " work or unasked), APPROVE_FIRST (an admin approves each one) or AUTOMATIC, or null"
+                                + " to inherit. Undo it with this tool and the earlier feedbackMode.override from"
+                                + " get_practice."),
                 INPUT_SCHEMA,
                 McpProjections.PRACTICE_SCHEMA,
                 McpTools.Effect.CHANGES);

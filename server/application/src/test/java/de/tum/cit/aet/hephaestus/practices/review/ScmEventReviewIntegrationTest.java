@@ -2655,6 +2655,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var afterChange = newestReview(prepared);
         assertThat(afterChange.getId()).isNotIn(opened.getId(), pushed.getId());
         assertThat(membersOf(workspace, afterChange.getId())).containsOnlyKeys(delivering, off);
+        cancel(afterChange.getId());
+
+        // On request feedback reaches the person who asks, so a push measures it for the newest head.
+        setFeedbackMode(off, FeedbackMode.ON_REQUEST);
+        deliver(
+                prepared,
+                "synchronize",
+                pullRequestPayload(prepared, "e".repeat(40), Instant.now().plusSeconds(180)));
+        closeWindows(prepared);
+        var onRequest = newestReview(prepared);
+        assertThat(onRequest.getId()).isNotIn(opened.getId(), pushed.getId(), afterChange.getId());
+        assertThat(membersOf(workspace, onRequest.getId())).containsOnlyKeys(delivering, off);
     }
 
     @Test

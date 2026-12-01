@@ -36,8 +36,8 @@ describe("groupPracticesByGroup", () => {
 		const [hygiene, testing] = groups;
 		assert(hygiene);
 		assert(testing);
-		expect(hygiene.counts).toStrictEqual({ OFF: 0, APPROVE_FIRST: 1, AUTOMATIC: 1 });
-		expect(testing.counts).toStrictEqual({ OFF: 1, APPROVE_FIRST: 0, AUTOMATIC: 0 });
+		expect(hygiene.counts).toStrictEqual({ OFF: 0, ON_REQUEST: 0, APPROVE_FIRST: 1, AUTOMATIC: 1 });
+		expect(testing.counts).toStrictEqual({ OFF: 1, ON_REQUEST: 0, APPROVE_FIRST: 0, AUTOMATIC: 0 });
 	});
 
 	it("keys the no-group bucket so it can be rendered, and leaves it without a group", () => {

@@ -26,7 +26,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackClosedBy;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -192,8 +194,11 @@ public class PracticePageFeedbackService {
                 .map(piece -> {
                     var support = Objects.requireNonNull(evidence.get(piece.getId()));
                     Practice practice = practices.get(support.getFirst().getPracticeId());
+                    // A card shows only while its practice's mode allows the page unasked, so a narrowing hides
+                    // cards already read (ADR 0137 decision 13).
                     if (practice == null
-                            || FeedbackModeResolver.effectiveModeOf(practice, workspaceMode) == FeedbackMode.OFF) {
+                            || !FeedbackPlaces.of(FeedbackModeResolver.effectiveModeOf(practice, workspaceMode))
+                                    .allowsUnasked(FeedbackDestination.PRACTICE_PAGE)) {
                         return null;
                     }
                     boolean hidden = withdrawn.containsKey(piece.getId());

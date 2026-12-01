@@ -11,12 +11,12 @@ import {
 	feedbackModeTotal,
 } from "./practice-feedback-mode";
 
-const rollup = { off: 1, approveFirst: 2, automatic: 1 };
+const rollup = { off: 1, onRequest: 1, approveFirst: 2, automatic: 1 };
 
 describe("the workspace summary", () => {
 	it("drops the feedback modes the rollup sends at zero, and keeps ladder order", () => {
 		expect(
-			feedbackModeDistribution({ OFF: 3, APPROVE_FIRST: 0, AUTOMATIC: 1 }).map(
+			feedbackModeDistribution({ OFF: 3, ON_REQUEST: 0, APPROVE_FIRST: 0, AUTOMATIC: 1 }).map(
 				({ feedbackMode }) => feedbackMode,
 			),
 		).toStrictEqual(["OFF", "AUTOMATIC"]);
@@ -24,12 +24,12 @@ describe("the workspace summary", () => {
 
 	it("reads as a sentence for the live region, not as middot-separated fragments", () => {
 		expect(feedbackModeDistributionSentence(feedbackModeCounts(rollup))).toBe(
-			"4 practices: 1 set to off, 2 set to approve first and 1 set to automatic.",
+			"5 practices: 1 set to off, 1 set to on request, 2 set to approve first and 1 set to automatic.",
 		);
 	});
 
 	it("says something rather than nothing for a workspace with no practices", () => {
-		const none = feedbackModeCounts({ off: 0, approveFirst: 0, automatic: 0 });
+		const none = feedbackModeCounts({ off: 0, onRequest: 0, approveFirst: 0, automatic: 0 });
 		expect(feedbackModeDistributionSentence(none)).toBe("No practices yet.");
 		expect(feedbackModeTotal(none)).toBe(0);
 	});

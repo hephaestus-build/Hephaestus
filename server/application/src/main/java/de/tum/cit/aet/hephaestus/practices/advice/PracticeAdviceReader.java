@@ -7,8 +7,10 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdviceAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.AdvicePrior;
 import de.tum.cit.aet.hephaestus.practices.spi.AdviceRevisionState;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceRef;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeAdviceReads;
 import de.tum.cit.aet.hephaestus.practices.spi.PriorState;
 import java.util.Arrays;
@@ -109,12 +111,12 @@ public class PracticeAdviceReader implements PracticeAdviceReads {
         return revision.getStaleAt() == null && sourcesOf.size() == revision.getSourceCount();
     }
 
-    /** Table B row 4: feedback is off for the practice, or a source is marked incorrect. */
+    /** Table B row 4: feedback is off or On request for the practice, or a source is marked incorrect. */
     private boolean withheld(PracticeAdvice entry, List<PracticeAdviceSource> sourcesOf) {
         var practiceId = entry.getPracticeId();
-        return modes.effectiveModes(entry.getWorkspaceId(), List.of(practiceId))
-                                .getOrDefault(practiceId, FeedbackMode.OFF)
-                        == FeedbackMode.OFF
+        return !FeedbackPlaces.of(modes.effectiveModes(entry.getWorkspaceId(), List.of(practiceId))
+                                .getOrDefault(practiceId, FeedbackMode.OFF))
+                        .allowsUnasked(FeedbackDestination.PRACTICE_PAGE)
                 || (!sourcesOf.isEmpty()
                         && basis.hasIncorrectResults(
                                 entry.getWorkspaceId(),
