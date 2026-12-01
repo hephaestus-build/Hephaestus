@@ -1,6 +1,6 @@
 # Hephaestus web app
 
-The React 19 SPA: TanStack Router and Query, Tailwind 4, shadcn primitives over Base UI, Vitest and
+The React 19 SPA: TanStack Router and Query, Tailwind 4, our primitives on UI SDK, Vitest and
 Storybook for tests, oxlint and oxfmt for lint and format, Vite for the build.
 
 **Read [`AGENTS.md`](./AGENTS.md) before changing anything here.** It has the commands and the

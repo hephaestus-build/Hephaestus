@@ -354,7 +354,11 @@ export function PasskeySection({
 								checked={status.protectionEnabled}
 								disabled={unavailable}
 								aria-describedby={lockedReasonId}
-								onCheckedChange={onProtection}
+								// The switch shows the saved value, so it refuses the change and asks for it instead.
+								onCheckedChange={(checked, details) => {
+									details.cancel();
+									onProtection(checked);
+								}}
 							/>
 						</Field>
 					</>

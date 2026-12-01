@@ -186,7 +186,15 @@ function GroupActions({
 			<Switch
 				className="hidden sm:inline-flex"
 				checked={!group.excluded}
-				onCheckedChange={(offered) => (offered ? onStatusChange(group, true) : onExclude(group))}
+				// The switch shows the saved choice: an include waits for the server, and an exclude asks first.
+				onCheckedChange={(offered, details) => {
+					details.cancel();
+					if (offered) {
+						onStatusChange(group, true);
+					} else {
+						onExclude(group);
+					}
+				}}
 				disabled={disabled}
 				aria-busy={pending}
 				aria-label={`Include ${group.name} for workspaces`}
@@ -308,9 +316,15 @@ function PracticeActions({
 			<Switch
 				className="hidden sm:inline-flex"
 				checked={practice.offered}
-				onCheckedChange={(offered) =>
-					offered ? onStatusChange(practice, true) : onExclude(practice)
-				}
+				// The switch shows the saved choice, as the group's does.
+				onCheckedChange={(offered, details) => {
+					details.cancel();
+					if (offered) {
+						onStatusChange(practice, true);
+					} else {
+						onExclude(practice);
+					}
+				}}
 				disabled={disabled || parentUnavailable}
 				aria-busy={pending}
 				aria-label={switchLabel}

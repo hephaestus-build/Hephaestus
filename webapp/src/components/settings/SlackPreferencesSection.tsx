@@ -197,7 +197,9 @@ function WorkspacePreferenceRow({
 	// confirmed. Turning it ON only starts collecting from now on, so it stays instant.
 	const [confirmingOff, setConfirmingOff] = useState(false);
 
-	const handleCheckedChange = (checked: boolean) => {
+	// The switch shows the saved value, so it refuses the change and asks for it instead.
+	const handleCheckedChange = (checked: boolean, details: { cancel: () => void }) => {
+		details.cancel();
 		if (checked) {
 			onToggleChannelMessages(workspace.workspaceSlug, true);
 			return;

@@ -40,7 +40,11 @@ export function PracticeFeedbackSection({
 				<Switch
 					id="practice-feedback-delivery"
 					checked={practiceFeedbackDeliveryEnabled}
-					onCheckedChange={onTogglePracticeFeedback}
+					// The switch shows the saved value, so it refuses the change and asks for it instead.
+					onCheckedChange={(checked, details) => {
+						details.cancel();
+						onTogglePracticeFeedback(checked);
+					}}
 					disabled={isLoading}
 					aria-busy={isLoading}
 				/>

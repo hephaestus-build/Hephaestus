@@ -73,7 +73,11 @@ export function WorkspaceFeedbackSendingSettings({
 						id="policy-delivery-active"
 						checked={!paused}
 						disabled={saving}
-						onCheckedChange={(checked) => onSet({ deliveryStatus: checked ? "ACTIVE" : "PAUSED" })}
+						// The switch shows the saved value, so it refuses the change and asks for it instead.
+						onCheckedChange={(checked, details) => {
+							details.cancel();
+							onSet({ deliveryStatus: checked ? "ACTIVE" : "PAUSED" });
+						}}
 					/>
 				</Field>
 				<Field orientation="horizontal">
@@ -95,7 +99,10 @@ export function WorkspaceFeedbackSendingSettings({
 						id="policy-deliver-merged"
 						checked={settings.deliverToMerged}
 						disabled={saving}
-						onCheckedChange={(checked) => onSet({ deliverToMerged: checked })}
+						onCheckedChange={(checked, details) => {
+							details.cancel();
+							onSet({ deliverToMerged: checked });
+						}}
 					/>
 				</Field>
 			</CardContent>

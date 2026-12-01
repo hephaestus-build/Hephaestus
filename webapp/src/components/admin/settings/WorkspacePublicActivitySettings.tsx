@@ -239,7 +239,11 @@ function SettingRow({
 			<ItemActions>
 				<Switch
 					checked={checked}
-					onCheckedChange={(next) => onCheckedChange(next)}
+					// The switch shows the saved value, so it refuses the change and asks for it instead.
+					onCheckedChange={(next, details) => {
+						details.cancel();
+						onCheckedChange(next);
+					}}
 					pending={pending}
 					aria-labelledby={`${id}-title`}
 					aria-describedby={`${id}-description`}

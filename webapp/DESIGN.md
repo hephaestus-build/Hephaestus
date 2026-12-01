@@ -417,24 +417,31 @@ Engineering, accessibility and verification requirements remain in `AGENTS.md` a
 
 ### Behavior layer
 
-UI SDK (`@ui-sdk/react`) supplies the behavior of the primitives in `src/components/ui/`: keyboard, focus, ARIA and open state ([ADR 0171](../docs/decisions/0171-ui-sdk-replaces-base-ui.md)).
-Hephaestus owns the markup, the classes, the tokens and the props.
-Each file in `ui/` imports the UI SDK parts directly, and keeps its exports and props, so a caller never sees the library.
+UI SDK (`@ui-sdk/react` on `@ui-sdk/core`) supplies the behavior of every primitive in `src/components/ui/`: keyboard, focus, ARIA, open state and dismissal ([ADR 0171](../docs/decisions/0171-ui-sdk-replaces-base-ui.md)).
+Hephaestus owns the tokens and the product look.
 The overlays (dialog, alert dialog, sheet, drawer, popover, hover card, tooltip, menu, select and combobox) still use Base UI until they move together.
 
-- Use native HTML when it gives the same roles, names, states and heading levels as the pattern.
-- In new UI, use a UI SDK primitive instead of hand-rolled code. Examples are date input, number input, field and toast.
-- Read the docs that the installed version ships, in `node_modules/@ui-sdk/react/docs/`. Before you use a component, search the [UI SDK issues](https://github.com/vercel-labs/ui/issues) for its name.
+A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@ui-sdk/react/docs/` describe:
+
+- **A root and its parts.** `Tabs`, `TabsList`, `TabsTab`, `TabsPanel`. One part per element, nested as the component page's Composition shows. Do not flatten parts into props.
+- **`render` changes the element.** A `Button` that navigates is `<Button render={<Link to="…" />}>`. There is no `as`, `asChild` or `nativeButton` prop.
+- **State is data.** A part writes its state as attributes (`data-open`, `data-pressed`, `data-selected`, `data-highlighted`, `data-disabled`) and CSS variables (`--anchor-width`, `--accordion-panel-height`). Style it with Tailwind data variants (`data-pressed:bg-muted`) or with `className` as a function of state. Never mirror state into a React prop to pick a class.
+- **Changes come with details.** `onValueChange(value, details)` gives `details.reason`, `details.source` (`keyboard`, `mouse`, `agent`…) and `details.cancel()`. Pass them through. Do not flatten a callback to a boolean.
+- **A component that UI SDK does not ship is a primitive.** Write it with `definePrimitive` and render it with `createParts` from `@ui-sdk/react/primitive`. Do not hand-roll `role="toolbar"`, `"listbox"`, `"tree"`, `"radiogroup"` or `"dialog"` in markup.
+
+`src/styles.css` declares `@layer ui-sdk;` first, so our styles win over the CSS that UI SDK adds.
+Our classes style every part today.
+ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with our tokens.
+That move waits for the overlays: the Base UI overlays carry the same `data-slot` names, so `web.css` would restyle them too.
+
 - A part keeps its own `role`, `data-slot` and state attributes over a prop. To give the element another role, pass it on the element in `render`. Never select on a slot name that a part overwrites.
-- A selected tab carries `data-selected` with no value. Write `data-[selected]:`. shadcn's `data-selected:` matches only `data-selected="true"`.
-- `src/styles.css` declares `@layer ui-sdk;` first, so our styles win over the CSS that UI SDK adds.
+- A boolean state attribute has no value. Tailwind's `data-selected:` matches it. `shadcn/tailwind.css` redefines some variants until it leaves with Base UI: there, write `data-[selected]:`.
+- Before you use a component, search the [UI SDK issues](https://github.com/vercel-labs/ui/issues) for its name.
 
-Never import these:
-
-- `@ui-sdk/*/agent`, outside `src/lib/page-tools/`. That module is the one bridge with the one `allow` (ADR 0170 decision 1). ADR 0170 also decides the `data-agent-*` marks.
-- `@ui-sdk/core/web.css`. Its default focus ring has about 1.3:1 contrast, and our tokens style the parts.
-- `@ui-sdk/web`. Its web components have no JSX types.
-
+Never import `@ui-sdk/*/agent` outside `src/lib/page-tools/`. That module is the one bridge with the one `allow` (ADR 0170 decision 1), and ADR 0170 also decides the `data-agent-*` marks.
+Never import `@ui-sdk/web`: its web components have no JSX types.
+Never import `web.css` from a script: Tailwind's base would reset it.
 `no-restricted-imports` in `.oxlintrc.json` refuses all three, and allows the agent entry only in `src/lib/page-tools/`.
+
 Pin `@ui-sdk/react` and `@ui-sdk/core` to one exact version that the release age in `pnpm-workspace.yaml` accepts.
 Take the version from the npm registry, not from the UI SDK website.

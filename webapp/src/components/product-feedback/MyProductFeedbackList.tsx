@@ -211,7 +211,11 @@ function MyProductFeedbackRow({
 							checked={report.allowPublic}
 							readOnly={busy}
 							aria-describedby={`${id}-allow-public-detail ${id}-message`}
-							onCheckedChange={(next) => onAllowPublicChange(report, next)}
+							// The switch shows the saved value, so it refuses the change and asks for it instead.
+							onCheckedChange={(next, details) => {
+								details.cancel();
+								onAllowPublicChange(report, next);
+							}}
 						/>
 						<FieldContent>
 							<FieldLabel htmlFor={`${id}-allow-public`}>Allow public</FieldLabel>

@@ -111,7 +111,11 @@ export function WeeklyDigestSection({ state }: WeeklyDigestSectionProps) {
 							checked={state.enabled}
 							disabled={busy || (!state.available && !state.enabled)}
 							aria-busy={state.isPending}
-							onCheckedChange={state.onToggle}
+							// The switch shows the saved value, so it refuses the change and asks for it instead.
+							onCheckedChange={(checked, details) => {
+								details.cancel();
+								state.onToggle(checked);
+							}}
 						/>
 					</Field>
 					<Field orientation="responsive">

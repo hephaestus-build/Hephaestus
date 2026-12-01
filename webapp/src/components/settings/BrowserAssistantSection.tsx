@@ -41,7 +41,11 @@ export function BrowserAssistantSection({
 					id="browser-assistant-granted"
 					data-agent-hidden
 					checked={granted}
-					onCheckedChange={(next) => onGrantedChange(next)}
+					// The switch shows the saved value, so it refuses the change and asks for it instead.
+					onCheckedChange={(next, details) => {
+						details.cancel();
+						onGrantedChange(next);
+					}}
 				/>
 			</Field>
 		</section>

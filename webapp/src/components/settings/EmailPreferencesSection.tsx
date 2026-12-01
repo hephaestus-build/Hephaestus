@@ -162,7 +162,11 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 										busy || (!state.preferences.emailAvailable && !state.preferences[choice.key])
 									}
 									aria-busy={state.isPending}
-									onCheckedChange={(checked) => change({ [choice.key]: checked })}
+									onCheckedChange={(checked, details) => {
+										// The switch shows the server's answer, so it stays where it is until the save returns.
+										details.cancel();
+										change({ [choice.key]: checked });
+									}}
 								/>
 							</Field>
 						))}
