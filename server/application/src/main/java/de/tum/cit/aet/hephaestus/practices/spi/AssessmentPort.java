@@ -32,8 +32,9 @@ public interface AssessmentPort {
     /**
      * The observations among {@code resultIds} that a review of {@code teamId} recorded on version {@code versionId} of
      * the team's item {@code teamItemId}, linked to the team, and that the account may read now, by result id (ADR 0165,
-     * ADR 0167 decision 3). The account must be a current member who joined by each observation's seal, the version
-     * must be available, and the item and the team must stand. It reads every check again at each call. It never names
+     * ADR 0167 decision 3): the content audience guard admits the account for each, the version is available, the
+     * item and the team stand, and no active erasure froze the observation. It checks no team membership of its own,
+     * so a caller with a narrower audience applies it first. It reads every check again at each call. It never names
      * why an observation is missing.
      */
     Map<UUID, TeamObservation> teamObservations(

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.result;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort.TeamObservation;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The observations of a team review that a member reads by reference in their own conversation (Ask privately). The
- * version must be available, which also needs its item and its team to stand, and the content audience guard must
- * admit the reader for each observation.
+ * version must be available, which also needs its item and its team to stand, the content audience guard must admit
+ * the reader for each observation, and no active erasure may have frozen it.
  */
 @Service
 @ConditionalOnServerRole
@@ -37,6 +39,7 @@ public class TeamObservationReads {
     private final PracticeVersionRepository practiceVersions;
     private final SubmittedVersions versions;
     private final ContentAudienceGuard audience;
+    private final PersonProcessingSuppression suppression;
 
     @Transactional(readOnly = true)
     public Map<UUID, TeamObservation> read(
@@ -50,7 +53,9 @@ public class TeamObservationReads {
         var version = new SubmittedVersions.Ref(teamItemId, versionId);
         if (versions.states(workspaceId, List.of(version)).get(version) != SubmittedVersions.State.AVAILABLE)
             return Map.of();
-        var readable = audience.readableObservations(workspaceId, resultIds, accountId);
+        var readable = new HashSet<>(audience.readableObservations(workspaceId, resultIds, accountId));
+        // An active erasure deletes a frozen result in a later step than the rows that name its people (#5223).
+        readable.removeAll(suppression.suppressedResults(readable));
         if (readable.isEmpty()) return Map.of();
         var candidates = results.findOfTeamVersion(workspaceId, teamId, versionId.toString(), readable).stream()
                 .filter(Result::isAdmissibleProof)

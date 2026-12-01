@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
@@ -29,8 +30,10 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * in the turn's workspace. The turn stores only the references, never their content.
  *
  * <p>The send, each build of a turn's context and each read check every reference again. An ended version, a removed
- * item or team, and a reader who is no longer a member of the team read as unavailable, with no content. A current
- * member reads the team's whole history, also what came before they joined (ADR 0167 decision 3). A refused send gives one fixed answer, whatever failed, so that a caller cannot learn what exists.
+ * item or team, a reader who is no longer an active member of the team, and an observation that an erasure froze read
+ * as unavailable, with no content. A current member reads the team's whole history, also what came before they joined
+ * (ADR 0167 decision 3). Workspace staff outside the team read team content on their own routes, not here. A refused
+ * send gives one fixed answer, whatever failed, so that a caller cannot learn what exists.
  */
 @Component
 @ConditionalOnServerRole
@@ -43,6 +46,7 @@ public class ConversationAnchors {
     private static final Logger log = LoggerFactory.getLogger(ConversationAnchors.class);
 
     private final ProjectTeamMembership teams;
+    private final ContentAudienceGuard audience;
     private final TeamItems teamItems;
     private final SubmittedVersions versions;
     private final AssessmentPort assessments;
@@ -105,6 +109,8 @@ public class ConversationAnchors {
         boolean readable = team != null
                 && work != null
                 && teams.isCurrentMember(workspaceId, team, accountId)
+                // The guard adds the account's status. Staff outside the team stay out through the membership above.
+                && audience.mayReadTeam(workspaceId, team, accountId)
                 && teamItems
                         .teamOf(workspaceId, work.teamItemId())
                         .filter(team::equals)

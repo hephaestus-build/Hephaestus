@@ -2,12 +2,20 @@ package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.conversation.ConversationAnchorUseDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationAnchors;
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
+import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
+import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -21,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -31,13 +40,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Ask privately (MENTOR-C RV3-DESIGN § 10, TEAM-PROOF rows 7b and 7c): a member attaches the team's work at one version
- * and observations of its team review to a question in their own conversation. A team review is written with SQL as a
- * copy of a personal one, as in {@code SealedReviewReadsIntegrationTest}.
+ * Ask privately (#5411, proof rows 7b and 7c): a member attaches the team's work at one version and observations of its
+ * team review to a question in their own conversation. A team review is written with SQL as a copy of a personal one,
+ * as in {@code SealedReviewReadsIntegrationTest}.
  */
 class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
@@ -49,6 +59,18 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationAnchors attachments;
+
+    @Autowired
+    private ConversationTurnClaims claims;
+
+    @Autowired
+    private ConversationTurnService turns;
+
+    @Autowired
+    private ConversationTimeline timeline;
+
+    @Autowired
+    private ConversationSituation situations;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -133,7 +155,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         NO_TEAM,
         DUPLICATE,
         NON_CANONICAL_VERSION_ID,
-        REVISION_DIFFERS
+        REVISION_DIFFERS,
+        OBSERVATION_FROZEN
     }
 
     /** Intake: any failed anchor gives the one fixed answer, before anything of the question is stored. */
@@ -175,6 +198,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                                 observation.toString(),
                                 UUID.randomUUID().toString(),
                                 team));
+            case OBSERVATION_FROZEN -> freeze(observation, "ERASING");
         }
         long reader = asker;
         var finalAnchors = anchors;
@@ -199,10 +223,14 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         ERASED,
         EXPIRED,
         ITEM_REMOVED,
-        TEAM_REMOVED
+        TEAM_REMOVED,
+        ACCOUNT_BLOCKED
     }
 
-    /** Each build and each read check again: an ended version, a removed item or team read as unavailable. */
+    /**
+     * Each build and each read check again: an ended version, a removed item or team, or a blocked account read as
+     * unavailable.
+     */
     @ParameterizedTest
     @EnumSource(Ended.class)
     void shouldReadTheReferenceAsUnavailableWithNoTeamTextOnceItEnds(Ended ended) {
@@ -220,6 +248,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                         "UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?",
                         team,
                         id(course));
+            case ACCOUNT_BLOCKED -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", member);
         }
 
         assertUnavailable(member, submitted);
@@ -263,6 +292,46 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain("\"available\":false");
     }
 
+    /** #5223: an observation that an active erasure froze is held back until the erasure ends; the work stays. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ERASING", "FAILED"})
+    void shouldHoldBackAnObservationThatAnActiveErasureFroze(String state) {
+        var submitted = ask(member, evidence());
+        UUID request = freeze(observation, state);
+
+        assertThat(situation(member, submitted).orElseThrow())
+                .contains(TITLE, "\"available\":false")
+                .doesNotContain(SUMMARY, observation.toString());
+        assertThat(attachments.check(id(course), member, ConversationAnchors.of(submitted.turn())))
+                .extracting(ConversationAnchors.Checked::available)
+                .containsExactly(true, false);
+
+        jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+        assertThat(situation(member, submitted).orElseThrow())
+                .as("the same reference once no erasure holds the observation")
+                .contains(SUMMARY);
+    }
+
+    /** Each read of what an answer used checks the references again, as the conversation's owner may read them now. */
+    @Test
+    void shouldGiveTheReferencesInWhatTheAnswerUsedAsTheOwnerMayReadThemNow() {
+        answer(ask(member, evidence()));
+
+        assertThat(used(member))
+                .extracting(ConversationAnchorUseDTO::available, ConversationAnchorUseDTO::label)
+                .containsExactly(tuple(true, TITLE), tuple(true, practiceName()));
+
+        jdbc.update(
+                "DELETE FROM project_team_member WHERE team_id = ? AND account_id = ? AND workspace_id = ?",
+                team,
+                member,
+                id(course));
+
+        assertThat(used(member))
+                .extracting(ConversationAnchorUseDTO::available, ConversationAnchorUseDTO::label)
+                .containsExactly(tuple(false, null), tuple(false, null));
+    }
+
     /** Nothing from the personal turn reaches the team: the team's thread gets no row and no text of it. */
     @Test
     void shouldWriteNothingOfThePersonalTurnIntoTheTeamsPlace() {
@@ -273,6 +342,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         assertThat(situation(member, submitted))
                 .as("the personal turn read the team's evidence")
                 .isPresent();
+        answer(submitted);
 
         assertThat(count("SELECT count(*) FROM team_message WHERE workspace_id = ? AND team_id = ?", team))
                 .isEqualTo(messages);
@@ -294,6 +364,11 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
         assertThat(situation(member, anchored).orElseThrow()).contains(SUMMARY).doesNotContain("CANARY-TEAM-THREAD");
         assertThat(situation(member, plain)).isEmpty();
+        for (var turn : List.of(anchored, plain)) {
+            assertThat(situations.render(id(course), turn.turn().getId(), ZoneOffset.UTC))
+                    .as("the conversation's own situation around the attachments")
+                    .doesNotContain("CANARY-TEAM-THREAD");
+        }
     }
 
     private void assertUnavailable(long reader, ConversationTurnService.Submission submitted) {
@@ -327,6 +402,45 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                                 .map(anchor -> new ConversationTurnAnchorDTO(
                                         anchor.kind(), anchor.id(), anchor.revision(), anchor.teamId()))
                                 .toList()));
+    }
+
+    /** Claims the submitted turn and ends it with one answer, as a finished run does. */
+    private void answer(ConversationTurnService.Submission submitted) {
+        ConversationTurn running = claims.claimNext().orElseThrow();
+        assertThat(running.getId()).isEqualTo(submitted.turn().getId());
+        turns.end(
+                running.getWorkspaceId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(ConversationLedgerFixtures.answer(
+                                ConversationLedgerFixtures.piId(), "Look at the fallback of the route.")),
+                        null,
+                        null));
+    }
+
+    /** The attachments of the answer in the main conversation, as the conversation's timeline gives them. */
+    private List<ConversationAnchorUseDTO> used(long reader) {
+        return timeline.entries(id(course), reader, null, ConversationTimeline.DEFAULT_PAGE).content().stream()
+                .filter(entry -> entry.kind() == ConversationEntryDTO.Kind.ANSWER)
+                .map(entry -> Objects.requireNonNull(entry.used()).anchors())
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** An active erasure request that froze {@code result} (#5223). */
+    private UUID freeze(UUID result, String state) {
+        UUID request = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
+                        + " counts_json, completed_json) VALUES (?, ?, now(), now() + interval '1 day', 0, ?, '{}', '{}')",
+                request,
+                state,
+                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + result + "\",\"workspace_id\":\"" + id(course)
+                        + "\"}}]}}");
+        return request;
     }
 
     private Optional<String> situation(long reader, ConversationTurnService.Submission submitted) {
