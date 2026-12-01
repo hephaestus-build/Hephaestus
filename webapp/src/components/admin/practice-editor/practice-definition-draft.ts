@@ -47,7 +47,7 @@ import {
 const PRACTICE_SLUG = new RegExp(CreatePracticeRequestSchema.properties.slug.pattern, "u");
 const DEFINITION_SLUG = new RegExp(CreatePracticeGroupRequestSchema.properties.slug.pattern, "u");
 
-// Base UI Select requires a string value for an unassigned group.
+// A choice is a string and `null` means nothing is selected, so "Unassigned" needs a value of its own.
 export const NO_GROUP = "__none__";
 
 export const MAX_SCRIPT_LENGTH = 100_000;

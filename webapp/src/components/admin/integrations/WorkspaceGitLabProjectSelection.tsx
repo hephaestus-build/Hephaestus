@@ -55,9 +55,9 @@ export function WorkspaceGitLabProjectSelection({
 }: WorkspaceGitLabProjectSelectionProps) {
 	const id = useId();
 	const [confirmingWidening, setConfirmingWidening] = useState(false);
-	// The question exists only while the stored choice is SELECTED. A controlled Base UI dialog does not
-	// report a close its `open` prop caused, so a change read from the server withdraws the question
-	// here, during render. Otherwise it would come back the next time the choice reads SELECTED.
+	// The question exists only while the stored choice is SELECTED. `onOpenChange` reports what the
+	// dialog asks for, not a change of the `open` prop, so a change read from the server withdraws the
+	// question here, during render. Otherwise it would come back the next time the choice reads SELECTED.
 	if (confirmingWidening && selection !== "SELECTED") {
 		setConfirmingWidening(false);
 	}

@@ -10,8 +10,8 @@ import {
 } from "@/components/ui/select";
 
 /**
- * Base UI treats "" as "no selection", so the "everything" choice needs a value of its own. It never
- * leaves this file: in a URL it would filter for a value nothing has.
+ * UI SDK's select shows `null` as nothing selected and a choice is always a string, so the
+ * "everything" choice needs a value of its own. It never leaves this file: in a URL it would filter for a value nothing has.
  */
 const ALL_OPTION = "__all";
 

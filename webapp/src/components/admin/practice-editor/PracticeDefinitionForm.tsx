@@ -64,7 +64,7 @@ import { PracticeReviewSettingsEditor } from "./PracticeReviewSettingsEditor";
 import { PracticeVisualEditor } from "./PracticeVisualEditor";
 import { itemTypeFor, orderedItemTypes } from "./review-settings";
 
-// Base UI Select requires a string value even when About names no developer.
+// A choice is a string and `null` means nothing is selected, so "The work" needs a value of its own.
 const ABOUT_THE_WORK = "__work__";
 
 export interface PracticeDefinitionGroupOption {
