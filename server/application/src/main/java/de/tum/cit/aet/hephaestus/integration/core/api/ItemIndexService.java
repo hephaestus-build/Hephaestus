@@ -44,15 +44,6 @@ public class ItemIndexService {
     }
 
     /**
-     * Whether one of the workspace's items among {@code itemIds}, removed or not, has a kind of {@code namespace}, such as
-     * {@code team}. It takes any number of ids.
-     */
-    @Transactional(readOnly = true)
-    public boolean anyInNamespace(long workspaceId, Collection<Long> itemIds, String namespace) {
-        return repository.existsWithKindPrefix(workspaceId, itemIds.toArray(Long[]::new), namespace + ".");
-    }
-
-    /**
      * The path of each of the workspace's items among {@code itemIds}, keyed by id, in one read that takes any number of
      * ids. An item without a path has the empty path, and an unknown id is absent.
      */

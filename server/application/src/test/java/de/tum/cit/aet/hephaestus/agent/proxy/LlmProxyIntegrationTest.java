@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
@@ -481,7 +482,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 reviewAi,
                 memberAi,
                 // A probe has no review, so it never asks the team AI rule.
-                mock(TeamAiReviewCheck.class));
+                mock(TeamAiReviewCheck.class),
+                mock(ReviewJobLifecycleService.class));
     }
 
     private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {

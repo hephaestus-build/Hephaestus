@@ -18872,7 +18872,8 @@ export const UpdateWorkspaceFeaturesRequestSchema = {
 		},
 		teamMentorEnabled: {
 			type: "boolean",
-			description: "Enable team mentoring for the workspace's team projects",
+			description:
+				"Enable team mentoring for the workspace's team projects. While it is on, an AI model can read the work that a team submits.",
 		},
 	},
 } as const;
@@ -19639,7 +19640,8 @@ export const WorkspaceSchema = {
 		},
 		teamMentorEnabled: {
 			type: "boolean",
-			description: "Whether team mentoring is on",
+			description:
+				"Whether team mentoring is on. While it is on, an AI model can read the work that a team submits.",
 		},
 		updatedAt: {
 			type: "string",

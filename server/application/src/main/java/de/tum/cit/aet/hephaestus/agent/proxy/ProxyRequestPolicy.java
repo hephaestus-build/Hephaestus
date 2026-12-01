@@ -4,11 +4,15 @@ import de.tum.cit.aet.hephaestus.agent.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.conversation.weeklydigest.DigestAdmission;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
@@ -32,6 +36,7 @@ class ProxyRequestPolicy {
     private final ReviewMemberAiPolicy reviews;
     private final MemberAiRoutingAdapter routing;
     private final TeamAiReviewCheck teamAi;
+    private final ReviewJobLifecycleService lifecycle;
 
     void validateTarget(String baseUrl) {
         egress.validate(baseUrl);
@@ -48,6 +53,23 @@ class ProxyRequestPolicy {
         if (request.attempt().sourceType() == UsageSourceType.REVIEW_JOB && workspaceId != null)
             return reviewRefusal(workspaceId, request);
         return allows(request) ? null : ProxyRefusal.AI_CHOICE;
+    }
+
+    /**
+     * Ends the review job of a call that the team AI rule refused, with the rule's reason, so settlement takes the reason
+     * from the job and never from a later read of the setting. An admitted job is left to its next claim, which withholds
+     * its destinations with the same cause. Call it outside a transaction: the cancel commits on its own.
+     */
+    public void endTeamRefusedJob(ProxyRouting request) {
+        Long workspaceId = request.workspaceId();
+        if (workspaceId == null || request.attempt().sourceType() != UsageSourceType.REVIEW_JOB) return;
+        var job = jobs.findCall(request.attempt().sourceId(), workspaceId).orElse(null);
+        if (job == null || job.admitted()) return;
+        try {
+            lifecycle.cancel(workspaceId, job.id(), ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+        } catch (ReviewJobStateConflictException | EntityNotFoundException ended) {
+            // The attempt ended on its own first; its settlement keeps that ending.
+        }
     }
 
     private @Nullable ProxyRefusal reviewRefusal(long workspaceId, ProxyRouting request) {

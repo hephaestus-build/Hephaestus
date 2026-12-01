@@ -76,7 +76,10 @@ public record WorkspaceDTO(
         @NonNull @Schema(description = "Whether manual practice reviews triggered through a bot command are enabled")
         Boolean practiceReviewRequestEnabled,
 
-        @NonNull @Schema(description = "Whether team mentoring is on")
+        @NonNull
+        @Schema(
+                description =
+                        "Whether team mentoring is on. While it is on, an AI model can read the work that a team submits.")
         Boolean teamMentorEnabled) {
     public static WorkspaceDTO from(
             Workspace workspace, ConnectionMetadataQuery.WorkspaceMetadata metadata, String workspaceAddress) {

@@ -230,6 +230,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
         assertThat(result.getStatusCode().value()).isEqualTo(409);
         assertThat(result.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER)).isEqualTo("TEAM_AI_NOT_PERMITTED");
         assertThat(result.getBody()).isEqualTo(JobTokenAuthenticationFilter.ATTEMPT_ENDED);
+        verify(requestPolicy).endTeamRefusedJob(routing);
         assertThat(meterRegistry
                         .get(AgentMetrics.LLM_PROXY_REFUSED)
                         .tag("refusal", "team_ai_not_permitted")

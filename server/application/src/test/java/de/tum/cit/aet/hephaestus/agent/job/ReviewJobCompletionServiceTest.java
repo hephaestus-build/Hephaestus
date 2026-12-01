@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -22,7 +21,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import java.time.Clock;
@@ -35,7 +33,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -49,8 +46,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewService reviews = mock(ReviewService.class);
-    /** The team AI rule's answer for the job's review; a personal review by default. */
-    private TeamAiReviewCheck teamAi = (workspaceId, reviewId) -> true;
 
     private ReviewJobCompletionService service(ReviewJob job, ReviewKind kind) {
         var manager = mock(PlatformTransactionManager.class);
@@ -69,7 +64,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 assignments,
                 members,
                 reviews,
-                teamAi,
                 mock(ReviewJobLifecycleService.class),
                 new TransactionTemplate(manager),
                 Clock.systemUTC());
@@ -428,22 +422,17 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     /**
-     * #5527 rows 6 and 7: a job of a review that the team AI rule refuses, which ended before it admitted anything and did
-     * not complete, a run the proxy refused, an interrupted or failed attempt, withholds its practices with the team
-     * reason, and the review ends cancelled with it, never with a runtime or provider reason. The proxy records nothing
-     * on the job, so settlement reads the rule.
+     * #5527 rows 6 and 7, #5772: a running job whose model call the proxy refused for the team AI rule is cancelled with
+     * the rule's reason, so its practices are withheld with it and the review ends cancelled with it, never with a runtime
+     * or provider reason, whatever the setting says by the time it settles.
      */
-    @ParameterizedTest
-    @EnumSource(
-            value = ReviewJobStatus.class,
-            names = {"FAILED", "TIMED_OUT"})
-    void shouldEndAJobOfRefusedTeamWorkThatAdmittedNothingWithTheTeamReason(ReviewJobStatus ended) {
+    @Test
+    void shouldEndAJobThatTheProxyCancelledForTheTeamRuleWithTheTeamReason() {
         var job = RuntimeReviewTestData.job();
-        ReviewJobFixtures.withStatus(job, ended);
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
         job.setOutput(new JsonMapper().createObjectNode().put("outcome", "PROVIDER_UNAVAILABLE"));
-        teamAi = (workspaceId, reviewId) -> false;
+        job.cancel(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, "Team work.", Instant.now());
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -476,7 +465,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         keptResult(capture);
         teamWithheld(capture);
         job.setCapture(capture);
-        teamAi = ruleNotRead();
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -505,7 +493,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         receipt.putArray("withheldItems");
         teamWithheld(capture);
         job.setCapture(capture);
-        teamAi = ruleNotRead();
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -528,7 +515,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         teamWithheld(capture);
         job.setCapture(capture);
         when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
-        teamAi = ruleNotRead();
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -550,7 +536,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setStartedAt(Instant.now());
         job.cancel(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, "Team work.", Instant.now());
         when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
-        teamAi = ruleNotRead();
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -585,7 +570,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         var capture = new JsonMapper().createObjectNode();
         keptResult(capture);
         job.setCapture(capture);
-        teamAi = ruleNotRead();
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -595,13 +579,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == status && completion.reason() == reason));
-    }
-
-    /** A rule that fails the test when settlement reads it. */
-    private static TeamAiReviewCheck ruleNotRead() {
-        return (workspaceId, reviewId) -> {
-            throw new AssertionError("Settlement read the team AI rule");
-        };
     }
 
     /** The seal's receipt of one written result, as {@code ResultAdmissionService} keeps it in the capture. */
@@ -620,14 +597,11 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 .put("reason", ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
     }
 
-    /** A person's cancel keeps its own reason, also for team work, and the rule is not read for it. */
+    /** A person's cancel keeps its own reason, also for team work. */
     @Test
     void shouldKeepTheReasonOfACancelThatThePersonAskedForWhenTheTeamAiRuleRefuses() {
         var job = RuntimeReviewTestData.job();
         job.cancel(ReviewJobCancellationReason.CANCELLED_BY_REQUESTER, "Cancelled.", Instant.now());
-        teamAi = (workspaceId, reviewId) -> {
-            throw new AssertionError("A cancel does not read the team AI rule");
-        };
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -637,23 +611,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.CANCELLED
                                 && completion.reason() == ReviewStopReason.CANCELLED));
-    }
-
-    /** #5527 row 12: a rule that cannot be read settles nothing and records no reason; a later tick settles the job. */
-    @Test
-    void shouldLeaveAJobUnsettledWhenTheTeamAiRuleCannotBeRead() {
-        var job = RuntimeReviewTestData.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
-        job.setProcessingStatus(ProcessingStatus.PENDING);
-        teamAi = (workspaceId, reviewId) -> {
-            throw new IllegalStateException("The rule cannot be read");
-        };
-
-        service(job, ReviewKind.ITEM).tick();
-
-        assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.PENDING);
-        verify(jobs, never()).saveAndFlush(job);
-        verifyNoInteractions(members, reviews);
     }
 
     /** A newer occasion that replaced a queued review ends its job as replaced; a person's cancel keeps its own reason. */
@@ -672,7 +629,6 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 assignments,
                 members,
                 reviews,
-                teamAi,
                 lifecycle,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 Clock.systemUTC());
