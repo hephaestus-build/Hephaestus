@@ -463,6 +463,40 @@ describe("practice profile route", () => {
 		expect([search, feedback]).toStrictEqual([false, false]);
 	});
 
+	it("runs no plain-key shortcut under the tour after a press on its dimmed area", async () => {
+		const user = userEvent.setup();
+		const router = await renderProfile();
+		// The listener arrives with its own chunk, after the page. The sheet shows it is there.
+		await waitFor(async () => {
+			await user.keyboard("?");
+			expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeNull();
+		}, ROUTE_RENDER_WAIT);
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull(),
+		);
+
+		await user.click(screen.getByRole("button", { name: "Take the tour" }));
+		const tour = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(tour.contains(document.activeElement)).toBe(true));
+		// A press on the dimmed page leaves focus on the body.
+		assert(document.activeElement instanceof HTMLElement);
+		document.activeElement.blur();
+		// G first: an open sheet would take focus and hold the letters, so the order keeps both checks.
+		await user.keyboard("ga");
+		await act(async () => {
+			await nextFrame();
+		});
+		expect(router.state.location.pathname).toBe(PAGE);
+
+		await user.keyboard("?");
+		await act(async () => {
+			await nextFrame();
+		});
+		expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+		expect(screen.getByRole("dialog", { name: "Guided tour" })).toBe(tour);
+	});
+
 	it("still opens the palette from a detail level", async () => {
 		renderRouteAtWithRouter(
 			`${PAGE}?detail=${encodeURIComponent(JSON.stringify(["practice-groups:all"]))}`,
