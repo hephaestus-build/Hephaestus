@@ -324,7 +324,20 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(staffDetail.get("summary").get("contentState").asString()).isEqualTo("SHOWN");
         assertThat(staffDetail.get("summary").get("counts").isNull()).isFalse();
         assertThat(staffDetail.get("practices")).isNotEmpty();
-        for (var path : List.of("/report", "/report/items", "/report/problems", "/report/sarif"))
+        var staffRow = StreamSupport.stream(
+                        scanJson(root.substring(0, root.length() - 1) + "?size=20")
+                                .get("content")
+                                .spliterator(),
+                        false)
+                .filter(item -> item.get("id").asString().equals(scan.getId().toString()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(staffRow.get("contentState").asString()).isEqualTo("SHOWN");
+        assertThat(staffRow.get("requestedBy").isNull()).isFalse();
+        assertThat(scanJson(root + scan.getId() + "/report/items").get("content"))
+                .as("the team scan's items")
+                .isNotEmpty();
+        for (var path : List.of("/report", "/report/problems", "/report/sarif"))
             ownerGet(root + scan.getId() + path).expectStatus().isOk();
 
         jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
