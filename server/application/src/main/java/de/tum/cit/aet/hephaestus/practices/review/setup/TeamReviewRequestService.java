@@ -58,11 +58,11 @@ class TeamReviewRequestService implements TeamReviewRequests {
                     accountId));
         } catch (ItemCaptureException unavailable) {
             // The version ended after the check: the team item source's pin refuses it.
-            if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED) throw ended();
+            if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED) throw ended(unavailable);
             throw unavailable;
         } catch (ReviewRequestRejected refusal) {
             // The setup was withdrawn or replaced after the check: the same answer as no setup at all.
-            if (refusal.reason() == ReviewRequestRejected.Reason.SETUP_UNAVAILABLE) throw notFound();
+            if (refusal.reason() == ReviewRequestRejected.Reason.SETUP_UNAVAILABLE) throw notFound(refusal);
             throw refusal;
         }
     }
@@ -95,13 +95,26 @@ class TeamReviewRequestService implements TeamReviewRequests {
 
     /** One answer for everything the caller may not see, so that none of them can be told apart. */
     private static ResponseStatusException notFound() {
+        return notFound(null);
+    }
+
+    /** The same answer for a refusal that came after the check; the cause stays out of the body. */
+    private static ResponseStatusException notFound(@Nullable Throwable cause) {
         return new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "There is no version of a team project that you can ask a review for here.");
+                HttpStatus.NOT_FOUND,
+                "There is no version of a team project that you can ask a review for here.",
+                cause);
     }
 
     private static ReviewRequestRejected ended() {
+        return ended(null);
+    }
+
+    private static ReviewRequestRejected ended(@Nullable Throwable cause) {
         return new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                "This version was withdrawn or has expired, so it cannot be reviewed.");
+                "This version was withdrawn or has expired, so it cannot be reviewed.",
+                null,
+                cause);
     }
 }
