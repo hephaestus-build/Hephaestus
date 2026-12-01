@@ -184,12 +184,13 @@ function ExcludedFiles({ coverage }: { coverage: ReviewFileCoverage }) {
 		return null;
 	}
 	// A capped list would undercount each reason, so only a complete list is split by reason.
-	const reasons = coverage.excludedTruncated === true
-		? []
-		: Object.entries(SCAN_EXCLUSION_SENTENCES).flatMap(([reason, sentence]) => {
-				const count = coverage.excluded?.filter((file) => file.reason === reason).length ?? 0;
-				return count > 0 ? [{ reason, sentence, count }] : [];
-			});
+	const reasons =
+		coverage.excludedTruncated === true
+			? []
+			: Object.entries(SCAN_EXCLUSION_SENTENCES).flatMap(([reason, sentence]) => {
+					const count = coverage.excluded?.filter((file) => file.reason === reason).length ?? 0;
+					return count > 0 ? [{ reason, sentence, count }] : [];
+				});
 	return (
 		<section aria-labelledby={`${id}-excluded`} className="flex flex-col gap-1 text-sm">
 			<h3 id={`${id}-excluded`} className="font-medium">
