@@ -93,7 +93,9 @@ export function FileCoverageTree({ state, observationHref }: FileCoverageTreePro
 								className="flex items-center justify-between gap-2 text-sm"
 							>
 								<span className="min-w-0 truncate">{name}</span>
-								<PairStatus pair={pair} />
+								<span className="flex items-center gap-1 text-xs text-muted-foreground">
+									<PairStatus pair={pair} />
+								</span>
 							</li>
 						))}
 					</ul>
