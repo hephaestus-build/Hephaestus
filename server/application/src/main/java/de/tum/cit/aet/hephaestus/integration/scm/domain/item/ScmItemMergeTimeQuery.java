@@ -47,30 +47,28 @@ public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
                 ScmItemEvents.REPOSITORY.value(),
                 ScmItemEvents.PULL_REQUEST_REVIEW.value(),
                 ScmItemEvents.PULL_REQUEST.value());
-        if (rows.size() != supported.size()) throw unavailable();
-        Map<Long, Instant> result = new HashMap<>();
-        var repositoryIds = rows.stream()
-                .map(ScmItemQueryRepository.MergeRow::getRepositoryId)
-                .filter(Objects::nonNull)
-                .distinct()
+        // An item whose merge facts are incomplete keeps an unknown merge time. A missing fact about one item is not
+        // a fact about the others, and a reader such as the timing route would otherwise fail for every item.
+        var complete = rows.stream()
+                .filter(row -> row.getPullId() != null
+                        && row.getRepositoryItemId() != null
+                        && row.getRepositoryId() != null
+                        && "PULL_REQUEST".equals(row.getIssueType()))
                 .toList();
-        var repositoryRows = repositories.findAllById(repositoryIds).stream()
+        var repositoryRows = repositories
+                .findAllById(complete.stream()
+                        .map(ScmItemQueryRepository.MergeRow::getRepositoryId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList())
+                .stream()
                 .collect(Collectors.toMap(Repository::getId, Function.identity()));
-        if (repositoryRows.size() != repositoryIds.size()) throw unavailable();
         repositoryRows.values().forEach(repository -> access.authorize(workspaceId, repository));
-        for (var row : rows) {
-            if (row.getPullId() == null
-                    || row.getRepositoryItemId() == null
-                    || !"PULL_REQUEST".equals(row.getIssueType())) throw unavailable();
-            Long repositoryId = row.getRepositoryId();
-            if (repositoryId == null) throw unavailable();
+        Map<Long, Instant> result = new HashMap<>();
+        for (var row : complete) {
             Instant at = row.getMergedAt();
-            if (at != null) result.put(row.getId(), at);
+            if (at != null && repositoryRows.containsKey(row.getRepositoryId())) result.put(row.getId(), at);
         }
         return Map.copyOf(result);
-    }
-
-    private static ItemCaptureException unavailable() {
-        return new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM merge timing facts are unavailable");
     }
 }
