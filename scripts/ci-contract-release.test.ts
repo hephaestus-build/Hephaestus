@@ -248,7 +248,7 @@ void describe("ci-contract: release", () => {
 		// Each platform is scanned in the job that built it, so an image adds no scan job and no
 		// runner hop. The merge needs the build, so only scanned digests reach an index.
 		assert.equal(workflow.hasIn(["jobs", "scan"]), false);
-		// Other events collect both platform scans; merge groups use the isolated cancel helper.
+		// Other events collect both platform scans; in a merge group, the Images stage's cancel job ends the run.
 		const images = parseDocument(
 			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 		);

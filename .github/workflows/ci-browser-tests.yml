@@ -155,14 +155,6 @@ jobs:
   # origins, with the dev client login — against the same packaged server. It is not the production
   # zip: the Extension quality leg builds that and checks its manifest (check:extension-package).
 
-  fail-fast-webapp-e2e:
-    name: Stop the merge group early
-    needs: [webapp-e2e]
-    if: ${{ always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure') }}
-    permissions:
-      actions: write
-    uses: ./.github/workflows/merge-group-cancel.yml
-
   extension-e2e:
     name: Extension
     if: inputs.should_skip != 'true' && inputs.extension_e2e_changed == 'true' && inputs.queue_tier == 'true'
@@ -282,11 +274,3 @@ jobs:
             e2e-server-threads.*
           if-no-files-found: warn
           retention-days: 7
-
-  fail-fast-extension-e2e:
-    name: Stop the merge group early
-    needs: [extension-e2e]
-    if: ${{ always() && github.event_name == 'merge_group' && contains(needs.*.result, 'failure') }}
-    permissions:
-      actions: write
-    uses: ./.github/workflows/merge-group-cancel.yml

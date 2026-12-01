@@ -2520,13 +2520,8 @@ void test("no workflow, action or script force-cancels a run", async () => {
 	}
 });
 
-void test("each worker can cancel a merge group without waiting for unrelated workers", async () => {
-	const cases = ["merge_group", "pull_request", "push", "workflow_dispatch", "schedule"].flatMap(
-		(event) =>
-			["success", "skipped", "cancelled", "failure"].flatMap((result) =>
-				[false, true].map((cancelled) => ({ event, result, cancelled })),
-			),
-	);
+void test("a stage workflow holds no cancel job: the caller cancels when the stage fails", async () => {
+	// docs/contributor/ci-cd.mdx § Fail fast in the merge queue: one cancel job per stage, in cicd.yml.
 	for (const file of [
 		"ci-quality-gates.yml",
 		"ci-build.yml",
@@ -2539,28 +2534,8 @@ void test("each worker can cancel a merge group without waiting for unrelated wo
 		const jobs = asRecord(asRecord(workflow.toJSON(), file).jobs, "jobs");
 		for (const [key, definition] of Object.entries(jobs)) {
 			const worker = asRecord(definition, key);
-			if (isCancelWorker(worker) || key === "tag-unchanged-images") {
-				continue;
-			}
-			const callbacks = Object.entries(jobs).filter(([, value]) => {
-				const callback = asRecord(value, "callback");
-				return (
-					isCancelWorker(callback) &&
-					Array.isArray(callback.needs) &&
-					callback.needs.length === 1 &&
-					callback.needs[0] === key
-				);
-			});
-			assert.equal(callbacks.length, 1, `${file}#${key}: immediate callback`);
-			const name = callbacks[0]?.[0];
-			assert.ok(isSet(name));
-			for (const { event, result, cancelled } of cases) {
-				assert.equal(
-					jobRuns(workflow, name, event, { [key]: { result } }, cancelled),
-					event === "merge_group" && result === "failure",
-					`${file}#${key}: ${event}, ${result}`,
-				);
-			}
+			assert.equal(isCancelWorker(worker) || key.startsWith("fail-fast-"), false, `${file}#${key}`);
+			assert.equal(writesActions(worker.permissions), false, `${file}#${key}`);
 		}
 	}
 	const ci = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
@@ -2826,9 +2801,9 @@ void test("the CI outline has static names and one reusable level, including ski
 		);
 		for (const [workerKey, value] of Object.entries(asRecord(callee.jobs, key))) {
 			const worker = asRecord(value, workerKey);
-			// A skipped call shows as one entry; the cancel level appears only in a group that failed.
-			assert.ok(
-				worker.uses === undefined || isCancelWorker(worker),
+			assert.equal(
+				worker.uses,
+				undefined,
 				`${key}/${workerKey}: a nested workflow adds a sidebar level`,
 			);
 			const label = asString(worker.name ?? workerKey, "worker name");
