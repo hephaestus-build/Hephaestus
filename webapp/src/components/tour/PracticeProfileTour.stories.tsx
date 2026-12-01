@@ -80,13 +80,38 @@ type Story = StoryObj<typeof meta>;
 
 const guide = () => screen.getByRole("dialog", { name: "Guided tour" });
 
+/**
+ * Whether `element` paints at its own middle. A modal tour makes the page under it inert, and hit
+ * testing skips inert elements, so the probe lifts inert for the read: otherwise a level that covers
+ * the guide would let the read fall through to the guide underneath.
+ */
+function paintsOnTop(element: HTMLElement) {
+	const box = element.getBoundingClientRect();
+	const inert = [...document.querySelectorAll<HTMLElement>("[inert]")];
+	for (const each of inert) {
+		each.inert = false;
+	}
+	const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+	for (const each of inert) {
+		each.inert = true;
+	}
+	return hit !== null && element.contains(hit);
+}
+
 /** The example's caption is on top: nothing, not even an open level, covers its middle. */
 async function expectExampleCaptionOnTop() {
 	const caption = document.querySelector<HTMLElement>("[data-tour-example-caption]");
 	await expect(caption).toHaveTextContent("Example, not your work");
-	const box = caption?.getBoundingClientRect();
-	const hit = box && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-	await expect(hit).toBe(caption);
+	await waitFor(async () => expect(caption !== null && paintsOnTop(caption)).toBe(true), SETTLE);
+}
+
+/** The guide's way on (Next, Done or the next chapter) is on top, so the reader sees what they press. */
+async function expectWayOnOnTop() {
+	const button = within(guide()).getByRole("button", { name: /^(?:Next|Done)\b/u });
+	await waitFor(
+		async () => expect(paintsOnTop(button), "the way on is covered").toBe(true),
+		SETTLE,
+	);
 }
 
 /**
@@ -112,6 +137,10 @@ async function walkChapter(page: PracticeProfileTourProps["page"], chapterId: To
 					expect(guide(), `step "${step.id}" finds its part`).toHaveAttribute("data-spot", "found"),
 				SETTLE,
 			);
+		}
+		await expectWayOnOnTop();
+		if (document.querySelector("[data-tour-example-caption]") !== null) {
+			await expectExampleCaptionOnTop();
 		}
 		if (index < steps.length - 1) {
 			await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -417,6 +446,27 @@ export const AcrossTheWorkspace: Story = {
 	},
 };
 
+/** At 320 px a level covers the whole example, and the guide and its caption still paint over it. */
+export const GoingDeeperReflow: Story = {
+	args: { startChapter: "going-deeper" },
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async () => {
+		await expect(window.innerWidth).toBe(320);
+		await walkChapter(NEW_READER, "going-deeper");
+	},
+};
+
+export const AcrossTheWorkspaceReflow: Story = {
+	args: { startChapter: "across-the-workspace" },
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async () => {
+		await expect(window.innerWidth).toBe(320);
+		await walkChapter(NEW_READER, "across-the-workspace");
+	},
+};
+
 /** The example's bars count nobody as the reader, so they state no standing for them. */
 export const ExampleHasNoYou: Story = {
 	args: { startChapter: "across-the-workspace" },
@@ -484,8 +534,7 @@ export const FocusStaysInTheGuide: Story = {
 		await expectExampleCaptionOnTop();
 		for (let press = 0; press < 12; press += 1) {
 			await userEvent.tab();
-			// Base UI's focus guards sit beside the guide and hand focus back at once.
-			await waitFor(async () => expect(guide().contains(document.activeElement)).toBe(true));
+			await expect(guide().contains(document.activeElement)).toBe(true);
 		}
 	},
 };
@@ -494,6 +543,7 @@ export const WordsAreAnnounced: Story = {
 	args: { startChapter: "how-it-works" },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Guided tour" });
+		await expect(dialog).toHaveAttribute("aria-modal", "true");
 		await expect(dialog).toHaveAccessibleDescription(/From your work to your profile/u);
 		const words = dialog.querySelector("[aria-live='polite']");
 		await userEvent.click(screen.getByRole("button", { name: "Next" }));

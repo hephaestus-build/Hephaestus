@@ -1,3 +1,4 @@
+import { bindPersistentLayer } from "@ui-sdk/core";
 import {
 	Dialog,
 	DialogBackdrop,
@@ -103,9 +104,9 @@ function readViewport(): Viewport {
 }
 
 /**
- * A control that held focus can leave with its step, and Base UI can park focus on the popup itself,
- * which covers the screen and shows no focus. Focus then goes to the way on, so it never falls out
- * of the guide.
+ * A control that held focus can leave with its step, and UI SDK can leave focus on the dialog's
+ * content itself, as after a touch open. That content covers the screen and shows no focus. Focus then
+ * goes to the way on, so it never falls out of the guide.
  */
 function useFocusStaysInGuide(primary: RefObject<HTMLButtonElement | null>) {
 	useEffect(() => {
@@ -294,6 +295,10 @@ export function PracticeProfileTour({
 				{/* Over the page and its levels, so a press outside the guide reaches nothing under it. */}
 				<DialogBackdrop className="fixed inset-0 z-[1000]" />
 				<DialogContent
+					// The backdrop takes every press, so the page is not usable and the tour is modal. UI SDK
+					// sets aria-modal only for `modal`, which would make the page inert and stop its scroll;
+					// global shortcuts read it to leave the tour in front.
+					aria-modal="true"
 					data-tour-guide=""
 					data-spot={spot.status}
 					initialFocus={() => primary.current}
@@ -302,106 +307,132 @@ export function PracticeProfileTour({
 					onClickCapture={onClickCapture}
 					className="pointer-events-none fixed inset-0 z-[1000] focus-visible:outline-hidden"
 				>
-					<Spotlight box={lit} still={still} />
-					{/* Over the dimming and the example's levels, so the caption stays in sight on every
-						    example step. Top left, over the dimmed page, where no level's path sits. The step's
-						    words say it too, for a screen reader. */}
-					{step?.example !== undefined && (
-						<p
-							aria-hidden
-							data-tour-example-caption=""
-							className="pointer-events-auto absolute top-2 left-4 rounded-full bg-highlight px-3 py-1 text-xs font-medium whitespace-nowrap text-highlight-foreground shadow-md"
+					<AboveTheLevels>
+						<Spotlight box={lit} still={still} />
+						{/* Over the dimming and the example's levels, so the caption stays in sight on every
+							    example step. Top left, over the dimmed page, where no level's path sits. The step's
+							    words say it too, for a screen reader. */}
+						{step?.example !== undefined && (
+							<p
+								aria-hidden
+								data-tour-example-caption=""
+								className="pointer-events-auto absolute top-2 left-4 rounded-full bg-highlight px-3 py-1 text-xs font-medium whitespace-nowrap text-highlight-foreground shadow-md"
+							>
+								{EXAMPLE_CAPTION}
+							</p>
+						)}
+						{step?.clickHint === true && lit !== null && <ClickHint box={lit} />}
+						<Guide
+							step={step}
+							lit={lit}
+							settling={settling}
+							still={still}
+							reserveTop={step?.example !== undefined}
 						>
-							{EXAMPLE_CAPTION}
-						</p>
-					)}
-					{step?.clickHint === true && lit !== null && <ClickHint box={lit} />}
-					<Guide
-						step={step}
-						lit={lit}
-						settling={settling}
-						still={still}
-						reserveTop={step?.example !== undefined}
-					>
-						{/* A div, not a header: a header outside a sectioning element is a second banner landmark. */}
-						<div className="flex items-start justify-between gap-3 border-b px-4 py-3">
-							<div className="flex min-w-0 flex-col gap-2">
-								<DialogTitle className="font-semibold">Guided tour</DialogTitle>
-								{step && chapter && (
-									<ChapterNav
+							{/* A div, not a header: a header outside a sectioning element is a second banner landmark. */}
+							<div className="flex items-start justify-between gap-3 border-b px-4 py-3">
+								<div className="flex min-w-0 flex-col gap-2">
+									<DialogTitle className="font-semibold">Guided tour</DialogTitle>
+									{step && chapter && (
+										<ChapterNav
+											chapters={chapters}
+											current={chapter.id}
+											done={tour.progress.done}
+											onChoose={openChapter}
+										/>
+									)}
+								</div>
+								<DialogClose
+									render={<Button variant="ghost" size="icon-sm" />}
+									aria-label="Close the tour"
+								>
+									<XIcon aria-hidden />
+								</DialogClose>
+							</div>
+							<div
+								ref={body}
+								// A keyboard reaches the words of a long step, where the guide scrolls (WCAG 2.1.1).
+								tabIndex={step === undefined ? undefined : 0}
+								role={step === undefined ? undefined : "region"}
+								aria-label={step?.title}
+								className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset"
+							>
+								{/*
+								 * One live region for the whole life of the guide, so the first step of a chapter is
+								 * announced as well: a region that mounts with its text says nothing.
+								 */}
+								<DialogDescription
+									render={<div />}
+									aria-live="polite"
+									aria-atomic
+									className="flex flex-col gap-3"
+								>
+									{chapter && step ? (
+										<StepWords chapter={chapter} step={step} stepKey={stepKey} index={stepIndex} />
+									) : (
+										<span className="text-muted-foreground">{menuWords}</span>
+									)}
+								</DialogDescription>
+								{step?.scene !== undefined && <StepScene step={step} still={still} />}
+								{step === undefined && (
+									<MenuView
+										status={facts.page.state}
 										chapters={chapters}
-										current={chapter.id}
-										done={tour.progress.done}
-										onChoose={openChapter}
+										suggested={suggestedChapter(facts.page.feedbackCards)}
+										progress={tour.progress}
+										onReset={tour.reset}
+										onChoose={showStep}
+										firstRef={primary}
 									/>
 								)}
 							</div>
-							<DialogClose
-								render={<Button variant="ghost" size="icon-sm" />}
-								aria-label="Close the tour"
-							>
-								<XIcon aria-hidden />
-							</DialogClose>
-						</div>
-						<div
-							ref={body}
-							// A keyboard reaches the words of a long step, where the guide scrolls (WCAG 2.1.1).
-							tabIndex={step === undefined ? undefined : 0}
-							role={step === undefined ? undefined : "region"}
-							aria-label={step?.title}
-							className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset"
-						>
-							{/*
-							 * One live region for the whole life of the guide, so the first step of a chapter is
-							 * announced as well: a region that mounts with its text says nothing.
-							 */}
-							<DialogDescription
-								render={<div />}
-								aria-live="polite"
-								aria-atomic
-								className="flex flex-col gap-3"
-							>
-								{chapter && step ? (
-									<StepWords chapter={chapter} step={step} stepKey={stepKey} index={stepIndex} />
-								) : (
-									<span className="text-muted-foreground">{menuWords}</span>
-								)}
-							</DialogDescription>
-							{step?.scene !== undefined && <StepScene step={step} still={still} />}
-							{step === undefined && (
-								<MenuView
-									status={facts.page.state}
-									chapters={chapters}
-									suggested={suggestedChapter(facts.page.feedbackCards)}
-									progress={tour.progress}
-									onReset={tour.reset}
-									onChoose={showStep}
-									firstRef={primary}
+							{chapter && step ? (
+								<StepFooter
+									index={stepIndex}
+									total={chapter.steps.length}
+									primaryLabel={primaryLabel(onLastStep, nextChapter)}
+									onward={!onLastStep || nextChapter !== undefined}
+									onMenu={() => setView({ kind: "menu" })}
+									onBack={goBack}
+									onNext={goOn}
+									primary={primary}
 								/>
+							) : (
+								<footer className="flex border-t px-4 py-3">
+									<DialogClose render={<Button variant="ghost" size="sm" className="ml-auto" />}>
+										Close
+									</DialogClose>
+								</footer>
 							)}
-						</div>
-						{chapter && step ? (
-							<StepFooter
-								index={stepIndex}
-								total={chapter.steps.length}
-								primaryLabel={primaryLabel(onLastStep, nextChapter)}
-								onward={!onLastStep || nextChapter !== undefined}
-								onMenu={() => setView({ kind: "menu" })}
-								onBack={goBack}
-								onNext={goOn}
-								primary={primary}
-							/>
-						) : (
-							<footer className="flex border-t px-4 py-3">
-								<DialogClose render={<Button variant="ghost" size="sm" className="ml-auto" />}>
-									Close
-								</DialogClose>
-							</footer>
-						)}
-					</Guide>
+						</Guide>
+					</AboveTheLevels>
 				</DialogContent>
 			</Dialog>
 		</>
+	);
+}
+
+/**
+ * The guide, its spotlight and the example's caption, above the example's levels. A level is a
+ * drawer on the browser's top layer, opened after the tour, so it would paint over the tour's own
+ * popup. UI SDK shows a persistent layer again above each popup that opens, and keeps it out of
+ * `inert`; only an open popover can be one.
+ */
+function AboveTheLevels({ children }: { children: ReactNode }) {
+	return (
+		<div
+			popover="manual"
+			className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0"
+			ref={(element) => {
+				if (element === null) {
+					return;
+				}
+				element.showPopover();
+				return bindPersistentLayer(element);
+			}}
+		>
+			{children}
+		</div>
 	);
 }
 

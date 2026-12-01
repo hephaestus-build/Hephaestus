@@ -117,7 +117,7 @@ function besideLevels(): TourTarget | null {
 	}
 	const right = Math.min(...levels.map((level) => level.getBoundingClientRect().left));
 	if (right - 24 <= 0) {
-		return topLevel()?.querySelector('[data-slot="drawer-close"]') ?? null;
+		return topLevel()?.querySelector('[data-tour-slot="level-close"]') ?? null;
 	}
 	const area = new DOMRect(8, 72, right - 24, window.innerHeight - 144);
 	// The strip is no element of its own, so there is nothing to scroll into view.
@@ -248,7 +248,7 @@ function overlaps(a: Box, b: Box): boolean {
  * Where the guide goes: in the middle without a lit part; beside the part where there is room, else
  * below or above it, with an arrow to it; on a narrow screen, a sheet across the half the part is not in.
  *
- * Base UI's Popover positions against an anchor and could take this over, with its arrow and its
+ * UI SDK's Popover positions against an anchor and could take this over, with its arrow and its
  * collision handling. It was not taken: the guide also stands alone in the middle of the screen and
  * as a sheet on a phone, glides between parts as one box instead of reopening at each, and waits for
  * a part that is still sliding in, so most of the placement would remain around it.
