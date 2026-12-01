@@ -5,6 +5,7 @@ import {
 	FEEDBACK_SHORTCUT,
 	goToShortcut,
 	isComposing,
+	isInModalDialog,
 	isKeyForFocusedControl,
 	isShortcut,
 	matchesPress,
@@ -188,6 +189,31 @@ describe("isKeyForFocusedControl", () => {
 
 	it("lets a key on the page or a button through", () => {
 		expect(keyOn(document.createElement("button"))).toBe(false);
+	});
+});
+
+/** A press on a button inside a dialog with these attributes. */
+function pressInDialog(attributes: Record<string, string>) {
+	const dialog = document.createElement("div");
+	for (const [name, value] of Object.entries(attributes)) {
+		dialog.setAttribute(name, value);
+	}
+	const button = document.createElement("button");
+	dialog.append(button);
+	document.body.replaceChildren(dialog);
+	const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true });
+	button.dispatchEvent(event);
+	return isInModalDialog(event);
+}
+
+describe("isInModalDialog", () => {
+	it("holds a global shortcut inside a modal dialog", () => {
+		expect(pressInDialog({ role: "dialog", "aria-modal": "true" })).toBe(true);
+	});
+
+	it("lets it through in a panel that is not modal, such as a detail level", () => {
+		expect(pressInDialog({ role: "dialog" })).toBe(false);
+		expect(pressInDialog({ role: "dialog", "aria-modal": "false" })).toBe(false);
 	});
 });
 

@@ -9,8 +9,8 @@ export const APPLE = /Mac|iPhone|iPad|iPod/u.test(navigator.userAgent);
  * Apple platforms and Control elsewhere.
  *
  * The app listens with its own `keydown` listeners, not UI SDK's `shortcuts` registry. The registry
- * pauses page shortcuts only under UI SDK's own popups, and the dialogs are still Base UI. Its typing
- * check also lets a plain letter through in a combobox or an open menu.
+ * pauses page shortcuts only under UI SDK's own popups, and the guided tour and the feedback panel
+ * are still Base UI. Its typing check also lets a plain letter through in a combobox or an open menu.
  */
 export interface KeyboardShortcut {
 	/** One press, such as `["mod+k"]`, or two presses in a row, such as `["g", "p"]`. */
@@ -118,6 +118,15 @@ export function isKeyForFocusedControl(event: KeyboardEvent): boolean {
 			'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="menubar"], [role="dialog"], [role="alertdialog"]',
 		) !== null
 	);
+}
+
+/**
+ * Whether the key press comes from inside a modal dialog, such as the guided tour or the palette itself.
+ * A global shortcut then does nothing, so no overlay opens over a dialog that the person must finish or
+ * close first. A non-modal panel, such as a detail level or the feedback panel, does not stop one.
+ */
+export function isInModalDialog(event: KeyboardEvent): boolean {
+	return event.target instanceof Element && event.target.closest('[aria-modal="true"]') !== null;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -409,6 +409,41 @@ describe("practice profile route", () => {
 		await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("button", { name: "Close the tour" }));
 		await waitFor(() => expect(document.activeElement).toBe(start));
+	});
+
+	it("keeps the tour in front when a global shortcut is pressed in it", async () => {
+		// Both overlays load their code first, so it is here before the presses.
+		await Promise.all([
+			import("@/routes/-CommandPaletteContainer"),
+			import("@/routes/-ProductFeedbackComposer"),
+		]);
+		await renderProfile();
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Take the tour" }, ROUTE_RENDER_WAIT),
+		);
+		const tour = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(tour.contains(document.activeElement)).toBe(true));
+		const inTour = document.activeElement;
+		assert(inTour !== null);
+
+		let search = false;
+		let feedback = false;
+		await act(async () => {
+			search = fireEvent.keyDown(inTour, { key: "k", code: "KeyK", ctrlKey: true });
+			feedback = fireEvent.keyDown(inTour, {
+				key: "F",
+				code: "KeyF",
+				ctrlKey: true,
+				shiftKey: true,
+			});
+			await nextFrame();
+		});
+
+		expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
+		expect(tour.contains(document.activeElement)).toBe(true);
+		// Not taken, so the browser or the tour may still use the keys.
+		expect([search, feedback]).toStrictEqual([true, true]);
 	});
 
 	it("tells the reader that no admin opens the page and admins see results with no name", async () => {
