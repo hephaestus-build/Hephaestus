@@ -52,8 +52,11 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
     private static final Path DASHBOARDS = Path.of("../../deploy/chart/hephaestus/files/dashboards");
     private static final Path SOURCES = Path.of("src/main/java");
 
-    /** Name prefixes of meters that a library registers, not this code: Spring MVC, HikariCP and the JVM. */
-    private static final Set<String> LIBRARY = Set.of("http_server_requests", "hikaricp_connections", "jvm_");
+    /**
+     * Name prefixes of meters that a library registers, not this code: Spring MVC, HikariCP, the JVM and Spring Boot's
+     * disk space binder, which reads the file system of the working directory.
+     */
+    private static final Set<String> LIBRARY = Set.of("http_server_requests", "hikaricp_connections", "jvm_", "disk_");
 
     /**
      * Rule metrics that this context does not export at start, by the exact name that the rule selects, each with the
