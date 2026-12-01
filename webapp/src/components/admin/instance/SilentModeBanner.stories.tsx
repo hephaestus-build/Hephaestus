@@ -41,9 +41,9 @@ export const WithoutMetadata: Story = {
 
 export const AbovePageContentOnReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		settings: {
 			...engaged,

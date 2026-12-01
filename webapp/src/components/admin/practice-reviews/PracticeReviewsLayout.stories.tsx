@@ -199,10 +199,10 @@ export const OverviewKeepsTheScope: Story = {
 export const Reflow: Story = {
 	args: { children: <ResultsTab search={SCOPED} />, selection: TRACKING },
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 		router: { initialUrl: "/w/demo/admin/practices/reviews/results" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const { scope, sections } = layoutOf(canvas);
 		await expect(precedes(scope, sections)).toBe(true);
@@ -284,10 +284,10 @@ export const TabCountsReflow: Story = {
 		counts: { reviews: 1688, results: 13_308, problems: 4210, feedback: 1951 },
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 		router: { initialUrl: "/w/demo/admin/practices/reviews/results" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},

@@ -22,6 +22,8 @@ const config: StorybookConfig = {
 		getAbsolutePath("@storybook/addon-themes"),
 	],
 	framework: { name: getAbsolutePath("@storybook/react-vite"), options: {} },
+	// Docgen reads props with the TypeScript compiler API, which the workspace's TypeScript 7.0 lacks.
+	typescript: { docgenSpecifier: "@typescript/typescript6" },
 };
 
 export default config;

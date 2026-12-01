@@ -342,8 +342,8 @@ export const BrowserAssistantHidden: Story = {
 export const MobileReflow: Story = {
 	...Default,
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

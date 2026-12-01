@@ -167,7 +167,8 @@ export const Loading: Story = {
 /** On a phone the range goes under the queue, and nothing runs off the page. */
 export const Narrow: Story = {
 	args: TestWorkspace.args,
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const [now, range] = partsOf(canvas);
 		await expect(range.top).toBeGreaterThanOrEqual(now.bottom);

@@ -196,9 +196,9 @@ export const FreeModel: Story = {
 export const MobileReflow: Story = {
 	args: { editing: mockModel },
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 375, 768] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await screen.findByRole("button", { name: /save changes/iu });
 		await expectDialogFitsViewport();

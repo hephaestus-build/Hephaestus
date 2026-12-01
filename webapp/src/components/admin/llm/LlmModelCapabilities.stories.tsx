@@ -70,6 +70,7 @@ export const SupportedAfterInconclusiveTest: Story = {
 	},
 };
 export const MobileReflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	args: { supported: true },
 };

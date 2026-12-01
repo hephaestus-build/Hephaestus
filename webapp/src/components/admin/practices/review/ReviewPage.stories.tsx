@@ -38,8 +38,8 @@ const meta = {
 	parameters: {
 		layout: "padded",
 		chromatic: { viewports: [320, 1440] },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	tags: ["autodocs"],
 	args: {
 		section: "feedback-mode",

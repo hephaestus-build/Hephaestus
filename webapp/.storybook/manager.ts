@@ -27,8 +27,8 @@ const startCase = (input: string): string =>
 		.map((word) => SPELLINGS[word.toLowerCase()] ?? word.charAt(0).toUpperCase() + word.slice(1))
 		.join(" ");
 
-addons.setConfig({
-	sidebar: {
-		renderLabel: ({ name, type }) => (type === "story" ? name : startCase(name)),
-	},
-});
+const label = ({ name, type }: { name: string; type: string }): string =>
+	type === "story" ? name : startCase(name);
+
+// The tree's accessible name is the entry's raw name unless `renderAriaLabel` gives the shown label.
+addons.setConfig({ sidebar: { renderLabel: label, renderAriaLabel: label } });

@@ -224,8 +224,8 @@ export const MobileHierarchy: Story = {
 		state: { status: "ready" },
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

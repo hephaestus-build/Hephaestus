@@ -34,7 +34,8 @@ export const Default: Story = {
 
 /** In a narrow header, under 768 CSS pixels, the button shows the icon only, under the same name. */
 export const Compact: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Search pages and actions" })).toBeVisible();
 	},

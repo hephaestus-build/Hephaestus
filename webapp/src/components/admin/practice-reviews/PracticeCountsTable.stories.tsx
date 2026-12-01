@@ -385,7 +385,8 @@ export const TurnedOffInAnotherGroup: Story = {
 
 /** On a phone the table keeps every column and scrolls sideways in its frame; the page does not. */
 export const Narrow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("columnheader", { name: "Not met" });
 		const table = canvas.getByRole("table", TABLE);

@@ -87,9 +87,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Configured: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Review changes" }));
 		// Sending feedback lives in the Feedback mode tab.
@@ -170,9 +170,9 @@ export const LongRepositoryAndBranchAtReflow: Story = {
 		},
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await userEvent.click(
 			canvas.getByRole("button", { name: `Base branches for ${longRepository}` }),
@@ -272,9 +272,9 @@ export const CumulativeWideningDraft: Story = {
 		},
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: "All monitored repositories" }));
 		await userEvent.click(canvas.getByRole("radio", { name: "All eligible members" }));

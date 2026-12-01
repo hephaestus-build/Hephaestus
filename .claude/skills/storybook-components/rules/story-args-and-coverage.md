@@ -13,9 +13,9 @@ does not apply to any given component. Enumerate what the component can actually
 A fifth variant story that reaches no new branch adds a Chromatic snapshot and a maintenance edge and
 nothing else. One story and no play, for a component with branches, is the actual defect.
 
-**Reflow viewport, house form:** `parameters: { viewport: { defaultViewport: "reflow" } }`.
-This is the only form the tree uses.
-Set it on the meta to cover a whole file, or on the one story that needs it. Pair it with `chromatic: { viewports: [320] }` when the snapshot is the point.
+**Reflow viewport, house form:** `globals: { viewport: { value: "reflow" } }`.
+This is the only form the tree uses. Storybook 11 ignores the old `parameters.viewport.defaultViewport`, and a story that still sets it runs at the desktop width.
+Set it on the meta to cover a whole file, or on the one story that needs it. Pair it with `parameters: { chromatic: { viewports: [320] } }` when the snapshot is the point.
 
 **Not a gap:** `webapp/src/components/ui/**` primitives with no story. They are a registry install
 that re-vendoring overwrites, so a story per primitive documents upstream's API as if it were ours. Do
@@ -61,7 +61,7 @@ instrumented: it spreads `{...args}`, calls the spy, and patches only the props 
 
 ## `argTypes` where a prop is explorable, and nowhere else
 
-Add `argTypes` to **correct** wrong `react-docgen` inference or to make a genuinely explorable prop explorable.
+Add `argTypes` to **correct** wrong docgen inference or to make a genuinely explorable prop explorable.
 Examples include a union rendered as a free-text box or an object arg that should be `control: false`. Do not add them to restate what inference already produced.
 Never put a default in `argTypes.defaultValue`.
 The Controls panel reads `args`, so a default there renders only in the docs table.

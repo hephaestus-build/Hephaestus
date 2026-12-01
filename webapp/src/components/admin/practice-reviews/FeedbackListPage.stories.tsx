@@ -281,8 +281,8 @@ export const LoadingMore: Story = {
 export const Mobile: Story = {
 	parameters: {
 		chromatic: { disableSnapshot: true },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await canvas.findByText("21 pieces of feedback.");
 		await expectNoPageOverflow();

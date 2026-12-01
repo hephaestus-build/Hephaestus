@@ -28,7 +28,7 @@ const meta = {
 		],
 		isLoading: false,
 		error: null,
-		onRemove: fn(async () => undefined),
+		onRemove: fn(async (): Promise<void> => undefined),
 	},
 } satisfies Meta<typeof WorkspaceStoppedGitLabProjects>;
 

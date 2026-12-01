@@ -49,7 +49,7 @@ export const SourceGone: Story = {
 
 /** A long label wraps at the reflow width. */
 export const LongLabel: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		citations: CITATIONS.slice(0, 1).map((citation) => ({
 			...citation,

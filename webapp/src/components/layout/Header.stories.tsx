@@ -14,8 +14,8 @@ const meta = {
 	component: Header,
 	parameters: {
 		layout: "fullscreen",
-		viewport: { defaultViewport: "desktop" },
 	},
+	globals: { viewport: { value: "desktop" } },
 	tags: ["autodocs"],
 	argTypes: {
 		commandPalette: { control: false },
@@ -106,9 +106,9 @@ export const UnavailableMobile: Story = {
 		sidebarTrigger: undefined,
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		await expect(canvas.getByText("Not reachable")).toBeVisible();
@@ -285,9 +285,9 @@ export const Mobile: Story = {
 		session: "signed-in",
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		// Firefox lays this row out wider than Chromium does, so Chromium has to show room to spare

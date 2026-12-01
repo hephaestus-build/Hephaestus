@@ -146,7 +146,8 @@ export const Mobile: Story = {
 		search: { ...UNFILTERED, severity: ["MAJOR"] },
 		total: 2,
 	},
-	parameters: { chromatic: { viewports: [320] }, viewport: { defaultViewport: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await canvas.findByTitle("Severity: Major");
 	},
@@ -183,7 +184,8 @@ export const AnOutcomeFromTheOverview: Story = {
 		},
 		total: 4,
 	},
-	parameters: { chromatic: { viewports: [320] }, viewport: { defaultViewport: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByText("4 observations match your filters.");
 		await canvas.findByTitle("Outcome: Met");
@@ -225,7 +227,8 @@ export const ReportsAChosenDisagreement: Story = {
 
 export const ADisagreementOnAPhone: Story = {
 	args: { search: { ...UNFILTERED, disagreed: false }, total: 2 },
-	parameters: { chromatic: { viewports: [320] }, viewport: { defaultViewport: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByText("2 observations match your filters.");
 		await canvas.findByTitle("Disagreement: No disagreement");

@@ -226,7 +226,8 @@ export const NotOnGitHub: Story = {
 };
 
 export const Reflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 };
 
 /** A private issue copy is readable here without a private repository link. */

@@ -62,9 +62,9 @@ export const PassesItsFieldAndButtonCopyThrough: Story = {
  */
 export const MobileReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 375, 768] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		const dialog = await capDialog();
 		await expectDialogFitsViewport();

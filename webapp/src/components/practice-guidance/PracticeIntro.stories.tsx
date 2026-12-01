@@ -120,7 +120,8 @@ export const Dark: Story = { globals: { theme: "dark" } };
 
 /** At 320px the picture scales down with the column; nothing leaves it. */
 export const MobileReflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const region = canvas.getByRole("region", { name: "Introduction" });
 		await expect(region.scrollWidth).toBeLessThanOrEqual(region.clientWidth);

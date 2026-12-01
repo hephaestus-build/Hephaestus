@@ -30,6 +30,8 @@ const config: StorybookConfig = {
 		name: getAbsolutePath("@storybook/react-vite"),
 		options: {},
 	},
+	// Docgen reads props with the TypeScript compiler API, which the workspace's TypeScript 7.0 lacks.
+	typescript: { docgenSpecifier: "@typescript/typescript6" },
 	// The MSW worker, for stories and story tests only: outside Vite's `public/`, the app build never
 	// ships it.
 	staticDirs: ["./public"],

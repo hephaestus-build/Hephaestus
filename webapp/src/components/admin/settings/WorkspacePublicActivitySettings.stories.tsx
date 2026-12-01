@@ -291,7 +291,8 @@ export const GitLab: Story = {
 
 /** At 320 px the confirmation keeps its text left-aligned, bullets included. */
 export const ConfirmationNarrow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("switch", { name: PAGE }));
 		const dialog = await confirmation();
@@ -308,6 +309,7 @@ export const Dark: Story = {
 
 export const Reflow: Story = {
 	args: { state: live },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

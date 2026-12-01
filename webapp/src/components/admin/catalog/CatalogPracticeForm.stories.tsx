@@ -76,9 +76,9 @@ type Story = StoryObj<typeof meta>;
 export const Create: Story = {
 	args: { mode: "create" },
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},

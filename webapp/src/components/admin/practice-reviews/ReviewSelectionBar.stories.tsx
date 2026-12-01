@@ -116,7 +116,8 @@ export const Reflow: Story = {
 			name: "The description says what changed but not why, and it does not say how the change was tested or which part of the system it touches",
 		},
 	},
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("group", { name: "Selection" });
 		await expectNoPageOverflow();

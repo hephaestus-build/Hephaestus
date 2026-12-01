@@ -116,9 +116,9 @@ export const RefreshRetrying: Story = {
 /** WCAG 2.2 SC 1.4.10 at 320 px: a `fixed` popup that outgrows the viewport hangs off both ends. */
 export const MobileReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 375, 768] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await screen.findByRole("button", { name: "Add provider" });
 		await expectDialogFitsViewport();

@@ -278,9 +278,9 @@ export const LoadFailed: Story = {
  */
 export const MobileReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expectNoPageOverflow();
 		const table = canvas.getByRole("table");

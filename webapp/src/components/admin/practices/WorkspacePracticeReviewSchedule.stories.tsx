@@ -43,9 +43,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Empty: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/nothing is checked on a schedule/iu)).toBeVisible();
 		await expectClosedSelectShows(canvas, /Kind of work/u, "Pull or merge requests");
@@ -101,9 +101,9 @@ export const RepositoryScanNeedsABudget: Story = {
 export const Running: Story = {
 	args: { schedules: [schedule()] },
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText(/every day, covering the last 2 days/iu)).toBeVisible();
 		await userEvent.click(

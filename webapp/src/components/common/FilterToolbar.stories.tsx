@@ -46,6 +46,6 @@ export const ActionsAtReflowWidth: Story = {
 			</>
 		),
 	},
-	parameters: { viewport: { defaultViewport: "reflow" } },
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

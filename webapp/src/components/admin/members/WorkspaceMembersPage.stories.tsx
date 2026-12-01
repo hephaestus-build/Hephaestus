@@ -130,9 +130,9 @@ export const NoTeams: Story = {
 
 export const MobileReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 		await expectTablesScrollInPlace();

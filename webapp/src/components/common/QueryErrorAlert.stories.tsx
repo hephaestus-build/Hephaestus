@@ -192,9 +192,9 @@ export const NetworkFailure: Story = {
 
 export const ReflowWithLongDetail: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		title: "We could not load the instance delivery state",
 		error: {

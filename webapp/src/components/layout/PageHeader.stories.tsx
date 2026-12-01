@@ -37,8 +37,8 @@ export const LongContent: Story = {
 		actions: <Button variant="outline">Manage review access</Button>,
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 768, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

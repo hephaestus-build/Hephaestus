@@ -1103,9 +1103,9 @@ export const WithoutHandlers: Story = {
 export const Mobile: Story = {
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 390] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async (context) => {
 		await expectNoPageOverflow();
 		const box = context.canvas.getByRole("list", { name: "Where it happened" }).parentElement;

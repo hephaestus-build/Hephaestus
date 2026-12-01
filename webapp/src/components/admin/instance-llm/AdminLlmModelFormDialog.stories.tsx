@@ -312,9 +312,9 @@ export const LimitsMissing: Story = {
  */
 export const MobileReflow: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 375, 768] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		const submit = await screen.findByRole("button", { name: /^add model$/iu });
 		await expectDialogFitsViewport();

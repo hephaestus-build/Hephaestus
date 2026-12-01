@@ -121,8 +121,8 @@ export const ReturnsFocus: Story = {
 /** On a phone there is no room beside the conversation, so the thread is a drawer over it. */
 export const Mobile: Story = {
 	// 375px at 16px text.
+	globals: { viewport: { value: "mobile" } },
 	args: { availableRem: 23.4375 },
-	parameters: { viewport: { defaultViewport: "mobile" } },
 	play: async () => {
 		const panel = await screen.findByRole("dialog", { name: "Thread" });
 		await expectSettledVisible(panel);

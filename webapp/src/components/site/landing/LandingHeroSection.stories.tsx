@@ -24,16 +24,16 @@ export const Default: Story = {
 
 export const Mobile: Story = {
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320] },
 	},
+	globals: { viewport: { value: "reflow" } },
 };
 
 export const Tablet: Story = {
 	parameters: {
-		viewport: { defaultViewport: "tablet" },
 		chromatic: { viewports: [768] },
 	},
+	globals: { viewport: { value: "tablet" } },
 };
 
 export const DarkMode: Story = {

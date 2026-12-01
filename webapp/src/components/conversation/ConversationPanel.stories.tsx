@@ -164,7 +164,7 @@ function OpensThread(args: ConversationPanelProps) {
  */
 export const ThreadOnTablet: Story = {
 	args: { children: threadTimeline() },
-	parameters: { viewport: { defaultViewport: "tablet" } },
+	globals: { viewport: { value: "tablet" } },
 	render: (args) => <OpensThread {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Ask Hephaestus" }));

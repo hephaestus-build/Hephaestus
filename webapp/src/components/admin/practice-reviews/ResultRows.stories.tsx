@@ -156,8 +156,8 @@ export const OneLinkPerRow: Story = {
 export const Narrow: Story = {
 	parameters: {
 		chromatic: { viewports: [320] },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		canvas.getByRole("table", TABLE);
 		await expectNoPageOverflow();
@@ -168,8 +168,8 @@ export const LongContent: Story = {
 	args: { state: { status: "ready", results: [longContent] } },
 	parameters: {
 		chromatic: { viewports: [320] },
-		viewport: { defaultViewport: "reflow" },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},

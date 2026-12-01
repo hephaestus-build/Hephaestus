@@ -91,7 +91,7 @@ condition, not an achievement**.
   in the file is `export const Default: Story = {};`.
 - **A** — B, and a controlled component closes its own loop through `Stateful` / `StatefulPatch` (`webapp/src/stories/stateful.tsx`).
   The control moves the component, and the `fn()` spy still fires.
-- **A+** — `argTypes` correct wrong inference rather than restating what `react-docgen` produced.
+- **A+** — `argTypes` correct wrong inference rather than restating what docgen produced.
   Examples include a union typed as `text` or an object arg set to `control: false`.
 
 ```

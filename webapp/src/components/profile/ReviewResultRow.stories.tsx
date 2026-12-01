@@ -272,7 +272,8 @@ export const MobileReflow: Story = {
 	args: {
 		result: { ...strength, outcome: "NOT_MET", severity: "MAJOR", origin: "BACKFILL" },
 	},
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		// How the review began is the review's to say, not the observation's.
 		await expect(canvas.queryByText("Backfilled")).not.toBeInTheDocument();

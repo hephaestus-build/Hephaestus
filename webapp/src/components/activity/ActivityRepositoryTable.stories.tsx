@@ -83,7 +83,8 @@ export const Empty: Story = {
 
 /** Four-digit pairs stack whole below `sm`; a repository with no merges shows one figure. */
 export const Reflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	args: { repositories: busyRepositories },
 	play: async ({ canvas, userEvent }) => {
 		await expectNoPageOverflow();
@@ -154,7 +155,8 @@ export const LongRepositoryPath: Story = {
 			</div>
 		),
 	],
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	args: { repositories: nestedRepositories, providerType: "GITLAB" },
 	play: async ({ canvas, userEvent }) => {
 		await expectNoPageOverflow();

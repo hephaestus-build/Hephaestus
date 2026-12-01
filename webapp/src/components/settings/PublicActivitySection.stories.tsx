@@ -77,6 +77,7 @@ export const Failed: Story = {
 export const Dark: Story = { globals: { theme: "dark" } };
 
 export const Reflow: Story = {
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
 };

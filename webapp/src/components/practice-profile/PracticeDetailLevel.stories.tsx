@@ -969,7 +969,8 @@ export const MissingLoadFailed: Story = {
 
 export const MobileReflow: Story = {
 	args: { tab: "results" },
-	parameters: { viewport: { defaultViewport: "reflow" }, chromatic: { viewports: [320] } },
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
 		// The frontmost panel: the group level behind it is a placeholder with no body to measure.

@@ -12,9 +12,9 @@ const meta = {
 	tags: ["autodocs"],
 	parameters: {
 		layout: "padded",
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 1440] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	args: {
 		settings: reviewSettings(),
 		repositories: {

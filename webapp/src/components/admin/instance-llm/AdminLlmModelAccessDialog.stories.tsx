@@ -68,9 +68,9 @@ export const MobileReflow: Story = {
 		})),
 	},
 	parameters: {
-		viewport: { defaultViewport: "reflow" },
 		chromatic: { viewports: [320, 375, 768] },
 	},
+	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await userEvent.click(await screen.findByRole("radio", { name: /^Selected workspaces/iu }));
 		await screen.findByRole("button", { name: /save access/iu });
