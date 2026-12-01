@@ -17,9 +17,12 @@ record PrivacyJournalProperties(
         @DefaultValue("35d") Duration retention,
         @DefaultValue("true") boolean backupsEnabled,
         @DefaultValue S3 s3) {
+    /** The longest time from a fact's journal insert to its commit that a restore allows for. */
+    static final Duration MAX_COMMIT_DELAY = Duration.ofHours(24);
+
     PrivacyJournalProperties {
-        if (retention.isZero() || retention.isNegative()) {
-            throw new IllegalArgumentException("Privacy journal retention must be positive");
+        if (retention.compareTo(MAX_COMMIT_DELAY) <= 0) {
+            throw new IllegalArgumentException("Privacy journal retention must be longer than 24 hours");
         }
     }
 

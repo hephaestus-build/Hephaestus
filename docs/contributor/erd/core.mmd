@@ -298,6 +298,11 @@ erDiagram
         TIMESTAMPTZ oldest_backup_at
     }
 
+    PrivacyJournalPruneFloor {
+        SMALLINT id PK
+        TIMESTAMPTZ pruned_before "NOT NULL"
+    }
+
     ProvenanceSigningKey {
         VARCHAR(64) kid PK
         TIMESTAMPTZ created_at "NOT NULL"

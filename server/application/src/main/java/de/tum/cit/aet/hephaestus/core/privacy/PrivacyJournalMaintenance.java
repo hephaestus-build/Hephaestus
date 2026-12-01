@@ -74,20 +74,31 @@ class PrivacyJournalMaintenance {
         // each row is therefore an upper bound on its commit time, including transactions that cross a backup.
         jdbc.update(
                 "UPDATE privacy_journal SET retention_observed_at = clock_timestamp() WHERE retention_observed_at IS NULL");
-        if (!properties.backupsEnabled()) {
-            return jdbc.update(
-                    "DELETE FROM privacy_journal WHERE retention_observed_at < ? AND (shipped_at IS NOT NULL OR (NOT requires_shipping AND NOT ?))",
-                    Timestamp.from(now.minus(properties.retention())),
-                    shipping.enabled());
-        }
         // The shared lock keeps the verified report stable until the deletion commits.
-        return jdbc.update(
-                """
-            DELETE FROM privacy_journal j USING privacy_journal_backup_horizon h
-            WHERE h.id = 1 AND h.oldest_backup_at IS NOT NULL AND h.observed_at BETWEEN ? AND ?
-              AND j.retention_observed_at < h.oldest_backup_at
-              AND (j.shipped_at IS NOT NULL OR (NOT j.requires_shipping AND NOT ?))
-            """, Timestamp.from(now.minus(MAX_OBSERVATION_AGE)), Timestamp.from(now), shipping.enabled());
+        Instant cutoff = properties.backupsEnabled()
+                ? Objects.requireNonNull(jdbc.queryForObject(
+                                """
+                    SELECT oldest_backup_at FROM privacy_journal_backup_horizon
+                    WHERE id = 1 AND oldest_backup_at IS NOT NULL AND observed_at BETWEEN ? AND ?
+                    """,
+                                Timestamp.class,
+                                Timestamp.from(now.minus(MAX_OBSERVATION_AGE)),
+                                Timestamp.from(now)))
+                        .toInstant()
+                        .minus(PrivacyJournalProperties.MAX_COMMIT_DELAY)
+                : now.minus(properties.retention());
+        // Every fact recorded below this boundary committed before the restored backup. A fact that a restore loses
+        // committed after the recovery point, so it was recorded at most MAX_COMMIT_DELAY before that point, and the
+        // cutoff never passes that time.
+        jdbc.update("""
+            INSERT INTO privacy_journal_prune_floor(id, pruned_before) VALUES (1, ?)
+            ON CONFLICT (id) DO UPDATE
+            SET pruned_before = GREATEST(privacy_journal_prune_floor.pruned_before, EXCLUDED.pruned_before)
+            """, Timestamp.from(cutoff));
+        return jdbc.update("""
+            DELETE FROM privacy_journal
+            WHERE retention_observed_at < ? AND (shipped_at IS NOT NULL OR (NOT requires_shipping AND NOT ?))
+            """, Timestamp.from(cutoff), shipping.enabled());
     }
 
     private double horizonUnavailable() {

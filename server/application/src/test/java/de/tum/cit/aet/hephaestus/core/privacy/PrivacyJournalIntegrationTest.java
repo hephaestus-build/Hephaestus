@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -25,6 +26,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -139,7 +141,9 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldPruneByAgeWhenBackupsAreExplicitlyOff() {
-        var now = Instant.now();
+        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        // Only this class prunes; start from no boundary, so the assertion reads this sweep's.
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal_prune_floor WHERE id = 1");
         var old = journalFactAt(now.minus(Duration.ofDays(36)));
         var recent = journalFactAt(now.minus(Duration.ofDays(34)));
         var withoutBackups = new PrivacyJournalMaintenance(
@@ -154,12 +158,25 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
 
         assertThat(count(old)).isZero();
         assertThat(count(recent)).isOne();
+        assertThat(prunedBefore())
+                .as("a boundary above the cutoff would skip a fact that a restore lost")
+                .isEqualTo(now.minus(Duration.ofDays(35)));
     }
 
     @Test
-    void shouldKeepFactsAtAndAfterTheOldestBackup() {
-        var now = Instant.now();
+    void shouldRefuseARetentionThatAFactCanTakeToCommit() {
+        assertThatThrownBy(() -> new PrivacyJournalProperties(Duration.ofHours(24), false, properties.s3()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("longer than 24 hours");
+    }
+
+    @Test
+    void shouldKeepFactsFromOneDayBeforeTheOldestBackupAndRecordTheBoundary() {
+        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        // Only this class prunes; start from no boundary, so the assertion reads this sweep's.
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal_prune_floor WHERE id = 1");
         var oldestBackup = now.minusSeconds(100L * 86400);
+        var boundary = oldestBackup.minus(Duration.ofHours(24));
         var before = UUID.randomUUID();
         var at = UUID.randomUUID();
         var after = UUID.randomUUID();
@@ -167,7 +184,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
             jdbc.update("""
                 INSERT INTO privacy_journal(entry_id, kind, refs, retention_observed_at)
                 VALUES (?, 'ACCOUNT_ERASED', '{"accountId":37}', ?)
-                """, item.getKey(), Timestamp.from(oldestBackup.plusSeconds(item.getValue())));
+                """, item.getKey(), Timestamp.from(boundary.plusSeconds(item.getValue())));
         }
 
         // A failed rotation can leave an old backup in the repository even though the report is fresh.
@@ -181,6 +198,12 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                         at,
                         after))
                 .containsExactlyInAnyOrderElementsOf(List.of(at, after));
+        assertThat(prunedBefore()).isEqualTo(boundary);
+
+        // A report with an older recovery point never lowers the boundary that pruning already passed.
+        observeBackup(oldestBackup.minus(Duration.ofDays(10)), now);
+        maintenance.prune(now);
+        assertThat(prunedBefore()).isEqualTo(boundary);
     }
 
     @Test
@@ -464,6 +487,12 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         return meters.get(CoreMetrics.PRIVACY_JOURNAL_BACKUP_HORIZON_UNAVAILABLE)
                 .gauge()
                 .value();
+    }
+
+    private Instant prunedBefore() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT pruned_before FROM privacy_journal_prune_floor WHERE id = 1", Timestamp.class))
+                .toInstant();
     }
 
     private int count(UUID id) {

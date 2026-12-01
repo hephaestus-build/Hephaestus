@@ -146,6 +146,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "PersonDataRequest", // Instance-wide rights request, never a workspace endpoint
             "PrivacyJournalRow", // Instance recovery spans workspaces and must survive their deletion
             "PrivacyJournalBackupHorizonRow", // Instance-wide backup metadata
+            "PrivacyJournalPruneFloorRow", // One instance row: the journal retention boundary
             "IdentityRestriction", // Exact provider identity restrictions span workspaces
             "Account", // Hephaestus-native principal; spans workspaces
             "Identity", // Federated-login association; user-scoped

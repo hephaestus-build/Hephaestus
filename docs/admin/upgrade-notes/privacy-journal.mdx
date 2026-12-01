@@ -24,12 +24,16 @@ The journal keeps the facts that this backup needs.
    Publish an empty recovery point if the job cannot verify one.
 3. If you keep no database backups, set `privacyJournal.backupsEnabled=false` to prune by age alone.
    Keep the default age of 35 days, or set `privacyJournal.retention` to a longer period.
+   The server does not start with a retention of 24 hours or less.
    Use this setting only when there are also no volume snapshots or external backups.
 
 When backups are on, the journal keeps every fact if the report is missing, invalid or more than 30 hours old.
 The alert `HephaestusPrivacyJournalBackupHorizonUnavailable` reports this condition.
 The first pruning run that sees a committed fact records when it saw the fact.
 The instance uses that observation time to prune because a transaction can commit after it writes the fact.
+With backups on, pruning keeps each fact that it saw less than 24 hours before the oldest recovery point.
+Each pruning run also records the boundary below which it deleted facts.
+The backup holds the effect of every fact that was recorded before that boundary.
 Before a rollback through a backup restore, preserve the protected journal.
 A fact can commit after the recovery point even when its recorded time comes before that point.
 A schema rollback stops before it drops the journal.
