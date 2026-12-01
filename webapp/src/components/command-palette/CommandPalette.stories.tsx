@@ -186,12 +186,11 @@ export const RunsFromTheKeyboard: Story = {
 			screen.getAllByRole("option").map((option) => option.getAttribute("aria-keyshortcuts")),
 		).toStrictEqual([null, null]);
 		// Each shows its Go to keys, G then a letter, which ARIA has no notation for.
-		const shown = screen
-			.getAllByRole("option")
-			.map((option) => [
-				within(option).getByText(/./u, { selector: "[data-slot=command-item-text]" }).textContent,
-				within(option).getByText(/./u, { selector: "[data-slot=command-shortcut]" }).textContent,
-			]);
+		const shown = screen.getAllByRole("option").map((option) => [
+			// The search wraps the matched letters in <mark>, so the name is not the span's own text.
+			option.querySelector("[data-slot=command-item-text]")?.textContent,
+			option.querySelector("[data-slot=command-shortcut]")?.textContent,
+		]);
 		await expect(shown).toStrictEqual([
 			["Activity", "\u2066G\u2069 \u2066A\u2069"],
 			["Workspace activity", "\u2066G\u2069 \u2066W\u2069"],
