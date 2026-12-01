@@ -33,6 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -400,7 +401,8 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 answer,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
-        message(conversation, turn, 3, "USER", "Thanks.");
+        // A turn has one question (ux_conversation_turn_stimulus), so the next message waits for no turn.
+        message(conversation, null, 3, "USER", "Thanks.");
         UUID request = admit();
         assertThat(request(request).getSelectionsJson())
                 .as("the erasure froze the answer that showed the feedback")
@@ -493,7 +495,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         return personData.get(request).request();
     }
 
-    private void message(UUID conversation, UUID turn, int seq, String kind, String text) {
+    private void message(UUID conversation, @Nullable UUID turn, int seq, String kind, String text) {
         jdbc.update(
                 "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,text,"
                         + "created_at) VALUES (?,?,?,?,?,?,?,'APP',?,?)",
