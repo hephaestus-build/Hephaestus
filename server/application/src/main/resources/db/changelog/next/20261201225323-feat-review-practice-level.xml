@@ -103,4 +103,63 @@ END $function$;
             ]]></sql>
         </rollback>
     </changeSet>
+    <changeSet id="1796148086016-5" author="hephaestus">
+        <comment>A result is in the scope of its review by the level of its practice, as its pair is: an item-level practice judges the reviewed item at the reviewed version, and a member-level practice of a scan each listed file of the scanned repository.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_result_insert()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+DECLARE v public.review%ROWTYPE; lvl varchar(8);
+BEGIN
+ IF NEW.evidence_version<>1 THEN RAISE EXCEPTION 'new results require evidence version 1' USING ERRCODE='23514'; END IF;
+ SELECT * INTO v FROM public.review WHERE id=NEW.review_id AND workspace_id=NEW.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'result review is outside workspace' USING ERRCODE='23503'; END IF;
+ IF v.origin='TRIAL' THEN RAISE EXCEPTION 'a trial review has no results' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_practice p WHERE p.review_id=NEW.review_id
+      AND p.practice_id=NEW.practice_id AND p.workspace_id=NEW.workspace_id
+      AND p.practice_version_id=NEW.practice_version_id) THEN
+  RAISE EXCEPTION 'result does not match pinned practice version' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_item a WHERE a.review_id=NEW.review_id AND a.practice_id=NEW.practice_id
+  AND a.item_id=NEW.item_id AND a.workspace_id=NEW.workspace_id AND a.item_version=NEW.item_version) THEN
+  RAISE EXCEPTION 'result has no frozen review assignment' USING ERRCODE='23514'; END IF;
+ SELECT level INTO lvl FROM public.review_practice WHERE review_id=NEW.review_id AND practice_id=NEW.practice_id
+   AND workspace_id=NEW.workspace_id;
+ IF lvl IS DISTINCT FROM 'MEMBER' AND (NEW.item_id<>v.item_id OR NEW.item_version IS DISTINCT FROM v.item_version) THEN
+  RAISE EXCEPTION 'item result differs from review scope/version' USING ERRCODE='23514'; END IF;
+ IF lvl='MEMBER' AND (v.kind<>'SCAN' OR NOT EXISTS(SELECT 1 FROM public.item i WHERE i.id=NEW.item_id
+   AND i.workspace_id=NEW.workspace_id AND i.parent_id=v.item_id AND EXISTS(SELECT 1 FROM public.review_practice rp JOIN public.practice_version pv ON pv.id=rp.practice_version_id AND pv.practice_id=rp.practice_id AND pv.workspace_id=rp.workspace_id WHERE rp.review_id=NEW.review_id AND rp.practice_id=NEW.practice_id AND rp.workspace_id=NEW.workspace_id AND i.kind=pv.definition->'scan'->>'itemKind'))) THEN
+  RAISE EXCEPTION 'scan result is outside pinned item scope' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $function$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_result_insert()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+DECLARE v public.review%ROWTYPE;
+BEGIN
+ IF NEW.evidence_version<>1 THEN RAISE EXCEPTION 'new results require evidence version 1' USING ERRCODE='23514'; END IF;
+ SELECT * INTO v FROM public.review WHERE id=NEW.review_id AND workspace_id=NEW.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'result review is outside workspace' USING ERRCODE='23503'; END IF;
+ IF v.origin='TRIAL' THEN RAISE EXCEPTION 'a trial review has no results' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_practice p WHERE p.review_id=NEW.review_id
+      AND p.practice_id=NEW.practice_id AND p.workspace_id=NEW.workspace_id
+      AND p.practice_version_id=NEW.practice_version_id) THEN
+  RAISE EXCEPTION 'result does not match pinned practice version' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_item a WHERE a.review_id=NEW.review_id AND a.practice_id=NEW.practice_id
+  AND a.item_id=NEW.item_id AND a.workspace_id=NEW.workspace_id AND a.item_version=NEW.item_version) THEN
+  RAISE EXCEPTION 'result has no frozen review assignment' USING ERRCODE='23514'; END IF;
+ IF v.kind='ITEM' AND (NEW.item_id<>v.item_id OR NEW.item_version IS DISTINCT FROM v.item_version) THEN
+  RAISE EXCEPTION 'item result differs from review scope/version' USING ERRCODE='23514'; END IF;
+ IF v.kind='SCAN' AND NOT EXISTS(SELECT 1 FROM public.item i WHERE i.id=NEW.item_id
+   AND i.workspace_id=NEW.workspace_id AND i.parent_id=v.item_id AND EXISTS(SELECT 1 FROM public.review_practice rp JOIN public.practice_version pv ON pv.id=rp.practice_version_id AND pv.practice_id=rp.practice_id AND pv.workspace_id=rp.workspace_id WHERE rp.review_id=NEW.review_id AND rp.practice_id=NEW.practice_id AND rp.workspace_id=NEW.workspace_id AND i.kind=pv.definition->'scan'->>'itemKind')) THEN
+  RAISE EXCEPTION 'scan result is outside pinned item scope' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $function$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

@@ -85,8 +85,26 @@ class ReviewPracticeLevelMigrationTest {
             """.formatted(SCAN)))
                 .as("a file of the repository for an item-level practice")
                 .hasMessageContaining("outside review scope");
+        PracticeMigrationFixture.execute(database, """
+            INSERT INTO result(id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_version,
+                               outcome, summary, coverage, recorded_at)
+            VALUES ('00000000-0000-0000-0000-000000978121', 978001, '%s', 978004, 978005, 978110, 'head', 'MET',
+                    'The repository runs its tests', '{}', now())\
+            """.formatted(SCAN));
+        assertThat(PracticeMigrationFixture.column(
+                        database, "SELECT item_id::text FROM result WHERE review_id = '" + SCAN + "'"))
+                .as("an item-level practice of a scan judges the repository at the commit")
+                .containsExactly("978110");
 
         liquibase(database, liquibase -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG));
+        for (String function : List.of("check_review_item_scope", "guard_result_insert"))
+            assertThat(PracticeMigrationFixture.column(
+                            database, "SELECT pg_get_functiondef('public." + function + "'::regproc)"))
+                    .as("the rollback restores the scope rule by the kind of review in %s", function)
+                    .singleElement()
+                    .asString()
+                    .contains("v.kind='SCAN' AND NOT EXISTS")
+                    .doesNotContain("level");
         assertThat(PracticeMigrationFixture.column(
                         database,
                         "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'"
