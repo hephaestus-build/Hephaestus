@@ -442,7 +442,7 @@ A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@u
 `src/styles.css` declares `@layer ui-sdk;` first, so our styles win over the CSS that UI SDK adds.
 Our classes style every part today.
 ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with our tokens.
-That move waits for the overlays: the Base UI overlays carry the same `data-slot` names, so `web.css` would restyle them too.
+That move needs a screenshot comparison of every story, because `web.css` restyles every part that it matches by `data-slot`.
 
 - A part keeps its own `role`, `data-slot` and state attributes over a prop. To give the element another role, pass it on the element in `render`. Never select on a slot name that a part overwrites.
 - A boolean state attribute has no value. Tailwind's `data-selected:` matches it. `shadcn/tailwind.css` redefines some variants until it leaves with Base UI: there, write `data-[selected]:`.
