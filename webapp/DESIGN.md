@@ -427,7 +427,9 @@ Engineering, accessibility and verification requirements remain in `AGENTS.md` a
 
 UI SDK (`@ui-sdk/react` on `@ui-sdk/core`) supplies the behavior of every primitive in `src/components/ui/`: keyboard, focus, ARIA, open state and dismissal ([ADR 0171](../docs/decisions/0171-ui-sdk-replaces-base-ui.md)).
 Hephaestus owns the tokens and the product look.
-The overlays (dialog, alert dialog, sheet, drawer, popover, hover card, tooltip, menu, select and combobox) still use Base UI until they move together.
+The overlays (dialog, alert dialog, sheet, drawer, popover, hover card, tooltip, menu, select and combobox) render in place, on the browser's top layer.
+A modal overlay makes the rest of the page `inert`, out of reach of the pointer, the keyboard and assistive technology.
+Testing Library's role queries still find inert content, so a test scopes its queries to the open overlay.
 
 A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@ui-sdk/react/docs/` describe:
 

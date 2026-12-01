@@ -191,7 +191,9 @@ describe("keyboard shortcuts without a modifier", () => {
 		expect(router.state.location.pathname).toBe("/settings");
 		expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
 
-		// The same keys on the page do go.
+		// The same keys on the page do go. The first Escape clears the search, the second closes.
+		await user.keyboard("{Escape}");
+		expect(field).toHaveProperty("value", "");
 		await user.keyboard("{Escape}");
 		await waitFor(() =>
 			expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull(),

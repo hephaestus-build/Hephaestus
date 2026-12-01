@@ -508,7 +508,7 @@ export const PressingALayerBringsItToTheFront: Story = {
 	decorators: [
 		(Story) => (
 			<>
-				{/* oxlint-disable-next-line shadcn/no-inline-styles -- The popup is portaled and its peek is a utility the suite's reduced motion zeroes; only an unlayered rule outranks it, and only this story needs it. */}
+				{/* oxlint-disable-next-line shadcn/no-inline-styles -- The popup is on the top layer and its peek is a utility the suite's reduced motion zeroes; only an unlayered rule outranks it, and only this story needs it. */}
 				<style>{`[data-slot="drawer-content"] { --peek: 6rem; }`}</style>
 				<Story />
 			</>
@@ -589,8 +589,8 @@ export const RegionsReachThePanelEdges: Story = {
 
 /**
  * Closing the last level gives focus back to the control that opened it, even after a Select inside
- * the level was used: its listbox is portalled beside the level's dialog, not into it, so its options
- * must never stand in for the opener.
+ * the level was used: its listbox is a popup of its own, so its options must never stand in for the
+ * opener.
  */
 export const FocusReturnsToTheOpener: Story = {
 	args: { stack: [] },

@@ -104,6 +104,10 @@ export const MenuFromPointerFadesWithoutScale: Story = {
 		const popup = await menuPopup();
 		await expect(popup).not.toHaveAttribute("data-instant");
 		await expect(transitioned(popup)).toContain("opacity");
+		// Reduced motion keeps the fade and drops the scale from 0.95: every scale class is motion-safe.
+		const scales = [...popup.classList].filter((name) => name.includes("scale-95"));
+		await expect(scales).not.toHaveLength(0);
+		await expect(scales.filter((name) => !name.startsWith("motion-safe:"))).toEqual([]);
 	},
 };
 

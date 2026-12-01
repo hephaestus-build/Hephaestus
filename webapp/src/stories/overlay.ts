@@ -87,7 +87,7 @@ export async function settledPopup(): Promise<HTMLElement> {
 }
 
 /**
- * The top drawer level, once every level in the stack has landed. A level is portalled but not
+ * The top drawer level, once every level in the stack has landed. A level is a popup but not
  * positioned, so `settledPopup` above cannot see it, and it arrives over a transition rather than
  * being simply present — a play that measures the panel has to wait for it rather than take the
  * first query hit. A story that opens a stack waits for every level in it.

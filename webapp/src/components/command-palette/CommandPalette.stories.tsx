@@ -73,6 +73,8 @@ export const Default: Story = {
 	play: async () => {
 		const field = await search();
 		await waitFor(async () => expect(field).toHaveFocus());
+		// Summoned from the keyboard many times a day, so it neither fades nor scales (§ Motion).
+		await expect(screen.getByRole("dialog").className).not.toMatch(/starting-style|ending-style/u);
 		// A member sees no administration.
 		const headings = [
 			"You",

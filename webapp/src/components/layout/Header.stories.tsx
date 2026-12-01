@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { CommandPaletteButton } from "@/components/command-palette/CommandPaletteButton";
 import { ConversationPanel } from "@/components/conversation/ConversationPanel";
@@ -160,6 +160,11 @@ export const AccountMenu: Story = {
 			"Your reports",
 			"Sign out",
 		]);
+		// Escape gives focus back to the button that opened the menu.
+		const account = canvas.getByRole("button", { name: /^Account/u });
+		await waitFor(async () => expect(account).not.toHaveFocus());
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(account).toHaveFocus());
 	},
 };
 
