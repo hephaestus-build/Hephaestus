@@ -14,7 +14,9 @@ import org.junit.jupiter.api.Test;
 class MentorReviewPassTest {
     private final MentorReviewIntakePass intake = mock(MentorReviewIntakePass.class);
     private final MentorAttempts attempts = mock(MentorAttempts.class);
-    private final MentorReviewPass pass = new MentorReviewPass(new MentorReviewProperties(true), intake, attempts);
+    private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
+    private final MentorReviewPass pass =
+            new MentorReviewPass(new MentorReviewProperties(true), intake, attempts, teamAttempts);
 
     @Test
     void shouldStillEndAnAccountsOverdueWorkWhenItsIntakeFails() {

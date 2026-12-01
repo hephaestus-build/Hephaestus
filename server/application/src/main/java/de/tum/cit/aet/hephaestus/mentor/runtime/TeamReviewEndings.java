@@ -1,0 +1,68 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPlacePosts;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPostResult;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
+import java.io.Serial;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Records how a team review ended without the mentor's feedback (ADR 0165): the team feedback {@code WITHHELD} with its
+ * code, and the fixed line in the review's discussion, in the caller's transaction. The team sees only the line; the
+ * code stays on the record.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class TeamReviewEndings {
+    private final ProjectTeams teams;
+    private final TeamFeedbackPort feedback;
+    private final TeamPlacePosts posts;
+
+    /**
+     * For a path that never waits. The caller holds the review's key lock and the request. The order is the team, the
+     * record, then the thread, which is the last lock.
+     *
+     * @throws Busy while another transaction holds the team or the thread; the caller's transaction must roll back
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withheldWithoutWaiting(ReviewScope.Team team, UUID review, UUID request, Enum<?> reason) {
+        if (teams.tryHold(team.workspaceId(), team.teamId()).isEmpty()) throw new Busy();
+        feedback.withheld(team.workspaceId(), review, reason);
+        var line = new TeamPost(
+                team.workspaceId(),
+                team.teamId(),
+                review,
+                request,
+                TeamMessageKind.REVIEW_FEEDBACK,
+                new TeamPost.NotComposed(),
+                List.of());
+        switch (posts.tryPost(line)) {
+            case TeamPostResult.Written _ -> {}
+            case TeamPostResult.AlreadyPosted _ -> {}
+            case TeamPostResult.Busy _ -> throw new Busy();
+            case TeamPostResult.Conflict _ ->
+                throw new IllegalStateException("The discussion of review " + review + " holds other feedback");
+        }
+    }
+
+    /** Another transaction holds a row that the ending needs. The next pass ends the review again. */
+    static final class Busy extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        Busy() {
+            super("A team review's ending waits for a row that another transaction holds", null, false, false);
+        }
+    }
+}

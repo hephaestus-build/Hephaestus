@@ -25,6 +25,9 @@ public interface WorkspaceLocks {
      */
     void holdForErasure(Collection<Long> workspaceIds);
 
+    /** As {@link #holdActive}, but it does not wait: false also while another transaction holds the workspace. */
+    boolean tryHoldActive(long workspaceId);
+
     /** The workspace that holds or last held the GitHub App installation, locked. */
     Optional<Workspace> lockByInstallation(long installationId);
 
