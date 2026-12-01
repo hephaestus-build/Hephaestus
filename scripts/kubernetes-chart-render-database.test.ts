@@ -1104,6 +1104,24 @@ await test("an install warns when the bundled PostgreSQL has no backup, and only
 	assert.ok(!backedUp.includes(warning), backedUp);
 	// An external database is backed up where it runs, which the chart cannot see.
 	assert.ok(!installNotes(layersFor("external")).includes(warning));
+	const externallyManaged = { postgresql: { backup: { externallyManaged: true } } };
+	assert.ok(!installNotes([...layersFor("small"), externallyManaged]).includes(warning));
+});
+
+const backupCoverage = (layers: Layer[]) =>
+	envValue(workload(rendered(layers), "server"), "HEPHAESTUS_DATABASE_BACKUP_COVERAGE");
+
+await test("the server reports who backs up the database, for the alert on a database with no backup", () => {
+	assert.equal(backupCoverage(layersFor("small")), "NONE");
+	assert.equal(backupCoverage([...layersFor("small"), backupsOn]), "SCHEDULED");
+	assert.equal(
+		backupCoverage([
+			...layersFor("small"),
+			{ postgresql: { backup: { externallyManaged: true } } },
+		]),
+		"EXTERNAL",
+	);
+	assert.equal(backupCoverage(layersFor("external")), "EXTERNAL");
 });
 
 await test("privacy journal retention waits for a backup report when backups exist", () => {

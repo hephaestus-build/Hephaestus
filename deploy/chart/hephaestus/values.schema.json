@@ -650,6 +650,7 @@
 					"additionalProperties": false,
 					"required": [
 						"enabled",
+						"externallyManaged",
 						"s3",
 						"restore",
 						"retentionFull",
@@ -659,6 +660,9 @@
 					],
 					"properties": {
 						"enabled": {
+							"type": "boolean"
+						},
+						"externallyManaged": {
 							"type": "boolean"
 						},
 						"clientTlsSecret": {

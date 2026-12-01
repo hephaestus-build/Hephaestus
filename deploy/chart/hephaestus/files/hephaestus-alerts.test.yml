@@ -2087,6 +2087,64 @@ tests:
         alertname: HephaestusBackupStale
         exp_alerts: []
 
+  # database_backup_configured is 0 only for a bundled PostgreSQL with no backup. Two servers give one alert.
+  - name: a bundled PostgreSQL without a backup warns after an hour, once for all servers of the namespace
+    interval: 1m
+    input_series:
+      - series: 'database_backup_configured{job="hephaestus",namespace="hephaestus",instance="server-a:8081"}'
+        values: "0x120"
+      - series: 'database_backup_configured{job="hephaestus",namespace="hephaestus",instance="server-b:8081"}'
+        values: "0x120"
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: HephaestusBackupNotConfigured
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: HephaestusBackupNotConfigured
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+            exp_annotations:
+              summary: The bundled PostgreSQL has no scheduled backup
+              description: >-
+                No recovery point exists. Enable postgresql.backup, or set postgresql.backup.externallyManaged: true if
+                you back up the database another way.
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: the chart's scheduled backup stays silent
+    interval: 1m
+    input_series:
+      - series: 'database_backup_configured{job="hephaestus",namespace="hephaestus",instance="server-a:8081"}'
+        values: "1x120"
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: HephaestusBackupNotConfigured
+        exp_alerts: []
+
+  # postgresql.backup.externallyManaged: the chart sets EXTERNAL and the server reports 1, from the upgrade on.
+  - name: a backup that the operator manages silences the warning after the upgrade that states it
+    interval: 1m
+    input_series:
+      - series: 'database_backup_configured{job="hephaestus",namespace="hephaestus",instance="server-a:8081"}'
+        values: "0x90 _x10 1x60"
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: HephaestusBackupNotConfigured
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+            exp_annotations:
+              summary: The bundled PostgreSQL has no scheduled backup
+              description: >-
+                No recovery point exists. Enable postgresql.backup, or set postgresql.backup.externallyManaged: true if
+                you back up the database another way.
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 150m
+        alertname: HephaestusBackupNotConfigured
+        exp_alerts: []
+
   - name: a PostgreSQL volume below 15 % free warns, below 5 % only the critical alert fires, more space is quiet
     interval: 1m
     input_series:

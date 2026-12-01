@@ -215,6 +215,9 @@ spec:
             - name: HEPHAESTUS_DATABASE_BACKUP_CRONJOBS
               value: {{ include "hephaestus.backupCronJobs" . | fromJsonArray | join "," | quote }}
             {{- end }}
+            # Who backs up the database, for the alert on a bundled PostgreSQL without a backup.
+            - name: HEPHAESTUS_DATABASE_BACKUP_COVERAGE
+              value: {{ include "hephaestus.backupCoverage" . | quote }}
             - name: HEPHAESTUS_AUTH_ISSUER
               value: {{ printf "https://%s" .Values.host | quote }}
             {{- include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_AUTH_STATE_COOKIE_KEY") | nindent 12 }}

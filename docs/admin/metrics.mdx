@@ -550,6 +550,7 @@ It reads each one by name, with `get` on exactly these two CronJobs ([Pod securi
 | ---------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------- |
 | `database_backup_age_seconds`            | Gauge   | Seconds since the newest successful backup of either CronJob, or since their creation before the first one |
 | `database_backup_sample_failures_total`  | Counter | Reads of the CronJobs that failed or found a CronJob missing                                              |
+| `database_backup_configured`             | Gauge   | 1 when the database has a backup, 0 when the bundled PostgreSQL has none                                  |
 
 The gauge never reports a backup that the server did not see:
 
@@ -557,6 +558,10 @@ The gauge never reports a backup that the server did not see:
   `HephaestusBackupStale` fires when that lasts.
 - A backup Job that waits `Pending` never succeeds, so the age grows.
 - Without backups, the server reports no age.
+
+Every server reports `database_backup_configured`, also with backups off.
+The chart sets it to 0 only for the bundled PostgreSQL with neither `postgresql.backup.enabled` nor `postgresql.backup.externallyManaged`.
+`HephaestusBackupNotConfigured` fires when it is 0 for one hour.
 
 ## Maintenance barrier metric
 

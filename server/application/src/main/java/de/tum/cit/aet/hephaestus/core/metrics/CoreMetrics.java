@@ -25,6 +25,7 @@ public final class CoreMetrics {
     public static final String DATABASE_TRANSACTION_HTTP_REQUESTS = "database.transaction.http.requests";
     public static final String DATABASE_WAL_ARCHIVE_FAILING = "database.wal.archive.failing";
     public static final String DATABASE_BACKUP_AGE = "database.backup.age";
+    public static final String DATABASE_BACKUP_CONFIGURED = "database.backup.configured";
     public static final String DATABASE_BACKUP_SAMPLE_FAILURES = "database.backup.sample.failures";
     public static final String DATABASE_WAL_ARCHIVE_SAMPLE_FAILURES = "database.wal.archive.sample.failures";
     public static final String DATABASE_SIZE = "database.size.bytes";
