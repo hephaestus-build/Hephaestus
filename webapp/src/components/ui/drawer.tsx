@@ -136,8 +136,10 @@ function DrawerContent({
 		<>
 			{modal === true && (
 				// Dimmed but never blurred. A side panel earns its place over a page transition because
-				// the page behind stays legible; blurring it removes the only advantage.
-				<DrawerBackdrop className="fixed inset-0 bg-scrim select-none" />
+				// the page behind stays legible; blurring it removes the only advantage. The outermost
+				// level dims the page once: a nested level renders inside the one under it, and its
+				// backdrop only takes the press.
+				<DrawerBackdrop className="fixed inset-0 bg-scrim select-none in-data-[slot=drawer-content]:bg-transparent" />
 			)}
 			<DrawerContentPrimitive
 				data-covered={covered ? "" : undefined}
