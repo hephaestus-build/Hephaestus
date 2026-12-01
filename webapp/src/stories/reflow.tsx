@@ -206,7 +206,8 @@ export async function expectPanelContentInset(panel: HTMLElement) {
 	const BORDER = 2;
 	const flush = [...panel.querySelectorAll<HTMLElement>("*")].filter((element) => {
 		const slot = element.dataset.slot ?? "";
-		if (regions.has(slot) || element.tagName === "FORM") {
+		// The drawer's own wrapper around its children fills the panel by design.
+		if (regions.has(slot) || element.tagName === "FORM" || element.parentElement === panel) {
 			return false;
 		}
 		const rect = element.getBoundingClientRect();

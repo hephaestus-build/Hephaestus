@@ -1,19 +1,19 @@
 import { expect, waitFor } from "storybook/test";
 
 /**
- * The six primitives in this kit that hang their popup off a Base UI `Positioner`, by the
- * `data-slot` each one stamps. Spelled out rather than matched loosely, so an open dialog — which
- * is portalled but not positioned — is not mistaken for one.
+ * The six popups that UI SDK places beside a trigger, open, by the `data-slot` each one carries.
+ * Spelled out rather than matched loosely, so an open dialog, which is not placed beside anything, is
+ * not mistaken for one, and a closed tooltip that UI SDK keeps in the page is skipped.
  */
 export const POSITIONED_POPUPS = [
 	"popover-content",
 	"hover-card-content",
 	"tooltip-content",
-	"dropdown-menu-content",
+	"menu-content",
 	"select-content",
 	"combobox-content",
 ]
-	.map((slot) => `[data-slot='${slot}']`)
+	.map((slot) => `[data-slot='${slot}'][data-open]`)
 	.join(", ");
 
 /**

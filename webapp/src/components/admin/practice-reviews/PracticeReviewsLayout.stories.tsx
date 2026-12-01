@@ -101,7 +101,7 @@ export const ScopeAboveTheTabs: Story = {
 		await expect(precedes(sections, filters)).toBe(true);
 		canvas.getByText("Applies to every tab");
 		for (const name of ["Group", "Practice"]) {
-			within(scope).getByRole("combobox", { name });
+			within(scope).getByRole("button", { name });
 		}
 		within(scope).getByRole("button", { name: "Recorded" });
 		// The time order follows the date it orders by, so it holds for every tab.
@@ -109,8 +109,8 @@ export const ScopeAboveTheTabs: Story = {
 			"Newest first",
 		);
 		await expect(within(filters).queryByRole("combobox", { name: /Sort/u })).toBeNull();
-		within(filters).getByRole("combobox", { name: "Outcome" });
-		within(filters).getByRole("combobox", { name: "Severity" });
+		within(filters).getByRole("button", { name: "Outcome" });
+		within(filters).getByRole("button", { name: "Severity" });
 		within(filters).getByText("7 observations.");
 		// No scope is set, so there is nothing to clear.
 		await expect(
@@ -192,7 +192,9 @@ export const OverviewKeepsTheScope: Story = {
 		within(scope).getByRole("button", { name: "Clear scope" });
 		within(scope).getByRole("group", { name: "Selection" });
 		// The overview has no control for a part it does not apply.
-		await expect(within(scope).queryByRole("combobox")).not.toBeInTheDocument();
+		await expect(
+			within(scope).queryByRole("button", { name: /^(?:Group|Practice)\b/u }),
+		).toBeNull();
 	},
 };
 

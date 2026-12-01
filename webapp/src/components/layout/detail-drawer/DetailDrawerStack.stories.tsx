@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/select";
 import { withAnimationTime } from "@/stories/animation-time";
 import { withPageBehind } from "@/stories/decorators";
-import { expectSettledVisible } from "@/stories/overlay";
+import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
 import { nextFrame } from "@/test/async";
 
@@ -470,8 +470,12 @@ export const LevelSwappedInWhileClosingOpens: Story = {
 		await expect(screen.queryByText("practice · describe-what-and-why")).not.toBeNull();
 		decision()?.();
 
-		await expectSettledVisible(await screen.findByText("practice · review-ready-work"));
-		await expect(popups()).toHaveLength(1);
+		// The swapped-in level mounts closed and opens a frame later (`useArrived`), so read it once it
+		// has landed rather than hold the first node it rendered.
+		await waitFor(async () => expect(popups()).toHaveLength(1));
+		await expect(
+			within(await settledDrawerPanel()).getByText("practice · review-ready-work"),
+		).toBeVisible();
 		await expect(args.onClose).not.toHaveBeenCalled();
 	},
 };

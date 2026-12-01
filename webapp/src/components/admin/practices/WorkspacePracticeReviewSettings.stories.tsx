@@ -239,7 +239,7 @@ export const OptionsLoadingKeepsPersistedTargetsNeutral: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Repository 101")).toBeVisible();
 		await expect(canvas.queryByText("Source unavailable")).not.toBeInTheDocument();
-		await expect(canvas.getByRole("combobox", { name: "Choose repositories" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: /^Choose repositories/u })).toBeDisabled();
 	},
 };
 

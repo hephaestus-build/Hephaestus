@@ -135,7 +135,8 @@ const preview: Preview = {
 		// https://github.com/mui/base-ui/issues/4668
 		a11y: {
 			test: "error",
-			context: { exclude: "[data-base-ui-focus-guard]" },
+			// A modal makes the page behind it inert, under its scrim: no reader can reach or read it there.
+			context: { exclude: ["[data-base-ui-focus-guard]", "[inert]"] },
 			config: {
 				rules: [
 					// A tree item holds its open children, as the WAI-ARIA tree pattern nests them, so its

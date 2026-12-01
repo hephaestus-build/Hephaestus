@@ -43,7 +43,7 @@ export const WithLead: Story = {
 		const panel = within(await settledPopup());
 		await expect(panel.getByText("These figures describe your reviewed work.")).toBeVisible();
 		await expect(panel.getByText("Counted over the last 30 days.")).toBeVisible();
-		await expect(panel.queryByText(args.label, { exact: true })).toBeNull();
+		await expect(panel.queryByText(args.label, { exact: true, ignore: ".sr-only" })).toBeNull();
 	},
 };
 

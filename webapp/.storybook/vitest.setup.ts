@@ -1,4 +1,4 @@
-import { clearAllMocks } from "storybook/test";
+import { clearAllMocks, configure } from "storybook/test";
 import { afterEach, beforeEach, type MockInstance, vi } from "vitest";
 
 import { ANIMATION_TIME_ATTRIBUTE } from "@/stories/animation-time";
@@ -40,6 +40,9 @@ declare global {
 }
 // A UI SDK development warning, such as a control without a name, fails the test that caused it.
 globalThis.__UI_SDK_STRICT__ = true;
+
+// UI SDK keeps closed content such as a tooltip in the page with `hidden`, which no reader sees.
+configure({ defaultIgnore: "script, style, [hidden], [hidden] *" });
 
 let consoleErrors: MockInstance | undefined;
 

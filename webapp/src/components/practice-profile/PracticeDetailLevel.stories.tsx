@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { useFeedbackRatings } from "@/stories/feedback-ratings";
-import { expectSettledVisible } from "@/stories/overlay";
+import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import {
 	detailPractices,
 	detailResult,
@@ -74,6 +74,10 @@ function RatedLevel(props: PracticeDetailLevelProps) {
 }
 
 const meta = {
+	// A level slides in; the accessibility check reads it only once it has landed.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
 	component: PracticeDetailLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],

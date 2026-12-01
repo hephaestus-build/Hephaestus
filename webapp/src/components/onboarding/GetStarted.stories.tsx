@@ -83,7 +83,11 @@ const ready = (setup: GetStartedSetupRow[], learn = LEARN): GetStartedState => (
 const PARTLY_DONE = ready([AI_CHOICE_DONE, ACCOUNT_TO_DO, REVIEW_TO_DO]);
 
 /** The card as a reader sees it, over the page it opens on. */
-const card = async () => within(await screen.findByRole("dialog", { name: "Get started" }));
+const card = async () => {
+	const dialog = await screen.findByRole("dialog", { name: "Get started" });
+	await expectSettledVisible(dialog);
+	return within(dialog);
+};
 
 /**
  * A new member's next steps in the bottom-right corner: a pill with the count, and a non-modal card

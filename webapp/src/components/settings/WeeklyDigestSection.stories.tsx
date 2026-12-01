@@ -75,13 +75,15 @@ export const TimeZoneListOpen: Story = {
 		const search = body.getByRole("combobox", { name: "Search time zones" });
 		await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
 
-		await userEvent.keyboard("{End}");
+		// In the search field, Home and End move the caret; the arrow keys move the highlight, and up
+		// from the top wraps to the last zone.
+		await userEvent.keyboard("{ArrowDown}{ArrowUp}");
 		const last = body.getByRole("option", { name: TIME_ZONES.at(-1) });
 		await expect(search).toHaveFocus();
 		await expect(search).toHaveAttribute("aria-activedescendant", last.id);
 		await expect(list.scrollTop).toBeGreaterThan(0);
 
-		await userEvent.keyboard("{Home}");
+		await userEvent.keyboard("{ArrowDown}");
 		await expect(search).toHaveAttribute(
 			"aria-activedescendant",
 			body.getByRole("option", { name: "UTC" }).id,

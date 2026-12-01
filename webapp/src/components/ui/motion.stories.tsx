@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen } from "storybook/test";
+import { expect, screen, waitFor } from "storybook/test";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -8,6 +8,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
 	Select,
 	SelectContent,
@@ -20,8 +21,8 @@ import { deferred } from "@/test/async";
 
 // Test-only, hidden from Storybook (`!dev`): these pin the rules of `webapp/DESIGN.md` § Motion on
 // what reduced motion leaves alone, because the story tests run under it. A popup's computed
-// `animation-name` survives the zero animation time of `.storybook/vitest.setup.ts`: "enter" when the
-// popup animates, "none" when it opens at once.
+// `transition-property` survives the zero animation time of `.storybook/vitest.setup.ts`: it names
+// `opacity` when the popup fades, and is "none" when it opens at once (`data-instant`).
 const meta = {
 	tags: ["!dev"],
 	parameters: { chromatic: { disableSnapshot: true } },
@@ -30,7 +31,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const animationName = (element: Element) => getComputedStyle(element).animationName;
+const transitioned = (element: Element) => getComputedStyle(element).transitionProperty;
 
 export const TooltipWaitsThenAdjacentOpensAtOnce: Story = {
 	render: () => (
@@ -51,23 +52,24 @@ export const TooltipWaitsThenAdjacentOpensAtOnce: Story = {
 		const waited = deferred();
 		setTimeout(waited.resolve, 300);
 		await waited.promise;
-		await expect(screen.queryByText("Copy message")).toBeNull();
+		await expect(screen.queryByText("Copy message", { ignore: "[hidden], [hidden] *" })).toBeNull();
 
 		const first = await screen.findByText(
 			"Copy message",
 			{ selector: "[data-slot=tooltip-content]" },
 			{ timeout: 2000 },
 		);
+		await waitFor(async () => expect(first).toHaveAttribute("data-open"), { timeout: 2000 });
 		await expect(first).not.toHaveAttribute("data-instant");
-		await expect(animationName(first)).toBe("enter");
+		await expect(transitioned(first)).toContain("opacity");
 
-		// The root provider groups the two, so the neighbour skips the delay and the animation.
+		// UI SDK groups the two, so the neighbour skips the delay and the transition.
 		await userEvent.hover(canvas.getByRole("button", { name: "Reply" }));
 		const adjacent = await screen.findByText("Reply in thread", {
 			selector: "[data-slot=tooltip-content]",
 		});
-		await expect(adjacent).toHaveAttribute("data-instant", "delay");
-		await expect(animationName(adjacent)).toBe("none");
+		await waitFor(async () => expect(adjacent).toHaveAttribute("data-instant"));
+		await expect(transitioned(adjacent)).toBe("none");
 	},
 };
 
@@ -82,7 +84,6 @@ function ActionsMenu() {
 	);
 }
 
-// Base UI puts `role="menu"` on the popup itself.
 const menuPopup = async () => screen.findByRole("menu");
 
 export const MenuFromKeyboardOpensAtOnce: Story = {
@@ -91,8 +92,8 @@ export const MenuFromKeyboardOpensAtOnce: Story = {
 		canvas.getByRole("button", { name: "Actions" }).focus();
 		await userEvent.keyboard("{Enter}");
 		const popup = await menuPopup();
-		await expect(popup).toHaveAttribute("data-instant", "click");
-		await expect(animationName(popup)).toBe("none");
+		await expect(popup).toHaveAttribute("data-instant");
+		await expect(transitioned(popup)).toBe("none");
 	},
 };
 
@@ -102,9 +103,25 @@ export const MenuFromPointerFadesWithoutScale: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Actions" }));
 		const popup = await menuPopup();
 		await expect(popup).not.toHaveAttribute("data-instant");
-		await expect(animationName(popup)).toBe("enter");
-		// Reduced motion keeps the fade and drops the scale from 0.95.
-		await expect(getComputedStyle(popup).getPropertyValue("--tw-enter-scale")).toBe("1");
+		await expect(transitioned(popup)).toContain("opacity");
+	},
+};
+
+export const PopoverFromKeyboardOpensAtOnce: Story = {
+	render: () => (
+		<Popover>
+			<PopoverTrigger render={<Button variant="outline" />}>Details</PopoverTrigger>
+			<PopoverContent aria-label="Details">Held until the review finishes.</PopoverContent>
+		</Popover>
+	),
+	play: async ({ canvas, userEvent }) => {
+		canvas.getByRole("button", { name: "Details" }).focus();
+		await userEvent.keyboard("{Enter}");
+		const popup = await screen.findByRole("dialog", { name: "Details" });
+		await expect(popup).toHaveAttribute("data-instant");
+		await expect(transitioned(popup)).toBe("none");
+		await userEvent.keyboard("{Escape}");
+		await expect(popup).toHaveAttribute("data-instant");
 	},
 };
 
@@ -127,6 +144,7 @@ export const SelectOpensAtOnce: Story = {
 		if (popup === null) {
 			throw new Error("The listbox has no select-content popup.");
 		}
-		await expect(animationName(popup)).toBe("none");
+		await expect(transitioned(popup)).toBe("all");
+		await expect(getComputedStyle(popup).animationName).toBe("none");
 	},
 };

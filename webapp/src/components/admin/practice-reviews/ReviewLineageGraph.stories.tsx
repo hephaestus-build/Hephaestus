@@ -4,6 +4,7 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import type { ReviewLineage } from "@/api/types.gen";
 
 import { expectSettledVisible } from "@/stories/overlay";
+import { visibleText } from "@/test/dom";
 
 import {
 	LINEAGE_FEEDBACK,
@@ -65,7 +66,10 @@ function endOf(root: HTMLElement): HTMLElement | null {
 
 export const ResultStory: Story = {
 	play: async ({ canvas, canvasElement }) => {
-		await expect(verdictOf(canvasElement)).toHaveTextContent(
+		// The verdict carries a closed glossary tooltip, which UI SDK keeps in the page as `hidden`.
+		const verdict = verdictOf(canvasElement);
+		await expect(verdict).not.toBeNull();
+		await expect(visibleText(verdict ?? canvasElement)).toBe(
 			"This observation led to 4 pieces of feedback; two were delivered, and two did not arrive.",
 		);
 		await expect(hereOf(canvasElement)).toHaveAttribute(
@@ -118,7 +122,7 @@ export const LegendOpen: Story = {
 		const rail = stepsOf(canvasElement);
 		const { top } = rail.getBoundingClientRect();
 		await userEvent.click(canvas.getByRole("button", { name: "Legend" }));
-		const legend = within(await screen.findByRole("region", { name: "Legend" }));
+		const legend = within(await screen.findByRole("dialog", { name: "Legend" }));
 		// The popover fades in, so its contents are asserted once it has settled.
 		await expectSettledVisible(legend.getByRole("heading", { name: "How to read the trace" }));
 		await expect(legend.getByRole("heading", { name: "What the trace cannot show" })).toBeVisible();

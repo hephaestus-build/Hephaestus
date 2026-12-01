@@ -130,7 +130,12 @@ export const Open: Story = {
 		await userEvent.click(button);
 		const panel = await screen.findByRole("dialog", { name: /Hephaestus/u });
 		await expectSettledVisible(panel);
-		await expect(getComputedStyle(document.body).overflow).toBe("hidden");
+		// UI SDK locks whichever of `html` and `body` scrolls the page.
+		await expect(
+			[document.documentElement, document.body].some(
+				(element) => getComputedStyle(element).overflow === "hidden",
+			),
+		).toBe(true);
 		await userEvent.click(screen.getByRole("button", { name: "Open full page" }));
 		await expect(args.onOpenInConversation).toHaveBeenCalledOnce();
 		await userEvent.keyboard("{Escape}");

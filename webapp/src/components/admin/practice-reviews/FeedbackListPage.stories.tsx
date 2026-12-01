@@ -107,11 +107,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The names of a group's comboboxes, in order. */
-function comboboxes(group: HTMLElement) {
+/** The facets among a group's buttons, in order. A searchable facet's name is its title. */
+function facets(group: HTMLElement, titles: readonly string[]) {
 	return within(group)
-		.getAllByRole("combobox")
-		.map((box) => box.getAttribute("aria-label"));
+		.getAllByRole("button")
+		.map((button) => button.textContent.trim())
+		.filter((name) => titles.includes(name));
 }
 
 /**
@@ -124,11 +125,15 @@ export const Default: Story = {
 		// The same order as on every tab: the scope, which applies to every tab, with the time order
 		// after its date, then this list's own facets, all in one row.
 		const scope = canvas.getByRole("group", { name: "Applies to every tab" });
-		await expect(comboboxes(scope).slice(0, 2)).toStrictEqual(["Group", "Practice"]);
+		await expect(facets(scope, ["Group", "Practice"])).toStrictEqual(["Group", "Practice"]);
 		within(scope).getByRole("button", { name: "Composed" });
 		within(scope).getByRole("combobox", { name: /Sort/u });
 		const filters = canvas.getByRole("group", { name: "Filters" });
-		await expect(comboboxes(filters)).toStrictEqual(["Delivery", "Destination", "Why withheld"]);
+		await expect(facets(filters, ["Delivery", "Destination", "Why withheld"])).toStrictEqual([
+			"Delivery",
+			"Destination",
+			"Why withheld",
+		]);
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
 		canvas.getByTitle("It said nothing the developer was not already told.");
 		canvas.getByTitle("Found while reviewing past work, which is measured but never sent.");
@@ -149,7 +154,7 @@ export const Default: Story = {
 export const OnlyFeedbackOnTheWorkNamesItsDeveloper: Story = {
 	play: async ({ canvas }) => {
 		await canvas.findByText("21 pieces of feedback.");
-		await expect(canvas.queryByRole("combobox", { name: "Developer" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
 		await expect(canvas.getAllByText("Not shown").length).toBeGreaterThan(0);
 	},
 };
@@ -182,7 +187,7 @@ export const FilterToOneDestination: Story = {
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("21 pieces of feedback.");
-		const trigger = canvas.getByRole("combobox", { name: "Destination" });
+		const trigger = canvas.getByRole("button", { name: "Destination" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Destination options" });
 		for (const name of ["On the work", "In conversation", "On the practice page"]) {
@@ -204,7 +209,7 @@ export const FilterToOneDestination: Story = {
 export const WhyWithheldFacetOpen: Story = {
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Why withheld" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Why withheld" }));
 		const listbox = await screen.findByRole("listbox");
 		await within(listbox).findByRole("option", { name: /The work moved on/u });
 		within(listbox).getByRole("option", { name: /The developer’s choice/u });
@@ -216,7 +221,7 @@ export const FilterToOneWithholdingFamily: Story = {
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
 		await canvas.findByText("21 pieces of feedback.");
-		const trigger = canvas.getByRole("combobox", { name: "Why withheld" });
+		const trigger = canvas.getByRole("button", { name: "Why withheld" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Housekeeping/u }));
@@ -226,7 +231,7 @@ export const FilterToOneWithholdingFamily: Story = {
 		await canvas.findByText("2 pieces of feedback match your filters.");
 		canvas.getByTitle("It said nothing the developer was not already told.");
 
-		await userEvent.click(canvas.getByRole("combobox", { name: "Destination" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Destination" }));
 		const destinations = await screen.findByRole("listbox", { name: "Destination options" });
 		await userEvent.click(
 			await within(destinations).findByRole("option", { name: /On the practice page/u }),

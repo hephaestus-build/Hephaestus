@@ -26,6 +26,10 @@ const EARLIER_PACKAGING = EARLIER_REVIEWS_WORKSPACE.groups.find(
  * own, so every story mounts a real drawer over a page.
  */
 const meta = {
+	// A level slides in; the accessibility check reads it only once it has landed.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
 	component: WorkspaceGroupLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],

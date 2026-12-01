@@ -200,7 +200,7 @@ export const ComboboxOverlay = reflowStory(
 				value={null}
 				onValueChange={() => undefined}
 			>
-				<ComboboxTrigger aria-label="Feedback mode">Feedback mode</ComboboxTrigger>
+				<ComboboxTrigger>Feedback mode</ComboboxTrigger>
 				{/* `min-w-72` is the widest the app asks for. */}
 				<ComboboxContent align="start" className="min-w-72" aria-label="Feedback modes">
 					<ComboboxList aria-label="Feedback modes">
@@ -215,7 +215,7 @@ export const ComboboxOverlay = reflowStory(
 		</Page>
 	),
 	async () => {
-		await userEvent.click(screen.getByRole("combobox", { name: "Feedback mode" }));
+		await userEvent.click(screen.getByRole("button", { name: "Feedback mode" }));
 		return screen.findByRole("option", { name: optionLabel });
 	},
 );

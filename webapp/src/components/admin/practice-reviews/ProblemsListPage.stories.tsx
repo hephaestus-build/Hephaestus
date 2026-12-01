@@ -60,7 +60,7 @@ export const Default: Story = {
 	play: async ({ canvas }) => {
 		await canvas.findByText(`${reviewProblems.length} problems.`);
 		for (const name of ["Group", "Practice", "Severity"]) {
-			canvas.getByRole("combobox", { name });
+			canvas.getByRole("button", { name });
 		}
 		canvas.getByRole("button", { name: "Recorded" });
 	},
@@ -70,7 +70,7 @@ export const Default: Story = {
 export const NamesNoDeveloper: Story = {
 	play: async ({ canvas }) => {
 		await canvas.findByText(`${reviewProblems.length} problems.`);
-		await expect(canvas.queryByRole("combobox", { name: "Developer" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
 		await expect(canvas.queryAllByRole("columnheader", { name: "Developer" })).toHaveLength(0);
 		await expect(canvas.queryByText("Unavailable developer")).toBeNull();
 	},
@@ -79,7 +79,7 @@ export const NamesNoDeveloper: Story = {
 export const FilterToOneSeverity: Story = {
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
-		const trigger = canvas.getByRole("combobox", { name: "Severity" });
+		const trigger = canvas.getByRole("button", { name: "Severity" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Severity options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Major/u }));

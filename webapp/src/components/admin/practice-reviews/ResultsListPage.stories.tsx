@@ -123,7 +123,7 @@ async function pickFacet(
 	facet: string,
 	option: RegExp,
 ) {
-	const trigger = canvas.getByRole("combobox", { name: facet });
+	const trigger = canvas.getByRole("button", { name: facet });
 	await userEvent.click(trigger);
 	const listbox = await screen.findByRole("listbox", { name: `${facet} options` });
 	await userEvent.click(await within(listbox).findByRole("option", { name: option }));
@@ -134,7 +134,7 @@ export const Default: Story = {
 	play: async ({ canvas }) => {
 		await canvas.findByText("16 observations.");
 		for (const name of ["Group", "Practice", "Outcome", "Severity"]) {
-			canvas.getByRole("combobox", { name });
+			canvas.getByRole("button", { name });
 		}
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
 		canvas.getByRole("button", { name: "Recorded" });
@@ -148,7 +148,7 @@ export const Default: Story = {
 export const NamesNoDeveloper: Story = {
 	play: async ({ canvas }) => {
 		await canvas.findByText("16 observations.");
-		await expect(canvas.queryByRole("combobox", { name: "Developer" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
 		await expect(canvas.queryAllByRole("columnheader", { name: "Developer" })).toHaveLength(0);
 		await expect(canvas.queryByText("Unavailable developer")).toBeNull();
 	},
@@ -274,7 +274,7 @@ export const PickADateRange: Story = {
 export const SeverityFacetOpen: Story = {
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Severity" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Severity" }));
 		const listbox = await screen.findByRole("listbox");
 		await within(listbox).findByRole("option", { name: /Critical/u });
 		within(listbox).getByRole("option", { name: /Trivial/u });
