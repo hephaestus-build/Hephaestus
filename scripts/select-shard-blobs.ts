@@ -36,10 +36,16 @@ if (import.meta.main) {
 	}
 	// No shard uploaded a blob: the merge then names every shard as missing, as it did before.
 	const entries = existsSync(downloaded) ? await readdir(downloaded, { withFileTypes: true }) : [];
+	await mkdir(target, { recursive: true });
+	// download-artifact puts a single matching artifact's files straight into the folder, without a
+	// subfolder; with one artifact there is only one attempt to choose.
+	for (const file of entries.filter((entry) => entry.isFile())) {
+		await cp(path.join(downloaded, file.name), path.join(target, file.name));
+		process.stdout.write(`${file.name}\n`);
+	}
 	const selected = newestPerShard(
 		entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name),
 	);
-	await mkdir(target, { recursive: true });
 	for (const name of selected) {
 		await cp(path.join(downloaded, name), target, { recursive: true });
 		process.stdout.write(`${name}\n`);

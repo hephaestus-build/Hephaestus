@@ -64,3 +64,19 @@ void test("without any downloaded blob, the CLI leaves an empty directory for th
 	assert.equal(result.status, 0, result.stderr);
 	assert.deepEqual(await readdir(target), []);
 });
+
+void test("a single downloaded artifact, whose files lie directly in the folder, is copied too", async (t) => {
+	const directory = await mkdtemp(path.join(tmpdir(), "shard-blobs-one-"));
+	t.after(async () => rm(directory, { recursive: true, force: true }));
+	const downloaded = path.join(directory, "downloaded");
+	await mkdir(downloaded, { recursive: true });
+	await writeFile(path.join(downloaded, "blob-2-of-3.json"), "only");
+	const target = path.join(directory, "blobs");
+	const result = spawnSync(
+		process.execPath,
+		[path.resolve("scripts/select-shard-blobs.ts"), downloaded, target],
+		{ encoding: "utf8", timeout: 10_000 },
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(await readFile(path.join(target, "blob-2-of-3.json"), "utf8"), "only");
+});
