@@ -119,6 +119,9 @@ Only a server with `AGENT_ENABLED` runs the agent runtime: it writes sandbox cla
 Without it, no review and no conversation turn runs.
 Each conversation sandbox uses the same driver, run lease and gateway as review sandboxes.
 
+Instead of booting, the JAR can run the database migration and exit ([Runtime roles](/admin/runtime-roles), ADR 0005).
+The web app reaches the server only through its generated client.
+
 [Runtime roles](/admin/runtime-roles) owns role configuration, capacity, and drain behavior.
 [Set up monitoring](/admin/monitoring#scrape-metrics) owns the private management listener on port 9090.
 
