@@ -85,6 +85,7 @@ public class WorkspaceScopedTables {
             "support_share",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
+            "person_data_reply_deletion",
             // Restricted recovery facts outlive the workspace or account they identify.
             "privacy_journal",
             "privacy_journal_backup_horizon",

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.Lifecycle;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -55,6 +56,19 @@ public class PersonDataRequest {
     @Column(name = "failure_code", length = 48)
     private @Nullable String failureCode;
 
+    /** What an erasing request waits for outside Hephaestus; empty when it does not wait. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "waiting_for", length = 32)
+    private @Nullable WaitingFor waitingFor;
+
+    /** The database time of the first pass that waited, in this run of the erasure. */
+    @Column(name = "waiting_since")
+    private @Nullable Instant waitingSince;
+
+    /** When the runner next looks at a waiting request. */
+    @Column(name = "next_check_at")
+    private @Nullable Instant nextCheckAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -72,12 +86,29 @@ public class PersonDataRequest {
         moveTo(State.ERASING);
         this.administratorAccountId = administratorAccountId;
         this.failureCode = null;
+        stopWaiting();
     }
 
     /** Stops the erasure until an administrator resumes it. */
     public void fail(String failureCode) {
         moveTo(State.FAILED);
         this.failureCode = failureCode;
+        stopWaiting();
+    }
+
+    /** Records that the erasure waits for {@code reason}, from {@code now} on unless it already waited. */
+    public void waitFor(WaitingFor reason, Instant now, Instant nextCheck) {
+        if (state != State.ERASING) throw new IllegalStateException("Only an erasing request waits");
+        if (waitingFor != reason || waitingSince == null) waitingSince = now;
+        waitingFor = reason;
+        nextCheckAt = nextCheck;
+    }
+
+    /** Ends the wait. */
+    public void stopWaiting() {
+        waitingFor = null;
+        waitingSince = null;
+        nextCheckAt = null;
     }
 
     /** Ends the erasure. The receipt keeps no identifying scope. */
@@ -87,6 +118,14 @@ public class PersonDataRequest {
         this.scopeJson = null;
         this.selectionsJson = null;
         this.failureCode = null;
+        stopWaiting();
+    }
+
+    /** Work outside Hephaestus that an erasing request waits for. */
+    @Schema(name = "PersonDataWaitingFor")
+    public enum WaitingFor {
+        /** Slack has not answered every delete of Hephaestus's own replies yet. */
+        SLACK_REPLY_DELETION
     }
 
     private void moveTo(State next) {

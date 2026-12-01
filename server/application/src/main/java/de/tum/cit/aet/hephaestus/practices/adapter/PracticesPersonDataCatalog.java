@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
@@ -25,6 +26,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -48,6 +50,7 @@ import tools.jackson.databind.ObjectMapper;
     "feedback_thread_resolution",
     "feedback_thread_resolution_actor",
     "feedback_copy",
+    "slack_reply_deletion",
     "feedback_basis",
     "feedback_decision",
     "feedback",
@@ -90,6 +93,7 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
     private final ScanReportService reports;
     private final AdviceRedaction advice;
     private final FeedbackResultErasure lateFeedback;
+    private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
 
     @Override
     public List<ConversationCopy> conversationCopies(PersonScope person) {
@@ -115,6 +119,19 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
 
     @Override
     public List<PersonDataContributor> contributors() {
+        var copies = new ExternalFeedbackPersonDataStore(
+                custody,
+                answers,
+                replies,
+                jdbc,
+                mapper,
+                "feedback_copy",
+                "feedback_copy",
+                "t.feedback_id IN(" + FEEDBACK_IDS + ")",
+                "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,stop_reason,last_error,state,write_started_at,write_sent_at,write_key,write_marker,external_ref,thread_ref,external_url,conversation_turn_id,conversation_entry_id,created_at,posted_at",
+                "id,workspace_id",
+                "",
+                -210);
         return List.<PersonDataContributor>of(
                         new JdbcPersonDataStore(
                                 jdbc,
@@ -209,19 +226,8 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                 "id,workspace_id",
                                 "actor=NULL",
                                 -216),
-                        new ExternalFeedbackPersonDataStore(
-                                custody,
-                                answers,
-                                replies,
-                                jdbc,
-                                mapper,
-                                "feedback_copy",
-                                "feedback_copy",
-                                "t.feedback_id IN(" + FEEDBACK_IDS + ")",
-                                "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,stop_reason,last_error,state,write_started_at,write_sent_at,write_key,write_marker,external_ref,thread_ref,external_url,conversation_turn_id,conversation_entry_id,created_at,posted_at",
-                                "id,workspace_id",
-                                "",
-                                -210),
+                        new SlackReplyDeletionPersonDataStore(copies, slackReplyDeletion),
+                        copies,
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,

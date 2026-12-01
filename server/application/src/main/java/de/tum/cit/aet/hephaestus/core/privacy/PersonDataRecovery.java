@@ -232,14 +232,14 @@ final class PersonDataRecovery implements SmartLifecycle {
                 requests.findInterruptedForPerson(person.accountId(), mapper.writeValueAsString(person.identities()));
         for (UUID id : interrupted) {
             service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
-            service.runRecovery(id);
+            service.runRecovery(id, externalCopiesRemoved || externalCopiesUnconfirmed);
             requireRecoveryComplete(id);
         }
         UUID id = service.preview(administratorId, accountId, identities)
                 .request()
                 .getId();
         service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
-        service.runRecovery(id);
+        service.runRecovery(id, externalCopiesRemoved || externalCopiesUnconfirmed);
         requireRecoveryComplete(id);
     }
 

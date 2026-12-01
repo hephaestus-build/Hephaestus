@@ -143,7 +143,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "FxRate", // ECB daily reference rate for display-only conversion; a world fact, not tenant data
             // core.auth (ADR 0017) — identity is user/system-scoped, not workspace-scoped.
             // Account ↔ Workspace association lives on Membership, not on these rows.
-            "PersonDataRequest", // Instance-wide rights request, never a workspace endpoint
+            "PersonDataRequest",
+            "PersonDataReplyDeletion", // Instance-wide rights request, never a workspace endpoint
             "PrivacyJournalRow", // Instance recovery spans workspaces and must survive their deletion
             "PrivacyJournalBackupHorizonRow", // Instance-wide backup metadata
             "PrivacyJournalPruneFloorRow", // One instance row: the journal retention boundary

@@ -12,15 +12,19 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.PostConstruct;
 import java.sql.SQLException;
 import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -67,6 +71,7 @@ public class PersonDataService {
     private final MeterRegistry meters;
     private final PrivacyJournal journal;
     private final PrivacyJournalShipping shipping;
+    private final PersonDataReplyDeletions replies;
 
     @PostConstruct
     void registerFailureCounter() {
@@ -74,8 +79,32 @@ public class PersonDataService {
         meters.counter(CoreMetrics.PERSON_DATA_ERASURE_DEFERRALS);
     }
 
-    public record Snapshot(
-            PersonDataRequest request, List<PersonDataContributor.ExternalDelivery> externalDeliveries) {}
+    /** Who acts on a copy outside Hephaestus that the erasure lists. */
+    @Schema(name = "PersonDataCopyHandler")
+    public enum CopyHandler {
+        /** The administrator removes or resolves it: a provider comment, or a reply without a message to delete. */
+        ADMINISTRATOR,
+        /** Hephaestus deletes its own Slack reply during the erasure. */
+        HEPHAESTUS,
+        /** Hephaestus could not delete the reply, and the administrator has not resolved it yet. */
+        DELETE_FAILED
+    }
+
+    /** One copy outside Hephaestus that may hold the person's words. */
+    public record ListedCopy(long workspaceId, String locator, CopyHandler handler) {}
+
+    public record Snapshot(PersonDataRequest request, List<ListedCopy> copies) {
+        /** The copies that need the administrator's resolution before the erasure can go on. */
+        public List<PersonDataContributor.ExternalDelivery> externalDeliveries() {
+            return deliveries(copies);
+        }
+
+        static List<PersonDataContributor.ExternalDelivery> deliveries(List<ListedCopy> copies) {
+            return PersonDataReplyDeletions.forAdministrator(copies).stream()
+                    .map(copy -> new PersonDataContributor.ExternalDelivery(copy.workspaceId(), copy.locator()))
+                    .toList();
+        }
+    }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     public Snapshot preview(Long administratorId, @Nullable Long accountId, List<PersonIdentity> identities) {
@@ -88,13 +117,13 @@ public class PersonDataService {
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         requests.saveAndFlush(request);
-        return new Snapshot(request, deliveries(selected));
+        return new Snapshot(request, listed(selected, null));
     }
 
     @Transactional(readOnly = true)
     public Snapshot get(UUID id) {
         PersonDataRequest r = require(id);
-        return new Snapshot(r, r.getSelectionsJson() == null ? List.of() : deliveries(selections(r)));
+        return new Snapshot(r, r.getSelectionsJson() == null ? List.of() : listed(selections(r), r.getId()));
     }
 
     /**
@@ -163,17 +192,20 @@ public class PersonDataService {
         if (r.getState() == PersonDataRequest.State.FAILED) {
             // Resume rebuilds the scope and the selection, so data that matched the person after the admission is
             // erased too (#5258). A copy outside Hephaestus found since was never shown to the administrator, so no
-            // confirmation covers it: refuse, and keep the rebuilt selection so that the request lists it.
-            var listed = deliveries(selections(r));
+            // confirmation covers it: refuse, and keep the rebuilt selection so that the request lists it. A reply that
+            // the rebuilt selection freezes for deletion needs no confirmation: Hephaestus deletes it.
+            var shown = Snapshot.deliveries(listed(selections(r), id));
             var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
-            var found = deliveries(rebuilt).stream()
-                    .filter(delivery -> !listed.contains(delivery))
+            var found = Snapshot.deliveries(listed(rebuilt, id)).stream()
+                    .filter(delivery -> !shown.contains(delivery))
                     .toList();
             if (!found.isEmpty()) {
                 requests.saveAndFlush(r);
                 throw new ExternalCopiesFoundOnResume(found);
             }
-            requireExternalRemoval(rebuilt, resolved);
+            requireExternalRemoval(rebuilt, id, resolved);
+            // The resolution covers exactly the replies that Hephaestus could not delete and that the page showed.
+            if (resolved) replies.resolve(id);
             // A resumed request records the administrator's resolution, also when an earlier attempt ended for a store.
             if (resolved) {
                 ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id).run(() -> {
@@ -191,7 +223,7 @@ public class PersonDataService {
         }
         var selected = selections(r);
         requireUnchanged(r, selected);
-        requireExternalRemoval(selected, resolved);
+        requireExternalRemoval(selected, null, resolved);
         if (person.accountId() != null) {
             Boolean busy = jdbc.queryForObject(
                     "SELECT EXISTS(SELECT 1 FROM person_data_request WHERE id<>? AND state"
@@ -266,7 +298,8 @@ public class PersonDataService {
         request.startErasure(null);
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
-        if (!deliveries(selected).isEmpty()) {
+        // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
+        if (!adminCopies(listed(selected, null)).isEmpty()) {
             request.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
             requests.saveAndFlush(request);
         }
@@ -294,26 +327,36 @@ public class PersonDataService {
         });
         if (request == null) return;
         var id = request.getId();
-        runSteps(id, false);
-        var state = Objects.requireNonNull(tx.execute(status -> require(id).getState()));
-        if (state != PersonDataRequest.State.COMPLETE) {
+        runSteps(id, false, false);
+        var current = Objects.requireNonNull(tx.execute(status -> require(id)));
+        // A request that waits for Slack to delete its replies continues on the erasure runner's passes.
+        if (current.getState() == PersonDataRequest.State.ERASING && current.getWaitingFor() != null) return;
+        if (current.getState() != PersonDataRequest.State.COMPLETE) {
             throw new IllegalStateException("Account erasure has not completed");
         }
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void run(UUID id) {
+        // A waiting request costs one query while a delete may still run; the copy fence stays free for captures.
+        if (replies.stillDeleting(id)) {
+            replies.postpone(id);
+            return;
+        }
         try {
-            runSteps(id, false);
+            runSteps(id, false, false);
         } catch (JournalPendingException pending) {
             // The committed store receipt and its privacy facts will be retried independently.
         }
     }
 
-    /** The recovery role replays as an isolated process with the shipment schedule disabled. */
+    /**
+     * The recovery role replays as an isolated process with the shipment schedule disabled. No outbox runs, so a frozen
+     * reply that is not gone needs the manifest's resolution ({@code manifestResolved}).
+     */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void runRecovery(UUID id) {
-        runSteps(id, true);
+    public void runRecovery(UUID id, boolean manifestResolved) {
+        runSteps(id, true, manifestResolved);
     }
 
     private void requireJournalProof(UUID id, boolean recovery) {
@@ -321,7 +364,7 @@ public class PersonDataService {
         else if (shipping.erasurePending(id)) throw new JournalPendingException();
     }
 
-    private void runSteps(UUID id, boolean recovery) {
+    private void runSteps(UUID id, boolean recovery, boolean manifestResolved) {
         requireJournalProof(id, recovery);
         TransactionTemplate tx = new TransactionTemplate(transactions);
         // The store whose call runs, so an event names a store only when the failure came from it.
@@ -364,14 +407,35 @@ public class PersonDataService {
                         if (deferredToNewerRelease(id, inventory, Set.of(), completed.keySet())) return false;
                         if (!completed.containsKey(store.store()) || !store.selectionMustStayUnchanged()) {
                             activeStore.set(store.store());
+                            if (store.store().equals(SlackReplyDeletion.STORE)) {
+                                var gate = replies.gate(
+                                        id,
+                                        Objects.requireNonNull(frozen.get(store.store())),
+                                        recovery,
+                                        manifestResolved);
+                                if (gate == PersonDataReplyDeletions.Gate.WAITING) {
+                                    Instant now = databaseNow();
+                                    r.waitFor(
+                                            PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION,
+                                            now,
+                                            now.plus(PersonDataReplyDeletions.CHECK_AGAIN));
+                                    requests.saveAndFlush(r);
+                                    activeStore.set(null);
+                                    return false;
+                                }
+                                if (gate == PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR) {
+                                    r.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+                                    requests.saveAndFlush(r);
+                                    activeStore.set(null);
+                                    return false;
+                                }
+                                r.stopWaiting();
+                            }
                             long count = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                     .call(() ->
                                             store.erase(Objects.requireNonNull(frozen.get(store.store())), scope(r)));
                             activeStore.set(null);
-                            // The database clock, which every runtime shares.
-                            Instant erasedAt = Objects.requireNonNull(
-                                            jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
-                                    .toInstant();
+                            Instant erasedAt = databaseNow();
                             var previous = completed.get(store.store());
                             long total = count + (previous == null ? 0 : previous.count());
                             completed.put(
@@ -394,6 +458,7 @@ public class PersonDataService {
                     if (!receipts.equals(inventory))
                         throw new IllegalStateException("Erasure store receipts are incomplete");
                     hold.release(id);
+                    replies.forget(id);
                     r.complete(Instant.now());
                     requests.saveAndFlush(r);
                 });
@@ -506,8 +571,9 @@ public class PersonDataService {
                 + " AND expires_at<CURRENT_TIMESTAMP");
     }
 
-    private void requireExternalRemoval(Map<String, PersonDataSelection> selected, boolean resolved) {
-        if (!resolved && !deliveries(selected).isEmpty())
+    private void requireExternalRemoval(
+            Map<String, PersonDataSelection> selected, @Nullable UUID request, boolean resolved) {
+        if (!resolved && !adminCopies(listed(selected, request)).isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Use the un-deliver runbook to remove the listed copies. Then say whether you removed them all"
@@ -593,6 +659,46 @@ public class PersonDataService {
 
     private Map<String, PersonDataStoreReceipt> completed(PersonDataRequest r) {
         return PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
+    }
+
+    /** The database clock, which every runtime shares. */
+    private Instant databaseNow() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
+                .toInstant();
+    }
+
+    private static List<ListedCopy> adminCopies(List<ListedCopy> copies) {
+        return copies.stream()
+                .filter(copy -> copy.handler() != CopyHandler.HEPHAESTUS)
+                .toList();
+    }
+
+    /**
+     * Every copy outside Hephaestus, with who acts on it. A reply that the selection froze for deletion is Hephaestus's,
+     * until its delete ended without removing it and nobody resolved it. Its own store lists it, so the other stores'
+     * entry for the same locator is left out.
+     */
+    private List<ListedCopy> listed(Map<String, PersonDataSelection> selected, @Nullable UUID request) {
+        var frozen = new LinkedHashSet<PersonDataContributor.ExternalDelivery>();
+        var replySelection = selected.get(SlackReplyDeletion.STORE);
+        if (replySelection != null)
+            for (var row : replySelection.rows())
+                frozen.add(new PersonDataContributor.ExternalDelivery(
+                        Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
+                        Objects.requireNonNull(row.columns().get("locator"))));
+        var recorded = request == null ? Map.<String, PersonDataReplyDeletions.Reply>of() : replies.replies(request);
+        var copies = new ArrayList<ListedCopy>();
+        for (var copy : deliveries(selected))
+            if (!frozen.contains(copy))
+                copies.add(new ListedCopy(copy.workspaceId(), copy.locator(), CopyHandler.ADMINISTRATOR));
+        for (var reply : frozen) {
+            var known = recorded.get(reply.locator());
+            CopyHandler handler = known == null || known.outcome() == null || known.removed()
+                    ? CopyHandler.HEPHAESTUS
+                    : known.needsAdministrator() ? CopyHandler.DELETE_FAILED : CopyHandler.ADMINISTRATOR;
+            copies.add(new ListedCopy(reply.workspaceId(), reply.locator(), handler));
+        }
+        return copies;
     }
 
     private List<PersonDataContributor.ExternalDelivery> deliveries(Map<String, PersonDataSelection> selected) {

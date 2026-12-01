@@ -112,6 +112,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "provider_credential_pause",
             // GitHub locators left after a product feedback erasure: repository, installation, a random marker.
             "product_feedback_cleanup",
+            // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
+            // message ids and a question entry id, no words. It goes with the request's completion.
+            "person_data_reply_deletion",
             // What each practice script of a job did: a status, counts and model slots, no content or person.
             "review_job_script_run",
             // A run's queue state: its kind, band, subject key, epoch and times, no content or person; an erasure
