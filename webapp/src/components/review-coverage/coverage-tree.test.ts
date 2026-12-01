@@ -42,6 +42,17 @@ describe("coverageOf", () => {
 		expect(coverage.notReviewed).toBe(0);
 	});
 
+	it("never reads a status this build does not know as withheld", () => {
+		const unknown = Object.assign(pair("tests", "JUDGED"), { status: "SKIPPED_LATER" });
+		expect(coverageOf([unknown])).toStrictEqual({
+			mark: "UNKNOWN",
+			withheld: 0,
+			reviewed: 0,
+			notReviewed: 0,
+			listed: 0,
+		});
+	});
+
 	it("is only Withheld when every pair was withheld", () => {
 		expect(coverageOf([pair("tests", "WITHHELD"), pair("docs", "WITHHELD")])).toStrictEqual({
 			mark: "WITHHELD",

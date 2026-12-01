@@ -6,7 +6,13 @@ import type { ReviewCoverageFile, ReviewPair } from "@/api/types.gen";
  * What became of the pairs under one row of the coverage tree. `WITHHELD` is the mark only when every
  * pair under the row was withheld: a withheld pair never counts as reviewed or as not reviewed.
  */
-export type CoverageMark = "PLANNED" | "REVIEWED" | "PARTLY_REVIEWED" | "NOT_REVIEWED" | "WITHHELD";
+export type CoverageMark =
+	| "PLANNED"
+	| "REVIEWED"
+	| "PARTLY_REVIEWED"
+	| "NOT_REVIEWED"
+	| "WITHHELD"
+	| "UNKNOWN";
 
 export interface NodeCoverage {
 	mark: CoverageMark;
@@ -43,14 +49,26 @@ export function coverageOf(pairs: readonly ReviewPair[]): NodeCoverage {
 	let notReviewed = 0;
 	let withheld = 0;
 	for (const { status } of pairs) {
-		if (status === "LISTED") {
-			listed += 1;
-		} else if (status === "JUDGED" || status === "REUSED") {
-			reviewed += 1;
-		} else if (status === "NOT_REVIEWED") {
-			notReviewed += 1;
-		} else {
-			withheld += 1;
+		// A status outside this build's type, from a newer server, matches no case and counts toward
+		// nothing, so it never reads as withheld or not reviewed.
+		switch (status) {
+			case "LISTED": {
+				listed += 1;
+				break;
+			}
+			case "JUDGED":
+			case "REUSED": {
+				reviewed += 1;
+				break;
+			}
+			case "NOT_REVIEWED": {
+				notReviewed += 1;
+				break;
+			}
+			case "WITHHELD": {
+				withheld += 1;
+				break;
+			}
 		}
 	}
 	return {
@@ -69,7 +87,7 @@ function markOf(
 	withheld: number,
 ): CoverageMark {
 	if (listed + reviewed + notReviewed === 0) {
-		return withheld > 0 ? "WITHHELD" : "NOT_REVIEWED";
+		return withheld > 0 ? "WITHHELD" : "UNKNOWN";
 	}
 	if (listed > 0) {
 		return "PLANNED";

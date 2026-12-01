@@ -188,6 +188,9 @@ export const WholeRepositoryOnly: Story = {
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Whole repository" })).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: "The repository states its license" }),
+		).toHaveAttribute("href", "#observation-r-license");
 		await expect(canvas.queryByRole("tree")).toBeNull();
 	},
 };
@@ -202,7 +205,7 @@ export const Truncated: Story = {
 	},
 };
 
-/** After the inventory record expires, the page says it no longer knows the left-out files, never "0". */
+/** Without the inventory's list (none, or expired), the page says it does not list the left-out files, never "0". */
 export const ExcludedNoLongerKnown: Story = {
 	args: {
 		state: {
@@ -212,7 +215,7 @@ export const ExcludedNoLongerKnown: Story = {
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("It is no longer known which files this review left out."),
+			canvas.getByText("This review does not list the files it left out."),
 		).toBeVisible();
 		await expect(canvas.queryByText(/0 files/u)).toBeNull();
 	},
@@ -253,7 +256,8 @@ export const Empty: Story = {
 
 export const Loading: Story = {
 	args: { state: { status: "loading" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, canvasElement }) => {
+		await expect(canvasElement.querySelector('[data-slot="tree-skeleton"]')).not.toBeNull();
 		await expect(canvas.queryByRole("tree")).toBeNull();
 	},
 };

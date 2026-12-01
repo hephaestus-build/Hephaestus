@@ -6,7 +6,7 @@ import {
 	FileCheck2Icon,
 } from "lucide-react";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import { type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 import type { CoverageMark } from "@/components/review-coverage/coverage-tree";
 
 /**
@@ -45,4 +45,5 @@ export const COVERAGE_MARK_DEFS = {
 		badgeVariant: "warning",
 		description: "Every observation here was withheld for a recorded reason.",
 	},
+	UNKNOWN: UNKNOWN_STATUS_DEF,
 } satisfies StatusDefs<CoverageMark>;

@@ -41,16 +41,17 @@ function show(coverage: ReviewFileCoverage) {
 }
 
 describe("FileCoverageTree", () => {
-	it("shows the files a review covered", () => {
+	it("shows each file a review covered with its mark", () => {
 		show(COVERAGE);
-		expect(screen.getByRole("tree", { name: "Per file" })).not.toBeNull();
+		const readme = screen.getByRole("treeitem", { name: "README.md" });
+		expect(readme.getAttribute("aria-describedby")).not.toBeNull();
+		expect(screen.getByRole("tree", { name: "Per file" }).textContent).toContain("Reviewed");
 	});
 
-	it("says no left-out files are known once the record expired, and never a zero", () => {
+	it("says it does not list the left-out files when their list is missing, and never a zero", () => {
 		show({ ...COVERAGE, excluded: null, excludedCount: null, excludedTruncated: null });
-		expect(
-			screen.getByText("It is no longer known which files this review left out."),
-		).not.toBeNull();
+		expect(screen.getByText("This review does not list the files it left out.")).not.toBeNull();
+		expect(screen.queryByText(/^0 /u)).toBeNull();
 	});
 
 	it("counts the left-out files without a split by reason when their list is capped", () => {
@@ -61,6 +62,7 @@ describe("FileCoverageTree", () => {
 			excludedTruncated: true,
 		});
 		expect(screen.getByText("10,001 files were too large or binary.")).not.toBeNull();
+		expect(screen.queryByText(/Binary files, so/u)).toBeNull();
 	});
 
 	it("names no cause when the reviewed version is gone", () => {

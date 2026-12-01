@@ -92,7 +92,16 @@ export function FileCoverageTree({ state, observationHref }: FileCoverageTreePro
 								key={pair.practiceSlug}
 								className="flex items-center justify-between gap-2 text-sm"
 							>
-								<span className="min-w-0 truncate">{name}</span>
+								{pair.resultId === null ? (
+									<span className="min-w-0 truncate">{name}</span>
+								) : (
+									<a
+										href={observationHref(pair.resultId)}
+										className="min-w-0 truncate underline-offset-4 hover:underline"
+									>
+										{name}
+									</a>
+								)}
 								<span className="flex items-center gap-1 text-xs text-muted-foreground">
 									<PairStatus pair={pair} />
 								</span>
@@ -171,13 +180,16 @@ function Mark({ def }: { def: StatusDef }) {
 	);
 }
 
-/** Files the inventory left out before planning. Once that record expires, the page says so instead of a count. */
+/**
+ * Files the inventory left out before planning. Without that list (a review with no inventory, or one
+ * whose record expired) the page says it does not list them, never a count.
+ */
 function ExcludedFiles({ coverage }: { coverage: ReviewFileCoverage }) {
 	const id = useId();
 	if (coverage.excluded === null) {
 		return (
 			<p className="text-sm text-muted-foreground">
-				It is no longer known which files this review left out.
+				This review does not list the files it left out.
 			</p>
 		);
 	}
