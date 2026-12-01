@@ -1,4 +1,4 @@
-import { mergeProps, type PartProps, renderElement } from "@ui-sdk/react/primitive";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import { cva, type VariantProps } from "class-variance-authority";
 import { PanelLeftIcon } from "lucide-react";
 import type * as React from "react";
@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useEffectEvent, useState } from "
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import type { ElementProps } from "@/components/ui/element-props";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -392,7 +393,7 @@ function SidebarGroupLabel({
 	className,
 	render,
 	...props
-}: PartProps<"div"> & React.ComponentProps<"div">) {
+}: ElementProps<"div"> & React.ComponentProps<"div">) {
 	return renderElement(
 		"div",
 		mergeProps(
@@ -414,7 +415,7 @@ function SidebarGroupAction({
 	className,
 	render,
 	...props
-}: PartProps<"button"> & React.ComponentProps<"button">) {
+}: ElementProps<"button"> & React.ComponentProps<"button">) {
 	return renderElement(
 		"button",
 		mergeProps(
@@ -497,7 +498,7 @@ function SidebarMenuButton({
 	tooltip,
 	className,
 	...props
-}: PartProps<"button"> &
+}: ElementProps<"button"> &
 	React.ComponentProps<"button"> & {
 		isActive?: boolean;
 		tooltip?: string | React.ComponentProps<typeof TooltipContent>;
@@ -540,7 +541,7 @@ function SidebarMenuAction({
 	render,
 	showOnHover = false,
 	...props
-}: PartProps<"button"> &
+}: ElementProps<"button"> &
 	React.ComponentProps<"button"> & {
 		showOnHover?: boolean;
 	}) {
@@ -640,7 +641,7 @@ function SidebarMenuSubButton({
 	isActive = false,
 	className,
 	...props
-}: PartProps<"a"> &
+}: ElementProps<"a"> &
 	React.ComponentProps<"a"> & {
 		size?: "sm" | "md";
 		isActive?: boolean;

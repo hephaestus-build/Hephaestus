@@ -1,8 +1,9 @@
-import { mergeProps, type PartProps, renderElement } from "@ui-sdk/react/primitive";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 
 import { cn } from "cn";
+import type { ElementProps } from "@/components/ui/element-props";
 import { Separator } from "@/components/ui/separator";
 
 /**
@@ -63,7 +64,7 @@ function Item({
 	size = "default",
 	render,
 	...props
-}: PartProps<"div"> & VariantProps<typeof itemVariants>) {
+}: ElementProps<"div"> & VariantProps<typeof itemVariants>) {
 	return renderElement(
 		"div",
 		mergeProps(

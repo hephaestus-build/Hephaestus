@@ -1,7 +1,8 @@
-import { mergeProps, type PartProps, renderElement } from "@ui-sdk/react/primitive";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import type * as React from "react";
+import type { ElementProps } from "@/components/ui/element-props";
 
 function BubbleGroup({ className, ...props }: React.ComponentProps<"div">) {
 	return (
@@ -60,7 +61,7 @@ function Bubble({
 	);
 }
 
-function BubbleContent({ className, render, ...props }: PartProps<"div">) {
+function BubbleContent({ className, render, ...props }: ElementProps<"div">) {
 	return renderElement(
 		"div",
 		mergeProps(

@@ -1,7 +1,8 @@
-import { mergeProps, type PartProps, renderElement } from "@ui-sdk/react/primitive";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "cn";
+import type { ElementProps } from "@/components/ui/element-props";
 
 /**
  * ⚠️ Diverges from the shadcn registry — `shadcn add badge` drops the following; re-apply them.
@@ -51,7 +52,7 @@ function Badge({
 	size = "default",
 	render,
 	...props
-}: PartProps<"span"> & VariantProps<typeof badgeVariants>) {
+}: ElementProps<"span"> & VariantProps<typeof badgeVariants>) {
 	return renderElement(
 		"span",
 		mergeProps(

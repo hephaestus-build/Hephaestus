@@ -1,7 +1,8 @@
-import { mergeProps, type PartProps, renderElement } from "@ui-sdk/react/primitive";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import type * as React from "react";
+import type { ElementProps } from "@/components/ui/element-props";
 
 const markerVariants = cva(
 	"group/marker relative flex min-h-4 w-full items-center gap-2 text-left text-sm text-muted-foreground [&_svg:not([class*='size-'])]:size-4 [a]:underline [a]:underline-offset-3 [a]:hover:text-foreground",
@@ -22,7 +23,7 @@ function Marker({
 	variant = "default",
 	render,
 	...props
-}: PartProps<"div"> & VariantProps<typeof markerVariants>) {
+}: ElementProps<"div"> & VariantProps<typeof markerVariants>) {
 	return renderElement(
 		"div",
 		mergeProps(

@@ -1,7 +1,8 @@
-import { mergeProps, type PartProps, renderElement } from "@ui-sdk/react/primitive";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "cn";
+import type { ElementProps } from "@/components/ui/element-props";
 import { Separator } from "@/components/ui/separator";
 
 const buttonGroupVariants = cva(
@@ -37,7 +38,7 @@ function ButtonGroup({
 	);
 }
 
-function ButtonGroupText({ className, render, ...props }: PartProps<"div">) {
+function ButtonGroupText({ className, render, ...props }: ElementProps<"div">) {
 	return renderElement(
 		"div",
 		mergeProps(

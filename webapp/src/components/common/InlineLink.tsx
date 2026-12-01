@@ -1,11 +1,12 @@
-import { mergeProps, type PartProps, renderElement } from "@ui-sdk/react/primitive";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
 import { INLINE_LINK_CLASS, OutboundMark } from "@/components/common/outbound-link";
+import type { ElementProps } from "@/components/ui/element-props";
 import { hasText } from "@/lib/text";
 
-export interface InlineLinkProps extends Omit<PartProps<"a">, "href" | "onClick" | "children"> {
+export interface InlineLinkProps extends Omit<ElementProps<"a">, "href" | "onClick" | "children"> {
 	/**
 	 * An address makes it an `<a>`; with `onClick` instead it is a `<button>`; with neither, a
 	 * `<span>` of plain text.

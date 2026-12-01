@@ -1,8 +1,9 @@
-import { mergeProps, type PartProps, renderElement } from "@ui-sdk/react/primitive";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import type { ComponentProps } from "react";
 
 import { cn } from "cn";
 import { FOCUS_RING } from "@/components/common/focus";
+import type { ElementProps } from "@/components/ui/element-props";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -89,7 +90,7 @@ export function PracticeTabsTrigger({
 	);
 }
 
-type PracticeTabsLinkProps = PartProps<"a">;
+type PracticeTabsLinkProps = ElementProps<"a">;
 
 /**
  * A line tab that is a link, for a row of sections that change the URL: a nav must not claim

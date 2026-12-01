@@ -1,8 +1,9 @@
-import { mergeProps, type PartProps, renderElement } from "@ui-sdk/react/primitive";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import { ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "cn";
+import type { ElementProps } from "@/components/ui/element-props";
 
 function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">) {
 	return (
@@ -33,7 +34,7 @@ function BreadcrumbItem({ className, ...props }: React.ComponentProps<"li">) {
 	);
 }
 
-function BreadcrumbLink({ className, render, ...props }: PartProps<"a">) {
+function BreadcrumbLink({ className, render, ...props }: ElementProps<"a">) {
 	return renderElement(
 		"a",
 		mergeProps(
