@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -55,6 +57,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemRepository items;
+
+    @Autowired
+    private ReviewLookupData lookup;
+
+    @Autowired
+    private PullRequestRepository pulls;
 
     @Autowired
     private JdbcClient jdbc;
@@ -278,6 +286,29 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(timing.withheldAfterMerge(ws, from, to, "{}")).isOne();
     }
 
+    /**
+     * The timing route asks the guard for the reader: staff count a team's withheld feedback until the team is removed.
+     * Both reviews are on merged pull requests, and the range leaves out the setup's reviews, whose work has no merge
+     * facts.
+     */
+    @Test
+    void shouldCountTeamFeedbackWithheldAfterMergeOnTheTimingRouteForStaffAndNotOnceTheTeamIsRemoved() {
+        var recent = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(60);
+        var mine = data.result(onMergedPullRequest(IdentityProviderType.GITHUB, recent), ResultOutcome.NOT_MET, recent);
+        var theirs =
+                data.result(onMergedPullRequest(IdentityProviderType.GITLAB, recent), ResultOutcome.NOT_MET, recent);
+        rows.readBy(theirs.getReviewId(), team);
+        withheldAfterMerge(mine, recent);
+        withheldAfterMerge(theirs, recent);
+        var range = "/practices/reviews/timing?from=" + recent.minusSeconds(600) + "&to="
+                + Instant.now().plusSeconds(60);
+
+        assertThat(body(range).get("feedbackWithheldAsMerged").asLong()).isEqualTo(2);
+
+        removeTeam();
+        assertThat(body(range).get("feedbackWithheldAsMerged").asLong()).isOne();
+    }
+
     @Test
     void shouldReadAReviewOfAnEndedVersionAsEvidenceNoLongerAvailable() {
         var board = teamWork();
@@ -445,6 +476,10 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private void withheldAfterMerge(Result result) {
+        withheldAfterMerge(result, at);
+    }
+
+    private void withheldAfterMerge(Result result, Instant createdAt) {
         jdbc.sql("INSERT INTO"
                         + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,created_at)"
                         + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','WITHHELD','ITEM_MERGED',:at)")
@@ -453,8 +488,18 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
                 .param("developer", developer)
-                .param("at", Timestamp.from(at))
+                .param("at", Timestamp.from(createdAt))
                 .update();
+    }
+
+    private Scenario onMergedPullRequest(IdentityProviderType provider, Instant reviewedAt) {
+        var ref = lookup.work(scm.workspace(), provider, true);
+        var pull = pulls.findById(Objects.requireNonNull(ref.sourceId())).orElseThrow();
+        pull.setMerged(true);
+        pull.setMergedAt(reviewedAt.minusSeconds(30));
+        pulls.saveAndFlush(pull);
+        var item = items.findByIdAndWorkspaceId(ref.itemId(), ws).orElseThrow();
+        return new Scenario(scm.workspace(), scm.account(), scm.practice(), item);
     }
 
     private static JsonNode row(JsonNode page, UUID id) {
