@@ -415,9 +415,16 @@ public class ConversationTurnCompletion {
             conversationClaims.recordConversationReceipt(workspaceId, claim, receipt);
             return null;
         } catch (ResponseStatusException | IllegalArgumentException refused) {
-            // The status or the class: the refusal's text can quote the feedback.
+            boolean delivered = receipt.outcome() == ConversationCopyOutcome.DELIVERED;
+            // The status or the class: the refusal's text can quote the feedback. A refused delivered receipt is
+            // recorded unconfirmed next. Any other refusal leaves the claim unsettled, and every cleanup of its
+            // feedback refuses it until an operator acts (person-data-requests.mdx, "The erasure refuses the preview").
             log.warn(
-                    "Conversation copy receipt refused: workspaceId={}, turnId={}, feedbackId={}, outcome={}, refusal={}",
+                    delivered
+                            ? "Conversation copy receipt refused, recording it unconfirmed: workspaceId={}, turnId={},"
+                                    + " feedbackId={}, outcome={}, refusal={}"
+                            : "Conversation copy receipt refused for good, the claim stays unsettled: workspaceId={},"
+                                    + " turnId={}, feedbackId={}, outcome={}, refusal={}",
                     workspaceId,
                     claim.conversationTurnId(),
                     claim.feedbackId(),
@@ -425,9 +432,7 @@ public class ConversationTurnCompletion {
                     refused instanceof ResponseStatusException status
                             ? status.getStatusCode()
                             : refused.getClass().getSimpleName());
-            return receipt.outcome() == ConversationCopyOutcome.DELIVERED
-                    ? record(workspaceId, claim, unverified(claim.conversationTurnId(), receipt.at()))
-                    : null;
+            return delivered ? record(workspaceId, claim, unverified(claim.conversationTurnId(), receipt.at())) : null;
         } catch (RuntimeException failure) {
             log.warn(
                     "Conversation copy receipt could not be stored; it is tried again: workspaceId={}, turnId={},"

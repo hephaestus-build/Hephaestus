@@ -36,15 +36,15 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     List<Long> workspacesWithExpiredFeedback(@Param("cutoff") Instant cutoff);
 
     /**
-     * Expired feedback that can be erased now. A feedback with a copy whose write started and never posted waits for
-     * that copy's cleanup receipt, as {@link FeedbackCopyCleanupCustody} requires of every erasure.
+     * Expired feedback that can be erased now. A feedback with a copy that may still be written waits for that copy's
+     * cleanup receipt, as {@link FeedbackCopyCleanupCustody} requires of every erasure.
      */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
         AND COALESCE(f.delivered_at, f.created_at) <= :cutoff
         AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id = f.workspace_id AND c.feedback_id = f.id
-            AND c.posted_at IS NULL AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
-            AND NOT (c.state IN ('FAILED','WITHHELD') AND c.readback = 'ABSENT'))
+            AND""" + FeedbackCopyRepository.UNRESOLVED + """
+        )
         ORDER BY f.id LIMIT :limit
         """, nativeQuery = true)
     List<UUID> expiredIds(

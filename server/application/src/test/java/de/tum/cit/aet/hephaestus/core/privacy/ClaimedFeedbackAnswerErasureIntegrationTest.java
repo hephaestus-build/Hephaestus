@@ -218,15 +218,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         paths.forTurn(workspace.getId(), followUp.getId(), ZoneOffset.UTC);
         end(followUp, List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "So: " + WORDS)));
 
-        long ws = workspace.getId();
-        switch (withdrawal) {
-            case SCM_MIRROR_ERASURE ->
-                transactions.executeWithoutResult(status -> events.publishEvent(new ScmMirrorErasedEvent(ws)));
-            case OUTLINE_DISCONNECT -> documents.eraseAllDocumentsForWorkspace(ws);
-            case SLACK_DISCONNECT -> slack.eraseAllConversationForWorkspace(ws);
-            case SLACK_CHANNEL_ERASURE -> slack.eraseForThreads(ws, List.of(source));
-            case SLACK_RETENTION -> slack.expireForThreads(ws, List.of(source));
-        }
+        withdraw(withdrawal, source);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, withdrawn.getId()))
                 .isZero();
@@ -237,6 +229,58 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         } else {
             assertThat(answers(showing)).hasSize(1).allSatisfy(this::assertKept);
             assertThat(answers(followUp)).hasSize(1).allSatisfy(this::assertKept);
+        }
+    }
+
+    /**
+     * #5449: Slack did not confirm what the answer showed, so the receipt left the copy unconfirmed. A source withdrawal
+     * (a Slack disconnect, an SCM or Outline disconnect, a channel erasure) and a Slack retention no longer wait for a
+     * receipt that already came. Each treats the copy as a posted one: a withdrawal redacts the answers of the turn that
+     * claimed it, and a retention keeps them.
+     */
+    @ParameterizedTest
+    @EnumSource(Withdrawal.class)
+    void shouldWithdrawTheSourceOfFeedbackWhoseSlackReplySlackDidNotConfirm(Withdrawal withdrawal) {
+        long source = SOURCE.incrementAndGet();
+        var work = modelFixtures.work(workspace, "unconfirmed-" + source, withdrawal.kind, source);
+        Result withdrawn = modelFixtures.result(work, teammate, "Withdrawn result");
+        ConversationTurn showing = attempt(ConversationTurn.Surface.SLACK);
+        UUID feedback = claimedAbout(showing, withdrawn);
+        end(
+                showing,
+                List.of(
+                        ConversationLedgerFixtures.showFeedback(
+                                ConversationLedgerFixtures.piId(),
+                                "Here is what I saw.",
+                                Map.of("call-1", feedback),
+                                WORDS),
+                        shown("call-1")));
+        completion.recordUncertain(workspace.getId(), showing.getId());
+        assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
+
+        withdraw(withdrawal, source);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, withdrawn.getId()))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback WHERE id=?", Long.class, feedback))
+                .isZero();
+        if (withdrawal.erases) {
+            assertThat(answers(showing)).hasSize(1).allSatisfy(this::assertRedacted);
+            assertNoEntryHoldsTheWordsAndTheQuestionsStay();
+        } else {
+            assertThat(answers(showing)).hasSize(1).allSatisfy(this::assertKept);
+        }
+    }
+
+    private void withdraw(Withdrawal withdrawal, long source) {
+        long ws = workspace.getId();
+        switch (withdrawal) {
+            case SCM_MIRROR_ERASURE ->
+                transactions.executeWithoutResult(status -> events.publishEvent(new ScmMirrorErasedEvent(ws)));
+            case OUTLINE_DISCONNECT -> documents.eraseAllDocumentsForWorkspace(ws);
+            case SLACK_DISCONNECT -> slack.eraseAllConversationForWorkspace(ws);
+            case SLACK_CHANNEL_ERASURE -> slack.eraseForThreads(ws, List.of(source));
+            case SLACK_RETENTION -> slack.expireForThreads(ws, List.of(source));
         }
     }
 

@@ -7,16 +7,24 @@ import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
+import de.tum.cit.aet.hephaestus.conversation.ConversationHistoryRemoval;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.conversation.ConversationRepository;
+import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.practices.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.practices.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -24,6 +32,8 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,6 +44,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,7 +55,8 @@ import tools.jackson.databind.JsonNode;
  * A person's erasure admits a conversation copy that a receipt settled unconfirmed (#5440) or delivered (#5447). Its
  * words stay in Hephaestus, which the erasure redacts, unless a Slack turn that ended done posted a reply that may hold
  * them. Then the preview lists that reply in the DM it went to, and the erasure waits for an administrator to resolve
- * it: all removed, or at least one not confirmed gone. A claim that no receipt settled still refuses.
+ * it: all removed, or at least one not confirmed gone. A workspace purge passes a settled copy too (#5449). A claim that
+ * no receipt settled still refuses.
  */
 class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final ConversationLlmConfig ADMITTED = LlmCatalogTestFixtures.admittedConversationConfig();
@@ -85,6 +97,30 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     @Autowired
     private WebTestClient client;
+
+    @Autowired
+    private PracticesWorkspacePurgeAdapter practicesPurge;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private ConversationRepository conversationRows;
+
+    @Autowired
+    private ConversationScopeFence scopeFence;
+
+    @Autowired
+    private ConversationEntryRepository entryRows;
+
+    @Autowired
+    private ConversationTurnRepository turnRows;
+
+    @Autowired
+    private TurnRuns turnRuns;
+
+    @Autowired
+    private ApplicationEventPublisher events;
 
     private Workspace workspace;
     private long developer;
@@ -520,6 +556,60 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .isEmpty();
     }
 
+    /**
+     * #5449: Slack did not confirm the post. The person erasure lists the reply, and a workspace purge no longer waits for
+     * the receipt that already settled the copy.
+     */
+    @Test
+    void shouldPurgeTheWorkspaceOfAnUnconfirmedSlackReplyThatTheErasureLists() {
+        Asked asked = ask(main, ConversationTurn.Surface.SLACK);
+        UUID feedback = claimed(asked.turn());
+        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
+        completion.recordUncertain(workspace.getId(), asked.turn().getId());
+        assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
+        assertThat(lastError(feedback)).isEqualTo("Slack did not confirm what Hephaestus's answer showed.");
+
+        assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
+                .extracting(ExternalDelivery::locator)
+                .containsExactly("slack:" + TEAM + "/" + CHANNEL + "?after=" + asked.slackTs() + "&question="
+                        + asked.question());
+        transactions.executeWithoutResult(tx -> practicesPurge.deleteWorkspaceData(workspace.getId()));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM feedback WHERE id=?", Long.class, feedback))
+                .isZero();
+        assertThat(copies(feedback)).isZero();
+    }
+
+    /**
+     * #5449: a history removal takes back the running attempt that claimed the feedback. The receipt it makes due settles
+     * every claim written before the removal, by the database clock that wrote the claim. The server's clock here trails
+     * the database's by a minute; a window that ends at the server's time would leave the claim unsettled for good.
+     */
+    @Test
+    void shouldSettleTheClaimOfAnAttemptThatAHistoryRemovalTookBackWhenTheServerClockTrails() {
+        Asked asked = ask(main, ConversationTurn.Surface.APP);
+        UUID feedback = claimed(asked.turn());
+        var trailing = new ConversationHistoryRemoval(
+                conversationRows,
+                scopeFence,
+                entryRows,
+                turnRows,
+                turnRuns,
+                events,
+                Clock.offset(Clock.systemUTC(), Duration.ofMinutes(-1)));
+
+        Boolean fenced = transactions.execute(tx -> {
+            owners.ofJob(developer);
+            return trailing.fence(workspace.getId(), developer, List.of(asked.question()));
+        });
+
+        assertThat(fenced).isTrue();
+        assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
+        assertThat(lastError(feedback))
+                .as("the receipt of the taken-back attempt")
+                .isEqualTo("Hephaestus's answer was lost while it showed the feedback.");
+    }
+
     /** A claim without a receipt may still be on its way to Slack. */
     @Test
     void shouldStillRefuseAClaimThatNoReceiptSettled() {
@@ -669,6 +759,14 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     private long copies(UUID feedback) {
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT count(*) FROM feedback_copy WHERE feedback_id=?", Long.class, feedback));
+    }
+
+    /** Why the receipt left the feedback's conversation copy unconfirmed; {@code null} while no receipt settled it. */
+    private @Nullable String lastError(UUID feedback) {
+        return jdbc.queryForObject(
+                "SELECT last_error FROM feedback_copy WHERE feedback_id=? AND kind='CHAT_TURN'",
+                String.class,
+                feedback);
     }
 
     private long unredactedAnswers(ConversationTurn turn) {

@@ -59,6 +59,9 @@ The [EDPB right-of-access guidelines](https://www.edpb.europa.eu/documents/guide
    The erasure removes them from Hephaestus.
 2. If the preview shows **Feedback is still posted on providers**, remove each listed copy.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
+   A Slack locator `slack:conversation/<id>` names no channel, because a Slack disconnect cleared it.
+   Record it as `not found`, as step 10 of that page says.
+   In step 4, select **I could not confirm that every copy is gone**.
 3. Select **Erase data…**.
 4. If the preview lists copies, select in the dialog what happened to them:
    - **I removed all N listed copies**: Hephaestus records that each copy is gone.
@@ -139,6 +142,20 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
 
 1. Inspect the named send or review, and the provider locators.
 2. Select **Preview data** again.
+   For an answer without a receipt, wait until its turn ends. The turn's receipt then settles the answer.
+3. The preview can still name an answer without a receipt an hour after its turn ended.
+   Then find the claims that no receipt settled:
+
+   ```sql
+   SELECT c.workspace_id, c.feedback_id, c.id AS copy_id, c.conversation_turn_id, t.surface, t.status, t.finished_at
+   FROM feedback_copy c
+   LEFT JOIN conversation_turn t ON t.id = c.conversation_turn_id
+   WHERE c.kind = 'CHAT_TURN' AND c.state = 'WRITE_STARTED' AND c.posted_at IS NULL AND c.last_error IS NULL
+     AND (t.id IS NULL OR (t.status IN ('DONE', 'FAILED', 'STOPPED') AND t.finished_at < now() - interval '1 hour'));
+   ```
+
+   Each row is a defect. Search the server log for `Conversation copy receipt refused for good` with the same `turnId`.
+   Report both to the maintainers. Do not edit the rows: the erasure, retention and purge rely on them.
 
 **Check:** The erasure accepts the new preview.
 
