@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import type { RequestHandler } from "msw";
-import { beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 
 import type * as AllowModule from "@/lib/page-tools/allow";
 import type { pageBridge } from "@/lib/page-tools/bridge";
@@ -281,7 +281,19 @@ function expectWholePage(report: SweepReport) {
  */
 export function sweepEach(routes: Record<string, SweptRoute>, handlers: () => RequestHandler[]) {
 	const swept = Object.values(routes);
-	beforeAll(async () => loadRouteCode(...swept.map(({ url }) => url)), ROUTE_RENDER_WAIT.timeout);
+	// The sweep asks every control for values that a person rarely picks, such as an empty selection on
+	// a toggle group that needs one, so some controls refuse a value without `details.cancel()`. UI SDK
+	// warns about each refusal a second later; this file counts writes, not refusals, so the warnings
+	// do not fail it here. Their owners fix each refusal: hephaestus-build/Hephaestus#5864.
+	let strict: boolean | undefined;
+	beforeAll(async () => {
+		strict = globalThis.__UI_SDK_STRICT__;
+		globalThis.__UI_SDK_STRICT__ = false;
+		await loadRouteCode(...swept.map(({ url }) => url));
+	}, ROUTE_RENDER_WAIT.timeout);
+	afterAll(() => {
+		globalThis.__UI_SDK_STRICT__ = strict;
+	});
 	it.each(swept)(
 		"$url saves nothing that the page tools change",
 		async (route) => {
