@@ -10,9 +10,11 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.practices.spi.SetupReviewRequest;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -39,6 +41,14 @@ public class SetupReviewRequests {
      * @return the new review, or the review that the request key already started
      */
     public UUID request(SetupReviewRequest request) {
+        return request(request, null);
+    }
+
+    /**
+     * As {@link #request(SetupReviewRequest)}, with at most {@code budgetCapUsd} of the setup's budget: what a schedule
+     * has left of the budget that its reviews of one due time share.
+     */
+    public UUID request(SetupReviewRequest request, @Nullable BigDecimal budgetCapUsd) {
         var read = transactions
                 .read(() -> setups.findForRequest(request.workspaceId(), request.setupId())
                         .filter(setup -> setup.enabled() && setup.removedAt() == null)
@@ -49,7 +59,8 @@ public class SetupReviewRequests {
                         ReviewRequestRejected.Reason.SETUP_UNAVAILABLE, "This review setup does not exist."));
         if (read.practiceIds().isEmpty()) throw unsupported("This review setup selects no practice.");
         return switch (request.item()) {
-            case ReviewedItem.RepositoryCommit item -> reviews.request(repositoryCommit(request, read, item));
+            case ReviewedItem.RepositoryCommit item ->
+                reviews.request(repositoryCommit(request, read, item, budgetCapUsd));
             // The submitted version's arm comes with the team's request writer.
             case ReviewedItem.SubmittedVersion _ ->
                 throw new ReviewRequestRejected(
@@ -58,7 +69,11 @@ public class SetupReviewRequests {
         };
     }
 
-    private ReviewRequest repositoryCommit(SetupReviewRequest request, Setup read, ReviewedItem.RepositoryCommit item) {
+    private ReviewRequest repositoryCommit(
+            SetupReviewRequest request,
+            Setup read,
+            ReviewedItem.RepositoryCommit item,
+            @Nullable BigDecimal budgetCapUsd) {
         var setup = read.setup();
         if (!setup.itemKind().equals(REPOSITORY))
             throw new ReviewRequestRejected(
@@ -69,8 +84,10 @@ public class SetupReviewRequests {
             case TEAM -> throw unsupported("A team review of a repository is not available yet.");
             case PERSONAL -> throw unsupported("A review of a repository is for the workspace admins, not one person.");
         }
-        var budget = setup.budgetUsd();
-        if (budget == null) throw unsupported("This review setup has no budget, which a review of a repository needs.");
+        var setupBudget = setup.budgetUsd();
+        if (setupBudget == null)
+            throw unsupported("This review setup has no budget, which a review of a repository needs.");
+        var budget = budgetCapUsd == null ? setupBudget : setupBudget.min(budgetCapUsd);
         // A request with no commit pins the head; with a commit, the planner refuses one that is not the head.
         return ReviewRequest.builder()
                 .workspaceId(request.workspaceId())

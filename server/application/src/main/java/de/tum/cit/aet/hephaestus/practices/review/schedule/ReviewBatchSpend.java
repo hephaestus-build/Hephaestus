@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.practices.review.model.Review;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -31,9 +33,14 @@ public class ReviewBatchSpend {
         var ids = reviews.findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(batch.getWorkspaceId(), batch.getId()).stream()
                 .map(Review::getId)
                 .collect(Collectors.toUnmodifiableSet());
+        return remaining(batch.getWorkspaceId(), budget, ids);
+    }
+
+    /** What is left of one {@code budget} that {@code reviewIds} share, as a batch shares its budget. */
+    public Snapshot remaining(long workspaceId, BigDecimal budget, Set<UUID> reviewIds) {
         BigDecimal spent = BigDecimal.ZERO;
         boolean unpriced = false;
-        for (var usage : runtime.usageByReview(batch.getWorkspaceId(), ids).values())
+        for (var usage : runtime.usageByReview(workspaceId, reviewIds).values())
             for (var attempt : usage.attempts()) {
                 var cost = attempt.costUsd();
                 if (cost == null || attempt.pricingState() == UsagePricingState.UNPRICED) unpriced = true;

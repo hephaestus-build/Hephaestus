@@ -39,6 +39,14 @@ public record SetupReviewRequest(
         return nameBased(setupId, dueAt.toString());
     }
 
+    /**
+     * The key of the scheduled review of one repository that a setup reviews at {@code dueAt}. A schedule covers every
+     * repository in the review scope, so each one gets its own key, named in the namespace of the setup's due time.
+     */
+    public static UUID scheduleKey(UUID setupId, Instant dueAt, long repositoryItemId) {
+        return nameBased(scheduleKey(setupId, dueAt), Long.toString(repositoryItemId));
+    }
+
     /** The JDK makes only version 3 (MD5); version 5 is the same layout over SHA-1. */
     static UUID nameBased(UUID namespace, String name) {
         MessageDigest sha1;
