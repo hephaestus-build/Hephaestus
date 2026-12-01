@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 
 import type { SyncJob } from "@/api/types.gen";
+import { minutesBefore } from "@/stories/story-clock";
 
 import { WorkspaceActiveJobProgress } from "./WorkspaceActiveJobProgress";
 
@@ -10,7 +11,7 @@ const base: SyncJob = {
 	trigger: "MANUAL",
 	status: "RUNNING",
 	cancelRequested: false,
-	createdAt: new Date("2026-07-14T10:00:00Z"),
+	createdAt: minutesBefore(5),
 };
 
 /**

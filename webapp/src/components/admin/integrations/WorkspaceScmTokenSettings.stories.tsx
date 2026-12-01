@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, waitFor } from "storybook/test";
 
+import { formatCalendarDate } from "@/lib/dates";
 import { STORY_NOW, daysAfter, hoursBefore } from "@/stories/story-clock";
 
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
@@ -166,15 +167,20 @@ export const SuccessfulReplacement: Story = {
 	},
 };
 
+// The daily check reports CREDENTIAL_EXPIRING only for an expiry still ahead of it.
+const EXPIRING_TOKEN_EXPIRES_AT = daysAfter(5);
+
 export const ExpiringGitLabToken: Story = {
 	args: {
 		providerLabel: "GitLab",
-		tokenExpiresAt: new Date("2026-07-05T00:00:00Z"),
+		tokenExpiresAt: EXPIRING_TOKEN_EXPIRES_AT,
 		tokenExpiryCheckedAt: new Date(STORY_NOW),
 		attentionProblem: "CREDENTIAL_EXPIRING",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The token expires on 5 July 2026.")).toBeVisible();
+		await expect(
+			canvas.getByText(`The token expires on ${formatCalendarDate(EXPIRING_TOKEN_EXPIRES_AT)}.`),
+		).toBeVisible();
 		await expect(
 			canvas.getByText("Hephaestus could not rotate it. Replace it below to keep sync working."),
 		).toBeVisible();

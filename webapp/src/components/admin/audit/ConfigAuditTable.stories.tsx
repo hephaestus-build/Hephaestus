@@ -4,13 +4,14 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { expectTablePlaceholders } from "@/stories/loading-more";
 import { expectSettledVisible } from "@/stories/overlay";
+import { minutesBefore } from "@/stories/story-clock";
 
 import { ConfigAuditTable, type ConfigAuditTableProps } from "./ConfigAuditTable";
 
 const impersonatedUpdate: ConfigAuditEntryView = {
 	id: 3,
 	elevatedViaInstanceAdmin: false,
-	occurredAt: new Date("2026-07-10T09:50:00Z"),
+	occurredAt: minutesBefore(90),
 	actorKind: "IMPERSONATED",
 	actorAccountId: 42,
 	actor: { id: 42, displayName: "Ada Lovelace", email: "ada@example.com" },
@@ -28,7 +29,7 @@ const impersonatedUpdate: ConfigAuditEntryView = {
 const systemCreate: ConfigAuditEntryView = {
 	id: 1,
 	elevatedViaInstanceAdmin: false,
-	occurredAt: new Date("2026-07-10T09:00:00Z"),
+	occurredAt: minutesBefore(140),
 	actorKind: "SYSTEM",
 	entityType: "PRACTICE_REVIEW_SETTINGS",
 	entityId: "12",
@@ -42,7 +43,7 @@ const systemCreate: ConfigAuditEntryView = {
 const elevatedUpdate: ConfigAuditEntryView = {
 	id: 5,
 	elevatedViaInstanceAdmin: true,
-	occurredAt: new Date("2026-07-10T10:20:00Z"),
+	occurredAt: minutesBefore(60),
 	actorKind: "USER",
 	actorAccountId: 7,
 	actor: { id: 7, displayName: "Grace Hopper", email: "grace@example.com" },
@@ -59,7 +60,7 @@ const entries: ConfigAuditEntryView[] = [
 	{
 		id: 4,
 		elevatedViaInstanceAdmin: false,
-		occurredAt: new Date("2026-07-10T10:05:00Z"),
+		occurredAt: minutesBefore(75),
 		actorKind: "USER",
 		actorAccountId: 7,
 		actor: { id: 7, displayName: "Grace Hopper", email: "grace@example.com" },
@@ -75,7 +76,7 @@ const entries: ConfigAuditEntryView[] = [
 	{
 		id: 2,
 		elevatedViaInstanceAdmin: false,
-		occurredAt: new Date("2026-07-10T09:30:00Z"),
+		occurredAt: minutesBefore(110),
 		actorKind: "USER",
 		actorAccountId: 7,
 		actor: { id: 7, displayName: "Grace Hopper", email: "grace@example.com" },

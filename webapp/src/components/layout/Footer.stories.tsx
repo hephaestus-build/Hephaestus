@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
 
+import { hoursBefore } from "@/stories/story-clock";
+
 import Footer from "./Footer";
 
 const meta = {
@@ -37,7 +39,7 @@ export const Preview: Story = {
 		buildInfo: {
 			branch: "feat/new-footer-design",
 			commit: "a1b2c3d4e5f6g7h8i9j0",
-			deployedAt: "2024-12-14T17:44:00Z",
+			deployedAt: hoursBefore(3).toISOString(),
 		},
 	},
 };
@@ -56,7 +58,7 @@ export const Mobile: Story = {
 		buildInfo: {
 			branch: "fix/mobile-layout",
 			commit: "9876543",
-			deployedAt: "2024-12-14T10:00:00Z",
+			deployedAt: hoursBefore(10).toISOString(),
 		},
 	},
 	globals: {

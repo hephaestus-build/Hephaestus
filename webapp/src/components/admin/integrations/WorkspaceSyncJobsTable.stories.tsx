@@ -3,6 +3,7 @@ import { expect, fn, screen, userEvent } from "storybook/test";
 
 import type { SyncJob } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
+import { hoursBefore, minutesBefore, secondsAfter } from "@/stories/story-clock";
 
 import { WorkspaceSyncJobsTable } from "./WorkspaceSyncJobsTable";
 
@@ -12,8 +13,8 @@ const runningJob: SyncJob = {
 	trigger: "MANUAL",
 	status: "RUNNING",
 	cancelRequested: false,
-	createdAt: new Date("2026-07-14T10:00:00Z"),
-	startedAt: new Date("2026-07-14T10:00:05Z"),
+	createdAt: hoursBefore(2),
+	startedAt: secondsAfter(hoursBefore(2), 5),
 	itemsProcessed: 4,
 	itemsTotal: 12,
 };
@@ -24,9 +25,9 @@ const failedJob: SyncJob = {
 	trigger: "LIFECYCLE",
 	status: "FAILED",
 	cancelRequested: false,
-	createdAt: new Date("2026-07-01T09:00:00Z"),
-	startedAt: new Date("2026-07-01T09:00:00Z"),
-	finishedAt: new Date("2026-07-01T09:01:12Z"),
+	createdAt: hoursBefore(315),
+	startedAt: hoursBefore(315),
+	finishedAt: secondsAfter(hoursBefore(315), 72),
 	errorSummary: "GitHub API rate limit exceeded after 3 retries",
 };
 
@@ -38,9 +39,9 @@ const jobs: SyncJob[] = [
 		trigger: "SCHEDULED",
 		status: "SUCCEEDED",
 		cancelRequested: false,
-		createdAt: new Date("2026-07-13T02:00:00Z"),
-		startedAt: new Date("2026-07-13T02:00:00Z"),
-		finishedAt: new Date("2026-07-13T02:04:30Z"),
+		createdAt: hoursBefore(34),
+		startedAt: hoursBefore(34),
+		finishedAt: secondsAfter(hoursBefore(34), 270),
 		itemsProcessed: 40,
 		itemsTotal: 40,
 	},
@@ -55,7 +56,7 @@ const allStatuses: SyncJob[] = [
 		trigger: "SCHEDULED",
 		status: "PENDING",
 		cancelRequested: false,
-		createdAt: new Date("2026-07-14T11:00:00Z"),
+		createdAt: hoursBefore(1),
 	},
 	{
 		id: 50,
@@ -63,8 +64,8 @@ const allStatuses: SyncJob[] = [
 		trigger: "MANUAL",
 		status: "RUNNING",
 		cancelRequested: false,
-		createdAt: new Date("2026-07-14T10:59:00Z"),
-		startedAt: new Date("2026-07-14T10:59:10Z"),
+		createdAt: minutesBefore(61),
+		startedAt: secondsAfter(minutesBefore(61), 10),
 		itemsProcessed: 7,
 		itemsTotal: 20,
 	},
@@ -74,9 +75,9 @@ const allStatuses: SyncJob[] = [
 		trigger: "LIFECYCLE",
 		status: "SUCCEEDED",
 		cancelRequested: false,
-		createdAt: new Date("2026-07-14T08:00:00Z"),
-		startedAt: new Date("2026-07-14T08:00:00Z"),
-		finishedAt: new Date("2026-07-14T08:05:00Z"),
+		createdAt: hoursBefore(4),
+		startedAt: hoursBefore(4),
+		finishedAt: secondsAfter(hoursBefore(4), 300),
 		itemsProcessed: 128,
 		itemsTotal: 128,
 	},
@@ -86,9 +87,9 @@ const allStatuses: SyncJob[] = [
 		trigger: "SCHEDULED",
 		status: "SUCCEEDED_WITH_WARNINGS",
 		cancelRequested: false,
-		createdAt: new Date("2026-07-13T02:00:00Z"),
-		startedAt: new Date("2026-07-13T02:00:00Z"),
-		finishedAt: new Date("2026-07-13T02:03:20Z"),
+		createdAt: hoursBefore(34),
+		startedAt: hoursBefore(34),
+		finishedAt: secondsAfter(hoursBefore(34), 200),
 		itemsProcessed: 39,
 		itemsTotal: 40,
 		errorSummary: "1 repository skipped: access revoked",
@@ -99,9 +100,9 @@ const allStatuses: SyncJob[] = [
 		trigger: "MANUAL",
 		status: "CANCELLED",
 		cancelRequested: true,
-		createdAt: new Date("2026-07-12T14:00:00Z"),
-		startedAt: new Date("2026-07-12T14:00:00Z"),
-		finishedAt: new Date("2026-07-12T14:00:45Z"),
+		createdAt: hoursBefore(46),
+		startedAt: hoursBefore(46),
+		finishedAt: secondsAfter(hoursBefore(46), 45),
 		itemsProcessed: 12,
 	},
 	{
@@ -110,9 +111,9 @@ const allStatuses: SyncJob[] = [
 		trigger: "SYSTEM",
 		status: "FAILED",
 		cancelRequested: false,
-		createdAt: new Date("2026-07-01T09:00:00Z"),
-		startedAt: new Date("2026-07-01T09:00:00Z"),
-		finishedAt: new Date("2026-07-01T09:01:12Z"),
+		createdAt: hoursBefore(315),
+		startedAt: hoursBefore(315),
+		finishedAt: secondsAfter(hoursBefore(315), 72),
 		errorSummary:
 			"GitHub API rate limit exceeded after 3 retries; the backoff window did not clear before the job deadline, so the pass was abandoned and will be retried on the next scheduled reconciliation.",
 	},

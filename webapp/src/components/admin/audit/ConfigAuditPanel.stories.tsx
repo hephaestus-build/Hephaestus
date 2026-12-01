@@ -2,13 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 
 import type { ConfigAuditEntryView } from "@/api/types.gen";
+import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 import { ConfigAuditPanel, type ConfigAuditPanelProps } from "./ConfigAuditPanel";
 
 const llmConnectionCreated: ConfigAuditEntryView = {
 	id: 2,
 	elevatedViaInstanceAdmin: false,
-	occurredAt: new Date("2026-07-23T14:02:00Z"),
+	occurredAt: hoursBefore(20),
 	action: "CREATED",
 	entityType: "WORKSPACE_LLM_CONNECTION",
 	entityId: "12",
@@ -23,7 +24,7 @@ const entries: ConfigAuditEntryView[] = [
 	{
 		id: 3,
 		elevatedViaInstanceAdmin: false,
-		occurredAt: new Date("2026-07-24T09:14:32Z"),
+		occurredAt: minutesBefore(60),
 		action: "UPDATED",
 		entityType: "MODEL_ASSIGNMENT",
 		entityId: "PRACTICE_REVIEW",
@@ -39,7 +40,7 @@ const entries: ConfigAuditEntryView[] = [
 	{
 		id: 1,
 		elevatedViaInstanceAdmin: false,
-		occurredAt: new Date("2026-07-22T06:00:00Z"),
+		occurredAt: daysBefore(2),
 		action: "UPDATED",
 		entityType: "WORKSPACE_STATUS",
 		entityId: "3",
