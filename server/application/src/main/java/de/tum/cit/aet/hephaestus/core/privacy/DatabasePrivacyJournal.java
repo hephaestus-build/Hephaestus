@@ -54,15 +54,16 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         PrivacyJournalReferences.validate(kind, recoveryRefs);
         var targetIds = PrivacyJournalReferences.logTargetIds(recoveryRefs);
         String recoveryReferences = mapper.writeValueAsString(recoveryRefs);
-        // A fact that recovery replayed keeps its entry ID as a journal row. A writer that records the same entry ID
-        // again finds that row, which is the fact, and writes no second object with other bytes under its key.
         var requestScope = PrivacyJournalShipping.ERASURE_REQUEST;
         @Nullable UUID erasureRequestId = requestScope.isBound() ? requestScope.get() : null;
-        jdbc.update("""
+        int inserted = jdbc.update("""
                 INSERT INTO privacy_journal(entry_id, kind, refs, erasure_request_id, requires_shipping)
                 VALUES (?, ?, CAST(? AS jsonb), ?, ?)
                 ON CONFLICT (entry_id) DO NOTHING
                 """, entryId, kind.name(), recoveryReferences, erasureRequestId, shipping.enabled());
+        // A fact that recovery replayed keeps its entry ID as a shipped journal row. A writer that records the same
+        // entry ID again finds that row, which is the fact: it logs no second event and waits for no second copy.
+        if (inserted == 0) return;
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "privacy.journal.recorded")
                 .addKeyValue("privacy.journal.kind", kind)

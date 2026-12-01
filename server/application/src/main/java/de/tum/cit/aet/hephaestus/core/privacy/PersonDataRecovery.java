@@ -151,7 +151,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                 throw new IllegalStateException();
             }
             List<Replay> declared = new ArrayList<>();
-            for (var fact : facts) declared.add(replay(fact, strict, now));
+            for (var fact : facts) declared.add(replay(fact, manifest.restorePoint(), strict, now));
             List<Replay> replays = journal.unapplied(declared);
             reason = FailureReason.JOURNAL_STEP_MISSING;
             if (replays.stream().anyMatch(replay -> !RecoveryOrder.STEPS.contains(replay.kind())))
@@ -196,7 +196,12 @@ final class PersonDataRecovery implements SmartLifecycle {
         }
     }
 
-    private Replay replay(PrivacyJournalManifest.Fact fact, ObjectReader strict, Instant now) {
+    /**
+     * A hand fact without an entry ID takes a name from the recovery point, its recording time, its kind and its
+     * references. A restart with the same manifest names the same fact. The same references after a later recovery
+     * point name a new fact, such as a person removed from the same team again.
+     */
+    private Replay replay(PrivacyJournalManifest.Fact fact, Instant restorePoint, ObjectReader strict, Instant now) {
         Map<String, Object> refs = PrivacyJournalReferences.parse(Objects.requireNonNull(fact.refs()), strict);
         PrivacyJournalReferences.validate(Objects.requireNonNull(fact.kind()), refs);
         Instant recordedAt = fact.recordedAt();
@@ -207,7 +212,8 @@ final class PersonDataRecovery implements SmartLifecycle {
         UUID given = fact.entryId();
         UUID entryId = given != null
                 ? given
-                : UUID.nameUUIDFromBytes((fact.kind() + mapper.writeValueAsString(new TreeMap<>(refs)))
+                : UUID.nameUUIDFromBytes((restorePoint + " " + recordedAt + " " + fact.kind() + " "
+                                + mapper.writeValueAsString(new TreeMap<>(refs)))
                         .getBytes(StandardCharsets.UTF_8));
         return new Replay(entryId, fact.kind(), refs, recordedAt);
     }

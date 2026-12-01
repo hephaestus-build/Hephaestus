@@ -50,10 +50,15 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 
 1. Write a JSON manifest with `version` 6, the `restorePoint` and a `facts` list.
 2. For each fact, give its `kind` and its `refs`, as the table below lists them.
-   Give `entryId` and `recordedAt` from the event when you have them.
+   Always give `entryId`: the event carries it as `privacy.journal.entry.id`.
+   Give `recordedAt` only from the fact's object in the journal bucket. The event does not carry it.
+   Do not copy the object's `version` field into the fact.
    Recovery skips a fact whose entry ID the restored journal already holds.
    It also skips a fact recorded before the restored journal's prune boundary: the backup holds its effect.
-   A fact without `entryId` gets an ID from its kind and references, so a restart names the same fact.
+   A fact without `entryId` gets an ID from the recovery point, its recording time, its kind and its references.
+   A restart with the same manifest names the same fact.
+   List only facts after the recovery point. An earlier fact can replay against an account or workspace that reused its ID.
+   If the recovery point falls inside an earlier recovery, also list the facts of that earlier recovery.
 3. Add only the kinds in the table.
    This release cannot reapply another kind, and a fact of another kind stops startup with `JOURNAL_STEP_MISSING`.
    Keep such facts in the incident record.
@@ -298,7 +303,7 @@ Silence it in your Alertmanager for the time of the recovery.
 ## Check that it worked
 
 1. The recovery Pod became ready in step 4 of the recovery start.
-   Its startup applied every fact in the manifest.
+   Its startup applied every fact that the restored journal did not already hold.
    The `person_data.recovery.completed` record counts the declared facts and the replayed facts.
    A fact that the restored journal already held, or that was recorded before its prune boundary, did not replay.
 2. The recovery Pod log has no `person_data.recovery.failed` record.

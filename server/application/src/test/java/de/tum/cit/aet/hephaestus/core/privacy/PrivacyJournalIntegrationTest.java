@@ -142,7 +142,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPruneByAgeWhenBackupsAreExplicitlyOff() {
         var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        // Only this class prunes; start from no boundary, so the assertion reads this sweep's.
+        // Start from no boundary, so the assertion reads this sweep's, whatever another test stored.
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal_prune_floor WHERE id = 1");
         var old = journalFactAt(now.minus(Duration.ofDays(36)));
         var recent = journalFactAt(now.minus(Duration.ofDays(34)));
@@ -173,7 +173,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepFactsFromOneDayBeforeTheOldestBackupAndRecordTheBoundary() {
         var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        // Only this class prunes; start from no boundary, so the assertion reads this sweep's.
+        // Start from no boundary, so the assertion reads this sweep's, whatever another test stored.
         PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal_prune_floor WHERE id = 1");
         var oldestBackup = now.minusSeconds(100L * 86400);
         var boundary = oldestBackup.minus(Duration.ofHours(24));

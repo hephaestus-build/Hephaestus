@@ -55,6 +55,9 @@ class RecoveryJournal {
      * The replay record: each replayed fact becomes a journal row with its own entry ID. A restore of a later backup
      * finds it and does not replay the fact again, also after a new account or workspace took the same ID. A restart
      * before this commit replays every fact again, which is safe because each step is idempotent.
+     *
+     * <p>The row counts as shipped. A fact with its original entry ID already has its object, and a second write
+     * under that key with other bytes would fail forever. A hand fact needs only the backups that hold this row.
      */
     void recordReplayed(List<Replay> replays) {
         transactions.executeWithoutResult(status -> {
@@ -62,8 +65,8 @@ class RecoveryJournal {
                 Instant recordedAt = replay.recordedAt();
                 jdbc.update(
                         """
-                        INSERT INTO privacy_journal(entry_id, kind, refs, recorded_at, requires_shipping)
-                        VALUES (?, ?, CAST(? AS jsonb), COALESCE(?, clock_timestamp()), ?)
+                        INSERT INTO privacy_journal(entry_id, kind, refs, recorded_at, requires_shipping, shipped_at)
+                        VALUES (?, ?, CAST(? AS jsonb), COALESCE(?, clock_timestamp()), ?, clock_timestamp())
                         ON CONFLICT (entry_id) DO NOTHING
                         """,
                         replay.entryId(),

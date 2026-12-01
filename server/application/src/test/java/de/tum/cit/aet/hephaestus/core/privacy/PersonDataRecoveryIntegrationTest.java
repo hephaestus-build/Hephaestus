@@ -460,7 +460,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldResumeVersionFourRecoveryWhenTheJournalBucketReturns() throws Exception {
+    void shouldResumeRecoveryWhenTheJournalBucketReturns() throws Exception {
         var operator = new Account("Journal recovery operator");
         operator.setAppRole(Account.AppRole.APP_ADMIN);
         var administratorId =

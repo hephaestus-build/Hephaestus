@@ -702,6 +702,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         entry))
                 .as("the replay record keeps the fact's entry ID, so a later restore finds it")
                 .containsExactly("SLACK_MESSAGE_CHANGED true " + message);
+        assertThat(jdbc.queryForList(
+                        "SELECT shipped_at IS NOT NULL FROM privacy_journal WHERE entry_id = ?", Boolean.class, entry))
+                .as("the fact's object exists: a second write under its key with other bytes would never succeed")
+                .containsExactly(true);
 
         // Words that arrive after the recovery completed are not the erased ones: a restart replays nothing.
         jdbc.update(
@@ -709,6 +713,25 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 message);
         recover(manifest);
         assertThat(slackText(message)).isEqualTo("Written after the recovery");
+    }
+
+    @Test
+    void shouldReplayAHandFactWithTheSameReferencesAfterALaterRecoveryPoint() throws Exception {
+        long message = slackMessage("1700000104.000100", "Words that their author deleted in Slack");
+        String manifest = """
+                {"version":6,"restorePoint":"%s","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
+                """;
+        recover(manifest.formatted("2026-01-01T00:00:00Z", workspace.getId(), message));
+        assertThat(slackText(message)).isNull();
+
+        // The message holds words again, and its author deletes them again before a later backup.
+        jdbc.update("UPDATE slack_message SET text = 'Later words', deleted_at = NULL WHERE id = ?", message);
+        recover(manifest.formatted("2026-01-02T00:00:00Z", workspace.getId(), message));
+
+        assertThat(slackText(message))
+                .as("the same references after a later recovery point are a new fact, not the replayed one")
+                .isNull();
     }
 
     @Test
