@@ -746,7 +746,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     /**
      * B1: a Stop and an answer race on one held attempt. Exactly one settles the request: an answer that wins leaves the
-     * Stop only its delivery fence, and a Stop that wins ends the holder FENCED with nothing answered.
+     * Stop only its delivery fence, and a Stop that wins ends the holder FENCED with nothing answered. The race does not
+     * choose its order; the two fixed-order tests below pin each order.
      */
     @Test
     void shouldSettleExactlyOneOfStopAndAnswerWhenTheyRace() {
@@ -812,6 +813,30 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         assertThat(result)
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
         assertThat(requestState(request)).isEqualTo("STOPPED");
+    }
+
+    /** B1: an answer committed before a Stop stays answered; the later Stop only fences the answer's delivery. */
+    @Test
+    void shouldKeepTheAnswerAndFenceOnlyItsDeliveryWhenAStopArrivesAfterTheCommit() {
+        String message = message();
+        UUID request = ask(message);
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+
+        var result = commit(
+                wiring(authorizationProvider(), store(), List.of(messageRules(currentBasis(true)))),
+                lease,
+                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+        admit(IngressKind.CONTROL_STOP, "s" + message, message, "1700000000.000100");
+
+        assertThat(result)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(owner.queryForMap(
+                        "SELECT state, end_reason, delivery_fence FROM mentor_request WHERE id = ?", request))
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", null)
+                .containsEntry("delivery_fence", "STOPPED");
     }
 
     /** B1: the basis check gets the held attempt, its lease epoch, and the audience and stamp that intake stored. */
