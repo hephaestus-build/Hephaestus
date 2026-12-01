@@ -646,20 +646,37 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    /** The work stays with the team; the erasure takes the person's name and note from it. */
     @Test
-    void shouldEraseWhatASubmissionStoredWhenItsAccountIsErasedBesideIt() throws Exception {
+    void shouldKeepTheWorkAndTakeThePersonFromItWhenItsAccountIsErasedBesideASubmission() throws Exception {
         var stored = new UUID[1];
+        var draft = new Draft(
+                null,
+                BOARD,
+                "figma-selection/1",
+                document("figma-v1.json"),
+                "Cup return",
+                new Note("We added the refund step.", true),
+                null);
         var submitting = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> stored[0] = submit(student, null, "figma-v1.json").versionId());
+                () -> stored[0] = submissions
+                        .submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID())
+                        .versionId());
 
         var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(student));
         submitting.commitAfter(erasure);
         erasure.get(60, TimeUnit.SECONDS);
 
-        assertThat(state(stored[0])).isEqualTo("ERASED");
-        assertThat(count("SELECT count(*) FROM team_snapshot")).isZero();
+        assertThat(state(stored[0])).isEqualTo("AVAILABLE");
+        assertThat(count(
+                        "SELECT count(*) FROM team_item_version WHERE id = ? AND submitted_by IS NULL", stored[0]))
+                .isOne();
+        assertThat(count("SELECT count(*) FROM team_snapshot WHERE version_id = ?", stored[0]))
+                .isOne();
+        assertThat(count("SELECT count(*) FROM team_context WHERE version_id = ?", stored[0]))
+                .isZero();
         assertRefused(() -> submit(student, null, "figma-v2.json"), Reason.UNAVAILABLE);
     }
 
