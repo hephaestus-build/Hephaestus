@@ -1436,6 +1436,7 @@ jobs:
           github.event_name == 'workflow_dispatch' && inputs.eviction-drill))
     uses: ./.github/workflows/ci-kubernetes.yml
     permissions:
+      actions: read
       contents: read
       packages: read
     with:

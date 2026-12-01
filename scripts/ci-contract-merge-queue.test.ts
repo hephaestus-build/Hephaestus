@@ -2543,6 +2543,48 @@ void test("a stage workflow holds no cancel job: the caller cancels when the sta
 	assert.deepEqual(serverShards(ci, true), [...SERVER_TIERS, ...integrationShards()]);
 });
 
+void test("each called job asks for no more than its caller's permission ceiling", async () => {
+	// GitHub refuses to start a run whose called job asks for more: the run reports a startup failure.
+	const levels = ["none", "read", "write"];
+	const level = (permissions: unknown, scope: string): number => {
+		if (permissions === "write-all") {
+			return 2;
+		}
+		if (permissions === "read-all") {
+			return 1;
+		}
+		const value = isRecord(permissions) ? permissions[scope] : undefined;
+		return typeof value === "string" ? levels.indexOf(value) : 0;
+	};
+	let calls = 0;
+	for (const [file, source] of await workflowSources()) {
+		const workflow = asRecord(parseDocument(source).toJSON(), file);
+		for (const [key, definition] of Object.entries(asRecord(workflow.jobs, `${file} jobs`))) {
+			const caller = asRecord(definition, key);
+			if (typeof caller.uses !== "string" || !caller.uses.startsWith("./")) {
+				continue;
+			}
+			calls += 1;
+			const ceiling = caller.permissions ?? workflow.permissions;
+			const callee = asRecord(
+				parseDocument(await readFile(caller.uses.slice(2), "utf8")).toJSON(),
+				caller.uses,
+			);
+			for (const [name, value] of Object.entries(asRecord(callee.jobs, `${caller.uses} jobs`))) {
+				const { permissions } = asRecord(value, name);
+				const scopes = isRecord(permissions) ? Object.keys(permissions) : [];
+				for (const scope of scopes) {
+					assert.ok(
+						level(permissions, scope) <= level(ceiling, scope),
+						`${file}#${key} -> ${caller.uses}#${name}: ${scope}`,
+					);
+				}
+			}
+		}
+	}
+	assert.ok(calls > 0);
+});
+
 void test("manifest publication waits for both platform verdicts and still signs wholly reused images", async () => {
 	const workflow = parseDocument(
 		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),

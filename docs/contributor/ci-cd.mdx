@@ -1411,6 +1411,14 @@ unavailable source evidence falls back to packaging. A corrupt download fails ra
 Main still runs its own validation and publishes its images under main-only tags.
 Release publication still generates fresh vulnerability evidence and signatures.
 
+### Network access in a merge group
+
+A merge-group job gets a dependency from a cache that a `main` run filled, or from a step that retries with backoff.
+Thus, a short outage of a registry, an advisory database or an API does not fail the merge group.
+A check whose verdict depends only on a third-party answer does not run in a merge group.
+An example is the [Scorecard ratchet](./supply-chain-security.mdx#scorecard-baseline).
+Review enforces this rule. No test checks it.
+
 ### Merge-queue image reuse
 
 A default-branch push reuses each image that its successful merge group published for the same commit.
