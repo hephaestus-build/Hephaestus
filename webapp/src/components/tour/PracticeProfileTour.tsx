@@ -302,7 +302,14 @@ export function PracticeProfileTour({
 				}}
 			>
 				{/* Over the page, and under the levels, which are inert: a press outside the guide reaches nothing. */}
-				<DialogBackdrop className="fixed inset-0 z-[1000]" />
+				<DialogBackdrop
+					className="fixed inset-0 z-[1000]"
+					// A press here would move focus to the page body, out of the guide's keys, and Escape
+					// would then reach the top level instead of the tour.
+					onMouseDown={(event) => {
+						event.preventDefault();
+					}}
+				/>
 				<DialogContent
 					// The backdrop takes every press, so the page is not usable and the tour is modal. UI SDK
 					// sets aria-modal only for `modal`, which would make the page inert and stop its scroll;

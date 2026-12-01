@@ -591,7 +591,7 @@ export const EscapeCloses: Story = {
 	play: async ({ args }) => {
 		await screen.findByRole("heading", { level: 3, name: "From your work to your profile" });
 		await userEvent.keyboard("{Escape}");
-		await expect(args.onClose).toHaveBeenCalled();
+		await expect(args.onClose).toHaveBeenCalledOnce();
 	},
 };
 
@@ -604,6 +604,13 @@ export const EscapeClosesOverALevel: Story = {
 		}
 		await screen.findByRole("heading", { level: 3, name: "All practice groups" });
 		await waitFor(async () => expect(document.querySelector("[data-detail-depth]")).not.toBeNull());
+		// A press on the dimmed page keeps focus in the guide, where Escape is heard.
+		const backdrop = document.querySelector<HTMLElement>('[data-slot="dialog-backdrop"]');
+		await expect(backdrop).not.toBeNull();
+		if (backdrop !== null) {
+			await userEvent.click(backdrop);
+		}
+		await expect(guide().contains(document.activeElement)).toBe(true);
 		await userEvent.keyboard("{Escape}");
 		await expect(args.onClose).toHaveBeenCalledOnce();
 	},
