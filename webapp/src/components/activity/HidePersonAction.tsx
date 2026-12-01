@@ -40,7 +40,7 @@ export function HidePersonAction({ name, pending, onConfirm }: HidePersonActionP
 				{pending ? "Hiding…" : "Hide from activity"}
 			</Button>
 			<AlertDialog open={open} onOpenChange={setOpen}>
-				<AlertDialogContent initialFocus={titleRef}>
+				<AlertDialogContent initialFocus={() => titleRef.current}>
 					<AlertDialogHeader>
 						<AlertDialogTitle ref={titleRef} tabIndex={-1}>
 							Hide {name} from activity?

@@ -19,7 +19,7 @@ type Story = StoryObj<typeof meta>;
 /** Teams by their paths, found by typing, and Everyone to go back. */
 export const Default: Story = {
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Team: Everyone" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Team: Everyone" }));
 		const popup = within(await settledPopup());
 		await userEvent.type(popup.getByRole("combobox", { name: "Search teams" }), "pay");
 		await expect(popup.getAllByRole("option").map((option) => option.textContent)).toStrictEqual([
@@ -33,7 +33,7 @@ export const Default: Story = {
 export const OneTeam: Story = {
 	args: { value: "payments" },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Team: Platform / Payments" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Team: Platform / Payments" }));
 		await userEvent.click(within(await settledPopup()).getByRole("option", { name: "Everyone" }));
 		await expect(args.onChange).toHaveBeenCalledWith(undefined);
 	},
@@ -43,7 +43,7 @@ export const OneTeam: Story = {
 export const Loading: Story = {
 	args: { teams: undefined, value: "payments" },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Team: payments" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Team: payments" }));
 		const popup = within(await settledPopup());
 		await userEvent.type(popup.getByRole("combobox", { name: "Search teams" }), "zz");
 		await expect(popup.getByText("No teams loaded")).toBeVisible();

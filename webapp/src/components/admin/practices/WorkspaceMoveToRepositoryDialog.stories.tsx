@@ -25,7 +25,7 @@ const meta = {
 		practiceName: "Explain the change",
 		practiceSlug: "explain-the-change",
 		control,
-		finalFocus: true,
+		finalFocus: "trigger",
 	},
 	argTypes: { control: { control: false }, finalFocus: { control: false } },
 } satisfies Meta<typeof WorkspaceMoveToRepositoryDialog>;

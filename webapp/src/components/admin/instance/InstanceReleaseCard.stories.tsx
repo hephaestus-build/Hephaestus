@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
 
 import { expectGenuinelyDisabled } from "@/test/controls";
+import { visibleText } from "@/test/dom";
 
 import type { ReleaseStatus } from "@/api/types.gen";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
@@ -230,7 +231,7 @@ export const WithHistory: Story = {
 		}),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/running in/iu)).toHaveTextContent(
+		await expect(visibleText(canvas.getByText(/running in/iu))).toBe(
 			"Running in production, started 3 days ago.",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Show release history" }));

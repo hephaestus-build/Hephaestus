@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor } from "storybook/test";
 
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/lib/toast";
 
 /**
@@ -83,6 +84,49 @@ export const WithUndo: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Hide from activity" }));
 		await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
 		await screen.findByText("Ada Lovelace is shown again");
+	},
+};
+
+/**
+ * A message raised over a modal dialog shows above it, and its Undo takes the press: the dialog
+ * neither covers the message nor closes when the reader presses Undo.
+ */
+export const UndoOverAnOpenDialog: Story = {
+	render: () => (
+		<Dialog defaultOpen>
+			<DialogContent>
+				<DialogHeader>
+					<DialogTitle>Activity</DialogTitle>
+				</DialogHeader>
+				<Button
+					onClick={() => {
+						toast.success("Ada Lovelace is hidden from activity", {
+							duration: Number.POSITIVE_INFINITY,
+							action: {
+								label: "Undo",
+								onClick: () => {
+									toast.success("Ada Lovelace is shown again");
+								},
+							},
+						});
+					}}
+				>
+					Hide from activity
+				</Button>
+			</DialogContent>
+		</Dialog>
+	),
+	play: async () => {
+		const dialog = await screen.findByRole("dialog", { name: "Activity" });
+		await userEvent.click(await screen.findByRole("button", { name: "Hide from activity" }));
+		const undo = await screen.findByRole("button", { name: "Undo" });
+		// What a press at the button's centre lands on: the button, not a backdrop over it.
+		const box = undo.getBoundingClientRect();
+		const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+		await expect(target === null ? null : undo.contains(target)).toBe(true);
+		await userEvent.click(undo);
+		await screen.findByText("Ada Lovelace is shown again");
+		await expect(dialog).toBeVisible();
 	},
 };
 

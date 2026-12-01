@@ -280,9 +280,12 @@ If an animation has no job, remove it.
 
 **Frequency decides motion.**
 An action that a person repeats many times a day, or starts from the keyboard, gets no animation.
-A popup that the keyboard opened or that Escape closed shows and hides at once.
-Base UI marks that popup with `data-instant`, and the popup's classes include `data-instant:animate-none`.
 A select, a combobox and a submenu open at once, because a person goes through them many times in one task.
+
+A popup that the keyboard opened or that Escape closed shows and hides at once.
+UI SDK says where a change came from in `details.source`.
+`useInstantOpenChange` (`src/components/ui/popup-motion.tsx`) turns a keyboard open or an Escape close into `data-instant` on the content.
+`POPUP_MOTION` holds `data-instant:transition-none`.
 
 **Durations go by size, and all are less than 300ms:**
 
@@ -305,13 +308,18 @@ panel takes standard out, not accelerate — it can come back.
 A popover, a menu or a tooltip scales from its trigger: `origin-(--transform-origin)`.
 A button scales to 0.97 while it is pressed (`:active`).
 
+**A popup moves by transitions on UI SDK's own states, not by keyframes.**
+It transitions from `data-starting-style` as it opens and to `data-ending-style` as it closes.
+`src/components/ui/popup-motion.tsx` holds these classes: `POPUP_MOTION` for a positioned popup, `DIALOG_MOTION` for a dialog.
+A dialog that the keyboard summons, such as the command palette, takes `motion="none"` on `DialogContent`.
+
 **A hover effect needs a pointer that can hover.**
 `src/styles.css` redefines `hover:` to `@media (hover: hover) and (pointer: fine)`. Write the plain `hover:` variant.
 `no-hover:` is its exact complement, for what a hover would otherwise reveal.
 
 **The first tooltip waits 600ms before it opens. An adjacent tooltip opens at once, with no animation.**
-One `TooltipProvider` at the root of the app groups all tooltips and sets the delay.
-Do not add a second provider, and do not change the delay at a call site.
+UI SDK groups every tooltip without a provider, and 600ms is its default first delay.
+Do not change the delay at a call site.
 
 Under `prefers-reduced-motion`, remove what triggers symptoms and keep what carries meaning.
 Do not scale or travel the width of the viewport. Keep the fade so the arrival is still legible. Scope it
@@ -336,10 +344,10 @@ Reduced motion zeroes those values.
 Pin a motion regression on something reduced motion leaves alone.
 Examples include the presence of `data-starting-style`, an attribute's sequence over frames, or the class list itself.
 
-**A drawer that mounts already open never animates in.** Base UI's `useTransitionStatus` seeds `mounted` from `open`.
-Thus, `open && !mounted` — the branch that sets `starting` — cannot run on the first render.
-The popup gets no `data-starting-style` frame. Anything mounted by URL state hits
-this.
+**A popup that mounts already open never animates in, and takes no focus.**
+UI SDK shows it at rest, with no `data-starting-style` frame, and moves no focus into it.
+A drawer level mounted by URL state hits this.
+So does a popup that a press elsewhere mounts open, such as Get started from the account menu.
 
 Mount it closed and open it one layout effect later.
 `useArrived` (`src/components/layout/detail-drawer/use-arrived.ts`) does this and explains why.
@@ -419,7 +427,9 @@ Engineering, accessibility and verification requirements remain in `AGENTS.md` a
 
 UI SDK (`@ui-sdk/react` on `@ui-sdk/core`) supplies the behavior of every primitive in `src/components/ui/`: keyboard, focus, ARIA, open state and dismissal ([ADR 0171](../docs/decisions/0171-ui-sdk-replaces-base-ui.md)).
 Hephaestus owns the tokens and the product look.
-The overlays (dialog, alert dialog, sheet, drawer, popover, hover card, tooltip, menu, select and combobox) still use Base UI until they move together.
+The overlays (dialog, alert dialog, sheet, drawer, popover, hover card, tooltip, menu, select and combobox) render in place, on the browser's top layer.
+A modal overlay makes the rest of the page `inert`, out of reach of the pointer, the keyboard and assistive technology.
+Testing Library's role queries still find inert content, so a test scopes its queries to the open overlay.
 
 A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@ui-sdk/react/docs/` describe:
 
@@ -432,7 +442,7 @@ A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@u
 `src/styles.css` declares `@layer ui-sdk;` first, so our styles win over the CSS that UI SDK adds.
 Our classes style every part today.
 ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with our tokens.
-That move waits for the overlays: the Base UI overlays carry the same `data-slot` names, so `web.css` would restyle them too.
+That move needs a screenshot comparison of every story, because `web.css` restyles every part that it matches by `data-slot`.
 
 - A part keeps its own `role`, `data-slot` and state attributes over a prop. To give the element another role, pass it on the element in `render`. Never select on a slot name that a part overwrites.
 - A boolean state attribute has no value. Tailwind's `data-selected:` matches it. `shadcn/tailwind.css` redefines some variants until it leaves with Base UI: there, write `data-[selected]:`.

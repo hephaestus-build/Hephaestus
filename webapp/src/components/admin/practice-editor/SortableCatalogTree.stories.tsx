@@ -150,15 +150,15 @@ function CatalogTreeHarness({
 						Actions
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">
-						<DropdownMenuItem aria-disabled={!move.canMoveUp} onClick={move.moveUp}>
+						<DropdownMenuItem aria-disabled={!move.canMoveUp} onSelect={move.moveUp}>
 							Move up
 						</DropdownMenuItem>
-						<DropdownMenuItem aria-disabled={!move.canMoveDown} onClick={move.moveDown}>
+						<DropdownMenuItem aria-disabled={!move.canMoveDown} onSelect={move.moveDown}>
 							Move down
 						</DropdownMenuItem>
 						<DropdownMenuItem
 							aria-disabled={move.currentGroupSlug !== null && !move.canMoveTo(null)}
-							onClick={() => move.moveTo(null)}
+							onSelect={() => move.moveTo(null)}
 						>
 							Move to Unassigned
 						</DropdownMenuItem>
@@ -166,7 +166,7 @@ function CatalogTreeHarness({
 							<DropdownMenuItem
 								key={group.slug}
 								aria-disabled={move.currentGroupSlug !== group.slug && !move.canMoveTo(group.slug)}
-								onClick={() => move.moveTo(group.slug)}
+								onSelect={() => move.moveTo(group.slug)}
 							>
 								Move to {group.name}
 							</DropdownMenuItem>

@@ -199,12 +199,7 @@ function DestinationsForm({
 								was written, with the details Hephaestus finds removed.
 							</FieldDescription>
 						</FieldContent>
-						<Select
-							items={modelItems}
-							value={model}
-							disabled={saving}
-							onValueChange={(value) => setModel(value ?? NO_MODEL)}
-						>
+						<Select items={modelItems} value={model} disabled={saving} onValueChange={setModel}>
 							<SelectTrigger id={`${id}-model`} className="w-full @md/field-group:w-56">
 								<SelectValue placeholder="Select a model" />
 							</SelectTrigger>

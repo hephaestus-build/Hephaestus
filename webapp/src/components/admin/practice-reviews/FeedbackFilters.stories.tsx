@@ -105,7 +105,7 @@ export const ExactlyOneMatch: Story = {
 
 export const ReportsAChosenDelivery: Story = {
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Delivery" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Delivery" }));
 		const listbox = await screen.findByRole("listbox", { name: "Delivery options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /^Delivered/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ state: ["DELIVERED"] });
@@ -126,7 +126,7 @@ export const Mobile: Story = {
 
 export const ReportsAChosenPractice: Story = {
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Practice" }));
 		const listbox = await screen.findByRole("listbox", { name: "Practice options" });
 		await userEvent.click(
 			await within(listbox).findByRole("option", { name: /Thin controllers/u }),
@@ -155,14 +155,14 @@ export const APracticeOnAPhone: Story = {
 export const WhileThePracticesLoad: Story = {
 	args: { practices: { options: [], isLoading: true, isError: false } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("combobox", { name: "Practice" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Practice" })).toBeDisabled();
 	},
 };
 
 export const ThePracticesCouldNotBeLoaded: Story = {
 	args: { practices: { options: [], isLoading: false, isError: true } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Practice" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Practice" }));
 		await screen.findByText("We could not load practices");
 	},
 };
@@ -216,7 +216,7 @@ export const SortIsNotAFilter: Story = {
 export const ReportsAChosenGroup: Story = {
 	play: async ({ args, canvas, userEvent }) => {
 		const group = STORY_GROUPS.options[0];
-		await userEvent.click(canvas.getByRole("combobox", { name: "Group" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Group" }));
 		const listbox = await screen.findByRole("listbox", { name: "Group options" });
 		await userEvent.click(
 			await within(listbox).findByRole("option", { name: new RegExp(group?.label ?? "", "u") }),
@@ -227,11 +227,11 @@ export const ReportsAChosenGroup: Story = {
 
 export const EveryFacetInOneRow: Story = {
 	play: async ({ args, canvas, userEvent }) => {
-		canvas.getByRole("combobox", { name: "Delivery" });
-		canvas.getByRole("combobox", { name: "Destination" });
+		canvas.getByRole("button", { name: "Delivery" });
+		canvas.getByRole("button", { name: "Destination" });
 		canvas.getByRole("combobox", { name: /Sort/u });
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
-		await userEvent.click(canvas.getByRole("combobox", { name: "Why withheld" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Why withheld" }));
 		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
 		await userEvent.click(await within(listbox).findByRole("option", { name: /Housekeeping/u }));
 		await expect(args.onPatch).toHaveBeenCalledWith({ withheldFamily: ["HOUSEKEEPING"] });

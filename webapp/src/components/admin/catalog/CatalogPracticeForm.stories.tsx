@@ -86,6 +86,10 @@ export const Create: Story = {
 
 export const Edit: Story = {
 	args: { mode: "edit", practice },
+	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
 };
 
 export const MergerWithAppliesWhen: Story = {
@@ -102,6 +106,10 @@ export const MergerWithAppliesWhen: Story = {
 				},
 			}),
 		}),
+	},
+	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 };
 
@@ -123,6 +131,10 @@ export const ReviewedByPeople: Story = {
 			}),
 		}),
 	},
+	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
 };
 
 export const CustomScriptWithScan: Story = {
@@ -141,6 +153,10 @@ export const CustomScriptWithScan: Story = {
 				},
 			}),
 		}),
+	},
+	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 };
 
@@ -203,6 +219,10 @@ export const HephaestusUpdateAvailable: Story = {
 
 export const Submitting: Story = {
 	args: { mode: "edit", practice, isPending: true },
+	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
 };
 
 export const RefreshFailed: Story = {

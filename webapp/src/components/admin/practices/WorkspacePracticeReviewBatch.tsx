@@ -207,11 +207,7 @@ function EstimateSection({
 							One kind at a time, so the estimate means one thing.
 						</FieldDescription>
 					</FieldContent>
-					<Select
-						items={ITEM_KIND_ITEMS}
-						value={itemKind}
-						onValueChange={(value) => setItemKind(value ?? itemKind)}
-					>
+					<Select items={ITEM_KIND_ITEMS} value={itemKind} onValueChange={setItemKind}>
 						<SelectTrigger id="batch-kind" className="w-full @md/field-group:w-56">
 							<SelectValue />
 						</SelectTrigger>
@@ -234,7 +230,7 @@ function EstimateSection({
 						</FieldLabel>
 						<FieldDescription>Counted from when the work was opened.</FieldDescription>
 					</FieldContent>
-					<Select items={WINDOWS} value={days} onValueChange={(value) => setDays(value ?? days)}>
+					<Select items={WINDOWS} value={days} onValueChange={setDays}>
 						<SelectTrigger id="batch-window" className="w-full @md/field-group:w-56">
 							<SelectValue />
 						</SelectTrigger>

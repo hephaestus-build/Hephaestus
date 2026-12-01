@@ -14,7 +14,6 @@ import {
 	ComboboxList,
 	ComboboxSearchInput,
 	ComboboxTrigger,
-	useComboboxFilter,
 } from "@/components/ui/combobox";
 import { hasText } from "@/lib/text";
 
@@ -51,8 +50,6 @@ export function SlackChannelCombobox({
 	className,
 	"aria-label": ariaLabel = "Search Slack channels",
 }: SlackChannelComboboxProps) {
-	const { contains } = useComboboxFilter({ sensitivity: "base" });
-
 	const selected = candidates.find((candidate) => candidate.slackChannelId === selectedChannelId);
 	const selectedLabel = selected?.channelName ?? selectedChannelName;
 
@@ -79,17 +76,20 @@ export function SlackChannelCombobox({
 				}
 			}}
 			disabled={disabled}
-			filter={(candidate, query) => contains(candidate, query, searchTextOf)}
+			itemToSearchText={searchTextOf}
 			itemToStringLabel={(candidate) => candidate.channelName}
 		>
 			<ComboboxTrigger
 				id={id}
-				aria-label={hasText(id) ? undefined : "Slack channel"}
 				aria-invalid={invalid}
 				className={cn("w-full justify-between font-normal", className)}
 			>
+				{/* The visible value stays in the name, so a voice command that reads it finds the control. */}
+				{!hasText(id) && <span className="sr-only">Slack channel </span>}
 				{triggerLabel}
-				<ComboboxIcon render={<ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" />} />
+				<ComboboxIcon>
+					<ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" />
+				</ComboboxIcon>
 			</ComboboxTrigger>
 
 			<ComboboxContent align="start" className="min-w-72" aria-label="Slack channels">

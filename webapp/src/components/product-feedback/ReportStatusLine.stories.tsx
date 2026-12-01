@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
+import { visibleText } from "@/test/dom";
 import {
 	closedPublicIssue,
 	draftingReport,
@@ -25,21 +26,21 @@ export const Default: Story = {};
 /** Before it is filed, the line names only the one time the report has: when it was sent. */
 export const Sent: Story = {
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/^Sent/u)).toHaveTextContent(/^Sent .+ ago$/u);
+		await expect(visibleText(canvas.getByText(/^Sent/u))).toMatch(/^Sent .+ ago$/u);
 	},
 };
 
 export const Drafting: Story = {
 	args: { report: draftingReport },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/^Sent/u)).toHaveTextContent(/^Sent .+ ago$/u);
+		await expect(visibleText(canvas.getByText(/^Sent/u))).toMatch(/^Sent .+ ago$/u);
 	},
 };
 
 export const SavedForAdmins: Story = {
 	args: { report: savedReport },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/^Sent/u)).toHaveTextContent(/^Sent .+ ago$/u);
+		await expect(visibleText(canvas.getByText(/^Sent/u))).toMatch(/^Sent .+ ago$/u);
 	},
 };
 

@@ -104,7 +104,10 @@ describe("ContactSettingsSection", () => {
 		);
 
 		screen.getByText("Another choice");
-		expect(screen.queryByText("WEEKLY")).toBeNull();
+		// The select's form input carries the value for a form submit, hidden from every reader.
+		expect(
+			screen.queryByText("WEEKLY", { ignore: "script, style, [aria-hidden='true']" }),
+		).toBeNull();
 	});
 
 	it("shows no setting while the settings load", () => {

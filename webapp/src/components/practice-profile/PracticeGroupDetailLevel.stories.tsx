@@ -28,6 +28,10 @@ const groupOverview = (groupSlug: string) => composeGroupOverview(OVERVIEW_FIXTU
  * The level has no page of its own, so every story mounts a real drawer over a real page.
  */
 const meta = {
+	// A level slides in; the accessibility check reads it only once it has landed.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
 	component: PracticeGroupDetailLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],

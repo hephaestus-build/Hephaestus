@@ -345,7 +345,9 @@ describe("the address of a workspace", () => {
 		assert(retry);
 		await user.click(retry);
 
-		await screen.findByRole("link", { name: /Public work/u }, ROUTE_RENDER_WAIT);
+		// The person level under it shows the same link; UI SDK leaves a covered level inert, not hidden.
+		const reloaded = await screen.findByRole("dialog", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+		await within(reloaded).findByRole("link", { name: /Public work/u }, ROUTE_RENDER_WAIT);
 		expect(workReads.some((url) => url.searchParams.getAll("kinds").length > 0)).toBe(true);
 		expect(router.state.location.href).toBe(address);
 	});

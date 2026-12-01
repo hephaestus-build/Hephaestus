@@ -156,6 +156,8 @@ function ComposerForm({
 					}}
 					// oxlint-disable-next-line jsx-a11y/no-autofocus -- Only where the composer is the one field of a surface the developer just opened: the Hephaestus panel, or a thread they chose to reply in.
 					autoFocus={focusOnMount}
+					// A popup the composer opens in moves its focus after mount; UI SDK sends it here.
+					data-autofocus={focusOnMount ? "" : undefined}
 				/>
 				<InputGroupAddon align="block-end" className="flex-wrap">
 					{audience !== undefined && <AudienceLabel audience={audience} id={audienceId} />}

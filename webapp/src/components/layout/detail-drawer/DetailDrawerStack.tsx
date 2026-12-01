@@ -39,9 +39,9 @@ export interface DetailDrawerStackProps<TKind extends string = string> {
 }
 
 /**
- * Each level renders the next *inside* its own content, so the child's portal nests in the parent's.
- * Base UI keeps nested portals out of the set it hides when a popup opens, which is what lets a
- * stack reach the accessibility tree at every depth.
+ * Each level renders the next *inside* its own content, so a child level is a popup nested in its
+ * parent's. UI SDK leaves a nested popup out of the set it makes inert when a modal one opens, which
+ * is what lets a stack stay usable at every depth.
  *
  * A press on a visible layer brings that layer to the front: the page's backdrop dismisses every
  * level, the strip a covered level leaves showing dismisses everything over it, and the front
@@ -136,6 +136,15 @@ function DetailDrawerLevelView<TKind extends string>({
 	// URL state can mount every level together. The parent takes native initial focus before its
 	// child opens, so the child has a return target even when no control opened it.
 	const [entered, setEntered] = useState(false);
+	// UI SDK reports an exit complete even when its drawer unmounted mid-exit, as a level swapped out
+	// while it closes does. That report must not close the level that replaced it.
+	const mounted = useRef(true);
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
 	if (!entry) {
 		return null;
 	}
@@ -144,7 +153,7 @@ function DetailDrawerLevelView<TKind extends string>({
 	const guarded = guardedKinds?.includes(entry.kind) ?? false;
 	return (
 		<Drawer
-			// Base UI shuts a parent's children anyway; this keeps the React tree in step.
+			// UI SDK shuts a parent's children anyway; this keeps the React tree in step.
 			open={arrived && parentEntered && (closingDepth === null || depth < closingDepth)}
 			modal={!inert}
 			swipeDirection="right"
@@ -168,7 +177,7 @@ function DetailDrawerLevelView<TKind extends string>({
 					setEntered(true);
 					return;
 				}
-				if (closingDepth === depth) {
+				if (mounted.current && closingDepth === depth) {
 					onClose(depth);
 				}
 			}}
@@ -176,10 +185,11 @@ function DetailDrawerLevelView<TKind extends string>({
 			<DrawerContent
 				size="detail"
 				dimWhenNested={false}
+				covered={child !== undefined && (closingDepth === null || depth + 1 < closingDepth)}
 				data-detail-depth={depth}
 				inert={inert}
-				initialFocus={inert ? false : undefined}
-				finalFocus={inert ? false : undefined}
+				initialFocus={inert ? "none" : undefined}
+				finalFocus={inert ? "none" : undefined}
 			>
 				{children(entry, { depth, nested: depth > 0 })}
 				{footer?.(entry)}
@@ -213,13 +223,12 @@ function keyAt(stack: DetailStackEntry[], depth: number): string | undefined {
  * The depth to close down to for a press outside the front panel: one above the deepest covered
  * level under the pointer, or the whole stack when nothing but the page is there.
  */
-function pressedDepth(event: MouseEvent | PointerEvent | TouchEvent): number {
-	const point = "clientX" in event ? event : (event.changedTouches[0] ?? event.touches[0]);
-	if (!point) {
+function pressedDepth(event: MouseEvent | undefined): number {
+	if (!event) {
 		return 0;
 	}
 	const depths = document
-		.elementsFromPoint(point.clientX, point.clientY)
+		.elementsFromPoint(event.clientX, event.clientY)
 		.flatMap((element) =>
 			element instanceof HTMLElement && element.dataset.detailDepth !== undefined
 				? [Number(element.dataset.detailDepth)]
@@ -235,8 +244,8 @@ function pressedDepth(event: MouseEvent | PointerEvent | TouchEvent): number {
  * has not already returned focus to a connected target.
  *
  * The opener is the last element focused before the first level opened. Focus while a level is
- * open is never the opener, even outside every level: a Select, menu or popover inside a level is
- * portalled beside its dialog, not into it. An opener the page has since removed, or a reader who
+ * open is never the opener: a Select, menu or popover inside a level is a popup of its own, nested in
+ * the level. An opener the page has since removed, or a reader who
  * already moved focus elsewhere, is left alone.
  */
 function useFocusReturn(open: boolean) {

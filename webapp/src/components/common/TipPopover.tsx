@@ -7,7 +7,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 
 /** How long after a tip closed the next one still opens at once, as a toolbar's tooltips do. */
 const SKIP_DELAY_MS = 500;
@@ -59,8 +59,8 @@ export interface TipPopoverProps {
 	children?: ReactNode;
 	/** The sentence, or the panel of an (i) button. */
 	content: ReactNode;
-	/** Names the panel for a screen reader. */
-	label: string;
+	/** Names the panel for a screen reader. Leave it out when `content` holds a `PopoverTitle`. */
+	label?: string;
 	/**
 	 * A panel of a few paragraphs, as an (i) button opens: about 38 characters a line and roomy.
 	 * Without it the panel fits one sentence, at most 20rem wide.
@@ -105,7 +105,7 @@ export function TipPopover({
 	// (`PracticeTableRow`, marked `data-row-press`): that press closes the panel and goes on to the
 	// row. Outside such a row, as in a level's header, a press opens the panel. A tap opens the panel
 	// and stops at the button, so the row stays shut; a key press is the row's to ignore.
-	const rowPress = (event: Event) =>
+	const rowPress = (event: Event | undefined) =>
 		event instanceof MouseEvent &&
 		event.detail > 0 &&
 		pointer.current === "mouse" &&
@@ -117,11 +117,11 @@ export function TipPopover({
 			onOpenChange={(next, { reason, event }) => {
 				setOpen(reason === "trigger-press" && rowPress(event) ? false : next);
 			}}
+			openOnHover
+			delay={warm ? 0 : OPEN_DELAY_MS}
+			closeDelay={150}
 		>
 			<PopoverTrigger
-				openOnHover
-				delay={warm ? 0 : OPEN_DELAY_MS}
-				closeDelay={150}
 				onPointerDown={(event) => {
 					pointer.current = event.pointerType;
 					pressing.current = true;
@@ -151,9 +151,8 @@ export function TipPopover({
 				{children}
 			</PopoverTrigger>
 			<PopoverContent
-				aria-label={label}
-				initialFocus={false}
-				finalFocus={false}
+				initialFocus="none"
+				finalFocus="none"
 				align={align}
 				// A short fade and no slide or zoom, so the panel is there at once.
 				motion="fade"
@@ -164,6 +163,7 @@ export function TipPopover({
 						: "w-max max-w-xs"
 				}
 			>
+				{label !== undefined && <PopoverTitle className="sr-only">{label}</PopoverTitle>}
 				{content}
 			</PopoverContent>
 		</Popover>

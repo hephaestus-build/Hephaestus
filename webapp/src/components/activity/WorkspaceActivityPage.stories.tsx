@@ -78,7 +78,7 @@ export const Default: Story = {
 			.map((heading) => heading.textContent);
 		await expect(headings).toStrictEqual(["Activity by person", "Automation"]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
-		await userEvent.click(canvas.getByRole("combobox", { name: "Team: Everyone" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Team: Everyone" }));
 		const options = within(await settledPopup()).getAllByRole("option");
 		await expect(options.map((option) => option.textContent)).toStrictEqual([
 			"Everyone",
@@ -165,14 +165,14 @@ export const NoCompleteHistory: Story = {
 export const NoTeams: Story = {
 	args: { facets: { teams: [], repositories: REPOSITORIES } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("combobox", { name: /^Team/u })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: /^Team/u })).not.toBeInTheDocument();
 	},
 };
 
 export const OneTeam: Story = {
 	args: { team: "payments" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("combobox", { name: "Team: Platform / Payments" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Team: Platform / Payments" })).toBeVisible();
 	},
 };
 
@@ -181,7 +181,7 @@ export const Empty: Story = {
 	args: { people: readyPeople(peopleOf([])) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
-		await expect(canvas.getByRole("combobox", { name: "Team: Everyone" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Team: Everyone" })).toBeVisible();
 	},
 };
 
@@ -241,7 +241,7 @@ export const Failed: Story = {
 		await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 		// The team still says what the page asked for, so the reader can pick another.
-		await expect(canvas.getByRole("combobox", { name: "Team: gone" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Team: gone" })).toBeVisible();
 	},
 };
 
@@ -265,7 +265,7 @@ export const SwitchViews: Story = {
 			await expect(peoplePanel).not.toBeVisible();
 			await expect(table).not.toBeVisible();
 		});
-		await expect(canvas.getByRole("combobox", { name: "Repository" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Repository" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Copy as Markdown/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
 		await expect(canvas.getByRole("tab", { name: "People" })).toHaveAttribute(
@@ -293,7 +293,7 @@ export const TimelineFiltersFailed: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load activity filters");
 		await expect(canvas.getByRole("button", { name: /^Retry$/u })).toBeEnabled();
-		await expect(canvas.getByRole("combobox", { name: "Team: payments" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Team: payments" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy as Markdown" })).toBeVisible();
 	},
 };

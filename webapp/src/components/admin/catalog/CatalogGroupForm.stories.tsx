@@ -52,9 +52,20 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Create: Story = { args: { mode: "create" } };
+export const Create: Story = {
+	args: { mode: "create" },
+	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
+};
 
-export const Edit: Story = { args: { mode: "edit", group } };
+export const Edit: Story = {
+	args: { mode: "edit", group },
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
+};
 
 export const HephaestusUpdateAvailable: Story = {
 	play: async () => {

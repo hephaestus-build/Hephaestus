@@ -20,6 +20,10 @@ const meta = {
 	component: PersonActivityLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
+	// The level slides in; the accessibility check reads it only once it has landed.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
 	args: {
 		path: { behind: [{ label: "Workspace activity", depth: 0 }], onClose: fn() },
 		login: ada.login,

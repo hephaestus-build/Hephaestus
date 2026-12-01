@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -138,8 +138,11 @@ describe("product feedback sent from a workspace page", () => {
 			),
 		);
 		const message = await screen.findByRole("textbox", { name: "Your feedback" });
-		await user.click(screen.getByRole("button", { name: /^Account/u }));
-		await user.keyboard("{Escape}");
+		// Focus leaves the form for the page's header. The account menu's own focus return is
+		// `Header.stories.tsx` › `AccountMenu`, in a real browser.
+		act(() => {
+			screen.getByRole("button", { name: /^Account/u }).focus();
+		});
 		expect(document.activeElement).not.toBe(message);
 		await user.keyboard("{Control>}{Shift>}F{/Shift}{/Control}");
 		await waitFor(() => expect(document.activeElement).toBe(message));

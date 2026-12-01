@@ -100,8 +100,8 @@ describe("instance login providers route", () => {
 			await screen.findByRole("switch", { name: "Disable Team GitLab" }, ROUTE_RENDER_WAIT),
 		);
 
-		await screen.findByRole("dialog", { name: "Confirm access" });
-		const alert = await screen.findByRole("alert");
+		const confirm = await screen.findByRole("dialog", { name: "Confirm access" });
+		const alert = await within(confirm).findByRole("alert");
 		expect(alert.textContent).toContain("We could not load the sign-in options");
 
 		server.use(
@@ -116,7 +116,7 @@ describe("instance login providers route", () => {
 				]),
 			),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+		fireEvent.click(within(confirm).getByRole("button", { name: "Retry" }));
 		await expect(
 			screen.findByRole("button", { name: "Continue with Team GitLab" }),
 		).resolves.not.toBeNull();

@@ -148,7 +148,7 @@ export const New: Story = {
 		await expect(meter).toHaveAttribute("aria-valuetext", "None clean yet · 3 in a row resolve it");
 		await expect(
 			canvas.queryByText("Resolves on its own once three pieces of work in a row come back clean", {
-				ignore: ".sr-only, .sr-only *",
+				ignore: ".sr-only, .sr-only *, [hidden], [hidden] *",
 			}),
 		).toBeNull();
 		// The rule waits behind the (i) beside the zone's title, with the card's own number.
@@ -175,11 +175,14 @@ export const New: Story = {
 			).not.toBeInTheDocument();
 		});
 		// A keyboard reaches the meter, and focusing it opens the sentence as its tooltip.
+		await userEvent.keyboard("{Shift}");
 		meter.focus();
 		const tooltip = await screen.findByText(/Resolves on its own once three pieces/u, {
 			selector: "[data-slot=tooltip-content], [data-slot=tooltip-content] *",
 		});
-		await expect(tooltip.closest("[data-slot=tooltip-content]")).toHaveAttribute("data-open");
+		await waitFor(async () =>
+			expect(tooltip.closest("[data-slot=tooltip-content]")).toHaveAttribute("data-open"),
+		);
 		meter.blur();
 		// Three hollow dots wait for the clean work, and only the last says "resolves".
 		await expect(canvas.getAllByText("resolves")).toHaveLength(1);
@@ -569,13 +572,14 @@ export const MarkedByYou: Story = {
 		const fixed = canvas.getByRole("button", { name: "I fixed this" });
 		await expect(fixed).toHaveAttribute("aria-pressed", "true");
 		await expect(fixed).toHaveAccessibleDescription(/Press it again to take it back\.$/u);
-		fixed.focus();
-		await expect(
-			await screen.findByText(/Press it again to take it back\.$/u, {
-				selector: "[data-slot=tooltip-content]",
-			}),
-		).toHaveAttribute("data-open");
-		fixed.blur();
+		await userEvent.hover(fixed);
+		const takeBack = await screen.findByText(/Press it again to take it back\.$/u, {
+			selector: "[data-slot=tooltip-content]",
+			// The tooltip waits in the page with `hidden` until it opens.
+			ignore: "script, style",
+		});
+		await waitFor(async () => expect(takeBack).toHaveAttribute("data-open"), { timeout: 2000 });
+		await userEvent.unhover(fixed);
 		await expect(canvas.getByRole("button", { name: "Does not fit my work" })).toHaveAttribute(
 			"aria-pressed",
 			"false",
@@ -605,14 +609,16 @@ export const ResponseLabels: Story = {
 		// No visible explanation: the effect waits in each button's tooltip.
 		await expect(
 			canvas.queryByText(/a later review of the same work does not send you/u, {
-				ignore: ".sr-only",
+				ignore: ".sr-only, [hidden], [hidden] *",
 			}),
 		).toBeNull();
 		await userEvent.hover(doesNotFit);
 		const tooltip = await screen.findByText(/a later review of the same work does not send you/u, {
 			selector: "[data-slot=tooltip-content]",
+			// The tooltip waits in the page with `hidden` until it opens.
+			ignore: "script, style",
 		});
-		await expect(tooltip).toHaveAttribute("data-open");
+		await waitFor(async () => expect(tooltip).toHaveAttribute("data-open"), { timeout: 2000 });
 		await userEvent.unhover(doesNotFit);
 		await userEvent.click(fixed);
 		await expect(args.onResolve).toHaveBeenLastCalledWith("ADDRESSED");
@@ -637,12 +643,15 @@ export const Ratings: Story = {
 		await expect(args.onRate).toHaveBeenLastCalledWith("HELPFUL");
 		await userEvent.click(ratings.getByRole("button", { name: "Disagree" }));
 		await expect(args.onDisagree).toHaveBeenCalledOnce();
-		// The tooltip says what a rating means.
+		// The tooltip says what a rating means. A press closes a tooltip until the pointer comes back.
+		await userEvent.unhover(notHelpful);
 		await userEvent.hover(notHelpful);
 		const tooltip = await screen.findByText(/This did not tell you anything you could act on/u, {
 			selector: "[data-slot=tooltip-content]",
+			// The tooltip waits in the page with `hidden` until it opens.
+			ignore: "script, style",
 		});
-		await expect(tooltip).toHaveAttribute("data-open");
+		await waitFor(async () => expect(tooltip).toHaveAttribute("data-open"), { timeout: 2000 });
 	},
 };
 
@@ -1062,7 +1071,10 @@ export const RatingPending: Story = {
 			"aria-disabled",
 			"true",
 		);
-		await expect(canvas.getByRole("button", { name: "Not helpful" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Not helpful" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
 	},
 };

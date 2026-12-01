@@ -393,11 +393,9 @@ function CatalogFilters({
 			<Select
 				items={STATUS_FILTERS}
 				value={status}
-				onValueChange={(value) => {
-					if (value) {
-						onSearchChange({ ...search, status: value === "ALL" ? undefined : value });
-					}
-				}}
+				onValueChange={(value) =>
+					onSearchChange({ ...search, status: value === "ALL" ? undefined : value })
+				}
 			>
 				<SelectTrigger className="w-full lg:hidden" aria-label="Filter by inclusion in workspaces">
 					<SelectValue />
@@ -440,7 +438,7 @@ function CatalogFilters({
 				onValueChange={(value) =>
 					onSearchChange({
 						...search,
-						kind: value !== null && isKnownItemKind(value) ? value : undefined,
+						kind: isKnownItemKind(value) ? value : undefined,
 					})
 				}
 			>

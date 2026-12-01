@@ -1,10 +1,10 @@
-import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { ArrowRightIcon, ListChecksIcon, XIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useRef, useState } from "react";
 
 import { InlineLink } from "@/components/common/InlineLink";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { useArrived } from "@/components/layout/detail-drawer/use-arrived";
 import {
 	GET_STARTED_STATUS_DEFS,
 	type GetStartedStatus,
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import {
 	Popover,
+	PopoverClose,
 	PopoverContent,
 	PopoverDescription,
 	PopoverTitle,
@@ -95,12 +96,15 @@ export function getStartedDone(state: GetStartedState): boolean {
 export function GetStarted({ state, open, onOpenChange, opening, onHide }: GetStartedProps) {
 	const announcement = useAnnouncement(state, open, opening);
 	const popup = useRef<HTMLDivElement>(null);
+	// The account menu shows a hidden list by mounting it open, and a popup that mounts open takes no
+	// focus: the card opens a render later, so the reader's open moves focus into it.
+	const arrived = useArrived();
 	const progress = progressOf(state);
 	const count = progress === undefined ? undefined : `${progress.done} of ${progress.total}`;
 	const done = getStartedDone(state);
 	return (
 		<Popover
-			open={open}
+			open={open && arrived}
 			onOpenChange={(next, details) =>
 				onOpenChange(next, details.reason !== "outside-press" && details.reason !== "focus-out")
 			}
@@ -137,7 +141,7 @@ export function GetStarted({ state, open, onOpenChange, opening, onHide }: GetSt
 				sideOffset={8}
 				// A first-visit open leaves focus where it is; the reader's own press takes it to the
 				// first step that is still theirs to take, or to the first control.
-				initialFocus={opening === "self" ? false : () => firstOpenStep(popup.current) ?? true}
+				initialFocus={opening === "self" ? "none" : () => firstOpenStep(popup.current)}
 				// A fade, never a zoom or a slide: the card appears where the reader looks.
 				motion="fade"
 				// A tucked-away feedback draft waits above the pill. The card opens above that button, so the
@@ -149,18 +153,16 @@ export function GetStarted({ state, open, onOpenChange, opening, onHide }: GetSt
 						<PopoverTitle className="text-base">Get started</PopoverTitle>
 						{count !== undefined && <PopoverDescription>{count} done</PopoverDescription>}
 					</div>
-					<PopoverPrimitive.Close
+					<PopoverClose
 						render={<Button variant="ghost" size="icon-sm" aria-label="Close Get started" />}
 					>
 						<XIcon aria-hidden />
-					</PopoverPrimitive.Close>
+					</PopoverClose>
 				</div>
 				<CardBody state={state} />
 				<div className="flex justify-end">
 					{done ? (
-						<PopoverPrimitive.Close render={<Button variant="outline" size="sm" />}>
-							Close
-						</PopoverPrimitive.Close>
+						<PopoverClose render={<Button variant="outline" size="sm" />}>Close</PopoverClose>
 					) : (
 						<Button variant="quiet" size="sm" onClick={onHide}>
 							Hide this list

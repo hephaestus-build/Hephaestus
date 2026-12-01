@@ -53,7 +53,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox"));
+		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 
 		await userEvent.type(await screen.findByPlaceholderText(/search channels/iu), "general");
 		await userEvent.click(await screen.findByRole("option", { name: /#general/iu }));
@@ -66,7 +66,7 @@ export const Default: Story = {
 
 export const Searching: Story = {
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox"));
+		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 		const search = await screen.findByPlaceholderText(/search channels/iu);
 
 		await userEvent.type(search, "team");
@@ -84,7 +84,7 @@ export const Searching: Story = {
 
 export const KeyboardNavigation: Story = {
 	play: async ({ args, canvas }) => {
-		const trigger = canvas.getByRole("combobox");
+		const trigger = canvas.getByRole("button", { name: /^Slack channel/u });
 		await userEvent.click(trigger);
 
 		const search = await screen.findByPlaceholderText(/search channels/iu);
@@ -112,13 +112,13 @@ export const KeyboardNavigation: Story = {
 export const AccessibleStructure: Story = {
 	args: { selectedChannelId: "C05GENERAL5" },
 	play: async ({ canvas }) => {
-		const trigger = canvas.getByRole("combobox");
+		const trigger = canvas.getByRole("button", { name: /^Slack channel/u });
 		await expect(trigger).toHaveAttribute("aria-expanded", "false");
 
 		await userEvent.click(trigger);
 		await expectSettledVisible(await screen.findByRole("listbox"));
 		await expect(trigger).toHaveAttribute("aria-expanded", "true");
-		await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+		await expect(trigger).toHaveAttribute("aria-controls", screen.getByRole("listbox").id);
 		await expect(screen.getByRole("option", { name: /#general/iu })).toHaveAttribute(
 			"aria-selected",
 			"true",
@@ -136,14 +136,18 @@ export const AccessibleStructure: Story = {
 export const Selected: Story = {
 	args: { selectedChannelId: "C05GENERAL5" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("combobox")).toHaveTextContent("#general");
+		await expect(canvas.getByRole("button", { name: /^Slack channel/u })).toHaveTextContent(
+			"#general",
+		);
 	},
 };
 
 export const PastedIdNoName: Story = {
 	args: { selectedChannelId: "C0974LJBPBK" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("combobox")).toHaveTextContent("C0974LJBPBK");
+		await expect(canvas.getByRole("button", { name: /^Slack channel/u })).toHaveTextContent(
+			"C0974LJBPBK",
+		);
 	},
 };
 
@@ -154,18 +158,19 @@ export const WithDisabledReasons: Story = {
 			candidate.consentState === "ACTIVE" ? <Badge variant="success">Monitoring</Badge> : null,
 	},
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox"));
+		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 		const search = await screen.findByPlaceholderText(/search channels/iu);
 		await waitFor(async () => expect(search).toHaveFocus());
 
 		const archived = await screen.findByRole("option", { name: /#team-archive/iu });
 		await expect(archived).toHaveTextContent("Archived");
-		await expect(archived).toHaveAttribute("data-disabled");
+		await expect(archived).toHaveAttribute("aria-disabled", "true");
 		await expect(getComputedStyle(archived).pointerEvents).toBe("none");
 
+		// The arrow keys skip a disabled option, so Enter never chooses it.
 		await userEvent.keyboard("{ArrowUp}");
-		await waitFor(async () => expect(archived).toHaveAttribute("data-highlighted"));
-		await userEvent.keyboard("{Enter}");
+		await expect(archived).not.toHaveAttribute("data-highlighted");
+		await userEvent.click(archived, { pointerEventsCheck: 0 });
 		await expect(args.onSelect).not.toHaveBeenCalled();
 		await expect(archived).toHaveAttribute("aria-selected", "false");
 	},
@@ -174,7 +179,7 @@ export const WithDisabledReasons: Story = {
 export const PrivateChannel: Story = {
 	args: { selectedChannelId: "C06STANDUP6" },
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox"));
+		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 		await expectSettledVisible(await screen.findByRole("img", { name: /private/iu }));
 	},
 };
@@ -182,14 +187,14 @@ export const PrivateChannel: Story = {
 export const Empty: Story = {
 	args: { candidates: [] },
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox"));
+		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 		await expectSettledVisible(await screen.findByText(/no channels found/iu));
 	},
 };
 
 export const EmptySearchResult: Story = {
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox"));
+		await userEvent.click(canvas.getByRole("button", { name: /^Slack channel/u }));
 		await userEvent.type(
 			await screen.findByPlaceholderText(/search channels/iu),
 			"nothing-matches-this",

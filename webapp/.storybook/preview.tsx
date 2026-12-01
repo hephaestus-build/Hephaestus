@@ -14,7 +14,6 @@ import { sb } from "storybook/test";
 
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { handlers } from "@/mocks/handlers";
 import { ThemeProvider } from "@/runtime/theme/ThemeContext";
@@ -118,13 +117,6 @@ const withToaster: Decorator = (Story) => (
 	</>
 );
 
-/** The app's root `TooltipProvider` (`src/main.tsx`), so adjacent tooltips group as they do there. */
-const withTooltipProvider: Decorator = (Story) => (
-	<TooltipProvider>
-		<Story />
-	</TooltipProvider>
-);
-
 function StorybookThemeProvider({ theme, children }: { theme: string; children: ReactNode }) {
 	return (
 		<ThemeProvider
@@ -143,7 +135,8 @@ const preview: Preview = {
 		// https://github.com/mui/base-ui/issues/4668
 		a11y: {
 			test: "error",
-			context: { exclude: "[data-base-ui-focus-guard]" },
+			// A modal makes the page behind it inert, under its scrim: no reader can reach or read it there.
+			context: { exclude: ["[data-base-ui-focus-guard]", "[inert]"] },
 			config: {
 				rules: [
 					// A tree item holds its open children, as the WAI-ARIA tree pattern nests them, so its
@@ -219,7 +212,6 @@ const preview: Preview = {
 		withQueryClient,
 		withRouter,
 		withToaster,
-		withTooltipProvider,
 		withThemeByClassName({
 			themes: {
 				light: "light",

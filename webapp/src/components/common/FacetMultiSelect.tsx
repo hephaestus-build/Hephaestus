@@ -16,7 +16,6 @@ import {
 	ComboboxSearchInput,
 	ComboboxSeparator,
 	ComboboxTrigger,
-	useComboboxFilter,
 } from "@/components/ui/combobox";
 import { Separator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
@@ -92,13 +91,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 	emptyLabel = "No matches. Try a different search.",
 	footer,
 }: FacetMultiSelectProps<TValue>) {
-	const { contains } = useComboboxFilter({ sensitivity: "base" });
 	const selectedOptions = options.filter((option) => selected.includes(option.value));
-	const accessibleName =
-		selectedOptions.length === 0
-			? title
-			: `${title}: ${selectedOptions.map((option) => option.label).join(", ")}`;
-
 	return (
 		<Combobox
 			multiple
@@ -106,10 +99,8 @@ export function FacetMultiSelect<TValue extends string | number>({
 			value={selectedOptions}
 			isItemEqualToValue={(option, value) => option.value === value.value}
 			onValueChange={(next: FacetOption<TValue>[]) => onChange(next.map((option) => option.value))}
-			filter={(option, query) =>
-				contains(option, query, (o) =>
-					hasText(o.description) ? `${o.label} ${o.description}` : o.label,
-				)
+			itemToSearchText={(option) =>
+				hasText(option.description) ? `${option.label} ${option.description}` : option.label
 			}
 			itemToStringLabel={(option) => option.label}
 			disabled={disabled}
@@ -118,7 +109,6 @@ export function FacetMultiSelect<TValue extends string | number>({
 				id={id}
 				type="button"
 				disabled={disabled}
-				aria-label={variant === "toolbar" ? accessibleName : title}
 				className={cn(
 					variant === "toolbar"
 						? "h-8 max-w-full border-dashed font-normal"
@@ -141,22 +131,25 @@ export function FacetMultiSelect<TValue extends string | number>({
 										{selectedOptions.length} selected
 									</Badge>
 								) : (
-									selectedOptions.map((option) => (
-										<Badge
-											key={option.value}
-											variant="secondary"
-											size="xs"
-											className="hidden max-w-36 sm:inline-flex"
-										>
-											{option.icon && <option.icon aria-hidden className={option.iconClassName} />}
-											<span className="truncate">{option.label}</span>
+									<>
+										{/* A phone shows the count; the chips need the room of a wider screen. */}
+										<Badge variant="secondary" size="xs" className="sm:hidden">
+											{selectedOptions.length} selected
 										</Badge>
-									))
-								)}
-								{selectedOptions.length <= MAX_INLINE_CHIPS && (
-									<Badge variant="secondary" size="xs" className="sm:hidden">
-										{selectedOptions.length} selected
-									</Badge>
+										{selectedOptions.map((option) => (
+											<Badge
+												key={option.value}
+												variant="secondary"
+												size="xs"
+												className="hidden max-w-36 sm:inline-flex"
+											>
+												{option.icon && (
+													<option.icon aria-hidden className={option.iconClassName} />
+												)}
+												<span className="truncate">{option.label}</span>
+											</Badge>
+										))}
+									</>
 								)}
 							</>
 						)}

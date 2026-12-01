@@ -84,7 +84,7 @@ export const Foldable: Story = {
 		await expect(canvas.getByText("Section body.")).toBeVisible();
 		await userEvent.click(fold);
 		await expect(fold).toHaveAttribute("aria-expanded", "false");
-		await expect(canvas.queryByText("Section body.")).not.toBeVisible();
+		await expect(canvas.queryByText("Section body.")).toBeNull();
 		// The description stays, so a folded section still says what it holds.
 		await expect(
 			canvas.getByText("What the reviewer looks for, and what the author should have written."),

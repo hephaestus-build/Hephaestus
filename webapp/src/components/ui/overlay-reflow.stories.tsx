@@ -8,7 +8,6 @@ import {
 	ComboboxItem,
 	ComboboxList,
 	ComboboxTrigger,
-	ComboboxValue,
 } from "@/components/ui/combobox";
 import {
 	Dialog,
@@ -38,24 +37,19 @@ import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow, expectOverlayFollowsTrigger } from "@/stories/reflow";
 
 /**
- * A cross-cutting regression suite, not a component's own stories: six primitives in this kit hang
- * their popup off a Base UI `Positioner`, and all six share one reflow hazard. It lives under
- * `Tests/` rather than beside the design-system entries because there is no `overlay-reflow`
- * component to document — the subject is the hazard, and the six primitives are its cases.
+ * A cross-cutting regression suite, not a component's own stories: six primitives in this kit place
+ * a popup beside its trigger, and all six share one reflow hazard. It lives under `Tests/` rather than
+ * beside the design-system entries because there is no `overlay-reflow` component to document — the
+ * subject is the hazard, and the six primitives are its cases.
  *
- * Base UI positions with `position: absolute` by default: the positioner is laid out in the
- * document at `left: 0` and moved into place by a transform. Its box is shrink-to-fit, so it only
- * grows to the width of its containing block once the popup asks for the whole viewport — and then
- * the collision shift, which wants padding on each side, has nowhere to put it and clamps the popup
- * flush left, spilling past the right edge *of the document*. A few pixels of `scrollWidth` over
- * `clientWidth` is enough to drag the whole page sideways: WCAG 2.2 SC 1.4.10 (Reflow).
- *
- * Tooltips, popovers, hover cards and menus reach that width in this app — a tooltip's own
- * `max-w-xs` is the narrowest viewport exactly, and the others are handed `w-80` or a label carrying
- * somebody's name — so those four carry `positionMethod="fixed"` and position against the viewport.
- * `Select` and `Combobox` size their popup from the anchor, which is itself laid out inside the page
- * and so can never be wider than it; they keep Base UI's default, and are covered here so that a
- * caller who changes that finds out.
+ * A popup that grows past the viewport and is laid out in the document drags the whole page
+ * sideways: a few pixels of `scrollWidth` over `clientWidth` is enough to fail WCAG 2.2 SC 1.4.10
+ * (Reflow). UI SDK renders each popup in place on the browser's top layer, placed against the
+ * viewport, so an open popup does not widen the document. Tooltips, popovers, hover cards and menus
+ * reach the viewport's width in this app (a tooltip's own `max-w-xs` is the narrowest viewport
+ * exactly, and the others are handed `w-80` or a label carrying somebody's name). `Select` and
+ * `Combobox` size their popup from the anchor. All six are covered, so a change to how a popup is
+ * placed shows up here.
  *
  * Each story renders its overlay at the widest shape the app asks for and *opens* it before
  * measuring: the closed state never overflowed, which is exactly why this shipped.
@@ -119,13 +113,9 @@ export const PopoverOverlay = reflowStory(
 export const HoverCardOverlay = reflowStory(
 	() => (
 		<Page>
-			<HoverCard>
-				{/* No delay: this is about where the card lands, not how long a hover has to last. */}
-				<HoverCardTrigger
-					closeDelay={0}
-					delay={0}
-					render={<button type="button">Show details</button>}
-				/>
+			{/* No delay: this is about where the card lands, not how long a hover has to last. */}
+			<HoverCard closeDelay={0} delay={0}>
+				<HoverCardTrigger render={<button type="button">Show details</button>} />
 				<HoverCardContent className="w-80">{cardBody}</HoverCardContent>
 			</HoverCard>
 		</Page>
@@ -199,10 +189,13 @@ export const SelectOverlay = reflowStory(
 export const ComboboxOverlay = reflowStory(
 	() => (
 		<Page>
-			<Combobox items={["Propose feedback for a reviewer", optionLabel]}>
-				<ComboboxTrigger aria-label="Feedback mode">
-					<ComboboxValue />
-				</ComboboxTrigger>
+			<Combobox
+				items={["Propose feedback for a reviewer", optionLabel]}
+				itemToStringLabel={(item) => item}
+				value={null}
+				onValueChange={() => undefined}
+			>
+				<ComboboxTrigger>Feedback mode</ComboboxTrigger>
 				{/* `min-w-72` is the widest the app asks for. */}
 				<ComboboxContent align="start" className="min-w-72" aria-label="Feedback modes">
 					<ComboboxList aria-label="Feedback modes">
@@ -217,7 +210,7 @@ export const ComboboxOverlay = reflowStory(
 		</Page>
 	),
 	async () => {
-		await userEvent.click(screen.getByRole("combobox", { name: "Feedback mode" }));
+		await userEvent.click(screen.getByRole("button", { name: "Feedback mode" }));
 		return screen.findByRole("option", { name: optionLabel });
 	},
 );

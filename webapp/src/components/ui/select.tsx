@@ -1,7 +1,17 @@
-"use client";
-
-import { Select as SelectPrimitive } from "@base-ui/react/select";
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import {
+	type SelectProps,
+	SelectContent as SelectContentPrimitive,
+	SelectGroup as SelectGroupPrimitive,
+	SelectGroupLabel,
+	SelectItem as SelectItemPrimitive,
+	SelectItemIndicator,
+	Select as SelectPrimitive,
+	SelectSeparator as SelectSeparatorPrimitive,
+	SelectTrigger as SelectTriggerPrimitive,
+	SelectValue as SelectValuePrimitive,
+} from "@ui-sdk/react/select";
+import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { createContext, useContext } from "react";
 import type * as React from "react";
 
 import { cn } from "cn";
@@ -9,43 +19,74 @@ import type { AccessibleNameProps } from "@/components/ui/accessible-name";
 import { Spinner } from "@/components/ui/spinner";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
+/** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
+type Styled<P> = Omit<P, "className"> & { className?: string };
+
+/** A value and the text the closed trigger shows for it. */
+interface SelectOption<Value extends string> {
+	value: Value;
+	label: string;
+	disabled?: boolean;
+}
+
+/** The root's `id` names its trigger, so a `FieldLabel htmlFor` reaches the control it labels. */
+const SelectId = createContext<string | undefined>(undefined);
+
 /**
- * `items` is required here, where Base UI leaves it optional.
+ * `items` is required here, where UI SDK leaves it optional.
  *
- * A closed trigger renders `<SelectValue>` by resolving the selected value against `items`; with no
- * `items` it prints the value itself, so a select over a wire enum shows `scm.pull_request` where
- * the open list says "Pull or merge requests". Required rather than documented, because the failure
- * is invisible while the popup is open — which is the state a play function opens and a screenshot
- * captures, so it survives review.
+ * A closed trigger shows the label of the selected value by finding it in `items`; with no `items`
+ * it shows nothing until the list has opened once, so a select over a wire enum reads as empty.
+ * Required rather than documented, because the failure is invisible while the list is open — which
+ * is the state a play function opens and a screenshot captures, so it survives review. The items
+ * keep their own `SelectItem` parts for styling, as UI SDK documents.
  *
- * <https://base-ui.com/react/components/select>
+ * The value type follows `items`, and a press always chooses one, so `onValueChange` never sees
+ * `null`. `id` goes to the trigger, which UI SDK would otherwise name itself.
  */
-function Select<Value, Multiple extends boolean | undefined = false>(
-	props: Omit<SelectPrimitive.Root.Props<Value, Multiple>, "items"> & {
-		items: NonNullable<SelectPrimitive.Root.Props<Value, Multiple>["items"]>;
-	},
-) {
-	return <SelectPrimitive.Root {...props} />;
-}
-
-function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
+function Select<Value extends string>({
+	id,
+	items,
+	value,
+	defaultValue,
+	onValueChange,
+	...props
+}: Omit<SelectProps<Value>, "items" | "value" | "defaultValue" | "onValueChange" | "multiple"> & {
+	id?: string;
+	items: readonly SelectOption<Value>[];
+	value?: Value | null;
+	defaultValue?: Value | null;
+	onValueChange?: (value: Value) => void;
+}) {
 	return (
-		<SelectPrimitive.Group
-			data-slot="select-group"
-			className={cn("scroll-my-1 p-1", className)}
-			{...props}
-		/>
+		<SelectId value={id}>
+			<SelectPrimitive<Value>
+				items={[...items]}
+				value={value}
+				defaultValue={defaultValue}
+				onValueChange={(next) => {
+					if (next !== null) {
+						onValueChange?.(next);
+					}
+				}}
+				{...props}
+			/>
+		</SelectId>
 	);
 }
 
-function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
-	return (
-		<SelectPrimitive.Value
-			data-slot="select-value"
-			className={cn("flex flex-1 text-left", className)}
-			{...props}
-		/>
-	);
+function SelectGroup({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof SelectGroupPrimitive>>) {
+	return <SelectGroupPrimitive className={cn("scroll-my-1 p-1", className)} {...props} />;
+}
+
+function SelectValue({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof SelectValuePrimitive>>) {
+	return <SelectValuePrimitive className={cn("flex flex-1 text-left", className)} {...props} />;
 }
 
 /**
@@ -60,14 +101,16 @@ function SelectTrigger({
 	pending = false,
 	children,
 	...props
-}: SelectPrimitive.Trigger.Props & {
+}: Styled<React.ComponentProps<typeof SelectTriggerPrimitive>> & {
 	size?: "sm" | "default";
 	pending?: boolean;
+	children?: React.ReactNode;
 }) {
 	const showSpinner = usePendingSpinner(pending);
+	const id = useContext(SelectId);
 	return (
-		<SelectPrimitive.Trigger
-			data-slot="select-trigger"
+		<SelectTriggerPrimitive
+			id={id}
 			data-size={size}
 			className={cn(
 				"flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-[placeholder]:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -77,144 +120,89 @@ function SelectTrigger({
 		>
 			{showSpinner && <Spinner data-slot="spinner" />}
 			{children}
-			<SelectPrimitive.Icon
-				render={<ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />}
-			/>
-		</SelectPrimitive.Trigger>
+			<ChevronDownIcon aria-hidden className="pointer-events-none size-4 text-muted-foreground" />
+		</SelectTriggerPrimitive>
 	);
 }
 
 /**
- * The popup, and the accessible name of the listbox inside it. The name is required because
- * `SelectPrimitive.List` — not the popup, not the trigger — carries `role="listbox"`, and an
- * unnamed listbox looks normal on screen while reading as an anonymous list of options.
+ * The list, and its accessible name. UI SDK names the listbox after its trigger; the name stays
+ * required here so a list never reads as an anonymous set of options when the trigger is unnamed.
+ * A select opens at once, with no animation (`webapp/DESIGN.md` § Motion).
  */
-type SelectContentProps = Omit<SelectPrimitive.Popup.Props, "aria-label" | "aria-labelledby"> &
-	Pick<
-		SelectPrimitive.Positioner.Props,
-		"align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
-	> &
+type SelectContentProps = Omit<
+	Styled<React.ComponentProps<typeof SelectContentPrimitive>>,
+	"aria-label" | "aria-labelledby"
+> &
 	AccessibleNameProps;
 
 function SelectContent({
 	className,
-	children,
 	side = "bottom",
 	sideOffset = 4,
 	align = "center",
 	alignOffset = 0,
 	alignItemWithTrigger = true,
-	"aria-label": ariaLabel,
-	"aria-labelledby": ariaLabelledBy,
 	...props
 }: SelectContentProps) {
 	return (
-		<SelectPrimitive.Portal>
-			<SelectPrimitive.Positioner
-				side={side}
-				sideOffset={sideOffset}
-				align={align}
-				alignOffset={alignOffset}
-				alignItemWithTrigger={alignItemWithTrigger}
-				className="isolate z-50"
-			>
-				<SelectPrimitive.Popup
-					data-slot="select-content"
-					data-align-trigger={alignItemWithTrigger}
-					className={cn(
-						"relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
-						className,
-					)}
-					{...props}
-				>
-					<SelectScrollUpButton />
-					<SelectPrimitive.List aria-label={ariaLabel} aria-labelledby={ariaLabelledBy}>
-						{children}
-					</SelectPrimitive.List>
-					<SelectScrollDownButton />
-				</SelectPrimitive.Popup>
-			</SelectPrimitive.Positioner>
-		</SelectPrimitive.Portal>
+		<SelectContentPrimitive
+			side={side}
+			sideOffset={sideOffset}
+			align={align}
+			alignOffset={alignOffset}
+			alignItemWithTrigger={alignItemWithTrigger}
+			className={cn(
+				"relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none",
+				className,
+			)}
+			{...props}
+		/>
 	);
 }
 
-function SelectLabel({ className, ...props }: SelectPrimitive.GroupLabel.Props) {
+function SelectLabel({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof SelectGroupLabel>>) {
 	return (
-		<SelectPrimitive.GroupLabel
-			data-slot="select-label"
+		<SelectGroupLabel
 			className={cn("px-1.5 py-1 text-xs text-muted-foreground", className)}
 			{...props}
 		/>
 	);
 }
 
-function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Props) {
+function SelectItem({
+	className,
+	children,
+	...props
+}: Styled<React.ComponentProps<typeof SelectItemPrimitive>> & { children?: React.ReactNode }) {
 	return (
-		<SelectPrimitive.Item
-			data-slot="select-item"
+		<SelectItemPrimitive
 			className={cn(
-				"relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+				"relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
 				className,
 			)}
 			{...props}
 		>
-			<SelectPrimitive.ItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
-				{children}
-			</SelectPrimitive.ItemText>
-			<SelectPrimitive.ItemIndicator
-				render={
-					<span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
-				}
-			>
+			<span className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">{children}</span>
+			<SelectItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
 				<CheckIcon className="pointer-events-none" />
-			</SelectPrimitive.ItemIndicator>
-		</SelectPrimitive.Item>
+			</SelectItemIndicator>
+		</SelectItemPrimitive>
 	);
 }
 
-function SelectSeparator({ className, ...props }: SelectPrimitive.Separator.Props) {
+function SelectSeparator({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof SelectSeparatorPrimitive>>) {
 	return (
-		<SelectPrimitive.Separator
-			data-slot="select-separator"
+		<SelectSeparatorPrimitive
 			className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
 			{...props}
 		/>
-	);
-}
-
-function SelectScrollUpButton({
-	className,
-	...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollUpArrow>) {
-	return (
-		<SelectPrimitive.ScrollUpArrow
-			data-slot="select-scroll-up-button"
-			className={cn(
-				"top-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
-				className,
-			)}
-			{...props}
-		>
-			<ChevronUpIcon />
-		</SelectPrimitive.ScrollUpArrow>
-	);
-}
-
-function SelectScrollDownButton({
-	className,
-	...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollDownArrow>) {
-	return (
-		<SelectPrimitive.ScrollDownArrow
-			data-slot="select-scroll-down-button"
-			className={cn(
-				"bottom-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
-				className,
-			)}
-			{...props}
-		>
-			<ChevronDownIcon />
-		</SelectPrimitive.ScrollDownArrow>
 	);
 }
 
@@ -224,8 +212,6 @@ export {
 	SelectGroup,
 	SelectItem,
 	SelectLabel,
-	SelectScrollDownButton,
-	SelectScrollUpButton,
 	SelectSeparator,
 	SelectTrigger,
 	SelectValue,

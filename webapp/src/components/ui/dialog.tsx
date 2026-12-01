@@ -1,12 +1,21 @@
-"use client";
-
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import {
+	DialogBackdrop,
+	DialogClose as DialogClosePrimitive,
+	DialogContent as DialogContentPrimitive,
+	DialogDescription as DialogDescriptionPrimitive,
+	Dialog as DialogPrimitive,
+	DialogTitle as DialogTitlePrimitive,
+	DialogTrigger as DialogTriggerPrimitive,
+} from "@ui-sdk/react/dialog";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
-import { useRef } from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { DIALOG_MOTION } from "@/components/ui/popup-motion";
+
+/** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
+type Styled<P> = Omit<P, "className"> & { className?: string };
 
 /**
  * ⚠️ Diverges from the shadcn registry — `shadcn add dialog` drops the following; re-apply them.
@@ -17,66 +26,59 @@ import { Button } from "@/components/ui/button";
  * 2. `DialogBody`, the opt-in scrollable middle, keyboard-focusable for the same reason as
  *    `DrawerBody`: a submitting form disables everything inside it.
  * 3. `DialogForm`, the `display: contents` form wrapper.
- * 4. `DialogContent` opens on the first field inside the body, through Base UI's `initialFocus`
- *    (https://base-ui.com/react/components/dialog). The body is keyboard-focusable (2), so it is the
- *    first tab stop, and the default would land focus on an unnamed box instead of the field the
- *    reader came to fill in (WCAG 2.2 SC 2.4.3). A body with no field keeps the default, and a
- *    caller's own `initialFocus` wins.
+ * 4. `DialogContent` opens on the first field inside the body. The body is keyboard-focusable (2), so
+ *    it is the first tab stop, and the default would land focus on an unnamed box instead of the
+ *    field the reader came to fill in (WCAG 2.2 SC 2.4.3). UI SDK's default focus prefers an element
+ *    marked `data-autofocus`, and a touch open still focuses the dialog itself, so no on-screen
+ *    keyboard appears. A caller's own `initialFocus` wins.
  */
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-	return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+function Dialog(props: React.ComponentProps<typeof DialogPrimitive>) {
+	return <DialogPrimitive {...props} />;
 }
 
-function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
-	return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
+function DialogTrigger(props: React.ComponentProps<typeof DialogTriggerPrimitive>) {
+	return <DialogTriggerPrimitive {...props} />;
 }
 
-function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
-	return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
+function DialogClose(props: React.ComponentProps<typeof DialogClosePrimitive>) {
+	return <DialogClosePrimitive {...props} />;
 }
 
-function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
-	return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
-}
+const FIRST_FIELD =
+	"[data-slot=dialog-body] :is(input, textarea, select, [role=checkbox], [role=radio], [role=switch], [role=combobox]):not([disabled])";
 
-function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) {
-	return (
-		<DialogPrimitive.Backdrop
-			data-slot="dialog-overlay"
-			className={cn(
-				"fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-				className,
-			)}
-			{...props}
-		/>
-	);
+/** Marks the first field for UI SDK's default focus, which runs after the content commits. */
+function markFirstField(content: HTMLDivElement | null) {
+	const field = content?.querySelector<HTMLElement>(FIRST_FIELD);
+	if (field) {
+		field.dataset.autofocus = "";
+	}
 }
 
 function DialogContent({
 	className,
 	children,
 	showCloseButton = true,
+	motion = "default",
 	...props
-}: Omit<DialogPrimitive.Popup.Props, "ref"> & {
+}: Omit<Styled<React.ComponentProps<typeof DialogContentPrimitive>>, "children"> & {
+	children?: React.ReactNode;
 	showCloseButton?: boolean;
+	motion?: keyof typeof DIALOG_MOTION;
 }) {
-	const popup = useRef<HTMLDivElement>(null);
 	return (
-		<DialogPortal>
-			<DialogOverlay />
-			<DialogPrimitive.Popup
-				ref={popup}
-				initialFocus={(interaction) =>
-					// Touch keeps the default so the on-screen keyboard stays shut.
-					interaction === "touch"
-						? true
-						: (popup.current?.querySelector<HTMLElement>(
-								"[data-slot=dialog-body] :is(input, textarea, select, [role=checkbox], [role=radio], [role=switch], [role=combobox]):not([disabled])",
-							) ?? true)
-				}
-				data-slot="dialog-content"
+		<>
+			<DialogBackdrop
 				className={cn(
-					"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 duration-100 outline-none motion-safe:zoom-in-95 motion-safe:zoom-out-95 sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+					"fixed inset-0 isolate z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs",
+					DIALOG_MOTION[motion].backdrop,
+				)}
+			/>
+			<DialogContentPrimitive
+				ref={markFirstField}
+				className={cn(
+					"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 outline-none sm:max-w-sm",
+					DIALOG_MOTION[motion].content,
 					// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
 					// resize the dialog under the user's finger.
 					"max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",
@@ -87,16 +89,15 @@ function DialogContent({
 			>
 				{children}
 				{showCloseButton && (
-					<DialogPrimitive.Close
-						data-slot="dialog-close"
+					<DialogClosePrimitive
 						render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
 					>
 						<XIcon />
 						<span className="sr-only">Close</span>
-					</DialogPrimitive.Close>
+					</DialogClosePrimitive>
 				)}
-			</DialogPrimitive.Popup>
-		</DialogPortal>
+			</DialogContentPrimitive>
+		</>
 	);
 }
 
@@ -156,26 +157,30 @@ function DialogFooter({
 		>
 			{children}
 			{showCloseButton && (
-				<DialogPrimitive.Close render={<Button variant="outline" />}>Close</DialogPrimitive.Close>
+				<DialogClosePrimitive render={<Button variant="outline" />}>Close</DialogClosePrimitive>
 			)}
 		</div>
 	);
 }
 
-function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
+function DialogTitle({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof DialogTitlePrimitive>>) {
 	return (
-		<DialogPrimitive.Title
-			data-slot="dialog-title"
+		<DialogTitlePrimitive
 			className={cn("text-base leading-none font-medium", className)}
 			{...props}
 		/>
 	);
 }
 
-function DialogDescription({ className, ...props }: DialogPrimitive.Description.Props) {
+function DialogDescription({
+	className,
+	...props
+}: Styled<React.ComponentProps<typeof DialogDescriptionPrimitive>>) {
 	return (
-		<DialogPrimitive.Description
-			data-slot="dialog-description"
+		<DialogDescriptionPrimitive
 			className={cn(
 				"text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
 				className,
@@ -194,8 +199,6 @@ export {
 	DialogFooter,
 	DialogForm,
 	DialogHeader,
-	DialogOverlay,
-	DialogPortal,
 	DialogTitle,
 	DialogTrigger,
 };

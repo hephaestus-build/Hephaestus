@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect } from "storybook/test";
+import { expect, userEvent, waitFor } from "storybook/test";
 
 import { Sidebar, SidebarFooter, SidebarProvider } from "@/components/ui/sidebar";
 
@@ -17,10 +17,10 @@ const meta = {
 	tags: ["autodocs"],
 	decorators: [
 		// A story decorator would render inside this one, nesting a second provider under an open
-		// sidebar, so the switch to the collapsed rail has to happen here.
+		// sidebar, so the switch to the foldable rail has to happen here.
 		(Story, { parameters }) =>
-			parameters.sidebarCollapsed === true ? (
-				<SidebarProvider defaultOpen={false}>
+			typeof parameters.sidebarCollapsed === "boolean" ? (
+				<SidebarProvider defaultOpen={!parameters.sidebarCollapsed}>
 					<Sidebar collapsible="icon">
 						<SidebarFooter>
 							<Story />
@@ -97,5 +97,25 @@ export const Collapsed: Story = {
 		// Lucide names each glyph on its svg; the rail shows nothing else, so the two must differ.
 		await expect(aiChoice.querySelector("svg")).toHaveClass("lucide-sliders-horizontal");
 		await expect(instanceAdmin.querySelector("svg")).toHaveClass("lucide-shield-check");
+	},
+};
+
+/**
+ * Folding the sidebar with ⌘B or Ctrl+B keeps focus on the entry that had it, and only the folded rail
+ * describes an entry by its tooltip.
+ */
+export const FoldingKeepsFocus: Story = {
+	args: { isAppAdmin: true, workspaceSlug: "engineering" },
+	parameters: { layout: "fullscreen", sidebarCollapsed: false },
+	play: async ({ canvas }) => {
+		const aiChoice = canvas.getByRole("link", { name: "Your AI choice" });
+		await expect(aiChoice).toHaveAccessibleDescription("");
+		aiChoice.focus();
+		await userEvent.keyboard("{Control>}b{/Control}");
+		await waitFor(async () =>
+			expect(aiChoice.closest("[data-state]")).toHaveAttribute("data-state", "collapsed"),
+		);
+		await expect(aiChoice).toHaveFocus();
+		await expect(aiChoice).toHaveAccessibleDescription("Your AI choice");
 	},
 };

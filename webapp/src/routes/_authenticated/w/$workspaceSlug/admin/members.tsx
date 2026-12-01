@@ -381,14 +381,14 @@ function AdminMembersContainer() {
 				change={roleChange}
 				onConfirm={sendRoleChange}
 				onClose={() => setRoleChange(null)}
-				finalFocus={roleChangeTrigger}
+				finalFocus={() => roleChangeTrigger.current}
 			/>
 			<WorkspaceRemoveMemberDialog
 				member={removal}
 				providerLabel={providerLabel}
 				onConfirm={confirmRemoval}
 				onClose={() => setRemoval(null)}
-				finalFocus={removalTrigger}
+				finalFocus={() => removalTrigger.current}
 			/>
 			<ConfirmAccessDialog
 				open={challenge !== undefined}

@@ -341,7 +341,9 @@ export function LlmConnectionFields({
 							{value.connectionPlatform && <AiMark platform={value.connectionPlatform} size="sm" />}
 							<span className="truncate">{platformLabel(value.connectionPlatform ?? "NONE")}</span>
 						</span>
-						<ComboboxIcon render={<ChevronsUpDownIcon className="size-4 opacity-50" />} />
+						<ComboboxIcon>
+							<ChevronsUpDownIcon className="size-4 opacity-50" />
+						</ComboboxIcon>
 					</ComboboxTrigger>
 					<ComboboxContent align="start">
 						<ComboboxSearchInput placeholder="Search services…" aria-label="Search services" />

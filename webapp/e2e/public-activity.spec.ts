@@ -42,7 +42,8 @@ test("a visitor filters People, follows public work, and returns to the same sco
 			.getByRole("cell", { name: "2", exact: true }),
 	).toBeVisible();
 
-	await page.getByRole("combobox", { name: "Repository", exact: true }).click();
+	// The picker's search sits in its popup, so its trigger is a button named by what it shows.
+	await page.getByRole("button", { name: "Repository", exact: true }).click();
 	await expect(page.getByRole("option", { name: "e2e-public/private", exact: true })).toHaveCount(
 		0,
 	);
@@ -87,7 +88,7 @@ test("a visitor filters People, follows public work, and returns to the same sco
 	await expect(page).toHaveURL(filteredAddress);
 	await page.reload();
 	await expect(
-		page.getByRole("combobox", { name: `Repository: ${API_REPOSITORY}`, exact: true }),
+		page.getByRole("button", { name: `Repository ${API_REPOSITORY}`, exact: true }),
 	).toBeVisible();
 	await expect(
 		page

@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { useFeedbackRatings } from "@/stories/feedback-ratings";
-import { expectSettledVisible } from "@/stories/overlay";
+import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import {
 	detailPractices,
 	detailResult,
@@ -74,6 +74,10 @@ function RatedLevel(props: PracticeDetailLevelProps) {
 }
 
 const meta = {
+	// A level slides in; the accessibility check reads it only once it has landed.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
 	component: PracticeDetailLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
@@ -973,7 +977,7 @@ export const MobileReflow: Story = {
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
 		// The frontmost panel: the group level behind it is a placeholder with no body to measure.
-		const panels = document.querySelectorAll<HTMLElement>('[data-slot="drawer-popup"]');
+		const panels = document.querySelectorAll<HTMLElement>('[data-slot="drawer-content"]');
 		const frontmost = [...panels].at(-1);
 		if (!frontmost) {
 			throw new Error("Expected the practice level to be open.");
@@ -1098,7 +1102,7 @@ export const CompleteObservationPhone: Story = {
 		await expect(
 			screen.getByText("Say in the description that the loader now caches per workspace."),
 		).toBeVisible();
-		const panel = heading.closest<HTMLElement>('[data-slot="drawer-popup"]');
+		const panel = heading.closest<HTMLElement>('[data-slot="drawer-content"]');
 		if (panel === null) {
 			throw new Error("The observation belongs to a drawer");
 		}

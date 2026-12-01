@@ -420,7 +420,9 @@ export function LlmModelFields({
 							{value.brand && <AiMark brand={value.brand} size="sm" />}
 							<span className="truncate">{brandLabel(value.brand ?? "NONE")}</span>
 						</span>
-						<ComboboxIcon render={<ChevronsUpDownIcon className="size-4 opacity-50" />} />
+						<ComboboxIcon>
+							<ChevronsUpDownIcon className="size-4 opacity-50" />
+						</ComboboxIcon>
 					</ComboboxTrigger>
 					<ComboboxContent align="start">
 						<ComboboxSearchInput

@@ -50,25 +50,34 @@ export const Closed: Story = {
 	play: async ({ canvas, args, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Legend" });
 		await expect(button).toHaveAttribute("aria-expanded", "false");
-		await expect(screen.queryByRole("region", { name: "Legend" })).toBeNull();
+		await expect(screen.queryByRole("dialog", { name: "Legend" })).toBeNull();
 		await userEvent.click(button);
 		await expect(args.onOpenChange).toHaveBeenCalledWith(true);
 		// The popover fades in, so it is asserted once it has settled.
-		await expectSettledVisible(await screen.findByRole("region", { name: "Legend" }));
+		await expectSettledVisible(await screen.findByRole("dialog", { name: "Legend" }));
+	},
+};
+
+/** Opened by the button, it opens at its top: focus lands on the title, not on a term far down. */
+export const FocusesItsTitleWhenOpened: Story = {
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Legend" }));
+		const dialog = within(await screen.findByRole("dialog", { name: "Legend" }));
+		// UI SDK moves the initial focus after the popup mounts, not in the same frame.
+		await waitFor(async () => {
+			await expect(dialog.getByRole("heading", { name: "How to read the trace" })).toHaveFocus();
+		});
 	},
 };
 
 export const Open: Story = {
 	args: { open: true },
 	play: async () => {
-		const region = await screen.findByRole("region", { name: "Legend" });
+		const region = await screen.findByRole("dialog", { name: "Legend" });
 		const legend = within(region);
 		// It opens at its top, so the first group is in view and no term's tooltip shows.
 		await expectSettledVisible(legend.getByRole("heading", { name: "How to read the trace" }));
-		// Base UI moves the initial focus after the popup mounts, not in the same frame.
-		await waitFor(async () => {
-			await expect(legend.getByRole("heading", { name: "How to read the trace" })).toHaveFocus();
-		});
 		for (const group of [
 			"Stages",
 			"Steps",
@@ -94,7 +103,8 @@ export const Open: Story = {
 		// Where a piece went, in the tags its row carries.
 		await expect(legend.getByText("On the work")).toBeVisible();
 		await expect(legend.queryByText("On GitHub")).toBeNull();
-		await expect(legend.getByText("Withheld")).toBeVisible();
+		// A closed glossary tooltip for the same word stays in the page as `hidden`.
+		await expect(legend.getByText("Withheld", { ignore: "[hidden], [hidden] *" })).toBeVisible();
 		// What an admin may know of an answer: that it was given, never how the developer rated it.
 		await expect(legend.queryByText("Helpful")).toBeNull();
 		await expect(legend.queryByText(/verdict/iu)).toBeNull();
@@ -108,7 +118,7 @@ export const OpenOnAPhone: Story = {
 	args: { open: true },
 	globals: { viewport: { value: "phone390" } },
 	play: async () => {
-		const region = await screen.findByRole("region", { name: "Legend" });
+		const region = await screen.findByRole("dialog", { name: "Legend" });
 		await expectSettledVisible(region);
 		await expect(region.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
 	},

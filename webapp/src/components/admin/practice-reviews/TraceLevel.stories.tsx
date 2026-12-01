@@ -372,8 +372,24 @@ const richReviewArgs = {
 	display: DEFAULT_TRACE_DISPLAY,
 } satisfies Partial<TraceLevelProps>;
 
+/**
+ * The feedback level over the trace. A dialog makes what it covers inert, not hidden, so the trace
+ * level under it is still a dialog: this one is found by the heading only a feedback level has.
+ */
+async function topFeedbackPanel(): Promise<HTMLElement> {
+	const headings = await screen.findAllByRole("heading", { name: "What it says" });
+	const dialog = headings.at(-1)?.closest<HTMLElement>('[role="dialog"]');
+	if (dialog == null) {
+		throw new globalThis.Error("The feedback level is not a dialog");
+	}
+	return dialog;
+}
+
 export const RichReviewOverview: Story = {
 	args: richReviewArgs,
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
 	parameters: {
 		docs: {
 			description: {
@@ -480,8 +496,7 @@ export const RichReview: Story = {
 
 		panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("button", { name: /^Feedback A\s/u }));
-		await screen.findByRole("heading", { name: "What it says" });
-		let feedbackPanel = screen.getByRole("dialog");
+		let feedbackPanel = await topFeedbackPanel();
 		await expectSettledVisible(feedbackPanel);
 		const [said] = await within(feedbackPanel).findAllByText(
 			"Name the failed operation at boundary 2, then explain its recovery step.",
@@ -516,8 +531,7 @@ export const RichReview: Story = {
 				name: "Feedback written from this observation",
 			});
 			await userEvent.click(within(related).getByRole("link", { name: "On the work, Delivered" }));
-			await screen.findByRole("heading", { name: "What it says" });
-			feedbackPanel = screen.getByRole("dialog");
+			feedbackPanel = await topFeedbackPanel();
 			await expectSettledVisible(feedbackPanel);
 			const [saidAgain] = await within(feedbackPanel).findAllByText(
 				"Name the failed operation at boundary 2, then explain its recovery step.",
@@ -526,7 +540,10 @@ export const RichReview: Story = {
 			await expect(saidAgain).toBeVisible();
 		}
 		await userEvent.keyboard("{Escape}");
-		await screen.findByRole("group", { name: "How this came about" });
+		// The trace is in the page behind the feedback level all along, and inert while it is covered.
+		await waitFor(async () => {
+			await expect(screen.getAllByRole("dialog")).toHaveLength(1);
+		});
 		panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("combobox", { name: "Steps" }));
 		// The list of steps mounts after the click, and its options land a frame later.
@@ -539,8 +556,7 @@ export const RichReview: Story = {
 		await expect(within(mixedFeedback).getByText("21", { exact: true })).toBeVisible();
 		await expect(within(mixedFeedback).getByText("24", { exact: true })).toBeVisible();
 		await userEvent.click(mixedFeedback);
-		await screen.findByRole("heading", { name: "What it says" });
-		feedbackPanel = screen.getByRole("dialog");
+		feedbackPanel = await topFeedbackPanel();
 		await expectSettledVisible(feedbackPanel);
 		await expect(
 			within(feedbackPanel).getByRole("link", {

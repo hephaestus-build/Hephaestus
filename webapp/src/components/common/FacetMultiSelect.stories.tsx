@@ -70,7 +70,7 @@ export const AccentInsensitiveSearch: Story = {
 		],
 	},
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Workspaces" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Workspaces" }));
 		await userEvent.type(await screen.findByPlaceholderText("Search…"), "arztliche");
 		const options = within(await screen.findByRole("listbox", { name: "Workspaces options" }));
 		await expectSettledVisible(await options.findByRole("option", { name: /Ärztliche/u }));
@@ -80,7 +80,7 @@ export const AccentInsensitiveSearch: Story = {
 
 export const SelectsAnOption: Story = {
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Event" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Event" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Sign-in succeeded" }));
 		await expect(args.onChange).toHaveBeenCalledWith(["LOGIN_SUCCESS"]);
 	},
@@ -89,7 +89,7 @@ export const SelectsAnOption: Story = {
 export const ClearsTheSelection: Story = {
 	args: { selected: ["LOGIN_SUCCESS"] },
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: /Event:/u }));
+		await userEvent.click(canvas.getByRole("button", { name: "Event Sign-in succeeded" }));
 		await userEvent.click(await screen.findByRole("button", { name: "Clear selection" }));
 		await expect(args.onChange).toHaveBeenCalledWith([]);
 	},

@@ -103,7 +103,8 @@ function giveRoom(width: number, textPx = 16) {
 		}
 		observe(target: Element) {
 			observed.add({ onResize: this.#onResize, observer: this, target });
-			this.#onResize([sizeEntry(target, current)], this);
+			// A browser reports the first size after `observe` returns, never inside it.
+			queueMicrotask(() => this.#onResize([sizeEntry(target, current)], this));
 		}
 		unobserve = vi.fn();
 		disconnect() {

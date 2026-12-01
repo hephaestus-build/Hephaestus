@@ -79,37 +79,37 @@ export function SlackChannelRow({
 					/>
 					<DropdownMenuContent align="end">
 						{channel.consentState === "PENDING" && (
-							<DropdownMenuItem onClick={() => onActivate(channel)}>
+							<DropdownMenuItem onSelect={() => onActivate(channel)}>
 								<PlayIcon className="size-4" />
 								Activate monitoring…
 							</DropdownMenuItem>
 						)}
 						{channel.consentState === "FAILED" && (
-							<DropdownMenuItem onClick={() => onActivate(channel)}>
+							<DropdownMenuItem onSelect={() => onActivate(channel)}>
 								<RotateCcwIcon className="size-4" />
 								Retry activation…
 							</DropdownMenuItem>
 						)}
 						{channel.consentState === "ACTIVE" && (
-							<DropdownMenuItem onClick={() => onPause(channel)}>
+							<DropdownMenuItem onSelect={() => onPause(channel)}>
 								<PauseIcon className="size-4" />
 								Pause
 							</DropdownMenuItem>
 						)}
 						{channel.consentState === "PAUSED" && (
-							<DropdownMenuItem onClick={() => onResume(channel)}>
+							<DropdownMenuItem onSelect={() => onResume(channel)}>
 								<PlayIcon className="size-4" />
 								Resume
 							</DropdownMenuItem>
 						)}
 						{isTerminal && (
-							<DropdownMenuItem onClick={() => onSetUpAgain(channel)}>
+							<DropdownMenuItem onSelect={() => onSetUpAgain(channel)}>
 								<RotateCcwIcon className="size-4" />
 								Set up again
 							</DropdownMenuItem>
 						)}
 						{channel.consentState !== "PENDING" && (
-							<DropdownMenuItem onClick={() => onViewHistory(channel)}>
+							<DropdownMenuItem onSelect={() => onViewHistory(channel)}>
 								<HistoryIcon className="size-4" />
 								View history
 							</DropdownMenuItem>
@@ -117,7 +117,7 @@ export function SlackChannelRow({
 						{!isTerminal && (
 							<>
 								<DropdownMenuSeparator />
-								<DropdownMenuItem variant="destructive" onClick={() => onRemove(channel)}>
+								<DropdownMenuItem variant="destructive" onSelect={() => onRemove(channel)}>
 									<Trash2Icon className="size-4" />
 									Remove and erase…
 								</DropdownMenuItem>

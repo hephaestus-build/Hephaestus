@@ -379,7 +379,7 @@ export function WorkspaceSyncStatusHeader({
 								{/* The popup is anchored to a chevron, so it must opt out of the default
 								    trigger-width sizing or "Run backfill" lands in a 32px column. */}
 								<DropdownMenuContent align="end" className="w-auto min-w-40">
-									<DropdownMenuItem onClick={onBackfill}>Run backfill</DropdownMenuItem>
+									<DropdownMenuItem onSelect={onBackfill}>Run backfill</DropdownMenuItem>
 								</DropdownMenuContent>
 							</DropdownMenu>
 						)}

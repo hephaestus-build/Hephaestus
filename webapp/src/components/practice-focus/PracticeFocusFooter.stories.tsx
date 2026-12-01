@@ -28,6 +28,10 @@ const noop = () => undefined;
  * is the way back. Each story mounts the real level in a real drawer over a page.
  */
 const meta = {
+	// A level slides in; the accessibility check reads it only once it has landed.
+	play: async () => {
+		await expect(await settledDrawerPanel()).toBeVisible();
+	},
 	component: PracticeFocusFooter,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],

@@ -162,7 +162,7 @@ export function WorkspaceSwitcher({
 								return (
 									<DropdownMenuItem
 										key={workspace.workspaceSlug}
-										onClick={() => onWorkspaceChange?.(workspace)}
+										onSelect={() => onWorkspaceChange?.(workspace)}
 										className="gap-2 p-2"
 									>
 										<div
@@ -202,7 +202,7 @@ export function WorkspaceSwitcher({
 							<>
 								<DropdownMenuSeparator />
 								<DropdownMenuGroup>
-									<DropdownMenuItem className="gap-2 p-2" onClick={onAddWorkspace}>
+									<DropdownMenuItem className="gap-2 p-2" onSelect={onAddWorkspace}>
 										<div className="flex size-6 items-center justify-center rounded-md border bg-background">
 											<Plus className="size-4" />
 										</div>

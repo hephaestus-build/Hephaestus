@@ -172,18 +172,18 @@ export function OutlineCollectionRow({
 					/>
 					<DropdownMenuContent align="end">
 						{paused ? (
-							<DropdownMenuItem onClick={() => onResume(collection)}>
+							<DropdownMenuItem onSelect={() => onResume(collection)}>
 								<PlayIcon className="size-4" />
 								Resume
 							</DropdownMenuItem>
 						) : (
-							<DropdownMenuItem onClick={() => onPause(collection)}>
+							<DropdownMenuItem onSelect={() => onPause(collection)}>
 								<PauseIcon className="size-4" />
 								Pause
 							</DropdownMenuItem>
 						)}
 						<DropdownMenuSeparator />
-						<DropdownMenuItem variant="destructive" onClick={() => onRemove(collection)}>
+						<DropdownMenuItem variant="destructive" onSelect={() => onRemove(collection)}>
 							<Trash2Icon className="size-4" />
 							Remove and erase…
 						</DropdownMenuItem>

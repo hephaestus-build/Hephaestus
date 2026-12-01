@@ -293,7 +293,7 @@ export const OneRepository: Story = {
 	args: { repo: [REPOSITORIES[0]?.key ?? ""], repositories: activity.repositories },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("combobox", { name: "Repository: hephaestus-build/Hephaestus" }),
+			canvas.getByRole("button", { name: "Repository hephaestus-build/Hephaestus" }),
 		).toBeVisible();
 	},
 };

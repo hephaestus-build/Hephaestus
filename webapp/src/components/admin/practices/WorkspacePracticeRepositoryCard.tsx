@@ -127,8 +127,7 @@ export function WorkspacePracticeRepositoryCard({
 	const finalFocus = () =>
 		document.getElementById(ids[opened]) ??
 		document.getElementById(ids.change) ??
-		document.getElementById(ids.set) ??
-		true;
+		document.getElementById(ids.set);
 	const open = (action: PracticeRepositoryAction) => () => {
 		setOpened(action);
 		setting.onOpen(action);
@@ -395,7 +394,7 @@ function PracticeRepositoryForm({
 								items={options.map((option) => ({ value: option.itemId, label: option.name }))}
 								value={chosenOption === undefined ? null : chosenOption.itemId}
 								disabled={pending || repositories.status !== "ready" || options.length === 0}
-								onValueChange={(value) => setChosen(value ?? "")}
+								onValueChange={setChosen}
 							>
 								<SelectTrigger
 									id={repositoryId}

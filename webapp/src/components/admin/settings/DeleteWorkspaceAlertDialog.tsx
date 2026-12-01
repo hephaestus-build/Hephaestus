@@ -55,7 +55,7 @@ export function DeleteWorkspaceAlertDialog({
 
 	return (
 		<AlertDialog open={open} onOpenChange={handleOpenChange}>
-			<AlertDialogContent initialFocus={titleRef}>
+			<AlertDialogContent initialFocus={() => titleRef.current}>
 				<AlertDialogHeader>
 					<AlertDialogTitle ref={titleRef} tabIndex={-1}>
 						Permanently delete <span className="font-mono break-all">{workspaceSlug}</span>?

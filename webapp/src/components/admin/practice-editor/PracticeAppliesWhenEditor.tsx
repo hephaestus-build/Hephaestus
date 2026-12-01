@@ -115,11 +115,7 @@ export function PracticeAppliesWhenEditor({
 							<Select
 								value={kind}
 								disabled={disabled}
-								onValueChange={(next) => {
-									if (next !== null) {
-										replace(index, clauseOf(next));
-									}
-								}}
+								onValueChange={(next) => replace(index, clauseOf(next))}
 								items={available.map((option) => ({
 									value: option,
 									label: CONDITIONS[option].label,
@@ -152,11 +148,7 @@ export function PracticeAppliesWhenEditor({
 										value={hasText(text) ? text : null}
 										disabled={disabled}
 										items={sources.map((source) => ({ value: source.source, label: source.label }))}
-										onValueChange={(next) => {
-											if (next !== null) {
-												replace(index, { hasItems: next });
-											}
-										}}
+										onValueChange={(next) => replace(index, { hasItems: next })}
 									>
 										<SelectTrigger
 											id={`${controlId}-values`}

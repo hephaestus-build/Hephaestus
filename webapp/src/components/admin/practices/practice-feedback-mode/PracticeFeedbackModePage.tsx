@@ -585,7 +585,7 @@ function BulkActionBar({
 								{FEEDBACK_MODE_ORDER.map((feedbackMode) => {
 									const { icon: Icon, label } = FEEDBACK_MODE_DEFS[feedbackMode];
 									return (
-										<DropdownMenuItem key={feedbackMode} onClick={() => onSet(feedbackMode)}>
+										<DropdownMenuItem key={feedbackMode} onSelect={() => onSet(feedbackMode)}>
 											<Icon aria-hidden />
 											{label}
 										</DropdownMenuItem>
@@ -593,14 +593,14 @@ function BulkActionBar({
 								})}
 							</DropdownMenuGroup>
 							<DropdownMenuSeparator />
-							<DropdownMenuItem onClick={() => onSet(null)}>
+							<DropdownMenuItem onSelect={() => onSet(null)}>
 								Use the inherited feedback mode
 							</DropdownMenuItem>
 							<DropdownMenuSeparator />
 							<DropdownMenuGroup>
 								<DropdownMenuLabel>Reviewed by</DropdownMenuLabel>
 								{REVIEWED_BY_ORDER.map((by) => (
-									<DropdownMenuItem key={by} onClick={() => onSetReviewer(by)}>
+									<DropdownMenuItem key={by} onSelect={() => onSetReviewer(by)}>
 										{REVIEWED_BY_LABELS[by]}
 									</DropdownMenuItem>
 								))}

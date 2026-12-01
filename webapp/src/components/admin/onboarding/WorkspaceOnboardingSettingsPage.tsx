@@ -160,175 +160,179 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 	};
 
 	return (
-		<form
-			className="space-y-8"
-			onSubmit={(event) => {
-				event.preventDefault();
-				void save();
-			}}
-		>
+		<>
+			{/* Beside the form, not in it: the dialog's own buttons would nest a form inside this one. */}
 			{guard.dialog}
-			<Section
-				title="First visit"
-				actions={
-					<Link
-						to="/w/$workspaceSlug/admin/models"
-						params={{ workspaceSlug }}
-						className={buttonVariants({ variant: "outline" })}
-					>
-						Configure AI models
-					</Link>
-				}
+			<form
+				className="space-y-8"
+				onSubmit={(event) => {
+					event.preventDefault();
+					void save();
+				}}
 			>
-				<FieldGroup>
-					<Field orientation="horizontal">
-						<Switch
-							ref={enabledRef}
-							id={`${id}-enabled`}
-							checked={draft.enabled}
-							onCheckedChange={(enabled) => edit({ enabled })}
-							disabled={saving}
-							aria-describedby={`${id}-enabled-description`}
-						/>
-						<FieldContent>
-							<FieldLabel htmlFor={`${id}-enabled`}>
-								Ask members to set up on their first visit
-							</FieldLabel>
-							<FieldDescription id={`${id}-enabled-description`}>
-								Members see the setup page once. They can finish it later from Your AI choice in the
-								sidebar. Each member answers once for all their workspaces, so members who answered
-								elsewhere are only asked to connect required accounts. Once this is on, every member
-								must choose before AI runs for them. Turning it off does not undo that.
-							</FieldDescription>
-						</FieldContent>
-					</Field>
-				</FieldGroup>
-				{draft.aiChoiceRequired && !draft.enabled && (
-					<Alert>
-						<InfoIcon aria-hidden="true" />
-						<AlertTitle>Members still have to choose</AlertTitle>
+				<Section
+					title="First visit"
+					actions={
+						<Link
+							to="/w/$workspaceSlug/admin/models"
+							params={{ workspaceSlug }}
+							className={buttonVariants({ variant: "outline" })}
+						>
+							Configure AI models
+						</Link>
+					}
+				>
+					<FieldGroup>
+						<Field orientation="horizontal">
+							<Switch
+								ref={enabledRef}
+								id={`${id}-enabled`}
+								checked={draft.enabled}
+								onCheckedChange={(enabled) => edit({ enabled })}
+								disabled={saving}
+								aria-describedby={`${id}-enabled-description`}
+							/>
+							<FieldContent>
+								<FieldLabel htmlFor={`${id}-enabled`}>
+									Ask members to set up on their first visit
+								</FieldLabel>
+								<FieldDescription id={`${id}-enabled-description`}>
+									Members see the setup page once. They can finish it later from Your AI choice in
+									the sidebar. Each member answers once for all their workspaces, so members who
+									answered elsewhere are only asked to connect required accounts. Once this is on,
+									every member must choose before AI runs for them. Turning it off does not undo
+									that.
+								</FieldDescription>
+							</FieldContent>
+						</Field>
+					</FieldGroup>
+					{draft.aiChoiceRequired && !draft.enabled && (
+						<Alert>
+							<InfoIcon aria-hidden="true" />
+							<AlertTitle>Members still have to choose</AlertTitle>
+							<AlertDescription>
+								Members who have not chosen get no practice reviews and no conversation answers.
+								Turn the setup page on so they can choose.
+							</AlertDescription>
+						</Alert>
+					)}
+				</Section>
+				<Section
+					title="Required account links"
+					description={
+						links.length > 0
+							? "Members connect these to finish setup. An unavailable link never holds a member up. Clear a requirement to make the link optional."
+							: undefined
+					}
+				>
+					{links.length === 0 ? (
+						<Empty variant="outlined">
+							<EmptyHeader>
+								<EmptyMedia variant="icon">
+									<Link2Icon />
+								</EmptyMedia>
+								<EmptyTitle>No integrations to require</EmptyTitle>
+								<EmptyDescription>
+									Connect Slack or Outline under Integrations. If an integration is active but still
+									unavailable here, ask your instance admin to allow connecting accounts for it.
+								</EmptyDescription>
+							</EmptyHeader>
+							<EmptyContent>
+								<Link
+									to="/w/$workspaceSlug/admin/integrations"
+									params={{ workspaceSlug }}
+									className={buttonVariants({ variant: "outline" })}
+								>
+									Open integrations
+								</Link>
+							</EmptyContent>
+						</Empty>
+					) : (
+						<div className="grid gap-3">
+							{links.map((link) => {
+								const required = draft.requiredConnectionIds.includes(link.connectionId);
+								// Clearing a broken link's requirement must stay possible, so only an unavailable
+								// link that is not yet required is out of reach.
+								const unavailable = !link.available && !required;
+								let detail = link.teamName;
+								if (!link.available) {
+									detail = required
+										? "Unavailable. Repair it under Integrations or clear this requirement."
+										: "Unavailable. Repair it under Integrations before requiring it.";
+								}
+								const controlId = `${id}-link-${link.connectionId}`;
+								return (
+									<FieldLabel key={link.connectionId} htmlFor={controlId}>
+										<Field orientation="horizontal" data-disabled={unavailable || undefined}>
+											<Checkbox
+												id={controlId}
+												checked={required}
+												disabled={saving || unavailable}
+												aria-labelledby={`${controlId}-title`}
+												aria-describedby={hasText(detail) ? `${controlId}-detail` : undefined}
+												onCheckedChange={(checked) =>
+													edit({
+														requiredConnectionIds: checked
+															? [...draft.requiredConnectionIds, link.connectionId]
+															: draft.requiredConnectionIds.filter(
+																	(value) => value !== link.connectionId,
+																),
+													})
+												}
+											/>
+											<FieldContent>
+												<FieldTitle id={`${controlId}-title`}>{link.displayName}</FieldTitle>
+												{hasText(detail) && (
+													<FieldDescription id={`${controlId}-detail`}>{detail}</FieldDescription>
+												)}
+											</FieldContent>
+										</Field>
+									</FieldLabel>
+								);
+							})}
+						</div>
+					)}
+				</Section>
+				{conflicted && (
+					<Alert variant="warning">
+						<AlertTitle id={`${id}-conflict`}>
+							Someone changed these settings while you were editing
+						</AlertTitle>
 						<AlertDescription>
-							Members who have not chosen get no practice reviews and no conversation answers. Turn
-							the setup page on so they can choose.
+							Load the current settings to keep editing. Your draft will be replaced.
 						</AlertDescription>
+						<AlertAction>
+							<Button type="button" variant="outline" size="sm" onClick={loadCurrent}>
+								Load current settings
+							</Button>
+						</AlertAction>
 					</Alert>
 				)}
-			</Section>
-			<Section
-				title="Required account links"
-				description={
-					links.length > 0
-						? "Members connect these to finish setup. An unavailable link never holds a member up. Clear a requirement to make the link optional."
-						: undefined
-				}
-			>
-				{links.length === 0 ? (
-					<Empty variant="outlined">
-						<EmptyHeader>
-							<EmptyMedia variant="icon">
-								<Link2Icon />
-							</EmptyMedia>
-							<EmptyTitle>No integrations to require</EmptyTitle>
-							<EmptyDescription>
-								Connect Slack or Outline under Integrations. If an integration is active but still
-								unavailable here, ask your instance admin to allow connecting accounts for it.
-							</EmptyDescription>
-						</EmptyHeader>
-						<EmptyContent>
-							<Link
-								to="/w/$workspaceSlug/admin/integrations"
-								params={{ workspaceSlug }}
-								className={buttonVariants({ variant: "outline" })}
-							>
-								Open integrations
-							</Link>
-						</EmptyContent>
-					</Empty>
-				) : (
-					<div className="grid gap-3">
-						{links.map((link) => {
-							const required = draft.requiredConnectionIds.includes(link.connectionId);
-							// Clearing a broken link's requirement must stay possible, so only an unavailable
-							// link that is not yet required is out of reach.
-							const unavailable = !link.available && !required;
-							let detail = link.teamName;
-							if (!link.available) {
-								detail = required
-									? "Unavailable. Repair it under Integrations or clear this requirement."
-									: "Unavailable. Repair it under Integrations before requiring it.";
-							}
-							const controlId = `${id}-link-${link.connectionId}`;
-							return (
-								<FieldLabel key={link.connectionId} htmlFor={controlId}>
-									<Field orientation="horizontal" data-disabled={unavailable || undefined}>
-										<Checkbox
-											id={controlId}
-											checked={required}
-											disabled={saving || unavailable}
-											aria-labelledby={`${controlId}-title`}
-											aria-describedby={hasText(detail) ? `${controlId}-detail` : undefined}
-											onCheckedChange={(checked) =>
-												edit({
-													requiredConnectionIds: checked
-														? [...draft.requiredConnectionIds, link.connectionId]
-														: draft.requiredConnectionIds.filter(
-																(value) => value !== link.connectionId,
-															),
-												})
-											}
-										/>
-										<FieldContent>
-											<FieldTitle id={`${controlId}-title`}>{link.displayName}</FieldTitle>
-											{hasText(detail) && (
-												<FieldDescription id={`${controlId}-detail`}>{detail}</FieldDescription>
-											)}
-										</FieldContent>
-									</Field>
-								</FieldLabel>
-							);
-						})}
-					</div>
+				{submission.status === "error" && edits?.refused && (
+					<Alert variant="destructive">
+						<AlertTitle>We could not save onboarding settings</AlertTitle>
+						<AlertDescription>{submission.message}</AlertDescription>
+					</Alert>
 				)}
-			</Section>
-			{conflicted && (
-				<Alert variant="warning">
-					<AlertTitle id={`${id}-conflict`}>
-						Someone changed these settings while you were editing
-					</AlertTitle>
-					<AlertDescription>
-						Load the current settings to keep editing. Your draft will be replaced.
-					</AlertDescription>
-					<AlertAction>
-						<Button type="button" variant="outline" size="sm" onClick={loadCurrent}>
-							Load current settings
-						</Button>
-					</AlertAction>
-				</Alert>
-			)}
-			{submission.status === "error" && edits?.refused && (
-				<Alert variant="destructive">
-					<AlertTitle>We could not save onboarding settings</AlertTitle>
-					<AlertDescription>{submission.message}</AlertDescription>
-				</Alert>
-			)}
-			<div className="flex flex-wrap gap-3">
-				<Button
-					pending={saving}
-					type="submit"
-					disabled={saving || !changed || conflicted}
-					aria-describedby={conflicted ? `${id}-conflict` : undefined}
-				>
-					{saving ? "Saving…" : "Save onboarding settings"}
-				</Button>
-				<Button
-					type="button"
-					variant="outline"
-					disabled={saving || !changed}
-					onClick={() => setEdits(undefined)}
-				>
-					Discard changes
-				</Button>
-			</div>
-		</form>
+				<div className="flex flex-wrap gap-3">
+					<Button
+						pending={saving}
+						type="submit"
+						disabled={saving || !changed || conflicted}
+						aria-describedby={conflicted ? `${id}-conflict` : undefined}
+					>
+						{saving ? "Saving…" : "Save onboarding settings"}
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						disabled={saving || !changed}
+						onClick={() => setEdits(undefined)}
+					>
+						Discard changes
+					</Button>
+				</div>
+			</form>
+		</>
 	);
 }

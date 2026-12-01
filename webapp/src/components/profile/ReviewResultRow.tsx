@@ -204,6 +204,7 @@ export function ReviewResultRow({
 		hasReasons(reasons) ||
 		feedback.length > 0;
 	const summary = resultSummary(result);
+	const label = outcomeLabel(result.outcome, reasons.problems.length);
 	const showPill = showPracticeName && summary !== result.practiceName;
 
 	const headLineClassName = cn(
@@ -223,11 +224,12 @@ export function ReviewResultRow({
 				{/* No origin badge ("Requested"): how a review began is the review's, which the reviews
 				    list says, not something this observation found. */}
 				{markedIncorrect && <StatusBadge def={RESULT_MARK_DEFS.INCORRECT} />}
-				{/* Inside the row's own button the chip is a span, the words visible beside the icon;
-				    on a row that is no control it is the button a keyboard reaches the sentence by. */}
+				{/* Inside the row's own button the chip is an image named by its words, as a tooltip
+				    trigger needs a name; on a row that is no control it is the button a keyboard reaches
+				    the sentence by. */}
 				<StatusTooltip
 					def={outcome}
-					render={hasBody ? <span /> : <button type="button" />}
+					render={hasBody ? <span role="img" aria-label={label} /> : <button type="button" />}
 					className={cn(
 						"inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap",
 						statusToneClass(outcome.badgeVariant),
@@ -235,7 +237,7 @@ export function ReviewResultRow({
 					)}
 				>
 					<OutcomeIcon className="size-3.5 shrink-0" aria-hidden />
-					{outcomeLabel(result.outcome, reasons.problems.length)}
+					{label}
 				</StatusTooltip>
 				{hasBody && (
 					<ChevronDownIcon

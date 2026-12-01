@@ -234,346 +234,349 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 	];
 
 	return (
-		<form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+		<>
+			{/* Beside the form, not in it: the dialog's own buttons would nest a form inside this one. */}
 			{unsavedChanges.dialog}
-			<DrawerBody className="flex flex-col gap-8">
-				<UnsavedPracticeDraft value={isDirty}>{beforeFields}</UnsavedPracticeDraft>
-				<FormErrorSummary key={refusals} errors={shown?.summary ?? []} />
-				<fieldset disabled={formDisabled} className="contents">
-					{/* The panel is the measure. Capping the controls narrower than the panel they sit in
+			<form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+				<DrawerBody className="flex flex-col gap-8">
+					<UnsavedPracticeDraft value={isDirty}>{beforeFields}</UnsavedPracticeDraft>
+					<FormErrorSummary key={refusals} errors={shown?.summary ?? []} />
+					<fieldset disabled={formDisabled} className="contents">
+						{/* The panel is the measure. Capping the controls narrower than the panel they sit in
 					    strands the footer's buttons to their right, and the drawer is already sized for
 					    this form. Prose still gets a reading width of its own. */}
-					<div className="space-y-10">
-						<p className="max-w-2xl text-sm text-muted-foreground">
-							Define one way of working that someone can observe. Write it so that developers,
-							mentors and automated reviewers read it the same way.
-						</p>
+						<div className="space-y-10">
+							<p className="max-w-2xl text-sm text-muted-foreground">
+								Define one way of working that someone can observe. Write it so that developers,
+								mentors and automated reviewers read it the same way.
+							</p>
 
-						<section className="space-y-4">
-							<div>
-								<h2 className="text-lg font-semibold">Practice</h2>
-								<p className="text-sm text-muted-foreground">
-									Name the practice and choose what it reviews. Fields marked{" "}
-									<span aria-hidden>*</span>
-									<span className="sr-only">with an asterisk</span> are required.
-								</p>
-							</div>
-							<FieldGroup className="gap-4">
-								<TextField
-									id={FIELD_IDS.name}
-									label="Name *"
-									value={draft.name}
-									onChange={handleNameChange}
-									placeholder="e.g. Explain what changed and why"
-									maxLength={128}
-									description="Start with a verb and keep it short."
-									error={fieldError(FIELD_IDS.name)}
-								/>
+							<section className="space-y-4">
+								<div>
+									<h2 className="text-lg font-semibold">Practice</h2>
+									<p className="text-sm text-muted-foreground">
+										Name the practice and choose what it reviews. Fields marked{" "}
+										<span aria-hidden>*</span>
+										<span className="sr-only">with an asterisk</span> are required.
+									</p>
+								</div>
+								<FieldGroup className="gap-4">
+									<TextField
+										id={FIELD_IDS.name}
+										label="Name *"
+										value={draft.name}
+										onChange={handleNameChange}
+										placeholder="e.g. Explain what changed and why"
+										maxLength={128}
+										description="Start with a verb and keep it short."
+										error={fieldError(FIELD_IDS.name)}
+									/>
 
-								<Field>
-									<FieldLabel id="practice-group-label" htmlFor="practice-group">
-										Practice group
-									</FieldLabel>
-									<Select
-										items={groupItems}
-										value={draft.groupSlug}
-										onValueChange={(value) => update({ groupSlug: value ?? NO_GROUP })}
-									>
-										<SelectTrigger
-											id="practice-group"
-											aria-describedby="practice-group-description"
+									<Field>
+										<FieldLabel id="practice-group-label" htmlFor="practice-group">
+											Practice group
+										</FieldLabel>
+										<Select
+											items={groupItems}
+											value={draft.groupSlug}
+											onValueChange={(value) => update({ groupSlug: value })}
 										>
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent aria-labelledby="practice-group-label">
-											{groupItems.map((item) => (
-												<SelectItem key={item.value} value={item.value}>
-													{item.label}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-									<FieldDescription id="practice-group-description">
-										Optional. A group collects related practices.
+											<SelectTrigger
+												id="practice-group"
+												aria-describedby="practice-group-description"
+											>
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent aria-labelledby="practice-group-label">
+												{groupItems.map((item) => (
+													<SelectItem key={item.value} value={item.value}>
+														{item.label}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+										<FieldDescription id="practice-group-description">
+											Optional. A group collects related practices.
+										</FieldDescription>
+									</Field>
+
+									{mode === "create" ? (
+										<FieldSet>
+											<FieldLegend variant="label">Reviews</FieldLegend>
+											<FieldDescription>
+												The kind of work cannot change after the practice exists.
+											</FieldDescription>
+											<RadioGroup
+												value={draft.kind}
+												onValueChange={(value) => {
+													const next = itemTypeFor(definitionOptions, value);
+													if (next) {
+														selectKind(next);
+													}
+												}}
+												className="gap-2"
+											>
+												{orderedItemTypes(definitionOptions).map((option) => (
+													<FieldLabel key={option.kind} htmlFor={`practice-kind-${option.kind}`}>
+														<Field orientation="horizontal">
+															<RadioGroupItem
+																id={`practice-kind-${option.kind}`}
+																value={option.kind}
+															/>
+															<FieldContent>
+																<FieldTitle>{option.label}</FieldTitle>
+																<FieldDescription>{itemKindHint(option.kind)}</FieldDescription>
+															</FieldContent>
+														</Field>
+													</FieldLabel>
+												))}
+											</RadioGroup>
+										</FieldSet>
+									) : (
+										<div className="space-y-1 text-sm">
+											<p className="font-medium">Reviews</p>
+											<p>{itemType?.label ?? "A kind of work this instance no longer offers."}</p>
+											<p className="text-muted-foreground">
+												You cannot change this after the practice exists.
+											</p>
+										</div>
+									)}
+								</FieldGroup>
+							</section>
+
+							<Separator />
+
+							<section className="space-y-5">
+								<div>
+									<h2 className="text-lg font-semibold">Review guidance</h2>
+									<p className="text-sm text-muted-foreground">
+										Explain the practice in plain language before you choose how it is reviewed.
+									</p>
+								</div>
+								<Field data-invalid={hasText(fieldError(FIELD_IDS.criteria)) ? "true" : undefined}>
+									<FieldLabel htmlFor={FIELD_IDS.criteria}>What to look for *</FieldLabel>
+									<FieldDescription id="practice-criteria-description">
+										Describe what shows this practice and when a reviewer should stay silent. Do not
+										ask the reviewer to infer intent or facts outside the selected work. For
+										example: “Look for a description that explains the behavior change and why. Stay
+										silent for automated dependency updates.” Markdown is supported.
 									</FieldDescription>
+									<Textarea
+										id={FIELD_IDS.criteria}
+										value={draft.criteria}
+										onChange={(event) => update({ criteria: event.target.value })}
+										placeholder="Describe the standard, what doing it well or poorly looks like, and where it does not apply…"
+										className="min-h-56"
+										required
+										maxLength={50_000}
+										aria-invalid={hasText(fieldError(FIELD_IDS.criteria))}
+										aria-describedby={`practice-criteria-description${
+											hasText(fieldError(FIELD_IDS.criteria)) ? " practice-criteria-error" : ""
+										}`}
+									/>
+									{hasText(fieldError(FIELD_IDS.criteria)) && (
+										<FieldError id="practice-criteria-error">
+											{fieldError(FIELD_IDS.criteria)}
+										</FieldError>
+									)}
 								</Field>
 
-								{mode === "create" ? (
-									<FieldSet>
-										<FieldLegend variant="label">Reviews</FieldLegend>
-										<FieldDescription>
-											The kind of work cannot change after the practice exists.
-										</FieldDescription>
-										<RadioGroup
-											value={draft.kind}
-											onValueChange={(value) => {
-												const next = itemTypeFor(definitionOptions, value);
-												if (next) {
-													selectKind(next);
-												}
-											}}
-											className="gap-2"
-										>
-											{orderedItemTypes(definitionOptions).map((option) => (
-												<FieldLabel key={option.kind} htmlFor={`practice-kind-${option.kind}`}>
-													<Field orientation="horizontal">
-														<RadioGroupItem
-															id={`practice-kind-${option.kind}`}
-															value={option.kind}
-														/>
-														<FieldContent>
-															<FieldTitle>{option.label}</FieldTitle>
-															<FieldDescription>{itemKindHint(option.kind)}</FieldDescription>
-														</FieldContent>
-													</Field>
-												</FieldLabel>
-											))}
-										</RadioGroup>
-									</FieldSet>
-								) : (
-									<div className="space-y-1 text-sm">
-										<p className="font-medium">Reviews</p>
-										<p>{itemType?.label ?? "A kind of work this instance no longer offers."}</p>
-										<p className="text-muted-foreground">
-											You cannot change this after the practice exists.
-										</p>
-									</div>
-								)}
-							</FieldGroup>
-						</section>
-
-						<Separator />
-
-						<section className="space-y-5">
-							<div>
-								<h2 className="text-lg font-semibold">Review guidance</h2>
-								<p className="text-sm text-muted-foreground">
-									Explain the practice in plain language before you choose how it is reviewed.
-								</p>
-							</div>
-							<Field data-invalid={hasText(fieldError(FIELD_IDS.criteria)) ? "true" : undefined}>
-								<FieldLabel htmlFor={FIELD_IDS.criteria}>What to look for *</FieldLabel>
-								<FieldDescription id="practice-criteria-description">
-									Describe what shows this practice and when a reviewer should stay silent. Do not
-									ask the reviewer to infer intent or facts outside the selected work. For example:
-									“Look for a description that explains the behavior change and why. Stay silent for
-									automated dependency updates.” Markdown is supported.
-								</FieldDescription>
-								<Textarea
-									id={FIELD_IDS.criteria}
-									value={draft.criteria}
-									onChange={(event) => update({ criteria: event.target.value })}
-									placeholder="Describe the standard, what doing it well or poorly looks like, and where it does not apply…"
-									className="min-h-56"
-									required
-									maxLength={50_000}
-									aria-invalid={hasText(fieldError(FIELD_IDS.criteria))}
-									aria-describedby={`practice-criteria-description${
-										hasText(fieldError(FIELD_IDS.criteria)) ? " practice-criteria-error" : ""
-									}`}
+								<GuidanceField
+									id="practice-why"
+									label="Why it matters"
+									value={draft.whyItMatters}
+									onChange={(whyItMatters) => update({ whyItMatters })}
+									placeholder="Explain why this practice is worth caring about…"
+									description="Shown to developers. It does not change how the practice is reviewed."
 								/>
-								{hasText(fieldError(FIELD_IDS.criteria)) && (
-									<FieldError id="practice-criteria-error">
-										{fieldError(FIELD_IDS.criteria)}
-									</FieldError>
-								)}
-							</Field>
-
-							<GuidanceField
-								id="practice-why"
-								label="Why it matters"
-								value={draft.whyItMatters}
-								onChange={(whyItMatters) => update({ whyItMatters })}
-								placeholder="Explain why this practice is worth caring about…"
-								description="Shown to developers. It does not change how the practice is reviewed."
-							/>
-							<GuidanceField
-								id="practice-good"
-								label="What good looks like"
-								value={draft.whatGoodLooksLike}
-								onChange={(whatGoodLooksLike) => update({ whatGoodLooksLike })}
-								placeholder="Describe a concrete example of doing this well…"
-								description="Give one concrete example a developer can act on."
-							/>
-							<GuidanceField
-								id="practice-going-well"
-								label="Going well"
-								value={draft.goingWell}
-								onChange={(goingWell) => update({ goingWell })}
-								placeholder="e.g. You keep each change small enough to review in one sitting."
-								description="Shown to a developer whose work meets this practice. Say what they keep doing."
-							/>
-							<PracticeVisualEditor
-								value={draft.visual}
-								onChange={(visual) => update({ visual })}
-								svgError={fieldError(FIELD_IDS.visualSvg)}
-								altError={fieldError(FIELD_IDS.visualAlt)}
-							/>
-							<PracticeGuideEditor
-								value={draft.guide}
-								onChange={(guide) => update({ guide })}
-								view={guideView}
-								onViewChange={setGuideView}
-								error={fieldError(FIELD_IDS.guide)}
-							/>
-						</section>
-
-						<Separator />
-
-						<PracticeReviewedByEditor
-							value={draft.reviewedBy}
-							onChange={(reviewedBy) => update({ reviewedBy })}
-							kept={keptUnused(draft)}
-							error={shown?.reviewedBy?.message}
-							errorFocusId={shown?.reviewedBy?.focusId}
-							disabled={formDisabled}
-						/>
-
-						<Separator />
-
-						<section className="space-y-4" aria-labelledby="practice-review-heading">
-							<div>
-								<h2 id="practice-review-heading" className="text-lg font-semibold">
-									When this practice is reviewed
-								</h2>
-								<p className="text-sm text-muted-foreground">
-									A practice is reviewed on the events you choose, and only when it applies. If a
-									way of working needs a different judgment at a different event, make it a second
-									practice.
-								</p>
-							</div>
-
-							{itemType ? (
-								<PracticeReviewSettingsEditor
-									itemType={itemType}
-									value={draft.settings}
-									onChange={(settings) => update({ settings })}
-									reviewedBy={draft.reviewedBy.by}
-									feedbackOnWork={itemType.feedbackOnWork && draft.about === "AUTHOR"}
-									aboutADeveloper={draft.about !== null}
-									error={shown?.settings?.message}
-									errorFocusId={shown?.settings?.focusId}
-									disabled={formDisabled}
+								<GuidanceField
+									id="practice-good"
+									label="What good looks like"
+									value={draft.whatGoodLooksLike}
+									onChange={(whatGoodLooksLike) => update({ whatGoodLooksLike })}
+									placeholder="Describe a concrete example of doing this well…"
+									description="Give one concrete example a developer can act on."
 								/>
-							) : (
-								<p className="text-sm text-muted-foreground">
-									This practice reviews a kind of work this instance no longer offers, so its review
-									settings cannot be changed here.
-								</p>
-							)}
-
-							{itemType && (
-								<AboutField
-									itemType={itemType}
-									about={draft.about}
-									onChange={(about) => update({ about })}
-									error={fieldError(FIELD_IDS.about)}
+								<GuidanceField
+									id="practice-going-well"
+									label="Going well"
+									value={draft.goingWell}
+									onChange={(goingWell) => update({ goingWell })}
+									placeholder="e.g. You keep each change small enough to review in one sitting."
+									description="Shown to a developer whose work meets this practice. Say what they keep doing."
 								/>
-							)}
+								<PracticeVisualEditor
+									value={draft.visual}
+									onChange={(visual) => update({ visual })}
+									svgError={fieldError(FIELD_IDS.visualSvg)}
+									altError={fieldError(FIELD_IDS.visualAlt)}
+								/>
+								<PracticeGuideEditor
+									value={draft.guide}
+									onChange={(guide) => update({ guide })}
+									view={guideView}
+									onViewChange={setGuideView}
+									error={fieldError(FIELD_IDS.guide)}
+								/>
+							</section>
 
-							<PracticeAppliesWhenEditor
-								id={FIELD_IDS.appliesWhen}
-								value={draft.appliesWhen}
-								onChange={(appliesWhen) => update({ appliesWhen })}
-								itemType={itemType}
+							<Separator />
+
+							<PracticeReviewedByEditor
+								value={draft.reviewedBy}
+								onChange={(reviewedBy) => update({ reviewedBy })}
+								kept={keptUnused(draft)}
+								error={shown?.reviewedBy?.message}
+								errorFocusId={shown?.reviewedBy?.focusId}
 								disabled={formDisabled}
-								error={fieldError(FIELD_IDS.appliesWhen)}
 							/>
 
-							{draft.appliesWhen.clauses.length > 0 && (
-								<TextField
-									id={FIELD_IDS.otherwise}
-									label="Otherwise *"
-									value={draft.appliesWhen.otherwise}
-									onChange={(otherwise) =>
-										update({ appliesWhen: { ...draft.appliesWhen, otherwise } })
-									}
-									placeholder="e.g. the change touches no Swift source file"
-									description="Why the practice does not apply when no condition holds. Developers and admins read it."
-									error={fieldError(FIELD_IDS.otherwise)}
-								/>
-							)}
-						</section>
+							<Separator />
 
-						{automated && (
-							<>
-								<Separator />
-								<CollapsibleSection
-									title="Script"
-									subtitle={
-										hasText(draft.script.trim())
-											? "The practice script that reviews this practice."
-											: "Built-in. Add a practice script to review this practice your own way."
-									}
-									open={showScript}
-									onOpenChange={setShowScript}
-								>
-									<p className="max-w-2xl text-sm text-muted-foreground">
-										TypeScript that reviews this practice and returns its candidate observation. It
-										can decide in code, or prepare places for the review to decide. It never writes
-										feedback. Without a script, the practice runs the built-in review.{" "}
-										<DocLink doc="practiceScriptGuide">Write a practice script</DocLink>.
+							<section className="space-y-4" aria-labelledby="practice-review-heading">
+								<div>
+									<h2 id="practice-review-heading" className="text-lg font-semibold">
+										When this practice is reviewed
+									</h2>
+									<p className="text-sm text-muted-foreground">
+										A practice is reviewed on the events you choose, and only when it applies. If a
+										way of working needs a different judgment at a different event, make it a second
+										practice.
 									</p>
-									<CodeEditor
-										value={draft.script}
-										onChange={(script) => update({ script })}
-										language="typescript"
-										ariaLabel="Practice script"
-										className="h-[400px]"
-										readOnly={formDisabled}
+								</div>
+
+								{itemType ? (
+									<PracticeReviewSettingsEditor
+										itemType={itemType}
+										value={draft.settings}
+										onChange={(settings) => update({ settings })}
+										reviewedBy={draft.reviewedBy.by}
+										feedbackOnWork={itemType.feedbackOnWork && draft.about === "AUTHOR"}
+										aboutADeveloper={draft.about !== null}
+										error={shown?.settings?.message}
+										errorFocusId={shown?.settings?.focusId}
+										disabled={formDisabled}
 									/>
-									{hasText(fieldError(FIELD_IDS.script)) && (
-										<FieldError id={FIELD_IDS.script}>{fieldError(FIELD_IDS.script)}</FieldError>
-									)}
-								</CollapsibleSection>
-							</>
-						)}
+								) : (
+									<p className="text-sm text-muted-foreground">
+										This practice reviews a kind of work this instance no longer offers, so its
+										review settings cannot be changed here.
+									</p>
+								)}
 
-						{afterFields}
+								{itemType && (
+									<AboutField
+										itemType={itemType}
+										about={draft.about}
+										onChange={(about) => update({ about })}
+										error={fieldError(FIELD_IDS.about)}
+									/>
+								)}
 
-						<Separator />
-
-						<CollapsibleSection
-							title="Technical settings"
-							subtitle="Identifier and line notes"
-							open={showTechnical}
-							onOpenChange={setShowTechnical}
-						>
-							<PracticeIdentifierField
-								mode={mode}
-								name={draft.name}
-								slug={draft.slug}
-								error={fieldError(FIELD_IDS.slug)}
-								onChange={(slug) => update({ slug })}
-							/>
-							<Field orientation="horizontal">
-								<Switch
-									id="practice-line-notes"
-									checked={draft.lineNotes}
+								<PracticeAppliesWhenEditor
+									id={FIELD_IDS.appliesWhen}
+									value={draft.appliesWhen}
+									onChange={(appliesWhen) => update({ appliesWhen })}
+									itemType={itemType}
 									disabled={formDisabled}
-									onCheckedChange={(lineNotes) => update({ lineNotes })}
-									aria-describedby="practice-line-notes-description"
+									error={fieldError(FIELD_IDS.appliesWhen)}
 								/>
-								<FieldContent>
-									<FieldLabel htmlFor="practice-line-notes">Line notes</FieldLabel>
-									<FieldDescription id="practice-line-notes-description">
-										Show this practice’s feedback beside the lines it is about. Off keeps it in the
-										summary.
-									</FieldDescription>
-								</FieldContent>
-							</Field>
-						</CollapsibleSection>
-					</div>
-				</fieldset>
-			</DrawerBody>
 
-			<DrawerFooter>
-				{cancelAction}
-				<Button pending={isPending} type="submit" disabled={formDisabled || isSubmitDisabled}>
-					{submitLabel(mode, isPending)}
-				</Button>
-			</DrawerFooter>
-		</form>
+								{draft.appliesWhen.clauses.length > 0 && (
+									<TextField
+										id={FIELD_IDS.otherwise}
+										label="Otherwise *"
+										value={draft.appliesWhen.otherwise}
+										onChange={(otherwise) =>
+											update({ appliesWhen: { ...draft.appliesWhen, otherwise } })
+										}
+										placeholder="e.g. the change touches no Swift source file"
+										description="Why the practice does not apply when no condition holds. Developers and admins read it."
+										error={fieldError(FIELD_IDS.otherwise)}
+									/>
+								)}
+							</section>
+
+							{automated && (
+								<>
+									<Separator />
+									<CollapsibleSection
+										title="Script"
+										subtitle={
+											hasText(draft.script.trim())
+												? "The practice script that reviews this practice."
+												: "Built-in. Add a practice script to review this practice your own way."
+										}
+										open={showScript}
+										onOpenChange={setShowScript}
+									>
+										<p className="max-w-2xl text-sm text-muted-foreground">
+											TypeScript that reviews this practice and returns its candidate observation.
+											It can decide in code, or prepare places for the review to decide. It never
+											writes feedback. Without a script, the practice runs the built-in review.{" "}
+											<DocLink doc="practiceScriptGuide">Write a practice script</DocLink>.
+										</p>
+										<CodeEditor
+											value={draft.script}
+											onChange={(script) => update({ script })}
+											language="typescript"
+											ariaLabel="Practice script"
+											className="h-[400px]"
+											readOnly={formDisabled}
+										/>
+										{hasText(fieldError(FIELD_IDS.script)) && (
+											<FieldError id={FIELD_IDS.script}>{fieldError(FIELD_IDS.script)}</FieldError>
+										)}
+									</CollapsibleSection>
+								</>
+							)}
+
+							{afterFields}
+
+							<Separator />
+
+							<CollapsibleSection
+								title="Technical settings"
+								subtitle="Identifier and line notes"
+								open={showTechnical}
+								onOpenChange={setShowTechnical}
+							>
+								<PracticeIdentifierField
+									mode={mode}
+									name={draft.name}
+									slug={draft.slug}
+									error={fieldError(FIELD_IDS.slug)}
+									onChange={(slug) => update({ slug })}
+								/>
+								<Field orientation="horizontal">
+									<Switch
+										id="practice-line-notes"
+										checked={draft.lineNotes}
+										disabled={formDisabled}
+										onCheckedChange={(lineNotes) => update({ lineNotes })}
+										aria-describedby="practice-line-notes-description"
+									/>
+									<FieldContent>
+										<FieldLabel htmlFor="practice-line-notes">Line notes</FieldLabel>
+										<FieldDescription id="practice-line-notes-description">
+											Show this practice’s feedback beside the lines it is about. Off keeps it in
+											the summary.
+										</FieldDescription>
+									</FieldContent>
+								</Field>
+							</CollapsibleSection>
+						</div>
+					</fieldset>
+				</DrawerBody>
+
+				<DrawerFooter>
+					{cancelAction}
+					<Button pending={isPending} type="submit" disabled={formDisabled || isSubmitDisabled}>
+						{submitLabel(mode, isPending)}
+					</Button>
+				</DrawerFooter>
+			</form>
+		</>
 	);
 }
 

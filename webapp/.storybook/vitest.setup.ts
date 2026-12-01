@@ -1,4 +1,4 @@
-import { clearAllMocks } from "storybook/test";
+import { clearAllMocks, configure } from "storybook/test";
 import { afterEach, beforeEach, type MockInstance, vi } from "vitest";
 
 import { ANIMATION_TIME_ATTRIBUTE } from "@/stories/animation-time";
@@ -16,11 +16,13 @@ const KEY_ERRORS = [
  * Every animation and transition here ends the moment it starts. A zero-duration animation applies its
  * end state when the style resolves, so an overlay never shows the opacity-0 first frame of its fade, in
  * which `toBeVisible()` reads it as hidden and fails by chance. The emulated reduced motion keeps fades,
- * so it does not prevent that frame. Base UI's mount and unmount waits on `getAnimations()` resolve at
+ * so it does not prevent that frame. UI SDK's mount and unmount waits on `getAnimations()` resolve at
  * once. Two kinds of story still need time:
  * - one that tests a transition itself opts out with `withAnimationTime`;
- * - one that tests an overlay's arrival through Base UI's `data-starting-style` frame, a lifecycle marker
+ * - one that tests an overlay's arrival through UI SDK's `data-starting-style` frame, a lifecycle marker
  *   rather than a duration, waits with `expectSettledVisible`.
+ * A popup holds that frame's styles until the next one, whatever the duration, so here the frame
+ * starts opaque. Reduced motion leaves only the fade, and `translate` also centres a dialog.
  */
 if (document.head.querySelector("style[data-story-no-animation-time]") === null) {
 	const style = document.createElement("style");
@@ -31,6 +33,9 @@ if (document.head.querySelector("style[data-story-no-animation-time]") === null)
 	animation-delay: 0s !important;
 	transition-duration: 0s !important;
 	transition-delay: 0s !important;
+}
+${scope} [data-starting-style] {
+	opacity: 1 !important;
 }`;
 	document.head.append(style);
 }
@@ -40,6 +45,28 @@ declare global {
 }
 // A UI SDK development warning, such as a control without a name, fails the test that caused it.
 globalThis.__UI_SDK_STRICT__ = true;
+
+// UI SDK moves a drawer with the Web Animations API, which the stylesheet above cannot reach, so its
+// timing is zeroed here too. `isolate: false` runs every story file in one page, so this patches once.
+// oxlint-disable-next-line typescript/unbound-method -- called below with each element as `this`.
+const timedAnimate = Element.prototype.animate;
+function animateWithoutTime(
+	this: Element,
+	keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+	options?: number | KeyframeAnimationOptions,
+): Animation {
+	if (document.documentElement.hasAttribute(ANIMATION_TIME_ATTRIBUTE)) {
+		return timedAnimate.call(this, keyframes, options);
+	}
+	const timing = typeof options === "object" ? options : {};
+	return timedAnimate.call(this, keyframes, { ...timing, duration: 0, delay: 0 });
+}
+if (timedAnimate.name !== animateWithoutTime.name) {
+	Element.prototype.animate = animateWithoutTime;
+}
+
+// UI SDK keeps closed content such as a tooltip in the page with `hidden`, which no reader sees.
+configure({ defaultIgnore: "script, style, [hidden], [hidden] *" });
 
 let consoleErrors: MockInstance | undefined;
 

@@ -3,6 +3,17 @@ export function precedes(earlier: Node, later: Node): boolean {
 	return (earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
 
+/** The text a reader sees: a closed tooltip that UI SDK keeps inside the element carries `hidden`. */
+export function visibleText(element: Element): string {
+	const copy = element.cloneNode(true);
+	if (copy instanceof Element) {
+		for (const hidden of copy.querySelectorAll("[hidden]")) {
+			hidden.remove();
+		}
+	}
+	return copy.textContent ?? "";
+}
+
 /**
  * The rendered size, in CSS pixels, of the largest `font-size` label in the SVG under `picture`:
  * the label's canvas units scaled by how wide the SVG draws against its viewBox.
