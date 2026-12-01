@@ -144,15 +144,19 @@ export default function Header({
 						<Tooltip>
 							<TooltipTrigger
 								render={
-									// Focusable, so a keyboard reader can open the tooltip and read a name cut short.
+									// A button, so a keyboard reader can open the tooltip and read a name cut short, and
+									// the label names it.
 									<Badge
 										variant="muted"
-										tabIndex={0}
+										render={<button type="button" />}
 										className="hidden max-w-48 @4xl/header:inline-flex"
 									/>
 								}
 							>
-								<span className={cn("size-1.5 shrink-0 rounded-full", ENV_DOT[badge.tone])} />
+								<span
+									aria-hidden
+									className={cn("size-1.5 shrink-0 rounded-full", ENV_DOT[badge.tone])}
+								/>
 								{/* A long name is cut short here; the tooltip and the accessible name keep all of it. */}
 								<span className="min-w-0 truncate">{badge.label}</span>
 							</TooltipTrigger>
