@@ -78,6 +78,21 @@ class AccountRecoveryAdapterIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheSessionThatAnAccountRevocationKept() {
+        long account = account("Restored signed-out-elsewhere owner");
+        Instant through = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MICROS);
+        UUID kept = session(account, through.minus(Duration.ofMinutes(10)));
+        UUID other = session(account, through.minus(Duration.ofMinutes(10)));
+
+        restored.revokeAgain(account, through, "ACCOUNT", null, null, kept);
+
+        assertThat(sessionRevokedAt(kept))
+                .as("the session that signed out everywhere else")
+                .isNull();
+        assertThat(sessionRevokedAt(other)).isEqualTo(through);
+    }
+
+    @Test
     void shouldRevokeAgainTheOneSessionOrTokenThatTheRevocationNamed() {
         long account = account("Restored device owner");
         Instant through = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MICROS);

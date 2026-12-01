@@ -80,12 +80,12 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
 | `ACCOUNT_SUSPENDED` | `accountId` | the journal event |
-| `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the journal event |
+| `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
 
 Each ID in the references is the internal ID that the event names.
 A workspace, connection, account or Slack message ID is a whole number.
-An entry, record, version or team ID is a UUID.
+An entry, record, version, team, session, token or grant ID is a UUID.
 The log events never carry the words of a message, a goal or a document.
 
 Rules for these kinds:
@@ -319,7 +319,10 @@ Silence it in your Alertmanager for the time of the recovery.
    The `person_data.recovery.completed` record counts the declared facts and the replayed facts.
    A fact that the restored journal already held, or that was recorded before its prune boundary, did not replay.
 2. The recovery Pod log has no `person_data.recovery.failed` record.
-3. The server Deployment has no `erasure-recovery` profile and no manifest mount.
+3. At least one instance admin account is active.
+   An unblock after the recovery point has no fact, so recovery blocks that account again.
+   Unblock it again in the instance admin console.
+4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
 
 ## Troubleshooting
 
