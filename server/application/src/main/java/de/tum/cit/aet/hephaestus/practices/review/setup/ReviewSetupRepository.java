@@ -108,7 +108,7 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
     @Query(value = """
         SELECT p.id || ':' || p.current_version_id
           FROM review_setup_practice sp
-          JOIN practice p ON p.id = sp.practice_id AND p.workspace_id = sp.workspace_id
+          JOIN practice p ON p.id = sp.practice_id AND p.workspace_id = sp.workspace_id AND p.state = 'ACTIVE'
          WHERE sp.setup_id = :setupId AND sp.workspace_id = :workspaceId
          ORDER BY p.id
         """, nativeQuery = true)

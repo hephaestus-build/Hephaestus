@@ -57,7 +57,10 @@ public class ReviewRequestPolicy {
         int quota = properties.maxRequestsPerRequesterPerHour();
         return quota > 0
                 && reviews.countByWorkspaceIdAndRequestedByIdAndOriginAndCreatedAtGreaterThanEqual(
-                                workspaceId, accountId, ReviewOrigin.REQUEST, clock.instant().minus(Duration.ofHours(1)))
+                                workspaceId,
+                                accountId,
+                                ReviewOrigin.REQUEST,
+                                clock.instant().minus(Duration.ofHours(1)))
                         >= quota;
     }
 }

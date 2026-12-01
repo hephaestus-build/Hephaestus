@@ -45,8 +45,7 @@ class TeamReviewRequestService implements TeamReviewRequests {
     private record Checked(UUID setupId, UUID key) {}
 
     @Override
-    public UUID request(
-            long workspaceId, UUID teamId, long accountId, UUID versionId, @Nullable UUID expectedSetupId) {
+    public UUID request(long workspaceId, UUID teamId, long accountId, UUID versionId, @Nullable UUID expectedSetupId) {
         var checked = transactions.read(() -> check(workspaceId, teamId, accountId, versionId, expectedSetupId));
         try {
             return requests.request(new SetupReviewRequest(
@@ -72,8 +71,7 @@ class TeamReviewRequestService implements TeamReviewRequests {
         if (!accounts.find(accountId).map(AccountDirectory.AccountView::active).orElse(false)) throw notFound();
         if (!memberships.isCurrentMember(workspaceId, teamId, accountId)) throw notFound();
         Long teamItem = versions.itemsOf(workspaceId, List.of(versionId)).get(versionId);
-        if (teamItem == null || !teamItems.teamOf(workspaceId, teamItem).equals(Optional.of(teamId)))
-            throw notFound();
+        if (teamItem == null || !teamItems.teamOf(workspaceId, teamItem).equals(Optional.of(teamId))) throw notFound();
         var ref = new SubmittedVersions.Ref(teamItem, versionId);
         switch (versions.states(workspaceId, List.of(ref)).getOrDefault(ref, SubmittedVersions.State.UNKNOWN)) {
             case AVAILABLE -> {}
@@ -82,7 +80,8 @@ class TeamReviewRequestService implements TeamReviewRequests {
         }
         // The course's team AI rule (ADR 0165, P2), asked before any review, job or quota row exists.
         if (!teamAi.permitsTeamWork(workspaceId))
-            throw new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, TeamAiPermission.NOT_PERMITTED);
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, TeamAiPermission.NOT_PERMITTED);
         UUID setupId = setups.findStandingOfTeam(workspaceId, teamId).stream()
                 .map(ReviewSetupRepository.Offered::getId)
                 .findFirst()

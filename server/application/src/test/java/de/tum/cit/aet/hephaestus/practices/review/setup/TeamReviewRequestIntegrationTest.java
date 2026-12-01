@@ -250,9 +250,15 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         long member = member(bare);
         var theirs = submit(member, bare);
 
-        request(member, bare, theirs.versionId(), setup).expectStatus().isNotFound().expectBody(Void.class);
+        request(member, bare, theirs.versionId(), setup)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         withdraw(bare);
-        request(member, bare, theirs.versionId(), setup).expectStatus().isNotFound().expectBody(Void.class);
+        request(member, bare, theirs.versionId(), setup)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team);
 
         request(alice, version).expectStatus().isNotFound().expectBody(Void.class);
@@ -264,7 +270,10 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         var version = submit(alice);
         offered(team, practice());
 
-        request(alice, team, version.versionId(), setup).expectStatus().isNotFound().expectBody(Void.class);
+        request(alice, team, version.versionId(), setup)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
 
         assertThat(reviewsOf(version)).isEmpty();
     }
@@ -275,12 +284,13 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", alice);
 
         assertThat(directory.find(alice)).isPresent();
-        var refusal = catchThrowable(
-                () -> teamReviewRequests.request(workspace(), team, alice, version.versionId(), null));
+        var refusal =
+                catchThrowable(() -> teamReviewRequests.request(workspace(), team, alice, version.versionId(), null));
 
-        assertThat(refusal).isInstanceOfSatisfying(ErrorResponseException.class, refused -> assertThat(
-                        refused.getStatusCode().value())
-                .isEqualTo(404));
+        assertThat(refusal)
+                .isInstanceOfSatisfying(
+                        ErrorResponseException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(404));
         assertThat(reviewsOf(version)).isEmpty();
     }
 
@@ -363,7 +373,8 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
 
         UUID review = requested(alice, version);
 
-        var job = jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(review, workspace()).getFirst();
+        var job = jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(review, workspace())
+                .getFirst();
         assertThat(aiPolicy.binding(job))
                 .isPresent()
                 .get()
@@ -372,8 +383,8 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID requested(long account, Submitted version) {
-        return UUID.fromString(String.valueOf(json(request(account, version).expectStatus().isOk())
-                .get("reviewId")));
+        return UUID.fromString(String.valueOf(
+                json(request(account, version).expectStatus().isOk()).get("reviewId")));
     }
 
     private WebTestClient.ResponseSpec request(long account, Submitted version) {
@@ -389,8 +400,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     private static Map<String, Object> json(WebTestClient.ResponseSpec response) {
-        return Objects.requireNonNull(response
-                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+        return Objects.requireNonNull(response.expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .returnResult()
                 .getResponseBody());
     }
@@ -454,8 +464,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         // Each version differs, because a submission equal to the head returns the head.
         String text = """
                 {"normalizer":"figma-selection/1","elements":[\
-                {"id":"1:1","kind":"sticky","parent":null,"text":"Return the cup at counter %d"}],"limitations":[]}"""
-                .formatted(documents++);
+                {"id":"1:1","kind":"sticky","parent":null,"text":"Return the cup at counter %d"}],"limitations":[]}""".formatted(documents++);
         byte[] document = text.getBytes(StandardCharsets.UTF_8);
         return submissions.submit(
                 new Sender(workspace(), teamId, account),
@@ -478,13 +487,13 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     private void end(UUID review, String status) {
-        @Nullable String reason =
-                switch (status) {
-                    case "FAILED" -> "EXECUTION_FAILED";
-                    case "PARTIAL" -> "TIMED_OUT";
-                    case "CANCELLED" -> "CANCELLED_BY_ADMIN";
-                    default -> null;
-                };
+        @Nullable
+        String reason = switch (status) {
+            case "FAILED" -> "EXECUTION_FAILED";
+            case "PARTIAL" -> "TIMED_OUT";
+            case "CANCELLED" -> "CANCELLED_BY_ADMIN";
+            default -> null;
+        };
         jdbc.update(
                 "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE id = ?",
                 status,

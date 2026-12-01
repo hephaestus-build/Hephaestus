@@ -86,7 +86,9 @@ public class SetupReviewRequests {
         if (teamItem == null) throw ineligible("This version is not available for review.");
         UUID team = teams.teamOf(workspaceId, teamItem)
                 .orElseThrow(() -> ineligible("This version is not available for review."));
-        if (!transactions.read(() -> setups.findTeamIds(workspaceId, request.setupId())).contains(team))
+        if (!transactions
+                .read(() -> setups.findTeamIds(workspaceId, request.setupId()))
+                .contains(team))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.SETUP_UNAVAILABLE, "This review setup does not exist.");
         var reviewed = items.findSource(workspaceId, setup.itemKind(), teamItem)

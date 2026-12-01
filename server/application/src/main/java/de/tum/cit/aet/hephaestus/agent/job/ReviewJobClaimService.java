@@ -254,9 +254,7 @@ public class ReviewJobClaimService {
         if (refused) {
             if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.TEAM_AI_NOT_PERMITTED);
             job.cancel(
-                    ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED,
-                    TeamAiPermission.NOT_PERMITTED,
-                    Instant.now());
+                    ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, TeamAiPermission.NOT_PERMITTED, Instant.now());
             jobRepository.save(job);
             jobTelemetry.claimRefused("team_ai_not_permitted");
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
