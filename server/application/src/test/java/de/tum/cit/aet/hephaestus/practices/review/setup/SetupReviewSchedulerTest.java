@@ -23,8 +23,11 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewCadence;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.practices.spi.SetupReviewRequest;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -58,7 +61,27 @@ class SetupReviewSchedulerTest {
             reviews,
             scope,
             spend,
-            new ReviewBatchProperties(25, Duration.ofDays(400), 5000, Duration.ofDays(90)));
+            new ReviewBatchProperties(25, Duration.ofDays(400), 5000, Duration.ofDays(90)),
+            new Clock() {
+                @Override
+                public ZoneId getZone() {
+                    return ZoneOffset.UTC;
+                }
+
+                @Override
+                public Clock withZone(ZoneId zone) {
+                    return this;
+                }
+
+                @Override
+                public Instant instant() {
+                    return clockAt;
+                }
+            });
+
+    /** What the scheduler's clock reads: a request may move it on. */
+    private Instant clockAt = Instant.parse("2026-12-02T06:01:00Z");
+
     private final UUID setup = UUID.randomUUID();
 
     /** The reviews that each key started, and what each one spent: the whole cap it was given. */
@@ -206,6 +229,18 @@ class SetupReviewSchedulerTest {
         scheduler.run(DUE.plusSeconds(60));
 
         verify(requests, never()).request(any(), any());
+    }
+
+    @Test
+    void shouldStopBetweenRepositoriesOnceTheTickHasUsedItsTime() {
+        when(requests.request(any(), any())).thenAnswer(call -> {
+            clockAt = clockAt.plus(Duration.ofMinutes(6));
+            throw new IllegalStateException("The mirror fetch timed out.");
+        });
+
+        scheduler.run(DUE.plusSeconds(60));
+
+        assertThat(askedRepositories(1)).containsExactly(11L);
     }
 
     @Test
