@@ -64,6 +64,31 @@ erDiagram
         BOOLEAN bounded "NOT NULL"
     }
 
+    MentorCheckIn {
+        UUID id PK,UK
+        BIGINT account_id FK,UK "NOT NULL"
+        UUID request_id UK "NOT NULL"
+        UUID goal_id
+        VARCHAR(9) weekday "NOT NULL"
+        TIME local_time "NOT NULL"
+        VARCHAR(64) time_zone "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    MentorCheckInOccurrence {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        UUID check_in_id FK,UK "NOT NULL"
+        VARCHAR(64) due_key UK "NOT NULL"
+        TIMESTAMPTZ due_at "NOT NULL"
+        VARCHAR(16) outcome "NOT NULL"
+        VARCHAR(64) reason
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
     MentorEvent {
         UUID id PK
         BIGINT account_id FK
@@ -149,6 +174,7 @@ erDiagram
         UUID team_id PK,FK
     }
 
+    Account["Account · Core"]
     ProjectTeam["ProjectTeam · Project Teams"]
     Review["Review · Practices"]
     Workspace["Workspace · Workspace (Tenancy)"]
@@ -166,6 +192,8 @@ erDiagram
     ProjectTeam ||--o{ MentorAttempt : has
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : account_id
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : team_id
+    Account ||--o{ MentorCheckIn : has
+    MentorCheckIn ||--o{ MentorCheckInOccurrence : references
     MentorRequest ||--o{ MentorEvent : account_id
     MentorRequest ||--o{ MentorEvent : team_id
     MentorSource ||--o{ MentorEvent : account_id
@@ -186,6 +214,7 @@ erDiagram
     classDef metadataEntity stroke-width:1px
     classDef referenceEntity stroke-dasharray:5 5
 
+    class Account referenceEntity
     class ProjectTeam referenceEntity
     class Review referenceEntity
     class Workspace referenceEntity

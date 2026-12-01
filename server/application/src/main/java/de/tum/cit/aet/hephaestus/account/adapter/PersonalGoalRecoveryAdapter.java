@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.account.adapter;
 
+import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -20,11 +22,17 @@ public class PersonalGoalRecoveryAdapter implements RestoredRecordDeletions {
     private final JdbcTemplate jdbc;
     private final OwnerScope owners;
     private final TransactionTemplate transactions;
+    private final List<PersonalGoalForgetContributor> forgetContributors;
 
-    public PersonalGoalRecoveryAdapter(JdbcTemplate jdbc, OwnerScope owners, PlatformTransactionManager manager) {
+    public PersonalGoalRecoveryAdapter(
+            JdbcTemplate jdbc,
+            OwnerScope owners,
+            PlatformTransactionManager manager,
+            List<PersonalGoalForgetContributor> forgetContributors) {
         this.jdbc = jdbc;
         this.owners = owners;
         this.transactions = new TransactionTemplate(manager);
+        this.forgetContributors = forgetContributors;
     }
 
     @Override
@@ -44,9 +52,13 @@ public class PersonalGoalRecoveryAdapter implements RestoredRecordDeletions {
                 .stream()
                 .filter(ids::contains)
                 .findFirst()
-                .ifPresent(goalId -> jdbc.update("""
-                        UPDATE personal_goal SET words = NULL, revision = revision + 1
-                        WHERE account_id = ? AND goal_id = ? AND words IS NOT NULL
-                        """, accountId, goalId));
+                .ifPresent(goalId -> {
+                    jdbc.update("""
+                            UPDATE personal_goal SET words = NULL, revision = revision + 1
+                            WHERE account_id = ? AND goal_id = ? AND words IS NOT NULL
+                            """, accountId, goalId);
+                    // The restore brought back the records about the goal too; the Forget removes them again.
+                    forgetContributors.forEach(contributor -> contributor.goalForgotten(accountId, goalId));
+                });
     }
 }

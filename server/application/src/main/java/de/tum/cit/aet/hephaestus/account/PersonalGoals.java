@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.account;
 
+import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataErasureAudit;
@@ -7,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ public class PersonalGoals {
     private final PersonDataWriteFence writeFence;
     private final PrivacyJournal journal;
     private final PersonDataErasureAudit erasureAudit;
+    private final List<PersonalGoalForgetContributor> forgetContributors;
 
     @Transactional(readOnly = true)
     public PersonalGoalDTO read(PersonAct act) {
@@ -58,6 +61,7 @@ public class PersonalGoals {
             requireRevision(goal, revision);
             goal.forget();
             goals.saveAndFlush(goal);
+            forgetContributors.forEach(contributor -> contributor.goalForgotten(owner, id));
             journal.record(id, PrivacyJournalKind.RECORD_DELETED, refs);
         }
         erasureAudit.requestedByOwner(owner);

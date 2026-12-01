@@ -141,7 +141,7 @@ function generateRelationshipLabel(
 	return "references";
 }
 
-function formatDataType(
+export function formatDataType(
 	dataType: string,
 	charMaxLen: number | null,
 	numPrecision: number | null,
@@ -158,7 +158,9 @@ function formatDataType(
 		"timestamp without time zone": "TIMESTAMP",
 		"timestamp with time zone": "TIMESTAMPTZ",
 		date: "DATE",
-		time: "TIME",
+		// information_schema spells each type out; an ERD attribute type must be one word.
+		"time without time zone": "TIME",
+		"time with time zone": "TIMETZ",
 		numeric: "NUMERIC",
 		decimal: "DECIMAL",
 		real: "REAL",

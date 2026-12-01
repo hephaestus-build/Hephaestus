@@ -98,6 +98,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .containsExactlyInAnyOrder(
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
+                        "mentor_check_in",
+                        "mentor_check_in_occurrence",
                         "mentor_attempt",
                         "mentor_attempt_basis",
                         "mentor_attempt_basis_edge",

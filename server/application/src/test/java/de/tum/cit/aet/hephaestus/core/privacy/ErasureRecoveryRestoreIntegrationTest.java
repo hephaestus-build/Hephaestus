@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
@@ -335,6 +336,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(exportStatus(export)).isEqualTo("EXPIRED");
 
         seedGoal(goal, words, 1);
+        UUID checkIn = seedCheckInAbout(goal);
         restoreExports(exports);
         restoreJournal(journal);
         assertThat(exportStatus(export)).isEqualTo("READY");
@@ -354,6 +356,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                             goal,
                             ownerAccount))
                     .isTrue();
+            assertThat(jdbc.queryForList("SELECT id FROM mentor_check_in WHERE id = ?", UUID.class, checkIn))
+                    .as("the restored check-in about the forgotten goal goes again")
+                    .isEmpty();
         });
 
         UUID replacement = UUID.randomUUID();
@@ -368,6 +373,20 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                             replacement))
                     .isEqualTo("A new goal");
         });
+    }
+
+    /** A check-in that follows up the goal, as the backup holds it. */
+    private UUID seedCheckInAbout(UUID goal) {
+        UUID id = UUID.randomUUID();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            beans.getBean(OwnerScope.class).ofJob(ownerAccount);
+            jdbc.update("""
+                    INSERT INTO mentor_check_in(id, account_id, request_id, goal_id, weekday, local_time, time_zone,
+                        state, revision, created_at, updated_at)
+                    VALUES (?, ?, gen_random_uuid(), ?, 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())
+                    """, id, ownerAccount, goal);
+        });
+        return id;
     }
 
     private void seedGoal(UUID id, String words, long revision) {
@@ -1017,7 +1036,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                             jdbc,
                                             beans.getBean(RestoredMessageDeletions.class),
                                             new PersonalGoalRecoveryAdapter(
-                                                    jdbc, beans.getBean(OwnerScope.class), transactions),
+                                                    jdbc,
+                                                    beans.getBean(OwnerScope.class),
+                                                    transactions,
+                                                    beans.getBeanProvider(PersonalGoalForgetContributor.class)
+                                                            .orderedStream()
+                                                            .toList()),
                                             beans.getBean(RestoredTeamWork.class),
                                             beans.getBean(RestoredTeamProjects.class)),
                                     beans.getBean(RestoredSlackChannelErasures.class),

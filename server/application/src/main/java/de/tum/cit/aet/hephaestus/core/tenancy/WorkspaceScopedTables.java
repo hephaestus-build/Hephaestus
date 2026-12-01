@@ -72,6 +72,9 @@ public class WorkspaceScopedTables {
             "account_export",
             // Account-owned personal goal. Its access boundary is the PostgreSQL owner policy.
             "personal_goal",
+            // A person's agreed check-ins and their occurrences: account-owned, with no workspace.
+            "mentor_check_in",
+            "mentor_check_in_occurrence",
             // The personal mentor's intake rows: account-owned under row-level security.
             "mentor_attempt",
             "mentor_attempt_basis",

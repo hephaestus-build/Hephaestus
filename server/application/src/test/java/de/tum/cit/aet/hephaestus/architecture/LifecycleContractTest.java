@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamVersionState;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSource;
 import de.tum.cit.aet.hephaestus.practices.advice.AdviceState;
@@ -68,6 +69,10 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Set.of(MentorAttempt.State.ENDED)),
                 new Contract<>(
                         MentorSource.State.class, Set.of(MentorSource.State.LIVE), Set.of(MentorSource.State.DELETED)),
+                new Contract<>(
+                        MentorCheckIn.State.class,
+                        Set.of(MentorCheckIn.State.ACTIVE),
+                        Set.of(MentorCheckIn.State.STOPPED)),
                 new Contract<>(
                         MentorRequest.State.class,
                         Set.of(MentorRequest.State.OPEN),
