@@ -118,6 +118,9 @@ export const BodyIsNamedByTheTitle: Story = {
 };
 
 export const DismissedLevelSlidesOut: Story = {
+	// The play reads the exit while it runs, so the exit needs its own time. Without it, the level is
+	// gone a frame or two after the click, which a slow runner can take before the check.
+	decorators: [withAnimationTime()],
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("practice · describe-what-and-why"));
 		const popup = popupAt(0);
