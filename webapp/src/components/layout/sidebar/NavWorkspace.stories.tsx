@@ -1,19 +1,17 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { NavWorkspace } from "./NavWorkspace";
 import { withSidebarFrame } from "./sidebar-story-frame";
 
-const meta = {
+const meta = preview.meta({
 	component: NavWorkspace,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { workspaceSlug: "aet", practicesEnabled: true },
 	decorators: [withSidebarFrame],
-} satisfies Meta<typeof NavWorkspace>;
-export default meta;
-type Story = StoryObj<typeof meta>;
-export const Default: Story = {
+});
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Workspace" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Teams" })).toHaveAttribute(
@@ -21,8 +19,8 @@ export const Default: Story = {
 			"/w/aet/teams",
 		);
 	},
-};
-export const PracticesOff: Story = {
+});
+export const PracticesOff = meta.story({
 	args: { practicesEnabled: false },
 	play: async ({ canvas }) => {
 		await expect(
@@ -30,4 +28,4 @@ export const PracticesOff: Story = {
 		).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "Workspace activity" })).toBeVisible();
 	},
-};
+});

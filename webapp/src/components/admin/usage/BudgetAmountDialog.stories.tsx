@@ -1,10 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectAmountRejected } from "@/stories/budget-amount-field";
 import { expectSettledVisible } from "@/stories/overlay";
 
-import { BudgetAmountDialog } from "./BudgetAmountDialog";
+import { BudgetAmountDialog, type BudgetAmountDialogProps } from "./BudgetAmountDialog";
 import type { Fx } from "./fx";
 
 const capDialog = async () => within(await screen.findByRole("dialog"));
@@ -16,7 +17,7 @@ const EUR: Fx = {
 	source: "ECB",
 };
 
-const meta = {
+const meta = preview.meta({
 	component: BudgetAmountDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -33,28 +34,25 @@ const meta = {
 		onOpenChange: fn(),
 		onSubmit: fn(),
 	},
-} satisfies Meta<typeof BudgetAmountDialog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const WithExistingCap = meta.story();
 
-export const WithExistingCap: Story = {};
-
-export const Uncapped: Story = {
+export const Uncapped = meta.story({
 	args: { currentValueUsd: null },
-};
+});
 
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { isPending: true },
-};
+});
 
-export const ServerRejection: Story = {
+export const ServerRejection = meta.story({
 	args: { serverError: "Monthly cap must not exceed 99999999.99." },
-};
+});
 
 const rejects =
-	(typed: string, reason: RegExp): Story["play"] =>
-	async ({ args }) =>
+	(typed: string, reason: RegExp) =>
+	async ({ args }: StoryContext<BudgetAmountDialogProps>) =>
 		expectAmountRejected({
 			fieldLabel: /monthly cap/iu,
 			submitLabel: /save cap/iu,
@@ -63,15 +61,15 @@ const rejects =
 			onSubmit: args.onSubmit,
 		});
 
-export const InvalidEmptyValue: Story = { play: rejects("", /enter an amount/iu) };
+export const InvalidEmptyValue = meta.story({ play: rejects("", /enter an amount/iu) });
 
 /** Rejected in the field, not by a native browser bubble. */
-export const InvalidSubCentValue: Story = { play: rejects("25.005", /two decimal places/iu) };
+export const InvalidSubCentValue = meta.story({ play: rejects("25.005", /two decimal places/iu) });
 
-export const InvalidNegativeValue: Story = { play: rejects("-5", /\$0 or more/iu) };
+export const InvalidNegativeValue = meta.story({ play: rejects("-5", /\$0 or more/iu) });
 
 /** The estimate rounds to whole units: to the cent beside a round `$50` it would overclaim. */
-export const WithLiveCurrencyHint: Story = {
+export const WithLiveCurrencyHint = meta.story({
 	args: { currentValueUsd: 50, fx: EUR, isCurrentMonth: true },
 	play: async ({ args }) => {
 		const dialog = await capDialog();
@@ -88,21 +86,21 @@ export const WithLiveCurrencyHint: Story = {
 		await expect(dialog.queryByText(/at today’s rate/u)).toBeNull();
 		await expect(args.onSubmit).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const OnAClosedMonthTheHintIsWithdrawn: Story = {
+export const OnAClosedMonthTheHintIsWithdrawn = meta.story({
 	args: { currentValueUsd: 50, fx: EUR, isCurrentMonth: false },
-};
+});
 
-export const WithoutCurrencyHint: Story = {
+export const WithoutCurrencyHint = meta.story({
 	play: async () => {
 		const dialog = await capDialog();
 		await expect(dialog.queryByText(/at today’s rate/u)).toBeNull();
 	},
-};
+});
 
 /** `0` is an amount, not the empty field it resembles — and not a second way to remove a cap. */
-export const ZeroPausesImmediately: Story = {
+export const ZeroPausesImmediately = meta.story({
 	play: async ({ args }) => {
 		const dialog = await capDialog();
 		const input = dialog.getByLabelText(/monthly cap/iu);
@@ -115,4 +113,4 @@ export const ZeroPausesImmediately: Story = {
 		dialog.getByRole("button", { name: /remove cap/iu });
 		await expect(args.onSubmit).toHaveBeenCalledWith(0);
 	},
-};
+});

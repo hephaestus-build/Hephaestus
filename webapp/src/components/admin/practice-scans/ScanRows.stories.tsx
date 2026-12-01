@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Table, TableHeader, TableRow } from "@/components/ui/table";
 import { withStandardPage } from "@/stories/decorators";
@@ -16,7 +16,7 @@ import {
 } from "./fixtures";
 import { ScanColumnHeads, ScanRows } from "./ScanRows";
 
-const meta = {
+const meta = preview.meta({
 	component: ScanRows,
 	decorators: [withStandardPage],
 	args: {
@@ -35,12 +35,9 @@ const meta = {
 		</Table>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof ScanRows>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const rows = canvas.getAllByRole("row").slice(1);
 		await expect(rows).toHaveLength(5);
@@ -64,10 +61,10 @@ export const Default: Story = {
 		const problems = within(complete).getAllByRole("cell")[6];
 		await expect(problems && getComputedStyle(problems).textAlign).toBe(headAlign);
 	},
-};
+});
 
 /** A team scan names the repository by its kind only and shows no counts, never zeros. */
-export const TeamScan: Story = {
+export const TeamScan = meta.story({
 	args: { scans: [teamScan(COMPLETE_SCAN), COMPLETE_SCAN] },
 	play: async ({ canvas }) => {
 		const [team, shown] = canvas.getAllByRole("row").slice(1);
@@ -79,4 +76,4 @@ export const TeamScan: Story = {
 		await expect(within(team).getAllByText("Not counted")).toHaveLength(3);
 		await expect(within(shown).queryByText("Not counted")).not.toBeInTheDocument();
 	},
-};
+});

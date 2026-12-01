@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import { ConsentStateBadge } from "./consent-terms";
 
@@ -8,7 +8,7 @@ import { ConsentStateBadge } from "./consent-terms";
  * row and the history sheet — a state can never be spelled "Monitoring" in one place and "ACTIVE"
  * in another. The wire enum is never shown; only the humanised label.
  */
-const meta = {
+const meta = preview.meta({
 	component: ConsentStateBadge,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -20,25 +20,22 @@ const meta = {
 			description: "The per-channel consent lifecycle state.",
 		},
 	},
-} satisfies Meta<typeof ConsentStateBadge>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** PENDING — allow-listed but nothing read yet. */
-export const NotStarted: Story = { args: { state: "PENDING" } };
+export const NotStarted = meta.story({ args: { state: "PENDING" } });
 
 /** ACTIVE — messages are being read. */
-export const Monitoring: Story = { args: { state: "ACTIVE" } };
+export const Monitoring = meta.story({ args: { state: "ACTIVE" } });
 
 /** PAUSED — reading stopped, collected data kept. */
-export const Paused: Story = { args: { state: "PAUSED" } };
+export const Paused = meta.story({ args: { state: "PAUSED" } });
 
 /** REVOKED — terminal; nothing left to erase. */
-export const Revoked: Story = { args: { state: "REVOKED" } };
+export const Revoked = meta.story({ args: { state: "REVOKED" } });
 
 /** ACTIVATING — activation queued; waiting for the announcement outbox to confirm. */
-export const Activating: Story = { args: { state: "ACTIVATING" } };
+export const Activating = meta.story({ args: { state: "ACTIVATING" } });
 
 /** FAILED — the outbox delivery failed; admin must retry via the activation dialog. */
-export const ActivationFailed: Story = { args: { state: "FAILED" } };
+export const ActivationFailed = meta.story({ args: { state: "FAILED" } });

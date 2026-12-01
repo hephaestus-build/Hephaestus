@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Suspense, use } from "react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { LevelLead } from "@/components/practice-profile/practice-profile-blocks";
 import { hasText } from "@/lib/text";
@@ -93,7 +93,7 @@ function BundledPractices({ group, guides }: BundledPracticesArgs) {
  * guides off to compare only the pictures. A practice with no picture and no guide is listed by
  * name under its group, so the gaps stay visible.
  */
-const meta = {
+const meta = preview.type<{ args: BundledPracticesArgs }>().meta({
 	loaders: [
 		async () => {
 			await groupsLoading;
@@ -129,16 +129,13 @@ const meta = {
 			await expect(picture).toHaveAccessibleName();
 		}
 	},
-} satisfies Meta<BundledPracticesArgs>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /** About 340px of text column: the shapes, not the labels, must carry each picture here. */
-export const Phone: Story = {
+export const Phone = meta.story({
 	globals: { viewport: { value: "mobile" } },
-};
+});

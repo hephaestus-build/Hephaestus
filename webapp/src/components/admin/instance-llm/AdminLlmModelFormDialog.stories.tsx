@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, within, mocked } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { LlmModel } from "@/api/types.gen";
 import { DATA_HANDLING_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
@@ -96,7 +96,7 @@ const mockWorkspaces: WorkspaceOption[] = [
  * anything). "Not declared" stays saveable so an instance upgraded from before the declaration
  * keeps serving members who have not chosen; it is a warning, never a block.
  */
-const meta = {
+const meta = preview.meta({
 	component: AdminLlmModelFormDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -109,19 +109,16 @@ const meta = {
 		isSubmitting: false,
 		onSave: fn<AdminLlmModelFormDialogProps["onSave"]>(),
 	},
-} satisfies Meta<typeof AdminLlmModelFormDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 async function fillIdentity(dialog: HTMLElement) {
 	await userEvent.type(within(dialog).getByLabelText("Display name"), "GPT-5");
 	await userEvent.type(within(dialog).getByLabelText("Upstream model ID"), "gpt-5");
 }
 
-export const Default: Story = {};
+export const Default = meta.story();
 
-export const AddModel: Story = {
+export const AddModel = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
 		within(dialog).getByRole("radiogroup", { name: "Operated by" });
@@ -132,9 +129,9 @@ export const AddModel: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: /^add model$/iu }));
 		await expect(args.onSave).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const DeclaredPreview: Story = {
+export const DeclaredPreview = meta.story({
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
 		await fillIdentity(dialog);
@@ -149,23 +146,23 @@ export const DeclaredPreview: Story = {
 
 		await userEvent.click(within(dialog).getByRole("button", { name: /^add model$/iu }));
 		await expect(args.onSave).toHaveBeenCalledOnce();
-		await expect(args.onSave.mock.calls[0]?.[0].metadata).toMatchObject({
+		await expect(mocked(args.onSave).mock.calls[0]?.[0].metadata).toMatchObject({
 			operatedBy: "PROVIDER",
 		});
 	},
-};
+});
 
-export const EditModel: Story = {
+export const EditModel = meta.story({
 	args: { editing: mockModel },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expect(within(dialog).getByRole("radio", { name: "A provider" })).toBeChecked();
 		await expectSettledVisible(within(dialog).getByText("Cloud"));
 	},
-};
+});
 
 /** Every step of the save runs under its own button's label, and Cancel still closes the form. */
-export const Submitting: Story = {
+export const Submitting = meta.story({
 	args: { editing: mockModel, isSubmitting: true },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -176,13 +173,13 @@ export const Submitting: Story = {
 		);
 		await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
 	},
-};
+});
 
 /**
  * A declared row holds only its exact tier, so re-declaring a model drops it out of every row that
  * held it. The form cannot see bindings, so the warning follows the tier change, not a binding.
  */
-export const RedeclareLeavesRows: Story = {
+export const RedeclareLeavesRows = meta.story({
 	args: { editing: mockModel },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -196,9 +193,9 @@ export const RedeclareLeavesRows: Story = {
 		await userEvent.click(within(dialog).getByRole("radio", { name: "A provider" }));
 		await expect(within(dialog).queryByText(/stop serving/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const EditLegacyUndeclared: Story = {
+export const EditLegacyUndeclared = meta.story({
 	args: { editing: legacyModel },
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
@@ -213,9 +210,9 @@ export const EditLegacyUndeclared: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: /save changes/iu }));
 		await expect(args.onSave).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const ReasoningEffortProviderDefault: Story = {
+export const ReasoningEffortProviderDefault = meta.story({
 	args: { editing: { ...mockModel, reasoningEffort: undefined } },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -224,9 +221,9 @@ export const ReasoningEffortProviderDefault: Story = {
 			await within(dialog).findByRole("combobox", { name: "Reasoning effort" }),
 		).toHaveTextContent("Provider default");
 	},
-};
+});
 
-export const ReasoningEffortExtraHigh: Story = {
+export const ReasoningEffortExtraHigh = meta.story({
 	args: { editing: { ...mockModel, reasoningEffort: "XHIGH" } },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -235,25 +232,25 @@ export const ReasoningEffortExtraHigh: Story = {
 			await within(dialog).findByRole("combobox", { name: "Reasoning effort" }),
 		).toHaveTextContent("Extra high");
 	},
-};
+});
 
-export const EditKeepsAccessSeparate: Story = {
+export const EditKeepsAccessSeparate = meta.story({
 	args: { editing: mockModel },
 	play: async () => {
 		await expect(screen.queryByText("Initial workspace access")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const ValidationError: Story = {
+export const ValidationError = meta.story({
 	play: async () => {
 		await userEvent.click(await screen.findByRole("button", { name: /add model/iu }));
 		await expectSettledVisible(await screen.findByText(/enter a display name/iu));
 		await expectSettledVisible(await screen.findByText(/enter the upstream model ID/iu));
 	},
-};
+});
 
 /** Token limits are an exception to tune, not a step to complete, so they wait behind a disclosure. */
-export const AdvancedDisclosure: Story = {
+export const AdvancedDisclosure = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expect(within(dialog).queryByLabelText(/^Context window/u)).not.toBeInTheDocument();
@@ -270,10 +267,10 @@ export const AdvancedDisclosure: Story = {
 		await expect(reopened).toHaveAttribute("aria-invalid", "true");
 		await expectSettledVisible(await within(dialog).findByText(/tokens or fewer/u));
 	},
-};
+});
 
 /** Each limit names its source; a blank field keeps the provider's value and saves nothing over it. */
-export const DiscoveredLimits: Story = {
+export const DiscoveredLimits = meta.story({
 	args: { editing: selfHostedModel },
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog");
@@ -288,15 +285,15 @@ export const DiscoveredLimits: Story = {
 		);
 
 		await userEvent.click(within(dialog).getByRole("button", { name: /^save changes$/iu }));
-		await expect(args.onSave.mock.calls[0]?.[0].metadata).toMatchObject({
+		await expect(mocked(args.onSave).mock.calls[0]?.[0].metadata).toMatchObject({
 			clearContextWindow: true,
 			clearMaxOutputTokens: true,
 		});
 	},
-};
+});
 
 /** A model that cannot run says so, and opens the two fields that fix it. */
-export const LimitsMissing: Story = {
+export const LimitsMissing = meta.story({
 	args: { editing: unboundedModel },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -304,13 +301,13 @@ export const LimitsMissing: Story = {
 		await expect(within(dialog).getByLabelText(/^Max output tokens/u)).toBeVisible();
 		await expect(within(dialog).getAllByText(/^Unknown\./u)).toHaveLength(2);
 	},
-};
+});
 
 /**
  * At the WCAG 2.2 SC 1.4.10 reflow width (320 px). Proves `DialogBody`'s bound: only the body
  * scrolls, so the title stays pinned and "Add model" reachable, and the fact cards stack.
  */
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320, 375, 768] },
 	},
@@ -322,17 +319,17 @@ export const MobileReflow: Story = {
 		await expectControlOnScreen(submit);
 		await expectControlOnScreen(screen.getByRole("button", { name: /^close$/iu }));
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	args: { editing: legacyModel },
 	globals: { theme: "dark" },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
 		await expectSettledVisible(within(dialog).getByText("Not declared"));
 	},
-};
+});
 
-export const ToolChoiceTest: Story = {
+export const ToolChoiceTest = meta.story({
 	args: { editing: mockModel, capabilities: { test: { status: "idle" }, onProbe: fn() } },
-};
+});

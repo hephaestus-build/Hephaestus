@@ -1,20 +1,17 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectTargetSize } from "@/stories/reflow";
 
 import { FOLLOW_UPS_FULL } from "./fixtures";
 import { MessageStatus } from "./MessageStatus";
 
-const meta = {
+const meta = preview.meta({
 	component: MessageStatus,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { state: { kind: "queued", next: true, onStop: fn() }, subject: "Ada Lovelace, 10:42" },
-} satisfies Meta<typeof MessageStatus>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Whether the line's icon wears a colour of its own. A line that only reports keeps the icon in
@@ -30,7 +27,7 @@ function iconStandsOut(canvasElement: HTMLElement): boolean {
 }
 
 /** A follow-up waits while Hephaestus answers the question before it, and can be stopped before it runs. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("Queued. This is answered next.")).toBeVisible();
 		const stop = canvas.getByRole("button", { name: "Stop queued message (Ada Lovelace, 10:42)" });
@@ -39,32 +36,32 @@ export const Default: Story = {
 		await expectTargetSize(stop);
 		await expect(iconStandsOut(canvasElement)).toBe(false);
 	},
-};
+});
 
 /** A second follow-up waits behind the first, so it does not claim to be answered next. */
-export const QueuedBehindAnother: Story = {
+export const QueuedBehindAnother = meta.story({
 	args: { state: { kind: "queued", next: false, onStop: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Queued.")).toBeVisible();
 		await expect(canvas.queryByText(/answers this next/u)).toBeNull();
 	},
-};
+});
 
 /** The developer stopped the turn. What Hephaestus wrote before stays above. */
-export const Stopped: Story = {
+export const Stopped = meta.story({
 	args: { state: { kind: "stopped" } },
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("Stopped")).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
 		await expect(iconStandsOut(canvasElement)).toBe(false);
 	},
-};
+});
 
 /**
  * Hephaestus's answer to a question asked in Slack did not fully reach Slack: Slack may show part of it or
  * none. The full answer is here, and the line says so without claiming which.
  */
-export const NotFullyDeliveredToSlack: Story = {
+export const NotFullyDeliveredToSlack = meta.story({
 	args: { state: { kind: "notFullyInSlack" } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -72,7 +69,7 @@ export const NotFullyDeliveredToSlack: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
-};
+});
 
 const onTryAgain = fn();
 
@@ -80,7 +77,7 @@ const onTryAgain = fn();
  * Hephaestus could not answer. Unlike Queued and Stopped, which only report, this line needs the
  * developer, so its icon takes the `destructive` tone and Try again is a full button.
  */
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: {
 		state: { kind: "failed", reason: "Hephaestus took too long to answer.", onTryAgain },
 	},
@@ -92,20 +89,20 @@ export const Failed: Story = {
 		await userEvent.click(tryAgain);
 		await expect(onTryAgain).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** The same line in the dark theme. */
-export const FailedDark: Story = {
+export const FailedDark = meta.story({
 	args: {
 		state: { kind: "failed", reason: "Hephaestus took too long to answer.", onTryAgain: fn() },
 	},
 	globals: { theme: "dark" },
-};
+});
 
 const onRetry = fn();
 
 /** The server never stored it. Retry sends it again under the same request id, so it is never asked twice. */
-export const NotSent: Story = {
+export const NotSent = meta.story({
 	args: {
 		state: { kind: "notSent", reason: FOLLOW_UPS_FULL, onRetry },
 	},
@@ -117,4 +114,4 @@ export const NotSent: Story = {
 		await userEvent.click(retry);
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
-};
+});

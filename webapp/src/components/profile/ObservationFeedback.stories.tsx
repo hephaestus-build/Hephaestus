@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ownFeedback } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
@@ -25,7 +25,7 @@ const inConversation = ownFeedback("00000000-0000-4000-8000-0000000005a3", {
 	destination: "CONVERSATION",
 });
 
-const meta = {
+const meta = preview.meta({
 	component: ObservationFeedback,
 	args: {
 		feedback: [onWork, onPage, inConversation],
@@ -36,13 +36,10 @@ const meta = {
 	},
 	argTypes: { links: { control: false } },
 	tags: ["autodocs"],
-} satisfies Meta<typeof ObservationFeedback>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Delivered feedback at each destination, each with the way to read it where it is. */
-export const Delivered: Story = {
+export const Delivered = meta.story({
 	play: async ({ canvas }) => {
 		const pieces = within(canvas.getByRole("list", { name: "Feedback from this observation" }))
 			.getAllByRole("listitem")
@@ -63,13 +60,13 @@ export const Delivered: Story = {
 			conversation?.getByRole("link", { name: "Read it in your conversation" }),
 		).toHaveAttribute("href", "#conversation");
 	},
-};
+});
 
 /**
  * A newer server can deliver to a place that this version does not know. The piece shows that it was
  * delivered, with no link to a place that it may not be.
  */
-export const UnknownDestination: Story = {
+export const UnknownDestination = meta.story({
 	args: {
 		feedback: [ownFeedback("00000000-0000-4000-8000-0000000005a4", { destination: "EMAIL" })],
 	},
@@ -78,13 +75,13 @@ export const UnknownDestination: Story = {
 		await expect(piece.getByText(/^Delivered /u)).toBeVisible();
 		await expect(piece.queryByRole("link")).toBeNull();
 	},
-};
+});
 
 /**
  * Feedback that did not reach the reader is not shown: an observation with only such feedback draws
  * no block, as one that gave none.
  */
-export const NotDelivered: Story = {
+export const NotDelivered = meta.story({
 	args: {
 		feedback: [
 			{ ...onPage, state: "READY", deliveredAt: undefined },
@@ -109,10 +106,10 @@ export const NotDelivered: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list")).toBeNull();
 	},
-};
+});
 
 /** A confirmed copy is visible while the rest of the delivery remains unconfirmed. */
-export const PartlyDelivered: Story = {
+export const PartlyDelivered = meta.story({
 	args: { feedback: [{ ...onWork, state: "UNCONFIRMED" }] },
 	play: async ({ canvas }) => {
 		await expect(
@@ -125,12 +122,12 @@ export const PartlyDelivered: Story = {
 			canvas.getByRole("link", { name: /Read the comment on the work/u }),
 		).toHaveAttribute("href", COMMENT_URL);
 	},
-};
+});
 
 /** An observation that gave no feedback draws no block at all, not an empty list. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { feedback: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("list")).toBeNull();
 	},
-};
+});

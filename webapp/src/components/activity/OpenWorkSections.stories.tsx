@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { PageLayout } from "@/components/layout/PageLayout";
 import {
@@ -20,7 +20,7 @@ import { OpenWorkSections } from "./OpenWorkSections";
  * request homepage group it. A review request other reviewers already settled is not work to do,
  * so it waits folded away with the rest of what waits on someone else — reversibly, with no setting.
  */
-const meta = {
+const meta = preview.meta({
 	component: OpenWorkSections,
 	decorators: [
 		// The two sections are siblings on the Activity page, which spaces them.
@@ -36,12 +36,9 @@ const meta = {
 		state: { status: "ready", openWork: OPEN_WORK, login: ada.login },
 		providerType: "GITHUB",
 	},
-} satisfies Meta<typeof OpenWorkSections>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		// Only what needs Ada is open: a request, what was returned to her, what is approved.
 		const [requested, returned, approved, ...rest] = canvas.getAllByRole("heading", { level: 3 });
@@ -68,7 +65,7 @@ export const Default: Story = {
 		// A request Ada already approved, still listed as GitLab lists it, waits as hers done.
 		await expect(canvas.getByRole("heading", { name: "Reviewed by you 1" })).toBeVisible();
 	},
-};
+});
 
 const onReviewNow = fn();
 
@@ -76,7 +73,7 @@ const onReviewNow = fn();
  * In a workspace that reviews practices, Ada can ask for a review of her own pull requests and
  * the issues assigned to her; a request to review someone else's work offers none.
  */
-export const ReviewNow: Story = {
+export const ReviewNow = meta.story({
 	args: { reviewNow: { onReviewNow, requesting: new Set([104]) } },
 	play: async ({ canvas, userEvent }) => {
 		// Her three own pull requests returned or approved and her other assigned issue; the two
@@ -88,10 +85,10 @@ export const ReviewNow: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Request review: Hephaestus #2301" }));
 		await expect(onReviewNow).toHaveBeenCalledWith(expect.objectContaining({ id: 102 }));
 	},
-};
+});
 
 /** The server lists the most recently updated team requests and says there are more. */
-export const MoreTeamRequestsThanListed: Story = {
+export const MoreTeamRequestsThanListed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -107,10 +104,10 @@ export const MoreTeamRequestsThanListed: Story = {
 			canvas.getByText("Showing the 2 most recently updated of your teams’ review requests."),
 		).toBeVisible();
 	},
-};
+});
 
 /** Nothing needs Ada; what she has open waits on reviewers, and the one request is covered. */
-export const NothingNeedsYou: Story = {
+export const NothingNeedsYou = meta.story({
 	args: { state: { status: "ready", openWork: ONLY_WAITING, login: ada.login } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
@@ -119,9 +116,9 @@ export const NothingNeedsYou: Story = {
 		);
 		await expect(canvas.getByText("No issues assigned to you")).toBeVisible();
 	},
-};
+});
 
-export const NothingOpen: Story = {
+export const NothingOpen = meta.story({
 	args: { state: { status: "ready", openWork: NOTHING_OPEN, login: ada.login } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
@@ -129,10 +126,10 @@ export const NothingOpen: Story = {
 			canvas.queryByRole("button", { name: /Waiting on others/u }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The server lists the most recently updated requests and says there are more; one line says so. */
-export const MoreThanListed: Story = {
+export const MoreThanListed = meta.story({
 	args: { state: { status: "ready", openWork: MANY_REVIEW_REQUESTS, login: ada.login } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Review requested 8" })).toBeVisible();
@@ -140,9 +137,9 @@ export const MoreThanListed: Story = {
 			canvas.getByText("Showing the 8 most recently updated of your review requests."),
 		).toBeVisible();
 	},
-};
+});
 
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: {
 		providerType: "GITLAB",
@@ -151,32 +148,32 @@ export const GitLab: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText(/^pipelines !\d+$/u).length).toBeGreaterThan(0);
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
 		await expect(canvas.getByRole("heading", { name: "Assigned issues" })).toBeVisible();
 	},
-};
+});
 
 const onRetry = fn();
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
-};
+});

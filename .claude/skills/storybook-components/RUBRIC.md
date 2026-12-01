@@ -83,12 +83,12 @@ condition, not an achievement**.
 
 ## Dimension 4 — Do the Controls drive the real component?
 
-- **D** — `meta` names a `component` but is typed bare `Meta`. (Already a build failure:
+- **D** — a CSF 3 `meta` names a `component` but is typed bare `Meta`. (Already a build failure:
   `hephaestus/typed-story-meta`.)
 - **C** — `render: () => <Thing fixed={…} />` — the args object is ignored, so the Controls panel edits
   nothing and `autodocs` publishes an API nobody can exercise.
 - **B** — Every story is `args`-driven, or `render: (args) => <Harness {...args} />`. At least one story
-  in the file is `export const Default: Story = {};`.
+  in the file is `export const Default = meta.story();`.
 - **A** — B, and a controlled component closes its own loop through `Stateful` / `StatefulPatch` (`webapp/src/stories/stateful.tsx`).
   The control moves the component, and the `fn()` spy still fires.
 - **A+** — `argTypes` correct wrong inference rather than restating what docgen produced.
@@ -100,7 +100,7 @@ grep -rn "render: (args" webapp/src --include="*.stories.tsx"     # the shape th
 grep -rln "argTypes" webapp/src --include="*.stories.tsx"
 ```
 Read the three counts against the story-file total (`find webapp/src -name '*.stories.tsx' | wc -l`).
-Nearly every meta is `satisfies Meta<typeof>`. A minority of files use `argTypes`, and **that minority
+Nearly every meta is `preview.meta({ component })`. A minority of files use `argTypes`, and **that minority
 is not a gap** — a component whose prop is one domain object has nothing explorable.
 
 **Anti-criterion — the swallowed spy.** A stateful wrapper that *overrides* a callback from `args` makes

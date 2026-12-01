@@ -1,21 +1,18 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceCapabilitiesSettings,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
 	args: { workspaceSlug: "ase", practicesEnabled: true },
-} satisfies Meta<typeof WorkspaceCapabilitiesSettings>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/^On\./u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review settings" })).toHaveAttribute(
@@ -27,10 +24,10 @@ export const Default: Story = {
 			"/w/ase/admin/models",
 		);
 	},
-};
+});
 
 /** Activity has no switch, so it names where each kind of subject is hidden and where it is shown again. */
-export const WhereToShowPeopleAgain: Story = {
+export const WhereToShowPeopleAgain = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Members" })).toHaveAttribute(
 			"href",
@@ -49,11 +46,11 @@ export const WhereToShowPeopleAgain: Story = {
 			"/w/ase/admin/settings#hidden-people-heading",
 		);
 	},
-};
+});
 
-export const PracticeReviewsOff: Story = {
+export const PracticeReviewsOff = meta.story({
 	args: { practicesEnabled: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/^Off\./u)).toBeVisible();
 	},
-};
+});

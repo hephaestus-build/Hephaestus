@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
@@ -15,7 +15,7 @@ import { PracticeReviewSettingsEditor } from "./PracticeReviewSettingsEditor";
 
 const { reviewOn, reads } = definitionOf();
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeReviewSettingsEditor,
 	args: {
 		itemType: mockPullRequestItemType,
@@ -44,12 +44,9 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof PracticeReviewSettingsEditor>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const PullRequest: Story = {
+export const PullRequest = meta.story({
 	play: async ({ canvas }) => {
 		const strip = within(canvas.getByRole("group", { name: "Review on" }));
 		await expect(strip.getByRole("checkbox", { name: /^Opened/u })).toBeChecked();
@@ -59,18 +56,18 @@ export const PullRequest: Story = {
 		// Feedback can appear on a pull request, so the editor names no other place.
 		await expect(canvas.queryByText(/never appears on the work itself/u)).toBeNull();
 	},
-};
+});
 
 /** A practice about the work itself names no developer, so the note says only where feedback cannot go. */
-export const AboutTheWork: Story = {
+export const AboutTheWork = meta.story({
 	args: { feedbackOnWork: false, aboutADeveloper: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/never appears on the work itself/u)).toBeVisible();
 		await expect(canvas.queryByText(/The developer it is about/u)).toBeNull();
 	},
-};
+});
 
-export const Issue: Story = {
+export const Issue = meta.story({
 	args: {
 		itemType: mockIssueItemType,
 		value: {
@@ -84,9 +81,9 @@ export const Issue: Story = {
 		// An issue is never a draft, so the question is not asked.
 		await expect(canvas.queryByRole("checkbox", { name: "Draft" })).toBeNull();
 	},
-};
+});
 
-export const Document: Story = {
+export const Document = meta.story({
 	args: {
 		itemType: mockDocumentItemType,
 		feedbackOnWork: false,
@@ -102,9 +99,9 @@ export const Document: Story = {
 		// Outline gets no feedback, so the editor says where it goes instead.
 		await expect(canvas.getByText(/never appears on the work itself/u)).toBeVisible();
 	},
-};
+});
 
-export const ConversationHasOneEvent: Story = {
+export const ConversationHasOneEvent = meta.story({
 	args: {
 		itemType: mockThreadItemType,
 		feedbackOnWork: false,
@@ -119,9 +116,9 @@ export const ConversationHasOneEvent: Story = {
 		await expect(canvas.queryByText("Along the way")).toBeNull();
 		await expect(canvas.getByText(/never appears on the work itself/u)).toBeVisible();
 	},
-};
+});
 
-export const ReadingASourceWhole: Story = {
+export const ReadingASourceWhole = meta.story({
 	args: {
 		value: {
 			reviewOn: { events: ["scm.pull_request.merged"], state: {} },
@@ -137,17 +134,17 @@ export const ReadingASourceWhole: Story = {
 			within(canvas.getByRole("group", { name: "Reads" })).getByText("· captured whole"),
 		).toBeVisible();
 	},
-};
+});
 
-export const ARequestIsNotAnEvent: Story = {
+export const ARequestIsNotAnEvent = meta.story({
 	play: async ({ canvas }) => {
 		const strip = within(canvas.getByRole("group", { name: "Review on" }));
 		await expect(strip.queryByText(/request this review/u)).toBeNull();
 		await expect(canvas.getByText(/request this review on the work itself/u)).toBeVisible();
 	},
-};
+});
 
-export const ReviewedByPeople: Story = {
+export const ReviewedByPeople = meta.story({
 	args: { reviewedBy: "PEOPLE" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -156,13 +153,13 @@ export const ReviewedByPeople: Story = {
 		await expect(canvas.queryByRole("group", { name: "Reads" })).toBeNull();
 		await expect(canvas.queryByText(/request this review/u)).toBeNull();
 	},
-};
+});
 
 /**
  * A submit sends focus to the control that has to change, and the message has to travel with it: on
  * its own it is text somewhere else on a long form.
  */
-export const Invalid: Story = {
+export const Invalid = meta.story({
 	args: {
 		value: { reviewOn, reads: [] },
 		error: "Set at least one source to Required. A review cannot run without one.",
@@ -177,9 +174,9 @@ export const Invalid: Story = {
 			"Set at least one source to Required. A review cannot run without one.",
 		);
 	},
-};
+});
 
-export const InvalidState: Story = {
+export const InvalidState = meta.story({
 	args: {
 		value: {
 			reviewOn: { ...reviewOn, state: { draftStatus: ["ARCHIVED"] } },
@@ -193,9 +190,9 @@ export const InvalidState: Story = {
 			"Choose states this kind of work offers.",
 		);
 	},
-};
+});
 
-export const ChoosingAnEvent: Story = {
+export const ChoosingAnEvent = meta.story({
 	play: async ({ args, canvas }) => {
 		const strip = within(canvas.getByRole("group", { name: "Review on" }));
 		await userEvent.click(strip.getByRole("checkbox", { name: /^Merged/u }));
@@ -209,12 +206,12 @@ export const ChoosingAnEvent: Story = {
 			reads: reads.sources,
 		});
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});

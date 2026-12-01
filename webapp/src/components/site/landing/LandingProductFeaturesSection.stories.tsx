@@ -1,23 +1,20 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import { LandingProductFeaturesSection } from "./LandingProductFeaturesSection";
 
-const meta = {
+const meta = preview.meta({
 	component: LandingProductFeaturesSection,
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof LandingProductFeaturesSection>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const Mobile: Story = {
+export const Mobile = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});
 
-export const DarkMode: Story = {
+export const DarkMode = meta.story({
 	globals: { theme: "dark" },
-};
+});

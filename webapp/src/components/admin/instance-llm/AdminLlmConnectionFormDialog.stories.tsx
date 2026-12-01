@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { LlmConnection } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -24,7 +24,7 @@ const mockConnection: LlmConnection = {
 	createdAt: new Date("2026-05-01T10:00:00Z"),
 };
 
-const meta = {
+const meta = preview.meta({
 	component: AdminLlmConnectionFormDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -39,19 +39,16 @@ const meta = {
 		isProbing: false,
 		onProbed: fn(),
 	},
-} satisfies Meta<typeof AdminLlmConnectionFormDialog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const AddConnection = meta.story();
 
-export const AddConnection: Story = {};
-
-export const EditConnection: Story = {
+export const EditConnection = meta.story({
 	args: { editing: mockConnection },
-};
+});
 
 /** The save says so in its own button, and Cancel still closes the form while it runs. */
-export const Submitting: Story = {
+export const Submitting = meta.story({
 	args: { editing: mockConnection, isSubmitting: true },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -62,9 +59,9 @@ export const Submitting: Story = {
 		);
 		await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
 	},
-};
+});
 
-export const SavedProbeRefused: Story = {
+export const SavedProbeRefused = meta.story({
 	args: {
 		editing: mockConnection,
 		onProbeSaved: fn<NonNullable<AdminLlmConnectionFormDialogProps["onProbeSaved"]>>(
@@ -85,13 +82,13 @@ export const SavedProbeRefused: Story = {
 			"We could not fetch the model list. The provider answered with HTTP 401. You can still save the connection and enter a model ID.",
 		);
 	},
-};
+});
 
-export const Probing: Story = {
+export const Probing = meta.story({
 	args: { isProbing: true },
-};
+});
 
-export const DiscoveryUnsupported: Story = {
+export const DiscoveryUnsupported = meta.story({
 	args: {
 		onProbe: fn<AdminLlmConnectionFormDialogProps["onProbe"]>((_request, callbacks) =>
 			callbacks.onSuccess({
@@ -110,17 +107,17 @@ export const DiscoveryUnsupported: Story = {
 		await expectSettledVisible(await screen.findByText(/could not fetch the model list/iu));
 		await expect(screen.getByRole("button", { name: "Add connection" })).toBeEnabled();
 	},
-};
+});
 
-export const ValidationError: Story = {
+export const ValidationError = meta.story({
 	play: async () => {
 		await userEvent.click(await screen.findByRole("button", { name: "Add connection" }));
 		await expectSettledVisible(await screen.findByText(/enter a display name/iu));
 	},
-};
+});
 
 /** At the WCAG 2.2 SC 1.4.10 reflow width (320 px): the dialog must stay inside the viewport. */
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320, 375, 768] },
 	},
@@ -129,4 +126,4 @@ export const MobileReflow: Story = {
 		await screen.findByRole("button", { name: "Add connection" });
 		await expectDialogFitsViewport();
 	},
-};
+});

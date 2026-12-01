@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { MemberReviewReadiness } from "@/api/types.gen";
 import { DEFAULT_FEEDBACK_TAB } from "@/components/practice-profile/practice-profile-search";
@@ -48,7 +48,7 @@ const READER_WITH_CARDS: PracticeProfileTourProps["page"] = {
 	ratingProps: () => ({ onRate: fn(), onDisagree: fn(), onResolve: fn() }),
 };
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeProfileTour,
 	decorators: [withProvider("GITHUB")],
 	parameters: { layout: "fullscreen" },
@@ -73,10 +73,7 @@ const meta = {
 		practicesByGroup,
 		onClose: fn(),
 	},
-} satisfies Meta<typeof PracticeProfileTour>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const guide = () => screen.getByRole("dialog", { name: "Guided tour" });
 
@@ -119,7 +116,7 @@ async function walkChapter(page: PracticeProfileTourProps["page"], chapterId: To
 	}
 }
 
-export const Menu: Story = {
+export const Menu = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Guided tour" });
 		await expect(dialog).toHaveAccessibleDescription(/Choose what you want to know/u);
@@ -137,13 +134,13 @@ export const Menu: Story = {
 		await expect(within(dialog).getByRole("button", { name: "Close" })).toBeVisible();
 		await expect(within(dialog).queryByRole("button", { name: "Start over" })).toBeNull();
 	},
-};
+});
 
 /**
  * One chapter, as a step of Get started asks for it: its last step ends the tour, so the list opens
  * again with the chapter marked, instead of the tour running on into the next chapter.
  */
-export const OneChapter: Story = {
+export const OneChapter = meta.story({
 	args: { startChapter: "how-it-works", oneChapter: true },
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog", { name: "Guided tour" });
@@ -158,18 +155,18 @@ export const OneChapter: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
 		await expect(args.onClose).toHaveBeenCalled();
 	},
-};
+});
 
-export const MenuWithAFirstCard: Story = {
+export const MenuWithAFirstCard = meta.story({
 	args: { page: READER_WITH_CARDS },
 	play: async () => {
 		await expect(
 			await screen.findByRole("button", { name: /Your profile.*Start here/u }),
 		).toBeVisible();
 	},
-};
+});
 
-export const MenuContinues: Story = {
+export const MenuContinues = meta.story({
 	beforeEach: () => {
 		window.localStorage.setItem(
 			STORAGE_KEY,
@@ -186,19 +183,19 @@ export const MenuContinues: Story = {
 			screen.getByRole("button", { name: /^Chapter 1 How it works ?, done$/u }),
 		).toBeVisible();
 	},
-};
+});
 
-export const StartOverClearsProgress: Story = {
-	beforeEach: MenuContinues.beforeEach,
+export const StartOverClearsProgress = meta.story({
+	beforeEach: MenuContinues.input.beforeEach,
 	play: async () => {
 		await userEvent.click(await screen.findByRole("button", { name: "Start over" }));
 		await expect(screen.queryByText(/Continue at step/u)).toBeNull();
 		await expect(within(guide()).queryByText("Done")).toBeNull();
 	},
-};
+});
 
 /** A shared browser: another account's finished chapters, and a record from before accounts, mark nothing. */
-export const AnotherAccountsProgressMarksNothing: Story = {
+export const AnotherAccountsProgressMarksNothing = meta.story({
 	beforeEach: () => {
 		const record = JSON.stringify({
 			place: { chapter: "your-profile", step: "why" },
@@ -218,9 +215,9 @@ export const AnotherAccountsProgressMarksNothing: Story = {
 		await expect(screen.queryByText(/Continue at step/u)).toBeNull();
 		await expect(within(guide()).queryByText("Done")).toBeNull();
 	},
-};
+});
 
-export const SpoiledProgressStartsFresh: Story = {
+export const SpoiledProgressStartsFresh = meta.story({
 	beforeEach: () => {
 		window.localStorage.setItem(STORAGE_KEY, "{not json");
 	},
@@ -229,18 +226,18 @@ export const SpoiledProgressStartsFresh: Story = {
 			await screen.findByRole("button", { name: /How it works.*Start here/u }),
 		).toBeVisible();
 	},
-};
+});
 
-export const HowItWorks: Story = {
+export const HowItWorks = meta.story({
 	args: { startChapter: "how-it-works" },
 	play: async () => {
 		await walkChapter(NEW_READER, "how-it-works");
 		await expect(screen.getByRole("button", { name: "Next chapter: Your profile" })).toHaveFocus();
 	},
-};
+});
 
 /** A workspace with no practices yet: the scenes show the example, and say so. */
-export const HowItWorksWithoutPractices: Story = {
+export const HowItWorksWithoutPractices = meta.story({
 	args: {
 		startChapter: "how-it-works",
 		page: { ...NEW_READER, practices: [], groups: [] },
@@ -256,9 +253,9 @@ export const HowItWorksWithoutPractices: Story = {
 		await expect(guide()).toHaveTextContent(/Acme has not chosen any practices yet/u);
 		await expect(guide()).toHaveTextContent(/Example, not your work/u);
 	},
-};
+});
 
-export const HowItWorksSaysWhatStartsAReview: Story = {
+export const HowItWorksSaysWhatStartsAReview = meta.story({
 	args: { startChapter: "how-it-works" },
 	play: async () => {
 		await userEvent.click(await screen.findByRole("button", { name: "Next" }));
@@ -266,7 +263,7 @@ export const HowItWorksSaysWhatStartsAReview: Story = {
 		await expect(guide()).toHaveTextContent(/In Acme, a review of your work can start when:/u);
 		await expect(guide()).toHaveTextContent(/Example, not your work/u);
 	},
-};
+});
 
 const blockedReader = (
 	blocker: MemberReviewReadiness["blocker"],
@@ -275,7 +272,7 @@ const blockedReader = (
 	firstRun: { workspaceName: "Acme", readiness: { ...READY, blocker } },
 });
 
-export const WhereYouAreNowBlocked: Story = {
+export const WhereYouAreNowBlocked = meta.story({
 	args: { startChapter: "how-it-works", page: blockedReader("NO_AI") },
 	play: async () => {
 		await walkChapter(blockedReader("NO_AI"), "how-it-works");
@@ -283,18 +280,18 @@ export const WhereYouAreNowBlocked: Story = {
 			/You chose No AI/u,
 		);
 	},
-};
+});
 
-export const WhereYouAreNowWithCards: Story = {
+export const WhereYouAreNowWithCards = meta.story({
 	args: { startChapter: "how-it-works", page: READER_WITH_CARDS },
 	play: async () => {
 		await walkChapter(READER_WITH_CARDS, "how-it-works");
 		await expect(guide()).toHaveTextContent(/You have \d+ open feedback cards/u);
 	},
-};
+});
 
 /** A reviewed reader with no card: the words must not read as a clean result. */
-export const WhereYouAreNowReviewedNoCard: Story = {
+export const WhereYouAreNowReviewedNoCard = meta.story({
 	args: {
 		startChapter: "how-it-works",
 		page: {
@@ -308,47 +305,47 @@ export const WhereYouAreNowReviewedNoCard: Story = {
 		await expect(guide()).toHaveTextContent(/No open feedback right now/u);
 		await expect(guide()).toHaveTextContent(/a workspace admin approves feedback/u);
 	},
-};
+});
 
-export const UnknownReadinessLeavesOutNow: Story = {
+export const UnknownReadinessLeavesOutNow = meta.story({
 	args: { startChapter: "how-it-works", page: { ...NEW_READER, firstRun: undefined } },
 	play: async ({ args }) => {
 		await walkChapter(args.page, "how-it-works");
 		await expect(screen.queryByRole("heading", { name: "Where you are now" })).toBeNull();
 	},
-};
+});
 
 /** Without a card of their own, the card steps stand on the example, under its caption. */
-export const YourProfileWithoutACard: Story = {
+export const YourProfileWithoutACard = meta.story({
 	args: { startChapter: "your-profile" },
 	play: async () => {
 		await walkChapter(NEW_READER, "your-profile");
 		await expectExampleCaptionOnTop();
 		await expect(guide()).toHaveTextContent(/Example, not your work\./u);
 	},
-};
+});
 
 /** With a card of their own, every step lights the reader's real page, and no example appears. */
-export const YourProfileWithYourCard: Story = {
+export const YourProfileWithYourCard = meta.story({
 	args: { startChapter: "your-profile", page: READER_WITH_CARDS },
 	play: async () => {
 		await walkChapter(READER_WITH_CARDS, "your-profile");
 		await expect(guide()).toHaveTextContent(/Your Practice profile, with your real data/u);
 		await expect(document.querySelector("[data-tour-example-caption]")).toBeNull();
 	},
-};
+});
 
 /** On the Resolved tab the reader's open card is not on the page, so the example stands in. */
-export const YourProfileOnAnotherTab: Story = {
+export const YourProfileOnAnotherTab = meta.story({
 	args: { startChapter: "your-profile", page: { ...READER_WITH_CARDS, feedbackTab: "resolved" } },
 	play: async ({ args }) => {
 		await walkChapter(args.page, "your-profile");
 		await expectExampleCaptionOnTop();
 	},
-};
+});
 
 /** Nothing about the reader is stated before the page knows it. */
-export const WhilePageLoads: Story = {
+export const WhilePageLoads = meta.story({
 	args: {
 		startChapter: "your-profile",
 		page: { ...NEW_READER, firstRun: undefined, practices: [], state: { status: "loading" } },
@@ -359,9 +356,9 @@ export const WhilePageLoads: Story = {
 		await expect(dialog).not.toHaveTextContent(/You have no open card|no review has recorded/u);
 		await expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
 	},
-};
+});
 
-export const AfterFailedLoad: Story = {
+export const AfterFailedLoad = meta.story({
 	args: {
 		startChapter: "how-it-works",
 		page: {
@@ -379,9 +376,9 @@ export const AfterFailedLoad: Story = {
 		await expect(dialog).not.toHaveTextContent(/has not chosen any practices|your real data/u);
 		await expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
 	},
-};
+});
 
-export const GitLabWords: Story = {
+export const GitLabWords = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { startChapter: "your-profile", provider: "GITLAB" },
 	play: async () => {
@@ -395,27 +392,27 @@ export const GitLabWords: Story = {
 			SETTLE,
 		);
 	},
-};
+});
 
 /** The real levels slide in over the example, and the last step hands over to the reader's own data. */
-export const GoingDeeper: Story = {
+export const GoingDeeper = meta.story({
 	args: { startChapter: "going-deeper", page: READER_WITH_CARDS },
 	play: async () => {
 		await walkChapter(READER_WITH_CARDS, "going-deeper");
 		await expect(screen.getByRole("link", { name: "See all practice groups" })).toBeVisible();
 	},
-};
+});
 
-export const AcrossTheWorkspace: Story = {
+export const AcrossTheWorkspace = meta.story({
 	args: { startChapter: "across-the-workspace" },
 	play: async () => {
 		await walkChapter(NEW_READER, "across-the-workspace");
 		await expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
 	},
-};
+});
 
 /** The example's bars count nobody as the reader, so they state no standing for them. */
-export const ExampleHasNoYou: Story = {
+export const ExampleHasNoYou = meta.story({
 	args: { startChapter: "across-the-workspace" },
 	play: async () => {
 		await waitFor(async () => expect(guide()).toHaveAttribute("data-spot", "found"), SETTLE);
@@ -426,10 +423,10 @@ export const ExampleHasNoYou: Story = {
 		await expect(splits).not.toBeNull();
 		await expect(splits?.textContent).not.toMatch(/\bYou\b/u);
 	},
-};
+});
 
 /** The chapter strip names the chapters and starts any of them. */
-export const ChaptersJump: Story = {
+export const ChaptersJump = meta.story({
 	args: { startChapter: "how-it-works" },
 	play: async () => {
 		await screen.findByRole("heading", { level: 3, name: "From your work to your profile" });
@@ -444,9 +441,9 @@ export const ChaptersJump: Story = {
 			await screen.findByRole("button", { name: /Going deeper.*Continue|Going deeper/u }),
 		).toBeVisible();
 	},
-};
+});
 
-export const KeyboardSteps: Story = {
+export const KeyboardSteps = meta.story({
 	args: { startChapter: "how-it-works" },
 	play: async () => {
 		await waitFor(async () => {
@@ -466,10 +463,10 @@ export const KeyboardSteps: Story = {
 			await expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
 		});
 	},
-};
+});
 
 /** Tab stays inside the guide, also over a lit part of the page and over the example's levels. */
-export const FocusStaysInTheGuide: Story = {
+export const FocusStaysInTheGuide = meta.story({
 	args: { startChapter: "going-deeper" },
 	play: async () => {
 		for (let step = 0; step < 2; step += 1) {
@@ -485,9 +482,9 @@ export const FocusStaysInTheGuide: Story = {
 			await waitFor(async () => expect(guide().contains(document.activeElement)).toBe(true));
 		}
 	},
-};
+});
 
-export const WordsAreAnnounced: Story = {
+export const WordsAreAnnounced = meta.story({
 	args: { startChapter: "how-it-works" },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Guided tour" });
@@ -498,10 +495,10 @@ export const WordsAreAnnounced: Story = {
 		await expect(words).toHaveTextContent(/How it works\. Step 2 of \d+\./u);
 		await expect(words).toHaveTextContent(/It starts with your work/u);
 	},
-};
+});
 
 /** The main path: the region exists before the chapter does, and the announcement names the chapter. */
-export const ChapterFromTheMenuIsAnnounced: Story = {
+export const ChapterFromTheMenuIsAnnounced = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Guided tour" });
 		const words = dialog.querySelector("[aria-live='polite']");
@@ -511,9 +508,9 @@ export const ChapterFromTheMenuIsAnnounced: Story = {
 		await expect(words?.isConnected).toBe(true);
 		await expect(words).toHaveTextContent(/Going deeper\. Step 1 of \d+\./u);
 	},
-};
+});
 
-export const HeldAndModifiedKeysDoNotStep: Story = {
+export const HeldAndModifiedKeysDoNotStep = meta.story({
 	args: { startChapter: "how-it-works" },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Guided tour" });
@@ -527,19 +524,19 @@ export const HeldAndModifiedKeysDoNotStep: Story = {
 			"From your work to your profile",
 		);
 	},
-};
+});
 
-export const EscapeCloses: Story = {
+export const EscapeCloses = meta.story({
 	args: { startChapter: "how-it-works" },
 	play: async ({ args }) => {
 		await screen.findByRole("heading", { level: 3, name: "From your work to your profile" });
 		await userEvent.keyboard("{Escape}");
 		await expect(args.onClose).toHaveBeenCalled();
 	},
-};
+});
 
 /** On a phone the guide is a sheet over or under the lit part, and nothing scrolls sideways. */
-export const SmallScreen: Story = {
+export const SmallScreen = meta.story({
 	args: { startChapter: "your-profile", page: READER_WITH_CARDS },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
@@ -548,9 +545,9 @@ export const SmallScreen: Story = {
 		await expectNoPageOverflow();
 		await expect(screen.getByRole("button", { name: "Next" })).toBeVisible();
 	},
-};
+});
 
-export const LevelsOnASmallScreen: Story = {
+export const LevelsOnASmallScreen = meta.story({
 	args: { startChapter: "going-deeper" },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
@@ -560,17 +557,17 @@ export const LevelsOnASmallScreen: Story = {
 		await waitFor(async () => expect(guide()).toHaveAttribute("data-spot", "found"), SETTLE);
 		await expect(screen.getByRole("button", { name: "Next" })).toBeVisible();
 	},
-};
+});
 
-export const MenuOnASmallScreen: Story = {
+export const MenuOnASmallScreen = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await screen.findByRole("dialog", { name: "Guided tour" });
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	args: { startChapter: "going-deeper" },
 	globals: { theme: "dark" },
-};
+});

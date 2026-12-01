@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -12,46 +12,43 @@ import {
 } from "./fixtures";
 import { ReviewItemLabel, ReviewItemLink } from "./ReviewItem";
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewItemLabel,
 	parameters: { layout: "padded", chromatic: { viewports: [1440] } },
 	tags: ["autodocs"],
 	args: { item: reviewItem },
-} satisfies Meta<typeof ReviewItemLabel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const GitHubPullRequest: Story = {
+export const GitHubPullRequest = meta.story({
 	name: "GitHub pull request",
 	play: async ({ canvas }) => {
 		canvas.getByText("ls1intum/Hephaestus · #1423");
 	},
-};
+});
 
-export const GitLabMergeRequest: Story = {
+export const GitLabMergeRequest = meta.story({
 	name: "GitLab merge request",
 	args: { item: gitlabMergeRequest },
 	play: async ({ canvas }) => {
 		canvas.getByText("platform/billing-service · !88");
 	},
-};
+});
 
-export const GitHubIssue: Story = {
+export const GitHubIssue = meta.story({
 	name: "GitHub issue",
 	args: { item: trackerIssue },
 	play: async ({ canvas }) => {
 		canvas.getByText("ls1intum/Hephaestus · #204");
 	},
-};
+});
 
-export const SlackConversation: Story = { args: { item: slackConversation } };
+export const SlackConversation = meta.story({ args: { item: slackConversation } });
 
-export const OutlineDocument: Story = { args: { item: outlineDocument } };
+export const OutlineDocument = meta.story({ args: { item: outlineDocument } });
 
 const TITLE = "Cache the workspace member lookup on the review path";
 
-export const ExternalLink: Story = {
+export const ExternalLink = meta.story({
 	args: { item: { ...reviewItem, title: TITLE } },
 	render: (args) => (
 		<div className="space-y-1">
@@ -64,21 +61,21 @@ export const ExternalLink: Story = {
 		await expect(link).toHaveAttribute("target", "_blank");
 		await expect(canvas.getByText(TITLE).closest("a")).toBeNull();
 	},
-};
+});
 
-export const WithoutAProvider: Story = {
+export const WithoutAProvider = meta.story({
 	args: { item: { ...reviewItem, provider: undefined } },
-};
+});
 
-export const WithoutAUrl: Story = {
+export const WithoutAUrl = meta.story({
 	render: (args) => <ReviewItemLink {...args} />,
 	args: { item: { ...reviewItem, url: undefined } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const LongTitle: Story = {
+export const LongTitle = meta.story({
 	args: {
 		item: {
 			...reviewItem,
@@ -92,6 +89,6 @@ export const LongTitle: Story = {
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Unresolved: Story = { args: { item: undefined } };
+export const Unresolved = meta.story({ args: { item: undefined } });

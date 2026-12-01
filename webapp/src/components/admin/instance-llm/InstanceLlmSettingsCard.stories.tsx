@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { InstanceLlmSettings } from "@/api/types.gen";
 
@@ -10,7 +10,7 @@ const mockSettings: InstanceLlmSettings = {
 	allowedEgressHosts: "api.openai.com\nllm.example.com",
 };
 
-const meta = {
+const meta = preview.meta({
 	component: InstanceLlmSettingsCard,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -27,20 +27,17 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof InstanceLlmSettingsCard>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const NoAllowlistOwnProviderDisabled: Story = {
+export const NoAllowlistOwnProviderDisabled = meta.story({
 	args: {
 		settings: { allowWorkspaceConnections: false },
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { settings: undefined, isLoading: true },
 	play: async ({ canvas }) => {
 		await expect(
@@ -48,9 +45,9 @@ export const Loading: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Save settings" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const EditedButUnsaved: Story = {
+export const EditedButUnsaved = meta.story({
 	play: async ({ canvas }) => {
 		const ownProvider = canvas.getByRole("switch", {
 			name: /let workspaces add providers and models/iu,
@@ -58,4 +55,4 @@ export const EditedButUnsaved: Story = {
 		await userEvent.click(ownProvider);
 		await expect(ownProvider).toHaveAttribute("aria-checked", "false");
 	},
-};
+});

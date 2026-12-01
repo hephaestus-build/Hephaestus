@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { split, totalOnly } from "@/stories/practices-across-the-workspace-story-data";
 
@@ -10,7 +10,7 @@ import { LevelSplit, WorkspaceSplitBar } from "./WorkspaceSplitBar";
  * alternative names every count, and each part carries its count and icon, so colour carries
  * nothing a reader can miss.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSplitBar,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
@@ -22,12 +22,9 @@ const meta = {
 		),
 	],
 	args: { split: split(6, 7, 7, 8), yourStanding: "MIXED" },
-} satisfies Meta<typeof WorkspaceSplitBar>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
 			"28 developers in this workspace: 6 Needs attention, 7 Mixed feedback, 7 Going well, 8 none yet. You are in the Mixed feedback part.",
@@ -47,16 +44,16 @@ export const Default: Story = {
 			bar?.getBoundingClientRect().top ?? 0,
 		);
 	},
-};
+});
 
 /** The parts and the You bracket carry colour meaning, so dark mode is drawn, not assumed. */
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /**
  * A part would hold 1 to 4, or everyone sits in one part: the server sends the total only, and the
  * bar is one dotted track that says why without saying which.
  */
-export const SpreadHidden: Story = {
+export const SpreadHidden = meta.story({
 	args: { split: totalOnly(28), yourStanding: "STRENGTH" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
@@ -69,10 +66,10 @@ export const SpreadHidden: Story = {
 		// No part to stand over, so no bracket: the reader's own standing is on their Practice profile.
 		await expect(canvas.queryByText("You")).toBeNull();
 	},
-};
+});
 
 /** Fewer than 5 developers in total: the server sends no cell and no total, so the track stays empty. */
-export const TooFewToSplit: Story = {
+export const TooFewToSplit = meta.story({
 	args: { split: totalOnly(null), yourStanding: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("img")).toBeNull();
@@ -80,10 +77,10 @@ export const TooFewToSplit: Story = {
 			canvas.getByText("Fewer than 5 developers have a standing here, so the split stays hidden."),
 		).toBeVisible();
 	},
-};
+});
 
 /** The reader is not counted: the bar marks nobody. */
-export const ReaderNotCounted: Story = {
+export const ReaderNotCounted = meta.story({
 	args: { yourStanding: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("You")).toBeNull();
@@ -91,32 +88,32 @@ export const ReaderNotCounted: Story = {
 			"28 developers in this workspace: 6 Needs attention, 7 Mixed feedback, 7 Going well, 8 none yet.",
 		);
 	},
-};
+});
 
 /** Nobody has a standing yet: an empty track that says so, and no bracket. */
-export const NobodyYet: Story = {
+export const NobodyYet = meta.story({
 	args: { split: split(0, 0, 0, 0), yourStanding: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("img")).toBeNull();
 		await expect(canvas.getByText("No developer has a standing yet.")).toBeVisible();
 	},
-};
+});
 
 /** A reader with nothing to report is counted in none yet: the bracket spans that part. */
-export const ReaderInNoneYet: Story = {
+export const ReaderInNoneYet = meta.story({
 	args: { yourStanding: "NO_OPPORTUNITY" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img")).toHaveAccessibleName(
 			/, 8 none yet\. You are in the part with no standing yet\.$/u,
 		);
 	},
-};
+});
 
 /**
  * A level's summary while the split loads. The bar's shape stands in with the heights of the loaded
  * bar, and says nothing, so no count is claimed before it is known.
  */
-export const Loading: Story = {
+export const Loading = meta.story({
 	render: () => <LevelSplit state={{ status: "loading" }} />,
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.queryByRole("img")).toBeNull();
@@ -125,4 +122,4 @@ export const Loading: Story = {
 			0,
 		);
 	},
-};
+});

@@ -9,7 +9,8 @@
  * or `@/` imports. It descends into a member only when the member is named `state` or `status`, so a
  * nested domain object cannot add a signal. Generated wire types (`@/api/`) are not read. On the story
  * side, it reads by the same rules what each exported story and the meta pass to the component: their
- * `args`, and the JSX attributes their `render` gives the component. It follows the module constants
+ * `args`, and the JSX attributes their `render` gives the component, in CSF 3 objects or in the
+ * objects that CSF 4's `preview.meta`, `meta.story` and `extend` take. It follows the module constants
  * and stories that a story names or spreads.
  */
 import { readdir, readFile } from "node:fs/promises";
@@ -395,6 +396,27 @@ function unwrap(value: Node | undefined): Node | undefined {
 	return current;
 }
 
+/**
+ * The object that a CSF 4 factory takes: `preview.meta({…})`, `meta.story({…})` or
+ * `Story.extend({…})`. A story that `extend`s another also has the states of the one it extends.
+ */
+function factoryInput(value: Node | undefined, references: Set<string>): Node | undefined {
+	const callee = value?.type === "CallExpression" ? node(value.callee) : undefined;
+	if (callee?.type !== "MemberExpression") {
+		return value;
+	}
+	const method = nameOf(callee.property);
+	if (method === "extend") {
+		const base = referenceOf(node(callee.object));
+		if (base !== undefined) {
+			references.add(base);
+		}
+	} else if (method !== "meta" && method !== "story") {
+		return value;
+	}
+	return unwrap(list(value?.arguments)[0]);
+}
+
 /** The module constant that an expression names: `LOADING_ARGS`, or `Loading` in `Loading.args`. */
 function referenceOf(value: Node | undefined): string | undefined {
 	const current = unwrap(value);
@@ -510,7 +532,7 @@ function setStates(
 	references: Set<string>,
 ): Set<State> {
 	const found = new Set<State>();
-	const value = unwrap(init);
+	const value = factoryInput(unwrap(init), references);
 	if (value?.type !== "ObjectExpression") {
 		const reference = referenceOf(value);
 		if (reference !== undefined) {

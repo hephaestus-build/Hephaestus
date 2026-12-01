@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { onlineManager } from "@tanstack/react-query";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { SyncLivenessProvider } from "@/hooks/use-sync-liveness";
 
@@ -19,7 +19,7 @@ import { WorkspaceSyncFreshnessBanner } from "./WorkspaceSyncFreshnessBanner";
  * Online state is read from `onlineManager` rather than `navigator.onLine` so the banner and the data
  * can never disagree — it's the same signal that decides whether queries retry.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSyncFreshnessBanner,
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
@@ -29,26 +29,23 @@ const meta = {
 		const wasOnline = onlineManager.isOnline();
 		return () => onlineManager.setOnline(wasOnline);
 	},
-} satisfies Meta<typeof WorkspaceSyncFreshnessBanner>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Everything healthy — stream up, network up. The banner says nothing, which is the point. */
-export const Healthy: Story = {
+export const Healthy = meta.story({
 	beforeEach: () => {
 		onlineManager.setOnline(true);
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("status")).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * The SSE stream is down but HTTP still works, so polling takes over. The data is still arriving,
  * just later than it should — stated plainly, not as an alarm.
  */
-export const LivePushUnavailable: Story = {
+export const LivePushUnavailable = meta.story({
 	beforeEach: () => {
 		onlineManager.setOnline(true);
 	},
@@ -63,12 +60,12 @@ export const LivePushUnavailable: Story = {
 		canvas.getByText(/live updates are unavailable/iu);
 		canvas.getByText(/refreshes on a timer/iu);
 	},
-};
+});
 
 /**
  * The browser went offline. The note identifies cached progress as stale before another read fails.
  */
-export const Offline: Story = {
+export const Offline = meta.story({
 	beforeEach: () => {
 		onlineManager.setOnline(false);
 	},
@@ -78,13 +75,13 @@ export const Offline: Story = {
 		// Announced politely: the reader shouldn't be interrupted, but must not be left guessing.
 		canvas.getByRole("status");
 	},
-};
+});
 
 /**
  * Offline *and* the stream is down — the common case, since losing the network kills the SSE too.
  * Only the offline note shows: telling someone with no network that push is unavailable is noise.
  */
-export const OfflineOutranksLivePush: Story = {
+export const OfflineOutranksLivePush = meta.story({
 	beforeEach: () => {
 		onlineManager.setOnline(false);
 	},
@@ -99,4 +96,4 @@ export const OfflineOutranksLivePush: Story = {
 		canvas.getByText(/you’re offline/iu);
 		await expect(canvas.queryByText(/live updates are unavailable/iu)).not.toBeInTheDocument();
 	},
-};
+});

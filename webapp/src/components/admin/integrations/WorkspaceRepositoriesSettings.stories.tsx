@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
 import { WorkspaceRepositoriesSettings } from "./WorkspaceRepositoriesSettings";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceRepositoriesSettings,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -25,12 +25,9 @@ const meta = {
 		onAddRepository: fn(async () => true),
 		onRemoveRepository: fn(),
 	},
-} satisfies Meta<typeof WorkspaceRepositoriesSettings>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		const input = canvas.getByLabelText("Add a repository");
 		const addButton = canvas.getByRole("button", { name: /^add repository$/iu });
@@ -46,9 +43,9 @@ export const Default: Story = {
 		await expect(args.onAddRepository).toHaveBeenCalledWith("owner/name");
 		await expect(input).toHaveValue("");
 	},
-};
+});
 
-export const ManyRepositories: Story = {
+export const ManyRepositories = meta.story({
 	args: {
 		repositories: Array.from({ length: 40 }, (_, index) => ({
 			nameWithOwner: `ls1intum/repository-number-${index + 1}`,
@@ -66,9 +63,9 @@ export const ManyRepositories: Story = {
 
 		await expect(canvas.getByLabelText("Add a repository")).toBeVisible();
 	},
-};
+});
 
-export const RemoveConfirm: Story = {
+export const RemoveConfirm = meta.story({
 	play: async ({ canvas }) => {
 		await userEvent.click(
 			canvas.getByRole("button", { name: /stop monitoring octocat\/Hello-World/iu }),
@@ -85,9 +82,9 @@ export const RemoveConfirm: Story = {
 		await expect(description).not.toHaveTextContent(/permanently|stays stopped/iu);
 		await expect(within(dialog).getByRole("button", { name: /stop monitoring/iu })).toBeEnabled();
 	},
-};
+});
 
-export const RemoveConfirmGitLab: Story = {
+export const RemoveConfirmGitLab = meta.story({
 	args: {
 		repositories: [{ nameWithOwner: "acme/platform/api" }],
 		provider: "GITLAB",
@@ -108,9 +105,9 @@ export const RemoveConfirmGitLab: Story = {
 		await expect(description).not.toHaveTextContent(/erases|if no other workspace/iu);
 		await expect(within(dialog).getByRole("button", { name: "Stop monitoring" })).toBeEnabled();
 	},
-};
+});
 
-export const RemoveConfirmUnknownProvider: Story = {
+export const RemoveConfirmUnknownProvider = meta.story({
 	args: { provider: undefined, providerLabel: undefined },
 	play: async ({ canvas }) => {
 		await userEvent.click(
@@ -123,9 +120,9 @@ export const RemoveConfirmUnknownProvider: Story = {
 		);
 		await expect(description).not.toHaveTextContent(/permanently|stays stopped/iu);
 	},
-};
+});
 
-export const RemoveInProgress: Story = {
+export const RemoveInProgress = meta.story({
 	args: {
 		isRemovingRepository: true,
 	},
@@ -139,9 +136,9 @@ export const RemoveInProgress: Story = {
 		await expect(confirm).toHaveAttribute("aria-disabled", "true");
 		await expect(within(dialog).getByRole("button", { name: /cancel/iu })).toBeDisabled();
 	},
-};
+});
 
-export const RemoveHoldsDialogOpen: Story = {
+export const RemoveHoldsDialogOpen = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(
 			canvas.getByRole("button", { name: /stop monitoring facebook\/react/iu }),
@@ -153,25 +150,25 @@ export const RemoveHoldsDialogOpen: Story = {
 		await expect(args.onRemoveRepository).toHaveBeenCalledWith("facebook/react");
 		await expectSettledVisible(await screen.findByRole("alertdialog"));
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		repositories: [],
 		isLoading: true,
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		repositories: [],
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/no repositories monitored yet/iu);
 	},
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		repositories: [],
 		isLoading: false,
@@ -188,10 +185,10 @@ export const LoadError: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** A failed refresh keeps the repositories last read, and their Stop, beside the failure. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		repositories: [{ nameWithOwner: "acme/platform/api" }],
 		provider: "GITLAB",
@@ -217,11 +214,11 @@ export const RefreshFailed: Story = {
 			canvas.queryByText(/could not load the monitored repositories/iu),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
-		...RefreshFailed.args,
+		...RefreshFailed.input.args,
 		refreshFailure: {
 			error: Object.assign(new Error("request failed"), {
 				status: 503,
@@ -238,10 +235,10 @@ export const RefreshRetrying: Story = {
 		);
 		canvas.getByText("acme/platform/api");
 	},
-};
+});
 
 /** A refused read shows no repositories, and no Add until the list reads again. */
-export const ListRefused: Story = {
+export const ListRefused = meta.story({
 	args: {
 		repositories: [],
 		provider: "GITLAB",
@@ -260,9 +257,9 @@ export const ListRefused: Story = {
 			canvas.queryByRole("button", { name: /stop monitoring/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const AddValidationError: Story = {
+export const AddValidationError = meta.story({
 	args: {
 		addRepositoryError: Object.assign(new Error("request failed"), {
 			status: 404,
@@ -275,10 +272,10 @@ export const AddValidationError: Story = {
 			canvas.queryByText(/an error occurred while adding the repository/iu),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A failed add keeps the entered path, so the admin can retry without typing it again. */
-export const AddFailedKeepsPath: Story = {
+export const AddFailedKeepsPath = meta.story({
 	args: {
 		provider: "GITLAB",
 		providerLabel: "GitLab",
@@ -297,10 +294,10 @@ export const AddFailedKeepsPath: Story = {
 		await expect(canvas.getByRole("button", { name: /^add repository$/iu })).toBeEnabled();
 		canvas.getByText("GitLab is unavailable.");
 	},
-};
+});
 
-export const AddingRepository: Story = {
+export const AddingRepository = meta.story({
 	args: {
 		isAddingRepository: true,
 	},
-};
+});

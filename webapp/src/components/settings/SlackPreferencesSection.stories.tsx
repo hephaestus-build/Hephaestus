@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { SlackPreferencesSection } from "./SlackPreferencesSection";
 
-const meta = {
+const meta = preview.meta({
 	component: SlackPreferencesSection,
 	parameters: {
 		layout: "centered",
@@ -17,10 +17,7 @@ const meta = {
 		onToggleChannelMessages: fn(),
 		onRetry: fn(),
 	},
-} satisfies Meta<typeof SlackPreferencesSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const workspace = {
 	workspaceSlug: "hephaestustest",
@@ -31,19 +28,19 @@ const workspace = {
 	activeMonitoredChannelCount: 2,
 };
 
-export const Linked: Story = {
+export const Linked = meta.story({
 	args: {
 		workspaces: [workspace],
 		isSlackLinked: true,
 		canConnectSlack: true,
 	},
-};
+});
 
 /**
  * Turning message use OFF deletes already-collected channel messages, so the switch cannot do it
  * alone — the OFF transition is gated by a destructive confirmation. Turning it ON stays instant.
  */
-export const ConfirmTurningOff: Story = {
+export const ConfirmTurningOff = meta.story({
 	args: {
 		workspaces: [workspace],
 		isSlackLinked: true,
@@ -58,10 +55,10 @@ export const ConfirmTurningOff: Story = {
 		await userEvent.click(confirm);
 		await expect(args.onToggleChannelMessages).toHaveBeenCalledWith("hephaestustest", false);
 	},
-};
+});
 
 /** Message use already off — switching it back ON is not destructive, so it fires immediately. */
-export const MessageUseOff: Story = {
+export const MessageUseOff = meta.story({
 	args: {
 		workspaces: [{ ...workspace, channelMessagesAllowed: false }],
 		isSlackLinked: true,
@@ -71,13 +68,13 @@ export const MessageUseOff: Story = {
 		await userEvent.click(canvas.getByRole("switch", { name: /use your new channel messages/iu }));
 		await expect(args.onToggleChannelMessages).toHaveBeenCalledWith("hephaestustest", true);
 	},
-};
+});
 
 /**
  * Two workspaces save at once. Each switch stays held until its own save finishes, and a workspace
  * with no save in progress stays available.
  */
-export const SavingTwoWorkspaces: Story = {
+export const SavingTwoWorkspaces = meta.story({
 	args: {
 		workspaces: [
 			workspace,
@@ -101,29 +98,29 @@ export const SavingTwoWorkspaces: Story = {
 		await expect(channelMessages("Teaching")).not.toHaveAttribute("aria-disabled", "true");
 		await expect(channelMessages("Teaching")).not.toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
-export const NotLinked: Story = {
+export const NotLinked = meta.story({
 	args: {
 		workspaces: [],
 		isSlackLinked: false,
 		canConnectSlack: true,
 	},
-};
+});
 
-export const ConnectedWithoutWorkspace: Story = {
+export const ConnectedWithoutWorkspace = meta.story({
 	args: {
 		workspaces: [],
 		isSlackLinked: true,
 		canConnectSlack: true,
 	},
-};
+});
 
 /**
  * The preferences in the shape they load into, under the section's own heading. Nothing is claimed
  * about the connection or any workspace until they arrive.
  */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		workspaces: [],
 		isSlackLinked: true,
@@ -144,14 +141,14 @@ export const Loading: Story = {
 		await expect(canvas.queryByRole("heading", { level: 3 })).toBeNull();
 		await expect(canvas.queryByText(/connected|not available|message use/iu)).toBeNull();
 	},
-};
+});
 
 /**
  * On a 320px phone, inside the settings page's own padding, the placeholder stays inside its box.
  * The width is set on the page here rather than by the viewport, so the story measures the same
  * layout whatever the canvas size.
  */
-export const PhoneLoading: Story = {
+export const PhoneLoading = meta.story({
 	args: {
 		workspaces: [],
 		isSlackLinked: true,
@@ -196,10 +193,10 @@ export const PhoneLoading: Story = {
 			await expect(right).toBeLessThanOrEqual(contentRight);
 		}
 	},
-};
+});
 
 /** Failed load → the shared error alert, with a retry. */
-export const ErrorState: Story = {
+export const ErrorState = meta.story({
 	args: {
 		workspaces: [],
 		isSlackLinked: true,
@@ -212,4 +209,4 @@ export const ErrorState: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalled();
 	},
-};
+});

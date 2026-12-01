@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { practiceCounts } from "./fixtures";
 import { PracticeResultsSummary } from "./PracticeResultsSummary";
@@ -19,7 +20,7 @@ const productLanguage = countsOf("product-language");
  * The Observations tab narrowed to one practice: the practice's counts over the chosen days, above its
  * rows. A practice with no result in those days says so instead of showing zeros.
  */
-const meta = {
+const meta = preview.meta({
 	component: PracticeResultsSummary,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -31,16 +32,13 @@ const meta = {
 		rangeLabel: "Last 30 days",
 		counts: { status: "ready", counts: thinControllers, stale: false },
 	},
-} satisfies Meta<typeof PracticeResultsSummary>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 function figureOf(canvas: StoryContext["canvas"], label: string) {
 	return canvas.getByText(label, { selector: "dt" }).nextElementSibling;
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
 			thinControllers.practiceName,
@@ -50,13 +48,13 @@ export const Default: Story = {
 		await expect(figureOf(canvas, "Feedback delivered")).toHaveTextContent("7 of 12");
 		await expect(canvas.getByRole("link", { name: "Edit in Practice setup" })).toBeVisible();
 	},
-};
+});
 
 /**
  * A practice edited in the practice repository has no editor in Practice setup, so the link opens its
  * read-only level, which says why and offers Edit in Hephaestus.
  */
-export const EditedInRepository: Story = {
+export const EditedInRepository = meta.story({
 	args: { editedIn: "REPOSITORY" },
 	play: async ({ canvas }) => {
 		const link = canvas.getByRole("link", { name: "Open in Practice setup" });
@@ -64,19 +62,19 @@ export const EditedInRepository: Story = {
 		await expect(link.getAttribute("href")).not.toContain("practice-edit");
 		await expect(canvas.queryByRole("link", { name: "Edit in Practice setup" })).toBeNull();
 	},
-};
+});
 
 /** While the practice list loads, the link opens the practice's level rather than an editor it may not have. */
-export const EditedInUnknown: Story = {
+export const EditedInUnknown = meta.story({
 	args: { editedIn: undefined },
 	play: async ({ canvas }) => {
 		const link = canvas.getByRole("link", { name: "Open in Practice setup" });
 		await expect(link.getAttribute("href")).not.toContain("practice-edit");
 	},
-};
+});
 
 /** A practice whose results composed no feedback says "None", not "0 of 0". */
-export const NoFeedback: Story = {
+export const NoFeedback = meta.story({
 	args: {
 		practiceSlug: productLanguage.practiceSlug,
 		practiceName: productLanguage.practiceName,
@@ -85,19 +83,19 @@ export const NoFeedback: Story = {
 	play: async ({ canvas }) => {
 		await expect(figureOf(canvas, "Feedback delivered")).toHaveTextContent("None");
 	},
-};
+});
 
-export const NoResultsInRange: Story = {
+export const NoResultsInRange = meta.story({
 	args: { counts: { status: "ready", counts: undefined, stale: false } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("No review recorded an observation about this practice in these days."),
 		).toBeVisible();
 	},
-};
+});
 
 /** The previous range's figures stand in while the new ones load: drained and marked busy. */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: { counts: { status: "ready", counts: thinControllers, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(figureOf(canvas, "Observations")?.closest("dl")).toHaveAttribute(
@@ -105,9 +103,9 @@ export const Stale: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { counts: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent(
@@ -115,10 +113,10 @@ export const Loading: Story = {
 		);
 		await expect(canvas.queryByText("Observations", { selector: "dt" })).toBeNull();
 	},
-};
+});
 
 const retry = fn();
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { counts: { status: "error", error: { status: 503 }, onRetry: retry } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
@@ -127,4 +125,4 @@ export const LoadFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 	},
-};
+});

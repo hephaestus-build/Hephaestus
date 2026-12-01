@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { daysAfter, daysBefore } from "@/stories/story-clock";
@@ -34,7 +34,7 @@ const hiddenPeople = {
 	onShowAgain: fn(),
 } satisfies WorkspaceSettingsPageProps["hiddenPeople"];
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceSettingsPage,
 	parameters: {
 		layout: "fullscreen",
@@ -62,12 +62,9 @@ const meta = {
 			},
 		},
 	},
-} satisfies Meta<typeof WorkspaceSettingsPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		// Activity and Hephaestus have no switch here: this card only says where each is decided.
 		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
@@ -79,13 +76,13 @@ export const Default: Story = {
 		);
 		await canvas.findByRole("button", { name: /^delete workspace$/iu });
 	},
-};
+});
 
 /**
  * The hide dialog sends an admin to Hidden people here, and the Activity capability links to it, so
  * the way back from hiding someone has one place and one name on this page.
  */
-export const HiddenPeople: Story = {
+export const HiddenPeople = meta.story({
 	play: async ({ canvas }) => {
 		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
 		await expect(capabilities.getByRole("link", { name: "Hidden people" })).toHaveAttribute(
@@ -96,18 +93,18 @@ export const HiddenPeople: Story = {
 		await expect(hidden.getByText("Ada Lovelace")).toBeVisible();
 		await expect(hidden.getByRole("button", { name: "Show again" })).toBeEnabled();
 	},
-};
+});
 
-export const PracticeReviewsOff: Story = {
+export const PracticeReviewsOff = meta.story({
 	args: { practicesEnabled: false },
 	play: async ({ canvas }) => {
 		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
 		await expect(capabilities.getByText(/^Off\./u)).toBeVisible();
 	},
-};
+});
 
 /** An instance with MCP clients on shows the clients that an admin connected, before the danger zone. */
-export const WithConnectedMcpClients: Story = {
+export const WithConnectedMcpClients = meta.story({
 	args: {
 		mcpClients: (
 			<WorkspaceMcpClientGrantsSection
@@ -133,4 +130,4 @@ export const WithConnectedMcpClients: Story = {
 		const clients = within(canvas.getByRole("region", { name: "Connected MCP clients" }));
 		await expect(clients.getByRole("button", { name: "Disconnect claude.ai" })).toBeEnabled();
 	},
-};
+});

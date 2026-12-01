@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	LINEAGE_STATE_CASES,
@@ -14,13 +15,10 @@ import {
 	type TraceDisplay,
 } from "@/components/admin/practice-reviews/trace-display";
 
-const meta = {
+const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
-} satisfies Meta;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const DISPLAY: Partial<Record<LineageStateGroup, TraceDisplay>> = {
 	destination: FULL_TRACE_DISPLAY,
@@ -53,14 +51,14 @@ function Group({ group }: { group: LineageStateGroup }) {
 	);
 }
 
-function groupStory(group: LineageStateGroup): Story {
+function groupStory(group: LineageStateGroup) {
 	return {
 		render: () => (
 			<div className="p-6">
 				<Group group={group} />
 			</div>
 		),
-		play: async ({ canvas, canvasElement }) => {
+		play: async ({ canvas, canvasElement }: StoryContext) => {
 			const cases = canvas.getAllByRole("group", { name: "How this came about" });
 			await expect(cases).toHaveLength(LINEAGE_STATE_CASES[group].length);
 			// Every state says in one sentence what became of the review, and ends its path.
@@ -75,16 +73,16 @@ function groupStory(group: LineageStateGroup): Story {
 	};
 }
 
-export const Review = groupStory("review");
+export const Review = meta.story(groupStory("review"));
 
-export const Origin = groupStory("origin");
+export const Origin = meta.story(groupStory("origin"));
 
-export const Item = groupStory("item");
+export const Item = meta.story(groupStory("item"));
 
-export const Results = groupStory("results");
+export const Results = meta.story(groupStory("results"));
 
-export const Destination = groupStory("destination");
+export const Destination = meta.story(groupStory("destination"));
 
-export const Delivery = groupStory("delivery");
+export const Delivery = meta.story(groupStory("delivery"));
 
-export const Volume = groupStory("volume");
+export const Volume = meta.story(groupStory("volume"));

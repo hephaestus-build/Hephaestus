@@ -1,18 +1,15 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { FeedbackModeBadge } from "./FeedbackModeBadge";
 
-const meta = {
+const meta = preview.meta({
 	component: FeedbackModeBadge,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof FeedbackModeBadge>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const EveryFeedbackMode: Story = {
+export const EveryFeedbackMode = meta.story({
 	args: { feedbackMode: "APPROVE_FIRST" },
 	render: () => (
 		<div className="flex flex-wrap gap-2">
@@ -28,4 +25,4 @@ export const EveryFeedbackMode: Story = {
 		await expect(canvas.getByText("Approve first")).toBeVisible();
 		await expect(canvas.getByText("Automatic")).toBeVisible();
 	},
-};
+});

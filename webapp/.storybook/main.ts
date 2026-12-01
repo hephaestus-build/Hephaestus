@@ -1,7 +1,6 @@
 import { createRequire } from "node:module";
 import path from "node:path";
-
-import type { StorybookConfig } from "@storybook/react-vite";
+import { defineMain } from "@storybook/react-vite/node";
 import { mergeConfig } from "vite";
 
 import { storybookChunkBudgets } from "./chunk-budgets.ts";
@@ -11,8 +10,7 @@ const require = createRequire(import.meta.url);
 function getAbsolutePath(value: string): string {
 	return path.dirname(require.resolve(path.join(value, "package.json")));
 }
-
-const config: StorybookConfig = {
+export default defineMain({
 	// A title starts at the segment that says something: `admin/workspace-llm/ModelPicker`, not
 	// `components/admin/workspace-llm/ModelPicker`; the runtime's few stories keep their `runtime` root.
 	stories: [
@@ -109,5 +107,4 @@ const config: StorybookConfig = {
 			},
 		});
 	},
-};
-export default config;
+});

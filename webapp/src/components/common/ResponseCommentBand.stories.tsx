@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ResponseCommentBand } from "./ResponseCommentBand";
 
-const meta = {
+const meta = preview.meta({
 	component: ResponseCommentBand,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -21,13 +21,10 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof ResponseCommentBand>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** An optional line: Send sends whatever was typed, an empty line included, and Skip closes. */
-export const Optional: Story = {
+export const Optional = meta.story({
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: args.label });
 		await expect(field).not.toBeRequired();
@@ -39,10 +36,10 @@ export const Optional: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Skip" }));
 		await expect(args.onSkip).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** A required sentence the admins read: Send does nothing until one is typed, and the field says who reads it. */
-export const Required: Story = {
+export const Required = meta.story({
 	args: {
 		name: "Why you disagree",
 		label: "What is wrong in this feedback?",
@@ -60,10 +57,10 @@ export const Required: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSend).toHaveBeenCalledWith("#17 already split it.");
 	},
-};
+});
 
 /** The comment is on its way: Send says so and every control waits. */
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { isPending: true, sending: true },
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Sending…" })).toHaveAttribute(
@@ -73,4 +70,4 @@ export const Pending: Story = {
 		await expect(canvas.getByRole("button", { name: "Skip" })).toBeDisabled();
 		await expect(canvas.getByRole("textbox", { name: args.label })).toBeDisabled();
 	},
-};
+});

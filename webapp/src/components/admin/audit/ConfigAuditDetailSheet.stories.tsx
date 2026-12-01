@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -22,7 +22,7 @@ const baseEntry: ConfigAuditEntryView = {
 	newValue: JSON.stringify({ timeoutSeconds: 900, enabled: true }),
 };
 
-const meta = {
+const meta = preview.meta({
 	component: ConfigAuditDetailSheet,
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
@@ -32,26 +32,23 @@ const meta = {
 		onOpenChange: fn(),
 		resolveWorkspaceName: (id: number) => (id === 3 ? "Acme" : undefined),
 	},
-} satisfies Meta<typeof ConfigAuditDetailSheet>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		const body = within(document.body);
 		await expectSettledVisible(await body.findByText("Acme (#3)"));
 		await expectSettledVisible(await body.findByText(/timeoutSeconds/u));
 	},
-};
+});
 
-export const SystemActor: Story = {
+export const SystemActor = meta.story({
 	args: {
 		entry: { ...baseEntry, actorKind: "SYSTEM", actor: undefined, actorAccountId: undefined },
 	},
-};
+});
 
-export const Impersonated: Story = {
+export const Impersonated = meta.story({
 	args: {
 		entry: {
 			...baseEntry,
@@ -60,9 +57,9 @@ export const Impersonated: Story = {
 			actingActor: { id: 1, displayName: "Grace Hopper", email: "grace@example.com" },
 		},
 	},
-};
+});
 
-export const Created: Story = {
+export const Created = meta.story({
 	args: {
 		entry: {
 			...baseEntry,
@@ -72,28 +69,28 @@ export const Created: Story = {
 			newValue: JSON.stringify({ timeoutSeconds: 600, enabled: false }),
 		},
 	},
-};
+});
 
-export const Deleted: Story = {
+export const Deleted = meta.story({
 	args: {
 		entry: { ...baseEntry, action: "DELETED", newValue: undefined, changedKeys: undefined },
 	},
-};
+});
 
-export const ElevatedAccess: Story = {
+export const ElevatedAccess = meta.story({
 	args: { entry: { ...baseEntry, elevatedViaInstanceAdmin: true } },
 	play: async () => {
 		const body = within(document.body);
 		await expectSettledVisible(await body.findByText("Access"));
 		await expectSettledVisible(await body.findByText(/not a member of/iu));
 	},
-};
+});
 
-export const NoWorkspace: Story = {
+export const NoWorkspace = meta.story({
 	args: { entry: { ...baseEntry, workspaceId: undefined } },
-};
+});
 
-export const RawSnapshotsRevealed: Story = {
+export const RawSnapshotsRevealed = meta.story({
 	play: async () => {
 		const body = within(document.body);
 		const trigger = await body.findByRole("button", { name: "Show raw snapshots" });
@@ -108,8 +105,8 @@ export const RawSnapshotsRevealed: Story = {
 			'"timeoutSeconds": 900',
 		);
 	},
-};
+});
 
-export const Closed: Story = {
+export const Closed = meta.story({
 	args: { open: false },
-};
+});

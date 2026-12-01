@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { InstanceResearchAttestationDialog } from "./InstanceResearchAttestationDialog";
 
@@ -8,7 +8,7 @@ const SECOND_KEY = "p_zyxwvutsrqponmlkjihgfedcb";
 
 // Only the props both modes share live here; each story names its own mode in full, so its args
 // type-check against that branch of the union.
-const meta = {
+const meta = preview.meta({
 	component: InstanceResearchAttestationDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -18,13 +18,10 @@ const meta = {
 		datasetLabel: "Intro Course, released 20 October 2026",
 		datasetId: "6f1c2b8e-4d3a-4f6b-9a1e-2c7d8e9f0a1b",
 	},
-} satisfies Meta<typeof InstanceResearchAttestationDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Nothing is recorded until the operator states what the research team confirmed. */
-export const RemovalNeedsAStatement: Story = {
+export const RemovalNeedsAStatement = meta.story({
 	args: { mode: "removal", participantKeys: [FIRST_KEY, SECOND_KEY], onConfirm: fn() },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -46,10 +43,10 @@ export const RemovalNeedsAStatement: Story = {
 		await expect(args.onConfirm).toHaveBeenCalledWith([FIRST_KEY]);
 		await expect(args.onOpenChange).toHaveBeenCalledWith(false);
 	},
-};
+});
 
 /** Closing asks what happened to every copy, and says that Hephaestus does not check it. */
-export const ClosureCoversOwedRemovals: Story = {
+export const ClosureCoversOwedRemovals = meta.story({
 	args: { mode: "closure", owedCount: 2, onConfirm: fn() },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -69,4 +66,4 @@ export const ClosureCoversOwedRemovals: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Close dataset" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith("ANONYMIZED");
 	},
-};
+});

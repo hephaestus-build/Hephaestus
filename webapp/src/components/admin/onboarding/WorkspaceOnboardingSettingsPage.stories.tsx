@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 import { pending } from "@/test/async";
 
 import type { WorkspaceOnboardingLink, WorkspaceOnboardingSettings } from "@/api/types.gen";
@@ -154,20 +154,18 @@ function ChangedElsewhere(args: WorkspaceOnboardingSettingsPageProps) {
  * accept is decided by the data handling each of this workspace's models declares, and declaring
  * it happens on the models page.
  */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceOnboardingSettingsPage,
 	tags: ["autodocs"],
 	parameters: { layout: "fullscreen" },
 	args: { workspaceSlug: "engineering", state: ready },
 	// `state` is a union carrying callbacks; the JSON control docgen infers for it edits nothing.
 	argTypes: { state: { control: false } },
-} satisfies Meta<typeof WorkspaceOnboardingSettingsPage>;
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
-export const Default: Story = {};
+export const Default = meta.story();
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No integrations to require")).toBeVisible();
 		// "Members connect these…" would point at cards that are not on screen.
@@ -179,9 +177,9 @@ export const Empty: Story = {
 		// Nobody has been asked yet, so there is nobody still to choose.
 		await expect(canvas.queryByText("Members still have to choose")).toBeNull();
 	},
-};
-export const Loading: Story = { args: { state: { status: "loading" } } };
-export const LoadFailed: Story = {
+});
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const LoadFailed = meta.story({
 	args: { state: { status: "error", error: new Error("Unavailable"), onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
@@ -191,15 +189,15 @@ export const LoadFailed: Story = {
 		}
 		await expect(state.onRetry).toHaveBeenCalledTimes(1);
 	},
-};
-export const Configured: Story = {
+});
+export const Configured = meta.story({
 	args: { state: { ...ready, settings: configured, links: [slack, outline] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: SWITCH })).toBeChecked();
 		await expect(canvas.queryByText("Members still have to choose")).toBeNull();
 	},
-};
-export const ChoiceStillRequired: Story = {
+});
+export const ChoiceStillRequired = meta.story({
 	args: { state: { ...ready, settings: { ...configured, enabled: false }, links: [slack] } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("Members still have to choose")).toBeVisible();
@@ -212,8 +210,8 @@ export const ChoiceStillRequired: Story = {
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
 		await expect(canvas.queryByText("Members still have to choose")).toBeNull();
 	},
-};
-export const EditAndDiscard: Story = {
+});
+export const EditAndDiscard = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const save = canvas.getByRole("button", { name: "Save onboarding settings" });
 		const ask = canvas.getByRole("switch", { name: SWITCH });
@@ -225,9 +223,9 @@ export const EditAndDiscard: Story = {
 		await expect(ask).not.toBeChecked();
 		await expectGenuinelyDisabled(save);
 	},
-};
-export const SaveRequiredLink: Story = {
-	...Configured,
+});
+export const SaveRequiredLink = meta.story({
+	...Configured.input,
 	render: (args) => <AfterSave {...args} outcome={{ status: "saved" }} />,
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Outline" }));
@@ -242,8 +240,8 @@ export const SaveRequiredLink: Story = {
 		await expect(canvas.getByRole("checkbox", { name: "Outline" })).toBeChecked();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save onboarding settings" }));
 	},
-};
-export const Saving: Story = {
+});
+export const Saving = meta.story({
 	render: (args) => <AfterSave {...args} outcome={{ status: "saving" }} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("switch", { name: SWITCH }));
@@ -255,8 +253,8 @@ export const Saving: Story = {
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Discard changes" }));
 		await expectUnavailable(canvas.getByRole("switch", { name: SWITCH }));
 	},
-};
-export const SaveFailed: Story = {
+});
+export const SaveFailed = meta.story({
 	render: (args) => (
 		<AfterSave
 			{...args}
@@ -276,9 +274,9 @@ export const SaveFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Discard changes" }));
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
-};
-export const Conflicted: Story = {
-	...Configured,
+});
+export const Conflicted = meta.story({
+	...Configured.input,
 	render: (args) => <ChangedElsewhere {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Outline" }));
@@ -299,8 +297,8 @@ export const Conflicted: Story = {
 		// The button just pressed left with its alert; focus went to the form, not the body.
 		await expect(document.activeElement).toBe(ask);
 	},
-};
-export const UnavailableRequirement: Story = {
+});
+export const UnavailableRequirement = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -324,8 +322,8 @@ export const UnavailableRequirement: Story = {
 			"Unavailable. Repair it under Integrations before requiring it.",
 		);
 	},
-};
-export const NarrowViewport: Story = {
+});
+export const NarrowViewport = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -343,5 +341,5 @@ export const NarrowViewport: Story = {
 		await expect(window.innerWidth).toBe(320);
 		await expectNoPageOverflow();
 	},
-};
-export const Dark: Story = { ...Configured, globals: { theme: "dark" } };
+});
+export const Dark = meta.story({ ...Configured.input, globals: { theme: "dark" } });

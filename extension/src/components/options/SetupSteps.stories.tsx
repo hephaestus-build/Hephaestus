@@ -1,33 +1,30 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { SetupSteps } from "~/components/options/SetupSteps";
 import { expectNoHorizontalOverflow } from "~/stories/reflow";
 
-const meta = {
+const meta = preview.meta({
 	component: SetupSteps,
 	tags: ["autodocs"],
 	args: { current: "connect" },
-} satisfies Meta<typeof SetupSteps>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Connect: Story = {
+export const Connect = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Connect").closest("li")).toHaveAttribute("aria-current", "step");
 	},
-};
+});
 
-export const SignIn: Story = {
+export const SignIn = meta.story({
 	args: { current: "sign-in" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Connect").closest("li")).toHaveTextContent("Connect (done)");
 		await expect(canvas.getByText("Sign in").closest("li")).toHaveAttribute("aria-current", "step");
 	},
-};
+});
 
-export const AllowASite: Story = {
+export const AllowASite = meta.story({
 	args: { current: "sites" },
 	parameters: { reflow: true },
 	play: async ({ canvas, canvasElement }) => {
@@ -37,4 +34,4 @@ export const AllowASite: Story = {
 		);
 		await expectNoHorizontalOverflow(canvasElement);
 	},
-};
+});

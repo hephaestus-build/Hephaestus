@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { expectNoOverflowingElement } from "@/stories/reflow";
@@ -9,7 +9,7 @@ import { expectGenuinelyDisabled } from "@/test/controls";
 
 import { GroupVisualPicker, type GroupVisualPickerProps } from "./GroupVisualPicker";
 
-const meta = {
+const meta = preview.meta({
 	component: GroupVisualPicker,
 	parameters: {
 		layout: "centered",
@@ -33,12 +33,9 @@ const meta = {
 			)}
 		</StatefulPatch>
 	),
-} satisfies Meta<typeof GroupVisualPicker>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Edit the icon and color for Code quality" }),
@@ -50,7 +47,7 @@ export const Default: Story = {
 		await userEvent.click(await screen.findByLabelText("Git branch"));
 		await expect(args.onChange).toHaveBeenCalledWith({ icon: "GitBranch" });
 	},
-};
+});
 
 function DisableWhileOpen(props: GroupVisualPickerProps) {
 	const [disabled, setDisabled] = useState(false);
@@ -64,7 +61,7 @@ function DisableWhileOpen(props: GroupVisualPickerProps) {
 	);
 }
 
-export const DisabledWhileOpen: Story = {
+export const DisabledWhileOpen = meta.story({
 	render: (args) => <DisableWhileOpen {...args} />,
 	play: async ({ args, canvas }) => {
 		await userEvent.click(
@@ -82,9 +79,9 @@ export const DisabledWhileOpen: Story = {
 		// "never called" would pass even if disabling did nothing.
 		await expect(args.onChange).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -96,4 +93,4 @@ export const NarrowViewport: Story = {
 		await screen.findByRole("textbox", { name: "Search icons" });
 		await expectNoOverflowingElement(document.body);
 	},
-};
+});

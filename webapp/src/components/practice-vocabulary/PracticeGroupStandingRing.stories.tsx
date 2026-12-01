@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { PracticeGroupStandingRing } from "./PracticeGroupStandingRing";
 
@@ -21,32 +21,29 @@ function arcs(canvasElement: HTMLElement) {
  * beside a summary box, small in a table cell. What the stories below pin down is the arc
  * arithmetic, which has three cases a two-segment example never reaches.
  */
-const meta = {
+const meta = preview.meta({
 	component: PracticeGroupStandingRing,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof PracticeGroupStandingRing>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 /** One standing alone takes the whole circumference: no gap to leave for a neighbour it has not got. */
-export const SingleSegment: Story = {
+export const SingleSegment = meta.story({
 	args: { counts: { STRENGTH: 3 } },
 	play: async ({ canvasElement }) => {
 		await expect(arcs(canvasElement)).toStrictEqual([{ dasharray: "100 0", dashoffset: "0" }]);
 	},
-};
+});
 
-export const AllStandings: Story = {
+export const AllStandings = meta.story({
 	args: {
 		counts: { DEVELOPING: 2, MIXED: 3, STRENGTH: 4, NO_OPPORTUNITY: 2, NOT_OBSERVED: 1 },
 	},
-};
+});
 /**
  * A share narrower than the gap between neighbours: the arc is clamped to a half-unit hairline
  * rather than inverted, and stays centred in the share it stands for.
  */
-export const SliverSegment: Story = {
+export const SliverSegment = meta.story({
 	args: { counts: { STRENGTH: 39, DEVELOPING: 1 } },
 	play: async ({ canvasElement }) => {
 		await expect(arcs(canvasElement)).toStrictEqual([
@@ -55,20 +52,20 @@ export const SliverSegment: Story = {
 			{ dasharray: "94.5 5.5", dashoffset: "-4" },
 		]);
 	},
-};
+});
 /** Nothing counted yet: the track is a hairline circle rather than nothing at all. */
-export const NoPractices: Story = {
+export const NoPractices = meta.story({
 	args: { counts: {} },
 	play: async ({ canvasElement }) => {
 		await expect(arcs(canvasElement)).toStrictEqual([{ dasharray: null, dashoffset: null }]);
 		await expect(canvasElement.querySelector("circle")).toHaveAttribute("stroke-width", "1");
 	},
-};
+});
 
 /** The small ring, in a table cell, with the stroke thicker so the arcs read at that size. */
-export const Small: Story = {
+export const Small = meta.story({
 	args: {
 		counts: { DEVELOPING: 2, MIXED: 1, STRENGTH: 2 },
 		size: "sm",
 	},
-};
+});

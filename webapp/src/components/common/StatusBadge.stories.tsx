@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { DELIVERY_STATE_DEFS } from "@/components/practice-vocabulary/delivery-state-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
@@ -25,25 +25,22 @@ import { StatusBadge } from "./StatusBadge";
  * collapse, so the icon is the channel left when colour is unavailable, and within one enum no two
  * entries may share an icon.
  */
-const meta = {
+const meta = preview.meta({
 	component: StatusBadge,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { def: DELIVERY_STATE_DEFS.DELIVERED },
-} satisfies Meta<typeof StatusBadge>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {};
+export const Default = meta.story();
 
 /** A newer server supplied a value that this build does not yet recognize. */
-export const UnknownServerValue: Story = {
+export const UnknownServerValue = meta.story({
 	args: { def: definitionFor(OUTCOME_DEFS, "FUTURE_OUTCOME") },
 	play: ({ canvas }) => {
 		canvas.getByText("Unknown");
 	},
-};
+});
 
 function Gallery<TValue extends string>({
 	heading,
@@ -70,7 +67,7 @@ function Gallery<TValue extends string>({
 }
 
 /** Every registry at once — where a new entry reusing another's icon becomes visible. */
-export const EveryRegistry: Story = {
+export const EveryRegistry = meta.story({
 	render: (args: { def: StatusDef }) => (
 		<div className="space-y-6">
 			<Gallery heading="Delivery" defs={DELIVERY_STATE_DEFS} />
@@ -96,23 +93,23 @@ export const EveryRegistry: Story = {
 		canvas.getByText("Withheld");
 		canvas.getByText("On the work");
 	},
-};
+});
 
 /** A label is prose, so it can be long: the badge truncates rather than opening a table column. */
-export const LongLabelTruncates: Story = {
+export const LongLabelTruncates = meta.story({
 	args: { def: DELIVERY_STATE_DEFS.READY },
 	render: (args: { def: StatusDef }) => (
 		<div className="w-40 border p-2">
 			<StatusBadge def={args.def} />
 		</div>
 	),
-};
+});
 
 /**
  * `wrap`, for a label whose words are the whole message: in a narrow column it wraps onto a second
  * line instead of being cut.
  */
-export const LongLabelWraps: Story = {
+export const LongLabelWraps = meta.story({
 	args: { def: STANDING_BASIS_DEFS.EARLIER_REVIEWS },
 	render: (args: { def: StatusDef }) => (
 		<div className="w-40 border p-2">
@@ -125,4 +122,4 @@ export const LongLabelWraps: Story = {
 		await expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth);
 		await expect(getComputedStyle(words).textOverflow).not.toBe("ellipsis");
 	},
-};
+});

@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { lazy } from "react";
 import { expect, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { pending } from "@/test/async";
 
@@ -16,17 +16,14 @@ const Gone = lazy(async () => {
 	throw new TypeError("Failed to fetch dynamically imported module: /assets/renderer.js");
 });
 
-const meta = {
+const meta = preview.meta({
 	component: LazyMarkdown,
 	tags: ["autodocs"],
 	args: { source: SOURCE, children: <NeverLoads /> },
-} satisfies Meta<typeof LazyMarkdown>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** A skeleton while the renderer loads. It waits a second first, so a fast load shows none. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	play: async ({ canvasElement }) => {
 		await waitFor(
 			async () => expect(canvasElement.querySelector("[aria-busy='true']")).not.toBeNull(),
@@ -35,12 +32,12 @@ export const Loading: Story = {
 			},
 		);
 	},
-};
+});
 
 /** The renderer cannot load: the source stays readable as plain text. */
-export const Unavailable: Story = {
+export const Unavailable = meta.story({
 	args: { children: <Gone /> },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText(SOURCE)).toBeVisible();
 	},
-};
+});

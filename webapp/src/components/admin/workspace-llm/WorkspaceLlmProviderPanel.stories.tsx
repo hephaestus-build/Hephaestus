@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { WorkspaceLlmConnection, WorkspaceLlmModel } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -55,7 +55,7 @@ function columnLeft(region: HTMLElement, column: string): number {
 	return within(region).getByRole("columnheader", { name: column }).getBoundingClientRect().left;
 }
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceLlmProviderPanel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
@@ -64,9 +64,9 @@ const meta = {
 		state: { status: "ready", connections: [openAi, onPrem], models: [gpt] },
 		registrationAllowed: true,
 		testResults: new Map(),
-		testingConnectionIds: new Set(),
-		writingConnectionIds: new Set(),
-		writingModelIds: new Set(),
+		testingConnectionIds: new Set<number>(),
+		writingConnectionIds: new Set<number>(),
+		writingModelIds: new Set<number>(),
 		onAddConnection: fn(),
 		onEditConnection: fn(),
 		onTestConnection: fn(),
@@ -75,12 +75,9 @@ const meta = {
 		onEditModel: fn(),
 		onDeleteModel: fn(),
 	},
-} satisfies Meta<typeof WorkspaceLlmProviderPanel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Your providers" })).toBeVisible();
 		const chat = within(canvas.getByRole("region", { name: "My OpenAI account" }));
@@ -114,9 +111,9 @@ export const Default: Story = {
 			);
 		}
 	},
-};
+});
 
-export const ProviderOff: Story = {
+export const ProviderOff = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -133,26 +130,26 @@ export const ProviderOff: Story = {
 		const on = within(canvas.getByRole("region", { name: "On-prem vLLM" }));
 		await expect(on.queryByText("Off")).toBeNull();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", connections: [], models: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Your providers" })).toBeVisible();
 		await expect(canvas.getByText("Connect your own provider")).toBeVisible();
 		await expect(canvas.getAllByRole("button", { name: "Add provider" })).toHaveLength(1);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button")).toBeNull();
 		await expect(canvas.queryByRole("status")).toBeNull();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		state: { status: "error", error: { status: 503, title: "Unavailable" }, onRetry: fn() },
 	},
@@ -160,9 +157,9 @@ export const LoadFailed: Story = {
 		await expect(canvas.getByText("We could not load your AI providers")).toBeVisible();
 		await expect(canvas.queryByText("Connect your own provider")).toBeNull();
 	},
-};
+});
 
-export const RegistrationBlocked: Story = {
+export const RegistrationBlocked = meta.story({
 	args: { registrationAllowed: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("New workspace providers and models are disabled")).toBeVisible();
@@ -170,9 +167,9 @@ export const RegistrationBlocked: Story = {
 		await expect(canvas.queryByRole("button", { name: /^Add model/u })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Edit My OpenAI account" })).toBeEnabled();
 	},
-};
+});
 
-export const TestResults: Story = {
+export const TestResults = meta.story({
 	args: {
 		testResults: new Map([
 			[openAi.id, { status: "answered", result: { reachable: true, modelCount: 12 } }],
@@ -192,9 +189,9 @@ export const TestResults: Story = {
 		await expect(onPremProvider.getByRole("alert")).toHaveTextContent("HTTP 404");
 		await expect(onPremProvider.queryByRole("status")).toBeNull();
 	},
-};
+});
 
-export const Testing: Story = {
+export const Testing = meta.story({
 	args: { testingConnectionIds: new Set([openAi.id]) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Testing… My OpenAI account" })).toBeDisabled();
@@ -202,9 +199,9 @@ export const Testing: Story = {
 			canvas.getByRole("button", { name: "Test connection to On-prem vLLM" }),
 		).toBeEnabled();
 	},
-};
+});
 
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -218,4 +215,4 @@ export const RefreshFailed: Story = {
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.getByRole("table", { name: "Models on My OpenAI account" })).toBeVisible();
 	},
-};
+});

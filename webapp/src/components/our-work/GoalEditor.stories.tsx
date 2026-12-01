@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -9,7 +9,7 @@ import { GoalEditor } from "./GoalEditor";
 const WORDS = "Write review comments that say why a change matters.";
 const FIELD = "What do you want to get better at?";
 
-const meta = {
+const meta = preview.meta({
 	component: GoalEditor,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -18,13 +18,10 @@ const meta = {
 		onSave: fn(),
 		onForget: fn(),
 	},
-} satisfies Meta<typeof GoalEditor>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** No goal yet: the person writes one, and Save sends the words at revision 0. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: "Forget goal" })).toBeNull();
 		const save = canvas.getByRole("button", { name: "Save goal" });
@@ -33,26 +30,26 @@ export const Empty: Story = {
 		await userEvent.click(save);
 		await expect(args.onSave).toHaveBeenCalledWith(0, WORDS);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("textbox")).toBeNull();
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load your goal")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(args.state.status === "error" ? args.state.onRetry : undefined).toHaveBeenCalled();
 	},
-};
+});
 
 /** A saved goal shows its words. An edit saves at the revision that the page read. */
-export const Saved: Story = {
+export const Saved = meta.story({
 	args: { state: { status: "ready", goal: { revision: 3, words: WORDS } } },
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: FIELD });
@@ -63,18 +60,18 @@ export const Saved: Story = {
 		await userEvent.click(save);
 		await expect(args.onSave).toHaveBeenCalledWith(3, `${WORDS} Ask for an example first.`);
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { state: { status: "ready", goal: { revision: 3, words: WORDS }, pending: "save" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Saving…" })).toBeVisible();
 		await expect(canvas.getByRole("textbox", { name: FIELD })).toHaveAttribute("readonly");
 	},
-};
+});
 
 /** Forget asks first, says that it cannot be undone, and names the way back. */
-export const ConfirmForget: Story = {
+export const ConfirmForget = meta.story({
 	args: { state: { status: "ready", goal: { revision: 3, words: WORDS } } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Forget goal" }));
@@ -91,18 +88,18 @@ export const ConfirmForget: Story = {
 		await userEvent.click(within(again).getByRole("button", { name: "Forget goal" }));
 		await expect(args.onForget).toHaveBeenCalledWith(3);
 	},
-};
+});
 
-export const Forgetting: Story = {
+export const Forgetting = meta.story({
 	args: { state: { status: "ready", goal: { revision: 3, words: WORDS }, pending: "forget" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Forgetting…" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Save changes" })).toBeDisabled();
 	},
-};
+});
 
 /** After Forget the words are gone, and the way back is to write a new goal. */
-export const Forgotten: Story = {
+export const Forgotten = meta.story({
 	args: { state: { status: "ready", goal: { revision: 4 } } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("You forgot your goal")).toBeVisible();
@@ -113,10 +110,10 @@ export const Forgotten: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Save goal" }));
 		await expect(args.onSave).toHaveBeenCalledWith(4, WORDS);
 	},
-};
+});
 
 /** A write at an old revision was refused, and the page reloaded the goal that changed elsewhere. */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -132,10 +129,10 @@ export const Stale: Story = {
 			"Ask one question before I suggest a change.",
 		);
 	},
-};
+});
 
 /** A failed write says which act failed, beside the form that still holds the words. */
-export const SaveFailed: Story = {
+export const SaveFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -146,9 +143,9 @@ export const SaveFailed: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not save your goal")).toBeVisible();
 	},
-};
+});
 
-export const ForgetFailed: Story = {
+export const ForgetFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -160,16 +157,16 @@ export const ForgetFailed: Story = {
 		await expect(canvas.getByText("We could not forget your goal")).toBeVisible();
 		await expect(canvas.getByRole("textbox", { name: FIELD })).toHaveValue(WORDS);
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	args: { state: { status: "ready", goal: { revision: 3, words: WORDS } } },
 	globals: { theme: "dark" },
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	args: { state: { status: "ready", goal: { revision: 3, words: WORDS } } },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

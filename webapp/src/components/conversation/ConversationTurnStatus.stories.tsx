@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { minutesBefore } from "@/stories/story-clock";
 
@@ -18,7 +18,7 @@ function askedSecondsAgo(secondsAgo: number) {
 	};
 }
 
-const meta = {
+const meta = preview.meta({
 	component: ConversationTurnStatus,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -48,22 +48,19 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof ConversationTurnStatus>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Before Hephaestus writes, one line says it is thinking; Stop ends the turn. Early on, nothing counts. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("Thinking…")).toBeVisible();
 		await expect(canvas.queryByText(/You can leave/u)).toBeNull();
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Stop answer (Ada Lovelace, 10:42)" }),
 		);
-		await expect(args.stop?.onStop).toHaveBeenCalledOnce();
+		await expect(args.stop.onStop).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** A turn whose tool call is in flight, as the host reports it: the tool and the stage it names. */
 function toolTurn(tool: string, stage: string): ConversationTurnStatusProps["turn"] {
@@ -82,34 +79,34 @@ const TOOL_NAMES = /\b(?:read|bash|load_context|search_conversation)\b/u;
  * Hephaestus reads a document from its context folder. The line says what it reads, as the host names
  * it, never the tool or the file's path.
  */
-export const ToolActivity: Story = {
+export const ToolActivity = meta.story({
 	args: { turn: toolTurn("read", "Reading your practice feedback…") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Reading your practice feedback…")).toBeVisible();
 		await expect(canvas.queryByText(TOOL_NAMES)).toBeNull();
 	},
-};
+});
 
 /** Hephaestus runs a command on a repository it loaded, such as a search or the history. No command shows. */
-export const ReadingARepository: Story = {
+export const ReadingARepository = meta.story({
 	args: { turn: toolTurn("bash", "Reading the repository…") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Reading the repository…")).toBeVisible();
 		await expect(canvas.queryByText(TOOL_NAMES)).toBeNull();
 	},
-};
+});
 
 /** Hephaestus loads a repository into its context folder. The line names no repository. */
-export const LoadingARepository: Story = {
+export const LoadingARepository = meta.story({
 	args: { turn: toolTurn("load_context", "Loading the repository…") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Loading the repository…")).toBeVisible();
 		await expect(canvas.queryByText(TOOL_NAMES)).toBeNull();
 	},
-};
+});
 
 /** The answer so far, above the line. */
-export const Streaming: Story = {
+export const Streaming = meta.story({
 	args: {
 		turn: {
 			createdAt: minutesBefore(1),
@@ -129,35 +126,35 @@ export const Streaming: Story = {
 		await expect(getComputedStyle(paragraph).animationName).toBe("none");
 		await expect(canvasElement.querySelector("[data-sd-animate]")).toBeNull();
 	},
-};
+});
 
 /** A turn asked in Slack streams here too. Only the app can stop it. */
-export const SlackTurnRunning: Story = {
+export const SlackTurnRunning = meta.story({
 	args: { turn: { createdAt: minutesBefore(1), status: "RUNNING", surface: "SLACK" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Answering in Slack…")).toBeVisible();
 	},
-};
+});
 
 /**
  * Waiting to start, and the server cannot tell why: the turn may start at once, or no worker runs.
  * The line says only that it waits, and only after a second, so a turn that starts at once never
  * shows it.
  */
-export const WaitingToStart: Story = {
+export const WaitingToStart = meta.story({
 	args: { turn: { createdAt: minutesBefore(1), status: "QUEUED", surface: "APP" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Thinking…")).toBeVisible();
 		await expect(await canvas.findByText("Waiting to start…", {}, { timeout: 3000 })).toBeVisible();
 	},
-};
+});
 
 /**
  * Every Hephaestus slot answers another question, and this one is next in its conversation. The line says
  * so, because a wait of minutes with no reason reads as broken. It blames nobody and promises no
  * time, since nothing can estimate when Hephaestus is free.
  */
-export const WaitingForCapacity: Story = {
+export const WaitingForCapacity = meta.story({
 	args: {
 		turn: {
 			createdAt: minutesBefore(1),
@@ -176,13 +173,13 @@ export const WaitingForCapacity: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText("Waiting to start…")).toBeNull();
 	},
-};
+});
 
 /**
  * From 10 s the line counts the wait and says the developer can leave: the answer lands here
  * either way. There is no progress bar, because nothing can estimate the rest.
  */
-export const LongWait: Story = {
+export const LongWait = meta.story({
 	loaders: [askedSecondsAgo(75)],
 	play: async ({ canvas }) => {
 		await expect(
@@ -190,12 +187,12 @@ export const LongWait: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByRole("progressbar")).toBeNull();
 	},
-};
+});
 
 /** A read-only conversation shows the work but offers no Stop. */
-export const ReadOnly: Story = {
+export const ReadOnly = meta.story({
 	args: { stop: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Stop/u })).toBeNull();
 	},
-};
+});

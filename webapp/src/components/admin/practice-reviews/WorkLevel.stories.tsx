@@ -1,7 +1,6 @@
-import type { ReviewRef } from "@/api/types.gen";
-
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
+import type { ReviewRef } from "@/api/types.gen";
 
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { eventLabel } from "@/components/practice-trace/fixtures";
@@ -52,7 +51,7 @@ const withheldEvents = reviewItemEvents.slice(0, 1).map((event) => ({
 	reviewId: null,
 }));
 
-const meta = {
+const meta = preview.meta({
 	component: WorkLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -77,12 +76,9 @@ const meta = {
 		forgetLevelFolds("work");
 		return () => forgetLevelFolds("work");
 	},
-} satisfies Meta<typeof WorkLevel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const WithEvents: Story = {
+export const WithEvents = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
@@ -111,10 +107,10 @@ export const WithEvents: Story = {
 		await userEvent.click(panel.getByRole("button", { name: "Request review" }));
 		await expect(args.onRequestReview).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** One section folds by its heading button and opens again; header and title stay. */
-export const FoldsASection: Story = {
+export const FoldsASection = meta.story({
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		const button = panel.getByRole("button", { name: SHEET_SECTIONS.what });
@@ -128,10 +124,10 @@ export const FoldsASection: Story = {
 		await expect(button).toHaveAttribute("aria-expanded", "true");
 		await expect(content).not.toHaveAttribute("hidden");
 	},
-};
+});
 
 /** A saved fold leaves a failed facts read and Retry visible. */
-export const FoldedFactsFail: Story = {
+export const FoldedFactsFail = meta.story({
 	play: async ({ args, mount, userEvent }) => {
 		await mount();
 		let panel = within(await settledDrawerPanel());
@@ -169,10 +165,10 @@ export const FoldedFactsFail: Story = {
 		await userEvent.click(restored);
 		await expect(restored).toHaveAttribute("aria-expanded", "true");
 	},
-};
+});
 
 /** A saved fold leaves a failed events read and Retry visible. */
-export const FoldedEventsFail: Story = {
+export const FoldedEventsFail = meta.story({
 	play: async ({ args, mount, userEvent }) => {
 		await mount();
 		let panel = within(await settledDrawerPanel());
@@ -208,10 +204,10 @@ export const FoldedEventsFail: Story = {
 		await userEvent.click(restored);
 		await expect(restored).toHaveAttribute("aria-expanded", "true");
 	},
-};
+});
 
 /** Upgraded history: each event started a review it no longer links to. The header counts what the badges say. */
-export const StartedEventsWithoutReviewLink: Story = {
+export const StartedEventsWithoutReviewLink = meta.story({
 	args: {
 		events: {
 			status: "ready",
@@ -226,9 +222,9 @@ export const StartedEventsWithoutReviewLink: Story = {
 			"2 events, 2 started a review",
 		);
 	},
-};
+});
 
-export const RequestBlockedWhileRunning: Story = {
+export const RequestBlockedWhileRunning = meta.story({
 	args: { requestBlocked: "A review of this work is already queued or running." },
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
@@ -237,9 +233,9 @@ export const RequestBlockedWhileRunning: Story = {
 		await userEvent.click(button);
 		await expect(args.onRequestReview).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const IssueFacts: Story = {
+export const IssueFacts = meta.story({
 	args: {
 		item: { status: "ready", item: trackerIssue },
 		events: { status: "ready", events: [] },
@@ -251,9 +247,9 @@ export const IssueFacts: Story = {
 		await expect(panel.queryByText("Branch")).toBeNull();
 		await expect(panel.queryByText("Checks")).toBeNull();
 	},
-};
+});
 
-export const PartOfAPullRequest: Story = {
+export const PartOfAPullRequest = meta.story({
 	args: {
 		item: { status: "ready", item: pullRequestReviewItem },
 		events: { status: "ready", events: [] },
@@ -267,9 +263,9 @@ export const PartOfAPullRequest: Story = {
 		).toEqual(["item:42"]);
 		await expect(panel.queryByRole("button", { name: "Request review" })).toBeNull();
 	},
-};
+});
 
-export const NoEvents: Story = {
+export const NoEvents = meta.story({
 	args: { events: { status: "ready", events: [] } },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -277,18 +273,18 @@ export const NoEvents: Story = {
 		panel.getByText("No event was recorded on this work.");
 		await expect(panelElement.querySelector("[data-sheet-status]")).toBeNull();
 	},
-};
+});
 
-export const ProviderFactsFailed: Story = {
+export const ProviderFactsFailed = meta.story({
 	args: { facts: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText(/what the provider reports about this work/u);
 		panel.getByRole("list", { name: "History" });
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		item: { status: "loading" },
 		reviews: [requestedReview],
@@ -300,9 +296,9 @@ export const Loading: Story = {
 		await expect(panel.queryByRole("heading", { name: SHEET_SECTIONS.what })).toBeNull();
 		await expect(panel.queryByRole("link", { name: "Open review" })).toBeNull();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		item: { status: "error", error: new Error("Network down"), onRetry: retryItem },
 		reviews: [requestedReview],
@@ -313,9 +309,9 @@ export const LoadFailed: Story = {
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
 		await expect(retryItem).toHaveBeenCalled();
 	},
-};
+});
 
-export const RequestedReviewRunning: Story = {
+export const RequestedReviewRunning = meta.story({
 	args: {
 		events: { status: "ready", events: withheldEvents },
 		reviews: [requestedReview],
@@ -339,13 +335,13 @@ export const RequestedReviewRunning: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /**
  * The ask was accepted before any read of the work lists the new review: the sheet still shows the
  * reviews it read, and the way to the new one stands above them.
  */
-export const WithRequestedReview: Story = {
+export const WithRequestedReview = meta.story({
 	args: {
 		reviews: [
 			{
@@ -370,9 +366,9 @@ export const WithRequestedReview: Story = {
 		).toStrictEqual([`review:${REQUESTED_REVIEW_ID}`]);
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent("Complete");
 	},
-};
+});
 
-export const RequestedReviewComplete: Story = {
+export const RequestedReviewComplete = meta.story({
 	args: {
 		events: { status: "ready", events: withheldEvents },
 		reviews: [
@@ -398,4 +394,4 @@ export const RequestedReviewComplete: Story = {
 			"true",
 		);
 	},
-};
+});

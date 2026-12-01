@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ProductFeedbackCleanupAction, ProductFeedbackNeedsAction } from "@/api/types.gen";
 import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
@@ -48,7 +48,7 @@ const unfinished = {
 	since: hoursBefore(1),
 } satisfies ProductFeedbackCleanupAction;
 
-const meta = {
+const meta = preview.meta({
 	component: AdminProductFeedbackNeedsActionList,
 	args: {
 		state: { status: "ready", items: [refused, unavailable], cleanups: [] },
@@ -57,12 +57,9 @@ const meta = {
 		onConfirmCleanup: fn(),
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof AdminProductFeedbackNeedsActionList>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(
 			canvas.getByText(
@@ -77,9 +74,9 @@ export const Default: Story = {
 		}
 		await expect(args.onRetryFiling).toHaveBeenCalledWith(refused);
 	},
-};
+});
 
-export const Retrying: Story = {
+export const Retrying = meta.story({
 	args: { pendingIds: new Set([refused.id]) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
@@ -87,9 +84,9 @@ export const Retrying: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const ErasedReports: Story = {
+export const ErasedReports = meta.story({
 	args: { state: { status: "ready", items: [refused], cleanups: [scrubbed, unfinished] } },
 	play: async ({ canvas, args, canvasElement }) => {
 		await expect(
@@ -118,9 +115,9 @@ export const ErasedReports: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Confirm done" }));
 		await expect(args.onConfirmCleanup).toHaveBeenCalledWith(scrubbed);
 	},
-};
+});
 
-export const ConfirmingErasedReport: Story = {
+export const ConfirmingErasedReport = meta.story({
 	args: {
 		state: { status: "ready", items: [], cleanups: [scrubbed] },
 		pendingIds: new Set([scrubbed.id]),
@@ -131,28 +128,28 @@ export const ConfirmingErasedReport: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", items: [], cleanups: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs action")).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", error: new TypeError("Failed to fetch"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the reports that need action")).toBeVisible();
 	},
-};
+});
 
 /** A stopped admin-routed report names its destination as a sentence. */
-export const SavedForAdmins: Story = {
+export const SavedForAdmins = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -163,4 +160,4 @@ export const SavedForAdmins: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/It was going to the instance admins in Reports/u)).toBeVisible();
 	},
-};
+});

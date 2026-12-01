@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoOverflowingElement } from "@/stories/reflow";
@@ -28,18 +28,15 @@ const setting = {
 	onUnset: fn(),
 };
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePracticeRepositoryCard,
 	tags: ["autodocs"],
 	args: { workspaceSlug: "acme", state: { status: "set", repository }, setting },
 	argTypes: { state: { control: false }, setting: { control: false } },
-} satisfies Meta<typeof WorkspacePracticeRepositoryCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Anyone who can merge into the default branch changes what reviews judge, so the card says so. */
-export const RepositorySet: Story = {
+export const RepositorySet = meta.story({
 	play: async ({ args, canvas }) => {
 		const card = canvas.getByRole("region", { name: "Practice repository" });
 		await expect(card).toHaveTextContent(/Repository\s*acme\/practices/u);
@@ -53,10 +50,10 @@ export const RepositorySet: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Unset" }));
 		await expect(args.setting.onOpen).toHaveBeenCalledWith("unset");
 	},
-};
+});
 
 /** A repository that the workspace stopped monitoring has no name, and a new one no branch yet. */
-export const NoLongerMonitored: Story = {
+export const NoLongerMonitored = meta.story({
 	args: {
 		state: {
 			status: "set",
@@ -69,10 +66,10 @@ export const NoLongerMonitored: Story = {
 		await expect(card).toHaveTextContent(/Default branch\s*Not known yet/u);
 		await expect(card).toHaveTextContent(/Anyone who can merge into its default branch/u);
 	},
-};
+});
 
 /** A workspace that never uses it sees one quiet row. */
-export const NotSet: Story = {
+export const NotSet = meta.story({
 	args: { state: { status: "empty" } },
 	play: async ({ args, canvas }) => {
 		const card = canvas.getByRole("region", { name: "Practice repository" });
@@ -84,17 +81,17 @@ export const NotSet: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Set practice repository" }));
 		await expect(args.setting.onOpen).toHaveBeenCalledWith("set");
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Practice repository" })).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
-};
+});
 
-export const FailedToLoad: Story = {
+export const FailedToLoad = meta.story({
 	args: {
 		state: {
 			status: "error",
@@ -108,10 +105,10 @@ export const FailedToLoad: Story = {
 		const { state } = args;
 		await expect(state.status === "error" && state.onRetry).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** Setting one sends the chosen repository and, only when the reader names one, the directory. */
-export const Setting: Story = {
+export const Setting = meta.story({
 	args: {
 		state: { status: "empty" },
 		setting: { ...setting, request: { action: "set", phase: "confirming" } },
@@ -136,10 +133,10 @@ export const Setting: Story = {
 		await expect(args.setting.onSave).toHaveBeenCalledTimes(1);
 		await expect(args.setting.onSave).toHaveBeenCalledWith({ repositoryItemId: "8" });
 	},
-};
+});
 
-export const SettingADirectory: Story = {
-	args: Setting.args,
+export const SettingADirectory = meta.story({
+	args: Setting.input.args,
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog", { name: "Set practice repository" });
 		await expectSettledVisible(dialog);
@@ -154,10 +151,10 @@ export const SettingADirectory: Story = {
 			directory: "practices",
 		});
 	},
-};
+});
 
 /** Changing starts from the saved setting and says what a change does to practices edited there. */
-export const Changing: Story = {
+export const Changing = meta.story({
 	args: { setting: { ...setting, request: { action: "change", phase: "confirming" } } },
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog", { name: "Change practice repository" });
@@ -186,11 +183,11 @@ export const Changing: Story = {
 			directory: ".hephaestus/practices",
 		});
 	},
-};
+});
 
 /** The server's rule for a directory is checked before sending, and marks the field. */
-export const DirectoryNotValid: Story = {
-	args: Setting.args,
+export const DirectoryNotValid = meta.story({
+	args: Setting.input.args,
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("dialog", { name: "Set practice repository" });
 		await expectSettledVisible(dialog);
@@ -209,10 +206,10 @@ export const DirectoryNotValid: Story = {
 		await expect(args.setting.onSave).not.toHaveBeenCalled();
 		await expect(directory).toHaveAttribute("aria-invalid", "true");
 	},
-};
+});
 
 /** A 400 about the directory shows at that field, in the server's words, not as a general error. */
-export const DirectoryRefused: Story = {
+export const DirectoryRefused = meta.story({
 	args: {
 		state: { status: "empty" },
 		setting: {
@@ -240,10 +237,10 @@ export const DirectoryRefused: Story = {
 		await userEvent.type(directory, "practices");
 		await expect(directory).toHaveAttribute("aria-invalid", "false");
 	},
-};
+});
 
 /** The request runs with the dialog open, so nothing hides the outcome. */
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { setting: { ...setting, request: { action: "change", phase: "pending" } } },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog");
@@ -255,10 +252,10 @@ export const Saving: Story = {
 		await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
 		await expect(within(dialog).getByRole("textbox", { name: "Directory" })).toBeDisabled();
 	},
-};
+});
 
 /** A refusal, such as a repository the workspace does not monitor, stays in the dialog. */
-export const SaveRefused: Story = {
+export const SaveRefused = meta.story({
 	args: {
 		state: { status: "empty" },
 		setting: {
@@ -281,9 +278,9 @@ export const SaveRefused: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 		await expect(args.setting.onCancel).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
-export const RepositoriesLoading: Story = {
+export const RepositoriesLoading = meta.story({
 	args: {
 		state: { status: "empty" },
 		setting: {
@@ -299,9 +296,9 @@ export const RepositoriesLoading: Story = {
 		await expect(choice).toHaveTextContent("Loading repositories…");
 		await expectGenuinelyDisabled(choice);
 	},
-};
+});
 
-export const RepositoriesFailedToLoad: Story = {
+export const RepositoriesFailedToLoad = meta.story({
 	args: {
 		state: { status: "empty" },
 		setting: {
@@ -320,9 +317,9 @@ export const RepositoriesFailedToLoad: Story = {
 		const { repositories } = args.setting;
 		await expect(repositories.status === "error" && repositories.onRetry).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
-export const NoMonitoredRepositories: Story = {
+export const NoMonitoredRepositories = meta.story({
 	args: {
 		state: { status: "empty" },
 		setting: {
@@ -340,10 +337,10 @@ export const NoMonitoredRepositories: Story = {
 			"/w/acme/admin/integrations",
 		);
 	},
-};
+});
 
 /** Unsetting deletes nothing, and the dialog says where the practices edited there go. */
-export const Unsetting: Story = {
+export const Unsetting = meta.story({
 	args: { setting: { ...setting, request: { action: "unset", phase: "confirming" } } },
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", {
@@ -358,9 +355,9 @@ export const Unsetting: Story = {
 		await expect(args.setting.onUnset).toHaveBeenCalledTimes(1);
 		await expect(args.setting.onCancel).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const UnsetPending: Story = {
+export const UnsetPending = meta.story({
 	args: { setting: { ...setting, request: { action: "unset", phase: "pending" } } },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog");
@@ -371,9 +368,9 @@ export const UnsetPending: Story = {
 		);
 		await expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
 	},
-};
+});
 
-export const UnsetRefused: Story = {
+export const UnsetRefused = meta.story({
 	args: {
 		setting: {
 			...setting,
@@ -391,12 +388,12 @@ export const UnsetRefused: Story = {
 		await expect(alert).toHaveTextContent("We could not unset the practice repository");
 		await expect(alert).toHaveTextContent("The practice repository changed meanwhile.");
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});

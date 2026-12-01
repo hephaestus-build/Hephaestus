@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type {
 	FeedbackBasis,
@@ -212,7 +212,7 @@ const UNACKNOWLEDGED_REMOVAL = {
 	lastError: "Provider correction is not confirmed.",
 } as const;
 
-const meta = {
+const meta = preview.meta({
 	component: FeedbackLevel,
 	parameters: { layout: "fullscreen" },
 	// A workspace page lists the hosts that model-written links may reach; here, the fixtures' hosts.
@@ -249,10 +249,7 @@ const meta = {
 		forgetLevelFolds("feedback");
 		return () => forgetLevelFolds("feedback");
 	},
-} satisfies Meta<typeof FeedbackLevel>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** A chip in the header: what became of the feedback, under the title, where standing goes. */
 async function expectHeaderChip(panel: HTMLElement, label: string) {
@@ -275,7 +272,7 @@ function history(panel: HTMLElement) {
 	return within(within(panel).getByRole("list", { name: "History" }));
 }
 
-export const Withheld: Story = {
+export const Withheld = meta.story({
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
@@ -314,14 +311,14 @@ export const Withheld: Story = {
 			panel.queryByRole("button", { name: "Withdraw feedback" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The level's default: delivered feedback, with its sections parted, at one size, and foldable. */
 /**
  * Feedback on a practice page: the server names nobody to staff (ADR 0125), so the sheet says where
  * the feedback goes and not for whom.
  */
-export const WithoutTheDeveloper: Story = {
+export const WithoutTheDeveloper = meta.story({
 	args: { feedback: ready(practicePageCard) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -331,9 +328,9 @@ export const WithoutTheDeveloper: Story = {
 		await expect(panel.getByText("Not shown")).toBeVisible();
 		await expect(panel.queryByText(/^For /u)).toBeNull();
 	},
-};
+});
 
-export const Delivered: Story = {
+export const Delivered = meta.story({
 	args: { feedback: ready(approvedFeedbackDetail) },
 	play: async ({ userEvent }) => {
 		const panelElement = await settledDrawerPanel();
@@ -366,13 +363,13 @@ export const Delivered: Story = {
 		await expect(panel.queryByRole("button", { name: "Reject feedback" })).not.toBeInTheDocument();
 		await expect(panel.getByRole("button", { name: "Withdraw feedback" })).toBeEnabled();
 	},
-};
+});
 
 /**
  * A summary comment on the pull request: "What it says" shows the posted text as the developer saw
  * it on GitHub, without the hidden marker and with the footer as small print.
  */
-export const DeliveredSummaryComment: Story = {
+export const DeliveredSummaryComment = meta.story({
 	args: {
 		feedback: ready({
 			...approvedFeedbackDetail,
@@ -395,10 +392,10 @@ export const DeliveredSummaryComment: Story = {
 			}),
 		).toBeVisible();
 	},
-};
+});
 
 /** A summary posted with the hidden line where its footer starts: that line stays hidden too. */
-export const DeliveredSummaryCommentWithFooterMarker: Story = {
+export const DeliveredSummaryCommentWithFooterMarker = meta.story({
 	args: {
 		feedback: ready({
 			...approvedFeedbackDetail,
@@ -421,10 +418,10 @@ export const DeliveredSummaryCommentWithFooterMarker: Story = {
 			}),
 		).toBeVisible();
 	},
-};
+});
 
 /** The summary is on the work and the line notes failed: partly delivered, and still withdrawable. */
-export const PartialPackage: Story = {
+export const PartialPackage = meta.story({
 	args: { feedback: ready(partialPackageFeedbackDetail) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -447,13 +444,13 @@ export const PartialPackage: Story = {
 		events.getByText(/Next attempt/u);
 		events.getByText(/422 for both line notes/u);
 	},
-};
+});
 
 /**
  * The panel says nothing of the developer's answer (ADR 0125), also when a server of the previous release still sends
  * one during an upgrade.
  */
-export const SaysNothingOfTheDevelopersAnswer: Story = {
+export const SaysNothingOfTheDevelopersAnswer = meta.story({
 	args: {
 		feedback: ready({
 			...longFeedbackDetail,
@@ -473,10 +470,10 @@ export const SaysNothingOfTheDevelopersAnswer: Story = {
 		await expect(panel.queryByText(/The two cases share a cause/u)).toBeNull();
 		await expect(panel.queryByText(/disagreement stands/u)).toBeNull();
 	},
-};
+});
 
 // An uncertain provider write must be checked before another send.
-export const UncertainWrite: Story = {
+export const UncertainWrite = meta.story({
 	args: { feedback: ready(uncertainWriteFeedbackDetail) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -491,9 +488,9 @@ export const UncertainWrite: Story = {
 			"A write was not confirmed. The provider is checked before anything is posted again.",
 		);
 	},
-};
+});
 
-export const DeliveryFailed: Story = {
+export const DeliveryFailed = meta.story({
 	args: { feedback: ready(failedFeedbackDetail) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -508,9 +505,9 @@ export const DeliveryFailed: Story = {
 		await expect(events.getAllByRole("button", { name: "Copy last error" })).toHaveLength(2);
 		await expect(events.queryByText(/Next attempt/u)).toBeNull();
 	},
-};
+});
 
-export const WithheldResultMarkedIncorrect: Story = {
+export const WithheldResultMarkedIncorrect = meta.story({
 	args: { feedback: ready(markedIncorrectFeedbackDetail) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -519,9 +516,9 @@ export const WithheldResultMarkedIncorrect: Story = {
 			"A workspace admin marked an observation behind it as incorrect, so nothing more of it was sent.",
 		);
 	},
-};
+});
 
-export const WithheldAfterTheWorkChanged: Story = {
+export const WithheldAfterTheWorkChanged = meta.story({
 	args: {
 		feedback: ready({
 			...approvedFeedbackDetail,
@@ -547,16 +544,16 @@ export const WithheldAfterTheWorkChanged: Story = {
 		).toHaveLength(1);
 		events.getByText("Summary withheld");
 	},
-};
+});
 
-export const Replaced: Story = {
+export const Replaced = meta.story({
 	args: { feedback: ready(replacedFeedbackDetail) },
 	play: async () => {
 		await expectHeaderChip(await settledDrawerPanel(), "Replaced by newer");
 	},
-};
+});
 
-export const Rejected: Story = {
+export const Rejected = meta.story({
 	args: { feedback: ready(rejectedFeedbackDetail) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -570,10 +567,10 @@ export const Rejected: Story = {
 			within(panelElement).getByRole("button", { name: "Approve after all" }),
 		).toBeEnabled();
 	},
-};
+});
 
 /** Approving rejected feedback says what it sends and where before anything is decided. */
-export const ApproveRejectedAfterAll: Story = {
+export const ApproveRejectedAfterAll = meta.story({
 	args: { feedback: ready(rejectedFeedbackDetail) },
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, userEvent }) => {
@@ -588,22 +585,22 @@ export const ApproveRejectedAfterAll: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Approve for delivery" }));
 		await expect(args.onApprove).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** While the approval is saved, it cannot be sent twice. */
-export const ApprovingRejected: Story = {
+export const ApprovingRejected = meta.story({
 	args: { feedback: ready(rejectedFeedbackDetail), isDeciding: true },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Approve after all" }));
 	},
-};
+});
 
 /**
  * Rejected feedback whose copies were all withheld since, as when its result was marked incorrect,
  * would post nothing, so no approval is offered.
  */
-export const RejectedNothingLeftToPost: Story = {
+export const RejectedNothingLeftToPost = meta.story({
 	args: {
 		feedback: ready({
 			...rejectedFeedbackDetail,
@@ -618,9 +615,9 @@ export const RejectedNothingLeftToPost: Story = {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.queryByRole("button", { name: "Approve after all" })).toBeNull();
 	},
-};
+});
 
-export const DecidedByAnErasedAccount: Story = {
+export const DecidedByAnErasedAccount = meta.story({
 	args: {
 		feedback: ready({
 			...rejectedFeedbackDetail,
@@ -635,9 +632,9 @@ export const DecidedByAnErasedAccount: Story = {
 			history(await settledDrawerPanel()).getByText(/an account that no longer exists/u),
 		).toBeVisible();
 	},
-};
+});
 
-export const Withdrawn: Story = {
+export const Withdrawn = meta.story({
 	args: { feedback: ready(withdrawnFeedbackDetail) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -650,9 +647,9 @@ export const Withdrawn: Story = {
 		events.getByText("Withdrawn");
 		events.getByText(/Already covered elsewhere/u);
 	},
-};
+});
 
-export const Restored: Story = {
+export const Restored = meta.story({
 	args: { feedback: ready(restoredFeedbackDetail) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -664,13 +661,13 @@ export const Restored: Story = {
 			within(panelElement).getByRole("button", { name: "Withdraw feedback" }),
 		).toBeEnabled();
 	},
-};
+});
 
 /**
  * The removal stopped trying while the provider had not acknowledged removing the line notes. The
  * withdrawal stands, the receipts stay posted, and the admin can try the removal again.
  */
-export const WithdrawalNotConfirmed: Story = {
+export const WithdrawalNotConfirmed = meta.story({
 	args: {
 		feedback: ready(
 			withdrawnFromWork(UNACKNOWLEDGED_REMOVAL, {
@@ -696,10 +693,10 @@ export const WithdrawalNotConfirmed: Story = {
 		await expect(panel.getByRole("button", { name: "Retry withdrawal" })).toBeEnabled();
 		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
 	},
-};
+});
 
 /** While the removal is still being tried, there is nothing to retry yet. */
-export const WithdrawalInProgress: Story = {
+export const WithdrawalInProgress = meta.story({
 	args: {
 		feedback: ready(
 			withdrawnFromWork(UNACKNOWLEDGED_REMOVAL, {
@@ -719,13 +716,13 @@ export const WithdrawalInProgress: Story = {
 		await expect(panel.queryByRole("button", { name: "Retry withdrawal" })).toBeNull();
 		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
 	},
-};
+});
 
 /**
  * The retraction settled: it removed the summary and could not reach the notes, whose writes are
  * unknown. Only reading the work again can settle them, so the check is offered on the withdrawal.
  */
-export const WithdrawnPartlyRetractedUnknownWrite: Story = {
+export const WithdrawnPartlyRetractedUnknownWrite = meta.story({
 	args: {
 		feedback: ready(partlyUnknownOnWork({ action: "RETRACT", state: "DONE", attemptCount: 8 })),
 	},
@@ -746,7 +743,7 @@ export const WithdrawnPartlyRetractedUnknownWrite: Story = {
 		await expect(panel.queryByRole("button", { name: "Retry withdrawal" })).toBeNull();
 		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
 	},
-};
+});
 
 const partlyRetracted = partlyUnknownOnWork({ action: "RETRACT", state: "DONE", attemptCount: 8 });
 
@@ -763,7 +760,7 @@ const RETRACTABLE_AND_UNKNOWN: ReviewFeedbackDetail = {
 };
 
 /** At rest, both recoveries are offered. */
-export const WithdrawnRetractableAndUnknown: Story = {
+export const WithdrawnRetractableAndUnknown = meta.story({
 	args: { feedback: ready(RETRACTABLE_AND_UNKNOWN) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -771,30 +768,30 @@ export const WithdrawnRetractableAndUnknown: Story = {
 		await expect(panel.getByRole("button", { name: "Check delivery" })).toBeEnabled();
 		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
 	},
-};
+});
 
 /** A check in flight holds the retry too: both queue the feedback's one send. */
-export const CheckingWhileRetractable: Story = {
+export const CheckingWhileRetractable = meta.story({
 	args: { feedback: ready(RETRACTABLE_AND_UNKNOWN), isCheckingDelivery: true },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Check delivery" }));
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Retry withdrawal" }));
 	},
-};
+});
 
 /** A retry in flight holds the check the same way. */
-export const RetryingWithdrawalWhileUnknown: Story = {
+export const RetryingWithdrawalWhileUnknown = meta.story({
 	args: { feedback: ready(RETRACTABLE_AND_UNKNOWN), isRetryingWithdrawal: true },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Retry withdrawal" }));
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Check delivery" }));
 	},
-};
+});
 
 /** While that retraction still runs, it is a removal, not a check, and no check is offered yet. */
-export const WithdrawnPartlyRetractedRemovalInProgress: Story = {
+export const WithdrawnPartlyRetractedRemovalInProgress = meta.story({
 	args: {
 		feedback: ready(
 			partlyUnknownOnWork({ action: "RETRACT", state: "UNCERTAIN", attemptCount: 3 }),
@@ -812,10 +809,10 @@ export const WithdrawnPartlyRetractedRemovalInProgress: Story = {
 		).toBeNull();
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
 	},
-};
+});
 
 /** Every posted copy has a receipt for its removal. */
-export const WithdrawalComplete: Story = {
+export const WithdrawalComplete = meta.story({
 	args: {
 		feedback: ready(
 			withdrawnFromWork(
@@ -833,10 +830,10 @@ export const WithdrawalComplete: Story = {
 		await expect(events.queryByText("Retraction incomplete")).toBeNull();
 		await expect(panel.queryByRole("button", { name: "Retry withdrawal" })).toBeNull();
 	},
-};
+});
 
 /** The provider cannot correct the line notes, so a retry would not remove them either. */
-export const WithdrawalNeedsAttention: Story = {
+export const WithdrawalNeedsAttention = meta.story({
 	args: {
 		feedback: ready(
 			withdrawnFromWork(
@@ -861,10 +858,10 @@ export const WithdrawalNeedsAttention: Story = {
 		await expect(panel.queryByRole("button", { name: "Retry withdrawal" })).toBeNull();
 		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
 	},
-};
+});
 
 /** The reason is required: a withdrawal nobody can explain later is not an audit. */
-export const WithdrawFeedback: Story = {
+export const WithdrawFeedback = meta.story({
 	args: { feedback: ready(practicePageCard) },
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, userEvent }) => {
@@ -889,13 +886,13 @@ export const WithdrawFeedback: Story = {
 		);
 		await waitFor(async () => expect(screen.queryByRole("textbox", { name: "Reason" })).toBeNull());
 	},
-};
+});
 
 const UNKNOWN_WRITE_WITHDRAWAL =
 	"An unconfirmed comment may still be on the work. Hephaestus can retract that comment only if a check finds it. Receipts and observations are kept.";
 
 /** Withdrawing a comment whose write is unknown promises no removal it cannot make yet. */
-export const WithdrawUnconfirmedComment: Story = {
+export const WithdrawUnconfirmedComment = meta.story({
 	args: { feedback: ready(unknownWriteOnWork("DONE")) },
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ userEvent }) => {
@@ -907,10 +904,10 @@ export const WithdrawUnconfirmedComment: Story = {
 			screen.queryByText(/^Copies already posted on the work are retracted there, and/u),
 		).toBeNull();
 	},
-};
+});
 
 /** Withdrawing a package with a posted summary and unknown notes says what happens to each. */
-export const WithdrawPartlyPostedUnconfirmed: Story = {
+export const WithdrawPartlyPostedUnconfirmed = meta.story({
 	args: {
 		feedback: ready(partlyUnknownOnWork({ action: "POST", state: "DONE", attemptCount: 8 })),
 	},
@@ -924,10 +921,10 @@ export const WithdrawPartlyPostedUnconfirmed: Story = {
 			`Copies already posted on the work are retracted there. ${UNKNOWN_WRITE_WITHDRAWAL}`,
 		);
 	},
-};
+});
 
 /** Withdrawing feedback whose copies are all accounted for keeps the plain promise. */
-export const WithdrawDeliveredFromWork: Story = {
+export const WithdrawDeliveredFromWork = meta.story({
 	args: { feedback: ready({ ...approvedFeedbackDetail, destination: "ON_WORK" }) },
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ userEvent }) => {
@@ -939,10 +936,10 @@ export const WithdrawDeliveredFromWork: Story = {
 		);
 		await expect(screen.queryByText(UNKNOWN_WRITE_WITHDRAWAL)).toBeNull();
 	},
-};
+});
 
 /** A refused withdrawal keeps the form open with the reason the admin wrote, ready for another try. */
-export const WithdrawFeedbackFails: Story = {
+export const WithdrawFeedbackFails = meta.story({
 	args: {
 		feedback: ready(practicePageCard),
 		onChangeWithdrawal: fn(async () => {
@@ -965,10 +962,10 @@ export const WithdrawFeedbackFails: Story = {
 			"It describes older issues.",
 		);
 	},
-};
+});
 
 // Without an appearance receipt, a conversation link cannot establish delivery.
-export const DeliveryUnconfirmed: Story = {
+export const DeliveryUnconfirmed = meta.story({
 	args: { feedback: ready(unconfirmedFeedbackDetail) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -981,13 +978,13 @@ export const DeliveryUnconfirmed: Story = {
 		// A conversation has nothing on the work to read again.
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
 	},
-};
+});
 
 /**
  * The post stopped trying while the provider never confirmed whether the summary appeared. Reading
  * the work again is offered, not another write.
  */
-export const DeliveryUnknownOnWork: Story = {
+export const DeliveryUnknownOnWork = meta.story({
 	args: { feedback: ready(unknownWriteOnWork("DONE")) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -1000,19 +997,19 @@ export const DeliveryUnknownOnWork: Story = {
 		await expect(panel.queryByRole("button", { name: "Retry withdrawal" })).toBeNull();
 		await expect(panel.getByRole("button", { name: "Withdraw feedback" })).toBeEnabled();
 	},
-};
+});
 
 /** A check already asked for cannot be asked for twice. */
-export const CheckingDelivery: Story = {
+export const CheckingDelivery = meta.story({
 	args: { feedback: ready(unknownWriteOnWork("DONE")), isCheckingDelivery: true },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Check delivery" }));
 	},
-};
+});
 
 /** While the post reads the work again, the sheet says so and offers no second check. */
-export const DeliveryCheckInProgress: Story = {
+export const DeliveryCheckInProgress = meta.story({
 	args: { feedback: ready(unknownWriteOnWork("PENDING")) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -1030,9 +1027,9 @@ export const DeliveryCheckInProgress: Story = {
 		await expect(events.queryByText(/Post the copies/u)).toBeNull();
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
 	},
-};
+});
 
-export const PartlyDeliveredCheckAvailable: Story = {
+export const PartlyDeliveredCheckAvailable = meta.story({
 	args: {
 		feedback: ready({
 			...partlyUnknownOnWork({ action: "POST", state: "DONE", attemptCount: 8 }),
@@ -1050,9 +1047,9 @@ export const PartlyDeliveredCheckAvailable: Story = {
 		await expect(panel.getByRole("button", { name: "Check delivery" })).toBeEnabled();
 		await expect(panel.queryByText(/does not count as delivered/u)).toBeNull();
 	},
-};
+});
 
-export const PartlyDeliveredCheckInProgress: Story = {
+export const PartlyDeliveredCheckInProgress = meta.story({
 	args: {
 		feedback: ready({
 			...partlyUnknownOnWork({ action: "POST", state: "PENDING", attemptCount: 8 }),
@@ -1070,10 +1067,10 @@ export const PartlyDeliveredCheckInProgress: Story = {
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
 		await expect(panel.queryByText(/does not count as delivered/u)).toBeNull();
 	},
-};
+});
 
 /** The check proved the summary absent: it is a failed copy, not an unknown one, and is not checked again. */
-export const DeliveryKnownAbsent: Story = {
+export const DeliveryKnownAbsent = meta.story({
 	args: {
 		feedback: ready({
 			...unknownWriteOnWork("DONE"),
@@ -1097,13 +1094,13 @@ export const DeliveryKnownAbsent: Story = {
 		await expect(panel.queryByText(/has not confirmed whether it appeared/u)).toBeNull();
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
 	},
-};
+});
 
 /**
  * Withdrawn while its write was unknown: nothing can be removed until the work is read again, so a
  * check is offered in place of a removal that cannot run.
  */
-export const WithdrawnUnknownWrite: Story = {
+export const WithdrawnUnknownWrite = meta.story({
 	args: { feedback: ready(unknownWriteOnWork("DONE", { withdrawn: true })) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -1117,10 +1114,10 @@ export const WithdrawnUnknownWrite: Story = {
 		await expect(panel.queryByRole("button", { name: "Retry withdrawal" })).toBeNull();
 		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
 	},
-};
+});
 
 /** A withdrawn piece being checked is not reported as being removed. */
-export const WithdrawnDeliveryCheckInProgress: Story = {
+export const WithdrawnDeliveryCheckInProgress = meta.story({
 	args: { feedback: ready(unknownWriteOnWork("SENDING", { withdrawn: true })) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -1136,9 +1133,9 @@ export const WithdrawnDeliveryCheckInProgress: Story = {
 		events.getByText("The record does not say which.");
 		await expect(panel.queryByRole("button", { name: "Check delivery" })).toBeNull();
 	},
-};
+});
 
-export const ReadyForConversation: Story = {
+export const ReadyForConversation = meta.story({
 	args: { feedback: ready(feedbackDetail("11111111-4444-4444-4444-444444444444")) },
 	play: async () => {
 		const panelElement = await settledDrawerPanel();
@@ -1146,13 +1143,13 @@ export const ReadyForConversation: Story = {
 		within(panelElement).getByText("For their conversation with Hephaestus");
 		within(panelElement).getByText(/which is what delivers it/u);
 	},
-};
+});
 
 /**
  * Withdrawn while it waited for a conversation: the stored state stays ready, but Hephaestus does not
  * raise it, so the sheet does not promise the next conversation and names the withdrawal once.
  */
-export const WithdrawnBeforeConversation: Story = {
+export const WithdrawnBeforeConversation = meta.story({
 	args: {
 		feedback: ready({
 			...feedbackDetail("11111111-4444-4444-4444-444444444444"),
@@ -1176,9 +1173,9 @@ export const WithdrawnBeforeConversation: Story = {
 		await expect(panel.queryByText(/which is what delivers it/u)).toBeNull();
 		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
 	},
-};
+});
 
-export const ReadyForPracticePages: Story = {
+export const ReadyForPracticePages = meta.story({
 	args: {
 		feedback: ready({ ...practicePageCard, state: "READY", deliveredAt: null }),
 	},
@@ -1190,19 +1187,19 @@ export const ReadyForPracticePages: Story = {
 		).toBeVisible();
 		await expect(within(panelElement).queryByText(/tried again/u)).toBeNull();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	args: { feedback: ready({ ...longFeedbackDetail, destination: "ON_WORK" }) },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});
 
 /** Long feedback reads whole, Rendered or as its Source. */
-export const LongFeedback: Story = {
+export const LongFeedback = meta.story({
 	args: { feedback: ready({ ...longFeedbackDetail, destination: "ON_WORK" }) },
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
@@ -1211,9 +1208,9 @@ export const LongFeedback: Story = {
 		await userEvent.click(panel.getByRole("tab", { name: "Source" }));
 		await expect(panel.getByRole("tabpanel", { name: "Source" }).textContent).toContain("```java");
 	},
-};
+});
 
-export const AwaitingApproval: Story = {
+export const AwaitingApproval = meta.story({
 	args: { feedback: ready(awaitingApprovalFeedbackDetail) },
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
@@ -1232,9 +1229,9 @@ export const AwaitingApproval: Story = {
 		await userEvent.click(approve);
 		await expect(args.onApprove).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const AwaitingApprovalReflow: Story = {
+export const AwaitingApprovalReflow = meta.story({
 	args: { feedback: ready(awaitingApprovalFeedbackDetail) },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -1243,7 +1240,7 @@ export const AwaitingApprovalReflow: Story = {
 		await expect(within(panel).getByRole("button", { name: "Approve for delivery" })).toBeVisible();
 		await expectNoPanelOverflow(panel);
 	},
-};
+});
 
 const PREVIOUS_ID = "aaaaaaaa-0000-4000-8000-000000000001";
 const NEXT_ID = "aaaaaaaa-0000-4000-8000-000000000003";
@@ -1252,7 +1249,7 @@ const NEXT_ID = "aaaaaaaa-0000-4000-8000-000000000003";
  * Opened from the approval queue: where it sits among all awaiting approval, oldest first, a step
  * either way that swaps this level for its neighbour, and a decision that moves on to the next.
  */
-export const InApprovalQueue: Story = {
+export const InApprovalQueue = meta.story({
 	args: {
 		feedback: ready(awaitingApprovalFeedbackDetail),
 		queue: { position: 2, total: 7, previous: PREVIOUS_ID, next: NEXT_ID },
@@ -1271,13 +1268,13 @@ export const InApprovalQueue: Story = {
 		await userEvent.click(panel.getByRole("button", { name: "Approve and open next" }));
 		await expect(args.onApprove).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * The last in the queue, with no step forward — but the ones before it may have been skipped on the
  * way here and still wait, so a decision moves on to them and the button does not promise to close.
  */
-export const LastInApprovalQueue: Story = {
+export const LastInApprovalQueue = meta.story({
 	args: {
 		feedback: ready(awaitingApprovalFeedbackDetail),
 		queue: { position: 7, total: 7, previous: PREVIOUS_ID },
@@ -1288,10 +1285,10 @@ export const LastInApprovalQueue: Story = {
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Next" }));
 		panel.getByRole("button", { name: "Approve and open next" });
 	},
-};
+});
 
 /** The only one awaiting approval: no steps to take, and approving it closes the level. */
-export const OnlyInApprovalQueue: Story = {
+export const OnlyInApprovalQueue = meta.story({
 	args: {
 		feedback: ready(awaitingApprovalFeedbackDetail),
 		queue: { position: 1, total: 1 },
@@ -1303,7 +1300,7 @@ export const OnlyInApprovalQueue: Story = {
 		).not.toBeInTheDocument();
 		panel.getByRole("button", { name: "Approve and close" });
 	},
-};
+});
 
 /**
  * Whether `first` reads before `second` in a wrapping row: on a line above it, or on the same line
@@ -1322,8 +1319,8 @@ function readsBefore(first: HTMLElement, second: HTMLElement): boolean {
 	return sameLine && a.right <= b.left + SLACK_PX;
 }
 
-export const InApprovalQueueReflow: Story = {
-	args: InApprovalQueue.args,
+export const InApprovalQueueReflow = meta.story({
+	args: InApprovalQueue.input.args,
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
@@ -1341,9 +1338,9 @@ export const InApprovalQueueReflow: Story = {
 			).toBe(true);
 		}
 	},
-};
+});
 
-export const PackageUnavailable: Story = {
+export const PackageUnavailable = meta.story({
 	args: { feedback: ready({ ...awaitingApprovalFeedbackDetail, copies: [] }) },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -1351,9 +1348,9 @@ export const PackageUnavailable: Story = {
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Approve for delivery" }));
 		await expect(panel.getByRole("button", { name: "Reject feedback" })).toBeEnabled();
 	},
-};
+});
 
-export const RejectingWithContext: Story = {
+export const RejectingWithContext = meta.story({
 	args: { feedback: ready(awaitingApprovalFeedbackDetail) },
 	play: async ({ args, userEvent }) => {
 		const panel = within(await settledDrawerPanel());
@@ -1372,9 +1369,9 @@ export const RejectingWithContext: Story = {
 		);
 		await expect(args.onApprove).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const Deciding: Story = {
+export const Deciding = meta.story({
 	args: { feedback: ready(awaitingApprovalFeedbackDetail), isDeciding: true },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -1384,13 +1381,13 @@ export const Deciding: Story = {
 		);
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Reject feedback" }));
 	},
-};
+});
 
 /**
  * The drawer is named by its title, so the heading stands while the record loads; the path stays
  * usable, and no decision is offered about feedback not yet read.
  */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { feedback: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -1401,9 +1398,9 @@ export const Loading: Story = {
 			panel.queryByRole("button", { name: "Approve for delivery" }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		feedback: {
 			status: "error",
@@ -1418,9 +1415,9 @@ export const LoadFailed: Story = {
 		await expect(screen.getByRole("dialog")).toHaveAccessibleName("Feedback");
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
-export const HiddenSource: Story = {
+export const HiddenSource = meta.story({
 	args: {
 		feedback: ready({
 			...partialPackageFeedbackDetail,
@@ -1435,7 +1432,7 @@ export const HiddenSource: Story = {
 		panel.getByText("Feedback text is hidden because access to its sources could not be verified.");
 		await expect(panel.queryByText(/No feedback text is recorded/u)).toBeNull();
 	},
-};
+});
 
 const [basisSource] = reviewFeedbackDetail.basis;
 if (basisSource === undefined) {
@@ -1463,7 +1460,7 @@ function basisEntries(panel: HTMLElement): HTMLElement[] {
  * Feedback that rests on a whole result and on one problem of the same result names that result
  * once, with both bases under it. The technical facts still list each basis.
  */
-export const BasedOnAResultAndOneOfItsProblems: Story = {
+export const BasedOnAResultAndOneOfItsProblems = meta.story({
 	args: {
 		feedback: ready(
 			restingOn([
@@ -1498,14 +1495,14 @@ export const BasedOnAResultAndOneOfItsProblems: Story = {
 		await expect(panel.getByRole("button", { name: "Copy basis problem 2" })).toBeVisible();
 		await expect(panel.getByText(PROBLEM_ID)).toBeVisible();
 	},
-};
+});
 
 /**
  * Each result once, in the order the feedback first names it: several problems of one result each
  * open their own, another result with the same summary keeps its own entry, and a result whose text
  * is unavailable still opens.
  */
-export const BasedOnSeveralResults: Story = {
+export const BasedOnSeveralResults = meta.story({
 	args: {
 		feedback: ready(
 			restingOn([
@@ -1573,4 +1570,4 @@ export const BasedOnSeveralResults: Story = {
 		).toEqual([`result:${UNAVAILABLE_RESULT_ID}`]);
 		await expectNoPanelOverflow(panelElement);
 	},
-};
+});

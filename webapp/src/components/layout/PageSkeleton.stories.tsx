@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -11,7 +11,7 @@ import { PageSkeleton } from "./PageSkeleton";
  * The shape of a page header and one section, not a spinner in a fixed box, so the page that follows
  * does not jump.
  */
-const meta = {
+const meta = preview.meta({
 	component: PageSkeleton,
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
@@ -22,12 +22,9 @@ const meta = {
 			</StandardPageSurface>
 		),
 	],
-} satisfies Meta<typeof PageSkeleton>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		// The text arrives one frame after the live region, so the region announces it.
 		await waitFor(async () => {
@@ -36,12 +33,12 @@ export const Default: Story = {
 		// Nothing stands in for the page's real heading.
 		await expect(canvas.queryByRole("heading")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const OnAPhone: Story = {
+export const OnAPhone = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

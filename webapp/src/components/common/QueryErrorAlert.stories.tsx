@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { QueryErrorAlert } from "./QueryErrorAlert";
 
@@ -15,7 +15,7 @@ import { QueryErrorAlert } from "./QueryErrorAlert";
  * title becomes "You do not have access to X" for a 403 and "We could not find X" for a 404, because
  * neither is a load failure.
  */
-const meta = {
+const meta = preview.meta({
 	component: QueryErrorAlert,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -23,13 +23,10 @@ const meta = {
 		title: "We could not load the sync history",
 		onRetry: fn(),
 	},
-} satisfies Meta<typeof QueryErrorAlert>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** 503 — the server is having a bad time. Retrying is exactly right, so Retry is offered. */
-export const ServiceUnavailable: Story = {
+export const ServiceUnavailable = meta.story({
 	args: {
 		error: { status: 503, detail: "The GitHub API is unavailable." },
 	},
@@ -38,10 +35,10 @@ export const ServiceUnavailable: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.onRetry).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** A detail that already says to try again is shown alone, with no second instruction after it. */
-export const ServerFaultWithOwnInstruction: Story = {
+export const ServerFaultWithOwnInstruction = meta.story({
 	args: {
 		error: {
 			status: 500,
@@ -55,13 +52,13 @@ export const ServerFaultWithOwnInstruction: Story = {
 		);
 		await expect(canvas.queryByText(/Try again in a moment/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * 403 — the reader isn't allowed. Retrying re-asks a question already answered, so the button is
  * withheld even though the caller passed `onRetry`, and the copy points at the actual way out.
  */
-export const Forbidden: Story = {
+export const Forbidden = meta.story({
 	args: {
 		error: { status: 403, detail: "You are not an admin of this workspace." },
 	},
@@ -72,10 +69,10 @@ export const Forbidden: Story = {
 		canvas.getByText("You do not have access to the sync history");
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** 404 — deleted in another tab, most likely. A reload helps; a retry doesn't. */
-export const NotFound: Story = {
+export const NotFound = meta.story({
 	args: {
 		error: { status: 404, detail: "This connection no longer exists." },
 	},
@@ -86,13 +83,13 @@ export const NotFound: Story = {
 		canvas.getByText("We could not find the sync history");
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * 404 with the server's generic detail: the title already says it was not found, so the alert
  * says what to do once instead of three times.
  */
-export const NotFoundGenericDetail: Story = {
+export const NotFoundGenericDetail = meta.story({
 	args: {
 		error: {
 			status: 404,
@@ -107,13 +104,13 @@ export const NotFoundGenericDetail: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/Reload the page/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * 409 — usually not an error at all. Something else got there first, which is a warning, not a
  * failure, and re-asking would get the same answer.
  */
-export const Conflict: Story = {
+export const Conflict = meta.story({
 	args: {
 		title: "We could not start the sync",
 		error: { status: 409, detail: "A sync is already running for this connection." },
@@ -122,10 +119,10 @@ export const Conflict: Story = {
 		canvas.getByText(/a sync is already running/iu);
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** 429 — a real "try again", just not yet. Retry stays, severity drops to a warning. */
-export const RateLimited: Story = {
+export const RateLimited = meta.story({
 	args: {
 		error: { status: 429, detail: "Rate limit exceeded" },
 	},
@@ -135,10 +132,10 @@ export const RateLimited: Story = {
 		canvas.getByText("Rate limit exceeded. Wait a moment, then try again.");
 		canvas.getByRole("button", { name: /retry/iu });
 	},
-};
+});
 
 /** 401 — the session lapsed. Nothing to retry; sign in again. */
-export const Unauthorized: Story = {
+export const Unauthorized = meta.story({
 	args: {
 		error: { status: 401, title: "Unauthorized" },
 	},
@@ -146,12 +143,12 @@ export const Unauthorized: Story = {
 		canvas.getByText("Your session has expired. Sign in again to continue.");
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * 400 — the server rejected the request itself, so an identical retry is rejected identically.
  */
-export const BadRequest: Story = {
+export const BadRequest = meta.story({
 	args: {
 		error: { status: 400, detail: "nameWithOwner must be in owner/name form." },
 	},
@@ -159,10 +156,10 @@ export const BadRequest: Story = {
 		canvas.getByText("nameWithOwner must be in owner/name form. Reload the page and try again.");
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** 400 whose detail is the server's diagnostics: a Java type name says nothing the reader can act on. */
-export const BadRequestWithInternalDetail: Story = {
+export const BadRequestWithInternalDetail = meta.story({
 	args: {
 		error: {
 			status: 400,
@@ -174,13 +171,13 @@ export const BadRequestWithInternalDetail: Story = {
 		canvas.getByText("The request was not accepted. Reload the page and try again.");
 		await expect(canvas.queryByText(/ReviewJobInput/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * No status at all — the request never reached a server (offline, DNS, CORS, abort). This is the one
  * unknown where retrying is the right guess, so Retry is offered.
  */
-export const NetworkFailure: Story = {
+export const NetworkFailure = meta.story({
 	args: {
 		error: new TypeError("Failed to fetch"),
 	},
@@ -188,9 +185,9 @@ export const NetworkFailure: Story = {
 		canvas.getByText("Check your connection, then try again.");
 		canvas.getByRole("button", { name: /retry/iu });
 	},
-};
+});
 
-export const ReflowWithLongDetail: Story = {
+export const ReflowWithLongDetail = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -203,23 +200,23 @@ export const ReflowWithLongDetail: Story = {
 				"https://status.example.invalid/incidents/instance-delivery-state-could-not-be-verified-without-convenient-breakpoints",
 		},
 	},
-};
+});
 
 /**
  * The server said nothing useful. The status supplies the cause and the next step rather than a
  * generic "We could not finish that" that would only repeat.
  */
-export const NoServerDetail: Story = {
+export const NoServerDetail = meta.story({
 	args: {
 		error: { status: 500 },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("The server had a problem. Try again in a moment.");
 	},
-};
+});
 
 /** A caller that omits `onRetry` gets no button, whatever the status says. */
-export const NoRetryHandler: Story = {
+export const NoRetryHandler = meta.story({
 	args: {
 		error: { status: 503, detail: "The GitHub API is unavailable." },
 		onRetry: undefined,
@@ -227,4 +224,4 @@ export const NoRetryHandler: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},
-};
+});

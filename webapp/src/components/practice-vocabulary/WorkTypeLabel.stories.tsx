@@ -1,23 +1,20 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 
 import { WorkTypeLabel } from "./WorkTypeLabel";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkTypeLabel,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { itemKind: "scm.pull_request" },
-} satisfies Meta<typeof WorkTypeLabel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const EveryKind: Story = {
+export const EveryKind = meta.story({
 	render: () => (
 		<ul className="space-y-2 text-sm">
 			{ITEM_KIND_VALUES.map((kind) => (
@@ -33,23 +30,23 @@ export const EveryKind: Story = {
 		const labels = canvas.getAllByRole("listitem").map((item) => item.textContent.trim());
 		await expect(new Set(labels).size).toBe(ITEM_KIND_VALUES.length);
 	},
-};
+});
 
 /**
  * A kind this build has never heard of takes the neutral glyph rather than borrowing another's, and
  * a generic name rather than its wire id.
  */
-export const UnknownKind: Story = {
+export const UnknownKind = meta.story({
 	args: { itemKind: "scm.something_new" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Other work")).toBeVisible();
 		await expect(canvas.queryByText(/scm\./u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Missing: Story = {
+export const Missing = meta.story({
 	args: { itemKind: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Reviewed work")).toBeVisible();
 	},
-};
+});

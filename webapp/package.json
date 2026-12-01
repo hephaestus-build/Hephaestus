@@ -3,6 +3,9 @@
 	"version": "0.0.0-development",
 	"private": true,
 	"type": "module",
+	"imports": {
+		"#.storybook/preview": "./.storybook/preview.tsx"
+	},
 	"scripts": {
 		"dev": "vp dev",
 		"start": "vp dev",

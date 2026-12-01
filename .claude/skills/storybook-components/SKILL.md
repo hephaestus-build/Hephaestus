@@ -36,11 +36,13 @@ write a guideline that repeats one.
 The house rules are registered in `webapp/tools/oxlint/index.ts` — read it rather than trusting a
 list, since a rule can be added without this file changing. Those that reach a story file:
 
-- `hephaestus/typed-story-meta` — a `meta` naming a `component` must be `satisfies Meta<typeof X>`.
-  Do not annotate it `: Meta<typeof X>`, which widens `typeof meta`.
-  Its stories must be `StoryObj<typeof meta>`.
-  Thus, a story that omits a required prop is a type error. A gallery meta
-  naming no component may be bare `Meta`.
+- Story files are CSF 4: `const meta = preview.meta({ component: X, … })` with
+  `import preview from "#.storybook/preview"`, and `export const Default = meta.story({ … })`.
+  The factories infer the props. Thus, a story that omits a required prop is a type error.
+  Meta `args` may set only the props that every member of a props union has. A play function or decorator
+  shared by several stories takes `StoryContext<XProps>` from `@storybook/react-vite`.
+  `hephaestus/typed-story-meta` still holds the files not yet converted to `satisfies Meta<typeof X>`
+  and `StoryObj<typeof meta>`.
 - `hephaestus/play-must-assert` — a `play` that never reaches an assertion. It reads a `getBy*` used
   as a click target as an assertion, so it holds only the floor. Whether the play checks the
   **outcome** is still a review question.

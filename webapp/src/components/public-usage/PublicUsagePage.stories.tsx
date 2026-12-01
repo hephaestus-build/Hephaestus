@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { PublicUsagePeriod } from "@/api/types.gen";
 import { Stateful } from "@/stories/stateful";
@@ -68,20 +68,17 @@ function StatefulPage(state: ReadyState) {
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: PublicUsagePage,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", periods: [SUMMER], selected: SUMMER.period, onSelectPeriod: fn() },
 	},
-} satisfies Meta<typeof PublicUsagePage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** One released half-year: five figures with their definitions, and no series yet. */
-export const Released: Story = {
+export const Released = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "April – September 2026" })).toBeVisible();
 		await expect(canvas.getByText("96,400")).toBeVisible();
@@ -93,13 +90,13 @@ export const Released: Story = {
 		await expect(canvas.queryByRole("list", { name: /by half-year/u })).toBeNull();
 		await expect(canvas.queryByRole("combobox", { name: "Half-year" })).toBeNull();
 	},
-};
+});
 
 /**
  * Three released half-years. Each figure shows a bar for each one; a figure that a half-year does not
  * publish is a hatched gap, never a bar of zero.
  */
-export const History: Story = {
+export const History = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -128,11 +125,11 @@ export const History: Story = {
 		await expect(rows[2]).toHaveAttribute("aria-current", "true");
 		await expect(rows[0]).not.toHaveAttribute("aria-current");
 	},
-};
+});
 
 /** The history at phone width in dark mode: the figures stack, and each half-year stays readable. */
-export const HistoryOnAPhone: Story = {
-	args: History.args,
+export const HistoryOnAPhone = meta.story({
+	args: History.input.args,
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
 	play: async ({ canvas, userEvent }) => {
@@ -148,11 +145,11 @@ export const HistoryOnAPhone: Story = {
 			"October 2025 – March 2026at least 30",
 		);
 	},
-};
+});
 
 /** Selecting a half-year shows it; the route keeps the choice in the address. */
-export const SelectAHalfYear: Story = {
-	args: History.args,
+export const SelectAHalfYear = meta.story({
+	args: History.input.args,
 	render: (args) =>
 		args.state.status === "ready" ? (
 			<StatefulPage {...args.state} />
@@ -167,10 +164,10 @@ export const SelectAHalfYear: Story = {
 		}
 		await expect(canvas.getByRole("heading", { name: "October 2025 – March 2026" })).toBeVisible();
 	},
-};
+});
 
 /** Some figures of a half-year are hidden: each reads Not published, without a reason. */
-export const PartlyPublished: Story = {
+export const PartlyPublished = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -193,10 +190,10 @@ export const PartlyPublished: Story = {
 		await expect(within(developers).getByText("900")).toBeVisible();
 		await expect(canvas.getByText("12,100")).toBeVisible();
 	},
-};
+});
 
 /** An administrator withdrew the whole half-year: every figure reads Not published, without a reason. */
-export const Withdrawn: Story = {
+export const Withdrawn = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -210,10 +207,10 @@ export const Withdrawn: Story = {
 		await expect(canvas.getAllByText("Not published")).toHaveLength(5);
 		await expect(canvas.queryAllByText("at least")).toHaveLength(0);
 	},
-};
+});
 
 /** A half-year below the floors of 5 workspaces and 5 developers publishes no figure. */
-export const NotEnoughActivity: Story = {
+export const NotEnoughActivity = meta.story({
 	args: {
 		state: { status: "ready", periods: [QUIET], selected: QUIET.period, onSelectPeriod: fn() },
 	},
@@ -221,36 +218,36 @@ export const NotEnoughActivity: Story = {
 		await expect(canvas.getByText("Not enough activity to publish.")).toBeVisible();
 		await expect(canvas.queryByText("Workspaces")).toBeNull();
 	},
-};
+});
 
 /** The page is on, but no half-year has been released yet. */
-export const NothingReleasedYet: Story = {
+export const NothingReleasedYet = meta.story({
 	args: { state: { status: "ready", periods: [], selected: "", onSelectPeriod: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/No half-year is released yet/u)).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await canvas.findByText("Loading the figures…");
 	},
-};
+});
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the figures")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
 	},
-};
+});
 
 /** The operator has not turned the page on. */
-export const Unavailable: Story = {
+export const Unavailable = meta.story({
 	args: { state: { status: "unavailable" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This server does not publish its figures.")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Read the privacy notice" })).toBeVisible();
 	},
-};
+});

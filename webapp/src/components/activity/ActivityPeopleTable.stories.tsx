@@ -1,5 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { LARGE_PEOPLE, PEOPLE, peopleOf, readyPeople } from "@/stories/activity-story-data";
 import { withProvider, withStandardPage } from "@/stories/decorators";
@@ -7,10 +8,10 @@ import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
-import { ActivityPeopleTable } from "./ActivityPeopleTable";
+import { ActivityPeopleTable, type ActivityPeopleTableProps } from "./ActivityPeopleTable";
 import { personLevelLink } from "./people-links";
 
-const meta = {
+const meta = preview.meta({
 	component: ActivityPeopleTable,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
@@ -36,10 +37,7 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof ActivityPeopleTable>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Each row's position and name, in the order the table shows them. */
 function rows(table: HTMLElement): string[][] {
@@ -53,7 +51,7 @@ function rows(table: HTMLElement): string[][] {
 }
 
 /** Most contributions first; Bob and Dana tie, share position 2, and the next is 4. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(rows(table)).toStrictEqual([
@@ -82,10 +80,10 @@ export const Default: Story = {
 		const trend = within(table).getByRole("columnheader", { name: "Weekly trend" });
 		await expect(within(trend).getByText("Trend")).toBeVisible();
 	},
-};
+});
 
 /** In a row, every icon is reachable by the pointer and says what it counts. */
-export const ChipTooltips: Story = {
+export const ChipTooltips = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const ada = within(canvas.getByRole("table", { name: "People" })).getByRole("row", {
 			name: /Ada Lovelace/u,
@@ -100,10 +98,10 @@ export const ChipTooltips: Story = {
 		await userEvent.hover(helped);
 		await expect(await settledPopup()).toHaveTextContent(/^Reviewed the work of \d+ people$/u);
 	},
-};
+});
 
 /** A press on a count sorts by it, most first, and says so to a screen reader. */
-export const SortByReviews: Story = {
+export const SortByReviews = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Reviews/u }));
 		await expect(args.onOrderChange).toHaveBeenCalledWith({ sort: "reviews", desc: true });
@@ -112,18 +110,18 @@ export const SortByReviews: Story = {
 			"descending",
 		);
 	},
-};
+});
 
 /** In name order no row has a position. */
-export const ByName: Story = {
+export const ByName = meta.story({
 	args: { order: { sort: "name", desc: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("columnheader", { name: "Position" })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A first name sort runs A to Z even when a search currently leaves no rows. */
-export const NameAfterNoMatches: Story = {
+export const NameAfterNoMatches = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
@@ -170,10 +168,10 @@ export const NameAfterNoMatches: Story = {
 				.map((link) => link.textContent),
 		).toStrictEqual(["Élodie Brière", "Dana Okafor", "Chen Wei", "Bob Brenner", "Ada Lovelace"]);
 	},
-};
+});
 
 /** A search hides rows but keeps their positions, and folds case and accents. */
-export const Search: Story = {
+export const Search = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("searchbox", { name: "Search people" }), "elodie");
 		await expect(rows(canvas.getByRole("table", { name: "People" }))).toStrictEqual([
@@ -181,71 +179,71 @@ export const Search: Story = {
 		]);
 		await expect(canvas.getByText("1 of 5 people")).toBeVisible();
 	},
-};
+});
 
-export const NoMatch: Story = {
+export const NoMatch = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("searchbox", { name: "Search people" }), "zz");
 		await expect(canvas.getByText("No one matches your search")).toBeVisible();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: readyPeople(peopleOf([])) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
 	},
-};
+});
 
 /** With repositories picked, the empty table names its scope. */
-export const EmptyForRepositories: Story = {
+export const EmptyForRepositories = meta.story({
 	args: { state: readyPeople(peopleOf([])), repo: ["hephaestus-build/Hephaestus"] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No activity in these repositories in this range")).toBeVisible();
 	},
-};
+});
 
 /** The previous range's figures stand in drained of their state colours, never as the new range's. */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: { state: { status: "ready", people: peopleOf(PEOPLE), stale: true } },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		await expect(getComputedStyle(table).filter).toContain("grayscale");
 	},
-};
+});
 
 /** An empty result that stands in while the next range loads is marked as the previous one's. */
-export const StaleEmpty: Story = {
+export const StaleEmpty = meta.story({
 	args: { state: { status: "ready", people: peopleOf([]), stale: true } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("No activity in this range").closest("[aria-busy='true']"),
 		).not.toBeNull();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
 	},
-};
+});
 
 const onRetry = fn();
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** A failed refresh keeps the people already read, with a warning and Retry above them. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -259,10 +257,10 @@ export const RefreshFailed: Story = {
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(within(table).getAllByRole("link")).toHaveLength(PEOPLE.length);
 	},
-};
+});
 
 /** While the refresh is tried again, its Retry is busy and the people stay. */
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -278,10 +276,10 @@ export const RefreshRetrying: Story = {
 		);
 		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
 	},
-};
+});
 
 /** A range that was read as empty stays empty when its refresh fails, with the warning above it. */
-export const RefreshFailedEmpty: Story = {
+export const RefreshFailedEmpty = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -294,25 +292,25 @@ export const RefreshFailedEmpty: Story = {
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not refresh people");
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /** GitLab's own icons and colours: Pajamas merge requests, merged in blue. */
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
 		await expect(canvas.getAllByRole("img", { name: /merged$/u }).length).toBeGreaterThan(0);
 	},
-};
+});
 
-export const GitLabDark: Story = {
+export const GitLabDark = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: { providerType: "GITLAB" },
 	globals: { theme: "dark" },
-};
+});
 
 const LONG_NAME = "Maximiliane Alexandra Featherstonehaugh-Wolfeschlegelsteinhausen";
 const TWO_WORD_NAME = "Konstantin Abernathy";
@@ -358,7 +356,7 @@ const busyPeople = readyPeople({
 });
 
 /** 250 people render 50 at a time; at full width a four-digit pair sits side by side. */
-export const Large: Story = {
+export const Large = meta.story({
 	args: { state: busyPeople },
 	play: async ({ canvas, userEvent }) => {
 		const table = canvas.getByRole("table", { name: "People" });
@@ -383,14 +381,14 @@ export const Large: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Show more people" }));
 		await expect(rows(table)).toHaveLength(100);
 	},
-};
+});
 
 /**
  * Below `sm`: no position, the name pinned at the edge, stacked pairs, short headers that start
  * their full names, and the controls and figures whole beside the name.
  */
 async function expectNarrowTable(
-	{ canvas, userEvent }: Parameters<NonNullable<Story["play"]>>[0],
+	{ canvas, userEvent }: StoryContext<ActivityPeopleTableProps>,
 	expected: { width: number; region: number; pullRequests: RegExp },
 ) {
 	await expect(window.innerWidth).toBe(expected.width);
@@ -508,7 +506,7 @@ async function expectNarrowTable(
 }
 
 async function expectKeyboardSortReveal(
-	{ canvas, userEvent }: Pick<Parameters<NonNullable<Story["play"]>>[0], "canvas" | "userEvent">,
+	{ canvas, userEvent }: Pick<StoryContext, "canvas" | "userEvent">,
 	pullRequests: RegExp,
 ) {
 	const table = canvas.getByRole("table", { name: "People" });
@@ -543,7 +541,7 @@ async function expectKeyboardSortReveal(
 }
 
 /** The page's own table region at 320px. */
-export const NarrowScroll: Story = {
+export const NarrowScroll = meta.story({
 	parameters: {
 		layout: "fullscreen",
 		chromatic: { viewports: [320] },
@@ -557,10 +555,10 @@ export const NarrowScroll: Story = {
 			pullRequests: /^PRs \(Pull requests\)/u,
 		});
 	},
-};
+});
 
 /** Nested in a padded region at 320px. */
-export const NarrowScrollNested: Story = {
+export const NarrowScrollNested = meta.story({
 	decorators: [
 		(Story) => (
 			<div className="px-4">
@@ -578,9 +576,9 @@ export const NarrowScrollNested: Story = {
 			pullRequests: /^PRs \(Pull requests\)/u,
 		});
 	},
-};
+});
 
-export const NarrowScroll390: Story = {
+export const NarrowScroll390 = meta.story({
 	parameters: {
 		layout: "fullscreen",
 		viewport: {
@@ -597,9 +595,9 @@ export const NarrowScroll390: Story = {
 			pullRequests: /^PRs \(Pull requests\)/u,
 		});
 	},
-};
+});
 
-export const NarrowScrollGitLab: Story = {
+export const NarrowScrollGitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	parameters: {
 		layout: "fullscreen",
@@ -614,18 +612,18 @@ export const NarrowScrollGitLab: Story = {
 			pullRequests: /^MRs \(Merge requests\)/u,
 		});
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const LoadingNarrow: Story = {
-	...Loading,
+export const LoadingNarrow = meta.story({
+	...Loading.input,
 	parameters: {
 		layout: "fullscreen",
 		chromatic: { viewports: [320] },
@@ -640,9 +638,9 @@ export const LoadingNarrow: Story = {
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const KeyboardFocusWide: Story = {
+export const KeyboardFocusWide = meta.story({
 	parameters: {
 		layout: "fullscreen",
 		viewport: {
@@ -660,9 +658,9 @@ export const KeyboardFocusWide: Story = {
 		await expectKeyboardSortReveal(context, /^Pull requests/u);
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const KeyboardFocusWideSparse: Story = {
+export const KeyboardFocusWideSparse = meta.story({
 	parameters: {
 		layout: "fullscreen",
 		viewport: {
@@ -680,4 +678,4 @@ export const KeyboardFocusWideSparse: Story = {
 		await expectKeyboardSortReveal(context, /^Pull requests/u);
 		await expectNoPageOverflow();
 	},
-};
+});

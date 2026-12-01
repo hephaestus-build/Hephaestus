@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ResultDetail, ResultList } from "@/api/types.gen";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
@@ -81,7 +81,7 @@ const outcomes: ResultList[] = [
 	},
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewResultRow,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -93,12 +93,9 @@ const meta = {
 			</ul>
 		),
 	],
-} satisfies Meta<typeof ReviewResultRow>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const row = canvas.getByRole("button", { name: /The reasoning is recorded/u });
 		await expect(row).toHaveAttribute("aria-expanded", "true");
@@ -131,9 +128,9 @@ export const Default: Story = {
 				.backgroundColor,
 		).not.toBe("rgba(0, 0, 0, 0)");
 	},
-};
+});
 
-export const ListedResult: Story = {
+export const ListedResult = meta.story({
 	args: { result: listedResult(detailResult) },
 	play: async ({ canvas }) => {
 		await expect(
@@ -162,9 +159,9 @@ export const ListedResult: Story = {
 		await expect(canvas.queryByText("Feedback from this observation")).toBeNull();
 		await expect(canvas.queryByRole("group")).toBeNull();
 	},
-};
+});
 
-export const StaleWithoutEvidence: Story = {
+export const StaleWithoutEvidence = meta.story({
 	args: {
 		result: { ...strength, currentness: "STALE", explanation: null, evidence: null },
 	},
@@ -176,10 +173,10 @@ export const StaleWithoutEvidence: Story = {
 		await expect(canvas.queryByText("Evidence")).not.toBeInTheDocument();
 		await expect(canvas.getByText("Feedback from this observation")).toBeVisible();
 	},
-};
+});
 
 /** Its record is missing or from an earlier review version: no later read can verify it. */
-export const UnverifiableRecordMissing: Story = {
+export const UnverifiableRecordMissing = meta.story({
 	args: {
 		result: {
 			...strength,
@@ -193,10 +190,10 @@ export const UnverifiableRecordMissing: Story = {
 			"We cannot verify what this observation was based on.",
 		);
 	},
-};
+});
 
 /** Its record is there, but the current work could not be read: the note says which work it is based on. */
-export const UnverifiableWorkUnreadable: Story = {
+export const UnverifiableWorkUnreadable = meta.story({
 	args: {
 		result: {
 			...strength,
@@ -215,9 +212,9 @@ export const UnverifiableWorkUnreadable: Story = {
 		);
 		await expect(note).not.toHaveTextContent(/missing|earlier version/u);
 	},
-};
+});
 
-export const MarkedIncorrect: Story = {
+export const MarkedIncorrect = meta.story({
 	args: { result: { ...strength, markedIncorrectAt: daysBefore(1) } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Marked incorrect")).toBeVisible();
@@ -225,17 +222,17 @@ export const MarkedIncorrect: Story = {
 			canvas.getByText("A workspace admin marked this observation as incorrect."),
 		).toBeVisible();
 	},
-};
+});
 
-export const MetWithoutSummary: Story = {
+export const MetWithoutSummary = meta.story({
 	args: { result: metWithoutSummary },
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText(metWithoutSummary.practiceName)).toHaveLength(1);
 		await expect(canvas.getByText(metWithoutSummary.practiceName)).toBeVisible();
 	},
-};
+});
 
-export const EveryOutcome: Story = {
+export const EveryOutcome = meta.story({
 	render: (args) => (
 		<>
 			{outcomes.map((result) => (
@@ -257,18 +254,18 @@ export const EveryOutcome: Story = {
 		await expect(canvas.queryByText("Major")).toBeNull();
 		await expect(canvas.queryByText("Critical")).toBeNull();
 	},
-};
+});
 
-export const OutcomeExplained: Story = {
+export const OutcomeExplained = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.hover(canvas.getByText("Met"));
 		await expectSettledVisible(
 			await screen.findByText(/practice standard is met in the reviewed evidence/u),
 		);
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	args: {
 		result: { ...strength, outcome: "NOT_MET", severity: "MAJOR", origin: "BACKFILL" },
 	},
@@ -279,9 +276,9 @@ export const MobileReflow: Story = {
 		await expect(canvas.queryByText("Backfilled")).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const SearchedAndFoundNothing: Story = {
+export const SearchedAndFoundNothing = meta.story({
 	args: { result: searchedAndFoundNothing },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("What was checked")).toBeVisible();
@@ -300,9 +297,9 @@ export const SearchedAndFoundNothing: Story = {
 		await expect(within(explanation).getByText("loadFromCache").tagName).toBe("CODE");
 		await expect(canvas.queryByText(/`/u)).toBeNull();
 	},
-};
+});
 
-export const NotMetWithProblems: Story = {
+export const NotMetWithProblems = meta.story({
 	args: { result: detailResult },
 	play: async ({ canvas }) => {
 		await expect(
@@ -339,9 +336,9 @@ export const NotMetWithProblems: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const CouldNotDetermine: Story = {
+export const CouldNotDetermine = meta.story({
 	args: { result: undeterminedResult },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Could not determine")).toBeVisible();
@@ -358,9 +355,9 @@ export const CouldNotDetermine: Story = {
 		await expect(canvas.queryByText("Problems")).toBeNull();
 		await expect(canvas.queryByText("What was checked")).toBeNull();
 	},
-};
+});
 
-export const ExampleFromThisWork: Story = {
+export const ExampleFromThisWork = meta.story({
 	args: { result: metWithExample },
 	play: async ({ canvas }) => {
 		const example = canvas.getByText("Example from this work").parentElement;
@@ -378,13 +375,13 @@ export const ExampleFromThisWork: Story = {
 		await expect(example.querySelector("[class*='success']")).toBeNull();
 		await expect(canvas.queryByText(/great|well done|nice work/iu)).toBeNull();
 	},
-};
+});
 
 /**
  * A Does not apply that the practice's Applies when check proved quotes nothing. It shows its own
  * reason and what was checked, with no evidence section and no word of unavailable text.
  */
-export const DoesNotApplyByPathCheck: Story = {
+export const DoesNotApplyByPathCheck = meta.story({
 	args: {
 		result: {
 			...strength,
@@ -414,10 +411,10 @@ export const DoesNotApplyByPathCheck: Story = {
 		await expect(canvas.queryByText("Evidence")).toBeNull();
 		await expect(canvas.queryByText("Observation text unavailable")).toBeNull();
 	},
-};
+});
 
 /** A result whose source check refused its text: the facts stay, the words do not. */
-export const HiddenHistoryText: Story = {
+export const HiddenHistoryText = meta.story({
 	args: {
 		result: {
 			...metWithoutSummary,
@@ -432,14 +429,14 @@ export const HiddenHistoryText: Story = {
 		canvas.getByText("Observation text unavailable");
 		canvas.getByText(metWithoutSummary.practiceName);
 	},
-};
+});
 
 /** Opened while its details still load: a placeholder in their shape fills the open row. */
-export const LoadingDetail: Story = {
+export const LoadingDetail = meta.story({
 	args: { result: listedResult(detailResult), details: <ObservationDetailSkeleton /> },
 	play: async ({ canvasElement }) => {
 		const loading = canvasElement.querySelector("[data-observation-loading]");
 		await expect(loading).toHaveAttribute("aria-busy", "true");
 		await expect(loading?.querySelectorAll("[data-slot=skeleton]").length).toBeGreaterThan(3);
 	},
-};
+});

@@ -1,37 +1,34 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { WorkspaceCatalogUpdatesLink } from "./WorkspaceCatalogUpdatesLink";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceCatalogUpdatesLink,
 	tags: ["autodocs"],
 	args: { workspaceSlug: "acme", count: 2 },
-} satisfies Meta<typeof WorkspaceCatalogUpdatesLink>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const UpdatesWaiting: Story = {
+export const UpdatesWaiting = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Catalog updates (2)" })).toHaveAttribute(
 			"href",
 			"/w/acme/admin/practices/releases",
 		);
 	},
-};
+});
 
-export const NoneWaiting: Story = {
+export const NoneWaiting = meta.story({
 	args: { count: 0 },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Catalog updates (0)" })).toBeVisible();
 	},
-};
+});
 
 // While the inbox loads, or when it could not load, the button names the page and guesses no count.
-export const CountUnknown: Story = {
+export const CountUnknown = meta.story({
 	args: { count: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Catalog updates" })).toBeVisible();
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
@@ -15,7 +15,7 @@ const hephaestus: ReviewedByDraft = {
 	],
 };
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeReviewedByEditor,
 	args: { value: hephaestus, kept: [], onChange: fn() },
 	parameters: { layout: "padded" },
@@ -34,12 +34,9 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof PracticeReviewedByEditor>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Hephaestus: Story = {
+export const Hephaestus = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: /^Hephaestus/u })).toBeChecked();
 		await expect(
@@ -48,9 +45,9 @@ export const Hephaestus: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const People: Story = {
+export const People = meta.story({
 	args: {
 		value: {
 			...hephaestus,
@@ -64,18 +61,18 @@ export const People: Story = {
 		);
 		await expect(canvas.queryByRole("button", { name: "Add limit" })).toBeNull();
 	},
-};
+});
 
-export const Nobody: Story = {
+export const Nobody = meta.story({
 	args: { value: { ...hephaestus, by: "NOBODY" } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("This practice offers guidance without automated review."),
 		).toBeVisible();
 	},
-};
+});
 
-export const SwitchingSaysWhatIsKept: Story = {
+export const SwitchingSaysWhatIsKept = meta.story({
 	args: {
 		value: { ...hephaestus, by: "NOBODY" },
 		kept: ["the read sources", "the practice script"],
@@ -87,9 +84,9 @@ export const SwitchingSaysWhatIsKept: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const TheReasonSurvivesADetour: Story = {
+export const TheReasonSurvivesADetour = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: /^People/u }));
 		await userEvent.type(
@@ -102,9 +99,9 @@ export const TheReasonSurvivesADetour: Story = {
 			"Decided in a meeting.",
 		);
 	},
-};
+});
 
-export const EditingLimitsKeepsFocus: Story = {
+export const EditingLimitsKeepsFocus = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Add limit" }));
 		const added = canvas.getByRole("textbox", { name: "Description for limit 2" });
@@ -115,9 +112,9 @@ export const EditingLimitsKeepsFocus: Story = {
 			expect(canvas.getByRole("textbox", { name: "Description for limit 1" })).toHaveFocus(),
 		);
 	},
-};
+});
 
-export const Invalid: Story = {
+export const Invalid = meta.story({
 	args: {
 		value: { ...hephaestus, by: "PEOPLE" },
 		error: "Say why people review this practice, in at most 500 characters.",
@@ -128,9 +125,9 @@ export const Invalid: Story = {
 			canvas.getByRole("textbox", { name: /Why do people review it/u }),
 		).toHaveAccessibleDescription(/Say why people review this practice/u);
 	},
-};
+});
 
-export const Disabled: Story = {
+export const Disabled = meta.story({
 	args: { disabled: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: /^People/u })).toHaveAttribute(
@@ -138,12 +135,12 @@ export const Disabled: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expectNoOverflowingElement(canvasElement);
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
@@ -18,7 +18,7 @@ import {
 } from "./fixtures";
 import { MyProductFeedbackList } from "./MyProductFeedbackList";
 
-const meta = {
+const meta = preview.meta({
 	component: MyProductFeedbackList,
 	args: {
 		state: { status: "ready", reports: myReports },
@@ -29,33 +29,30 @@ const meta = {
 		onAllowPublicChange: fn(),
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof MyProductFeedbackList>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", reports: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No reports yet")).toBeVisible();
 	},
-};
+});
 
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: { state: { status: "error", error: new TypeError("Failed to fetch"), onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your reports")).toBeVisible();
 	},
-};
+});
 
 /** A held report is drafted: it names the time it files and offers both reverses until then. */
-export const Held: Story = {
+export const Held = meta.story({
 	args: { state: { status: "ready", reports: [heldReport] } },
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("Public soon")).toBeVisible();
@@ -69,13 +66,13 @@ export const Held: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Keep private" }));
 		await expect(args.onKeepPrivate).toHaveBeenCalledWith(heldReport);
 	},
-};
+});
 
 /**
  * A drafting report says since when and the time by which it goes on without a draft, so it never
  * reads as stuck. A public one also names the end of its hold and offers Keep private meanwhile.
  */
-export const Drafting: Story = {
+export const Drafting = meta.story({
 	args: { state: { status: "ready", reports: [draftingReport] } },
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("Drafting")).toBeVisible();
@@ -93,10 +90,10 @@ export const Drafting: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Keep private" }));
 		await expect(args.onKeepPrivate).toHaveBeenCalledWith(draftingReport);
 	},
-};
+});
 
 /** The model is busy with other work: the report says so, and still names when it goes on. */
-export const WaitingForModel: Story = {
+export const WaitingForModel = meta.story({
 	args: { state: { status: "ready", reports: [waitingForModelReport] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Drafting")).toBeVisible();
@@ -111,20 +108,20 @@ export const WaitingForModel: Story = {
 		);
 		await expect(canvas.queryByText(/public/u)).toBeNull();
 	},
-};
+});
 
 /** Filing is out of the person's hands: no change is offered while it reaches GitHub. */
-export const Filing: Story = {
+export const Filing = meta.story({
 	args: { state: { status: "ready", reports: [filingReport] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Filing")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /private|Edit/u })).toBeNull();
 		await expect(canvas.queryByRole("switch")).toBeNull();
 	},
-};
+});
 
 /** Make private asks first: copies made while the issue was public can remain. */
-export const PublicIssue: Story = {
+export const PublicIssue = meta.story({
 	args: { state: { status: "ready", reports: [publicIssue, closedPublicIssue] } },
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByRole("link", { name: /public issue #1234/u })).toHaveAttribute(
@@ -148,9 +145,9 @@ export const PublicIssue: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: "Make private" }));
 		await expect(args.onMakePrivate).toHaveBeenCalledWith(publicIssue);
 	},
-};
+});
 
-export const MakingPrivate: Story = {
+export const MakingPrivate = meta.story({
 	args: {
 		state: { status: "ready", reports: [publicIssue] },
 		pending: { [publicIssue.id]: "make-private" },
@@ -161,13 +158,13 @@ export const MakingPrivate: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /**
  * A private issue says why in words, and Allow public lets the maintainers publish it. The page
  * explains the switch once, above the reports, with the way to the default.
  */
-export const PrivateIssue: Story = {
+export const PrivateIssue = meta.story({
 	args: { state: { status: "ready", reports: [privateIssue, securityReport] } },
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getAllByText("Private")).toHaveLength(2);
@@ -185,10 +182,10 @@ export const PrivateIssue: Story = {
 		await userEvent.click(canvas.getByRole("switch", { name: "Allow public" }));
 		await expect(args.onAllowPublicChange).toHaveBeenCalledWith(privateIssue, true);
 	},
-};
+});
 
 /** Allowed public: the switch is on, and turning it off is the way back. */
-export const PublicAllowed: Story = {
+export const PublicAllowed = meta.story({
 	args: {
 		state: { status: "ready", reports: [{ ...privateIssue, allowPublic: true }] },
 	},
@@ -207,9 +204,9 @@ export const PublicAllowed: Story = {
 			false,
 		);
 	},
-};
+});
 
-export const NotOnGitHub: Story = {
+export const NotOnGitHub = meta.story({
 	args: { state: { status: "ready", reports: [stoppedReport, savedReport] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Needs attention")).toBeVisible();
@@ -223,15 +220,15 @@ export const NotOnGitHub: Story = {
 		await expect(canvas.queryByRole("switch")).toBeNull();
 		await expect(canvas.queryByRole("link", { name: "your settings" })).toBeNull();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});
 
 /** A private issue copy is readable here without a private repository link. */
-export const PrivateFiledCopy: Story = {
+export const PrivateFiledCopy = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -263,4 +260,4 @@ export const PrivateFiledCopy: Story = {
 			await canvas.findByText("The summary repeats the same point on a long pull request."),
 		).toBeVisible();
 	},
-};
+});

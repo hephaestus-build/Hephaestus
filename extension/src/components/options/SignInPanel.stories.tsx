@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { SignInPanel } from "~/components/options/SignInPanel";
 
@@ -13,7 +13,7 @@ const OPTIONS = {
 	extensionId: "ijkajblcbajjpjbknfgdiiiljipafiko",
 };
 
-const meta = {
+const meta = preview.meta({
 	component: SignInPanel,
 	tags: ["autodocs"],
 	args: {
@@ -23,12 +23,9 @@ const meta = {
 		onSignIn: fn(),
 		onDevSignIn: fn(),
 	},
-} satisfies Meta<typeof SignInPanel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Sign in with LRZ GitLab" }));
 		await expect(args.onSignIn).toHaveBeenCalledWith("gitlab-lrz");
@@ -36,9 +33,9 @@ export const Default: Story = {
 			canvas.getByText(/until you close Chrome or 7 days pass, whichever comes first/u),
 		).toBeVisible();
 	},
-};
+});
 
-export const DevelopmentSignIn: Story = {
+export const DevelopmentSignIn = meta.story({
 	args: { options: { status: "ready", options: { ...OPTIONS, options: [], devSignIn: true } } },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.type(canvas.getByLabelText("User name"), "e2e");
@@ -46,27 +43,27 @@ export const DevelopmentSignIn: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Sign in as developer" }));
 		await expect(args.onDevSignIn).toHaveBeenCalledWith("e2e", true);
 	},
-};
+});
 
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { attempt: { status: "pending", registrationId: "github" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Sign in with GitHub" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Sign in with LRZ GitLab" })).toBeDisabled();
 	},
-};
+});
 
 /** Closing the sign-in window is not an error: nothing changed, and every way in is offered again. */
-export const Cancelled: Story = {
+export const Cancelled = meta.story({
 	args: { attempt: { status: "cancelled" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(/canceled and nothing changed/u);
 		await expect(canvas.queryByRole("alert")).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Sign in with GitHub" })).toBeEnabled();
 	},
-};
+});
 
-export const SignInFailed: Story = {
+export const SignInFailed = meta.story({
 	args: {
 		attempt: { status: "failed", message: "We could not finish signing you in. Try again." },
 	},
@@ -74,23 +71,23 @@ export const SignInFailed: Story = {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(/could not finish signing you in/u);
 		await expect(canvas.getByRole("button", { name: "Sign in with GitHub" })).toBeEnabled();
 	},
-};
+});
 
-export const NotRegistered: Story = {
+export const NotRegistered = meta.story({
 	args: { options: { status: "ready", options: { ...OPTIONS, registered: false } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("ijkajblcbajjpjbknfgdiiiljipafiko")).toBeVisible();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = { args: { options: { status: "loading" } } };
+export const Loading = meta.story({ args: { options: { status: "loading" } } });
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: {
 		options: { status: "error", message: "We could not reach Hephaestus.", onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});

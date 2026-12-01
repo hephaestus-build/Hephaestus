@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import preview from "#.storybook/preview";
 
 import { expectSectionLines } from "@/stories/section-lines";
 
@@ -9,7 +9,7 @@ function NothingToSay() {
 	return null;
 }
 
-const meta = {
+const meta = preview.meta({
 	component: SectionStack,
 	parameters: { layout: "padded" },
 	render: (args) => (
@@ -28,21 +28,18 @@ const meta = {
 		</SectionStack>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof SectionStack>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** One thin line between each two children, none above the first, the same room on each side. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvasElement }) => {
 		await expectSectionLines(canvasElement, 2);
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvasElement }) => {
 		await expectSectionLines(canvasElement, 2);
 	},
-};
+});

@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { LlmConnectionApi } from "./LlmConnectionApi";
 
-const meta = {
+const meta = preview.meta({
 	component: LlmConnectionApi,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -17,12 +17,9 @@ const meta = {
 			<LlmConnectionApi {...args} />
 		</p>
 	),
-} satisfies Meta<typeof LlmConnectionApi>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const ChatApi: Story = {
+export const ChatApi = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText("Responses API")).toBeVisible();
 		await expect(canvas.getByText(", for Practice reviews and Ask Hephaestus")).toHaveClass(
@@ -30,9 +27,9 @@ export const ChatApi: Story = {
 		);
 		await expect(canvasElement.querySelectorAll("[aria-hidden] svg")).toHaveLength(2);
 	},
-};
+});
 
-export const LongNameReflow: Story = {
+export const LongNameReflow = meta.story({
 	args: {
 		connection: {
 			apiProtocol: "anthropic-messages",
@@ -45,4 +42,4 @@ export const LongNameReflow: Story = {
 		await expect(canvas.getByText("Messages API (Anthropic)")).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});

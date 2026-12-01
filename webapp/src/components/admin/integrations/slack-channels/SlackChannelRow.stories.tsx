@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -23,7 +23,7 @@ const channel: SlackMonitoredChannel = {
  * `ConsentStateBadge`, so the row and the audit trail in the history sheet can never disagree
  * about what a state is called. Each state exposes only the transitions that are legal from it.
  */
-const meta = {
+const meta = preview.meta({
 	component: SlackChannelRow,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -56,13 +56,10 @@ const meta = {
 		onSetUpAgain: fn(),
 		onViewHistory: fn(),
 	},
-} satisfies Meta<typeof SlackChannelRow>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** PENDING — allow-listed but nothing is read yet; the only lifecycle action is Activate. */
-export const NotStarted: Story = {
+export const NotStarted = meta.story({
 	args: {
 		channel: {
 			...channel,
@@ -84,10 +81,10 @@ export const NotStarted: Story = {
 		);
 		await expect(screen.queryByRole("menuitem", { name: /^pause$/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** ACTIVE — messages are being read; the row offers Pause, history and the destructive erase. */
-export const Monitoring: Story = {
+export const Monitoring = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Monitoring");
 		// The announced time is the shared ticking RelativeTime, exposed as a real tooltip button so
@@ -101,10 +98,10 @@ export const Monitoring: Story = {
 			screen.queryByRole("menuitem", { name: /activate monitoring/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /** PAUSED — reading stopped, collected data kept; Resume is the way back. */
-export const Paused: Story = {
+export const Paused = meta.story({
 	args: { channel: { ...channel, consentState: "PAUSED" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Paused");
@@ -112,10 +109,10 @@ export const Paused: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: /actions for team-standup/iu }));
 		await expectSettledVisible(await screen.findByRole("menuitem", { name: /^resume$/iu }));
 	},
-};
+});
 
 /** REVOKED — terminal. Nothing is left to erase, so only history and a fresh setup remain. */
-export const Revoked: Story = {
+export const Revoked = meta.story({
 	args: { channel: { ...channel, consentState: "REVOKED" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Revoked");
@@ -133,13 +130,13 @@ export const Revoked: Story = {
 			screen.queryByRole("menuitem", { name: /remove and erase/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * ACTIVATING — activation queued, waiting for the outbox to deliver the announcement.
  * Removal and history stay available while the announcement waits for confirmation.
  */
-export const Activating: Story = {
+export const Activating = meta.story({
 	args: { channel: { ...channel, consentState: "ACTIVATING", consentAnnouncedAt: null } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Activating");
@@ -150,13 +147,13 @@ export const Activating: Story = {
 			screen.queryByRole("menuitem", { name: /activate monitoring|retry activation/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * FAILED — the outbox delivery failed; the row exposes Retry activation via the activation dialog,
  * plus View history and Remove, so the admin is never left with a channel they cannot clean up.
  */
-export const ActivationFailed: Story = {
+export const ActivationFailed = meta.story({
 	args: { channel: { ...channel, consentState: "FAILED", consentAnnouncedAt: null } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Activation failed");
@@ -169,12 +166,12 @@ export const ActivationFailed: Story = {
 			screen.queryByRole("menuitem", { name: /activate monitoring/iu }),
 		).not.toBeInTheDocument();
 	},
-};
+});
 
 /** No name from Slack — the row falls back to the stable id rather than rendering "#undefined". */
-export const NoChannelName: Story = {
+export const NoChannelName = meta.story({
 	args: { channel: { ...channel, channelName: null } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByText(/C01ACTIVE001/u).length).toBeGreaterThan(0);
 	},
-};
+});

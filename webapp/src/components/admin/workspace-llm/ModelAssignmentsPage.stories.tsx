@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ModelAssignment, AvailableLlmModel } from "@/api/types.gen";
 import { DATA_HANDLING_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
@@ -97,7 +98,7 @@ async function expectNoStatusBadge(canvas: Scope) {
 const isPurposeStatus = (value: string): value is PurposeStatus =>
 	Object.hasOwn(PURPOSE_STATUS_DEFS, value);
 
-const meta = {
+const meta = preview.meta({
 	component: ModelAssignmentsPage,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
@@ -115,13 +116,10 @@ const meta = {
 		onSave: fn(),
 		onTurnOff: fn(),
 	},
-} satisfies Meta<typeof ModelAssignmentsPage>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The page explains, through the admin guide, how a member's AI choice limits the models below. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", {
@@ -132,18 +130,18 @@ export const Default: Story = {
 			expect.stringMatching(/\/user\/ai-models#data-handling-and-ai-choices$/u),
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Reviews and conversations" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /Practice reviews/u })).toBeNull();
 		await expect(screen.queryByRole("status")).toBeNull();
 	},
-};
+});
 
-export const LoadForbidden: Story = {
+export const LoadForbidden = meta.story({
 	args: {
 		state: {
 			status: "error",
@@ -161,11 +159,11 @@ export const LoadForbidden: Story = {
 		await expect(await canvas.findByText("You do not have access to AI models")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).toBeNull();
 	},
-};
+});
 
 const retryLoad = fn();
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		state: {
 			status: "error",
@@ -179,9 +177,9 @@ export const LoadFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retryLoad).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Quiet: Story = {
+export const Quiet = meta.story({
 	args: { bindings: everyoneCovered, aiChoiceRequired: true },
 	play: async ({ canvas }) => {
 		for (const title of ["Practice reviews", "Ask Hephaestus"]) {
@@ -194,9 +192,9 @@ export const Quiet: Story = {
 			),
 		);
 	},
-};
+});
 
-export const PartlySet: Story = {
+export const PartlySet = meta.story({
 	args: { bindings: [binding("CLOUD", cloudModel)], aiChoiceRequired: true },
 	play: async ({ canvas }) => {
 		const reviews = trigger(canvas, "Practice reviews");
@@ -210,9 +208,9 @@ export const PartlySet: Story = {
 		).toBeVisible();
 		await expect(reviews).toHaveAttribute("aria-expanded", "false");
 	},
-};
+});
 
-export const TiersPartiallyCovered: Story = {
+export const TiersPartiallyCovered = meta.story({
 	args: { bindings: partiallyCovered },
 	play: async ({ canvas }) => {
 		const reviewsTrigger = trigger(canvas, "Practice reviews");
@@ -232,9 +230,9 @@ export const TiersPartiallyCovered: Story = {
 		await expect(screen.queryByRole("option", { name: /Local Llama/u })).toBeNull();
 		await expect(screen.queryByRole("option", { name: /My OpenAI key/u })).toBeNull();
 	},
-};
+});
 
-export const NothingCovered: Story = {
+export const NothingCovered = meta.story({
 	args: { bindings: [binding("UNDECLARED", undeclaredModel)] },
 	play: async ({ canvas }) => {
 		await expect(trigger(canvas, "Practice reviews")).toHaveAccessibleName(
@@ -246,9 +244,9 @@ export const NothingCovered: Story = {
 		await expect(unchosen.getByRole("heading", { level: 4 })).toHaveTextContent(UNCHOSEN_ROW);
 		await expect(unchosen.queryByText(DATA_HANDLING_DEFS.UNDECLARED.label)).toBeNull();
 	},
-};
+});
 
-export const ChoiceRequired: Story = {
+export const ChoiceRequired = meta.story({
 	args: { bindings: partiallyCovered, aiChoiceRequired: true },
 	play: async ({ canvas }) => {
 		await expect(trigger(canvas, "Practice reviews")).not.toHaveAccessibleName(/Not chosen/u);
@@ -258,9 +256,9 @@ export const ChoiceRequired: Story = {
 		const conversations = await openPurpose(canvas, "Ask Hephaestus");
 		await expect(conversations.queryByRole("group", { name: UNCHOSEN_ROW })).toBeNull();
 	},
-};
+});
 
-export const SlotRejected: Story = {
+export const SlotRejected = meta.story({
 	args: {
 		bindings: partiallyCovered,
 		availableModels: [
@@ -296,10 +294,10 @@ export const SlotRejected: Story = {
 		await expect(inHouse.queryByRole("alert")).toBeNull();
 		await expect(picker).not.toHaveAccessibleDescription(/declared as Cloud/u);
 	},
-};
+});
 
 /** A bound model that was re-declared keeps its name on the row, which says why it stopped. */
-export const BoundModelMoved: Story = {
+export const BoundModelMoved = meta.story({
 	args: {
 		bindings: [binding("IN_HOUSE", cloudModel, { ready: false })],
 	},
@@ -312,10 +310,10 @@ export const BoundModelMoved: Story = {
 			"GPT-5 is now declared as Cloud and no longer serves this assignment. Choose another model, or clear the assignment.",
 		);
 	},
-};
+});
 
 /** With no other model of the row's tier on offer, the picker has nothing to choose, so the hint says so. */
-export const BoundModelMovedNoAlternative: Story = {
+export const BoundModelMovedNoAlternative = meta.story({
 	args: {
 		bindings: [binding("IN_HOUSE", cloudModel, { ready: false })],
 		availableModels: [cloudModel],
@@ -329,9 +327,9 @@ export const BoundModelMovedNoAlternative: Story = {
 		);
 		await expect(inHouse.getByRole("button", { name: /^Clear assignment/u })).toBeEnabled();
 	},
-};
+});
 
-export const NoModelsAvailable: Story = {
+export const NoModelsAvailable = meta.story({
 	args: {
 		bindings: [],
 		availableModels: [],
@@ -366,9 +364,9 @@ export const NoModelsAvailable: Story = {
 		).toBeVisible();
 		await expect(canvas.getByText("Connect your own provider")).toBeVisible();
 	},
-};
+});
 
-export const NoModelsOwnProvidersBlocked: Story = {
+export const NoModelsOwnProvidersBlocked = meta.story({
 	args: { bindings: [], availableModels: [], ownProviderAllowed: false },
 	play: async ({ canvas }) => {
 		const reviews = within(canvas.getByRole("region", { name: "Practice reviews" }));
@@ -383,9 +381,9 @@ export const NoModelsOwnProvidersBlocked: Story = {
 			"No model for this use is available yet. Ask an instance admin to share one.",
 		);
 	},
-};
+});
 
-export const ProjectReviewsDisabled: Story = {
+export const ProjectReviewsDisabled = meta.story({
 	args: {
 		bindings: partiallyCovered,
 		practicesEnabled: false,
@@ -418,9 +416,9 @@ export const ProjectReviewsDisabled: Story = {
 			),
 		);
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: {
 		bindings: partiallyCovered,
 		pendingWrites: new Map([
@@ -443,9 +441,9 @@ export const Saving: Story = {
 			row(conversations, "In-house").getByRole("button", { name: /^Save assignment/u }),
 		).toBeEnabled();
 	},
-};
+});
 
-export const Clearing: Story = {
+export const Clearing = meta.story({
 	args: {
 		bindings: partiallyCovered,
 		pendingWrites: new Map([
@@ -464,9 +462,9 @@ export const Clearing: Story = {
 			row(reviews, "Cloud").getByRole("button", { name: /^Clear assignment/u }),
 		).toBeEnabled();
 	},
-};
+});
 
-export const DeepLinkedPurpose: Story = {
+export const DeepLinkedPurpose = meta.story({
 	args: { bindings: everyoneCovered, focusPurpose: "CONVERSATION" },
 	play: async ({ canvas, args }) => {
 		const conversations = trigger(canvas, "Ask Hephaestus");
@@ -480,9 +478,9 @@ export const DeepLinkedPurpose: Story = {
 		await userEvent.click(conversations);
 		await expect(args.onFocusPurposeClosed).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const AdvancedDisclosure: Story = {
+export const AdvancedDisclosure = meta.story({
 	play: async ({ canvas }) => {
 		const reviews = row(await openPurpose(canvas, "Practice reviews"), "In-house");
 		await openAdvanced(reviews);
@@ -494,9 +492,9 @@ export const AdvancedDisclosure: Story = {
 		await expect(conversations.queryByLabelText(/^Max concurrent reviews/u)).toBeNull();
 		await expect(conversations.getByLabelText(/^Timeout \(seconds\)/u)).toHaveValue(900);
 	},
-};
+});
 
-export const InvalidRunLimit: Story = {
+export const InvalidRunLimit = meta.story({
 	play: async ({ canvas }) => {
 		const inHouse = row(await openPurpose(canvas, "Practice reviews"), "In-house");
 		await openAdvanced(inHouse);
@@ -507,9 +505,9 @@ export const InvalidRunLimit: Story = {
 		await expect(await canvas.findByText("Enter a number of seconds.")).toBeVisible();
 		await expect(screen.queryByRole("status")).toBeNull();
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	args: { bindings: reviewsOnBothTiers },
 	parameters: {
 		layout: "fullscreen",
@@ -524,9 +522,9 @@ export const MobileReflow: Story = {
 		save.scrollIntoView({ block: "center" });
 		await expectControlOnScreen(save);
 	},
-};
+});
 
-export const InUse: Story = {
+export const InUse = meta.story({
 	args: { bindings: reviewsOnBothTiers },
 	play: async ({ canvas }) => {
 		const glyphTone = (title: string) => {
@@ -543,14 +541,14 @@ export const InUse: Story = {
 			),
 		);
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	args: { bindings: reviewsOnBothTiers },
 	globals: { theme: "dark" },
-};
+});
 
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		bindings: partiallyCovered,
 		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
@@ -564,9 +562,9 @@ export const RefreshFailed: Story = {
 		);
 		await expect(inHouse.getByRole("button", { name: /^Save assignment/u })).toBeEnabled();
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		bindings: partiallyCovered,
 		refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
@@ -577,4 +575,4 @@ export const RefreshRetrying: Story = {
 			"true",
 		);
 	},
-};
+});

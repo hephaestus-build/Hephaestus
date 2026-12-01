@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react";
+import type { StoryContext } from "@storybook/react";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { PageLayout } from "@/components/layout/PageLayout";
 import { withStandardPage } from "@/stories/decorators";
@@ -24,7 +25,7 @@ const LAST_MONTH = addMonths(STORY_MONTH, -1);
 const baseReport = usageReport();
 const capped = withOwnProvider(baseReport);
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceUsageReport,
 	parameters: { layout: "fullscreen" },
 	decorators: [
@@ -44,10 +45,7 @@ const meta = {
 		now: new Date(STORY_NOW),
 		onEditOwnProviderCap: fn(),
 	},
-} satisfies Meta<typeof WorkspaceUsageReport>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 async function tileOf(
 	canvas: StoryContext["canvas"],
@@ -62,7 +60,7 @@ async function tileOf(
 	return tile;
 }
 
-export const BothCapsHealthy: Story = {
+export const BothCapsHealthy = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByRole("region", { name: "Spend this month" });
 		await expect(canvas.queryByRole("status")).toBeNull();
@@ -87,10 +85,10 @@ export const BothCapsHealthy: Story = {
 			ownTile.getBoundingClientRect().height,
 		);
 	},
-};
+});
 
 /** A cap counts each unmeasured call at its upper bound; the tile shows that bound apart, never as spend. */
-export const UnmeasuredCalls: Story = {
+export const UnmeasuredCalls = meta.story({
 	args: {
 		report: {
 			...capped,
@@ -109,9 +107,9 @@ export const UnmeasuredCalls: Story = {
 			own.getByText("Up to $0.05 more from 1 call whose usage was not measured"),
 		).toBeVisible();
 	},
-};
+});
 
-export const NoProviderConnected: Story = {
+export const NoProviderConnected = meta.story({
 	args: { report: baseReport },
 	play: async ({ canvas }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
@@ -120,9 +118,9 @@ export const NoProviderConnected: Story = {
 		const runTypes = within(canvas.getByRole("table", { name: "AI spend by use" }));
 		await expect(runTypes.queryByRole("columnheader", { name: "Own provider" })).toBeNull();
 	},
-};
+});
 
-export const ProviderUncapped: Story = {
+export const ProviderUncapped = meta.story({
 	args: {
 		report: { ...capped, ownProviderMonthlyBudgetUsd: undefined },
 	},
@@ -133,9 +131,9 @@ export const ProviderUncapped: Story = {
 		await expect(canvas.queryByRole("progressbar", { name: "Your provider cap used" })).toBeNull();
 		canvas.getByRole("button", { name: "Set provider cap" });
 	},
-};
+});
 
-export const ConnectedBeforeFirstSpend: Story = {
+export const ConnectedBeforeFirstSpend = meta.story({
 	args: { report: { ...baseReport, ownProviderInUse: true } },
 	play: async ({ canvas }) => {
 		const own = within(await tileOf(canvas, "Own provider"));
@@ -145,9 +143,9 @@ export const ConnectedBeforeFirstSpend: Story = {
 		const runTypes = within(canvas.getByRole("table", { name: "AI spend by use" }));
 		await expect(runTypes.getByRole("columnheader", { name: "Own provider" })).toBeVisible();
 	},
-};
+});
 
-export const NoSharedBudget: Story = {
+export const NoSharedBudget = meta.story({
 	args: {
 		report: { ...capped, instanceMonthlyBudgetUsd: undefined },
 	},
@@ -159,9 +157,9 @@ export const NoSharedBudget: Story = {
 			canvas.queryByRole("progressbar", { name: "Shared-model budget used" }),
 		).toBeNull();
 	},
-};
+});
 
-export const ApproachingBothCaps: Story = {
+export const ApproachingBothCaps = meta.story({
 	args: {
 		report: withMonthTotals(capped, { instanceTotalCostUsd: 22, ownProviderTotalCostUsd: 8.4 }),
 	},
@@ -175,10 +173,10 @@ export const ApproachingBothCaps: Story = {
 		).toBeVisible();
 		await expect(within(await tileOf(canvas, "Own provider")).getByText("84% used")).toBeVisible();
 	},
-};
+});
 
 /** Two days into the month is too little pace to project a month end from. */
-export const ApproachingWithoutProjection: Story = {
+export const ApproachingWithoutProjection = meta.story({
 	args: {
 		now: dayOfMonth(STORY_MONTH, 2),
 		report: withMonthTotals(capped, { ownProviderTotalCostUsd: 8.4 }),
@@ -186,9 +184,9 @@ export const ApproachingWithoutProjection: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status").textContent).not.toMatch(/At this pace/u);
 	},
-};
+});
 
-export const ProviderCapUnenforceable: Story = {
+export const ProviderCapUnenforceable = meta.story({
 	args: {
 		report: {
 			...withMonthTotals(capped, { unpricedEventCount: 7 }),
@@ -202,9 +200,9 @@ export const ProviderCapUnenforceable: Story = {
 		own.getByText("Paused");
 		own.getByText("Unavailable cost");
 	},
-};
+});
 
-export const SharedBudgetUnverifiable: Story = {
+export const SharedBudgetUnverifiable = meta.story({
 	args: {
 		report: {
 			...withMonthTotals(capped, { unpricedEventCount: 7 }),
@@ -215,9 +213,9 @@ export const SharedBudgetUnverifiable: Story = {
 	play: async ({ canvas }) => {
 		canvas.getByText("Shared-model spend cannot be verified");
 	},
-};
+});
 
-export const BothCapsUnverifiable: Story = {
+export const BothCapsUnverifiable = meta.story({
 	args: {
 		report: {
 			...withMonthTotals(capped, { unpricedEventCount: 7 }),
@@ -239,9 +237,9 @@ export const BothCapsUnverifiable: Story = {
 			await expect(banner).toHaveTextContent("Rates may be missing or measurements unverified.");
 		}
 	},
-};
+});
 
-export const BothPaused: Story = {
+export const BothPaused = meta.story({
 	args: {
 		report: {
 			...withMonthTotals(capped, { instanceTotalCostUsd: 25.0142, ownProviderTotalCostUsd: 10.12 }),
@@ -258,10 +256,10 @@ export const BothPaused: Story = {
 		await expect(within(await tileOf(canvas, "Shared models")).getByText("Paused")).toBeVisible();
 		await expect(within(await tileOf(canvas, "Own provider")).getByText("Paused")).toBeVisible();
 	},
-};
+});
 
 /** A $0 cap is a supported state: nothing may run, and the meter reads full. */
-export const ZeroProviderCap: Story = {
+export const ZeroProviderCap = meta.story({
 	args: {
 		report: {
 			...withMonthTotals(capped, { ownProviderTotalCostUsd: 0 }),
@@ -275,9 +273,9 @@ export const ZeroProviderCap: Story = {
 		own.getByText("100% used");
 		own.getByText("Paused");
 	},
-};
+});
 
-export const ZeroProviderCapNotInUse: Story = {
+export const ZeroProviderCapNotInUse = meta.story({
 	args: {
 		report: {
 			...baseReport,
@@ -295,27 +293,27 @@ export const ZeroProviderCapNotInUse: Story = {
 		await expect(canvas.queryByRole("alert")).toBeNull();
 		await expect(canvas.queryByRole("status")).toBeNull();
 	},
-};
+});
 
-export const RunsWithUnavailableCost: Story = {
+export const RunsWithUnavailableCost = meta.story({
 	args: {
 		report: withMonthTotals(capped, { unpricedEventCount: 42 }),
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("42 uses have unavailable cost");
 	},
-};
+});
 
-export const SingleRunWithUnavailableCost: Story = {
+export const SingleRunWithUnavailableCost = meta.story({
 	args: {
 		report: withMonthTotals(capped, { unpricedEventCount: 1 }),
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("1 use has unavailable cost");
 	},
-};
+});
 
-export const DisplayCurrency: Story = {
+export const DisplayCurrency = meta.story({
 	args: {
 		report: { ...capped, fx: eurRate },
 	},
@@ -324,10 +322,10 @@ export const DisplayCurrency: Story = {
 		// `≈` announces as "tilde operator" or is dropped, so every estimate carries a spoken label.
 		await expect(canvas.getAllByLabelText(ESTIMATE_LABEL).length).toBeGreaterThan(0);
 	},
-};
+});
 
 /** A currency whose symbol is also the dollar sign has to be told apart by its code. */
-export const DisplayCurrencyWithAmbiguousSymbol: Story = {
+export const DisplayCurrencyWithAmbiguousSymbol = meta.story({
 	args: {
 		report: {
 			...capped,
@@ -337,9 +335,9 @@ export const DisplayCurrencyWithAmbiguousSymbol: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByLabelText(ESTIMATE_LABEL).length).toBeGreaterThan(0);
 	},
-};
+});
 
-export const DisplayCurrencyClosedMonth: Story = {
+export const DisplayCurrencyClosedMonth = meta.story({
 	args: {
 		month: LAST_MONTH,
 		isCurrentMonth: false,
@@ -351,10 +349,10 @@ export const DisplayCurrencyClosedMonth: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(FX_DISCLOSURE)).toBeVisible();
 	},
-};
+});
 
 /** A closed month never pauses anything and offers no cap editor: caps apply from today. */
-export const PastMonth: Story = {
+export const PastMonth = meta.story({
 	args: {
 		month: LAST_MONTH,
 		isCurrentMonth: false,
@@ -374,18 +372,18 @@ export const PastMonth: Story = {
 			"A cap applies from the moment it is saved, not to the month you are reading. Step forward to this month to change it.",
 		);
 	},
-};
+});
 
-export const NoDailyBreakdown: Story = {
+export const NoDailyBreakdown = meta.story({
 	args: {
 		report: { ...capped, byDay: [] },
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("No daily breakdown yet");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		report: {
 			...baseReport,
@@ -399,9 +397,9 @@ export const Empty: Story = {
 		canvas.getByText(/^No AI usage in /u);
 		canvas.getByRole("link", { name: "Open AI models" });
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	args: {
 		report: {
 			...withMonthTotals(capped, {
@@ -424,4 +422,4 @@ export const Dark: Story = {
 		await expect(own.getByText("Paused")).toBeVisible();
 		await expect(own.getByText("Unavailable cost")).toBeVisible();
 	},
-};
+});

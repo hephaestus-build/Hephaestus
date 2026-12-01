@@ -1,24 +1,21 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { activeShare, ownShares } from "@/components/support-share/fixtures";
 import { withStandardPage } from "@/stories/decorators";
 
 import { SupportSharesSection } from "./SupportSharesSection";
 
-const meta = {
+const meta = preview.meta({
 	component: SupportSharesSection,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
 	args: { state: { status: "ready", shares: ownShares }, onRevoke: fn() },
-} satisfies Meta<typeof SupportSharesSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Each share says who reads it, until when, and every read; only an active one can be revoked. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const shares = within(canvas.getByRole("list", { name: "Your support shares" }));
 		await expect(shares.getAllByRole("listitem")).toHaveLength(3);
@@ -27,31 +24,31 @@ export const Default: Story = {
 		await userEvent.click(shares.getByRole("button", { name: "Revoke" }));
 		await expect(args.onRevoke).toHaveBeenCalledWith(activeShare.id);
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", shares: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/You have not shared a question/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Revoke" })).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByLabelText("Loading support shares…")).toBeVisible();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load your support shares")).toBeVisible();
 	},
-};
+});
 
-export const Revoking: Story = {
+export const Revoking = meta.story({
 	args: { revoking: activeShare.id },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Revoke" })).toHaveAttribute(
@@ -59,4 +56,4 @@ export const Revoking: Story = {
 			"true",
 		);
 	},
-};
+});

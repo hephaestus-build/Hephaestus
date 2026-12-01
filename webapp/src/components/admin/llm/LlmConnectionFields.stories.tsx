@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { FieldGroup } from "@/components/ui/field";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -13,7 +13,7 @@ import {
 } from "./LlmConnectionFields";
 
 // Shared fields serve both admin consoles; a connection's API is immutable after creation.
-const meta = {
+const meta = preview.meta({
 	component: LlmConnectionFields,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -45,18 +45,15 @@ const meta = {
 			)}
 		</Stateful>
 	),
-} satisfies Meta<typeof LlmConnectionFields>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const ResponsesApi: Story = {
+export const ResponsesApi = meta.story({
 	play: async ({ canvas }) => {
 		await expectClosedSelectShows(canvas, "API", "Responses API");
 	},
-};
+});
 
-export const ApiOptions: Story = {
+export const ApiOptions = meta.story({
 	play: async ({ canvas, args }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "API" }));
 		const completions = await screen.findByRole("option", { name: "Chat Completions API" });
@@ -73,19 +70,19 @@ export const ApiOptions: Story = {
 		);
 		await expectClosedSelectShows(canvas, "API", "Chat Completions API");
 	},
-};
+});
 
-export const ChatCompletionsApi: Story = {
+export const ChatCompletionsApi = meta.story({
 	args: { value: { ...connectionFieldsValueOf(null), apiProtocol: "openai-completions" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("combobox", { name: "API" })).toHaveAccessibleDescription(
 			"Use only if the endpoint does not serve the Responses API.",
 		);
 	},
-};
+});
 
 // Only Anthropic serves its Messages API; switching presets must preserve an administrator's typed URL.
-export const MessagesApiSwitchesToAnthropicPreset: Story = {
+export const MessagesApiSwitchesToAnthropicPreset = meta.story({
 	play: async ({ canvas }) => {
 		await expectClosedSelectShows(canvas, "Endpoint preset", "OpenAI");
 		await expect(canvas.getByLabelText("Base URL")).toHaveValue("https://api.openai.com/v1");
@@ -94,9 +91,9 @@ export const MessagesApiSwitchesToAnthropicPreset: Story = {
 		await expectClosedSelectShows(canvas, "Endpoint preset", "Anthropic");
 		await expect(canvas.getByLabelText("Base URL")).toHaveValue("https://api.anthropic.com");
 	},
-};
+});
 
-export const MessagesApiKeepsTypedUrl: Story = {
+export const MessagesApiKeepsTypedUrl = meta.story({
 	args: {
 		value: { ...connectionFieldsValueOf(null), baseUrl: "https://llm.example.test/v1" },
 	},
@@ -106,9 +103,9 @@ export const MessagesApiKeepsTypedUrl: Story = {
 		await expectClosedSelectShows(canvas, "Endpoint preset", "Anthropic");
 		await expect(canvas.getByLabelText("Base URL")).toHaveValue("https://llm.example.test/v1");
 	},
-};
+});
 
-export const EditReadOnlyApi: Story = {
+export const EditReadOnlyApi = meta.story({
 	args: {
 		value: connectionFieldsValueOf({
 			displayName: "Completions",
@@ -134,9 +131,9 @@ export const EditReadOnlyApi: Story = {
 			"Key ends in ab12",
 		);
 	},
-};
+});
 
-export const Anthropic: Story = {
+export const Anthropic = meta.story({
 	args: {
 		value: {
 			...connectionFieldsValueOf(null),
@@ -152,9 +149,9 @@ export const Anthropic: Story = {
 			"https://api.anthropic.com",
 		);
 	},
-};
+});
 
-export const PreservesCompatibleApiChoice: Story = {
+export const PreservesCompatibleApiChoice = meta.story({
 	args: { value: { ...connectionFieldsValueOf(null), apiProtocol: "openai-completions" } },
 	play: async ({ canvas, args }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Endpoint preset" }));
@@ -164,4 +161,4 @@ export const PreservesCompatibleApiChoice: Story = {
 			expect.objectContaining({ preset: "OTHER", apiProtocol: "openai-completions" }),
 		);
 	},
-};
+});

@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { type ReactNode, useState } from "react";
 import { fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectControlOnScreen, expectDialogFitsViewport } from "@/stories/reflow";
 
@@ -35,7 +35,7 @@ function ConfirmHarness(props: ConfirmDialogProps<Row>) {
 	);
 }
 
-const meta = {
+const meta = preview.type<{ args: ConfirmDialogProps<Row> }>().meta({
 	component: ConfirmDialog as (props: ConfirmDialogProps<Row>) => ReactNode,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -48,14 +48,11 @@ const meta = {
 		onConfirm: fn(),
 		onClose: fn(),
 	},
-} satisfies Meta<ConfirmDialogProps<Row>>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const CustomVerbs: Story = {
+export const CustomVerbs = meta.story({
 	args: {
 		title: (subject: Row) => `Turn off “${subject.displayName}”?`,
 		description: (subject: Row) =>
@@ -63,9 +60,9 @@ export const CustomVerbs: Story = {
 		confirmLabel: "Turn off connection",
 		cancelLabel: "Keep active",
 	},
-};
+});
 
-export const LongName: Story = {
+export const LongName = meta.story({
 	args: {
 		subject: { id: 8, displayName: "gpt-5-turbo-preview-2026-07-01-eu-central-fallback" },
 	},
@@ -78,9 +75,9 @@ export const LongName: Story = {
 		await expectControlOnScreen(screen.getByRole("button", { name: /^cancel$/iu }));
 		await expectControlOnScreen(screen.getByRole("button", { name: /^delete$/iu }));
 	},
-};
+});
 
-export const Confirming: Story = {
+export const Confirming = meta.story({
 	render: (args) => <ConfirmHarness {...args} />,
 	play: async ({ canvas }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -88,4 +85,4 @@ export const Confirming: Story = {
 
 		canvas.getByText("Deleted “GPT-5”");
 	},
-};
+});

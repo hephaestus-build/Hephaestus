@@ -1,10 +1,10 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { AccountSummary } from "~/components/options/AccountSummary";
 import { expectNoHorizontalOverflow } from "~/stories/reflow";
 
-const meta = {
+const meta = preview.meta({
 	component: AccountSummary,
 	tags: ["autodocs"],
 	args: {
@@ -13,33 +13,30 @@ const meta = {
 		signingOut: false,
 		onSignOut: fn(),
 	},
-} satisfies Meta<typeof AccountSummary>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Sign out" }));
 		await expect(args.onSignOut).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const InstanceAdmin: Story = {
+export const InstanceAdmin = meta.story({
 	args: { account: { displayName: "Grace Hopper", username: "grace", instanceAdmin: true } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Instance admin/u)).toBeVisible();
 	},
-};
+});
 
-export const SigningOut: Story = {
+export const SigningOut = meta.story({
 	args: { signingOut: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Signing out…" })).toBeDisabled();
 	},
-};
+});
 
-export const LongNamesNarrow: Story = {
+export const LongNamesNarrow = meta.story({
 	parameters: { reflow: true },
 	args: {
 		account: {
@@ -53,12 +50,12 @@ export const LongNamesNarrow: Story = {
 	play: async ({ canvasElement }) => {
 		await expectNoHorizontalOverflow(canvasElement);
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas }) => {
 		await expect(document.documentElement).toHaveClass("dark");
 		await expect(canvas.getByRole("button", { name: "Sign out" })).toBeVisible();
 	},
-};
+});

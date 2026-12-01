@@ -1,5 +1,7 @@
+import addonA11y from "@storybook/addon-a11y";
+import addonDocs from "@storybook/addon-docs";
 import { withThemeByClassName, withThemeFromJSXProvider } from "@storybook/addon-themes";
-import type { Decorator, Preview } from "@storybook/react-vite";
+import { type Decorator, definePreview } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	createMemoryHistory,
@@ -137,7 +139,7 @@ function StorybookThemeProvider({ theme, children }: { theme: string; children: 
 	);
 }
 
-const preview: Preview = {
+export default definePreview({
 	parameters: {
 		// Base UI focus guards redirect focus immediately but axe flags their hidden sentinels.
 		// https://github.com/mui/base-ui/issues/4668
@@ -157,11 +159,6 @@ const preview: Preview = {
 			matchers: {
 				color: /(?:background|color)$/iu,
 				date: /Date$/u,
-			},
-		},
-		docs: {
-			story: {
-				inline: true,
 			},
 		},
 		chromatic: {
@@ -241,6 +238,5 @@ const preview: Preview = {
 			),
 		}),
 	],
-};
-
-export default preview;
+	addons: [addonDocs(), addonA11y()],
+});

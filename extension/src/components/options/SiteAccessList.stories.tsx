@@ -1,10 +1,10 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { SiteAccessList } from "~/components/options/SiteAccessList";
 import { expectNoHorizontalOverflow } from "~/stories/reflow";
 
-const meta = {
+const meta = preview.meta({
 	component: SiteAccessList,
 	tags: ["autodocs"],
 	args: {
@@ -29,12 +29,9 @@ const meta = {
 		onGrant: fn(),
 		onRevoke: fn(),
 	},
-} satisfies Meta<typeof SiteAccessList>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Allow on https://gitlab.lrz.de" }));
 		await expect(args.onGrant).toHaveBeenCalledWith("https://gitlab.lrz.de");
@@ -43,9 +40,9 @@ export const Default: Story = {
 		);
 		await expect(args.onRevoke).toHaveBeenCalledWith("https://github.com");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: { status: "ready", entries: [] } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -56,9 +53,9 @@ export const Empty: Story = {
 			"https://hephaestus.example.test",
 		);
 	},
-};
+});
 
-export const Granting: Story = {
+export const Granting = meta.story({
 	args: { activity: { origin: "https://gitlab.lrz.de", status: "pending" } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -68,9 +65,9 @@ export const Granting: Story = {
 			canvas.getByRole("button", { name: "Remove access to https://github.com" }),
 		).toBeEnabled();
 	},
-};
+});
 
-export const PermissionDenied: Story = {
+export const PermissionDenied = meta.story({
 	args: { activity: { origin: "https://gitlab.lrz.de", status: "denied" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(/Chrome did not allow access/u);
@@ -78,18 +75,18 @@ export const PermissionDenied: Story = {
 			canvas.getByRole("button", { name: "Allow on https://gitlab.lrz.de" }),
 		).toBeEnabled();
 	},
-};
+});
 
-export const Loading: Story = { args: { state: { status: "loading" } } };
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", message: "Sign in to Hephaestus again.", onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "We could not load sites" })).toBeVisible();
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	parameters: { reflow: true },
 	args: {
 		state: {
@@ -107,12 +104,12 @@ export const Narrow: Story = {
 	play: async ({ canvasElement }) => {
 		await expectNoHorizontalOverflow(canvasElement);
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas }) => {
 		await expect(document.documentElement).toHaveClass("dark");
 		await expect(canvas.getByText("Allowed")).toBeVisible();
 	},
-};
+});

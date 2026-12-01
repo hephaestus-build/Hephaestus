@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { daysBefore } from "@/stories/story-clock";
 
@@ -7,26 +7,23 @@ import { ClaimCurrentnessBadge } from "./ClaimCurrentness";
 
 const CAPTURED_AT = daysBefore(3);
 
-const meta = {
+const meta = preview.meta({
 	component: ClaimCurrentnessBadge,
 	args: {
 		freshness: { currentness: "STALE", unverifiableReason: null, capturedAt: CAPTURED_AT },
 	},
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof ClaimCurrentnessBadge>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Stale: Story = {
+export const Stale = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Historical observation")).toBeVisible();
 	},
-};
+});
 
 /** The record of what the review read is missing or comes from an earlier review version: no time is known. */
-export const RecordMissing: Story = {
+export const RecordMissing = meta.story({
 	args: {
 		freshness: {
 			currentness: "UNVERIFIABLE",
@@ -37,10 +34,10 @@ export const RecordMissing: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Unverified observation")).toBeVisible();
 	},
-};
+});
 
 /** The record is there, but the current work could not be read on this server now. */
-export const WorkUnreadable: Story = {
+export const WorkUnreadable = meta.story({
 	args: {
 		freshness: {
 			currentness: "UNVERIFIABLE",
@@ -51,10 +48,10 @@ export const WorkUnreadable: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Cannot verify now")).toBeVisible();
 	},
-};
+});
 
 /** A current observation needs no badge: only an observation that no longer holds says so. */
-export const Current: Story = {
+export const Current = meta.story({
 	args: {
 		freshness: { currentness: "CURRENT", unverifiableReason: null, capturedAt: CAPTURED_AT },
 	},
@@ -63,4 +60,4 @@ export const Current: Story = {
 			canvas.queryByText(/^(?:Historical|Unverified) observation$|^Cannot verify now$/u),
 		).toBeNull();
 	},
-};
+});

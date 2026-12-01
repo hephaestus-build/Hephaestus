@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { FeedbackCheck } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -29,16 +30,13 @@ async function openCheck(canvas: StoryContext["canvas"], name: RegExp) {
 	await userEvent.click(canvas.getByRole("button", { name }));
 }
 
-const meta = {
+const meta = preview.meta({
 	component: FeedbackChecks,
 	tags: ["autodocs"],
 	args: { checks: [deniedFeedbackCheck] },
-} satisfies Meta<typeof FeedbackChecks>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Stopped: Story = {
+export const Stopped = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Why this was not sent" })).toBeVisible();
 		await openCheck(canvas, /Final send/u);
@@ -50,9 +48,9 @@ export const Stopped: Story = {
 			"no",
 		);
 	},
-};
+});
 
-export const Allowed: Story = {
+export const Allowed = meta.story({
 	args: { checks: [allowedCheck] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Feedback checks" })).toBeVisible();
@@ -60,10 +58,10 @@ export const Allowed: Story = {
 		await expect(canvas.getByText("Allowed")).toBeVisible();
 		await expect(await canvas.findByText("Workspace settings 4")).toBeVisible();
 	},
-};
+});
 
 /** Under a section already called "Checks", the box names itself only when a check stopped. */
-export const InChecksSection: Story = {
+export const InChecksSection = meta.story({
 	args: { checks: [allowedCheck], inChecksSection: true },
 	play: async ({ canvas }) => {
 		await expect(
@@ -73,33 +71,33 @@ export const InChecksSection: Story = {
 		await openCheck(canvas, /Final send/u);
 		await expect(canvas.getByText("Allowed")).toBeVisible();
 	},
-};
+});
 
-export const StoppedInChecksSection: Story = {
+export const StoppedInChecksSection = meta.story({
 	args: { checks: [deniedFeedbackCheck], inChecksSection: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Why this was not sent" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { level: 5, name: /Final send/u })).toBeVisible();
 	},
-};
+});
 
-export const PassedThenStopped: Story = {
+export const PassedThenStopped = meta.story({
 	args: { checks: [{ ...allowedCheck, stage: "COMPOSITION" }, outOfScopeCheck] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Why this was not sent" })).toBeVisible();
 		await openCheck(canvas, /Automatic approval/u);
 		await expect(await canvas.findByText("In review scope")).toBeVisible();
 	},
-};
+});
 
-export const NoChecks: Story = {
+export const NoChecks = meta.story({
 	args: { checks: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	args: {
 		checks: [
 			{
@@ -121,4 +119,4 @@ export const Reflow: Story = {
 		await expect(await canvas.findByText("In review scope")).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});

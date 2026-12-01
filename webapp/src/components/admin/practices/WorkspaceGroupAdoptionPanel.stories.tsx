@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent } from "storybook/test";
+import storybookPreview from "#.storybook/preview";
 
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import type {
@@ -65,7 +65,7 @@ const ready = (
 	action: "idle" | "adding" | "stale" = "idle",
 ) => ({ status: "ready", preview: { ...preview, ...over }, action }) as const;
 
-const meta = {
+const meta = storybookPreview.meta({
 	component: WorkspaceGroupAdoptionPanel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -86,12 +86,9 @@ const meta = {
 		</InLevelStack>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof WorkspaceGroupAdoptionPanel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const MixedOutcomes: Story = {
+export const MixedOutcomes = meta.story({
 	play: async ({ args }) => {
 		const confirm = await screen.findByRole("button", { name: "Add 1 practice" });
 		await expectSettledVisible(confirm);
@@ -101,9 +98,9 @@ export const MixedOutcomes: Story = {
 		await userEvent.click(screen.getByRole("button", { name: /Describe what changed and why/u }));
 		await expect(args.onOpenPractice).toHaveBeenCalledWith("describe-what-and-why");
 	},
-};
+});
 
-export const RestoreDeletedGroup: Story = {
+export const RestoreDeletedGroup = meta.story({
 	args: {
 		state: ready({
 			disposition: "REUSE_EXISTING_GROUP",
@@ -121,9 +118,9 @@ export const RestoreDeletedGroup: Story = {
 		await userEvent.click(confirm);
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const NothingToChange: Story = {
+export const NothingToChange = meta.story({
 	args: {
 		state: ready({
 			actions: preview.actions.map(({ slug }) => ({ slug, action: "KEEP" as const })),
@@ -132,9 +129,9 @@ export const NothingToChange: Story = {
 	play: async () => {
 		await expectGenuinelyDisabled(await screen.findByRole("button", { name: "Add 0 practices" }));
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async () => {
 		const panel = await settledDrawerPanel();
@@ -144,9 +141,9 @@ export const Loading: Story = {
 			"Loading catalog group",
 		);
 	},
-};
+});
 
-export const FailedToLoad: Story = {
+export const FailedToLoad = meta.story({
 	args: { state: { status: "error", error: new Error("offline"), onRetry: fn() } },
 	play: async ({ args }) => {
 		const retry = await screen.findByRole("button", { name: "Retry" });
@@ -155,10 +152,10 @@ export const FailedToLoad: Story = {
 		const { state } = args;
 		await expect(state.status === "error" && state.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** The panel stays open with the refreshed plan rather than closing. */
-export const PlanWentStale: Story = {
+export const PlanWentStale = meta.story({
 	args: { state: ready({}, "stale") },
 	play: async () => {
 		const alert = await screen.findByRole("alert");
@@ -166,16 +163,16 @@ export const PlanWentStale: Story = {
 		await expect(alert.textContent).toContain("The catalog changed while you were reading");
 		await expect(screen.getByRole("button", { name: "Add 1 practice" })).toBeEnabled();
 	},
-};
+});
 
-export const Adding: Story = {
+export const Adding = meta.story({
 	args: { state: ready({}, "adding") },
 	play: async () => {
 		await expectGenuinelyDisabled(await screen.findByRole("button", { name: "Adding…" }));
 	},
-};
+});
 
-export const LongContent: Story = {
+export const LongContent = meta.story({
 	args: {
 		state: ready({
 			definition: {
@@ -187,16 +184,16 @@ export const LongContent: Story = {
 			},
 		}),
 	},
-};
+});
 
-export const NarrowViewport: Story = {
+export const NarrowViewport = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});
 
-export const DarkMode: Story = {
+export const DarkMode = meta.story({
 	globals: { theme: "dark" },
-};
+});

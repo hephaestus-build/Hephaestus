@@ -1,5 +1,6 @@
-import type { Meta, StoryContext, StoryObj } from "@storybook/react-vite";
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -53,7 +54,7 @@ function linkOf(canvas: StoryContext["canvas"], name: string) {
 	return { path: url.pathname, search };
 }
 
-const meta = {
+const meta = preview.meta({
 	component: DeliveryBreakdownCard,
 	decorators: [
 		(Story) => (
@@ -79,12 +80,9 @@ const meta = {
 		withheld: { control: false },
 		failedDeliveries: { control: false },
 	},
-} satisfies Meta<typeof DeliveryBreakdownCard>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(rowsOf(canvas, "Delivered")).toEqual([
 			"On GitHub: 8",
@@ -139,10 +137,10 @@ export const Default: Story = {
 			"Feedback failed to deliver is the share of the feedback sent that failed. It includes partly delivered feedback when another part failed. Above 5% it is red.",
 		);
 	},
-};
+});
 
 /** 1 of 20 is 5%: at the mark, not past it, so grey. */
-export const RateWithinThreshold: Story = {
+export const RateWithinThreshold = meta.story({
 	args: { failedDeliveries: { state: counted(1), list: FAILED_DELIVERIES, of: 20 } },
 	play: async ({ canvas }) => {
 		await expect(rateOf(canvas, /^Feedback failed to deliver/u)).toHaveAttribute(
@@ -151,10 +149,10 @@ export const RateWithinThreshold: Story = {
 		);
 		canvas.getByText("5%");
 	},
-};
+});
 
 /** Withheld feedback whose reason is not recorded is a row, but no filter selects it alone. */
-export const ReasonNotRecorded: Story = {
+export const ReasonNotRecorded = meta.story({
 	args: {
 		withheld: {
 			status: "ready",
@@ -169,9 +167,9 @@ export const ReasonNotRecorded: Story = {
 		await expect(rowsOf(canvas, "Withheld by reason")).toContain("Reason not recorded: 1");
 		await expect(canvas.queryByRole("link", { name: /Reason not recorded/u })).toBeNull();
 	},
-};
+});
 
-export const NothingYet: Story = {
+export const NothingYet = meta.story({
 	args: {
 		overview: readyReviewOverview({
 			...practiceReviewOverview,
@@ -189,9 +187,9 @@ export const NothingYet: Story = {
 			"Delivered and withheld",
 		]);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		delivered: { status: "loading" },
 		withheld: { status: "loading" },
@@ -202,20 +200,20 @@ export const Loading: Story = {
 		canvas.getByText("Loading withheld feedback by reason…");
 		canvas.getByText("Loading feedback that failed to deliver…");
 	},
-};
+});
 
 /** One split failed: it says so with its retry, and the other still answers. */
-export const OneSplitFailed: Story = {
+export const OneSplitFailed = meta.story({
 	args: { withheld: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load withheld feedback by reason");
 		await expect(rowsOf(canvas, "Delivered")).toHaveLength(4);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
 /** The previous range's counts stand in while the new ones load: drained and marked busy. */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: {
 		delivered: { status: "ready", counts: deliveredCounts, stale: true },
 		failedDeliveries: { state: counted(1, true), list: FAILED_DELIVERIES, of: 15 },
@@ -230,19 +228,19 @@ export const Stale: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "8, On GitHub" })).toBeVisible();
 	},
-};
+});

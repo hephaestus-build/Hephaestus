@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import { RefusalFixLink, type RefusalFixLinkProps } from "./RefusalFixLink";
 import { REFUSAL_FIXES, type RefusalReason } from "./trace-format";
 
@@ -74,45 +74,42 @@ function RefusalCatalogue(props: RefusalFixLinkProps) {
 	);
 }
 
-const meta = {
+const meta = preview.meta({
 	component: RefusalFixLink,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
 	tags: ["autodocs"],
 	args: { workspaceSlug: "demo", reason: "REVIEW_MODEL_UNBOUND" },
-} satisfies Meta<typeof RefusalFixLink>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Set up a review model" })).toHaveAttribute(
 			"href",
 			"/w/demo/admin/models",
 		);
 	},
-};
+});
 
 /** The second shape a fix has: one route plus a search param rather than a route of its own. */
-export const ASectionOfTheReviewPage: Story = {
+export const ASectionOfTheReviewPage = meta.story({
 	args: { reason: "GATE_WITHHELD" },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: "Open Review: Automated review" }),
 		).toHaveAttribute("href", "/w/demo/admin/practices/review?section=automated-review");
 	},
-};
+});
 
 /** A cooldown expires on its own, so there is nothing to send an admin to. */
-export const NoFixForThisReason: Story = {
+export const NoFixForThisReason = meta.story({
 	args: { reason: "COOLDOWN_ACTIVE" },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link")).toBeNull();
 	},
-};
+});
 
 /** Every reason an admin can act on, and every one they cannot: the gaps are as deliberate. */
-export const EveryReason: Story = {
+export const EveryReason = meta.story({
 	render: (args) => <RefusalCatalogue {...args} />,
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("listitem")).toHaveLength(REASONS.length);
@@ -124,10 +121,10 @@ export const EveryReason: Story = {
 			await expect(link).toHaveAccessibleName(/^(?:Open|Set up) \S/u);
 		}
 	},
-};
+});
 
 /** Several reasons reach one screen, which is why a label names its destination, not its reason. */
-export const WhereEachFixLives: Story = {
+export const WhereEachFixLives = meta.story({
 	render: (args) => <RefusalCatalogue {...args} />,
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ canvas }) => {
@@ -141,4 +138,4 @@ export const WhereEachFixLives: Story = {
 			await expect(within(row).getByRole("link")).toHaveAttribute("href", href);
 		}
 	},
-};
+});

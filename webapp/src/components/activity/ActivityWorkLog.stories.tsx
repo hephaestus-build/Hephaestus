@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	ada,
@@ -23,7 +23,7 @@ const onCopy = fn(async () => {
  * One row per pull request or issue, not per event: forty comments on one pull request are one row
  * with "40". A lifecycle event reads by its label, a comment by its count.
  */
-const meta = {
+const meta = preview.meta({
 	component: ActivityWorkLog,
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
@@ -40,12 +40,9 @@ const meta = {
 		providerType: "GITHUB",
 		subject: { people: "one", login: ada.login },
 	},
-} satisfies Meta<typeof ActivityWorkLog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const [today] = canvas.getAllByRole("list");
 		await expect(today).toHaveAccessibleName("Today");
@@ -63,10 +60,10 @@ export const Default: Story = {
 		await expect(canvas.getAllByText("by Chen Wei")).toHaveLength(2);
 		await expect(canvas.queryByText("Ada Lovelace")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** Several people's timeline: each row shows who did it. */
-export const Workspace: Story = {
+export const Workspace = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -83,9 +80,9 @@ export const Workspace: Story = {
 		const people = canvas.getAllByRole("list", { name: "People" });
 		await expect(people[2]).toHaveTextContent("+2");
 	},
-};
+});
 
-export const LongTitles: Story = {
+export const LongTitles = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -100,9 +97,9 @@ export const LongTitles: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img", { name: "1000 comments on code" })).toBeVisible();
 	},
-};
+});
 
-export const MoreToLoad: Story = {
+export const MoreToLoad = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -119,10 +116,10 @@ export const MoreToLoad: Story = {
 		await waitFor(async () => expect(onLoadMore).toHaveBeenCalled());
 		await expect(canvas.getByRole("button", { name: "Show earlier activity" })).toBeVisible();
 	},
-};
+});
 
 /** While another range loads, the previous range's rows stay, dimmed and marked busy. */
-export const Stale: Story = {
+export const Stale = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -138,10 +135,10 @@ export const Stale: Story = {
 		const [today] = canvas.getAllByRole("list");
 		await expect(today?.closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
 	},
-};
+});
 
 /** An earlier day of placeholder rows follows the last day, inside the busy log. */
-export const LoadingMore: Story = {
+export const LoadingMore = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -169,9 +166,9 @@ export const LoadingMore: Story = {
 		// After the last day, before the end of the list.
 		await expect(placeholder?.nextElementSibling).toHaveAttribute("data-list-end");
 	},
-};
+});
 
-export const LoadMoreFailed: Story = {
+export const LoadMoreFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -190,10 +187,10 @@ export const LoadMoreFailed: Story = {
 		);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
-};
+});
 
 /** A refresh failed: the work already read stays, under a warning that it may be out of date. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -212,9 +209,9 @@ export const RefreshFailed: Story = {
 		const [today] = canvas.getAllByRole("list");
 		await expect(today).toHaveAccessibleName("Today");
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -233,9 +230,9 @@ export const RefreshRetrying: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -250,10 +247,10 @@ export const Empty: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
 	},
-};
+});
 
 /** The first sync may still run, so the empty list does not read as no work. */
-export const EmptyWhileSyncing: Story = {
+export const EmptyWhileSyncing = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -270,9 +267,9 @@ export const EmptyWhileSyncing: Story = {
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
 		await expect(canvas.getByText(/A sync is still running/u)).toBeVisible();
 	},
-};
+});
 
-export const GitLab: Story = {
+export const GitLab = meta.story({
 	decorators: [withProvider("GITLAB")],
 	args: {
 		providerType: "GITLAB",
@@ -290,11 +287,11 @@ export const GitLab: Story = {
 		await expect(canvas.getByText("A merge request that is no longer available")).toBeVisible();
 		await expect(canvas.getAllByRole("img", { name: "Merged merge request" })).toHaveLength(2);
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	args: {
 		state: {
 			status: "ready",
@@ -311,21 +308,21 @@ export const Reflow: Story = {
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
 	},
-};
+});
 
 const onRetry = fn();
 
-export const Failed: Story = {
+export const Failed = meta.story({
 	args: { state: { status: "error", error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
-};
+});

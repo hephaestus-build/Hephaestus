@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 import { PasskeySection } from "./PasskeySection";
 
 const status = {
@@ -11,7 +11,7 @@ const status = {
 	verified: false,
 	credentials: [],
 };
-const meta = {
+const meta = preview.meta({
 	component: PasskeySection,
 	tags: ["autodocs"],
 	args: {
@@ -25,27 +25,25 @@ const meta = {
 		onCreateRecoveryCodes: fn(),
 		onRecover: fn(),
 	},
-} satisfies Meta<typeof PasskeySection>;
-export default meta;
-type Story = StoryObj<typeof meta>;
-export const Empty: Story = {
+});
+export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("No passkeys yet. Register a passkey to protect admin access."),
 		).toBeVisible();
 	},
-};
-export const Loading: Story = { args: { loading: true } };
-export const Error: Story = {
+});
+export const Loading = meta.story({ args: { loading: true } });
+export const Error = meta.story({
 	args: { status: undefined, error: "We could not load your passkeys. Try again." },
-};
-export const Recovery: Story = { args: { status: { ...status, recoveryRequired: true } } };
+});
+export const Recovery = meta.story({ args: { status: { ...status, recoveryRequired: true } } });
 /**
  * One passkey, not confirmed recently, with the personal protection enrolling turned on. Confirming
  * comes first; every change waits for it, adding a second passkey too, and stays focusable so its
  * reason can be read.
  */
-export const Enrolled: Story = {
+export const Enrolled = meta.story({
 	args: {
 		status: {
 			...status,
@@ -69,9 +67,9 @@ export const Enrolled: Story = {
 		await userEvent.click(verify);
 		await expect(args.onVerify).toHaveBeenCalledOnce();
 	},
-};
+});
 /** Confirmed recently: no confirm step, and adding, removing and new codes are open. */
-export const Verified: Story = {
+export const Verified = meta.story({
 	args: {
 		status: {
 			...status,
@@ -90,11 +88,11 @@ export const Verified: Story = {
 		await expect(canvas.getByRole("button", { name: "Remove Phone" })).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Create new recovery codes" })).toBeEnabled();
 	},
-};
+});
 const lastPasskey = [{ id: "test-credential", label: "Personal device" }];
 
 /** The last passkey, confirmed recently, while personal protection is on: it stays, and says why. */
-export const LastPasskeyProtected: Story = {
+export const LastPasskeyProtected = meta.story({
 	args: {
 		status: { ...status, verified: true, protectionEnabled: true, credentials: lastPasskey },
 	},
@@ -107,13 +105,13 @@ export const LastPasskeyProtected: Story = {
 		await userEvent.click(remove);
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
 	},
-};
+});
 
 /**
  * The last passkey, confirmed recently, with personal protection off. It can go, after a confirmation
  * that says what stops working.
  */
-export const LastPasskeyRemovable: Story = {
+export const LastPasskeyRemovable = meta.story({
 	args: { status: { ...status, verified: true, credentials: lastPasskey } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Remove Personal device" }));
@@ -123,10 +121,10 @@ export const LastPasskeyRemovable: Story = {
 		await userEvent.click(within(dialog).getByRole("button", { name: "Remove last passkey" }));
 		await waitFor(async () => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 	},
-};
+});
 
 /** The last passkey during recovery: recovery ends with a verified passkey, so this one stays. */
-export const LastPasskeyDuringRecovery: Story = {
+export const LastPasskeyDuringRecovery = meta.story({
 	args: {
 		status: { ...status, verified: true, recoveryRequired: true, credentials: lastPasskey },
 	},
@@ -135,10 +133,10 @@ export const LastPasskeyDuringRecovery: Story = {
 		await expect(remove).toHaveAttribute("aria-disabled", "true");
 		await expect(remove).toHaveAccessibleDescription(/Recovery is active\./u);
 	},
-};
+});
 
 /** New recovery codes, shown once, with a way to copy them all. */
-export const RecoveryCodesShown: Story = {
+export const RecoveryCodesShown = meta.story({
 	args: {
 		status: {
 			...status,
@@ -152,11 +150,11 @@ export const RecoveryCodesShown: Story = {
 		await expect(within(list).getAllByRole("listitem")).toHaveLength(3);
 		await expect(canvas.getByRole("button", { name: "Copy codes" })).toBeVisible();
 	},
-};
-export const Pending: Story = { args: { pending: true, pendingAction: "register" } };
-export const Unsupported: Story = { args: { supported: false } };
+});
+export const Pending = meta.story({ args: { pending: true, pendingAction: "register" } });
+export const Unsupported = meta.story({ args: { supported: false } });
 
-export const LongCredentialName: Story = {
+export const LongCredentialName = meta.story({
 	args: {
 		status: {
 			assuranceEnforced: true,
@@ -174,9 +172,9 @@ export const LongCredentialName: Story = {
 			],
 		},
 	},
-};
+});
 
-export const AssuranceDisabled: Story = {
+export const AssuranceDisabled = meta.story({
 	args: {
 		status: {
 			...status,
@@ -196,4 +194,4 @@ export const AssuranceDisabled: Story = {
 			canvas.getByRole("switch", { name: "Personal admin protection" }),
 		).not.toHaveAttribute("aria-disabled", "true");
 	},
-};
+});

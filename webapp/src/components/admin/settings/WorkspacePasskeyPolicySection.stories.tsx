@@ -1,23 +1,21 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 import { WorkspacePasskeyPolicySection } from "./WorkspacePasskeyPolicySection";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePasskeyPolicySection,
 	tags: ["autodocs"],
 	args: { owner: true, required: false, onRetry: fn(), onChange: fn() },
-} satisfies Meta<typeof WorkspacePasskeyPolicySection>;
-export default meta;
-type Story = StoryObj<typeof meta>;
-export const Optional: Story = {};
-export const Required: Story = { args: { required: true } };
-export const Empty: Story = { args: { required: undefined } };
-export const Loading: Story = { args: { loading: true } };
-export const Error: Story = {
+});
+export const Optional = meta.story();
+export const Required = meta.story({ args: { required: true } });
+export const Empty = meta.story({ args: { required: undefined } });
+export const Loading = meta.story({ args: { loading: true } });
+export const Error = meta.story({
 	args: { required: undefined, error: "We could not load the passkey policy." },
-};
-export const Pending: Story = { args: { pending: true } };
-export const InstanceRequired: Story = {
+});
+export const Pending = meta.story({ args: { pending: true } });
+export const InstanceRequired = meta.story({
 	args: { instanceRequired: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Require admin passkeys" })).toBeChecked();
@@ -26,10 +24,10 @@ export const InstanceRequired: Story = {
 			"true",
 		);
 	},
-};
-export const Admin: Story = { args: { owner: false } };
+});
+export const Admin = meta.story({ args: { owner: false } });
 
-export const AssuranceDisabled: Story = {
+export const AssuranceDisabled = meta.story({
 	args: { assuranceEnforced: false, required: false, instanceRequired: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Require admin passkeys" })).not.toBeChecked();
@@ -41,4 +39,4 @@ export const AssuranceDisabled: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/Verify your passkey in User settings/u)).toBeNull();
 	},
-};
+});

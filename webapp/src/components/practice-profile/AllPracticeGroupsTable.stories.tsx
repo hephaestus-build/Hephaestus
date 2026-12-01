@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import preview from "#.storybook/preview";
 
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import type { GroupRef } from "@/api/types.gen";
@@ -22,7 +22,7 @@ import { withProvider } from "@/stories/decorators";
 import { AllPracticeGroupsTable } from "./AllPracticeGroupsTable";
 import { composeOverview } from "./compose-overview";
 
-const meta = {
+const meta = preview.meta({
 	decorators: [withProvider("GITHUB")],
 	component: AllPracticeGroupsTable,
 	tags: ["autodocs"],
@@ -44,15 +44,12 @@ const meta = {
 			groups={sortPracticeGroups(args.groups, args.standings, args.sort)}
 		/>
 	),
-} satisfies Meta<typeof AllPracticeGroupsTable>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The one fold under the table: groups in which no practice has a standing yet. */
 const FOLD = "Practice groups with no standing yet";
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas }) => {
 		// Under the table, one quiet line says that the group colors carry no rating.
 		await expect(
@@ -95,13 +92,13 @@ export const Default: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Open group Testing your changes" }));
 		await expect(args.onOpenGroup).toHaveBeenCalledWith(groups[4]);
 	},
-};
+});
 
 /**
  * The "Practice group" heading carries an (i) that says what a practice group is. A keyboard reaches
  * it, and its focus opens the explanation.
  */
-export const PracticeGroupInfo: Story = {
+export const PracticeGroupInfo = meta.story({
 	play: async ({ canvas }) => {
 		const heading = canvas.getByRole("columnheader", { name: /^Practice group/u });
 		const button = within(heading).getByRole("button", { name: "About practice groups" });
@@ -117,13 +114,13 @@ export const PracticeGroupInfo: Story = {
 		const panel = await screen.findByRole("dialog", { name: "About practice groups" });
 		await expect(panel).toHaveTextContent("A practice group is a named set of related practices.");
 	},
-};
+});
 
 /**
  * A group's events are one bullet each, every one listed, with the practice as the pill the
  * feedback cards name it with.
  */
-export const ManyEvents: Story = {
+export const ManyEvents = meta.story({
 	play: async ({ args, canvas }) => {
 		const cell = canvas.getByText("Packaging work for review").closest("td");
 		if (!cell) {
@@ -164,7 +161,7 @@ export const ManyEvents: Story = {
 		await expect(args.onOpenPractice).toHaveBeenCalledWith("describe-what-and-why");
 		await expect(args.onOpenGroup).not.toHaveBeenCalled();
 	},
-};
+});
 
 /**
  * Practices that made the same move are one bullet, their pills listed and what happened said
@@ -172,7 +169,7 @@ export const ManyEvents: Story = {
  * own move rides on the bullet of the practice that made it, and a move no practice made says
  * "the group" rather than repeating the name the row already carries.
  */
-export const OneBulletPerMove: Story = {
+export const OneBulletPerMove = meta.story({
 	args: { sentences: composeOverview(SHARED_TRANSITION_OVERVIEW).groupSentences },
 	play: async ({ args, canvas }) => {
 		const cell = canvas.getByText("Packaging work for review").closest("td");
@@ -208,29 +205,29 @@ export const OneBulletPerMove: Story = {
 			"The group is now at Mixed feedback for you.",
 		);
 	},
-};
+});
 
 /** The open group's row carries a bar on its leading edge and nothing else changes. */
-export const OpenRow: Story = {
+export const OpenRow = meta.story({
 	args: { openGroupSlug: "communication" },
 	play: async ({ canvas }) => {
 		const openRows = canvas.getAllByRole("row").filter((row) => row.dataset.state === "open");
 		await expect(openRows).toHaveLength(1);
 		await expect(openRows[0]).toHaveTextContent("Communicating in the open");
 	},
-};
+});
 
 /** No row is a link: the trailing column stays empty and the group names are plain text. */
-export const ReadOnly: Story = {
+export const ReadOnly = meta.story({
 	args: { onOpenGroup: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /^Open group /u })).toBeNull();
 		await expect(canvas.getByText("Packaging work for review")).toBeVisible();
 	},
-};
+});
 
 /** No groups: the empty block every practice surface shows, in the table's own frame. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { groups: [], standings: {}, practicesByGroup: {} },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No practices set up yet")).toBeVisible();
@@ -242,9 +239,9 @@ export const Empty: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "All practice groups" })).toHaveAttribute(
@@ -254,9 +251,9 @@ export const Loading: Story = {
 		await expect(canvas.queryByRole("button", { name: /^Open group /u })).toBeNull();
 		await expect(canvas.queryByText(/colors of the group names/u)).toBeNull();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		groups: [],
 		state: {
@@ -270,13 +267,13 @@ export const LoadFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(state.status === "error" && state.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * On a phone the rows stack instead of scrolling sideways: each group's name comes first and is
  * seen whole, and nothing in the table reaches past its frame.
  */
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -301,7 +298,7 @@ export const MobileReflow: Story = {
 			standing?.getBoundingClientRect().top ?? 0,
 		);
 	},
-};
+});
 
 /** The last group with every practice never applied. */
 const lastGroup = groups.at(-1);
@@ -322,7 +319,7 @@ const neverAppliedByGroup = Object.fromEntries(
  * A group whose every practice never applied leaves the table for the same fold as the groups no
  * review has reviewed: to a developer, both have no standing yet.
  */
-export const NeverApplied: Story = {
+export const NeverApplied = meta.story({
 	args: { practicesByGroup: neverAppliedByGroup },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: FOLD }));
@@ -335,18 +332,18 @@ export const NeverApplied: Story = {
 		).not.toHaveLength(0);
 		await expect(canvas.queryByText("Does not apply to your work yet")).toBeNull();
 	},
-};
+});
 
-export const NeverAppliedDark: Story = {
+export const NeverAppliedDark = meta.story({
 	args: { practicesByGroup: neverAppliedByGroup },
 	globals: { theme: "dark" },
-};
+});
 
 /**
  * A group no review has reviewed a practice of yet leaves the table for the fold of groups with no
  * standing yet. The group still opens from the fold.
  */
-export const NoStandingYetGroups: Story = {
+export const NoStandingYetGroups = meta.story({
 	play: async ({ args, canvas }) => {
 		const trigger = canvas.getByRole("button", {
 			name: FOLD,
@@ -374,9 +371,9 @@ export const NoStandingYetGroups: Story = {
 		);
 		await expect(args.onOpenGroup).toHaveBeenCalledWith(groups[4]);
 	},
-};
+});
 
-export const NoStandingYetGroupsOpen: Story = {
+export const NoStandingYetGroupsOpen = meta.story({
 	globals: { viewport: { value: "desktop" } },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: FOLD }));
@@ -385,17 +382,17 @@ export const NoStandingYetGroupsOpen: Story = {
 			canvas.getByRole("rowgroup", { name: FOLD }),
 		);
 	},
-};
+});
 
-export const NoStandingYetGroupsDark: Story = {
-	...NoStandingYetGroupsOpen,
+export const NoStandingYetGroupsDark = meta.story({
+	...NoStandingYetGroupsOpen.input,
 	globals: { theme: "dark" },
-};
+});
 
-export const NoStandingYetGroupsPhone: Story = {
-	...NoStandingYetGroupsOpen,
+export const NoStandingYetGroupsPhone = meta.story({
+	...NoStandingYetGroupsOpen.input,
 	globals: { viewport: { value: "phone390" } },
-};
+});
 
 const mixedSilentGroup = groups[1];
 const mixedSilentByGroup = Object.fromEntries(
@@ -416,7 +413,7 @@ const mixedSilentByGroup = Object.fromEntries(
  * either: its own level holds only the fold. It joins the fold of groups with no standing yet, so
  * the table and the group's level agree.
  */
-export const MixedSilentGroupFolded: Story = {
+export const MixedSilentGroupFolded = meta.story({
 	args: { practicesByGroup: mixedSilentByGroup },
 	play: async ({ canvas }) => {
 		const name = `Open group ${mixedSilentGroup?.name ?? ""}`;
@@ -428,7 +425,7 @@ export const MixedSilentGroupFolded: Story = {
 		const folded = canvas.getByRole("rowgroup", { name: FOLD });
 		await expect(within(folded).getByRole("button", { name })).toBeVisible();
 	},
-};
+});
 
 const emptyGroup: GroupRef = {
 	...packagingGroup,
@@ -440,7 +437,7 @@ const emptyGroup: GroupRef = {
  * A group with no practice in it (none added, or all switched off) has nothing to act on, so
  * it joins the fold of groups with no standing yet instead of disappearing. It still opens.
  */
-export const EmptyGroupFolded: Story = {
+export const EmptyGroupFolded = meta.story({
 	args: {
 		emptyGroups: [emptyGroup],
 	},
@@ -454,4 +451,4 @@ export const EmptyGroupFolded: Story = {
 			expect.objectContaining({ slug: "release-hygiene" }),
 		);
 	},
-};
+});

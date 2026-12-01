@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { type CommandListInputs, commandList } from "@/lib/commands/command-list";
@@ -32,7 +32,7 @@ const memberCommands = commandList(member);
  * A Go to shortcut is two presses: G, then the page's letter. The list writes "then" between the two
  * key caps, so nobody presses them together.
  */
-const meta = {
+const meta = preview.meta({
 	component: KeyboardShortcutsSheet,
 	args: { open: true, onOpenChange: fn(), groups: shortcutSheet(memberCommands), apple: false },
 	render: (args) => (
@@ -50,10 +50,7 @@ const meta = {
 		</Stateful>
 	),
 	tags: ["autodocs"],
-} satisfies Meta<typeof KeyboardShortcutsSheet>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 async function sheet() {
 	const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
@@ -62,7 +59,7 @@ async function sheet() {
 }
 
 /** The keys of a keyboard without Command keys: Ctrl, spelled out. */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async () => {
 		const dialog = await sheet();
 		const headings = within(dialog)
@@ -81,10 +78,10 @@ export const Default: Story = {
 		const teams = within(dialog).getByText("Teams").nextElementSibling;
 		await expect(teams).toHaveTextContent(/G\W*then\W*T/u);
 	},
-};
+});
 
 /** An Apple keyboard reads ⌘ where any other reads Ctrl. */
-export const AppleKeys: Story = {
+export const AppleKeys = meta.story({
 	args: { apple: true },
 	play: async () => {
 		const dialog = await sheet();
@@ -95,10 +92,10 @@ export const AppleKeys: Story = {
 			within(dialog).getByText("Send what you wrote").nextElementSibling,
 		).toHaveTextContent("⌘↩");
 	},
-};
+});
 
 /** An admin gets no shortcut for an administration page, so the list matches a member's. */
-export const Admin: Story = {
+export const Admin = meta.story({
 	args: {
 		groups: shortcutSheet(
 			commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true }),
@@ -110,10 +107,10 @@ export const Admin: Story = {
 		await expect(within(dialog).queryByText("Instance administration")).toBeNull();
 		await expect(within(dialog).getByText("Practice profile")).toBeVisible();
 	},
-};
+});
 
 /** A member whose workspace has no practice reviews and no conversation sees no shortcut for them. */
-export const MemberWithoutPracticeReviews: Story = {
+export const MemberWithoutPracticeReviews = meta.story({
 	args: {
 		groups: shortcutSheet(
 			commandList({
@@ -129,7 +126,7 @@ export const MemberWithoutPracticeReviews: Story = {
 		await expect(within(dialog).queryByText("Ask Hephaestus")).toBeNull();
 		await expect(within(dialog).getByText("Activity")).toBeVisible();
 	},
-};
+});
 
 /** The `?` listener that the app shell mounts, wired to this sheet. */
 function WithShortcutKeys(args: KeyboardShortcutsSheetProps) {
@@ -155,7 +152,7 @@ function WithShortcutKeys(args: KeyboardShortcutsSheetProps) {
 }
 
 /** `?` opens the list from the page, and Escape closes it and puts focus back where it was. */
-export const OpensWithQuestionMark: Story = {
+export const OpensWithQuestionMark = meta.story({
 	args: { open: false },
 	render: (args) => <WithShortcutKeys {...args} />,
 	play: async ({ args, canvas }) => {
@@ -169,4 +166,4 @@ export const OpensWithQuestionMark: Story = {
 		await expect(args.onOpenChange).toHaveBeenCalledWith(false);
 		await waitFor(async () => expect(origin).toHaveFocus());
 	},
-};
+});

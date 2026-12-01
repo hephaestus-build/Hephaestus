@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 
@@ -15,7 +15,7 @@ const noSignInAsked = {
 	onRetry: fn(),
 };
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceDangerZoneSettings,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
@@ -27,13 +27,10 @@ const meta = {
 		onDelete: fn(async () => undefined),
 		confirmation: noSignInAsked,
 	},
-} satisfies Meta<typeof WorkspaceDangerZoneSettings>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The owner can delete the workspace after typing its slug in the confirmation. */
-export const Owner: Story = {
+export const Owner = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^delete workspace$/iu }));
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -41,40 +38,40 @@ export const Owner: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: /^delete workspace$/iu }));
 		await expect(args.onDelete).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** An admin who does not own the workspace reads why there is no button. */
-export const NotOwner: Story = {
+export const NotOwner = meta.story({
 	args: { ownerCheck: { status: "known", owner: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/only the workspace owner/iu)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /^delete workspace$/iu })).toBeNull();
 	},
-};
+});
 
 /** The role is still being read: the section does not guess either way. */
-export const CheckingPermissions: Story = {
+export const CheckingPermissions = meta.story({
 	args: { ownerCheck: { status: "pending" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(/checking your permissions/iu);
 		await expect(canvas.queryByText(/only the workspace owner/iu)).toBeNull();
 	},
-};
+});
 
 const retryOwnerCheck = fn();
 
 /** The role could not be read: Retry reads it again. */
-export const PermissionCheckFailed: Story = {
+export const PermissionCheckFailed = meta.story({
 	args: { ownerCheck: { status: "failed", retrying: false, onRetry: retryOwnerCheck } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(/could not verify/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /^retry$/iu }));
 		await expect(retryOwnerCheck).toHaveBeenCalled();
 	},
-};
+});
 
 /** A second read of the role is under way. */
-export const RetryingPermissionCheck: Story = {
+export const RetryingPermissionCheck = meta.story({
 	args: { ownerCheck: { status: "failed", retrying: true, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /retrying/iu })).toHaveAttribute(
@@ -82,10 +79,10 @@ export const RetryingPermissionCheck: Story = {
 			"true",
 		);
 	},
-};
+});
 
 /** The server asked for a recent sign-in before it deletes the workspace. */
-export const AsksForARecentSignIn: Story = {
+export const AsksForARecentSignIn = meta.story({
 	args: { confirmation: { ...noSignInAsked, open: true, maxAgeSeconds: 300 } },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Confirm access" });
@@ -93,4 +90,4 @@ export const AsksForARecentSignIn: Story = {
 			within(dialog).getByRole("button", { name: "Continue with GitHub" }),
 		).toBeVisible();
 	},
-};
+});

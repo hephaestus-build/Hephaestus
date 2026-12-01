@@ -18,8 +18,22 @@ ruleTester.run("prefer-auto-story-title", preferAutoStoryTitle, {
 			code: `const meta = { title: "Anything" };`,
 			filename: "webapp/src/components/ui/Button.tsx",
 		},
+		{
+			code: `${component}\nconst meta = preview.meta({ component: Button, args: { title: "Fix login" } });`,
+			filename: "webapp/src/components/ui/Button.stories.tsx",
+		},
 	],
 	invalid: [
+		{
+			code: `${component}\nconst meta = preview.meta({ title: "components/ui/Button", component: Button });`,
+			filename: "webapp/src/components/ui/Button.stories.tsx",
+			errors: [{ messageId: "explicit" }],
+		},
+		{
+			code: `${component}\nconst meta = preview.type<{ args: { label: string } }>().meta({ title: "Button", component: Button });`,
+			filename: "webapp/src/components/ui/Button.stories.tsx",
+			errors: [{ messageId: "explicit" }],
+		},
 		{
 			code: `${component}\nconst meta = { title: "components/ui/Button", component: Button } satisfies Meta<typeof Button>;`,
 			filename: "webapp/src/components/ui/Button.stories.tsx",

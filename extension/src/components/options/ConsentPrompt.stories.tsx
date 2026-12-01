@@ -1,9 +1,9 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { ConsentPrompt } from "~/components/options/ConsentPrompt";
 
-const meta = {
+const meta = preview.meta({
 	component: ConsentPrompt,
 	tags: ["autodocs"],
 	args: {
@@ -12,12 +12,9 @@ const meta = {
 		checking: false,
 		onCheckAgain: fn(),
 	},
-} satisfies Meta<typeof ConsentPrompt>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("link", { name: /Open Hephaestus/u })).toHaveAttribute(
 			"href",
@@ -26,11 +23,11 @@ export const Default: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Check again" }));
 		await expect(args.onCheckAgain).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Checking: Story = {
+export const Checking = meta.story({
 	args: { checking: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Checking…" })).toBeDisabled();
 	},
-};
+});

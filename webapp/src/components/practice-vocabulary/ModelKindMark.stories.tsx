@@ -1,29 +1,26 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { MODEL_PURPOSES } from "./model-purpose-defs";
 import { ModelKindMark } from "./ModelKindMark";
 
-const meta = {
+const meta = preview.meta({
 	component: ModelKindMark,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { purpose: "PRACTICE_REVIEW", size: "sm", label: "visible" },
-} satisfies Meta<typeof ModelKindMark>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Practice reviews")).toBeVisible();
 		await expect(
 			canvas.getByText("Practice reviews").getBoundingClientRect().width,
 		).toBeGreaterThan(1);
 	},
-};
+});
 
-export const EveryKind: Story = {
+export const EveryKind = meta.story({
 	render: (args) => (
 		<div className="grid gap-6 sm:grid-cols-2">
 			{(["sm", "md"] as const).map((size) => (
@@ -43,18 +40,18 @@ export const EveryKind: Story = {
 			await expect(list).toHaveTextContent("Practice reviewsAsk Hephaestus");
 		}
 	},
-};
+});
 
-export const NameForScreenReaders: Story = {
+export const NameForScreenReaders = meta.story({
 	args: { purpose: "CONVERSATION", label: "sr-only" },
 	play: async ({ canvas }) => {
 		const name = canvas.getByText("Ask Hephaestus");
 		await expect(name.getBoundingClientRect().width).toBeLessThanOrEqual(1);
 		await expect(canvas.getByText("Ask Hephaestus").closest("[aria-hidden]")).toBeNull();
 	},
-};
+});
 
-export const Dark: Story = {
-	...EveryKind,
+export const Dark = meta.story({
+	...EveryKind.input,
 	globals: { theme: "dark" },
-};
+});

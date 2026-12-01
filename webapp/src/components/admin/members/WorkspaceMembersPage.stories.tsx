@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
@@ -10,7 +10,7 @@ import { WorkspaceMembersPage } from "./WorkspaceMembersPage";
 
 const members = workspaceMemberRows(mockMemberships);
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceMembersPage,
 	parameters: {
 		layout: "fullscreen",
@@ -31,15 +31,12 @@ const meta = {
 		onViewChange: fn(),
 		renderPageLink: (page, props) => <a {...props} href={`?page=${page}`} />,
 	},
-} satisfies Meta<typeof WorkspaceMembersPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {};
+export const Default = meta.story();
 
 /** The Review scope column only mirrors the setting, so the page points to where it changes. */
-export const ReviewScopeChangesInReviewSettings: Story = {
+export const ReviewScopeChangesInReviewSettings = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("columnheader", { name: "Review scope" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Change in review settings" })).toHaveAttribute(
@@ -47,9 +44,9 @@ export const ReviewScopeChangesInReviewSettings: Story = {
 			"/w/acme/admin/practices/review?section=automated-review#review-scope-heading",
 		);
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: {
 		members: [],
 		rowCount: 0,
@@ -63,9 +60,9 @@ export const Loading: Story = {
 		);
 		await expect(canvas.queryByText("No members found")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		members: [],
 		rowCount: 0,
@@ -74,9 +71,9 @@ export const Empty: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This workspace has no members yet.")).toBeVisible();
 	},
-};
+});
 
-export const TeamsUnavailable: Story = {
+export const TeamsUnavailable = meta.story({
 	args: {
 		members,
 		teams: [],
@@ -90,9 +87,9 @@ export const TeamsUnavailable: Story = {
 		await expect(canvas.getByText("Alice Johnson")).toBeVisible();
 		await expect(canvas.getByText("Diana Prince")).toBeVisible();
 	},
-};
+});
 
-export const TeamsRefused: Story = {
+export const TeamsRefused = meta.story({
 	args: {
 		members,
 		teams: [],
@@ -105,9 +102,9 @@ export const TeamsRefused: Story = {
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 		await expect(canvas.getByText("Alice Johnson")).toBeVisible();
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: {
 		members: [],
 		rowCount: 0,
@@ -119,16 +116,16 @@ export const Error: Story = {
 		await expect(canvas.queryByText("No members found")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
 	},
-};
+});
 
-export const NoTeams: Story = {
+export const NoTeams = meta.story({
 	args: {
 		members: workspaceMemberRows(mockMemberships),
 		teams: [],
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
@@ -137,4 +134,4 @@ export const MobileReflow: Story = {
 		await expectNoPageOverflow();
 		await expectTablesScrollInPlace();
 	},
-};
+});

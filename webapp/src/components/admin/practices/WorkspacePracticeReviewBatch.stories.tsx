@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { expectClosedSelectShows } from "@/test/controls";
@@ -7,7 +7,7 @@ import { expectClosedSelectShows } from "@/test/controls";
 import { reviewBatch as batch } from "./review/fixtures";
 import { WorkspacePracticeReviewBatch } from "./WorkspacePracticeReviewBatch";
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspacePracticeReviewBatch,
 	parameters: {
 		layout: "padded",
@@ -32,12 +32,9 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof WorkspacePracticeReviewBatch>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Empty: Story = {
+export const Empty = meta.story({
 	parameters: {
 		chromatic: { viewports: [320, 1440] },
 	},
@@ -49,9 +46,9 @@ export const Empty: Story = {
 		await expect(canvas.getByText("No past work reviewed yet")).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const AwaitingConfirmation: Story = {
+export const AwaitingConfirmation = meta.story({
 	args: { batches: [batch()] },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("128 pull or merge requests")).toBeVisible();
@@ -61,32 +58,32 @@ export const AwaitingConfirmation: Story = {
 		);
 		await expect(args.onChangeStatus).toHaveBeenCalledWith(args.batches[0], "RUNNING");
 	},
-};
+});
 
-export const CostUnknown: Story = {
+export const CostUnknown = meta.story({
 	args: { batches: [batch({ estimatedCostUsd: null })] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Unknown")).toBeVisible();
 	},
-};
+});
 
-export const NothingInRange: Story = {
+export const NothingInRange = meta.story({
 	args: { batches: [batch({ estimatedItems: 0, estimatedCostUsd: "0" })] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /nothing to review/iu })).toBeDisabled();
 		await expect(canvas.getByText(/discard this estimate and try a longer one/iu)).toBeVisible();
 	},
-};
+});
 
-export const Running: Story = {
+export const Running = meta.story({
 	args: { batches: [batch({ status: "RUNNING", submittedCount: 40, skippedCount: 12 })] },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
 		await expect(args.onChangeStatus).toHaveBeenCalledWith(args.batches[0], "PAUSED");
 	},
-};
+});
 
-export const SomeCouldNotBeRead: Story = {
+export const SomeCouldNotBeRead = meta.story({
 	args: {
 		batches: [batch({ status: "RUNNING", submittedCount: 40, skippedCount: 12, failedCount: 3 })],
 	},
@@ -94,9 +91,9 @@ export const SomeCouldNotBeRead: Story = {
 		await expect(canvas.getByText(/3 could not be read, so were not reviewed/iu)).toBeVisible();
 		await expect(canvas.getByText(/12 already reviewed/iu)).toBeVisible();
 	},
-};
+});
 
-export const PausedOnBudget: Story = {
+export const PausedOnBudget = meta.story({
 	args: {
 		batches: [
 			batch({
@@ -117,17 +114,17 @@ export const PausedOnBudget: Story = {
 		await expect(args.onChangeStatus).toHaveBeenCalledWith(args.batches[0], "RUNNING");
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const ScheduleBatchesStayWithTheirSchedule: Story = {
+export const ScheduleBatchesStayWithTheirSchedule = meta.story({
 	args: { batches: [batch({ origin: "SCHEDULE", status: "RUNNING", scheduleId: "s-1" })] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Reviewing past work")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: "Estimate this review" })).toBeVisible();
 	},
-};
+});
 
-export const WithHistory: Story = {
+export const WithHistory = meta.story({
 	args: {
 		batches: [
 			batch({
@@ -152,27 +149,27 @@ export const WithHistory: Story = {
 		await expect(canvas.getByText("Finished")).toBeVisible();
 		await expect(canvas.getByText("Stopped")).toBeVisible();
 	},
-};
+});
 
 /** The list is one page of a longer history, and it says so. */
-export const OlderReviewsNotListed: Story = {
+export const OlderReviewsNotListed = meta.story({
 	args: {
-		...WithHistory.args,
+		...WithHistory.input.args,
 		totalBatches: 25,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/23 older reviews are\s+not listed/u)).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Estimate this review" })).toBeDisabled();
 	},
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: { isError: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/could not load reviews of past work/iu)).toBeVisible();
@@ -181,13 +178,13 @@ export const Error: Story = {
 		await expect(canvas.queryByText("No past work reviewed yet")).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: "Estimate this review" })).toBeDisabled();
 	},
-};
+});
 
-export const EndedScheduledRunStaysWithItsSchedule: Story = {
+export const EndedScheduledRunStaysWithItsSchedule = meta.story({
 	args: { batches: [batch({ origin: "SCHEDULE", status: "BUDGET_EXHAUSTED", scheduleId: "s-1" })] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Reviewing past work")).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: "Estimate this review" })).toBeVisible();
 	},
-};
+});

@@ -1,19 +1,16 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { SkipToContent } from "./SkipToContent";
 
-const meta = {
+const meta = preview.meta({
 	component: SkipToContent,
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
-} satisfies Meta<typeof SkipToContent>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The app's own sidebar is fixed at the top left, and the link is shown in the same corner. */
-export const ShownAboveTheSidebar: Story = {
+export const ShownAboveTheSidebar = meta.story({
 	render: () => (
 		<>
 			<SkipToContent />
@@ -34,9 +31,9 @@ export const ShownAboveTheSidebar: Story = {
 			document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2),
 		).toBe(skipLink);
 	},
-};
+});
 
-export const KeyboardNavigation: Story = {
+export const KeyboardNavigation = meta.story({
 	render: () => (
 		<>
 			<SkipToContent />
@@ -58,4 +55,4 @@ export const KeyboardNavigation: Story = {
 		await userEvent.tab();
 		await expect(canvas.getByRole("button", { name: "First action" })).toHaveFocus();
 	},
-};
+});

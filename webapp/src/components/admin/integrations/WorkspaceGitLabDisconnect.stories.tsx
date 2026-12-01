@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectGenuinelyDisabled } from "@/test/controls";
@@ -11,17 +11,14 @@ const onRejectedDisconnect = fn(async () => {
 	throw new Error("GitLab did not answer");
 });
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceGitLabDisconnect,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { onDisconnect, isDisconnecting: false },
-} satisfies Meta<typeof WorkspaceGitLabDisconnect>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect GitLab…" }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
@@ -31,17 +28,17 @@ export const Default: Story = {
 		await expect(onDisconnect).toHaveBeenCalledOnce();
 		await expectDismissed("alertdialog");
 	},
-};
+});
 
-export const Disconnecting: Story = {
+export const Disconnecting = meta.story({
 	args: { isDisconnecting: true },
 	play: async ({ canvas }) => {
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Disconnecting…" }));
 	},
-};
+});
 
 /** A disconnect that fails keeps the dialog open, so the admin can try again from where they were. */
-export const DisconnectRejected: Story = {
+export const DisconnectRejected = meta.story({
 	args: { onDisconnect: onRejectedDisconnect },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect GitLab…" }));
@@ -51,4 +48,4 @@ export const DisconnectRejected: Story = {
 		await expect(onRejectedDisconnect).toHaveBeenCalledOnce();
 		await expect(screen.getByRole("alertdialog", { name: "Disconnect GitLab?" })).toBeVisible();
 	},
-};
+});

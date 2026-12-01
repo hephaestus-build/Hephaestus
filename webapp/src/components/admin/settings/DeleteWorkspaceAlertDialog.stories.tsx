@@ -1,12 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 
 import { DeleteWorkspaceAlertDialog } from "./DeleteWorkspaceAlertDialog";
 
-const meta = {
+const meta = preview.meta({
 	component: DeleteWorkspaceAlertDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -17,10 +17,7 @@ const meta = {
 		onOpenChange: fn(),
 		onConfirm: fn(),
 	},
-} satisfies Meta<typeof DeleteWorkspaceAlertDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 function FocusStory(args: ComponentProps<typeof DeleteWorkspaceAlertDialog>) {
 	const [open, setOpen] = useState(false);
@@ -39,7 +36,7 @@ function FocusStory(args: ComponentProps<typeof DeleteWorkspaceAlertDialog>) {
 	);
 }
 
-export const EnterToConfirm: Story = {
+export const EnterToConfirm = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const gate = dialog.getByLabelText("Enter acme-corp to confirm");
@@ -57,10 +54,10 @@ export const EnterToConfirm: Story = {
 		await userEvent.click(submit);
 		await expect(args.onConfirm).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
 /** A space copied along with the slug still matches. */
-export const SpacesAroundTheSlugMatch: Story = {
+export const SpacesAroundTheSlugMatch = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const gate = dialog.getByLabelText("Enter acme-corp to confirm");
@@ -69,9 +66,9 @@ export const SpacesAroundTheSlugMatch: Story = {
 		await expect(gate).not.toHaveAttribute("aria-invalid", "true");
 		await expect(args.onConfirm).toHaveBeenCalledTimes(1);
 	},
-};
+});
 
-export const ComplexContentStartsFocused: Story = {
+export const ComplexContentStartsFocused = meta.story({
 	render: (args) => <FocusStory {...args} />,
 	play: async () => {
 		await userEvent.click(screen.getByRole("button", { name: /open deletion dialog/iu }));
@@ -80,9 +77,9 @@ export const ComplexContentStartsFocused: Story = {
 			expect(screen.getByRole("heading", { name: /permanently delete/iu })).toHaveFocus(),
 		);
 	},
-};
+});
 
-export const Deleting: Story = {
+export const Deleting = meta.story({
 	args: { isDeleting: true },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -94,12 +91,12 @@ export const Deleting: Story = {
 		await userEvent.keyboard("{Escape}");
 		await expect(args.onOpenChange).not.toHaveBeenCalled();
 	},
-};
+});
 
-export const LongWorkspaceSlug: Story = {
+export const LongWorkspaceSlug = meta.story({
 	args: { workspaceSlug: "averylongworkspaceslugwithoutnaturalbreakpointsthatmustwraponsmall" },
 	parameters: {
 		chromatic: { viewports: [320] },
 	},
 	globals: { viewport: { value: "reflow" } },
-};
+});

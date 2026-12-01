@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 import { listOpenedBy } from "@/test/detail-stack";
@@ -13,7 +13,7 @@ if (!thinControllers) {
 }
 const { name, guidance } = currentDefinition(thinControllers);
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewPracticeLink,
 	parameters: { layout: "centered", chromatic: { viewports: [1440] } },
 	tags: ["autodocs"],
@@ -23,19 +23,16 @@ const meta = {
 		group: { slug: "code-quality", name: "Code quality", icon: null, color: null },
 		practice: thinControllers,
 	},
-} satisfies Meta<typeof ReviewPracticeLink>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const WithTheHoverCard: Story = {
+export const WithTheHoverCard = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.hover(canvas.getByRole("link", { name: /Thin controllers/u }));
 		await screen.findByText(guidance.whyItMatters ?? "");
 	},
-};
+});
 
-export const WithoutThePracticeRecord: Story = {
+export const WithoutThePracticeRecord = meta.story({
 	args: { practice: undefined },
 	play: async ({ canvas, userEvent }) => {
 		const link = canvas.getByRole("link", { name: /Thin controllers/u });
@@ -46,19 +43,19 @@ export const WithoutThePracticeRecord: Story = {
 		await userEvent.hover(link);
 		await expect(screen.queryByText(guidance.whyItMatters ?? "")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const GroupIsAMarkNotAWord: Story = {
+export const GroupIsAMarkNotAWord = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByTitle("Code quality");
 		await expect(canvas.getByRole("link")).toHaveAccessibleName("Code quality Thin controllers");
 	},
-};
+});
 
-export const PracticeWithNoGroup: Story = {
+export const PracticeWithNoGroup = meta.story({
 	args: { group: null },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByTitle("Code quality")).not.toBeInTheDocument();
 		canvas.getByRole("link", { name: "Thin controllers" });
 	},
-};
+});

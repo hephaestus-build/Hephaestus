@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { detailReviews } from "@/stories/practice-detail-story-mock-data";
@@ -21,18 +21,15 @@ const readyFeed = {
 	onLoadMore: fn(),
 } satisfies ReviewFeedState;
 
-const meta = {
+const meta = preview.meta({
 	component: ItemFeedbackPage,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: { feed: readyFeed },
 	render: (args) => <Answerable {...args} />,
-} satisfies Meta<typeof ItemFeedbackPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		// The reader arrives from a comment on the work, so the page names which work it is.
 		await expect(
@@ -54,17 +51,17 @@ export const Default: Story = {
 			canvas.getAllByRole("group", { name: /^Your response to the feedback/u }),
 		).toHaveLength(2);
 	},
-};
+});
 
 /** A reader who arrives from a comment on the work finds the way to all their feedback. */
-export const WithProfileLink: Story = {
+export const WithProfileLink = meta.story({
 	args: { profileLink: <a href="#practice-profile">See all your feedback</a> },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "See all your feedback" })).toBeVisible();
 	},
-};
+});
 
-export const NoReadableResults: Story = {
+export const NoReadableResults = meta.story({
 	args: { feed: { ...readyFeed, reviews: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You have no feedback on this work")).toBeVisible();
@@ -75,17 +72,17 @@ export const NoReadableResults: Story = {
 		await expect(canvas.queryByText(/written for somebody else/u)).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "Reviews" })).toBeNull();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { feed: { status: "loading" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Loading reviews…");
 		await expect(canvas.queryByRole("list", { name: "Reviews" })).toBeNull();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		feed: {
 			status: "error",
@@ -101,9 +98,9 @@ export const LoadFailed: Story = {
 		}
 		await expect(args.feed.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const ReadOnly: Story = {
+export const ReadOnly = meta.story({
 	render: (args) => <ItemFeedbackPage {...args} />,
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
@@ -112,4 +109,4 @@ export const ReadOnly: Story = {
 		await expect(canvas.queryByText(/Mark feedback addressed/u)).toBeNull();
 		await expect(canvas.queryByText(/Workspace admins read your reason/u)).toBeNull();
 	},
-};
+});

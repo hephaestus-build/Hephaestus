@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { OutlineCollection } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -33,7 +33,7 @@ const collection: OutlineCollection = {
  *
  * The alert dialog is portalled, so the plays query the document rather than the story canvas.
  */
-const meta = {
+const meta = preview.meta({
 	component: RemoveCollectionAlertDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -43,13 +43,10 @@ const meta = {
 		onOpenChange: fn(),
 		onConfirm: fn(),
 	},
-} satisfies Meta<typeof RemoveCollectionAlertDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Many mirrored documents — the copy pluralises and states the exact count that will be erased. */
-export const Open: Story = {
+export const Open = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		dialog.getByText(/all 42 mirrored documents/iu);
@@ -57,19 +54,19 @@ export const Open: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: /remove and erase/iu }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({ collectionId: collection.collectionId });
 	},
-};
+});
 
 /** Exactly one document — the copy switches to the singular "its 1 mirrored document". */
-export const SingleDoc: Story = {
+export const SingleDoc = meta.story({
 	args: { collection: { ...collection, documentCount: 1 } },
 	play: async () => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		dialog.getByText(/its 1 mirrored document/iu);
 	},
-};
+});
 
 /** A rejected removal keeps the dialog open so the admin can retry. */
-export const Rejected: Story = {
+export const Rejected = meta.story({
 	args: {
 		onConfirm: fn(async () => {
 			throw new Error("outline rejected the removal");
@@ -80,13 +77,13 @@ export const Rejected: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: /remove and erase/iu }));
 		await expectSettledVisible(await screen.findByRole("alertdialog"));
 	},
-};
+});
 
 /**
  * A removal in flight owns the dialog until its answer. Escape does not close it, so a later answer
  * cannot close a confirmation that was opened after this one.
  */
-export const Removing: Story = {
+export const Removing = meta.story({
 	args: { onConfirm: fn(async (): Promise<void> => pending()) },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -98,12 +95,12 @@ export const Removing: Story = {
 		await expectSettledVisible(await screen.findByRole("alertdialog"));
 		await expect(args.onOpenChange).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** Closed — nothing is rendered until the row's Remove opens it. */
-export const Closed: Story = {
+export const Closed = meta.story({
 	args: { open: false },
 	play: async () => {
 		await expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 	},
-};
+});

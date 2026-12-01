@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { TrendSupport } from "@/api/types.gen";
 import { settledPopup } from "@/stories/overlay";
@@ -16,24 +16,21 @@ const none: TrendSupport = {
 	opportunitiesUntilComparable: 3,
 };
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeTrendChip,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { scope: "practice" },
-} satisfies Meta<typeof PracticeTrendChip>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Improving: Story = { args: { direction: "IMPROVING", support: wellSupported } };
-export const Declining: Story = { args: { direction: "DECLINING", support: wellSupported } };
-export const Uncertain: Story = { args: { direction: "UNCERTAIN", support: wellSupported } };
-export const InsufficientEvidence: Story = {
+export const Improving = meta.story({ args: { direction: "IMPROVING", support: wellSupported } });
+export const Declining = meta.story({ args: { direction: "DECLINING", support: wellSupported } });
+export const Uncertain = meta.story({ args: { direction: "UNCERTAIN", support: wellSupported } });
+export const InsufficientEvidence = meta.story({
 	args: { direction: "INSUFFICIENT_EVIDENCE", support: none },
-};
+});
 /** No evidence at all: only the sentence on what a trend needs. */
-export const WithoutSupport: Story = {
+export const WithoutSupport = meta.story({
 	args: { direction: "INSUFFICIENT_EVIDENCE", support: undefined },
 	play: async ({ canvas }) => {
 		await userEvent.hover(canvas.getByRole("button"));
@@ -42,8 +39,8 @@ export const WithoutSupport: Story = {
 			"A trend needs more reviewed work. So far there is too little.",
 		);
 	},
-};
-export const GroupScope: Story = {
+});
+export const GroupScope = meta.story({
 	args: {
 		direction: "IMPROVING",
 		scope: "group",
@@ -60,10 +57,10 @@ export const GroupScope: Story = {
 		);
 		await expect(tooltip).not.toHaveTextContent(/four|eight/u);
 	},
-};
+});
 
 /** A newer server can send a direction outside this build's generated union. */
-export const UnknownServerValue: Story = {
+export const UnknownServerValue = meta.story({
 	args: {
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Simulate a newer server value outside this build's generated union.
 		direction: "FUTURE_DIRECTION" as TrendDirection,
@@ -82,4 +79,4 @@ export const UnknownServerValue: Story = {
 		);
 		await expect(tooltip).not.toHaveTextContent(/Compares|meets this/u);
 	},
-};
+});

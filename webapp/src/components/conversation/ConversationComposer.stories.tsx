@@ -1,6 +1,7 @@
-import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
+import type { Decorator, StoryContext } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { RemovableToken } from "@/components/common/RemovableToken";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,7 @@ import { expectSettledVisible } from "@/stories/overlay";
 
 import { ConversationComposer, type ConversationComposerProps } from "./ConversationComposer";
 
-const meta = {
+const meta = preview.meta({
 	component: ConversationComposer,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -20,10 +21,7 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof ConversationComposer>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The height of one line of text in `field`, with the field's own padding. */
 function oneLineHeight(field: HTMLElement): number {
@@ -40,7 +38,7 @@ function oneLineHeight(field: HTMLElement): number {
  * one line tall; it grows with each line written, and is one line again once the message is sent.
  * On a touch screen, whose keyboard has no Shift, Return starts a new line and Send sends.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Message Hephaestus" });
 		const empty = field.getBoundingClientRect().height;
@@ -54,14 +52,14 @@ export const Default: Story = {
 		await expect(field).toHaveValue("");
 		await expect(field.getBoundingClientRect().height).toBe(empty);
 	},
-};
+});
 
 /**
  * Hephaestus is answering. Send stays: a message written now waits as a follow-up. Stop sits beside it
  * rather than replacing it, so stopping and asking are never the same press. It is the one Stop
  * while Hephaestus answers, and an icon, so a pointer that rests on it reads its name.
  */
-export const Busy: Story = {
+export const Busy = meta.story({
 	args: { stop: { label: "Stop answer", onStop: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.type(
@@ -77,7 +75,7 @@ export const Busy: Story = {
 		await userEvent.click(stop);
 		await expect(args.stop?.onStop).toHaveBeenCalledOnce();
 	},
-};
+});
 
 const REMOVE_PAGE = "Do not send this page with your message";
 
@@ -86,9 +84,9 @@ function pageContext(label: string) {
 }
 
 /** In the Hephaestus panel: the page the developer asks from travels with the message until they remove it. */
-export const WithContext: Story = {
+export const WithContext = meta.story({
 	args: { context: pageContext("From Practice profile") },
-};
+});
 
 /** The composer as the Hephaestus panel draws it in a 319px phone window: 287px inside the panel's padding. */
 function PhonePanel(Story: Parameters<Decorator>[0]) {
@@ -107,8 +105,8 @@ function overlaps(a: DOMRect, b: DOMRect): boolean {
  * Removing the page, Stop and Send each keep a target of at least 24 by 24 pixels (WCAG 2.5.8),
  * inside the composer and clear of each other, and the page's name ends before its remove control.
  */
-function keepsControlsApart(page: string): Story["play"] {
-	return async ({ canvas }) => {
+function keepsControlsApart(page: string) {
+	return async ({ canvas }: StoryContext<ConversationComposerProps>) => {
 		const frame = canvas
 			.getByRole("textbox", { name: "Message Hephaestus" })
 			.parentElement?.getBoundingClientRect();
@@ -142,24 +140,24 @@ const BUSY = { label: "Stop answer", onStop: fn() };
  * A phone's panel while Hephaestus answers, asked from Workspace activity. The page, Stop and Send do not
  * fit on one row, so Stop and Send wrap below the page rather than over its remove control.
  */
-export const PhoneBusyWithPage: Story = {
+export const PhoneBusyWithPage = meta.story({
 	args: { stop: BUSY, context: pageContext("From Workspace activity") },
 	decorators: [PhonePanel],
 	play: keepsControlsApart("From Workspace activity"),
-};
+});
 
 /** A page name longer than the row shortens, and its remove control stays whole and reachable. */
-export const PhoneBusyWithLongPage: Story = {
+export const PhoneBusyWithLongPage = meta.story({
 	args: {
 		stop: BUSY,
 		context: pageContext("From Practice review settings of the payments workspace"),
 	},
 	decorators: [PhonePanel],
 	play: keepsControlsApart("From Practice review settings of the payments workspace"),
-};
+});
 
 /** The private conversation says, for as long as the composer shows, that only the person reads it. */
-export const PrivateAudience: Story = {
+export const PrivateAudience = meta.story({
 	args: { audience: { kind: "PRIVATE" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Only you")).toBeVisible();
@@ -167,17 +165,17 @@ export const PrivateAudience: Story = {
 			canvas.getByRole("textbox", { name: "Message Hephaestus" }),
 		).toHaveAccessibleDescription(/Only you/u);
 	},
-};
+});
 
 /** A team place thread names its team as the audience. */
-export const TeamAudience: Story = {
+export const TeamAudience = meta.story({
 	args: { label: "Message Team Wayfinding", audience: { kind: "TEAM", teamName: "Wayfinding" } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("textbox", { name: "Message Team Wayfinding" }),
 		).toHaveAccessibleDescription(/Team Wayfinding/u);
 	},
-};
+});
 
 /** Moves one composer between audiences, as a route does when the person switches from a team to "Ask privately". */
 function SwitchingComposer(args: ConversationComposerProps) {
@@ -202,7 +200,7 @@ function SwitchingComposer(args: ConversationComposerProps) {
  * private field opens empty, and switching back restores the team's text in its own place. Enter in the private field
  * sends only what was written there.
  */
-export const DraftsStayWithTheirAudience: Story = {
+export const DraftsStayWithTheirAudience = meta.story({
 	render: (args) => <SwitchingComposer {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.type(
@@ -221,10 +219,10 @@ export const DraftsStayWithTheirAudience: Story = {
 		);
 		await expect(args.onSend).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** A long team name shortens inside the composer; the label never runs past its edge. */
-export const LongTeamName: Story = {
+export const LongTeamName = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: {
 		label: "Message the team",
@@ -245,4 +243,4 @@ export const LongTeamName: Story = {
 			field.getBoundingClientRect().right,
 		);
 	},
-};
+});

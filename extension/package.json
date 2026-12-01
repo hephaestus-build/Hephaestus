@@ -3,6 +3,9 @@
 	"version": "0.0.0-development",
 	"private": true,
 	"type": "module",
+	"imports": {
+		"#.storybook/preview": "./.storybook/preview.tsx"
+	},
 	"scripts": {
 		"dev": "wxt --mode development",
 		"build": "wxt build",

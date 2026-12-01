@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { withPageBehind } from "@/stories/decorators";
@@ -21,7 +21,7 @@ import { practiceLevel } from "./review-levels";
 const [practice] = workspacePractices;
 const retryPractice = fn();
 
-const meta = {
+const meta = preview.meta({
 	component: PracticeLevel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -48,12 +48,9 @@ const meta = {
 		forgetLevelFolds("practice");
 		return () => forgetLevelFolds("practice");
 	},
-} satisfies Meta<typeof PracticeLevel>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ userEvent }) => {
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
@@ -80,10 +77,10 @@ export const Default: Story = {
 			expect.stringContaining("practice-edit"),
 		);
 	},
-};
+});
 
 /** One section folds by its heading button and opens again; header and title stay. */
-export const FoldsASection: Story = {
+export const FoldsASection = meta.story({
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		const button = panel.getByRole("button", { name: SHEET_SECTIONS.state });
@@ -97,10 +94,10 @@ export const FoldsASection: Story = {
 		await expect(button).toHaveAttribute("aria-expanded", "true");
 		await expect(content).not.toHaveAttribute("hidden");
 	},
-};
+});
 
 /** Every version of the definition in its history: what changed, and when what it checks changed. */
-export const Versions: Story = {
+export const Versions = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		const history = within(panel.getByRole("list", { name: "History" }));
@@ -112,13 +109,13 @@ export const Versions: Story = {
 		await expect(history.getAllByText(/What a review checks changed/u)).toHaveLength(1);
 		panel.getByText("Current version");
 	},
-};
+});
 
 /**
  * A practice edited in the practice repository: each version read from it names the commit, and the
  * link to Practice setup opens the practice, which says why it has no editor there.
  */
-export const EditedInRepository: Story = {
+export const EditedInRepository = meta.story({
 	args: {
 		practice: {
 			status: "ready",
@@ -147,20 +144,20 @@ export const EditedInRepository: Story = {
 		await expect(open.getAttribute("href")).not.toContain("practice-edit");
 		await expect(panel.queryByRole("link", { name: "Edit in Practice setup" })).toBeNull();
 	},
-};
+});
 
 /** The versions could not be read: the definition still stands. */
-export const VersionsFailed: Story = {
+export const VersionsFailed = meta.story({
 	args: { versions: { status: "error", error: new Error("Network down"), onRetry: fn() } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText(/the versions of this practice/u);
 		panel.getByRole("heading", { name: SHEET_SECTIONS.what });
 	},
-};
+});
 
 /** A saved history fold does not hide a failed version read. */
-export const FoldedVersionsFail: Story = {
+export const FoldedVersionsFail = meta.story({
 	play: async ({ args, mount, userEvent }) => {
 		await mount();
 		let panel = within(await settledDrawerPanel());
@@ -196,10 +193,10 @@ export const FoldedVersionsFail: Story = {
 		await userEvent.click(restored);
 		await expect(restored).toHaveAttribute("aria-expanded", "true");
 	},
-};
+});
 
 /** A practice the workspace no longer has says so. */
-export const NoLongerInTheWorkspace: Story = {
+export const NoLongerInTheWorkspace = meta.story({
 	args: {
 		practice: {
 			status: "ready",
@@ -211,29 +208,29 @@ export const NoLongerInTheWorkspace: Story = {
 		const panel = within(await settledDrawerPanel());
 		panel.getByText("This workspace no longer has this practice.");
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { practice: { status: "loading" }, versions: { status: "loading" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.queryByRole("heading", { name: SHEET_SECTIONS.what })).toBeNull();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { practice: { status: "error", error: new Error("Network down"), onRetry: retryPractice } },
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
 		await expect(retryPractice).toHaveBeenCalled();
 	},
-};
+});
 
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
 	},
-};
+});

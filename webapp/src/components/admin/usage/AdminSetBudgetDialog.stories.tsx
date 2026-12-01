@@ -1,11 +1,11 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectAmountRejected } from "@/stories/budget-amount-field";
 
 import { AdminSetBudgetDialog } from "./AdminSetBudgetDialog";
 
-const meta = {
+const meta = preview.meta({
 	component: AdminSetBudgetDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -29,14 +29,11 @@ const meta = {
 		onOpenChange: fn(),
 		onSubmit: fn(),
 	},
-} satisfies Meta<typeof AdminSetBudgetDialog>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const WithExistingCap = meta.story();
 
-export const WithExistingCap: Story = {};
-
-export const Uncapped: Story = {
+export const Uncapped = meta.story({
 	args: {
 		workspace: {
 			workspaceSlug: "sandbox",
@@ -53,14 +50,14 @@ export const Uncapped: Story = {
 			instancePaused: false,
 		},
 	},
-};
+});
 
-export const Pending: Story = {
+export const Pending = meta.story({
 	args: { isPending: true },
-};
+});
 
 /** The server refused the amount; its reason sits at the field. */
-export const ServerRejectionSitsAtTheField: Story = {
+export const ServerRejectionSitsAtTheField = meta.story({
 	args: { serverError: "Monthly budget must not exceed 99999999.99." },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
@@ -69,10 +66,10 @@ export const ServerRejectionSitsAtTheField: Story = {
 		await expect(field).toHaveAttribute("aria-invalid", "true");
 		await expect(field).toHaveAccessibleDescription(/must not exceed/iu);
 	},
-};
+});
 
 /** The caller names the field and the button; an empty amount is refused with the caller's words. */
-export const PassesItsFieldAndButtonCopyThrough: Story = {
+export const PassesItsFieldAndButtonCopyThrough = meta.story({
 	// The dialog is portalled, so {@link expectAmountRejected} queries the document, not the canvas.
 	play: async ({ args }) =>
 		expectAmountRejected({
@@ -82,4 +79,4 @@ export const PassesItsFieldAndButtonCopyThrough: Story = {
 			reason: /enter an amount/iu,
 			onSubmit: args.onSubmit,
 		}),
-};
+});

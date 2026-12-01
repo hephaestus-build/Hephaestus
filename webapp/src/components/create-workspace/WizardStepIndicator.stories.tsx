@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import { WizardStepIndicator } from "./WizardStepIndicator";
 
@@ -7,7 +7,7 @@ import { WizardStepIndicator } from "./WizardStepIndicator";
  * Shows three steps (Connect, Select group, Configure) with
  * completed, current, and future states.
  */
-const meta = {
+const meta = preview.meta({
 	component: WizardStepIndicator,
 	tags: ["autodocs"],
 	parameters: {
@@ -33,28 +33,25 @@ const meta = {
 			</div>
 		),
 	],
-} satisfies Meta<typeof WizardStepIndicator>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Step 1 active — no completed steps.
  */
-export const Step1Connect: Story = {
+export const Step1Connect = meta.story({
 	args: { currentStep: 1 },
-};
+});
 
 /**
  * Step 2 active — step 1 shows a completed checkmark.
  */
-export const Step2SelectGroup: Story = {
+export const Step2SelectGroup = meta.story({
 	args: { currentStep: 2 },
-};
+});
 
 /**
  * Step 3 active — steps 1 and 2 show completed checkmarks.
  */
-export const Step3Configure: Story = {
+export const Step3Configure = meta.story({
 	args: { currentStep: 3 },
-};
+});

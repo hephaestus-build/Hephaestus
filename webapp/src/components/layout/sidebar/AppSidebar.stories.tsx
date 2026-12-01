@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
 
@@ -19,7 +19,7 @@ const mockWorkspace = {
 	linkHosts: [] as string[],
 } as const;
 
-const meta = {
+const meta = preview.meta({
 	component: AppSidebar,
 	parameters: {
 		layout: "fullscreen",
@@ -41,12 +41,9 @@ const meta = {
 			</SidebarProvider>
 		),
 	],
-} satisfies Meta<typeof AppSidebar>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const RegularUser: Story = {
+export const RegularUser = meta.story({
 	args: {
 		isAdmin: false,
 		context: "main",
@@ -69,13 +66,13 @@ export const RegularUser: Story = {
 		const navigation = canvas.getByRole("navigation", { name: "Primary" });
 		await expect(within(navigation).getByRole("link", { name: "Activity" })).toBeVisible();
 	},
-};
+});
 
 /**
  * Collapsed to icons on a desktop, the workspace button shows only the avatar but still says which
  * workspace it is: the name and login stay readable to a screen reader, whether the avatar loads or not.
  */
-export const Collapsed: Story = {
+export const Collapsed = meta.story({
 	decorators: [
 		(Story) => (
 			<SidebarProvider defaultOpen={false} className="w-full max-w-[16rem]">
@@ -100,11 +97,11 @@ export const Collapsed: Story = {
 			).toBeVisible(),
 		);
 	},
-};
+});
 
 /** Collapsed with no workspace, a member's button still says there is none, and stays unavailable. */
-export const CollapsedNoWorkspace: Story = {
-	decorators: Collapsed.decorators,
+export const CollapsedNoWorkspace = meta.story({
+	decorators: Collapsed.input.decorators,
 	args: {
 		isAppAdmin: false,
 		workspaces: [],
@@ -115,11 +112,11 @@ export const CollapsedNoWorkspace: Story = {
 		await expect(empty).toBeDisabled();
 		await expect(empty.getBoundingClientRect().width).toBeLessThanOrEqual(48);
 	},
-};
+});
 
 /** Collapsed with no workspace, an instance admin's button still says that it creates one. */
-export const CollapsedNoWorkspaceAppAdmin: Story = {
-	decorators: Collapsed.decorators,
+export const CollapsedNoWorkspaceAppAdmin = meta.story({
+	decorators: Collapsed.input.decorators,
 	args: {
 		isAppAdmin: true,
 		workspaces: [],
@@ -130,9 +127,9 @@ export const CollapsedNoWorkspaceAppAdmin: Story = {
 		await expect(create).toBeEnabled();
 		await expect(create.getBoundingClientRect().width).toBeLessThanOrEqual(48);
 	},
-};
+});
 
-export const WorkspaceAdminUser: Story = {
+export const WorkspaceAdminUser = meta.story({
 	args: {
 		isAdmin: true,
 		isAppAdmin: false,
@@ -151,9 +148,9 @@ export const WorkspaceAdminUser: Story = {
 		);
 		await expect(canvas.queryByText("Instance administration")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const AdminUser: Story = {
+export const AdminUser = meta.story({
 	args: {
 		isAdmin: true,
 		isAppAdmin: true,
@@ -163,9 +160,9 @@ export const AdminUser: Story = {
 	play: async ({ canvas }) => {
 		canvas.getByText("Administration");
 	},
-};
+});
 
-export const AdminContext: Story = {
+export const AdminContext = meta.story({
 	args: {
 		isAppAdmin: true,
 		context: "admin",
@@ -183,9 +180,9 @@ export const AdminContext: Story = {
 		}
 		await expect(content.scrollWidth).toBeLessThanOrEqual(content.clientWidth);
 	},
-};
+});
 
-export const AdminContextNoWorkspace: Story = {
+export const AdminContextNoWorkspace = meta.story({
 	args: {
 		isAppAdmin: true,
 		context: "admin",
@@ -198,32 +195,32 @@ export const AdminContextNoWorkspace: Story = {
 		await expect(canvas.getByRole("link", { name: "Back to app" })).toHaveAttribute("href", "/");
 		await expect(canvas.queryByText(/no workspace/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const PracticeReviewsOff: Story = {
+export const PracticeReviewsOff = meta.story({
 	args: {
 		activeWorkspace: { ...mockWorkspace, practicesEnabled: false },
 		workspaces: [{ ...mockWorkspace, practicesEnabled: false }],
 	},
-};
+});
 
-export const NoWorkspace: Story = {
+export const NoWorkspace = meta.story({
 	args: {
 		workspaces: [],
 		activeWorkspace: undefined,
 	},
-};
+});
 
-export const LoadingWorkspaces: Story = {
+export const LoadingWorkspaces = meta.story({
 	args: {
 		workspaces: [],
 		activeWorkspace: undefined,
 		workspacesLoading: true,
 	},
-};
+});
 
 /** A non-member, or a workspace with no conversation model ready yet: the other entries stay. */
-export const ConversationHidden: Story = {
+export const ConversationHidden = meta.story({
 	args: {
 		showConversation: false,
 	},
@@ -231,9 +228,9 @@ export const ConversationHidden: Story = {
 		await expect(canvas.queryByRole("link", { name: /Ask Hephaestus/u })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "Activity" })).toBeVisible();
 	},
-};
+});
 
-export const InstanceWorkspaceAdministration: Story = {
+export const InstanceWorkspaceAdministration = meta.story({
 	args: {
 		isAppAdmin: true,
 		isAdmin: true,
@@ -260,9 +257,9 @@ export const InstanceWorkspaceAdministration: Story = {
 		);
 		await expect(canvas.queryByText("AET")).not.toBeInTheDocument();
 	},
-};
+});
 
-export const InstanceAdministrationLoading: Story = {
+export const InstanceAdministrationLoading = meta.story({
 	args: {
 		isAppAdmin: true,
 		showConversation: false,
@@ -278,10 +275,10 @@ export const InstanceAdministrationLoading: Story = {
 		await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("AET")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The details did not load for a reason a second read can fix, so the sidebar offers one. */
-export const InstanceAdministrationUnavailable: Story = {
+export const InstanceAdministrationUnavailable = meta.story({
 	args: {
 		isAppAdmin: true,
 		showConversation: false,
@@ -300,22 +297,22 @@ export const InstanceAdministrationUnavailable: Story = {
 		await expect(canvas.queryByText("AET")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("No workspace")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A refused read says so and offers no retry, which would be refused again. */
-export const InstanceAdministrationRefused: Story = {
+export const InstanceAdministrationRefused = meta.story({
 	args: {
-		...InstanceAdministrationUnavailable.args,
+		...InstanceAdministrationUnavailable.input.args,
 		administrationWorkspaceError: { error: { status: 403 }, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You do not have access to the workspace details")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** Shared pages stay available when the workspace does not run practice reviews. */
-export const PracticesOff: Story = {
+export const PracticesOff = meta.story({
 	args: { activeWorkspace: { ...mockWorkspace, practicesEnabled: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link", { name: "Practice profile" })).not.toBeInTheDocument();
@@ -324,14 +321,14 @@ export const PracticesOff: Story = {
 		).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "Workspace activity" })).toBeVisible();
 	},
-};
+});
 
 /**
  * An admin keeps the Practices section when practices are off: Review settings is where they are
  * turned on, Practice setup is where the workspace adopts practices first, and past reviews stay
  * readable.
  */
-export const PracticesOffAdmin: Story = {
+export const PracticesOffAdmin = meta.story({
 	args: { isAdmin: true, activeWorkspace: { ...mockWorkspace, practicesEnabled: false } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link", { name: "Practice profile" })).not.toBeInTheDocument();
@@ -341,11 +338,11 @@ export const PracticesOffAdmin: Story = {
 			"/w/aet/admin/practices/review",
 		);
 	},
-};
+});
 
-export const CollapsedWorkspaceAdmin: Story = {
-	args: WorkspaceAdminUser.args,
-	decorators: Collapsed.decorators,
+export const CollapsedWorkspaceAdmin = meta.story({
+	args: WorkspaceAdminUser.input.args,
+	decorators: Collapsed.input.decorators,
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("separator")).toHaveLength(2);
 		for (const separator of canvas.getAllByRole("separator")) {
@@ -356,4 +353,4 @@ export const CollapsedWorkspaceAdmin: Story = {
 			"/w/aet/admin/teams",
 		);
 	},
-};
+});

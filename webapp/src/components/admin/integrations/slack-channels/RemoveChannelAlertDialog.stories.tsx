@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 
@@ -22,7 +22,7 @@ const active: SlackMonitoredChannel = {
  *
  * The alert dialog is portalled, so the plays query the document rather than the story canvas.
  */
-const meta = {
+const meta = preview.meta({
 	component: RemoveChannelAlertDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -31,13 +31,10 @@ const meta = {
 		onOpenChange: fn(),
 		onConfirm: fn(),
 	},
-} satisfies Meta<typeof RemoveChannelAlertDialog>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** Data was collected — the erase is gated by typing the stable channel ID. */
-export const TypeToConfirm: Story = {
+export const TypeToConfirm = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		dialog.getByText(/all messages collected/iu);
@@ -57,10 +54,10 @@ export const TypeToConfirm: Story = {
 			reason: "Course finished",
 		});
 	},
-};
+});
 
 /** A wrong ID marks the field invalid and says so — it does not silently do nothing. */
-export const ConfirmMismatch: Story = {
+export const ConfirmMismatch = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const input = dialog.getByLabelText(/to confirm/iu);
@@ -77,10 +74,10 @@ export const ConfirmMismatch: Story = {
 		await expect(input).toHaveAttribute("aria-invalid", "false");
 		await expect(dialog.queryByText(/that does not match/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** PENDING — nothing was ever collected, so the copy says so and there is no gate. */
-export const NothingCollected: Story = {
+export const NothingCollected = meta.story({
 	args: { channel: { ...active, consentState: "PENDING", consentAnnouncedAt: null } },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -93,10 +90,10 @@ export const NothingCollected: Story = {
 			reason: undefined,
 		});
 	},
-};
+});
 
 /** FAILED — activation never completed, so nothing was collected; same lighter copy as PENDING. */
-export const ActivationFailed: Story = {
+export const ActivationFailed = meta.story({
 	args: { channel: { ...active, consentState: "FAILED", consentAnnouncedAt: null } },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
@@ -109,12 +106,12 @@ export const ActivationFailed: Story = {
 			reason: undefined,
 		});
 	},
-};
+});
 
 /** Closed — nothing is rendered until a channel is selected for removal. */
-export const Closed: Story = {
+export const Closed = meta.story({
 	args: { channel: null },
 	play: async () => {
 		await expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { bundledGuidance, bundledPractice } from "@/stories/practice-guidance-story-mock-data";
 import { largestLabelSize, precedes } from "@/test/dom";
@@ -19,7 +19,7 @@ const wordsOnly = {
  * only its area waits or fails. There is no toggle: the introduction is short enough to stay, and
  * the longer guide is a tab of the level rather than a disclosure here.
  */
-const meta = {
+const meta = preview.meta({
 	component: PracticeIntro,
 	parameters: { layout: "padded" },
 	args: { practice: bundledPractice, guidance: ready },
@@ -28,17 +28,14 @@ const meta = {
 		guidance: { control: false },
 	},
 	tags: ["autodocs"],
-} satisfies Meta<typeof PracticeIntro>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Why the practice matters, then the picture with what good looks like directly under it as its
  * caption. The picture has no frame and starts at the text column's edge; it stops at the width that
  * draws its labels at the size of the words around it.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const lead = canvas.getByText(bundledPractice.whyItMatters);
 		await expect(lead).toBeVisible();
@@ -60,23 +57,23 @@ export const Default: Story = {
 		await expect(canvas.queryByText("What good looks like")).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
-};
+});
 
 /** A practice with words and no picture: what good looks like stands under its own label. */
-export const WordsOnly: Story = {
+export const WordsOnly = meta.story({
 	args: { guidance: wordsOnly },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "What good looks like" })).toBeVisible();
 		await expect(canvas.getByText(bundledPractice.whatGoodLooksLike)).toBeVisible();
 		await expect(canvas.queryByRole("figure")).toBeNull();
 	},
-};
+});
 
 /**
  * The words show at once. A slow picture gets its shape after a second, so a quick one never
  * flashes a placeholder.
  */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { guidance: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(bundledPractice.whyItMatters)).toBeVisible();
@@ -85,10 +82,10 @@ export const Loading: Story = {
 		await expect(canvas.queryByRole("heading", { name: "What good looks like" })).toBeNull();
 		await canvas.findByText("Loading the picture for this practice…", undefined, { timeout: 3000 });
 	},
-};
+});
 
 /** The picture failed: one quiet sentence and a retry where it would be, and the words stay. */
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		guidance: { status: "error", error: new Error("Unavailable"), onRetry: fn() },
 	},
@@ -103,10 +100,10 @@ export const LoadFailed: Story = {
 		).toBe(true);
 		await expect(canvas.getByRole("button", { name: "Try again" })).toBeVisible();
 	},
-};
+});
 
 /** The catalog has nothing to say about the practice and it has no picture, so nothing is drawn. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: {
 		practice: { whyItMatters: null, whatGoodLooksLike: null },
 		guidance: wordsOnly,
@@ -114,12 +111,12 @@ export const Empty: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("region", { name: "Introduction" })).toBeNull();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /** At 320px the picture scales down with the column; nothing leaves it. */
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -127,4 +124,4 @@ export const MobileReflow: Story = {
 		await expect(region.scrollWidth).toBeLessThanOrEqual(region.clientWidth);
 		await expect(canvas.getByRole("img", { name: bundledGuidance.visual.alt })).toBeVisible();
 	},
-};
+});

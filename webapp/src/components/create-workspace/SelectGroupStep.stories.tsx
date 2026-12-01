@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import preview from "#.storybook/preview";
 
 import { SelectGroupStep } from "./SelectGroupStep";
 import { makeGroup, withWizardState } from "./stories-utils";
@@ -20,7 +20,7 @@ const sampleGroups = [
  * Displays a searchable list of GitLab groups with radio selection,
  * avatars, and visibility badges.
  */
-const meta = {
+const meta = preview.meta({
 	component: SelectGroupStep,
 	parameters: {
 		layout: "centered",
@@ -40,43 +40,40 @@ const meta = {
 		),
 	],
 	tags: ["autodocs"],
-} satisfies Meta<typeof SelectGroupStep>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Default state with multiple groups, none selected.
  */
-export const Default: Story = {};
+export const Default = meta.story();
 
 /**
  * A group is pre-selected (highlighted row).
  */
-export const WithSelection: Story = {
+export const WithSelection = meta.story({
 	decorators: [withWizardState({ step: 2, groups: sampleGroups, selectedGroup: hephaestusGroup })],
-};
+});
 
 /**
  * Empty groups list — shows the "no groups found" message.
  */
-export const EmptyGroups: Story = {
+export const EmptyGroups = meta.story({
 	decorators: [withWizardState({ step: 2, groups: [] })],
-};
+});
 
 /**
  * Single group available.
  */
-export const SingleGroup: Story = {
+export const SingleGroup = meta.story({
 	decorators: [withWizardState({ step: 2, groups: [hephaestusGroup] })],
-};
+});
 
 const VISIBILITIES = ["public", "internal", "private"];
 
 /**
  * Many groups to demonstrate scroll behavior.
  */
-export const ManyGroups: Story = {
+export const ManyGroups = meta.story({
 	decorators: [
 		withWizardState({
 			step: 2,
@@ -87,16 +84,16 @@ export const ManyGroups: Story = {
 			),
 		}),
 	],
-};
+});
 
 /**
  * Groups without avatar URLs — shows fallback initials.
  */
-export const NoAvatars: Story = {
+export const NoAvatars = meta.story({
 	decorators: [
 		withWizardState({
 			step: 2,
 			groups: sampleGroups.map((g) => ({ ...g, avatarUrl: undefined })),
 		}),
 	],
-};
+});

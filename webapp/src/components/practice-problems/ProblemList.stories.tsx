@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { Problem, ProblemSummary } from "@/api/types.gen";
 import { reviewResultDetail } from "@/components/admin/practice-reviews/fixtures";
@@ -38,7 +38,7 @@ function problemItems(canvas: {
 	return [...canvas.getByRole("list", { name: "Problems" }).children];
 }
 
-const meta = {
+const meta = preview.meta({
 	component: ProblemList,
 	parameters: {
 		layout: "padded",
@@ -49,13 +49,10 @@ const meta = {
 		problems,
 		evidence: (problem: Problem) => <ResultEvidence citations={problem.citations} />,
 	},
-} satisfies Meta<typeof ProblemList>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** The operator's result sheet: each problem in full, in recorded order, with its evidence. */
-export const Full: Story = {
+export const Full = meta.story({
 	play: async ({ canvas }) => {
 		const items = problemItems(canvas);
 		await expect(items).toHaveLength(problems.length);
@@ -63,20 +60,20 @@ export const Full: Story = {
 		await expect(items[0]).toHaveTextContent(first.summary.trim());
 		await expectNoPageOverflow();
 	},
-};
+});
 
 /** A list read sends severity and summary only, so the card has no evidence and no next step. */
-export const SummariesOnly: Story = {
+export const SummariesOnly = meta.story({
 	args: { problems: summaries },
 	play: async ({ canvas }) => {
 		const items = problemItems(canvas);
 		await expect(items).toHaveLength(summaries.length);
 		await expect(canvas.queryByText("Next step")).toBeNull();
 	},
-};
+});
 
 /** Hidden evidence keeps each problem and its severity, and says that the rest is hidden. */
-export const EvidenceHidden: Story = {
+export const EvidenceHidden = meta.story({
 	args: {
 		problems: hidden,
 		evidence: (problem: Problem) => <ResultEvidence citations={problem.citations} hidden />,
@@ -86,10 +83,10 @@ export const EvidenceHidden: Story = {
 		await expect(items).toHaveLength(hidden.length);
 		await expect(canvas.getAllByText("Evidence hidden")).toHaveLength(hidden.length);
 	},
-};
+});
 
 /** Twenty problems stay one readable column at every width. */
-export const Many: Story = {
+export const Many = meta.story({
 	args: {
 		problems: Array.from({ length: 20 }, (_, index) => ({
 			...first,
@@ -101,4 +98,4 @@ export const Many: Story = {
 		await expect(problemItems(canvas)).toHaveLength(20);
 		await expectNoPageOverflow();
 	},
-};
+});

@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
@@ -13,7 +13,7 @@ import { WorkspaceLlmUsagePage } from "./WorkspaceLlmUsagePage";
 
 const capped = withOwnProvider(usageReport());
 
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceLlmUsagePage,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
@@ -27,12 +27,9 @@ const meta = {
 		now: new Date(STORY_NOW),
 		onEditOwnProviderCap: fn(),
 	},
-} satisfies Meta<typeof WorkspaceLlmUsagePage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Ready: Story = {
+export const Ready = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "AI usage" })).toBeVisible();
 		await expect(
@@ -40,9 +37,9 @@ export const Ready: Story = {
 		).toStrictEqual(["Spend this month", "By use", "By day"]);
 		canvas.getByRole("region", { name: "Spend this month" });
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { view: { status: "loading" } },
 	play: async ({ canvas }) => {
 		const table = await canvas.findByRole("table", { name: "AI spend by use" });
@@ -50,9 +47,9 @@ export const Loading: Story = {
 		// The skeleton must not claim the landmarks the report will own.
 		await expect(canvas.queryByRole("region", { name: /spend/u })).toBeNull();
 	},
-};
+});
 
-export const RetryableServerError: Story = {
+export const RetryableServerError = meta.story({
 	args: {
 		view: {
 			status: "error",
@@ -65,9 +62,9 @@ export const RetryableServerError: Story = {
 		const { view } = args;
 		await expect(view.status === "error" && view.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const ForbiddenError: Story = {
+export const ForbiddenError = meta.story({
 	args: {
 		view: {
 			status: "error",
@@ -78,9 +75,9 @@ export const ForbiddenError: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Retry" })).toBeNull();
 	},
-};
+});
 
-export const MobileReflow: Story = {
+export const MobileReflow = meta.story({
 	args: {
 		view: {
 			status: "ready",
@@ -105,4 +102,4 @@ export const MobileReflow: Story = {
 		await expectNoPageOverflow();
 		await expectTablesScrollInPlace(canvasElement);
 	},
-};
+});

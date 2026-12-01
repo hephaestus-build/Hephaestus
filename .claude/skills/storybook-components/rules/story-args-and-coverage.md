@@ -42,7 +42,7 @@ Cover a state that the parent owns in the parent's story.
 - **A `render` that ignores `args` disables the Controls panel**, which is most of a story's
   documentation value. Prefer `args` alone. When a story needs a wrapper, spread:
   `render: (args) => <Harness {...args} />`. Keep at least one story per file driven by meta args
-  (`export const Default: Story = {};`).
+  (`export const Default = meta.story();`).
 - **`autodocs` publishes the `component`'s props.** If the stories render a test harness, point `component` at the real component or drop `autodocs`.
   Do not publish the harness's props as if they were the API. A file that opts out says why in its meta
   (`webapp/src/components/admin/practice-editor/SortableCatalogTree.stories.tsx`).

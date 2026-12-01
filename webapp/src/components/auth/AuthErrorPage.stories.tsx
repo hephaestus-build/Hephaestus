@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -10,17 +10,14 @@ import { AuthErrorPage } from "./AuthErrorPage";
  * a code the page does not know, including one named like a built-in property, gets the generic
  * message.
  */
-const meta = {
+const meta = preview.meta({
 	component: AuthErrorPage,
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
 	args: { code: "oauth_failure", next: { kind: "sign-in" } },
-} satisfies Meta<typeof AuthErrorPage>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
 		await expect(
@@ -34,19 +31,19 @@ export const Default: Story = {
 			"/login",
 		);
 	},
-};
+});
 
-export const ProviderUnavailable: Story = {
+export const ProviderUnavailable = meta.story({
 	args: { code: "idp_unavailable" },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("heading", { level: 1, name: "Provider unavailable" }),
 		).toBeVisible();
 	},
-};
+});
 
 /** An instance admin blocked the account; the page says so instead of a generic sign-in failure. */
-export const AccountBlocked: Story = {
+export const AccountBlocked = meta.story({
 	args: { code: "account_blocked" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -54,10 +51,10 @@ export const AccountBlocked: Story = {
 		).toBeVisible();
 		await expect(canvas.getByText(/Ask your instance admin to unblock it/u)).toBeVisible();
 	},
-};
+});
 
 /** `toString` is on every object's prototype: the page must not read it as a known code. */
-export const UnknownCode: Story = {
+export const UnknownCode = meta.story({
 	args: { code: "toString" },
 	play: async ({ canvas }) => {
 		await expect(
@@ -67,19 +64,19 @@ export const UnknownCode: Story = {
 			"Try again. If it keeps failing, contact your instance operator.",
 		);
 	},
-};
+});
 
-export const NoCode: Story = {
+export const NoCode = meta.story({
 	args: { code: undefined },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("heading", { level: 1, name: "We could not sign you in" }),
 		).toBeVisible();
 	},
-};
+});
 
 /** Signed out since the refusal: sign in again, and come back to where connecting was headed. */
-export const StepUpSignedOut: Story = {
+export const StepUpSignedOut = meta.story({
 	args: { code: "step_up_required", next: { kind: "sign-in", returnTo: "/settings" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Back to sign in" })).toHaveAttribute(
@@ -87,12 +84,12 @@ export const StepUpSignedOut: Story = {
 			"/login?returnTo=/settings",
 		);
 	},
-};
+});
 
 const onConfirm = fn();
 
 /** Still signed in, only too long ago: confirm access here rather than bounce through sign-in. */
-export const StepUpSignedIn: Story = {
+export const StepUpSignedIn = meta.story({
 	args: { code: "step_up_required", next: { kind: "confirm-access", onConfirm } },
 	play: async ({ canvas }) => {
 		await expect(
@@ -105,14 +102,14 @@ export const StepUpSignedIn: Story = {
 		await expect(onConfirm).toHaveBeenCalledOnce();
 		await expect(canvas.queryByRole("link", { name: "Back to sign in" })).not.toBeInTheDocument();
 	},
-};
+});
 
-export const Dark: Story = { globals: { theme: "dark" } };
+export const Dark = meta.story({ globals: { theme: "dark" } });
 
 /** The longest description, at the narrowest supported width. */
-export const OnAPhone: Story = {
+export const OnAPhone = meta.story({
 	args: { code: "client_not_registered" },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: expectNoPageOverflow,
-};
+});

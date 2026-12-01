@@ -1,6 +1,6 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useState } from "react";
 import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { ProfileReview } from "@/api/types.gen";
 import {
@@ -36,17 +36,14 @@ const reviews: ProfileReview[] = [
 	},
 ];
 
-const meta = {
+const meta = preview.meta({
 	component: ReviewTimeline,
 	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: { reviews },
-} satisfies Meta<typeof ReviewTimeline>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const newest = canvas.getByRole("button", { name: /The refactor and the fix/u });
 		const earlier = canvas.getByRole("button", { name: /The question leaves out/u });
@@ -58,9 +55,9 @@ export const Default: Story = {
 		await expect(earlier).toHaveAttribute("aria-expanded", "false");
 		await expect(canvas.getAllByRole("list", { name: "Problems" })).toHaveLength(1);
 	},
-};
+});
 
-export const OnThePracticeLevel: Story = {
+export const OnThePracticeLevel = meta.story({
 	// The practice level opens one row on arrival, the newest (`observation-filter.ts`).
 	args: {
 		showPracticeName: false,
@@ -79,14 +76,14 @@ export const OnThePracticeLevel: Story = {
 		await expect(earlier).toHaveAttribute("aria-expanded", "true");
 		await expect(newest).toHaveAttribute("aria-expanded", "true");
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { reviews: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryAllByRole("listitem")).toHaveLength(0);
 	},
-};
+});
 
 function MovingTarget(args: ComponentProps<typeof ReviewTimeline>) {
 	const [target, setTarget] = useState(detailReview.results[0]?.id);
@@ -104,7 +101,7 @@ function MovingTarget(args: ComponentProps<typeof ReviewTimeline>) {
  * The row the rule opens moves when a filter or a link moves its target: the new target opens and
  * the old one closes, though both rows stay in the list.
  */
-export const ArrivalTargetMoves: Story = {
+export const ArrivalTargetMoves = meta.story({
 	args: { showPracticeName: false },
 	render: (args) => <MovingTarget {...args} />,
 	play: async ({ canvas, userEvent }) => {
@@ -120,4 +117,4 @@ export const ArrivalTargetMoves: Story = {
 			"false",
 		);
 	},
-};
+});

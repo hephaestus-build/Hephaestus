@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { OutlineCollection } from "@/api/types.gen";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
@@ -11,7 +11,7 @@ import { OutlineCollectionsSection } from "./OutlineCollectionsSection";
  * the lifecycle mutations are delegated to the container, so these stories mock the callbacks
  * with `fn()`. The Add collections dialog and its candidates come in as props too.
  */
-const meta = {
+const meta = preview.meta({
 	component: OutlineCollectionsSection,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -25,10 +25,7 @@ const meta = {
 		onAddOpenChange: fn(),
 		collectionCandidates: { isLoading: true, onRetry: fn() },
 	},
-} satisfies Meta<typeof OutlineCollectionsSection>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const engineering: OutlineCollection = {
 	id: "1",
@@ -67,7 +64,7 @@ const decisions: OutlineCollection = {
 };
 
 /** First run — no collections yet; the empty state offers an Add affordance. */
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { collections: [] },
 	play: async ({ canvas }) => {
 		canvas.getByText(/no collections mirrored yet/iu);
@@ -75,7 +72,7 @@ export const Empty: Story = {
 			canvas.getAllByRole("button", { name: /add collection/iu }).length,
 		).toBeGreaterThan(1);
 	},
-};
+});
 
 /**
  * Mixed list — an up-to-date collection and one still on its first sync pass.
@@ -83,7 +80,7 @@ export const Empty: Story = {
  * The table is management-only: no Documents column and no Last-synced column, because those are the
  * shared sync ledger's above this card, where they can be judged against the connection's cadence.
  */
-export const Populated: Story = {
+export const Populated = meta.story({
 	args: { collections: [engineering, decisions] },
 	play: async ({ canvas }) => {
 		canvas.getByText("Engineering");
@@ -98,15 +95,15 @@ export const Populated: Story = {
 		).not.toBeInTheDocument();
 		await expect(canvas.queryByText("87")).not.toBeInTheDocument();
 	},
-};
+});
 
 /** Loading — skeleton rows while the collection list resolves. */
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { isLoading: true, collections: [] },
-};
+});
 
 /** The collection-list query failed — the shared error alert with Retry, not the empty state. */
-export const LoadError: Story = {
+export const LoadError = meta.story({
 	args: {
 		collections: [],
 		error: { status: 503, title: "Service Unavailable", detail: "Outline sync is unavailable." },
@@ -118,20 +115,20 @@ export const LoadError: Story = {
 		canvas.getByText(/outline sync is unavailable/iu);
 		canvas.getByRole("button", { name: /^retry$/iu });
 	},
-};
+});
 
 /** The collection list was refused: it says so, offers no Retry, and lists no collection to remove. */
-export const Refused: Story = {
+export const Refused = meta.story({
 	args: { collections: [], error: { status: 403 }, onRetry: fn() },
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to the mirrored collections");
 		await expect(canvas.queryByRole("button", { name: /^retry$/iu })).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/no collections mirrored yet/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A failed refresh keeps the collections last read, and their actions, under the failure. */
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		collections: [engineering, decisions],
 		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
@@ -142,9 +139,9 @@ export const RefreshFailed: Story = {
 
 		await expect(canvas.getByRole("button", { name: /^retry$/iu })).toBeEnabled();
 	},
-};
+});
 
-export const RefreshRetrying: Story = {
+export const RefreshRetrying = meta.story({
 	args: {
 		collections: [engineering, decisions],
 		refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
@@ -156,10 +153,10 @@ export const RefreshRetrying: Story = {
 		);
 		canvas.getByRole("button", { name: /actions for engineering/iu });
 	},
-};
+});
 
 /** Remove opens from the row and names the collection, with the count it erases, as the list reads it. */
-export const Remove: Story = {
+export const Remove = meta.story({
 	args: { collections: [engineering, decisions] },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /actions for engineering/iu }));
@@ -174,4 +171,4 @@ export const Remove: Story = {
 		await userEvent.click(dialog.getByRole("button", { name: /^remove and erase$/iu }));
 		await waitFor(async () => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 	},
-};
+});

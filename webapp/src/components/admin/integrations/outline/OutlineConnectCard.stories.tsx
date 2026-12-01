@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
@@ -12,7 +12,7 @@ import { OutlineConnectCard } from "./OutlineConnectCard";
  * diagnostics, Sync/Cancel) lives in the shared `WorkspaceSyncStatusHeader` above this card on the real page, so
  * every story here is one immutable snapshot of connect / token / disconnect only.
  */
-const meta = {
+const meta = preview.meta({
 	component: OutlineConnectCard,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
@@ -22,10 +22,7 @@ const meta = {
 		onDisconnect: fn(),
 		onReplaceToken: fn(async () => true),
 	},
-} satisfies Meta<typeof OutlineConnectCard>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /** A token Outline accepts, whose key metadata it also lets us read. */
 const healthyToken = {
@@ -37,16 +34,16 @@ const healthyToken = {
 };
 
 /** Cold start — no prefilled server URL (a prefill would ship a self-host token to Outline Cloud). */
-export const Disconnected: Story = {
+export const Disconnected = meta.story({
 	args: { connected: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByLabelText(/server url/iu)).toHaveValue("");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
 	},
-};
+});
 
 /** Both fields have to be filled — the token alone leaves connect disabled. */
-export const DisconnectedReadyToConnect: Story = {
+export const DisconnectedReadyToConnect = meta.story({
 	args: { connected: false },
 	play: async ({ canvas }) => {
 		await userEvent.type(canvas.getByLabelText(/api token/iu), "ol_api_secret");
@@ -55,20 +52,20 @@ export const DisconnectedReadyToConnect: Story = {
 		await userEvent.type(canvas.getByLabelText(/server url/iu), "https://wiki.acme.dev");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeEnabled();
 	},
-};
+});
 
 /** Edge: a non-https server URL surfaces the format error and keeps connect disabled. */
-export const InvalidServerUrl: Story = {
+export const InvalidServerUrl = meta.story({
 	args: { connected: false },
 	play: async ({ canvas }) => {
 		await userEvent.type(canvas.getByLabelText(/server url/iu), "ftp://internal");
 		await expect(canvas.getByText(/enter an https:\/\/ url/iu)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
 	},
-};
+});
 
 /** Connect failed — the ProblemDetail message is anchored inline under the form. */
-export const ConnectError: Story = {
+export const ConnectError = meta.story({
 	args: {
 		connected: false,
 		errorMessage: "The Outline API rejected the token (401).",
@@ -76,13 +73,13 @@ export const ConnectError: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/rejected the token/iu)).toBeVisible();
 	},
-};
+});
 
 /**
  * This instance has not enabled Outline: the card offers no connect form, so no request can fail, and
  * it names the guide an operator follows to enable it.
  */
-export const NotEnabled: Story = {
+export const NotEnabled = meta.story({
 	args: { connected: false, notEnabled: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Outline is not enabled on this instance")).toBeVisible();
@@ -92,14 +89,14 @@ export const NotEnabled: Story = {
 			canvas.getByRole("link", { name: "enables the Outline integration (opens in a new tab)" }),
 		).toHaveAttribute("href", expect.stringMatching(/\/admin\/connect-outline$/u));
 	},
-};
+});
 
 /**
  * Connected and healthy — the linked instance is named and the stored token is accepted, with its
  * metadata and expiry. Health/freshness/webhook and the Sync controls are not here: they live in the
  * shared `WorkspaceSyncStatusHeader` above this card on the page.
  */
-export const Connected: Story = {
+export const Connected = meta.story({
 	args: {
 		connected: true,
 		connectionState: "ACTIVE",
@@ -116,10 +113,10 @@ export const Connected: Story = {
 		// The connection plane's Sync control is not in this card.
 		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A key created without an expiry — nothing to warn about, so it stays a muted fact. */
-export const TokenNeverExpires: Story = {
+export const TokenNeverExpires = meta.story({
 	args: {
 		connected: true,
 		connectionState: "ACTIVE",
@@ -130,13 +127,13 @@ export const TokenNeverExpires: Story = {
 		canvas.getByText(/never expires/iu);
 		await expect(canvas.queryByText(/cannot be rotated/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * Inside the 14-day window: Outline keys cannot be rotated through the API, so the only fix is a
  * human creating a fresh key and re-entering it. The UI says exactly that.
  */
-export const TokenExpiringSoon: Story = {
+export const TokenExpiringSoon = meta.story({
 	args: {
 		connected: true,
 		connectionState: "ACTIVE",
@@ -149,10 +146,10 @@ export const TokenExpiringSoon: Story = {
 		alert.getByText(/cannot be rotated through the api/iu);
 		alert.getByText(/settings → api keys/iu);
 	},
-};
+});
 
 /** Outline rejects the stored token: the mirror waits until an admin enters a new key, which keeps it. */
-export const TokenRejected: Story = {
+export const TokenRejected = meta.story({
 	args: {
 		connected: true,
 		connectionState: "ACTIVE",
@@ -164,10 +161,10 @@ export const TokenRejected: Story = {
 		canvas.getByText(/your collections and mirrored documents stay/iu);
 		await expect(canvas.queryByText(/expires in/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** A new key replaces the stored one on the same connection; nothing is disconnected. */
-export const ReplaceKey: Story = {
+export const ReplaceKey = meta.story({
 	args: {
 		connected: true,
 		connectionState: "ACTIVE",
@@ -182,10 +179,10 @@ export const ReplaceKey: Story = {
 		await expect(args.onReplaceToken).toHaveBeenCalledWith("ol_api_new");
 		await expect(args.onDisconnect).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** The replacement is under way: the field and the button wait for its answer. */
-export const ReplacingKey: Story = {
+export const ReplacingKey = meta.story({
 	args: {
 		connected: true,
 		connectionState: "ACTIVE",
@@ -200,10 +197,10 @@ export const ReplacingKey: Story = {
 		);
 		await expect(canvas.getByLabelText("Replace API key")).toBeDisabled();
 	},
-};
+});
 
 /** The server refused the key and says why, under the field. */
-export const ReplaceKeyRefused: Story = {
+export const ReplaceKeyRefused = meta.story({
 	args: {
 		connected: true,
 		connectionState: "ACTIVE",
@@ -215,13 +212,13 @@ export const ReplaceKeyRefused: Story = {
 		await expect(canvas.getByText(/belongs to another outline team/iu)).toBeVisible();
 		await expect(canvas.getByLabelText("Replace API key")).toHaveAttribute("aria-invalid", "true");
 	},
-};
+});
 
 /**
  * A scoped key cannot list itself, so Outline accepts it while telling us nothing about it —
  * we claim only what we know, and never guess an expiry.
  */
-export const TokenMetadataUnavailable: Story = {
+export const TokenMetadataUnavailable = meta.story({
 	args: {
 		connected: true,
 		connectionState: "ACTIVE",
@@ -234,10 +231,10 @@ export const TokenMetadataUnavailable: Story = {
 		await expect(canvas.queryByText(/expires in/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/last used/iu)).not.toBeInTheDocument();
 	},
-};
+});
 
 /** Connected — opening the disconnect dialog surfaces the erase warning + destructive confirm. */
-export const ConnectedDisconnectDialog: Story = {
+export const ConnectedDisconnectDialog = meta.story({
 	args: {
 		connected: true,
 		connectionState: "ACTIVE",
@@ -251,14 +248,14 @@ export const ConnectedDisconnectDialog: Story = {
 		within(dialog).getByText(/erases every mirrored document/iu);
 		within(dialog).getByRole("button", { name: /^disconnect outline$/iu });
 	},
-};
+});
 
 /**
  * The provider suspended the connection. The identity line lowercases nothing — it reads the wire enum
  * through `CONNECTION_STATE_LABEL` and drops the green check (spent only on ACTIVE). The consequence
  * ("Syncing is paused…") is explained by the shared `WorkspaceConnectionStateNotice` above this card on the page.
  */
-export const ConnectedButSuspended: Story = {
+export const ConnectedButSuspended = meta.story({
 	args: {
 		connected: true,
 		connectionState: "SUSPENDED",
@@ -273,10 +270,10 @@ export const ConnectedButSuspended: Story = {
 		canvas.getByText("To replace the API key, resume the Outline connection first.");
 		await expect(canvas.queryByLabelText("Replace API key")).toBeNull();
 	},
-};
+});
 
 /** Setup hasn't finished — the identity line states PENDING plainly, since it resolves on its own. */
-export const ConnectedButPending: Story = {
+export const ConnectedButPending = meta.story({
 	args: {
 		connected: true,
 		connectionState: "PENDING",
@@ -286,4 +283,4 @@ export const ConnectedButPending: Story = {
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline finishing setup · acme wiki/iu);
 	},
-};
+});

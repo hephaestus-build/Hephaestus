@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type {
 	WorkspaceAiModel,
@@ -83,15 +83,13 @@ const ready = {
 } satisfies WorkspaceOnboardingPageProps["state"];
 
 /** Equal, unselected choices; saving AI preferences never depends on connecting accounts. */
-const meta = {
+const meta = preview.meta({
 	component: WorkspaceOnboardingPage,
 	tags: ["autodocs"],
 	parameters: { layout: "fullscreen" },
 	args: { state: ready },
 	render: (args) => <Harness {...args} />,
-} satisfies Meta<typeof WorkspaceOnboardingPage>;
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 /**
  * Renders the page over its own `submission` and saved choice. A submit records the choice as
@@ -158,7 +156,7 @@ function cardOf(radio: HTMLElement) {
 	return card.getBoundingClientRect();
 }
 
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const radios = canvas.getAllByRole("radio");
 		await expect(radios).toHaveLength(3);
@@ -187,9 +185,9 @@ export const Default: Story = {
 			await expect(radio).not.toHaveAccessibleName(/smaller|strongest|faster|slower|capacity/iu);
 		}
 	},
-};
+});
 
-export const FirstVisit: Story = {
+export const FirstVisit = meta.story({
 	play: async ({ canvas }) => {
 		for (const name of [IN_HOUSE, CLOUD, CLOUD, NO_AI]) {
 			await expect(canvas.getByRole("radio", { name })).not.toBeChecked();
@@ -202,9 +200,9 @@ export const FirstVisit: Story = {
 		await expect(canvas.getByRole("heading", { name: /Connect your accounts/u })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Skip for now" })).toBeEnabled();
 	},
-};
+});
 
-export const AnswerAndContinue: Story = {
+export const AnswerAndContinue = meta.story({
 	args: { state: { ...ready, data: { ...welcome, links: [] } } },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
@@ -220,9 +218,9 @@ export const AnswerAndContinue: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("CLOUD");
 	},
-};
+});
 
-export const NoAi: Story = {
+export const NoAi = meta.story({
 	args: { state: { ...ready, data: { ...welcome, links: [] } } },
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toHaveAccessibleName(
@@ -233,9 +231,9 @@ export const NoAi: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("NO_AI");
 	},
-};
+});
 
-export const WorkspaceModels: Story = {
+export const WorkspaceModels = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -296,7 +294,7 @@ export const WorkspaceModels: Story = {
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
 		await expect(inHouse).toHaveAccessibleName(/Qwen3 through Logos/u);
 	},
-};
+});
 
 const SHARED_IN_HOUSE_MODEL = {
 	name: "Qwen3.5",
@@ -309,7 +307,7 @@ const SHARED_IN_HOUSE_MODEL = {
  * Both answers that permit AI can reach the same in-house model: an answer sets which models may
  * handle your work, not which one runs. The two cards differ only in what each answer permits.
  */
-export const SameModelUnderBothAnswers: Story = {
+export const SameModelUnderBothAnswers = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -351,9 +349,9 @@ export const SameModelUnderBothAnswers: Story = {
 		// The admin's declaration still says where this model runs, whichever answer reaches it.
 		await expect(within(models).getByText("In-house")).toBeVisible();
 	},
-};
+});
 
-export const ProviderOperatedLogos: Story = {
+export const ProviderOperatedLogos = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -392,9 +390,9 @@ export const ProviderOperatedLogos: Story = {
 		// Logos is where the requests go; the admin's declaration, not the mark, makes it cloud.
 		await expect(within(models).getByText("Cloud")).toBeVisible();
 	},
-};
+});
 
-export const KeyboardOnly: Story = {
+export const KeyboardOnly = meta.story({
 	args: { state: { ...ready, data: { ...welcome, links: [] } } },
 	play: async ({ canvas, userEvent, args }) => {
 		canvas.getByRole("radio", { name: IN_HOUSE }).focus();
@@ -405,9 +403,9 @@ export const KeyboardOnly: Story = {
 		await userEvent.keyboard("{Enter}");
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("NO_AI");
 	},
-};
+});
 
-export const RequiredLinkOpen: Story = {
+export const RequiredLinkOpen = meta.story({
 	args: { state: { ...ready, data: { ...welcome, aiChoice: "IN_HOUSE_ONLY" } } },
 	play: async ({ canvas, userEvent, args }) => {
 		const submit = canvas.getByRole("button", { name: "Save AI choice" });
@@ -425,9 +423,9 @@ export const RequiredLinkOpen: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Save and connect Slack" }));
 		await expect(readyArgs(args).onLink).toHaveBeenCalledWith("slack", "CLOUD");
 	},
-};
+});
 
-export const RequiredLinkBroken: Story = {
+export const RequiredLinkBroken = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -443,9 +441,9 @@ export const RequiredLinkBroken: Story = {
 			"Unavailable right now for Engineering team. You can continue without it.",
 		);
 	},
-};
+});
 
-export const OptionalLinksOnly: Story = {
+export const OptionalLinksOnly = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -462,13 +460,13 @@ export const OptionalLinksOnly: Story = {
 			canvas.getByText("Optional. You can do this later from User settings."),
 		).toBeVisible();
 	},
-};
+});
 
-export const NoLinks: Story = {
+export const NoLinks = meta.story({
 	args: { state: { ...ready, data: { ...welcome, links: [] } } },
-};
+});
 
-export const OptionUncovered: Story = {
+export const OptionUncovered = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -508,9 +506,9 @@ export const OptionUncovered: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Save AI choice" }));
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("IN_HOUSE_ONLY");
 	},
-};
+});
 
-export const ConversationNotCovered: Story = {
+export const ConversationNotCovered = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -547,13 +545,13 @@ export const ConversationNotCovered: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
 /**
  * Only practice reviews have a model here: the page speaks for itself instead of Hephaestus, and no card
  * promises Hephaestus in this workspace. The answer still holds in every workspace.
  */
-export const PracticeReviewsOnly: Story = {
+export const PracticeReviewsOnly = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -593,9 +591,9 @@ export const PracticeReviewsOnly: Story = {
 			),
 		).toBeVisible();
 	},
-};
+});
 
-export const NothingSetUp: Story = {
+export const NothingSetUp = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -615,9 +613,9 @@ export const NothingSetUp: Story = {
 		canvas.getByText(/Hephaestus can review your work against your team’s practices where set up/u);
 		await expect(canvas.queryByText("Hephaestus says:")).toBeNull();
 	},
-};
+});
 
-export const SavedChoiceUncovered: Story = {
+export const SavedChoiceUncovered = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -647,9 +645,9 @@ export const SavedChoiceUncovered: Story = {
 		await userEvent.click(canvas.getByRole("radio", { name: NO_AI }));
 		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeEnabled();
 	},
-};
+});
 
-export const ReturnVisit: Story = {
+export const ReturnVisit = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -682,13 +680,13 @@ export const ReturnVisit: Story = {
 		await expect(readyArgs(args).onLeave).toHaveBeenCalledOnce();
 		await expect(readyArgs(args).onSubmit).not.toHaveBeenCalled();
 	},
-};
+});
 
 /**
  * A member who skipped setup can still withdraw from AI: a return visit writes the answer alone and
  * never finishes setup, so an account the workspace requires does not gate Save.
  */
-export const ReturnVisitRequiredLinkOpen: Story = {
+export const ReturnVisitRequiredLinkOpen = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -713,9 +711,9 @@ export const ReturnVisitRequiredLinkOpen: Story = {
 		await userEvent.click(save);
 		await expect(readyArgs(args).onSubmit).toHaveBeenCalledWith("NO_AI");
 	},
-};
+});
 
-export const OAuthReturn: Story = {
+export const OAuthReturn = meta.story({
 	args: {
 		focus: "accounts",
 		state: { ...ready, data: { ...welcome, aiChoice: "IN_HOUSE_ONLY" } },
@@ -725,14 +723,14 @@ export const OAuthReturn: Story = {
 			expect(canvas.getByRole("region", { name: /Connect your accounts/u })).toHaveFocus(),
 		);
 	},
-};
+});
 
 /**
  * The round-trip that connected the last required account: the server now reports nothing owed, so
  * the page is a return visit and Hephaestus names the exit instead of leaving a disabled Save as the
  * only visible control.
  */
-export const OAuthReturnDone: Story = {
+export const OAuthReturnDone = meta.story({
 	args: {
 		focus: "accounts",
 		state: {
@@ -754,14 +752,14 @@ export const OAuthReturnDone: Story = {
 		await expect(canvas.getByRole("button", { name: "Back to workspace" })).toBeEnabled();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Save AI choice" }));
 	},
-};
+});
 
 /**
  * A member who answered in another workspace is never asked again: the saved answer is checked,
  * Hephaestus says it holds here, and only this workspace's required account link stands between them
  * and the workspace.
  */
-export const AnsweredElsewhere: Story = {
+export const AnsweredElsewhere = meta.story({
 	args: { state: { ...ready, data: { ...welcome, aiChoice: "CLOUD", links: [slack] } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
@@ -775,9 +773,9 @@ export const AnsweredElsewhere: Story = {
 			"Skipping does not save an answer selected above. Your saved choice (Cloud) stays in effect.",
 		);
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: { state: { ...ready, data: { ...welcome, links: [] } } },
 	render: (args) => <Harness {...args} afterSubmit={{ status: "saving", action: "save" }} />,
 	play: async ({ canvas, userEvent }) => {
@@ -795,9 +793,9 @@ export const Saving: Story = {
 		await expect(noAi).toBeChecked();
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Skip for now" }));
 	},
-};
+});
 
-export const SaveFailed: Story = {
+export const SaveFailed = meta.story({
 	args: { state: { ...ready, data: { ...welcome, links: [] } } },
 	render: (args) => (
 		<Harness
@@ -818,9 +816,9 @@ export const SaveFailed: Story = {
 		await waitFor(async () => expect(alert).toHaveFocus());
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toBeChecked();
 	},
-};
+});
 
-export const SkipFailed: Story = {
+export const SkipFailed = meta.story({
 	render: (args) => (
 		<Harness
 			{...args}
@@ -837,9 +835,9 @@ export const SkipFailed: Story = {
 			"We could not continue to your workspace",
 		);
 	},
-};
+});
 
-export const RefreshFailed: Story = {
+export const RefreshFailed = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -856,9 +854,9 @@ export const RefreshFailed: Story = {
 		}
 		await expect(refresh.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Your AI choice" })).toBeVisible();
@@ -866,9 +864,9 @@ export const Loading: Story = {
 		// Whether Hephaestus is set up here is not known yet, so the page does not speak as Hephaestus.
 		await expect(canvas.queryByText("Hephaestus says:")).toBeNull();
 	},
-};
+});
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: {
 		state: { status: "error", error: new Error("Unavailable"), onRetry: fn(), onLeave: fn() },
 	},
@@ -881,9 +879,9 @@ export const LoadFailed: Story = {
 		await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		await expect(canvas.getByRole("button", { name: "Back to workspace" })).toBeEnabled();
 	},
-};
+});
 
-export const Narrow: Story = {
+export const Narrow = meta.story({
 	args: {
 		state: {
 			...ready,
@@ -924,9 +922,9 @@ export const Narrow: Story = {
 		).toBeVisible();
 		await expectNoPageOverflow();
 	},
-};
+});
 
-export const Dark: Story = {
+export const Dark = meta.story({
 	globals: { theme: "dark" },
 	args: {
 		state: {
@@ -938,9 +936,9 @@ export const Dark: Story = {
 			},
 		},
 	},
-};
+});
 
-export const SaveNoAiBeforeConnecting: Story = {
+export const SaveNoAiBeforeConnecting = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: NO_AI }));
 		await expect(readyArgs(args).onSubmit).not.toHaveBeenCalled();
@@ -953,9 +951,9 @@ export const SaveNoAiBeforeConnecting: Story = {
 			"Skipping does not save an answer selected above. Your saved choice (No AI) stays in effect.",
 		);
 	},
-};
+});
 
-export const SkipWithoutSaving: Story = {
+export const SkipWithoutSaving = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		const skip = canvas.getByRole("button", { name: "Skip for now" });
@@ -966,9 +964,9 @@ export const SkipWithoutSaving: Story = {
 		await expect(readyArgs(args).onSubmit).not.toHaveBeenCalled();
 		await expect(readyArgs(args).onLeave).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const OptionalChoiceSkipped: Story = {
+export const OptionalChoiceSkipped = meta.story({
 	args: {
 		state: { ...ready, data: { ...welcome, aiChoiceRequired: false, links: [] } },
 	},
@@ -977,4 +975,4 @@ export const OptionalChoiceSkipped: Story = {
 			"Skipping does not save an answer selected above. Without an answer, a workspace that does not require one may use a model that does not say how it handles data.",
 		);
 	},
-};
+});

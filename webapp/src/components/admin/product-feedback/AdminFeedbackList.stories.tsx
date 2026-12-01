@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import type { FeedbackItem } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -20,17 +20,14 @@ import {
 	waitingForModelFeedback,
 } from "./fixtures";
 
-const meta = {
+const meta = preview.meta({
 	component: AdminFeedbackList,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
 	args: { pendingIds: new Set<string>(), onTriage: fn(), onFile: fn() },
 	argTypes: { pendingIds: { control: false } },
 	tags: ["autodocs"],
-} satisfies Meta<typeof AdminFeedbackList>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 const ready = (
 	items: FeedbackItem[],
@@ -38,7 +35,7 @@ const ready = (
 	onPageChange = fn(),
 ) => ({ status: "ready" as const, items, filter, page: 0, totalPages: 1, onPageChange });
 
-export const Open: Story = {
+export const Open = meta.story({
 	args: { state: ready(openFeedback, "OPEN") },
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getAllByText("Bug")).toHaveLength(1);
@@ -55,13 +52,13 @@ export const Open: Story = {
 		}
 		await expect(args.onTriage).toHaveBeenCalledWith(bugReport, true);
 	},
-};
+});
 
 /**
  * Hephaestus is still working, so an admin has nothing to press. The card says what the reporter
  * sees: that the report can become public, and when.
  */
-export const OnItsWay: Story = {
+export const OnItsWay = meta.story({
 	args: { state: ready([draftingFeedback], "IN_FLIGHT") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Drafting")).toBeVisible();
@@ -78,10 +75,10 @@ export const OnItsWay: Story = {
 		await expect(canvas.queryByRole("button", { name: "Mark resolved" })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: "File on GitHub" })).not.toBeInTheDocument();
 	},
-};
+});
 
 /** The model is busy with other work: the card says so, and a private report names no public time. */
-export const WaitingForModel: Story = {
+export const WaitingForModel = meta.story({
 	args: { state: ready([waitingForModelFeedback], "IN_FLIGHT") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Private")).toBeVisible();
@@ -92,13 +89,13 @@ export const WaitingForModel: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/becomes? a public issue/u)).not.toBeInTheDocument();
 	},
-};
+});
 
 /**
  * A held report shows when it becomes public and the model's draft: the title in view, the text
  * on request.
  */
-export const Held: Story = {
+export const Held = meta.story({
 	args: { state: ready([heldFeedback], "IN_FLIGHT") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Public soon")).toBeVisible();
@@ -115,17 +112,17 @@ export const Held: Story = {
 		);
 		await expectSettledVisible(await canvas.findByText(heldFeedback.draftDescription));
 	},
-};
+});
 
-export const NothingOnItsWay: Story = {
+export const NothingOnItsWay = meta.story({
 	args: { state: ready([], "IN_FLIGHT") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing on its way")).toBeVisible();
 	},
-};
+});
 
 /** An admin sees the issue, also a private one, with the words the reporter sees. */
-export const OnGitHub: Story = {
+export const OnGitHub = meta.story({
 	args: { state: ready([filedPublicFeedback, filedPrivateFeedback], "ON_GITHUB") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /public issue #412/u })).toBeVisible();
@@ -144,23 +141,23 @@ export const OnGitHub: Story = {
 			canvas.getByRole("button", { name: "The issue as filed: Report about session handling" }),
 		).toBeVisible();
 	},
-};
+});
 
 /** A closed issue says how it was closed, in the reporter's words. */
-export const Closed: Story = {
+export const Closed = meta.story({
 	args: { state: ready([closedPublicFeedback], "RESOLVED") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/Filed as/u)).toHaveTextContent(
 			/Filed as public issue #398 \(opens in a new tab\) · Closed as done$/u,
 		);
 	},
-};
+});
 
 /**
  * A private issue whose reporter allowed a public one after it was filed: the reason recorded then
  * no longer holds, so the card says what does.
  */
-export const PrivateAllowedPublic: Story = {
+export const PrivateAllowedPublic = meta.story({
 	args: { state: ready([privateAllowedFeedback], "ON_GITHUB") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Private")).toBeVisible();
@@ -170,17 +167,17 @@ export const PrivateAllowedPublic: Story = {
 		).toBeVisible();
 		await expect(canvas.queryByText(/not marked public/u)).not.toBeInTheDocument();
 	},
-};
+});
 
-export const NothingOnGitHub: Story = {
+export const NothingOnGitHub = meta.story({
 	args: { state: ready([], "ON_GITHUB") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No open issues")).toBeVisible();
 	},
-};
+});
 
 /** A saved report that a destination can take now. */
-export const CanFile: Story = {
+export const CanFile = meta.story({
 	args: { state: ready([{ ...bugReport, canFile: true }], "OPEN") },
 	play: async ({ canvas, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "File on GitHub" }));
@@ -189,19 +186,19 @@ export const CanFile: Story = {
 		await userEvent.click(confirm.getByRole("button", { name: "File on GitHub" }));
 		await expect(args.onFile).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** Its author was told only about the admins, so it moves as written and no model reads it. */
-export const SavedBeforeDisclosure: Story = {
+export const SavedBeforeDisclosure = meta.story({
 	args: { state: ready([{ ...bugReport, canFile: true, savedBeforeDisclosure: true }], "OPEN") },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "File on GitHub" }));
 		const confirm = within(await screen.findByRole("alertdialog"));
 		await expectSettledVisible(confirm.getByText(/No AI model reads it/u));
 	},
-};
+});
 
-export const Filing: Story = {
+export const Filing = meta.story({
 	args: {
 		state: ready([{ ...bugReport, canFile: true }], "OPEN"),
 		filingIds: new Set([bugReport.id]),
@@ -212,18 +209,18 @@ export const Filing: Story = {
 			"true",
 		);
 	},
-};
+});
 
-export const Resolved: Story = {
+export const Resolved = meta.story({
 	args: { state: ready(resolvedFeedback, "RESOLVED") },
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText(/Resolved by Ada Lovelace/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Reopen" }));
 		await expect(args.onTriage).toHaveBeenCalledWith(resolvedBugReport, false);
 	},
-};
+});
 
-export const Saving: Story = {
+export const Saving = meta.story({
 	args: {
 		state: ready(openFeedback, "OPEN"),
 		pendingIds: new Set([bugReport.id]),
@@ -235,33 +232,33 @@ export const Saving: Story = {
 		);
 		await expect(canvas.getAllByRole("button", { name: "Mark resolved" })).toHaveLength(3);
 	},
-};
+});
 
-export const Empty: Story = {
+export const Empty = meta.story({
 	args: { state: ready([], "OPEN") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing waits for you")).toBeVisible();
 	},
-};
+});
 
-export const EmptyAll: Story = {
+export const EmptyAll = meta.story({
 	args: { state: ready([], "ALL") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No feedback yet")).toBeVisible();
 	},
-};
+});
 
-export const Loading: Story = {
+export const Loading = meta.story({
 	args: { state: { status: "loading" } },
-};
+});
 
-export const Error: Story = {
+export const Error = meta.story({
 	args: { state: { status: "error", error: new TypeError("Failed to fetch"), onRetry: fn() } },
-};
+});
 
 /** Full report text, the browser string and the issue copy wrap on a narrow screen. */
-export const Reflow: Story = {
+export const Reflow = meta.story({
 	args: { state: ready([heldFeedback, filedPrivateFeedback], "ALL") },
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-};
+});

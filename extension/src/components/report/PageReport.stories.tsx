@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import {
 	HISTORICAL_ROW,
@@ -35,7 +35,7 @@ const ADMIN_ON_GITHUB = {
  * page draws around the frame (`content/report.css`), then the frame's content in the provider's
  * neutrals (`parameters.provider`, GitHub unless a story says otherwise).
  */
-const meta = {
+const meta = preview.meta({
 	component: PageReport,
 	tags: ["autodocs"],
 	parameters: { layout: "fullscreen", provider: "github" },
@@ -60,10 +60,7 @@ const meta = {
 		onChooseWorkspace: fn(),
 		onAction: fn(),
 	},
-} satisfies Meta<typeof PageReport>;
-
-export default meta;
-type Story = StoryObj<typeof meta>;
+});
 
 function resultRows(section: HTMLElement) {
 	return within(section)
@@ -84,7 +81,7 @@ function row(canvasElement: HTMLElement): HTMLElement {
  * A developer on their pull request: the line says how many comments Hephaestus posted for them and
  * when the work was reviewed, with the one action beside it. Everyone sees this first, admins too.
  */
-export const Default: Story = {
+export const Default = meta.story({
 	play: async ({ canvas, canvasElement, args }) => {
 		const toggle = canvas.getByRole("button", { expanded: false });
 		await expect(toggle).toHaveAccessibleName(
@@ -100,13 +97,13 @@ export const Default: Story = {
 		await userEvent.click(toggle);
 		await expect(args.onToggle).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /**
  * Every state's collapsed line is one height, and carries the Hephaestus mark, so the page, which
  * can measure the frame, learns nothing from it, and nothing here passes for the provider's own status.
  */
-export const OneHeightInEveryState: Story = {
+export const OneHeightInEveryState = meta.story({
 	render: (args) => {
 		const states: Partial<PageReportProps>[] = [
 			{ state: { status: "loading" } },
@@ -137,14 +134,14 @@ export const OneHeightInEveryState: Story = {
 			await expect(status.querySelector("img")).not.toBeNull();
 		}
 	},
-};
+});
 
 /**
  * Opened, the report is flat, as a merge request report's second level: the way to each comment,
  * then what the review concluded about the reader's work, then when and where the rest is. Only the
  * line opens and closes; nothing inside opens further, and no heading repeats what the line says.
  */
-export const Opened: Story = {
+export const Opened = meta.story({
 	args: { expanded: true },
 	play: async ({ canvas }) => {
 		// The line is the only disclosure.
@@ -193,10 +190,10 @@ export const Opened: Story = {
 		await expect(canvas.queryByRole("link", { name: /Review details/u })).toBeNull();
 		await expect(canvas.getAllByRole("button", { name: "Request review" })).toHaveLength(1);
 	},
-};
+});
 
 /** On the changes, a comment on lines comes before the summary, as the reader is reading lines. */
-export const OnTheChanges: Story = {
+export const OnTheChanges = meta.story({
 	args: { expanded: true, state: { ...READY_ON_GITHUB, view: "changes" } },
 	play: async ({ canvas }) => {
 		const comments = within(canvas.getByRole("list", { name: "Comments for you" }));
@@ -204,10 +201,10 @@ export const OnTheChanges: Story = {
 		await expect(items[0]).toHaveTextContent("src/login/LoginScreen.tsx:12–18");
 		await expect(items.at(-1)).toHaveTextContent("Summary comment");
 	},
-};
+});
 
 /** No comment for the reader: the line says exactly that, and no empty list is drawn. */
-export const NoFeedbackForYou: Story = {
+export const NoFeedbackForYou = meta.story({
 	args: { expanded: true, feedback: { status: "ready", data: NO_FEEDBACK } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
@@ -216,9 +213,9 @@ export const NoFeedbackForYou: Story = {
 		await expect(canvas.queryByRole("list", { name: "Comments for you" })).toBeNull();
 		await expect(canvas.queryByText(/clean|all good|no problems/iu)).toBeNull();
 	},
-};
+});
 
-export const ReviewStatusUnavailable: Story = {
+export const ReviewStatusUnavailable = meta.story({
 	args: {
 		expanded: true,
 		state: { ...READY_ON_GITHUB, trace: null },
@@ -236,10 +233,10 @@ export const ReviewStatusUnavailable: Story = {
 		).toBeVisible();
 		await expect(canvas.getByText("No observations about your work here.")).toBeVisible();
 	},
-};
+});
 
 /** A newer server can send a value that this build has never heard of. The report still renders. */
-export const ValuesFromANewerServer: Story = {
+export const ValuesFromANewerServer = meta.story({
 	args: {
 		expanded: true,
 		feedback: {
@@ -263,9 +260,9 @@ export const ValuesFromANewerServer: Story = {
 		await expect(canvas.queryByText("Summary comment")).toBeNull();
 		await expect(canvas.getByText("Unknown", { exact: true })).toBeVisible();
 	},
-};
+});
 
-export const CommentsWithoutResults: Story = {
+export const CommentsWithoutResults = meta.story({
 	args: {
 		expanded: true,
 		results: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
@@ -274,13 +271,13 @@ export const CommentsWithoutResults: Story = {
 		await expect(canvas.getByRole("list", { name: "Comments for you" })).toBeVisible();
 		await expect(canvas.queryByRole("region", { name: "Your observations" })).toBeNull();
 	},
-};
+});
 
-export const FeedbackLoading: Story = {
+export const FeedbackLoading = meta.story({
 	args: { expanded: true, feedback: { status: "loading" }, results: { status: "loading" } },
-};
+});
 
-export const FeedbackFailed: Story = {
+export const FeedbackFailed = meta.story({
 	args: {
 		expanded: true,
 		feedback: {
@@ -295,9 +292,9 @@ export const FeedbackFailed: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const ResultsFailed: Story = {
+export const ResultsFailed = meta.story({
 	args: {
 		expanded: true,
 		results: {
@@ -311,10 +308,10 @@ export const ResultsFailed: Story = {
 		await expect(args.onRetryResults).toHaveBeenCalledOnce();
 		await expect(args.onRetry).not.toHaveBeenCalled();
 	},
-};
+});
 
 /** Problem details stay in the web app; the report lists summaries without expansion. */
-export const ProblemsUnderAResult: Story = {
+export const ProblemsUnderAResult = meta.story({
 	args: {
 		expanded: true,
 		results: { status: "ready", data: { ...OWN_PAGE, rows: [NOT_MET_ROW, MET_ROW], total: 2 } },
@@ -330,13 +327,13 @@ export const ProblemsUnderAResult: Story = {
 		await expect(within(results).queryByRole("button", { name: /problem/iu })).toBeNull();
 		await expect(within(results).queryByRole("link")).toBeNull();
 	},
-};
+});
 
 /**
  * Each row says only what is known about it: a current row says nothing, an unverifiable one says why. A row
  * from a server that sends no reason says only what every reason shares.
  */
-export const ObservationsThatCannotBeChecked: Story = {
+export const ObservationsThatCannotBeChecked = meta.story({
 	args: {
 		expanded: true,
 		results: {
@@ -370,10 +367,10 @@ export const ObservationsThatCannotBeChecked: Story = {
 			"We cannot check this observation against the current work.",
 		);
 	},
-};
+});
 
 /** A long first page: the first rows, the rest on request, and what the page holds said plainly. */
-export const ManyResults: Story = {
+export const ManyResults = meta.story({
 	args: { expanded: true, results: { status: "ready", data: LONG_PAGE } },
 	play: async ({ canvas }) => {
 		const results = canvas.getByRole("region", { name: "Your observations" });
@@ -382,9 +379,9 @@ export const ManyResults: Story = {
 		await expect(resultRows(results)).toHaveLength(25);
 		await expect(within(results).getByText("Showing the 25 most severe of 40.")).toBeVisible();
 	},
-};
+});
 
-export const ReviewRunning: Story = {
+export const ReviewRunning = meta.story({
 	args: { activity: "RUNNING", expanded: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
@@ -392,10 +389,10 @@ export const ReviewRunning: Story = {
 		);
 		await expect(canvas.getByRole("button", { name: "Request review" })).toBeVisible();
 	},
-};
+});
 
 /** A partial review must not imply an outcome for practices it did not cover, nor that it stopped. */
-export const ReviewIncomplete: Story = {
+export const ReviewIncomplete = meta.story({
 	args: {
 		expanded: true,
 		state: {
@@ -409,9 +406,9 @@ export const ReviewIncomplete: Story = {
 			/· review partial$/u,
 		);
 	},
-};
+});
 
-export const ReviewFailed: Story = {
+export const ReviewFailed = meta.story({
 	args: {
 		expanded: true,
 		state: {
@@ -428,9 +425,9 @@ export const ReviewFailed: Story = {
 		);
 		await expect(canvas.getByText("No completed practice review recorded.")).toBeVisible();
 	},
-};
+});
 
-export const MetWithoutSummary: Story = {
+export const MetWithoutSummary = meta.story({
 	args: {
 		expanded: true,
 		results: {
@@ -443,10 +440,10 @@ export const MetWithoutSummary: Story = {
 		await expect(resultRows(results)).toHaveLength(1);
 		await expect(resultRows(results)[0]).toHaveTextContent(/^Small, focused changesMet$/u);
 	},
-};
+});
 
 /** Admins see only their own results here; Review details opens all developers' records in the web app. */
-export const WorkspaceAdmin: Story = {
+export const WorkspaceAdmin = meta.story({
 	args: { state: ADMIN_ON_GITHUB, expanded: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /Review details/u })).toHaveAttribute(
@@ -456,20 +453,20 @@ export const WorkspaceAdmin: Story = {
 		await expect(canvas.queryByRole("button", { name: /Manage/u })).toBeNull();
 		await expect(canvas.getAllByRole("button", { expanded: true })).toHaveLength(1);
 	},
-};
+});
 
-export const Loading: Story = { args: { state: { status: "loading" }, expanded: true } };
+export const Loading = meta.story({ args: { state: { status: "loading" }, expanded: true } });
 
-export const LoadFailed: Story = {
+export const LoadFailed = meta.story({
 	args: { state: { status: "failed", message: "We could not reach Hephaestus." } },
 	play: async ({ canvas, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetry).toHaveBeenCalledOnce();
 	},
-};
+});
 
 /** Opened, a failure explains itself once and keeps the line's one Retry. */
-export const LoadFailedOpened: Story = {
+export const LoadFailedOpened = meta.story({
 	args: {
 		state: { status: "failed", message: "We could not reach Hephaestus." },
 		expanded: true,
@@ -478,10 +475,10 @@ export const LoadFailedOpened: Story = {
 		await expect(canvas.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not reach Hephaestus.");
 	},
-};
+});
 
 /** Chrome updated the extension ahead of the server: the report says so, and offers no retry. */
-export const ServerTooOld: Story = {
+export const ServerTooOld = meta.story({
 	args: {
 		state: {
 			status: "server-too-old",
@@ -497,9 +494,9 @@ export const ServerTooOld: Story = {
 		await expect(canvas.getByText(/ask your instance operator/u)).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).toBeNull();
 	},
-};
+});
 
-export const SignedOut: Story = {
+export const SignedOut = meta.story({
 	args: { state: { status: "signed-out", instanceHost: "hephaestus.build" }, expanded: true },
 	play: async ({ canvas, args }) => {
 		// The line's action is the only one; the explanation below does not repeat it.
@@ -507,13 +504,13 @@ export const SignedOut: Story = {
 		await userEvent.click(canvas.getByRole("button", { name: "Sign in" }));
 		await expect(args.onOpenSettings).toHaveBeenCalledOnce();
 	},
-};
+});
 
-export const NotConnected: Story = {
+export const NotConnected = meta.story({
 	args: { state: { status: "not-configured" }, expanded: true },
-};
+});
 
-export const NotAvailable: Story = {
+export const NotAvailable = meta.story({
 	args: {
 		state: { status: "not-found", instanceHost: "hephaestus.build", workLabel: "octo/app #1" },
 		expanded: true,
@@ -524,9 +521,9 @@ export const NotAvailable: Story = {
 		);
 		await expect(canvas.queryByRole("button", { name: /Request/u })).toBeNull();
 	},
-};
+});
 
-export const ChooseWorkspace: Story = {
+export const ChooseWorkspace = meta.story({
 	args: {
 		state: {
 			status: "choose-workspace",
@@ -543,13 +540,13 @@ export const ChooseWorkspace: Story = {
 		await userEvent.click(canvas.getByRole("radio", { name: "Research group" }));
 		await expect(args.onChooseWorkspace).toHaveBeenCalledWith("research");
 	},
-};
+});
 
 /**
  * At 320px (and so at 200% zoom on a 640px column) the report keeps its width for reading: no second
  * level indent, the request moved from the line to the report's end, and nothing scrolls sideways.
  */
-export const OnANarrowWindow: Story = {
+export const OnANarrowWindow = meta.story({
 	args: { expanded: true },
 	parameters: { reflow: true },
 	play: async ({ canvas, canvasElement }) => {
@@ -562,10 +559,10 @@ export const OnANarrowWindow: Story = {
 		)[0];
 		await expect(item === undefined ? "" : getComputedStyle(item).paddingLeft).toBe("16px");
 	},
-};
+});
 
 /** Wide, the second level lines up with the line's text past its status. */
-export const Indented: Story = {
+export const Indented = meta.story({
 	args: { expanded: true },
 	play: async ({ canvas }) => {
 		const item = within(canvas.getByRole("list", { name: "Comments for you" })).getAllByRole(
@@ -573,9 +570,9 @@ export const Indented: Story = {
 		)[0];
 		await expect(item === undefined ? "" : getComputedStyle(item).paddingLeft).toBe("48px");
 	},
-};
+});
 
-export const OnGitLabDark: Story = {
+export const OnGitLabDark = meta.story({
 	args: { state: READY, expanded: true, feedback: { status: "ready", data: NO_FEEDBACK } },
 	parameters: { provider: "gitlab" },
 	globals: { theme: "dark" },
@@ -587,10 +584,10 @@ export const OnGitLabDark: Story = {
 			"4px",
 		);
 	},
-};
+});
 
-export const OnGitHubDimmed: Story = {
+export const OnGitHubDimmed = meta.story({
 	args: { expanded: true },
 	parameters: { palette: "dark_dimmed" },
 	globals: { theme: "dark" },
-};
+});
