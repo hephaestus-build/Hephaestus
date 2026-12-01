@@ -155,7 +155,7 @@ export function openDialogPopup(): HTMLElement {
 
 /** A centred `fixed` popup hangs off *both* edges once it outgrows the viewport, and cannot be scrolled back. */
 export async function expectDialogFitsViewport(popup: HTMLElement = openDialogPopup()) {
-	// The layout box, not `getBoundingClientRect`: the `zoom-in-95` enter animation may still be
+	// The layout box, not `getBoundingClientRect`: the `scale-95` enter transition may still be
 	// mid-flight, and its 0.95 scale would let a slightly-too-big popup pass.
 	await expect(popup.offsetHeight).toBeLessThanOrEqual(window.innerHeight);
 	await expect(popup.offsetWidth).toBeLessThanOrEqual(window.innerWidth);

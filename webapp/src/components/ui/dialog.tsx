@@ -12,6 +12,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { DIALOG_MOTION } from "@/components/ui/popup-motion";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -53,17 +54,6 @@ function markFirstField(content: HTMLDivElement | null) {
 		field.dataset.autofocus = "";
 	}
 }
-
-/** `none` for a dialog the keyboard summons, such as the command palette, which appears at once. */
-const DIALOG_MOTION = {
-	default: {
-		backdrop:
-			"transition-opacity duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0",
-		content:
-			"transition-[opacity,scale] duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-95 motion-safe:data-starting-style:scale-95",
-	},
-	none: { backdrop: "", content: "" },
-} as const;
 
 function DialogContent({
 	className,

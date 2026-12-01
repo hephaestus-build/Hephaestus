@@ -6,6 +6,7 @@ import {
 import type { ComponentProps } from "react";
 
 import { cn } from "cn";
+import { POPUP_MOTION } from "@/components/ui/popup-motion";
 
 function HoverCard(props: ComponentProps<typeof HoverCardPrimitive>) {
 	return <HoverCardPrimitive {...props} />;
@@ -30,7 +31,8 @@ function HoverCardContent({
 			side={side}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 w-64 origin-(--transform-origin) rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-150 motion-safe:zoom-in-95 motion-safe:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+				"z-50 w-64 origin-(--transform-origin) rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden",
+				POPUP_MOTION,
 				className,
 			)}
 			{...props}

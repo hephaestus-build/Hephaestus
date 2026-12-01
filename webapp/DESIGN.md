@@ -310,7 +310,7 @@ A button scales to 0.97 while it is pressed (`:active`).
 
 **A popup moves by transitions on UI SDK's own states, not by keyframes.**
 It transitions from `data-starting-style` as it opens and to `data-ending-style` as it closes.
-`POPUP_MOTION` holds these classes for a positioned popup, and `DIALOG_MOTION` (`src/components/ui/dialog.tsx`) holds them for a dialog.
+`src/components/ui/popup-motion.tsx` holds these classes: `POPUP_MOTION` for a positioned popup, `DIALOG_MOTION` for a dialog.
 A dialog that the keyboard summons, such as the command palette, takes `motion="none"` on `DialogContent`.
 
 **A hover effect needs a pointer that can hover.**

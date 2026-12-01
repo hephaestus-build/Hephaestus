@@ -137,7 +137,7 @@ function DrawerContent({
 			{modal === true && (
 				// Dimmed but never blurred. A side panel earns its place over a page transition because
 				// the page behind stays legible; blurring it removes the only advantage.
-				<DrawerBackdrop className="min-h-dvh bg-scrim select-none" />
+				<DrawerBackdrop className="fixed inset-0 bg-scrim select-none" />
 			)}
 			<DrawerContentPrimitive
 				data-covered={covered ? "" : undefined}

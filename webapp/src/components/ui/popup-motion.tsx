@@ -36,4 +36,15 @@ const useInstant = () => useContext(Instant);
 const POPUP_MOTION =
 	"transition-[opacity,scale] duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-95 motion-safe:data-starting-style:scale-95 data-instant:transition-none";
 
-export { InstantProvider, POPUP_MOTION, useInstant, useInstantOpenChange };
+/** `none` for a dialog the keyboard summons, such as the command palette, which appears at once. */
+const DIALOG_MOTION = {
+	default: {
+		backdrop:
+			"transition-opacity duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0",
+		content:
+			"transition-[opacity,scale] duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:scale-95 motion-safe:data-starting-style:scale-95",
+	},
+	none: { backdrop: "", content: "" },
+} as const;
+
+export { DIALOG_MOTION, InstantProvider, POPUP_MOTION, useInstant, useInstantOpenChange };
