@@ -93,12 +93,21 @@ const linked: TreeItemData[] = [
 	{ value: "README.md", label: "README.md", href: "#README.md" },
 ];
 
-/** A leaf with `href` is a link: Enter follows it, and the branch above it stays a plain row. */
+/** A leaf with `href` is a link: Enter runs the tree's action on it, and a branch stays a plain row. */
 export const Links: Story = {
-	args: { items: linked, defaultExpanded: ["src"], mode: "none", onAction: fn() },
-	play: async ({ canvas }) => {
+	args: {
+		items: linked,
+		defaultExpanded: ["src"],
+		mode: "none",
+		// A caller routes the link itself; the story keeps the frame where it is.
+		onAction: fn((_value: string, details: { event?: Event }) => details.event?.preventDefault()),
+	},
+	play: async ({ args, canvas, userEvent }) => {
 		const readme = canvas.getByRole("treeitem", { name: "README.md" });
 		await expect(readme.querySelector("a")).toHaveAttribute("href", "#README.md");
+		readme.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onAction).toHaveBeenCalledWith("README.md", expect.anything());
 		await expect(
 			canvas.getByRole("treeitem", { name: "src" }).querySelector(":scope > * > a"),
 		).toBeNull();

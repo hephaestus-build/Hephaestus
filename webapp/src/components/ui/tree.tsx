@@ -70,8 +70,11 @@ function Tree<Mode extends TreeMode = "single">({
 			next: string[],
 			details: Parameters<NonNullable<typeof onExpandedChange>>[1],
 		) => {
-			setOwnExpanded(next);
+			// The caller may cancel the change, which then never reaches the tree.
 			onExpandedChange?.(next, details);
+			if (!details.canceled) {
+				setOwnExpanded(next);
+			}
 		},
 	};
 	if (windowed !== undefined) {
