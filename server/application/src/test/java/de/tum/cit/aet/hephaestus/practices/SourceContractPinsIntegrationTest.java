@@ -129,6 +129,28 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldSaveAnEditOfACustomizedCatalogPracticeAtTheCurrentContract() {
+        var document = first();
+        var customized = withCriteria(document.definition(), "Customized before the current contract");
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "customized-edit",
+                document.kind(),
+                customized,
+                null,
+                0,
+                null,
+                PracticeState.ACTIVE,
+                null,
+                "customized-edit"));
+
+        var edited = versions.append(practice, withCriteria(customized, "Edited after the current contract"), null);
+
+        assertThat(versions.definitionOf(edited).reads().contract())
+                .isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
+    }
+
+    @Test
     void shouldSaveAFolderOfThePracticeRepositoryAtTheCurrentContract() {
         var document = first();
         var folder = withCriteria(document.definition(), "Written in the practice repository");

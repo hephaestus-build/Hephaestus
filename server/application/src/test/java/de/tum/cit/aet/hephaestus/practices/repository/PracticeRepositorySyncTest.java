@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -166,6 +167,19 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
 
         verify(practices).moveToRepository(CONTEXT, "explain", document(CHANGED), COMMIT);
         assertThat(report.practices()).containsExactly(untried("explain", PracticeSyncStatus.UPDATED));
+    }
+
+    /** A folder that still pins the predecessor contract equals the version that its first change saved at 3.1.0. */
+    @Test
+    void shouldTakeAFolderOnThePredecessorContractAsUnchangedWhenItsSavedFormIsTheStoredVersion() {
+        var folder = DefinitionTestFixtures.onPredecessorContract(CHANGED);
+        practice("explain", CHANGED, PracticeEditedIn.REPOSITORY);
+        doReturn(CHANGED).when(pins).forEdit(folder);
+
+        var report = apply(Map.of("explain", valid(folder)));
+
+        verifyNoInteractions(practices);
+        assertThat(report.practices()).containsExactly(result("explain", PracticeSyncStatus.UNCHANGED));
     }
 
     /** The state after a sync is the input of the next one: a second sync of the same commit writes nothing. */

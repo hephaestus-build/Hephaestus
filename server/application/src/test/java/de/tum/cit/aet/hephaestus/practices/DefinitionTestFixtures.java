@@ -114,6 +114,22 @@ public final class DefinitionTestFixtures {
                 new PracticeGuidance(null, null, null, null, null));
     }
 
+    /** The definition as an instance saved it before source contract 3.1.0: the same sources, the predecessor pin. */
+    public static PracticeDefinition onPredecessorContract(PracticeDefinition original) {
+        return new PracticeDefinition(
+                original.name(),
+                original.reviewOn(),
+                original.appliesWhen(),
+                original.about(),
+                new PracticeReads("3.0.0", original.reads().sources()),
+                original.reviewedBy(),
+                original.criteria(),
+                original.script(),
+                original.scan(),
+                original.lineNotes(),
+                original.guidance());
+    }
+
     public static PracticeDefinition withAbout(PracticeDefinition original, @Nullable AboutRole about) {
         return new PracticeDefinition(
                 original.name(),
