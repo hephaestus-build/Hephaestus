@@ -8,9 +8,9 @@ export const APPLE = /Mac|iPhone|iPad|iPod/u.test(navigator.userAgent);
  * derive from `keys`, so no key is spelled twice. The keys use UI SDK's notation: `mod` is Command on
  * Apple platforms and Control elsewhere.
  *
- * The app listens with its own `keydown` listeners, not UI SDK's `shortcuts` registry. The registry
- * pauses page shortcuts only under UI SDK's own popups, and the feedback panel is still Base UI.
- * Its typing check also lets a plain letter through in a combobox or an open menu.
+ * The app listens with its own `keydown` listeners, not UI SDK's `shortcuts` registry: the registry's
+ * typing check lets a plain letter, such as G then a letter or `?`, through in a combobox or an open
+ * menu. The registry for the keys with a modifier alone would make two mechanisms of one.
  */
 export interface KeyboardShortcut {
 	/** One press, such as `["mod+k"]`, or two presses in a row, such as `["g", "p"]`. */

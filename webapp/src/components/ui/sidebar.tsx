@@ -18,6 +18,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { isShortcut, SIDEBAR_SHORTCUT } from "@/lib/keyboard-shortcuts";
 
 /**
  * ⚠️ Diverges from the shadcn registry — `shadcn add sidebar` restores the following; re-apply.
@@ -37,7 +38,6 @@ import { useIsMobile } from "@/hooks/use-mobile";
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
-const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 
 interface SidebarContextProps {
 	state: "expanded" | "collapsed";
@@ -102,8 +102,7 @@ function SidebarProvider({
 	useEffect(() => {
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (
-				event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-				(event.metaKey || event.ctrlKey) &&
+				isShortcut(event, SIDEBAR_SHORTCUT) &&
 				!(
 					event.target instanceof Element &&
 					event.target.closest("input, textarea, select, [contenteditable]") !== null
