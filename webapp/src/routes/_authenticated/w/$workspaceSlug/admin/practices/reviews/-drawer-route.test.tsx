@@ -276,7 +276,11 @@ describe("practice review levels", () => {
 		expect(entry.textContent).toContain(SEVERITY_DEFS[problem.severity].label);
 
 		await userEvent.click(entry);
-		await screen.findByRole("dialog", { name: problem.summary }, ROUTE_RENDER_WAIT);
+		// The trace level and the problem level opened over it both take the problem's summary as their title.
+		await waitFor(
+			() => expect(screen.getAllByRole("dialog", { name: problem.summary })).toHaveLength(2),
+			ROUTE_RENDER_WAIT,
+		);
 		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
 			`trace:problem:${problem.id}`,
 			`problem:${problem.id}`,
