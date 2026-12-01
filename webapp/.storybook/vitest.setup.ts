@@ -40,6 +40,12 @@ let consoleErrors: MockInstance | undefined;
 beforeEach(() => {
 	clearAllMocks();
 	consoleErrors = vi.spyOn(console, "error");
+	// The UI SDK keeps its live regions on the document, outside any story's canvas, and makes a new one
+	// on its next announcement when the old one is gone. Left in place, a region that an earlier story
+	// filled is a `status` in a story that proves it shows none, which then fails by test order.
+	for (const region of document.querySelectorAll("[data-ui-sdk-announcer]")) {
+		region.remove();
+	}
 });
 
 afterEach(() => {
