@@ -8,9 +8,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Which files a review covered, practice by practice. Only {@code SHOWN} carries rows: {@code HIDDEN} and
- * {@code UNAVAILABLE} carry empty lists and no counts. Files and excluded files each list at most 10,000 entries in path
- * order.
+ * Which files a review covered, practice by practice. Only {@code SHOWN} carries rows: {@code UNAVAILABLE} carries empty
+ * lists and no counts. A team review that the reader may not read answers as an unknown review, so this read never
+ * answers {@code HIDDEN}. Files and excluded files each list at most 10,000 entries in path order.
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ReviewFileCoverageDTO(
