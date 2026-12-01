@@ -15,9 +15,9 @@ import org.springframework.validation.annotation.Validated;
  * @param namespace The namespace of the backup CronJobs. The chart sets it to the release namespace with backups on.
  * @param cronJobs Names of the backup CronJobs, comma-separated. The chart sets them with backups on; unset, the server
  *     reads no schedule and reports no backup age.
- * @param coverage Who backs up the database. The chart sets it from postgresql.bundled, postgresql.backup.enabled and
- *     postgresql.backup.externallyManaged. Unset, as in local development and tests, it is EXTERNAL: only the chart
- *     knows that the bundled PostgreSQL has no backup, so only the chart reports NONE.
+ * @param coverage Who backs up the database. The chart sets it from whether it runs the bundled PostgreSQL, takes its
+ *     scheduled backups, or the operator backs the database up another way. Without it, the server reports a backup:
+ *     only the chart knows that a bundled database has none.
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.database.backup", ignoreUnknownFields = false)
