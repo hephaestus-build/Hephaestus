@@ -213,6 +213,18 @@ groups:
         annotations:
           summary: More than 10 % of a provider's events kept waiting over 5 minutes for 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A held context fence makes the workspace's answers retry their writes and model calls for about two minutes.
+      # A hold past half that window can fail answers, and the erasure that held it needs batching.
+      - alert: HephaestusConversationContextHeldLong
+        expr: >-
+          sum(increase(conversation_context_fence_hold_seconds_count{job="hephaestus"}[10m]))
+          - sum(increase(conversation_context_fence_hold_seconds_bucket{job="hephaestus",le="60.0"}[10m]))
+          > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: An erasure held a workspace's conversation context for over 60 seconds, so its answers may fail
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusWebhookPublishFailing
         expr: sum(increase(webhook_publish_total{job="hephaestus",outcome="failure"}[10m])) > 0
         for: 10m

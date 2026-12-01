@@ -28,6 +28,9 @@ public class ConversationContextFence {
     /** The longest exclusive hold that stays well inside a turn's retries of a busy model call. */
     private static final Duration HOLD_TARGET = Duration.ofSeconds(30);
 
+    /** Half a turn's retries of a busy model call: a longer hold can fail turns, and its alert fires. */
+    private static final Duration HOLD_ALERT = Duration.ofSeconds(60);
+
     private final ConversationRepository conversations;
     private final Timer holds;
 
@@ -35,7 +38,7 @@ public class ConversationContextFence {
         this.conversations = conversations;
         this.holds = Timer.builder(ConversationMetrics.CONTEXT_FENCE_HOLD)
                 .description("Time a transaction held a workspace's conversation context fence exclusively")
-                .serviceLevelObjectives(Duration.ofSeconds(1), Duration.ofSeconds(10), HOLD_TARGET)
+                .serviceLevelObjectives(Duration.ofSeconds(1), Duration.ofSeconds(10), HOLD_TARGET, HOLD_ALERT)
                 .register(registry);
     }
 
