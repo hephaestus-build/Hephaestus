@@ -228,6 +228,7 @@ An assessment is unavailable in these conditions:
 - The API does not answer, or it returns an error or an unparsable body.
 - The published evidence is older than the baseline or more than eight days old.
 - The published evidence is malformed or is for another repository.
+
 On `push`, the script reports the unavailable assessment as a warning and in the job summary, and the run remains green.
 An outage of the OpenSSF API says nothing about the pushed commit.
 The weekly run enforces the baseline again.
