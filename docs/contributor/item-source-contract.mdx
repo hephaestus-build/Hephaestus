@@ -131,8 +131,15 @@ The constraints with direct authoring consequences are:
   It cannot answer "is all of it here?".
   An author who asserts an absence asks exactly this question. Linked-work number extraction cannot establish that it found every relationship. Outline renders every
   permitted mirrored document and can report `COMPLETE` for that mirror scope, not upstream currentness.
-- Three sources cannot be logically empty — the pull-request, issue, and document core records.
+- Four sources cannot be logically empty — the pull-request, issue, and document core records, and the team work elements.
   Every other source may be validly empty.
+- The team work sources (`team.work.elements` and `team.work.supporting`) read the version that a team submitted, as this server stores it (ADR 0165).
+  They read no provider and never fetch the version's live link.
+  A review pins the version by its id. The source refuses every version that is not available, and every version of another item, kind or workspace, with `ITEM_REMOVED`.
+  The elements source stages the main snapshot's elements at the line numbers that the submission stored.
+  A snapshot that the capturing tool limited makes the source `PARTIAL`, so an absence claim needs a complete source.
+  A main snapshot without elements leaves the elements source unavailable, not empty.
+  Which person may read a team's work is the reader's check, not the source's.
 - The checks source (`scm.pull-request.checks`) carries `head_checks`, `head_check_runs`, and `merge_state_status` in `checks.json`.
   The core record carries none of these fields.
   It carries `head_check_runs` only when a read listed them for that head.
