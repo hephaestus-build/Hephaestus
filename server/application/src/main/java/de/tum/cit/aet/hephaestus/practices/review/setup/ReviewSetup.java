@@ -84,4 +84,8 @@ public class ReviewSetup {
 
     @Column(name = "removed_at")
     private @Nullable Instant removedAt;
+
+    /** The key of the offer call that made the setup, so that a repeat of the call makes no second one. */
+    @Column(name = "request_key", columnDefinition = "UUID")
+    private @Nullable UUID requestKey;
 }

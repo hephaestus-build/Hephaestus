@@ -195,6 +195,10 @@ tags:
     A workspace member's own team project acts: see where a join link leads, join through it, and leave a team. Every
      refusal of a link is the same answer. Every route answers 404 while team mentoring is off in the workspace.
   name: team-project-join
+- description: |-
+    A workspace admin offers a team project the practice that reviews its work (ADR 0165). Every route answers 404 while
+     team mentoring is off in the workspace, as the other team project routes do.
+  name: team-review-setup
 - name: workspace
 - name: workspace-onboarding
 - name: workspace-passkey-policy
@@ -7893,6 +7897,121 @@ paths:
       summary: Add a workspace member to a team project
       tags:
       - team-project
+  /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup:
+    delete:
+      description: The team has no setup until the next offer. A review that already
+        started keeps its setup.
+      operationId: withdrawTeamReviewSetup
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The team project has no review setup
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change got in the way (problem type concurrent-modification)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Withdraw a team project's review setup
+      tags:
+      - team-review-setup
+    post:
+      description: Each offer is a new setup and replaces the team's last one. A review
+        that already started keeps the setup it started with.
+      operationId: offerTeamReviewSetup
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OfferTeamReviewSetupRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamReviewSetup"
+          description: "The setup, new or offered earlier with the same request key,\
+            \ team and practice"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project or no such practice\
+            \ in use, or team mentoring is off"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request key offered another setup or one that has changed\
+            \ since, or another change got in the way (problem type concurrent-modification)"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Offer a team project one practice as its review setup
+      tags:
+      - team-review-setup
   /workspaces/{workspaceSlug}/config-audit:
     get:
       operationId: listWorkspaceConfigAuditEvents
@@ -24199,6 +24318,22 @@ components:
       - weeklyDigest
       - weeklyDigestAvailable
       - workspaceAlerts
+    OfferTeamReviewSetupRequest:
+      type: object
+      properties:
+        practiceId:
+          type: integer
+          format: int64
+          description: A practice of the workspace that is in use.
+          exclusiveMinimum: 0
+        requestKey:
+          type: string
+          format: uuid
+          description: "A new id for each offer. The same id, team and practice again\
+            \ answers with the same setup."
+      required:
+      - practiceId
+      - requestKey
     OffsetPageDTOAdminAccountView:
       type: object
       description: One numbered page of a list
@@ -32895,6 +33030,22 @@ components:
       required:
       - id
       - name
+    TeamReviewSetup:
+      type: object
+      description: "The review setup that a team project is offered: one version,\
+        \ which never changes what it names."
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The setup. A member submits work for review with it.
+        practiceId:
+          type: integer
+          format: int64
+          description: The practice that reviews the team's work.
+      required:
+      - id
+      - practiceId
     TeamSummary:
       type: object
       description: Lightweight summary of a team without member/repository details

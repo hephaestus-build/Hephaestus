@@ -302,6 +302,7 @@ export { makeMyProductFeedbackPrivate } from "./sdk/makeMyProductFeedbackPrivate
 export { markConversationRead } from "./sdk/markConversationRead.gen.js";
 export { moveCatalogPractice } from "./sdk/moveCatalogPractice.gen.js";
 export { movePractice } from "./sdk/movePractice.gen.js";
+export { offerTeamReviewSetup } from "./sdk/offerTeamReviewSetup.gen.js";
 export { previewGroupAdoption } from "./sdk/previewGroupAdoption.gen.js";
 export { previewPracticeAdoption } from "./sdk/previewPracticeAdoption.gen.js";
 export { previewReviewScope } from "./sdk/previewReviewScope.gen.js";
@@ -413,6 +414,7 @@ export { updateWorkspaceLlmBudget } from "./sdk/updateWorkspaceLlmBudget.gen.js"
 export { updateWorkspacePasskeyPolicy } from "./sdk/updateWorkspacePasskeyPolicy.gen.js";
 export { verifyPasskey } from "./sdk/verifyPasskey.gen.js";
 export { withdrawPublicUsage } from "./sdk/withdrawPublicUsage.gen.js";
+export { withdrawTeamReviewSetup } from "./sdk/withdrawTeamReviewSetup.gen.js";
 export { workspaceCreateLlmConnection } from "./sdk/workspaceCreateLlmConnection.gen.js";
 export { workspaceCreateLlmModel } from "./sdk/workspaceCreateLlmModel.gen.js";
 export { workspaceDeleteLlmConnection } from "./sdk/workspaceDeleteLlmConnection.gen.js";

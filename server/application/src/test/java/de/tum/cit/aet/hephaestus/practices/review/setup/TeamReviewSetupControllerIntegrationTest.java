@@ -1,0 +1,409 @@
+package de.tum.cit.aet.hephaestus.practices.review.setup;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewedItem;
+import de.tum.cit.aet.hephaestus.practices.spi.SetupReviewRequest;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** A workspace admin offers a team project one practice as its review setup, replaces it and withdraws it. */
+class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
+
+    private static final String ROUTE = "/workspaces/{slug}/admin/team-projects/{team}/review-setup";
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private WebTestClient client;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private TeamReviewSetupService teamSetups;
+
+    @Autowired
+    private SetupReviewRequests setupReviews;
+
+    @Autowired
+    private PracticeVersionService practiceVersions;
+
+    private Scenario course;
+    private String admin;
+    private long practice;
+    private UUID team;
+
+    @BeforeEach
+    void setUp() {
+        course = data.scenario();
+        teamMentoring(course, true);
+        admin = ReviewIntegrationData.memberToken(course);
+        practice = Objects.requireNonNull(course.practice().getId());
+        team = team(course, "Cups");
+    }
+
+    @Test
+    void shouldOfferAPracticeToATeamAsATeamSetupAndRecordIt() {
+        var setup = offered(team, practice, UUID.randomUUID());
+
+        assertThat(setup.practiceId()).isEqualTo(practice);
+        assertThat(jdbc.queryForMap(
+                        "SELECT workspace_id, name, item_kind, audience, enabled, removed_at FROM review_setup"
+                                + " WHERE id = ?",
+                        setup.id()))
+                .containsEntry("workspace_id", workspace(course))
+                .containsEntry("name", course.practice().getSlug())
+                .containsEntry("item_kind", course.practice().getKind().value())
+                .containsEntry("audience", "TEAM")
+                .containsEntry("enabled", true)
+                .containsEntry("removed_at", null);
+        assertThat(practicesOf(setup.id())).containsExactly(practice);
+        assertThat(teamsOf(setup.id())).containsExactly(team);
+        assertThat(standing(team)).containsExactly(setup.id());
+        assertThat(audit(team)).singleElement().satisfies(row -> {
+            assertThat(row).containsEntry("action", "UPDATED").containsEntry("workspace_id", workspace(course));
+            assertThat((String) row.get("new_value")).contains(setup.id().toString());
+        });
+    }
+
+    @Test
+    void shouldAnswerARepeatedOfferWithItsSetupAndWriteNothing() {
+        UUID key = UUID.randomUUID();
+        var first = offered(team, practice, key);
+
+        var again = offered(team, practice, key);
+
+        AuditedRequestCheck.acceptUnchanged(TeamReviewSetupController.class, "offer");
+        assertThat(again).isEqualTo(first);
+        assertThat(setupsOf(team)).containsExactly(first.id());
+        assertThat(audit(team)).hasSize(1);
+    }
+
+    @Test
+    void shouldRefuseARequestKeyThatOfferedAnotherPracticeOrAnotherTeam() {
+        UUID key = UUID.randomUUID();
+        var first = offered(team, practice, key);
+        long another = practice(course, PracticeState.ACTIVE);
+        UUID otherTeam = team(course, "Mugs");
+
+        offer(team, another, key).expectStatus().isEqualTo(409).expectBody(Void.class);
+        offer(otherTeam, practice, key).expectStatus().isEqualTo(409).expectBody(Void.class);
+
+        assertThat(standing(team)).containsExactly(first.id());
+        assertThat(setupsOf(otherTeam)).isEmpty();
+        assertThat(audit(team)).hasSize(1);
+        assertThat(audit(otherTeam)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseARequestKeyWhoseSetupWasReplacedOrWithdrawn() {
+        UUID replacedKey = UUID.randomUUID();
+        var replaced = offered(team, practice, replacedKey);
+        var current = offered(team, practice, UUID.randomUUID());
+        offer(team, practice, replacedKey).expectStatus().isEqualTo(409).expectBody(Void.class);
+
+        UUID otherTeam = team(course, "Mugs");
+        UUID withdrawnKey = UUID.randomUUID();
+        offered(otherTeam, practice, withdrawnKey);
+        withdraw(admin, otherTeam).expectStatus().isNoContent().expectBody(Void.class);
+        offer(otherTeam, practice, withdrawnKey).expectStatus().isEqualTo(409).expectBody(Void.class);
+
+        assertThat(removed(replaced.id())).isTrue();
+        assertThat(standing(team)).containsExactly(current.id());
+        assertThat(standing(otherTeam)).isEmpty();
+    }
+
+    @Test
+    void shouldReplaceTheLastSetupWithANewVersionAndKeepTheLastAsItWas() {
+        var first = offered(team, practice, UUID.randomUUID());
+        long next = practice(course, PracticeState.ACTIVE);
+
+        var second = offered(team, next, UUID.randomUUID());
+
+        assertThat(second.id()).isNotEqualTo(first.id());
+        assertThat(standing(team)).containsExactly(second.id());
+        assertThat(removed(first.id())).isTrue();
+        assertThat(practicesOf(first.id())).containsExactly(practice);
+        assertThat(teamsOf(first.id())).containsExactly(team);
+        assertThat(practicesOf(second.id())).containsExactly(next);
+        assertThat(audit(team)).hasSize(2).last().satisfies(row -> {
+            assertThat((String) row.get("old_value")).contains(first.id().toString());
+            assertThat((String) row.get("new_value")).contains(second.id().toString());
+        });
+    }
+
+    @Test
+    void shouldLeaveAReviewThatStartedOnTheLastSetupWithItAndStartNoMoreOnIt() {
+        var first = offered(team, practice, UUID.randomUUID());
+        var started = data.resultInSetup(course, ResultOutcome.MET, Instant.now(), "v1", first.id(), true);
+        UUID review = started.getReviewId();
+
+        var second = offered(team, practice, UUID.randomUUID());
+
+        assertThat(jdbc.queryForMap("SELECT setup_id, lineage_setup_id FROM review WHERE id = ?", review))
+                .containsEntry("setup_id", first.id())
+                .containsEntry("lineage_setup_id", first.id());
+        assertThat(practicesOf(first.id())).containsExactly(practice);
+        assertThat(jdbc.queryForObject(
+                        "SELECT ended_at IS NULL FROM result WHERE id = ?", Boolean.class, started.getId()))
+                .isTrue();
+        assertThatThrownBy(() -> setupReviews.request(new SetupReviewRequest(
+                        workspace(course),
+                        first.id(),
+                        new ReviewedItem.RepositoryCommit(
+                                Objects.requireNonNull(course.item().getId()), null, null),
+                        ReviewOrigin.REQUEST,
+                        UUID.randomUUID(),
+                        course.account().getId())))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        refusal ->
+                                assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.SETUP_UNAVAILABLE));
+        assertThat(standing(team)).containsExactly(second.id());
+    }
+
+    @Test
+    void shouldFindNoUnknownRemovedOrOtherWorkspaceTeam() {
+        Scenario other = data.scenario();
+        UUID elsewhere = team(other, "Cups");
+        UUID removedTeam = team(course, "Mugs");
+        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", removedTeam);
+
+        for (UUID target : List.of(UUID.randomUUID(), elsewhere, removedTeam)) {
+            offer(target, practice, UUID.randomUUID())
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+            withdraw(admin, target).expectStatus().isNotFound().expectBody(Void.class);
+            assertThat(setupsOf(target)).isEmpty();
+            assertThat(audit(target)).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldFindNoUnknownDraftOrOtherWorkspacePractice() {
+        long elsewhere = Objects.requireNonNull(data.scenario().practice().getId());
+        long draft = practice(course, PracticeState.DRAFT);
+
+        for (long target : List.of(Long.MAX_VALUE, elsewhere, draft)) {
+            offer(team, target, UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
+        }
+
+        assertThat(setupsOf(team)).isEmpty();
+        assertThat(audit(team)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAMemberWithoutTheAdminRoleAndACallerWithoutAToken() {
+        String member = "mock-jwt-member-" + data.member(workspace(course)).getId();
+
+        send(member, team, practice, UUID.randomUUID())
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        withdraw(member, team).expectStatus().isForbidden().expectBody(Void.class);
+        // Without a token the CSRF pair is needed, or the CSRF check answers first.
+        String csrf = TestAuthUtils.fetchCsrfToken(client);
+        client.post()
+                .uri(ROUTE, course.workspace().getWorkspaceSlug(), team)
+                .headers(TestAuthUtils.withCsrf(csrf))
+                .bodyValue(Map.of("practiceId", practice, "requestKey", UUID.randomUUID()))
+                .exchange()
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+
+        assertThat(setupsOf(team)).isEmpty();
+    }
+
+    @Test
+    void shouldAnswerBothRoutesWithNotFoundWhileTeamMentoringIsOffAndKeepTheSetup() {
+        var setup = offered(team, practice, UUID.randomUUID());
+        teamMentoring(course, false);
+
+        offer(team, practice, UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
+        withdraw(admin, team).expectStatus().isNotFound().expectBody(Void.class);
+
+        assertThat(standing(team)).containsExactly(setup.id());
+        assertThat(audit(team)).hasSize(1);
+    }
+
+    @Test
+    void shouldWithdrawTheSetupOnceAndAnswerARepeatWithoutARecord() {
+        var setup = offered(team, practice, UUID.randomUUID());
+
+        withdraw(admin, team).expectStatus().isNoContent().expectBody(Void.class);
+        withdraw(admin, team).expectStatus().isNoContent().expectBody(Void.class);
+        AuditedRequestCheck.acceptUnchanged(TeamReviewSetupController.class, "withdraw");
+
+        assertThat(standing(team)).isEmpty();
+        assertThat(removed(setup.id())).isTrue();
+        assertThat(practicesOf(setup.id())).containsExactly(practice);
+        assertThat(audit(team)).hasSize(2).last().satisfies(row -> {
+            assertThat((String) row.get("old_value")).contains(setup.id().toString());
+            assertThat((String) row.get("new_value")).doesNotContain(setup.id().toString());
+        });
+    }
+
+    @Test
+    void shouldRunTwoOffersToOneTeamOneAfterTheOtherAndLeaveOneSetup() throws Exception {
+        long next = practice(course, PracticeState.ACTIVE);
+        var held = new TeamReviewSetupDTO[1];
+        var holder = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> held[0] = teamSetups.offer(workspace(course), team, practice, UUID.randomUUID()));
+
+        var later = CompletableFuture.supplyAsync(() -> offered(team, next, UUID.randomUUID()));
+        holder.commitAfter(later);
+        var second = later.get(25, TimeUnit.SECONDS);
+
+        var first = Objects.requireNonNull(held[0]);
+        assertThat(standing(team)).containsExactly(second.id());
+        assertThat(removed(first.id())).isTrue();
+        assertThat(audit(team)).hasSize(2);
+    }
+
+    @Test
+    void shouldWaitForARemovalOfTheTeamAndThenFindNoTeam() throws Exception {
+        // The removal holds the team row as a staff removal does.
+        var holder = HeldTransaction.holdIn(
+                transactions, jdbc, () -> jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team));
+
+        var waiting = CompletableFuture.runAsync(() -> offer(team, practice, UUID.randomUUID())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class));
+        holder.commitAfter(waiting);
+        waiting.get(25, TimeUnit.SECONDS);
+
+        assertThat(setupsOf(team)).isEmpty();
+    }
+
+    private TeamReviewSetupDTO offered(UUID target, long practiceId, UUID key) {
+        return Objects.requireNonNull(offer(target, practiceId, key)
+                .expectStatus()
+                .isCreated()
+                .expectBody(TeamReviewSetupDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private WebTestClient.ResponseSpec offer(UUID target, long practiceId, UUID key) {
+        return send(admin, target, practiceId, key);
+    }
+
+    private WebTestClient.ResponseSpec send(String token, UUID target, long practiceId, UUID key) {
+        return client.post()
+                .uri(ROUTE, course.workspace().getWorkspaceSlug(), target)
+                .headers(headers -> headers.setBearerAuth(token))
+                .bodyValue(Map.of("practiceId", practiceId, "requestKey", key))
+                .exchange();
+    }
+
+    private WebTestClient.ResponseSpec withdraw(String token, UUID target) {
+        return client.delete()
+                .uri(ROUTE, course.workspace().getWorkspaceSlug(), target)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange();
+    }
+
+    private long practice(Scenario s, PracticeState state) {
+        return Objects.requireNonNull(transactions.execute(status -> practiceVersions
+                .create(new PracticeVersionService.NewPractice(
+                        workspace(s),
+                        "offer-" + UUID.randomUUID().toString().substring(0, 8),
+                        new ItemKind("scm.pull_request"),
+                        DefinitionTestFixtures.definition(),
+                        null,
+                        0,
+                        s.account().getId(),
+                        state,
+                        null,
+                        null))
+                .getId()));
+    }
+
+    private UUID team(Scenario s, String name) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, ?, now())",
+                id,
+                workspace(s),
+                name);
+        return id;
+    }
+
+    private void teamMentoring(Scenario s, boolean enabled) {
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", enabled, workspace(s));
+    }
+
+    private static long workspace(Scenario s) {
+        return Objects.requireNonNull(s.workspace().getId());
+    }
+
+    private List<@Nullable UUID> setupsOf(UUID target) {
+        return jdbc.queryForList(
+                "SELECT setup_id FROM review_setup_team WHERE team_id = ? ORDER BY setup_id", UUID.class, target);
+    }
+
+    private List<@Nullable UUID> standing(UUID target) {
+        return jdbc.queryForList(
+                "SELECT s.id FROM review_setup s JOIN review_setup_team t ON t.setup_id = s.id"
+                        + " WHERE t.team_id = ? AND s.removed_at IS NULL",
+                UUID.class,
+                target);
+    }
+
+    private List<@Nullable Long> practicesOf(UUID setup) {
+        return jdbc.queryForList("SELECT practice_id FROM review_setup_practice WHERE setup_id = ?", Long.class, setup);
+    }
+
+    private List<@Nullable UUID> teamsOf(UUID setup) {
+        return jdbc.queryForList("SELECT team_id FROM review_setup_team WHERE setup_id = ?", UUID.class, setup);
+    }
+
+    private boolean removed(UUID setup) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT removed_at IS NOT NULL FROM review_setup WHERE id = ?", Boolean.class, setup));
+    }
+
+    /** The team's audit rows, oldest first. */
+    private List<Map<String, @Nullable Object>> audit(UUID target) {
+        return jdbc.queryForList(
+                "SELECT workspace_id, action, old_value, new_value FROM config_audit_event"
+                        + " WHERE entity_type = 'TEAM_PROJECT' AND entity_id = ? ORDER BY occurred_at, id",
+                target.toString());
+    }
+}

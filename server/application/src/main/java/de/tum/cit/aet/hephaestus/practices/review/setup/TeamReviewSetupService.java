@@ -1,0 +1,111 @@
+package de.tum.cit.aet.hephaestus.practices.review.setup;
+
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
+import de.tum.cit.aet.hephaestus.practices.review.setup.ReviewSetupRepository.Offered;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * What a workspace admin offers a team project to review its work with (ADR 0165): one practice, as a team review
+ * setup. A setup is one version and never changes what it names. A new offer makes a new setup and removes the team's
+ * last one, so a review that already started keeps the setup and the practice it ran with.
+ *
+ * <p>Each change holds the workspace, reads the team mentoring setting again, and then holds the team, as the staff
+ * team routes do: a removal of the team, a purge and the setting turned off come before the change or after it. Two
+ * offers to one team run one after the other.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@Transactional
+public class TeamReviewSetupService {
+
+    private final ReviewSetupRepository setups;
+    private final ProjectTeamMembership teams;
+    private final WorkspaceLocks workspaceLocks;
+    private final WorkspaceQueries workspaces;
+    private final ConfigAuditPort audit;
+
+    /** The setup that the request key names, new or from an earlier call with the same team and practice. */
+    public TeamReviewSetupDTO offer(long workspaceId, UUID teamId, long practiceId, UUID requestKey) {
+        holdTeam(workspaceId, teamId);
+        var earlier = setups.findByRequestKey(workspaceId, requestKey);
+        if (earlier.isPresent()) return repeated(earlier.get(), teamId, practiceId);
+        var practice = setups.holdActivePractice(workspaceId, practiceId)
+                .orElseThrow(() -> new EntityNotFoundException("practice", Long.toString(practiceId)));
+        UUID setupId = UUID.randomUUID();
+        if (setups.insertTeamSetupIfAbsent(setupId, workspaceId, practice.getSlug(), practice.getKind(), requestKey)
+                == 0) {
+            // The same key for another team committed while this waited for it.
+            return repeated(setups.findByRequestKey(workspaceId, requestKey).orElseThrow(), teamId, practiceId);
+        }
+        var before = current(workspaceId, teamId);
+        setups.removeStandingOfTeam(workspaceId, teamId);
+        setups.insertPractice(workspaceId, setupId, practiceId);
+        setups.insertTeam(workspaceId, setupId, teamId);
+        record(workspaceId, teamId, before, new TeamReviewSetupAuditSnapshot(setupId, practiceId));
+        return new TeamReviewSetupDTO(setupId, practiceId);
+    }
+
+    /** Withdraws the team's setup. A team without one stays without one. */
+    public void withdraw(long workspaceId, UUID teamId) {
+        holdTeam(workspaceId, teamId);
+        var before = current(workspaceId, teamId);
+        if (setups.removeStandingOfTeam(workspaceId, teamId) == 0) return;
+        record(workspaceId, teamId, before, TeamReviewSetupAuditSnapshot.NONE);
+    }
+
+    private static TeamReviewSetupDTO repeated(Offered earlier, UUID teamId, long practiceId) {
+        boolean same = !earlier.getRemoved()
+                && teamId.equals(earlier.getTeamId())
+                && Objects.equals(earlier.getPracticeId(), practiceId);
+        if (!same) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This request already offered another review setup, or one that has changed since. Reload and"
+                            + " try again.");
+        }
+        return new TeamReviewSetupDTO(earlier.getId(), practiceId);
+    }
+
+    private TeamReviewSetupAuditSnapshot current(long workspaceId, UUID teamId) {
+        return setups.findStandingOfTeam(workspaceId, teamId).stream()
+                .reduce((first, last) -> last)
+                .map(setup -> new TeamReviewSetupAuditSnapshot(setup.getId(), setup.getPracticeId()))
+                .orElse(TeamReviewSetupAuditSnapshot.NONE);
+    }
+
+    private void record(
+            long workspaceId, UUID teamId, TeamReviewSetupAuditSnapshot before, TeamReviewSetupAuditSnapshot after) {
+        audit.record(ConfigAuditEntry.updated(ConfigAuditEntityType.TEAM_PROJECT, teamId, workspaceId, before, after));
+    }
+
+    private void holdTeam(long workspaceId, UUID teamId) {
+        if (!workspaceLocks.holdActive(workspaceId)) throw teamProjectsUnavailable();
+        // Read after the lock: the setting can have been turned off while this waited.
+        boolean enabled = workspaces
+                .findById(workspaceId)
+                .map(workspace -> workspace.features().teamMentorEnabled())
+                .orElse(false);
+        if (!enabled) throw teamProjectsUnavailable();
+        if (!teams.holdForChange(workspaceId, teamId)) {
+            throw new EntityNotFoundException("team project", teamId.toString());
+        }
+    }
+
+    private static EntityNotFoundException teamProjectsUnavailable() {
+        return new EntityNotFoundException("Team projects are not available in this workspace.");
+    }
+}

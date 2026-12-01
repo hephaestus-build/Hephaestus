@@ -7251,6 +7251,25 @@ export const NotificationPreferencesSchema = {
 	],
 } as const;
 
+export const OfferTeamReviewSetupRequestSchema = {
+	type: "object",
+	properties: {
+		practiceId: {
+			type: "integer",
+			format: "int64",
+			description: "A practice of the workspace that is in use.",
+			exclusiveMinimum: 0,
+		},
+		requestKey: {
+			type: "string",
+			format: "uuid",
+			description:
+				"A new id for each offer. The same id, team and practice again answers with the same setup.",
+		},
+	},
+	required: ["practiceId", "requestKey"],
+} as const;
+
 export const OffsetPageDTOAdminAccountViewSchema = {
 	type: "object",
 	description: "One numbered page of a list",
@@ -17978,6 +17997,25 @@ export const TeamRefSchema = {
 		},
 	},
 	required: ["id", "name"],
+} as const;
+
+export const TeamReviewSetupSchema = {
+	type: "object",
+	description:
+		"The review setup that a team project is offered: one version, which never changes what it names.",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+			description: "The setup. A member submits work for review with it.",
+		},
+		practiceId: {
+			type: "integer",
+			format: "int64",
+			description: "The practice that reviews the team's work.",
+		},
+	},
+	required: ["id", "practiceId"],
 } as const;
 
 export const TeamSummarySchema = {

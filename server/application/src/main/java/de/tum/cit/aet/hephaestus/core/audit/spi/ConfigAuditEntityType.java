@@ -22,7 +22,10 @@ public enum ConfigAuditEntityType {
     WORKSPACE_ROLE,
     ACTIVITY_AUTOMATION,
     WORKSPACE_FEATURES,
-    /** A project team that a workspace admin created or removed, or whose members they changed. */
+    /**
+     * A project team that a workspace admin created or removed, whose members they changed, or whose review setup they
+     * offered or withdrew.
+     */
     TEAM_PROJECT,
     WORKSPACE_STATUS,
     /** The workspace's stored SCM access token (rotation only — the value is never recorded). */

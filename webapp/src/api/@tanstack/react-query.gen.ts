@@ -885,6 +885,7 @@ export { makeMyProductFeedbackPrivateMutation } from "./react-query/makeMyProduc
 export { markConversationReadMutation } from "./react-query/markConversationRead.gen.js";
 export { moveCatalogPracticeMutation } from "./react-query/moveCatalogPractice.gen.js";
 export { movePracticeMutation } from "./react-query/movePractice.gen.js";
+export { offerTeamReviewSetupMutation } from "./react-query/offerTeamReviewSetup.gen.js";
 export {
 	previewGroupAdoptionOptions,
 	previewGroupAdoptionQueryKey,
@@ -1008,6 +1009,7 @@ export { updateWorkspaceLlmBudgetMutation } from "./react-query/updateWorkspaceL
 export { updateWorkspacePasskeyPolicyMutation } from "./react-query/updateWorkspacePasskeyPolicy.gen.js";
 export { verifyPasskeyMutation } from "./react-query/verifyPasskey.gen.js";
 export { withdrawPublicUsageMutation } from "./react-query/withdrawPublicUsage.gen.js";
+export { withdrawTeamReviewSetupMutation } from "./react-query/withdrawTeamReviewSetup.gen.js";
 export { workspaceCreateLlmConnectionMutation } from "./react-query/workspaceCreateLlmConnection.gen.js";
 export { workspaceCreateLlmModelMutation } from "./react-query/workspaceCreateLlmModel.gen.js";
 export { workspaceDeleteLlmConnectionMutation } from "./react-query/workspaceDeleteLlmConnection.gen.js";

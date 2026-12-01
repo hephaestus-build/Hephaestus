@@ -856,6 +856,9 @@ import type {
 	MovePracticeData,
 	MovePracticeErrors,
 	MovePracticeResponses,
+	OfferTeamReviewSetupData,
+	OfferTeamReviewSetupErrors,
+	OfferTeamReviewSetupResponses,
 	PreviewGroupAdoptionData,
 	PreviewGroupAdoptionErrors,
 	PreviewGroupAdoptionResponses,
@@ -1189,6 +1192,9 @@ import type {
 	WithdrawPublicUsageData,
 	WithdrawPublicUsageErrors,
 	WithdrawPublicUsageResponses,
+	WithdrawTeamReviewSetupData,
+	WithdrawTeamReviewSetupErrors,
+	WithdrawTeamReviewSetupResponses,
 	WorkspaceCreateLlmConnectionData,
 	WorkspaceCreateLlmConnectionErrors,
 	WorkspaceCreateLlmConnectionResponses,
@@ -4657,6 +4663,46 @@ export const addTeamProjectMember = <ThrowOnError extends boolean = false>(
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
 		...options,
+	});
+
+/**
+ * Withdraw a team project's review setup
+ *
+ * The team has no setup until the next offer. A review that already started keeps its setup.
+ */
+export const withdrawTeamReviewSetup = <ThrowOnError extends boolean = false>(
+	options: Options<WithdrawTeamReviewSetupData, ThrowOnError>,
+): RequestResult<WithdrawTeamReviewSetupResponses, WithdrawTeamReviewSetupErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		WithdrawTeamReviewSetupResponses,
+		WithdrawTeamReviewSetupErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
+		...options,
+	});
+
+/**
+ * Offer a team project one practice as its review setup
+ *
+ * Each offer is a new setup and replaces the team's last one. A review that already started keeps the setup it started with.
+ */
+export const offerTeamReviewSetup = <ThrowOnError extends boolean = false>(
+	options: Options<OfferTeamReviewSetupData, ThrowOnError>,
+): RequestResult<OfferTeamReviewSetupResponses, OfferTeamReviewSetupErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		OfferTeamReviewSetupResponses,
+		OfferTeamReviewSetupErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

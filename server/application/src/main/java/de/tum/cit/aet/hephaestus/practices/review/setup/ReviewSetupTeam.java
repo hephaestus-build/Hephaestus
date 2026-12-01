@@ -19,7 +19,10 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(
         name = "review_setup_team",
-        indexes = @Index(name = "idx_review_setup_team_setup", columnList = "setup_id, workspace_id"))
+        indexes = {
+            @Index(name = "idx_review_setup_team_setup", columnList = "setup_id, workspace_id"),
+            @Index(name = "idx_review_setup_team_team", columnList = "team_id, workspace_id")
+        })
 @IdClass(ReviewSetupTeam.Key.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

@@ -70,7 +70,18 @@ final class HttpTeamReviewDriver implements TeamReviewDriver {
 
     @Override
     public UUID offer(UUID team, long practice) {
-        throw unwritten();
+        var setup = http.post()
+                .uri(workspace + "/admin/team-projects/{team}/review-setup", team)
+                .headers(h -> h.setBearerAuth(staffToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("practiceId", practice, "requestKey", UUID.randomUUID()))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(Created.class)
+                .returnResult()
+                .getResponseBody();
+        return Objects.requireNonNull(setup).id();
     }
 
     @Override
