@@ -186,8 +186,8 @@ Adding a play to a presentational badge is theatre. **Grade the component, not t
 
 **Confirmation, not a finding: the baseline is at ceiling.** `webapp/.storybook/preview.tsx` sets
 `a11y: { test: "error" }` project-wide, and `hephaestus/no-story-a11y-override` fails the build on any
-per-story or per-meta override, so the count of them stays zero without anyone watching. The single
-global exclusion (`[data-base-ui-focus-guard]`) cites the upstream bug beside it. Protect this. Do not
+per-story or per-meta override, so the count of them stays zero without anyone watching. Each
+global exclusion says why beside it. Protect this. Do not
 propose work here.
 
 **Anti-criterion — "axe is green".** The addon is axe-core, which
