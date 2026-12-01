@@ -786,7 +786,7 @@ public class OutlineDocumentSyncService {
             return UpsertOutcome.UNCHANGED;
         }
 
-        // A body write needs the document's authorship, which the write admits (#5774). A tree-only node comes without
+        // A body write needs the document's authorship, which the write admits. A tree-only node comes without
         // it. The listing and a webhook payload carry it, collaborators included.
         OutlineDocumentModel authored = bodyUnchanged || meta != null
                 ? meta
@@ -912,7 +912,7 @@ public class OutlineDocumentSyncService {
                 meta.getCreatedBy() == null ? null : meta.getCreatedBy().getId(),
                 meta.getUpdatedBy() == null ? null : meta.getUpdatedBy().getId(),
                 meta.getCollaboratorIds());
-        // A person under an erasure restriction gets no words back, so the body is not exported (#5774).
+        // A person under an erasure restriction gets no words back, so the body is not exported.
         if (withheld && snapshot != null && snapshot.title() == null && snapshot.contentHash() == null) {
             return true;
         }

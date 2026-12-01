@@ -72,7 +72,7 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog {
     }
 
     // Each redaction bumps the row version: a sync write that read the row before the erasure then fails its version
-    // check and reads the erased row again, instead of writing the erased columns back (#5774).
+    // check and reads the erased row again, instead of writing the erased columns back.
     private JdbcPersonDataStore documentStore(
             String store, String predicate, String columns, String redact, int order) {
         return new JdbcPersonDataStore(

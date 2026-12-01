@@ -344,6 +344,43 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         verify(documentRepository, never()).saveAndFlush(argThat(d -> "doc-tree".equals(d.getDocumentId())));
     }
 
+    /**
+     * An archived document of an erased person is not exported and uses no budget. Its listed people reach the write,
+     * which strips them with the words.
+     */
+    @Test
+    void archivedDocument_ofAnErasedPerson_isNotExportedAndKeepsTheBudget() {
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of());
+        when(outlineApiClient.listArchivedDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenReturn(List.of(OutlineClientModels.document(
+                        "doc-archived",
+                        "/doc/doc-archived",
+                        "Archived",
+                        T1,
+                        T2,
+                        "doc-archived",
+                        null,
+                        COLLECTION_ID,
+                        null,
+                        null,
+                        List.of("erased-person"),
+                        T2)));
+        when(people.withheld(eq(WORKSPACE), eq(CONNECTION), any(), any(), eq(List.of("erased-person"))))
+                .thenReturn(true);
+
+        service(0).syncWorkspace(WORKSPACE);
+
+        verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-archived"));
+        assertThat(collection.getExportsSkippedForBudget()).isZero();
+        verify(documentRepository).saveAndFlush(argThat(d -> {
+            List<String> collaborators = d.getCollaboratorSubjects();
+            return "doc-archived".equals(d.getDocumentId())
+                    && d.getBodyMarkdown() == null
+                    && collaborators != null
+                    && collaborators.contains("erased-person");
+        }));
+    }
+
     // Upstream deletion is inferred only on RECONCILIATION, in every integration (ADR 0024).
 
     @Test

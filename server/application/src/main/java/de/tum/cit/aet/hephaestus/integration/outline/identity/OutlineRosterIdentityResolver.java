@@ -54,7 +54,7 @@ public class OutlineRosterIdentityResolver {
     }
 
     /**
-     * Admits the people of a document in the transaction that writes it (#5774). It holds the person-data write fence
+     * Admits the people of a document in the transaction that writes it. It holds the person-data write fence
      * for every subject: the creator, the last editor and each collaborator. A subject under an erasure restriction
      * loses its fields, and the document loses the words that the erasure removed with them: the title, slug, body and
      * hash. The row stays as a structural marker.
@@ -105,9 +105,13 @@ public class OutlineRosterIdentityResolver {
             @Nullable Collection<String> collaborators) {
         Set<String> subjects = subjects(creator, editor, collaborators);
         if (subjects.isEmpty()) return false;
-        Instance instance = instance(workspaceId, connectionId);
-        return subjects.stream()
-                .anyMatch(subject -> suppression.isSuppressed(instance.providerId(), subject, instance.team()));
+        Endpoint endpoint = endpoint(workspaceId, connectionId);
+        // A read: an instance with no provider row yet has no restriction either.
+        return providers
+                .findProviderId("OUTLINE", endpoint.serverUrl())
+                .map(providerId -> subjects.stream()
+                        .anyMatch(subject -> suppression.isSuppressed(providerId, subject, endpoint.team())))
+                .orElse(false);
     }
 
     private static Set<String> subjects(
@@ -121,13 +125,21 @@ public class OutlineRosterIdentityResolver {
     }
 
     private Instance instance(long workspaceId, long connectionId) {
+        Endpoint endpoint = endpoint(workspaceId, connectionId);
+        return new Instance(providers.resolveProviderId("OUTLINE", endpoint.serverUrl()), endpoint.team());
+    }
+
+    /** The server and team of an Outline connection. */
+    private record Endpoint(String serverUrl, @Nullable String team) {}
+
+    private Endpoint endpoint(long workspaceId, long connectionId) {
         var connection = connections.findInWorkspace(workspaceId, connectionId).orElseThrow();
         if (!(connection.getConfig() instanceof ConnectionConfig.OutlineConfig config))
             throw new IllegalArgumentException("Document requires an Outline connection");
         String serverUrl = config.serverUrl();
         if (serverUrl == null || serverUrl.isBlank())
             throw new IllegalArgumentException("Outline server URL is required");
-        return new Instance(providers.resolveProviderId("OUTLINE", serverUrl), connection.getInstanceKey());
+        return new Endpoint(serverUrl, connection.getInstanceKey());
     }
 
     public void recordAuthors(OutlineDocument document) {

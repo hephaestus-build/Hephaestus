@@ -238,14 +238,15 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** Waits until a backend of this database waits on a lock: the export behind the erasure's fence. */
+    /** Waits until a backend waits on an advisory lock: the export behind the erasure's write fence. */
     private void awaitLockWait() {
         Awaitility.await()
                 .atMost(Duration.ofSeconds(30))
                 .until(() -> Objects.requireNonNullElse(
                                 jdbc.queryForObject(
                                         "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                                                + " AND wait_event_type = 'Lock'",
+                                                + " AND wait_event_type = 'Lock' AND wait_event = 'advisory'"
+                                                + " AND query LIKE '%pg_advisory_xact_lock%'",
                                         Integer.class),
                                 0)
                         > 0);
