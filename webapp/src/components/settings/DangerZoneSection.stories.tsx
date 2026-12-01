@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, within } from "storybook/test";
 
 import { withStandardPage } from "@/stories/decorators";
+import { expectSettledVisible } from "@/stories/overlay";
 
 import { DangerZoneSection, type DataExportState } from "./DangerZoneSection";
 
@@ -149,8 +150,8 @@ export const AsksForARecentSignIn: Story = {
 	},
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Confirm access" });
-		await expect(
+		await expectSettledVisible(
 			within(dialog).getByRole("button", { name: "Continue with GitHub" }),
-		).toBeVisible();
+		);
 	},
 };

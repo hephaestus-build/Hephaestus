@@ -3,10 +3,6 @@ export function precedes(earlier: Node, later: Node): boolean {
 	return (earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
 
-/**
- * The rendered size, in CSS pixels, of the largest `font-size` label in the SVG under `picture`:
- * the label's canvas units scaled by how wide the SVG draws against its viewBox.
- */
 /** The text a reader sees: a closed tooltip that UI SDK keeps inside the element carries `hidden`. */
 export function visibleText(element: Element): string {
 	const copy = element.cloneNode(true);
@@ -18,6 +14,10 @@ export function visibleText(element: Element): string {
 	return copy.textContent ?? "";
 }
 
+/**
+ * The rendered size, in CSS pixels, of the largest `font-size` label in the SVG under `picture`:
+ * the label's canvas units scaled by how wide the SVG draws against its viewBox.
+ */
 export function largestLabelSize(picture: Element): number {
 	const svg = picture.querySelector("svg");
 	if (svg === null) {

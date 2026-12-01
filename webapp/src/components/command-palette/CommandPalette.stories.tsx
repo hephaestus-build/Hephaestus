@@ -1,8 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type ComponentProps, useEffect, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogBody,
+	DialogContent,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { commandList } from "@/lib/commands/command-list";
+import { APPLE, COMMAND_PALETTE_SHORTCUT, isShortcut } from "@/lib/keyboard-shortcuts";
 import { Stateful } from "@/stories/stateful";
 
 import { CommandPalette } from "./CommandPalette";
@@ -205,16 +215,84 @@ export const RunsFromTheKeyboard: Story = {
 	},
 };
 
-/** Escape closes the palette, also with a search typed, and focus returns to what opened it. */
+/** Escape first clears a typed search, then closes the palette, and focus returns to its opener. */
 export const EscapeCloses: Story = {
 	args: { open: false },
 	play: async ({ args, canvas }) => {
 		const opener = canvas.getByRole("button", { name: "Search" });
 		await userEvent.click(opener);
-		await userEvent.type(await search(), "team");
+		const input = await search();
+		await userEvent.type(input, "team");
+		await userEvent.keyboard("{Escape}");
+		await expect(input).toHaveValue("");
+		screen.getByRole("dialog");
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 		await waitFor(async () => expect(opener).toHaveFocus());
+		await expect(args.onRun).not.toHaveBeenCalled();
+	},
+};
+
+/** An open dialog with the palette's shortcut listening, as the app's header listens for it. */
+function PaletteOverDialog(args: ComponentProps<typeof CommandPalette>) {
+	const [open, setOpen] = useState(false);
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (isShortcut(event, COMMAND_PALETTE_SHORTCUT)) {
+				event.preventDefault();
+				setOpen((current) => !current);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, []);
+	return (
+		<>
+			<Dialog defaultOpen>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Rename practice</DialogTitle>
+					</DialogHeader>
+					<DialogBody>
+						<Input aria-label="Name" defaultValue="Clear pull request descriptions" />
+					</DialogBody>
+				</DialogContent>
+			</Dialog>
+			<CommandPalette
+				{...args}
+				open={open}
+				onOpenChange={(next) => {
+					args.onOpenChange(next);
+					setOpen(next);
+				}}
+			/>
+		</>
+	);
+}
+
+/**
+ * The shortcut opens the palette over an open dialog, which stays open and inert under it. Each
+ * Escape closes one layer, the palette first, and focus goes back to the field it left.
+ */
+export const OverAnOpenDialog: Story = {
+	args: { open: false },
+	render: (args) => <PaletteOverDialog {...args} />,
+	play: async ({ args }) => {
+		const underlying = await screen.findByRole("dialog", { name: "Rename practice" });
+		const name = within(underlying).getByRole("textbox", { name: "Name" });
+		await waitFor(async () => expect(name).toHaveFocus());
+		await userEvent.keyboard(APPLE ? "{Meta>}k{/Meta}" : "{Control>}k{/Control}");
+		const field = await search();
+		await waitFor(async () => expect(field).toHaveFocus());
+		await expect(underlying.closest("[inert]")).not.toBeNull();
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () =>
+			expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull(),
+		);
+		await expect(screen.getByRole("dialog", { name: "Rename practice" })).toBe(underlying);
+		await waitFor(async () => expect(name).toHaveFocus());
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 		await expect(args.onRun).not.toHaveBeenCalled();
 	},
 };
