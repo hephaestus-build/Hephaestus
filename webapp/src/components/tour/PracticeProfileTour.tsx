@@ -422,7 +422,7 @@ function AboveTheLevels({ children }: { children: ReactNode }) {
 	return (
 		<div
 			popover="manual"
-			className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0"
+			className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 text-foreground"
 			ref={(element) => {
 				if (element === null) {
 					return;

@@ -544,6 +544,10 @@ export const WordsAreAnnounced: Story = {
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Guided tour" });
 		await expect(dialog).toHaveAttribute("aria-modal", "true");
+		// The guide's layer is a popover, which the browser paints in its own text colour unless told.
+		await expect(getComputedStyle(within(dialog).getByText("Guided tour")).color).toBe(
+			getComputedStyle(document.body).color,
+		);
 		await expect(dialog).toHaveAccessibleDescription(/From your work to your profile/u);
 		const words = dialog.querySelector("[aria-live='polite']");
 		await userEvent.click(screen.getByRole("button", { name: "Next" }));
