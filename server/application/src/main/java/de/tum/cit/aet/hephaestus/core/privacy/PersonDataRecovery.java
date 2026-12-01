@@ -34,9 +34,10 @@ import tools.jackson.databind.ObjectReader;
  * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 6). Facts replay
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
  * conversation messages and records, withdrawn team work, removed teams and team members, erased Slack channels and
- * Slack messages changed in Slack, then people. It runs only in a server with background work off, so no scheduled
- * task, claimer or inbox subscriber writes while it skips the purge's quiescence guards; the {@code erasure-recovery}
- * profile turns background work off, and startup stops if anything turns it on again.
+ * Slack messages changed in Slack, then people, and last account blocks, session revocations and consent
+ * withdrawals. It runs only in a server with background work off, so no scheduled task, claimer or inbox subscriber
+ * writes while it skips the purge's quiescence guards; the {@code erasure-recovery} profile turns background work
+ * off, and startup stops if anything turns it on again.
  */
 @Component
 @Profile("erasure-recovery")
@@ -178,6 +179,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                         Boolean.TRUE.equals(person.get("externalCopiesRemoved")),
                         Boolean.TRUE.equals(person.get("externalCopiesUnconfirmed")));
             }
+            steps.reapplyAccountFacts(replays, manifest.restorePoint());
             journal.recordReplayed(replays);
             running = true;
             log.atInfo()

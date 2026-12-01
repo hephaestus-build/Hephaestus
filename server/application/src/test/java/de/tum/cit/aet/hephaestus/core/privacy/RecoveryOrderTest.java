@@ -34,7 +34,7 @@ class RecoveryOrderTest {
     @Test
     void shouldGiveNoStepToAKindThatMainCannotReplayYet() {
         assertThat(RecoveryOrder.STEPS)
-                .doesNotContain(PrivacyJournalKind.ACCOUNT_ERASED, PrivacyJournalKind.SESSION_REVOKED)
+                .doesNotContain(PrivacyJournalKind.ACCOUNT_ERASED, PrivacyJournalKind.REPOSITORY_REMOVED)
                 .doesNotHaveDuplicates();
     }
 

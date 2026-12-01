@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
@@ -47,6 +49,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -198,13 +201,13 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ACCOUNT_SUSPENDED", "SESSION_REVOKED"})
+    @ValueSource(strings = {"ACCOUNT_ERASED", "REPOSITORY_REMOVED"})
     void shouldStopBeforeAnyStepWhenAReplayedFactHasNoStep(String kind, CapturedOutput output) throws Exception {
         long account = account("Not reapplied");
         Workspace purged = workspace("recovery-step-missing");
-        String refs = kind.equals("ACCOUNT_SUSPENDED")
+        String refs = kind.equals("ACCOUNT_ERASED")
                 ? "{\"accountId\":%d}".formatted(account)
-                : "{\"accountId\":%d,\"through\":\"2026-01-01T00:00:00Z\",\"target\":\"ACCOUNT\"}".formatted(account);
+                : "{\"workspaceId\":%d,\"monitorId\":7}".formatted(purged.getId());
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%d}},
@@ -214,6 +217,33 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(beans.getBean(WorkspaceRepository.class).findById(Objects.requireNonNull(purged.getId())))
                 .as("no step ran before the missing one was found")
                 .isPresent();
+    }
+
+    @Test
+    void shouldBlockAgainAndRevokeAgainAfterThePeopleStep() throws Exception {
+        long blocked = account("Blocked after the recovery point");
+        UUID token = UUID.randomUUID();
+        beans.getBean(IssuedJwtRepository.class)
+                .saveAndFlush(new IssuedJwt(
+                        token,
+                        blocked,
+                        Instant.parse("2026-01-01T00:00:00Z"),
+                        Instant.now().plusSeconds(3600)));
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%1$d}},
+                 {"kind":"SESSION_REVOKED","refs":{"accountId":%1$d,"through":"2026-01-02T00:00:00Z","target":"ACCOUNT"}}]}
+                """.formatted(blocked));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(accounts.findById(blocked).orElseThrow().getStatus()).isEqualTo(Account.Status.BLOCKED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT revoked_at IS NOT NULL FROM issued_jwt WHERE jti = ?", Boolean.class, token))
+                .isTrue();
     }
 
     /** K5: a departure deletes the person's notes in that workspace again and withdraws nothing. */
@@ -841,7 +871,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                         beans.getBean(RestoredTeamWork.class),
                                         beans.getBean(RestoredTeamProjects.class)),
                                 beans.getBean(RestoredSlackChannelErasures.class),
-                                beans.getBean(RestoredSlackMessageChanges.class)),
+                                beans.getBean(RestoredSlackMessageChanges.class),
+                                beans.getBean(RestoredAccounts.class)),
                         new RecoveryJournal(
                                 jdbc,
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),

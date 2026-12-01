@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRecovery.Replay;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredSlackChannelErasures;
@@ -11,11 +12,15 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-/** The recovery steps for every kind except people, which {@link PersonDataRecovery} reapplies last. */
+/**
+ * The recovery steps for every kind except people. {@link PersonDataRecovery} reapplies people after {@link #reapply}
+ * and before {@link #reapplyAccountFacts}.
+ */
 @Component
 @Profile("erasure-recovery")
 @ConditionalOnServerRole
@@ -27,6 +32,7 @@ class RecoverySteps {
     private final RestoredOwnerContent content;
     private final RestoredSlackChannelErasures slackChannels;
     private final RestoredSlackMessageChanges slackMessages;
+    private final RestoredAccounts accounts;
 
     /** Main's steps, in their order. Each is idempotent: a target that is gone or already erased does nothing. */
     void reapply(List<Replay> replays, Instant restorePoint) {
@@ -56,5 +62,31 @@ class RecoverySteps {
                     RecoveryOrder.id(fact, "workspaceId"),
                     RecoveryOrder.id(fact, "messageId"),
                     "DELETED".equals(fact.refs().get("change")));
+    }
+
+    /** After the people: a block, a revocation or a withdrawal changes nothing for an account that is gone. */
+    void reapplyAccountFacts(List<Replay> replays, Instant restorePoint) {
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.ACCOUNT_SUSPENDED))
+            accounts.blockAgain(RecoveryOrder.id(fact, "accountId"));
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SESSION_REVOKED)) {
+            String target = (String) Objects.requireNonNull(fact.refs().get("target"));
+            accounts.revokeAgain(
+                    RecoveryOrder.id(fact, "accountId"),
+                    (Instant) Objects.requireNonNull(fact.refs().get("through")),
+                    target,
+                    switch (target) {
+                        case "SESSION" -> RecoveryOrder.uuid(fact, "sessionId");
+                        case "TOKEN" -> RecoveryOrder.uuid(fact, "tokenId");
+                        case "MCP_GRANT" -> RecoveryOrder.uuid(fact, "grantId");
+                        default -> null;
+                    },
+                    (UUID) fact.refs().get("keepTokenId"),
+                    (UUID) fact.refs().get("keepSessionId"));
+        }
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONSENT_WITHDRAWN)) {
+            Instant recordedAt = fact.recordedAt();
+            accounts.withdrawConsentAgain(
+                    RecoveryOrder.id(fact, "accountId"), recordedAt == null ? restorePoint : recordedAt);
+        }
     }
 }
