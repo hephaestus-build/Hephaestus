@@ -56,8 +56,8 @@ const meta = {
 				<ReviewPage
 					{...args}
 					section={view.section}
-					onSectionChange={(section) => {
-						args.onSectionChange(section);
+					onSectionChange={async (section) => {
+						await args.onSectionChange(section);
 						patch({ section });
 					}}
 				/>
