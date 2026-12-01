@@ -234,14 +234,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                     .filteredOn(row -> row.getPracticeId() == null)
                     .singleElement()
                     .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected));
-            var incorrect = assertThat(overview.incorrect(ws, from, to, teams))
+            // The empty grouping set always gives one total row, also when it counts no mark.
+            assertThat(overview.incorrect(ws, from, to, teams))
                     .as(teams)
-                    .filteredOn(row -> row.getPracticeId() == null);
-            if (expected == 2)
-                incorrect
-                        .singleElement()
-                        .satisfies(total -> assertThat(total.getCount()).isOne());
-            else incorrect.isEmpty();
+                    .filteredOn(row -> row.getPracticeId() == null)
+                    .singleElement()
+                    .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected - 1));
             assertThat(overview.buckets(ws, from, to, new Long[] {from.getEpochSecond()}, teams))
                     .as(teams)
                     .singleElement()
@@ -278,6 +276,23 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(timing.withheldAfterMerge(ws, from, to, TeamReaders.parameter(Set.of(team))))
                 .isEqualTo(2);
         assertThat(timing.withheldAfterMerge(ws, from, to, "{}")).isOne();
+    }
+
+    /** The timing route asks the guard for the reader: staff count a team's withheld feedback until it is removed. */
+    @Test
+    void shouldCountTeamFeedbackWithheldAfterMergeOnTheTimingRouteForStaffAndNotOnceTheTeamIsRemoved() {
+        withheldAfterMerge(shown);
+        withheldAfterMerge(ofTeam);
+        assertThat(body("/practices/reviews/timing?allTime=true")
+                        .get("feedbackWithheldAsMerged")
+                        .asLong())
+                .isEqualTo(2);
+
+        removeTeam();
+        assertThat(body("/practices/reviews/timing?allTime=true")
+                        .get("feedbackWithheldAsMerged")
+                        .asLong())
+                .isOne();
     }
 
     @Test
