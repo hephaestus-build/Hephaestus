@@ -54,9 +54,8 @@ export const ChangeTimeZone: Story = {
 		const body = within(canvas.getByRole("button", { name: "Time zone" }).ownerDocument.body);
 		await userEvent.click(await body.findByRole("option", { name: "Asia/Tokyo" }));
 		await expect(onChangeTimeZone).toHaveBeenCalledWith("Asia/Tokyo");
-		// Picking a zone closes the list. Base UI drops `aria-controls` as the close starts, so for
-		// the exit animation axe no longer sees the list as the combobox's popup; it checks the open
-		// list in `TimeZoneListOpen`.
+		// Picking a zone closes the list. The play waits for it to unmount, so axe checks the closed
+		// combobox and not a list mid-exit. `TimeZoneListOpen` checks the open list.
 		await waitFor(async () => expect(body.queryByRole("listbox")).toBeNull());
 	},
 };
