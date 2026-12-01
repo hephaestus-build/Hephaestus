@@ -313,13 +313,12 @@
 						],
 						"patterns": [
 							{
-								"group": [
-									"@ui-sdk/*/agent",
-									"@ui-sdk/web",
-									"@ui-sdk/web/**",
-									"@ui-sdk/core/web.css"
-								],
-								"message": "UI SDK supplies component behavior only. ADR 0170 decides its agent bridge, and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"group": ["@ui-sdk/*/agent"],
+								"message": "Only `src/lib/page-tools/` creates the agent bridge, with the one `allow` (ADR 0170 decision 1). Import from there."
+							},
+							{
+								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
+								"message": "UI SDK supplies component behavior only. Its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
 							}
 						]
 					}
@@ -347,13 +346,51 @@
 						],
 						"patterns": [
 							{
-								"group": [
-									"@ui-sdk/*/agent",
-									"@ui-sdk/web",
-									"@ui-sdk/web/**",
-									"@ui-sdk/core/web.css"
-								],
-								"message": "UI SDK supplies component behavior only. ADR 0170 decides its agent bridge, and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"group": ["@ui-sdk/*/agent"],
+								"message": "Only `src/lib/page-tools/` creates the agent bridge, with the one `allow` (ADR 0170 decision 1). Import from there."
+							},
+							{
+								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
+								"message": "UI SDK supplies component behavior only. Its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+							},
+							{
+								"group": ["@/components/**"],
+								"message": "Logic and state must not reach into the view layer."
+							},
+							{
+								"group": ["@/routes/**"],
+								"message": "Logic and state must not reach into the router."
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			// ADR 0170 decision 1: the one bridge and the one `allow`. The `src/lib/**` entry above, without
+			// its refusal of the agent entry.
+			"files": ["src/lib/page-tools/**"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"paths": [
+							{
+								"name": "react",
+								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
+								"allowTypeImports": true,
+								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "sonner",
+								"allowTypeImports": true,
+								"message": "Use `toast` from `@/lib/toast` and `Toaster` from `@/components/ui/sonner`: there a failure stays until the reader closes it."
+							}
+						],
+						"patterns": [
+							{
+								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
+								"message": "UI SDK supplies component behavior only. Its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
 							},
 							{
 								"group": ["@/components/**"],
@@ -391,13 +428,12 @@
 						],
 						"patterns": [
 							{
-								"group": [
-									"@ui-sdk/*/agent",
-									"@ui-sdk/web",
-									"@ui-sdk/web/**",
-									"@ui-sdk/core/web.css"
-								],
-								"message": "UI SDK supplies component behavior only. ADR 0170 decides its agent bridge, and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"group": ["@ui-sdk/*/agent"],
+								"message": "Only `src/lib/page-tools/` creates the agent bridge, with the one `allow` (ADR 0170 decision 1). Import from there."
+							},
+							{
+								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
+								"message": "UI SDK supplies component behavior only. Its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
 							},
 							{
 								"group": ["@/routes/**"],
@@ -435,13 +471,12 @@
 						],
 						"patterns": [
 							{
-								"group": [
-									"@ui-sdk/*/agent",
-									"@ui-sdk/web",
-									"@ui-sdk/web/**",
-									"@ui-sdk/core/web.css"
-								],
-								"message": "UI SDK supplies component behavior only. ADR 0170 decides its agent bridge, and its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
+								"group": ["@ui-sdk/*/agent"],
+								"message": "Only `src/lib/page-tools/` creates the agent bridge, with the one `allow` (ADR 0170 decision 1). Import from there."
+							},
+							{
+								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
+								"message": "UI SDK supplies component behavior only. Its web.css and web components bypass our tokens: DESIGN.md § Behavior layer."
 							},
 							{
 								"group": ["@/routes/**"],

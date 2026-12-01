@@ -587,6 +587,7 @@ hephaestus:
         flags:
             page-experience-metrics: ${PAGE_EXPERIENCE_METRICS:false}
             browser-fault-reports: ${BROWSER_FAULT_REPORTS:false}
+            page-tools: ${PAGE_TOOLS:false}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # PRACTICE REVIEW GATE

@@ -44,7 +44,9 @@ class FeatureFlagControllerIntegrationTest extends BaseIntegrationTest {
                     .jsonPath("$.length()")
                     .isEqualTo(FeatureFlag.values().length)
                     .jsonPath("$.PAGE_EXPERIENCE_METRICS")
-                    .exists();
+                    .exists()
+                    .jsonPath("$.PAGE_TOOLS")
+                    .isEqualTo(false);
         }
     }
 }

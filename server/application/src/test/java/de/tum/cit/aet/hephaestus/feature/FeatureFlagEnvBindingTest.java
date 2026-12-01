@@ -34,6 +34,17 @@ class FeatureFlagEnvBindingTest extends BaseUnitTest {
         assertThat(bindWith(Map.of()).isEnabled("page-experience-metrics")).isFalse();
     }
 
+    @Test
+    void pageToolsIsSettableByItsDocumentedEnvVar() throws Exception {
+        assertThat(bindWith(Map.of("PAGE_TOOLS", "true")).isEnabled("page-tools"))
+                .isTrue();
+    }
+
+    @Test
+    void pageToolsIsOffWhenNothingIsSet() throws Exception {
+        assertThat(bindWith(Map.of()).isEnabled("page-tools")).isFalse();
+    }
+
     /** An env var outranks the config file that holds the short name's placeholder. */
     @Test
     void theLongSpellingWinsOverTheShortNamesPlaceholder() throws Exception {

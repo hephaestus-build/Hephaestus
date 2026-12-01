@@ -66,7 +66,16 @@ interface CommandBase {
 }
 
 export type Command =
-	| (CommandBase & { kind: "page"; link: LinkOptions })
+	| (CommandBase & {
+			kind: "page";
+			link: LinkOptions;
+			/**
+			 * The page records something when it loads, such as a first read. A browser assistant never
+			 * opens it: the person follows its link (ADR 0170 decision 7). The pull request that adds a
+			 * write to the load of a page sets this.
+			 */
+			loadWrites?: true;
+	  })
 	| (CommandBase & { kind: "action"; action: CommandAction });
 
 export interface CommandListInputs {
@@ -105,6 +114,7 @@ export function commandList({
 		group: CommandGroup,
 		link: LinkOptions,
 		keywords: readonly string[] = [],
+		options: { loadWrites?: true } = {},
 	) => {
 		const letter = GO_TO_LETTERS.get(id);
 		commands.push({
@@ -115,6 +125,7 @@ export function commandList({
 			keywords,
 			link,
 			shortcut: letter === undefined ? undefined : goToShortcut(letter),
+			...options,
 		});
 	};
 	const action = (
@@ -146,6 +157,8 @@ export function commandList({
 				"You",
 				linkOptions({ to: "/w/$workspaceSlug/practice-profile", params }),
 				["feedback", "observations"],
+				// Its load records the first read of the feedback on it.
+				{ loadWrites: true },
 			);
 		}
 		page("activity", "Activity", "You", linkOptions({ to: "/w/$workspaceSlug/activity", params }));
@@ -156,6 +169,8 @@ export function commandList({
 				"You",
 				linkOptions({ to: "/w/$workspaceSlug/conversation", params }),
 				["conversation", "question", "chat"],
+				// An open conversation marks its answers read.
+				{ loadWrites: true },
 			);
 		}
 		if (practicesEnabled) {

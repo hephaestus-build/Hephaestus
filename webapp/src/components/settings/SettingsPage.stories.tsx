@@ -315,6 +315,33 @@ export const ResearchHidden: Story = {
 	},
 };
 
+/** The Browser assistant setting shows only when the route passes it, after the AI choice. */
+export const BrowserAssistantShown: Story = {
+	args: {
+		...Default.args,
+		browserAssistantProps: { granted: false, onGrantedChange: fn() },
+	},
+	play: async ({ canvas }) => {
+		const preferences = canvas.getByRole("region", { name: "Browser assistant" });
+		await expect(
+			within(preferences).getByRole("switch", {
+				name: "Let this browser’s assistant use Hephaestus pages",
+			}),
+		).not.toBeChecked();
+	},
+};
+
+/** Under No AI, while the feature is off, or in a browser without an assistant: no setting at all. */
+export const BrowserAssistantHidden: Story = {
+	args: Default.args,
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("region", { name: "Browser assistant" })).toBeNull();
+		await expect(
+			canvas.queryByRole("switch", { name: "Let this browser’s assistant use Hephaestus pages" }),
+		).toBeNull();
+	},
+};
+
 export const MobileReflow: Story = {
 	...Default,
 	parameters: {

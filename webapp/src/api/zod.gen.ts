@@ -898,6 +898,7 @@ export const zExternalDelivery = z.object({
  */
 export const zFeatureFlags = z.object({
 	PAGE_EXPERIENCE_METRICS: z.boolean(),
+	PAGE_TOOLS: z.boolean(),
 });
 
 /**

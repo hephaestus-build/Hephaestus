@@ -17,7 +17,8 @@ package de.tum.cit.aet.hephaestus.feature;
  * @see FeatureFlagsDTO
  */
 public enum FeatureFlag {
-    PAGE_EXPERIENCE_METRICS("page-experience-metrics");
+    PAGE_EXPERIENCE_METRICS("page-experience-metrics"),
+    PAGE_TOOLS("page-tools");
 
     private final String key;
 

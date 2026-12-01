@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useAccountDangerZone } from "@/hooks/use-account-danger-zone";
+import { useBrowserAssistantSetting } from "@/hooks/use-browser-assistant-setting";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { useLeaveWorkspace } from "@/hooks/use-leave-workspace";
 import { useOwnSupportShares } from "@/hooks/use-own-support-shares";
@@ -310,6 +311,8 @@ function RouteComponent() {
 		},
 	});
 
+	const browserAssistantProps = useBrowserAssistantSetting(aiChoiceQuery.data);
+
 	const publicActivityQuery = useQuery(getPublicActivityChoiceOptions({}));
 	const publicActivityMutation = useMutation({
 		...updatePublicActivityChoiceMutation(),
@@ -605,6 +608,7 @@ function RouteComponent() {
 						void aiChoiceQuery.refetch();
 					},
 				}}
+				browserAssistantProps={browserAssistantProps}
 				publicActivityProps={{ state: publicActivityState }}
 				productFeedbackSharingProps={{ state: productFeedbackSharingState }}
 				linkedAccountsProps={linkedAccountsProps}

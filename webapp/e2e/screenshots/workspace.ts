@@ -437,6 +437,7 @@ const consent: ConsentStatus = {
 };
 const features: FeatureFlags = {
 	PAGE_EXPERIENCE_METRICS: false,
+	PAGE_TOOLS: false,
 };
 
 const workspaceDetail: Wire<Workspace> = {

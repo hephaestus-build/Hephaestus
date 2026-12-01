@@ -56,6 +56,7 @@ export const AllEnabled: Story = {
 	args: {
 		flags: mockFeatureFlags({
 			PAGE_EXPERIENCE_METRICS: true,
+			PAGE_TOOLS: true,
 		}),
 		isLoading: false,
 	},

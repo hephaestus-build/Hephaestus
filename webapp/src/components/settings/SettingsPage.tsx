@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 
 import { AiChoiceSection, type AiChoiceSectionProps } from "./AiChoiceSection";
+import {
+	BrowserAssistantSection,
+	type BrowserAssistantSectionProps,
+} from "./BrowserAssistantSection";
 import { DangerZoneSection, type DangerZoneSectionProps } from "./DangerZoneSection";
 import {
 	EmailPreferencesSection,
@@ -50,6 +54,8 @@ export interface SettingsPageProps {
 	researchProps: ResearchParticipationSectionProps;
 	showResearchSection: boolean;
 	aiChoiceProps: AiChoiceSectionProps;
+	/** Absent, the Browser assistant setting is not shown: the route decides when it applies. */
+	browserAssistantProps?: BrowserAssistantSectionProps;
 	publicActivityProps: PublicActivitySectionProps;
 	/** Absent, or with no public repository on the instance, the section is not shown. */
 	productFeedbackSharingProps?: ProductFeedbackSharingSectionProps;
@@ -73,6 +79,7 @@ export function SettingsPage({
 	researchProps,
 	showResearchSection,
 	aiChoiceProps,
+	browserAssistantProps,
 	publicActivityProps,
 	productFeedbackSharingProps,
 	linkedAccountsProps,
@@ -177,6 +184,13 @@ export function SettingsPage({
 
 					<Separator />
 					<AiChoiceSection {...aiChoiceRest} isLoading={aiChoiceLoading} />
+
+					{browserAssistantProps !== undefined && (
+						<>
+							<Separator />
+							<BrowserAssistantSection {...browserAssistantProps} />
+						</>
+					)}
 
 					<Separator />
 					<PublicActivitySection {...publicActivityProps} />

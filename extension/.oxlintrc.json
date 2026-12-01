@@ -61,6 +61,45 @@
 			}
 		},
 		{
+			// ADR 0170 decision 7: a tool registers in the page's own scripts, so on GitHub, GitLab or Figma
+			// that site's scripts could call it and read the person's feedback. The extension registers none.
+			"files": ["src/**"],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"paths": [
+							{
+								"name": "react",
+								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
+								"allowTypeImports": true,
+								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							}
+						],
+						"patterns": [
+							{
+								"group": ["@ui-sdk/*/agent"],
+								"message": "The extension registers no page tools on a provider's page (ADR 0170 decision 7)."
+							}
+						]
+					}
+				],
+				"no-restricted-properties": [
+					"error",
+					{
+						"object": "document",
+						"property": "modelContext",
+						"message": "The extension registers no page tools on a provider's page (ADR 0170 decision 7)."
+					},
+					{
+						"object": "navigator",
+						"property": "modelContext",
+						"message": "The extension registers no page tools on a provider's page (ADR 0170 decision 7)."
+					}
+				]
+			}
+		},
+		{
 			// Options replace rather than merge, so the test files restate the `src/**` globals.
 			"files": ["src/**/*.test.ts", "src/**/*.test.tsx"],
 			"rules": {

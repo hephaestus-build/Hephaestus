@@ -71,7 +71,7 @@ Option 6.
      - a server path that runs a proposal
      - an `allow` that returns `true` without a read of `step.confirm`.
 3. **Every consequential control has `data-agent-confirm`.**
-   - A consequential control is a control whose press, committed change or opening writes to the server or sends a message. An example of the last kind is the conversation drawer of the header: opening it marks the conversation read, and nothing can undo that read. It carries `data-agent-confirm`, so the page tools never open it.
+   - A consequential control is a control whose press, committed change or opening writes to the server or sends a message. An example of the last kind is the conversation drawer of the header: opening it marks the conversation read, and nothing can undo that read. It carries `data-agent-confirm` on its trigger, the **Ask Hephaestus** button, so the page tools never open it. While the drawer is closed, its content is not on the page, so the bridge checks only the trigger.
    - The mark is one sentence in the product voice that says what the control does.
    - It goes on the control itself. A mark covers all that its element holds, so a mark on a dialog also stops the page tools at the fields in the dialog.
    - The pull request that adds or changes the write of a control adds its mark.
@@ -113,6 +113,7 @@ Option 6.
    - A Hephaestus tool reads no data that the page does not show. Why: a tool that read feedback from the API would send it to a destination that the delivery rules do not know.
    - A Hephaestus tool takes no workspace argument. `open_page` opens only pages of the workspace of the current page, or the person's own settings. A switch of the workspace registers the tools again with the new list.
    - Every Hephaestus tool sets `untrustedContentHint`.
+   - Tool names and result sizes follow the [conventions for MCP and WebMCP tools](/contributor/mcp-tools#conventions-for-mcp-and-webmcp-tools).
    - In a browser without `document.modelContext`, nothing registers.
    - One command list in `src/lib/commands/` names every page and action that a person can open: the ⌘K palette, the keyboard shortcuts, the "?" sheet, `aria-keyshortcuts` and `open_page` read it. It also declares which pages are attachable (decision 6) and which pages load with a write. Why: each fact then has one home, and a page that the palette reaches is a page that a browser assistant can find.
    - The Hephaestus browser extension registers no tools on GitHub, GitLab or Figma pages. Why: a tool registers in the page's own scripts, so that site's scripts could call it and read the person's feedback.
@@ -151,7 +152,7 @@ A page proposal is not an action of ADR 0148: it writes nothing, and the person 
 
 ## Confirmation
 
-Not enforced. The page side does not exist yet.
+Partly enforced. The page side for browser assistants has the lint rules and the tests of the first list below, except two groups. The two route sweeps come with the pull request that adds the marks. The composer test and the proposal stories come with **Attach this page** and the model side.
 The flag `PAGE_TOOLS` stays off until the page side has these checks and the existing controls that save on a change carry their marks.
 Examples are research participation, the weekly digest, product feedback sharing, practice feedback, login providers, the passkey policy and the conversation drawer of the header.
 
@@ -162,7 +163,7 @@ The pull request that adds the page side adds these checks:
 - A unit test fails when a tool registers without the grant or under No AI, when turning the grant off in another tab leaves a tool registered, or when a tool takes a workspace argument.
 - A unit test fails when the `open_page` list holds an action, a page of another workspace, a page on the list of pages whose load writes, or a label from data, or when a workspace switch leaves the old list registered.
 - A unit test fails when a Hephaestus tool sends a request.
-- A route test sweep fails when an allowed action on a route causes a request other than `GET`. It runs the production `allow` on every entry of `query({ closed: true })`, so it also reaches the controls behind closed tabs and sections. It finds a consequential control without a mark. Its fixtures put each known write in the state that triggers it, such as an unread answer for the conversation drawer, so that a write that happens only in that state is seen. `query` walks a limited number of closed places without a report, and cuts its result at 100 entries. The sweep therefore counts the tabs and sections of the page itself, and fails when `query` reached fewer of them or cut its result. It then never passes on a part that it did not see.
+- A route test sweep fails when an allowed action on a route causes a request other than `GET`. It runs the production `allow` on every entry of `query({ closed: true })`, so it also reaches the controls behind closed tabs and sections. It finds a consequential control without a mark. Its fixtures put each known write in the state that triggers it, such as an unread answer for the conversation drawer, so that a write that happens only in that state is seen. `query` walks at most 24 closed places without a report (`reach` in `dist/page/agent/agent.js` of `@ui-sdk/core` 0.1.0-beta.18), and cuts its result at 100 entries. The sweep therefore counts the tabs and sections of the page itself, and fails when `query` reached fewer of them or cut its result. It then never passes on a part that it did not see.
 - A route test sweep over every attachable page seeds another person with distinctive fixture text and a fixture secret. It fails when that text or the secret appears anywhere in the serialized result of `snapshot` or `query({ closed: true })`, which includes `value`, `query`, `error` and `errors`.
 - A route test fails when an open through `open_page` sends a request that a click on the same link does not send.
 - A route test fails when the composer takes a snapshot without a question that carries the page.

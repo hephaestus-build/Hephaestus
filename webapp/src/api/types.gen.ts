@@ -2071,6 +2071,10 @@ export type FeatureFlags = {
 	 * The browser measures and reports how page visits feel to the reader
 	 */
 	PAGE_EXPERIENCE_METRICS: boolean;
+	/**
+	 * Shows the Browser assistant setting and its page tools
+	 */
+	PAGE_TOOLS: boolean;
 };
 
 /**

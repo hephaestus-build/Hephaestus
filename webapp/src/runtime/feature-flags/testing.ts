@@ -14,6 +14,7 @@ type FeatureFlags = Record<FeatureFlagName, boolean>;
 export function mockFeatureFlags(overrides?: Partial<FeatureFlags>): FeatureFlags {
 	return {
 		PAGE_EXPERIENCE_METRICS: false,
+		PAGE_TOOLS: false,
 		...overrides,
 	};
 }

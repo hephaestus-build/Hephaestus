@@ -271,6 +271,8 @@ spec:
               value: {{ $config.pageExperienceMetrics | quote }}
             - name: BROWSER_FAULT_REPORTS
               value: {{ $config.browserFaultReports | quote }}
+            - name: PAGE_TOOLS
+              value: {{ $config.pageTools | quote }}
             # The web app's security contact and legal pages (ADR 0100).
             - name: SECURITY_CONTACT
               value: {{ .Values.server.securityContact | quote }}

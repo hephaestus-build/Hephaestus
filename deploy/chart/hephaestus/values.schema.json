@@ -1225,6 +1225,7 @@
 				"publicUsage",
 				"pageExperienceMetrics",
 				"browserFaultReports",
+				"pageTools",
 				"mcpEnabled",
 				"sync",
 				"credentialKey",
@@ -1326,6 +1327,9 @@
 					"type": "boolean"
 				},
 				"browserFaultReports": {
+					"type": "boolean"
+				},
+				"pageTools": {
 					"type": "boolean"
 				},
 				"mcpEnabled": {
