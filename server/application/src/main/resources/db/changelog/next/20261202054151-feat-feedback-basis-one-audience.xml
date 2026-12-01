@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796149200000-1" author="hephaestus">
+        <comment>Feedback rests only on observations of its own review's team: a basis result's review has the same team as the feedback's review, or both have none. So no feedback that others read rests on a team review's observation, and no team's feedback rests on another team's observation or on one that others read, whichever writer adds the basis. The insert check runs before the write; the update check only validates, so it runs after it.</comment>
+        <createProcedure>
+CREATE FUNCTION public.admit_feedback_basis_audience() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1
+    FROM public.feedback f
+    JOIN public.review fr ON fr.id = f.review_id AND fr.workspace_id = f.workspace_id
+    JOIN public.result s ON s.id = NEW.result_id AND s.workspace_id = NEW.workspace_id
+    JOIN public.review sr ON sr.id = s.review_id AND sr.workspace_id = s.workspace_id
+    WHERE f.id = NEW.feedback_id AND f.workspace_id = NEW.workspace_id
+        AND sr.audience_team_id IS NOT DISTINCT FROM fr.audience_team_id;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'feedback rests only on observations of its own team, or of no team'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER feedback_basis_one_audience BEFORE INSERT
+    ON public.feedback_basis FOR EACH ROW EXECUTE FUNCTION public.admit_feedback_basis_audience();
+CREATE TRIGGER feedback_basis_one_audience_update AFTER UPDATE OF feedback_id, result_id, workspace_id
+    ON public.feedback_basis FOR EACH ROW EXECUTE FUNCTION public.admit_feedback_basis_audience();
+        </sql>
+        <rollback>
+            <sql>
+DROP TRIGGER feedback_basis_one_audience_update ON public.feedback_basis;
+DROP TRIGGER feedback_basis_one_audience ON public.feedback_basis;
+DROP FUNCTION public.admit_feedback_basis_audience();
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

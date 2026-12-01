@@ -203,12 +203,16 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
         assertThat(reads.reviewChecks(workspace.getId(), reader)).isEmpty();
     }
 
-    /** A team review's unread practice-page card on the same practice, prepared before the supporting result. */
+    /**
+     * A team review's unread practice-page card on the same practice, prepared before the supporting result. It rests on
+     * the supporting result across the team boundary, which the basis trigger refuses: a team result of this practice
+     * would need a second review run, and the job's readers hide the card for its review's audience alone.
+     */
     private UUID teamCard() {
         UUID teamReview = copyOfReview();
         var rows = new TeamReviewRows(client);
         rows.readBy(teamReview, rows.team(workspace.getId(), developerId));
-        UUID card = rows.feedback(teamReview, supportingResult, "PRACTICE_PAGE", "READY", null, false);
+        UUID card = rows.feedbackAcrossTheBoundary(teamReview, supportingResult, "PRACTICE_PAGE", "READY", null, false);
         jdbc.update(
                 "UPDATE feedback SET created_at = ? WHERE id = ?", Timestamp.from(AT.minus(1, ChronoUnit.HOURS)), card);
         assertThat(feedback.findShown(card, workspace.getId())).isEmpty();

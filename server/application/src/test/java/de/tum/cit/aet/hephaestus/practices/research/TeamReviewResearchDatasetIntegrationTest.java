@@ -40,7 +40,9 @@ class TeamReviewResearchDatasetIntegrationTest extends BaseIntegrationTest {
         rows.readBy(ofTeam.getReviewId(), rows.team(ws, developer));
         var shownFeedback = rows.feedback(shown.getReviewId(), shown, "ON_WORK", "DELIVERED", null, true);
         var teamFeedback = rows.feedback(ofTeam.getReviewId(), ofTeam, "ON_WORK", "DELIVERED", null, true);
-        var restsOnTeam = rows.feedback(shown.getReviewId(), ofTeam, "CONVERSATION", "DELIVERED", null, true);
+        // The dataset's own team filter, behind the basis trigger: feedback of a shown review resting on a team result.
+        var restsOnTeam =
+                rows.feedbackAcrossTheBoundary(shown.getReviewId(), ofTeam, "CONVERSATION", "DELIVERED", null, true);
         Long[] accounts = {developer};
         var from = at.minusSeconds(600);
         var to = Instant.now().plusSeconds(600);

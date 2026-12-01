@@ -91,8 +91,9 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
         olderFeedback = feedbackOn(older.getReviewId(), older);
         operationalFeedback = feedbackOn(operational.getReviewId(), operational);
         teamFeedback = feedbackOn(ofTeam.getReviewId(), ofTeam);
-        // A review whose feedback rests on another review's team result: no writer does it, an older row could.
-        restsOnTeam = feedbackOn(operational.getReviewId(), ofTeam);
+        // The fragments' team filter, behind the basis trigger: feedback of another review resting on a team result.
+        restsOnTeam = feedbackRow(operational.getReviewId(), ofTeam);
+        rows.basisAcrossTheBoundary(restsOnTeam, ofTeam, 0);
     }
 
     @Test
@@ -186,25 +187,30 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID feedbackOn(UUID review, Result basis) {
-        var piece = feedback.saveAndFlush(Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(ws)
-                .reviewId(review)
-                .itemId(basis.getItemId())
-                .developerId(Objects.requireNonNull(basis.getDeveloperId()))
-                .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.WITHHELD)
-                .stopReason(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED)
-                .createdAt(basis.getRecordedAt())
-                .build());
+        UUID piece = feedbackRow(review, basis);
         bases.saveAndFlush(FeedbackBasis.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(ws)
-                .feedbackId(piece.getId())
+                .feedbackId(piece)
                 .resultId(basis.getId())
                 .developerId(Objects.requireNonNull(basis.getDeveloperId()))
                 .ordinal(0)
                 .build());
-        return piece.getId();
+        return piece;
+    }
+
+    private UUID feedbackRow(UUID review, Result basis) {
+        return feedback.saveAndFlush(Feedback.builder()
+                        .id(UUID.randomUUID())
+                        .workspaceId(ws)
+                        .reviewId(review)
+                        .itemId(basis.getItemId())
+                        .developerId(Objects.requireNonNull(basis.getDeveloperId()))
+                        .destination(FeedbackDestination.ON_WORK)
+                        .state(FeedbackState.WITHHELD)
+                        .stopReason(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED)
+                        .createdAt(basis.getRecordedAt())
+                        .build())
+                .getId();
     }
 }

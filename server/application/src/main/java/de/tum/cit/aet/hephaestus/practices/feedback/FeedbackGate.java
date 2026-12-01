@@ -445,13 +445,12 @@ public class FeedbackGate {
         }
 
         void prefetch(List<Feedback> pieces, Collection<Result> support) {
-            reviews
-                    .findAllById(pieces.stream()
-                            .map(Feedback::getReviewId)
-                            .distinct()
-                            .toList())
-                    .stream()
-                    .filter(review -> review.getWorkspaceId() == workspaceId)
+            reviews.findByWorkspaceIdAndIdIn(
+                            workspaceId,
+                            pieces.stream()
+                                    .map(Feedback::getReviewId)
+                                    .distinct()
+                                    .toList())
                     .forEach(review -> reviewsById.put(review.getId(), Optional.of(review)));
             pieces.forEach(piece -> reviewsById.putIfAbsent(piece.getReviewId(), Optional.empty()));
             deliverable = support.isEmpty()
