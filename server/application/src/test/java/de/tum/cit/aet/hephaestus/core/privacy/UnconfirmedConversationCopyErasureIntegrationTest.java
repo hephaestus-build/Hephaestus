@@ -435,6 +435,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     void shouldRefuseABodyWithBothResolutionsAndEraseNothing() {
         Asked asked = delivered(main);
         UUID request = previewId();
+        Account.Status before =
+                accountRepository.findById(developer).orElseThrow().getStatus();
 
         bothResolutions(request).expectStatus().isBadRequest().expectBody(Void.class);
 
@@ -442,7 +444,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(erasureFacts(request)).isEmpty();
         assertThat(unredactedAnswers(asked.turn())).isOne();
         assertThat(accountRepository.findById(developer).orElseThrow().getStatus())
-                .isEqualTo(Account.Status.ACTIVE);
+                .isEqualTo(before);
     }
 
     /** #5447 B2-4: a stopped account deletion refuses both resolutions and stays stopped. */
@@ -558,11 +560,14 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         return erase(request, Map.of("externalCopiesRemoved", true, "externalCopiesUnconfirmed", true));
     }
 
+    /** The request's erasure facts: the one that admitted it, and those that a resume records under the request. */
     private List<String> erasureFacts(UUID request) {
         return jdbc
                 .queryForList(
-                        "SELECT refs::text FROM privacy_journal WHERE kind='PERSON_ERASED' AND entry_id=?",
+                        "SELECT refs::text FROM privacy_journal WHERE kind='PERSON_ERASED'"
+                                + " AND (entry_id=? OR erasure_request_id=?)",
                         String.class,
+                        request,
                         request)
                 .stream()
                 .map(Objects::requireNonNull)
