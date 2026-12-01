@@ -114,6 +114,16 @@ public final class DefinitionTestFixtures {
                 new PracticeGuidance(null, null, null, null, null));
     }
 
+    private static @Nullable ScanDefinition scanOn(@Nullable ScanDefinition scan, String contract) {
+        if (scan == null) return null;
+        return new ScanDefinition(
+                scan.itemKind(),
+                scan.include(),
+                scan.exclude(),
+                scan.context(),
+                new PracticeReads(contract, scan.reads().sources()));
+    }
+
     /** The definition as an edit saves it: the same sources, the current contract pin. */
     public static PracticeDefinition onCurrentContract(PracticeDefinition original) {
         return new PracticeDefinition(
@@ -125,7 +135,7 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
+                scanOn(original.scan(), "3.1.0"),
                 original.lineNotes(),
                 original.guidance());
     }
@@ -141,7 +151,7 @@ public final class DefinitionTestFixtures {
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                original.scan(),
+                scanOn(original.scan(), "3.0.0"),
                 original.lineNotes(),
                 original.guidance());
     }

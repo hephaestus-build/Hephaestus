@@ -261,6 +261,30 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAVersionOfAnItemStoredAsAnotherKind() {
+        long model = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
+                        + " VALUES (?, ?, 'team.model', now()) RETURNING id",
+                Long.class,
+                id(course),
+                team));
+        var version = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
+                        + " 'AVAILABLE', now() + interval '30 days')",
+                version,
+                id(course),
+                model,
+                student);
+        var ref = new ItemRef(id(course), 1, BOARD, model, null, null);
+
+        assertRemoved(() -> source.pin(ref, new ItemVersion(version.toString(), null)));
+        assertThat(source.permits(ref, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .isFalse();
+    }
+
+    @Test
     void shouldRefuseAVersionIdWithSurroundingSpace() {
         var submitted = submit(course, team, student, document("figma-v1.json"));
 

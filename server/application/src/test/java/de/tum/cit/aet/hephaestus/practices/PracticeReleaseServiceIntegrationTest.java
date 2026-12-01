@@ -73,6 +73,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
                 EntityTagPrecondition.parse(EntityTagPrecondition.format(source.etag())));
         // A customization is an edit: the catalog holds the offered definition as it saves, at the current contract.
         var offered = catalog.practice(source.slug()).effective().definition();
+        assertThat(offered).isEqualTo(DefinitionTestFixtures.onCurrentContract(offeredDefinition));
         var proposal = releases.get(ctx, source.slug());
         assertThat(proposal.offeredDigest())
                 .isEqualTo(digest.of(offered))
@@ -157,10 +158,11 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var reset = releases.reset(
                 ctx, source.slug(), EntityTagPrecondition.parse(EntityTagPrecondition.format(declinedProposal.etag())));
         assertThat(reset.getCurrentVersion().getId()).isNotEqualTo(first.getId());
-        // The catalog holds the customization as it saved, at the current contract; a reset makes the practice equal to
+        // The catalog holds the customization as it saved, at the current contract. A reset makes the practice equal to
         // it.
         assertThat(versions.definitionOf(reset.getCurrentVersion()))
-                .isEqualTo(catalog.practice(source.slug()).effective().definition());
+                .isEqualTo(catalog.practice(source.slug()).effective().definition())
+                .isEqualTo(DefinitionTestFixtures.onCurrentContract(changed));
         // A reset to the catalog keeps the practice's catalog key.
         assertThat(reset.getCurrentVersion().getIdentityKey())
                 .isEqualTo(first.getIdentityKey())
