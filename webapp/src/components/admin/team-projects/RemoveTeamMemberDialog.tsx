@@ -17,7 +17,7 @@ export interface RemoveTeamMemberDialogProps {
 
 /**
  * Asks before a member leaves a team project, because the removal changes who can read the team's work at once, and
- * it withdraws the versions that member sent to the team.
+ * it deletes the member's notes on the versions that they sent. The versions stay with the team.
  */
 export function RemoveTeamMemberDialog({
 	removal,
@@ -29,7 +29,7 @@ export function RemoveTeamMemberDialog({
 			subject={removal}
 			title={({ team, member }) => `Remove ${member.displayName} from Team ${team.name}?`}
 			description={({ member }) =>
-				`${member.displayName} loses access to this team’s reviews, review discussions and decisions at once. The versions they sent to this team are withdrawn, so the messages that cite them are hidden. Their notes on those versions are deleted. Their own messages stay under their name. If you add them again, they read the discussion only from that day.`
+				`${member.displayName} loses access to this team’s reviews, review discussions and decisions at once. The versions they sent stay with the team, and their notes on those versions are deleted. Their own messages stay under their name. If you add them again, they read the discussion only from that day.`
 			}
 			confirmLabel="Remove from team"
 			onConfirm={onConfirm}
