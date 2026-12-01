@@ -2075,10 +2075,12 @@ vp run typecheck:agents      # Agent + practice script TypeScript
 
 ## Static preview comments
 
-The Storybook preview lists every published story from changed source files.
-It uses the built Storybook index, not guessed routes. The list is
-not a dependency-impact report: changing a component without changing its story file does not add
-that component's stories. Unpublished or deleted entries cannot link to a preview page.
+The Storybook preview lists every published story whose story file or component file changed.
+It uses the built Storybook index, not guessed routes.
+The index names a story's component file (`componentPath`) only when the story's `meta` names its `component`.
+The list does not follow imports.
+Thus, a change to a hook, a design token or a component that another component renders does not add the stories of that other component.
+Unpublished or deleted entries cannot link to a preview page.
 
 Stories are grouped by their full Storybook component title, including its sidebar path. Each group shows its count and all its links, with no collapsed sections
 or item cap. Headings and wrapping link paragraphs keep the paths readable without repeating them
