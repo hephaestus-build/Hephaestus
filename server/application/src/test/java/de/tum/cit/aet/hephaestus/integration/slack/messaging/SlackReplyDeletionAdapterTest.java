@@ -83,13 +83,21 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
         assertThat(slackApi.getRequestCount()).isOne();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"message_not_found", "channel_not_found"})
-    void shouldReportAMessageThatSlackNoLongerHoldsAsGone(String code) {
+    @Test
+    void shouldReportAMessageThatSlackNoLongerHoldsAsGone() {
         connected();
-        slackApi.enqueue(refusal(code));
+        slackApi.enqueue(refusal("message_not_found"));
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.AlreadyGone());
+    }
+
+    /** The app may only have lost sight of a private channel, so its message is not proved gone (#5447 C1). */
+    @Test
+    void shouldNotCountAMessageInAChannelThatSlackNoLongerShowsAsGone() {
+        connected();
+        slackApi.enqueue(refusal("channel_not_found"));
+
+        assertThat(delete(LOCATOR)).isEqualTo(new Outcome.NotDeletable("channel_not_found"));
     }
 
     @ParameterizedTest

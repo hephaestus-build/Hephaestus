@@ -395,7 +395,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.ERASURE,
                     CascadeDependent.POSTED_SLACK_MESSAGE,
                     Action.DELETE,
-                    List.of("core.privacy.SlackReplyDeletionErasureIntegrationTest"
+                    List.of("core.privacy.UnconfirmedConversationCopyErasureIntegrationTest"
                             + "#shouldDeleteAListedReplyBeforeTheErasureCompletes"),
                     "A person's erasure deletes the replies that it lists: those that showed feedback about the person"
                             + " (#5447). A reply that Hephaestus cannot delete is listed for the administrator, and the"
@@ -591,6 +591,7 @@ class CascadeTableTest extends BaseUnitTest {
      */
     static final Map<String, Set<CascadeDependent>> OUTSIDE_ROWS = Map.ofEntries(
             Map.entry("PostgreSQL personal goal", EnumSet.noneOf(CascadeDependent.class)),
+            Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL product feedback cleanup", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
             Map.entry("PostgreSQL mentor attempt basis", EnumSet.noneOf(CascadeDependent.class)),

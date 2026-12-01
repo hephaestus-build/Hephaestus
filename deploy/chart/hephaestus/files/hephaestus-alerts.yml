@@ -512,6 +512,22 @@ groups:
         annotations:
           summary: Person erasure keeps waiting for a later pass
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusPersonErasureStuck
+        # The bounded retry of a reply delete ends 24 h after its first attempt; an hour more is a stuck wait.
+        expr: max(person_data_erasure_waiting_oldest_seconds{job="hephaestus"}) > 90000
+        labels:
+          severity: warning
+        annotations:
+          summary: A person erasure has waited for Slack longer than the delete retry allows
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusSlackCredentialKeyMissing
+        expr: max(person_data_slack_reply_deletes_blocked{job="hephaestus",code="credential_key_missing"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: Erasure reply deletes cannot read a Slack credential because its key is missing
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewPreparationFailing
         expr: sum(increase(agent_job_infra_retry_requeued_total{job="hephaestus",cause="preparation"}[30m])) >= 5
         for: 15m

@@ -127,8 +127,13 @@ export const ProviderCopies: Story = {
 					{
 						workspaceId: 7,
 						locator: "https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
+						handler: "ADMINISTRATOR",
 					},
-					{ workspaceId: 7, locator: "slack:T12345/C123/1700000000.000100" },
+					{
+						workspaceId: 7,
+						locator: "slack:T12345/C123?after=1700000000.000100&question=0b1c2d3e-0000-4000-8000-000000000001",
+						handler: "ADMINISTRATOR",
+					},
 				],
 			},
 		},
@@ -139,7 +144,84 @@ export const ProviderCopies: Story = {
 			"href",
 			"https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
 		);
-		await expect(canvas.getByText("slack:T12345/C123/1700000000.000100")).toBeVisible();
+		await expect(canvas.getByText(/slack:T12345\/C123\?after=/u)).toBeVisible();
+	},
+};
+
+const reply = "slack:T12345/D123/1700000000.000100?question=0b1c2d3e-0000-4000-8000-000000000001";
+
+/** Hephaestus deletes its own reply; only the provider comment is the administrator's. */
+export const HephaestusDeletesReplies: Story = {
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				externalDeliveries: [
+					{
+						workspaceId: 7,
+						locator: "https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
+						handler: "ADMINISTRATOR",
+					},
+					{ workspaceId: 7, locator: reply, handler: "HEPHAESTUS" },
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const ours = canvas.getByRole("region", { name: "Slack replies that Hephaestus deletes" });
+		await expect(within(ours).getByText(reply)).toBeVisible();
+		await expect(canvas.getByText("Feedback is still posted on providers")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Erase data…" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(dialog.getByRole("radio", { name: "I removed the listed copy" })).toBeVisible();
+	},
+};
+
+/** The erasure waits for Slack to answer its deletes. */
+export const WaitingForSlack: Story = {
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "ERASING",
+				waitingFor: "SLACK_REPLY_DELETION",
+				completed: { practice_result: 4 },
+				externalDeliveries: [{ workspaceId: 7, locator: reply, handler: "HEPHAESTUS" }],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Waiting for Slack to confirm deletion", { selector: "[data-slot=card-title]" }),
+		).toBeVisible();
+		await expect(canvas.getByText(/up to 24 hours/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
+	},
+};
+
+/** Hephaestus could not delete a reply, so the erasure stopped for the administrator. */
+export const ReplyNotDeleted: Story = {
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "FAILED",
+				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
+				completed: { practice_result: 4 },
+				externalDeliveries: [{ workspaceId: 7, locator: reply, handler: "DELETE_FAILED" }],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Hephaestus could not delete this reply/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Resume erasure…" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(
+			dialog.getByRole("radio", { name: "I could not confirm that every copy is gone" }),
+		).toBeVisible();
 	},
 };
 

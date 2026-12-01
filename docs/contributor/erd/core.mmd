@@ -270,6 +270,18 @@ erDiagram
         BIGINT account_id FK "NOT NULL"
     }
 
+    PersonDataReplyDeletion {
+        UUID id PK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ first_attempt_at
+        VARCHAR(48) last_code
+        VARCHAR(512) locator UK "NOT NULL"
+        VARCHAR(32) outcome
+        UUID request_id FK,UK "NOT NULL"
+        TIMESTAMPTZ resolved_at
+        BIGINT workspace_id "NOT NULL"
+    }
+
     PersonDataRequest {
         UUID id PK
         BIGINT administrator_account_id FK
@@ -283,6 +295,9 @@ erDiagram
         TEXT selections_json
         VARCHAR(24) state "NOT NULL"
         BIGINT version "NOT NULL"
+        TIMESTAMPTZ next_check_at
+        VARCHAR(32) waiting_for
+        TIMESTAMPTZ waiting_since
     }
 
     PrivacyJournal {
@@ -379,6 +394,7 @@ erDiagram
     Account ||--o{ PasskeyChallenge : has
     Account ||--o{ PasskeyCredential : has
     Account ||--o{ PasskeyRecoveryCode : has
+    PersonDataRequest ||--o{ PersonDataReplyDeletion : has
     Account ||--o{ PersonDataRequest : has
 
     %% Styling
