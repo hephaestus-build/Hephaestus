@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -30,10 +31,11 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * in the turn's workspace. The turn stores only the references, never their content.
  *
  * <p>The send, each build of a turn's context and each read check every reference again. An ended version, a removed
- * item or team, a reader who is no longer an active member of the team, and an observation that an erasure froze read
- * as unavailable, with no content. A current member reads the team's whole history, also what came before they joined
- * (ADR 0167 decision 3). Workspace staff outside the team read team content on their own routes, not here. A refused
- * send gives one fixed answer, whatever failed, so that a caller cannot learn what exists.
+ * item or team, a reader who is no longer an active member of the team, an observation that an erasure froze, and a
+ * workspace whose team mentor is off (the team AI rule of ADR 0165) read as unavailable, with no content. A current
+ * member reads the team's whole history, also what came before they joined (ADR 0167 decision 3). Workspace staff
+ * outside the team read team content on their own routes, not here. A refused send gives one fixed answer, whatever
+ * failed, so that a caller cannot learn what exists.
  */
 @Component
 @ConditionalOnServerRole
@@ -47,6 +49,7 @@ public class ConversationAnchors {
 
     private final ProjectTeamMembership teams;
     private final ContentAudienceGuard audience;
+    private final TeamAiPermission teamAi;
     private final TeamItems teamItems;
     private final SubmittedVersions versions;
     private final AssessmentPort assessments;
@@ -108,6 +111,8 @@ public class ConversationAnchors {
         SubmittedVersions.@Nullable Ref work = first.kind() == Kind.WORK_ITEM ? work(first) : null;
         boolean readable = team != null
                 && work != null
+                // The team AI rule (ADR 0165) comes first: with the team mentor off, no team work reaches a model.
+                && teamAi.permitsTeamWork(workspaceId)
                 && teams.isCurrentMember(workspaceId, team, accountId)
                 // The guard adds the account's status. Staff outside the team stay out through the membership above.
                 && audience.mayReadTeam(workspaceId, team, accountId)
@@ -250,6 +255,7 @@ public class ConversationAnchors {
         if (anchors.stream()
                 .skip(1)
                 .anyMatch(anchor -> !seen.add(observation(anchor).orElseThrow()))) return Optional.of("DUPLICATE");
+        if (!teamAi.permitsTeamWork(workspaceId)) return Optional.of("TEAM_AI_OFF");
         if (check(workspaceId, accountId, anchors).stream().anyMatch(checked -> !checked.available()))
             return Optional.of("UNAVAILABLE");
         return Optional.empty();

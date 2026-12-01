@@ -112,6 +112,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         var connection = connections.save(LlmCatalogTestFixtures.connection("ask-privately"));
         var model = models.save(LlmCatalogTestFixtures.model(connection, "ask-privately", "ask-model"));
         bindings.save(LlmCatalogTestFixtures.conversationBinding(course, model));
+        teamMentor(true);
         provider = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', ?) RETURNING id",
                 Long.class,
@@ -156,7 +157,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         DUPLICATE,
         NON_CANONICAL_VERSION_ID,
         REVISION_DIFFERS,
-        OBSERVATION_FROZEN
+        OBSERVATION_FROZEN,
+        TEAM_MENTOR_OFF
     }
 
     /** Intake: any failed anchor gives the one fixed answer, before anything of the question is stored. */
@@ -199,6 +201,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                                 UUID.randomUUID().toString(),
                                 team));
             case OBSERVATION_FROZEN -> freeze(observation, "ERASING");
+            case TEAM_MENTOR_OFF -> teamMentor(false);
         }
         long reader = asker;
         var finalAnchors = anchors;
@@ -224,12 +227,13 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         EXPIRED,
         ITEM_REMOVED,
         TEAM_REMOVED,
-        ACCOUNT_BLOCKED
+        ACCOUNT_BLOCKED,
+        TEAM_MENTOR_TURNED_OFF
     }
 
     /**
-     * Each build and each read check again: an ended version, a removed item or team, or a blocked account read as
-     * unavailable.
+     * Each build and each read check again: an ended version, a removed item or team, a blocked account, or a team
+     * mentor turned off read as unavailable.
      */
     @ParameterizedTest
     @EnumSource(Ended.class)
@@ -249,6 +253,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                         team,
                         id(course));
             case ACCOUNT_BLOCKED -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", member);
+            case TEAM_MENTOR_TURNED_OFF -> teamMentor(false);
         }
 
         assertUnavailable(member, submitted);
@@ -428,6 +433,11 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 .map(entry -> Objects.requireNonNull(entry.used()).anchors())
                 .findFirst()
                 .orElseThrow();
+    }
+
+    /** The team AI rule (ADR 0165): a workspace permits a model to read its team work while the team mentor is on. */
+    private void teamMentor(boolean on) {
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", on, id(course));
     }
 
     /** An active erasure request that froze {@code result} (#5223). */
