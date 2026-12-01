@@ -113,7 +113,7 @@ export const Preview: Story = {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await userEvent.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
 		await userEvent.click(dialog.getByRole("button", { name: "Erase data" }));
-		await expect(onErase).toHaveBeenCalledWith(false);
+		await expect(onErase).toHaveBeenCalledWith("none");
 	},
 };
 

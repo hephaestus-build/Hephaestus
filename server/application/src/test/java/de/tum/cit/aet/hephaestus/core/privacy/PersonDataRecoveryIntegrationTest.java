@@ -573,6 +573,30 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 """));
     }
 
+    /** #5447 B2: a person whose copies are both removed and not confirmed gone stops recovery before any step. */
+    @Test
+    void shouldRefuseBothExternalCopyResolutionsBeforeAnyErasure(CapturedOutput output) throws Exception {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long personId = Objects.requireNonNull(accounts.saveAndFlush(new Account("Person with two resolutions"))
+                .getId());
+
+        assertBlocked(manifest("""
+                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","administratorAccountId":%d,
+                 "people":[{"accountId":%d,"identities":[],"externalCopiesRemoved":true,"externalCopiesUnconfirmed":true}]}
+                """.formatted(administratorId, personId)));
+
+        assertThat(output).contains("MANIFEST_INVALID").doesNotContain("ERASURE_INCOMPLETE");
+        assertThat(accounts.findById(personId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",
+                        Long.class,
+                        Long.toString(personId)))
+                .isZero();
+    }
+
     @Test
     void shouldRejectDisplayNamesAndHideManifestContentFromStartupFailures() throws Exception {
         assertBlocked(manifest("""

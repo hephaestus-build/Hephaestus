@@ -3818,6 +3818,10 @@ export const ErasureRequestSchema = {
 		externalCopiesRemoved: {
 			type: "boolean",
 		},
+		externalCopiesUnconfirmed: {
+			type: "boolean",
+			description: "One listed copy or more may still exist. Never with externalCopiesRemoved",
+		},
 	},
 	required: ["externalCopiesRemoved"],
 } as const;

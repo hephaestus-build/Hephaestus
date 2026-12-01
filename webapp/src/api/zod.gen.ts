@@ -846,6 +846,7 @@ export const zEmailTestResponse = z.object({
 
 export const zErasureRequest = z.object({
 	externalCopiesRemoved: z.boolean(),
+	externalCopiesUnconfirmed: z.boolean().optional(),
 });
 
 export const zEvidenceCitation = z.object({
