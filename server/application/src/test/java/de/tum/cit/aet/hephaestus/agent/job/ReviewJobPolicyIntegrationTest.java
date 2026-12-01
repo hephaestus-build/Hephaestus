@@ -111,6 +111,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
+import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -266,6 +267,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var cancelled = jobs.findById(job.getId()).orElseThrow();
         assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
         assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
+        // The text is the one that a team's review request refuses with: it lives beside the rule.
+        assertThat(cancelled.getErrorMessage()).isEqualTo(TeamAiPermission.NOT_PERMITTED);
         assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
         verify(policy, never()).binding(any(), any());
     }

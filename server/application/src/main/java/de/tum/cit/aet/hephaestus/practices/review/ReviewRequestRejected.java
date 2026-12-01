@@ -37,7 +37,8 @@ public final class ReviewRequestRejected extends ErrorResponseException {
                     || this == SOURCE_UNAVAILABLE
                     || this == SCAN_ACTIVE
                     || this == PRACTICES_CHANGED
-                    || this == TRIAL_ACTIVE;
+                    || this == TRIAL_ACTIVE
+                    || this == REQUESTER_QUOTA_EXHAUSTED;
         }
     }
 

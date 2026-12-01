@@ -56,6 +56,27 @@ class SetupReviewRequestTest {
     }
 
     @Test
+    void shouldGiveATeamReviewOneKeyForEachSetupVersionPracticeVersionsAndRetryCount() {
+        UUID setup = UUID.randomUUID();
+        UUID version = UUID.randomUUID();
+
+        UUID key = SetupReviewRequest.teamKey(setup, version, "1:10,2:20", 0);
+
+        assertThat(SetupReviewRequest.teamKey(setup, version, "1:10,2:20", 0)).isEqualTo(key);
+        assertThat(key.version()).isEqualTo(5);
+        // A changed practice version, a retry after a failed review, another version or another setup: a new review.
+        assertThat(SetupReviewRequest.teamKey(setup, version, "1:10,2:21", 0)).isNotEqualTo(key);
+        assertThat(SetupReviewRequest.teamKey(setup, version, "1:10,2:20", 1)).isNotEqualTo(key);
+        assertThat(SetupReviewRequest.teamKey(setup, UUID.randomUUID(), "1:10,2:20", 0))
+                .isNotEqualTo(key);
+        assertThat(SetupReviewRequest.teamKey(UUID.randomUUID(), version, "1:10,2:20", 0))
+                .isNotEqualTo(key);
+        // It never meets the key of a scheduled review of the same setup.
+        assertThat(SetupReviewRequest.scheduleKey(setup, Instant.parse("2026-12-07T06:00:00Z")))
+                .isNotEqualTo(key);
+    }
+
+    @Test
     void shouldRefuseTheRequestWhenItsOriginAndRequesterDisagree() {
         assertThatCode(() -> request(ReviewOrigin.REQUEST, 7L)).doesNotThrowAnyException();
         assertThatCode(() -> request(ReviewOrigin.SCHEDULE, null)).doesNotThrowAnyException();

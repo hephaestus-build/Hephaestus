@@ -220,7 +220,8 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldAnswerEverythingTheCallerMayNotSeeWithTheSameNotFound() {
         var version = submit(alice);
-        long outsider = member(false);
+        // A workspace member in no team. An account outside the workspace never reaches the route (below).
+        long outsider = member(true);
         long staff = staff();
         long former = member();
         jdbc.update("DELETE FROM project_team_member WHERE account_id = ?", former);
@@ -241,6 +242,15 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         assertThat(bodies).allSatisfy(body -> assertThat(body).isEqualTo(bodies.getFirst()));
         assertThat(reviewsOf(version)).isEmpty();
         assertThat(reviewsOf(elsewhere)).isEmpty();
+    }
+
+    @Test
+    void shouldAnswerNotFoundToAnAccountOutsideTheWorkspaceBeforeTheRouteIsReached() {
+        var version = submit(alice);
+
+        request(member(false), version).expectStatus().isNotFound().expectBody(Void.class);
+
+        assertThat(reviewsOf(version)).isEmpty();
     }
 
     @Test
@@ -309,7 +319,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStartTheReviewWhateverTheMembersChoseForTheirOwnReviewsAndWithinTheItemCooldown() {
+    void shouldStartTheReviewWhateverTheMemberChoseAndWhileAnotherReviewOfTheItemRuns() {
         directory.setAiChoice(alice, AiChoice.NO_AI);
         var first = submit(alice);
         var second = submit(alice, first);
@@ -317,6 +327,8 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         UUID one = requested(alice, first);
         UUID two = requested(alice, second);
 
+        // The second request is of the same item while the first review still runs, which a person's review refuses.
+        assertThat(status(one)).isIn("QUEUED", "RUNNING");
         assertThat(List.of(one, two)).doesNotHaveDuplicates();
     }
 

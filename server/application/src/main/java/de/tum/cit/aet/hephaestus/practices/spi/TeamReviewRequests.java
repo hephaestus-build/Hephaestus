@@ -15,11 +15,13 @@ public interface TeamReviewRequests {
      * failed or stopped partway can be asked for again. Call it outside a transaction: the review pins its item outside
      * one.
      *
-     * <p>A refusal is an {@link org.springframework.web.ErrorResponseException} that carries its status. Everything that
-     * the caller may not see answers 404 with one body: the account is not an active current member of the team, the
-     * version is unknown or of another team, or the team has no setup that matches {@code expectedSetupId}. A withdrawn
-     * or expired version answers 422, and so does a workspace whose team AI rule lets no model read team work; the
-     * requester's quota and the workspace budget answer 429.
+     * <p>A refusal carries its status: an {@link org.springframework.web.ErrorResponseException}, or the database's
+     * refusal of a team that was removed meanwhile (409, through the error advice). The workspace's state is not
+     * checked here: an inactive workspace answers 409 from the review's own admission, and a caller that needs 404
+     * checks it first. Everything that the caller may not see answers 404 with one body: the account is not an active
+     * current member of the team, the version is unknown or of another team, or the team has no setup that matches
+     * {@code expectedSetupId}. A withdrawn or expired version answers 422, and so does a workspace whose team AI rule
+     * lets no model read team work; the requester's quota and the workspace budget answer 429.
      *
      * @param expectedSetupId the setup the caller saw; {@code null} takes the team's current setup
      * @return the review id
