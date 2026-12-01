@@ -479,6 +479,7 @@ function WorkspaceDecisionCard({
 					<FieldTitle>Feedback mode</FieldTitle>
 					<FeedbackModeLadder
 						label="Workspace feedback mode"
+						confirm="Changes how feedback reaches developers for every practice in this workspace that follows the workspace."
 						variant="full"
 						value={settings.defaultFeedbackMode}
 						disabled={saving}
@@ -684,6 +685,7 @@ function GroupSection({
 					<div className={cn("min-w-0 space-y-1", DECISION_COLUMN)}>
 						<FeedbackModeLadder
 							label={`Feedback mode for ${bucket.name}`}
+							confirm={`Changes how feedback reaches developers for the practices in ${bucket.name}.`}
 							value={group.feedbackMode.effective}
 							muted={!isOverridden(group.feedbackMode, "GROUP")}
 							disabled={groupPending}
@@ -803,6 +805,7 @@ function PracticeFeedbackModeRow({
 			>
 				<FeedbackModeLadder
 					label={`Feedback mode for ${name}`}
+					confirm={`Changes how feedback reaches developers for ${name}.`}
 					value={practice.feedbackMode.effective}
 					muted={!isOverridden(practice.feedbackMode, "PRACTICE")}
 					disabled={pending}

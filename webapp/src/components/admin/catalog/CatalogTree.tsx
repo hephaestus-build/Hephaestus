@@ -198,6 +198,7 @@ function GroupActions({
 				disabled={disabled}
 				aria-busy={pending}
 				aria-label={`Include ${group.name} for workspaces`}
+				data-agent-confirm={`Includes or excludes ${group.name} in the catalog of every workspace.`}
 			/>
 			<DropdownMenu>
 				<DropdownMenuTrigger
@@ -328,6 +329,7 @@ function PracticeActions({
 				disabled={disabled || parentUnavailable}
 				aria-busy={pending}
 				aria-label={switchLabel}
+				data-agent-confirm={`Includes or excludes ${entry.name} in the catalog of every workspace.`}
 			/>
 			<DropdownMenu>
 				<DropdownMenuTrigger

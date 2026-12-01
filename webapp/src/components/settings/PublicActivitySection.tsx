@@ -58,6 +58,8 @@ export function PublicActivitySection({ state }: PublicActivitySectionProps) {
 							state.onVisibleChange(next);
 						}}
 						readOnly={state.pending}
+						data-agent-hidden
+						data-agent-confirm="Shows or hides your work on every public activity page."
 					/>
 				</Field>
 			)}

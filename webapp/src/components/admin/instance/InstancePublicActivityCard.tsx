@@ -75,6 +75,7 @@ export function InstancePublicActivityCard({
 									onAllowedChange(next);
 								}}
 								pending={state.pending}
+								data-agent-confirm="Allows or stops public activity pages for every workspace."
 							/>
 						</Field>
 					</div>

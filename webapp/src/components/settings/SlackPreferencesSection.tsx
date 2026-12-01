@@ -243,6 +243,8 @@ function WorkspacePreferenceRow({
 					onCheckedChange={handleCheckedChange}
 					disabled={isUpdating}
 					aria-busy={isUpdating}
+					data-agent-hidden
+					data-agent-confirm={`Allows or stops the use of your new Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages collected so far.`}
 				/>
 			</Field>
 

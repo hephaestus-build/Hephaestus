@@ -441,6 +441,7 @@ function GroupActions({
 				}}
 				disabled={pending}
 				aria-label={`Show ${group.name} on practice profiles`}
+				data-agent-confirm={`Shows or hides ${group.name} on the practice profiles of this workspace.`}
 			/>
 			<DropdownMenu>
 				<DropdownMenuTrigger
