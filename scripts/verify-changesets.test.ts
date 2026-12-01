@@ -401,7 +401,25 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 	// What #3787 hit in CI after its local checks passed: a deleted pending changeset ...
 	await attempt(() => {
 		git("rm", "--quiet", ".changeset/pending.md");
-	}, /not deleted or renamed: \.changeset\/pending\.md\. Restore them with `git checkout [0-9a-f]{40} -- \.changeset\/pending\.md`/u);
+	}, /but not deleted: \.changeset\/pending\.md\. Restore them with `git checkout [0-9a-f]{40} -- \.changeset\/pending\.md`/u);
+	// A rename that also rewrites the note drops the note it had.
+	await attempt(async () => {
+		git("mv", ".changeset/pending.md", ".changeset/renamed.md");
+		await write(".changeset/renamed.md", "---\n---\n\nCI only, rewritten.\n");
+	}, /but not deleted: \.changeset\/pending\.md\./u);
+	// Pre mode moves a consumed changeset to .changeset/pre/ under its name, over a released one there.
+	await attempt(
+		async () => write(".changeset/released.md", '---\n"hephaestus": patch\n---\n\nNew.\n'),
+		/A released changeset in \.changeset\/pre\/ already has this name: \.changeset\/released\.md\./u,
+	);
+	await attempt(() => {
+		git("mv", ".changeset/pending.md", ".changeset/released.md");
+	}, /already has this name: \.changeset\/released\.md\./u);
+	// An unchanged rename to a free name keeps the note.
+	git("mv", ".changeset/pending.md", ".changeset/renamed.md");
+	git("commit", "--quiet", "-m", "rename only");
+	assert.equal(problems(), "");
+	git("reset", "--quiet", "--hard", "origin/main");
 	// ... and shipped code whose pull request only edits a changeset that main already has.
 	await attempt(async () => {
 		await write("webapp/src/a.ts", "export const a = 2;\n");

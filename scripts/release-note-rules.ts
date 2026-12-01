@@ -52,10 +52,61 @@ export function changeIsLinkOnly(before: string, after: string): boolean {
 	return old.length === next.length && old.every((line, index) => line === next[index]);
 }
 
+const isPendingChangeset = (file: string) =>
+	!file.startsWith(".changeset/pre/") && !file.endsWith("README.md");
+
+/** The changesets that `base...HEAD` deletes. Only an unchanged move between pending names keeps a note. */
+function removedChangesets(base: string, cwd: string): string[] {
+	const moves = execFileSync(
+		"git",
+		[
+			"diff",
+			"--diff-filter=DR",
+			"--find-renames=100%",
+			"--name-status",
+			"-z",
+			`${base}...HEAD`,
+			"--",
+			".changeset/*.md",
+		],
+		{ cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+	).split("\0");
+	const removed: string[] = [];
+	let index = 0;
+	while (index < moves.length - 1) {
+		const status = moves[index] ?? "";
+		const from = moves[index + 1] ?? "";
+		const to = status.startsWith("R") ? (moves[index + 2] ?? "") : undefined;
+		index += to === undefined ? 2 : 3;
+		const keptUnchanged = to !== undefined && isPendingChangeset(from) && isPendingChangeset(to);
+		if (!keptUnchanged && !from.endsWith("README.md")) {
+			removed.push(from);
+		}
+	}
+	return removed;
+}
+
+/**
+ * Whether a released changeset has this pending changeset's name. In pre mode, versioning moves a consumed changeset
+ * to `.changeset/pre/<name>.md` and replaces a released changeset of the same name there.
+ */
+function isReleasedName(file: string, cwd: string): boolean {
+	try {
+		execFileSync(
+			"git",
+			["cat-file", "-e", `HEAD:.changeset/pre/${file.slice(".changeset/".length)}`],
+			{ cwd, stdio: "ignore" },
+		);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 /**
  * Why a pull request's release notes break the rules that hold for every pull request, compared from
- * its merge base with `base`: no edit to released text but its docs URLs, no deleted pending fragment or changeset, and
- * a changeset for each change to shipped code. CI and the pre-push hook run the same rules; CI exempts
+ * its merge base with `base`: no edit to released text but its docs URLs, no deleted pending fragment or changeset, no
+ * pending changeset under a released name, and a changeset for each change to shipped code. CI and the pre-push hook run the same rules; CI exempts
  * drafts, bots and verified reverts.
  */
 export function releaseNoteProblems(base: string, cwd = process.cwd()): string[] {
@@ -114,10 +165,18 @@ export function releaseNoteProblems(base: string, cwd = process.cwd()): string[]
 			`Released changesets may change only their docs URLs: ${releasedChanged.join(", ")}. Restore them with \`git checkout ${base} -- ${releasedChanged.join(" ")}\`, and put the new release note in a new changeset.`,
 		);
 	}
-	const changesetsRemoved = changed("DR", ".changeset/*.md");
+	const changesetsRemoved = removedChangesets(base, cwd);
 	if (changesetsRemoved.length > 0) {
 		problems.push(
-			`Pending changesets may be edited or converted to explained empty changesets, but not deleted or renamed: ${changesetsRemoved.join(", ")}. Restore them with \`git checkout ${base} -- ${changesetsRemoved.join(" ")}\`, and add a new changeset for this change.`,
+			`Pending changesets may be edited, converted to explained empty changesets, or renamed unchanged, but not deleted: ${changesetsRemoved.join(", ")}. Restore them with \`git checkout ${base} -- ${changesetsRemoved.join(" ")}\`, and add a new changeset for this change.`,
+		);
+	}
+	const reusedNames = changed("AR", ".changeset/*.md", ":!.changeset/pre/**").filter((file) =>
+		isReleasedName(file, cwd),
+	);
+	if (reusedNames.length > 0) {
+		problems.push(
+			`A released changeset in .changeset/pre/ already has this name: ${reusedNames.join(", ")}. Versioning would replace that released note. Rename the new changeset with \`git mv\`, and rename its .migration fragment too if it has one.`,
 		);
 	}
 	const shipped = changed("ACDMRT", ...SHIPPED_PATHS);
