@@ -48,7 +48,7 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
         A_WITHDRAWN_VERSION_SERVES_NOTHING
     }
 
-    private static final Step FIRST_MISSING_STEP = Step.TWO_PEOPLE_JOIN_IT;
+    private static final Step FIRST_MISSING_STEP = Step.STAFF_OFFER_ONE_REVIEW_SETUP;
 
     /** Everything about a sealed observation that must not depend on the tool its version came from. */
     private record Shape(long practiceVersion, String presentation, String outcome, String summary, String nextStep) {}
@@ -88,8 +88,14 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
         liveSource.start();
         databaseTestUtils.cleanDatabase();
         course = data.scenario();
+        long workspaceId = Objects.requireNonNull(course.workspace().getId());
+        long first = Objects.requireNonNull(data.member(workspaceId).getId());
+        long second = Objects.requireNonNull(data.member(workspaceId).getId());
         product = new HttpTeamReviewDriver(
-                http, course.workspace().getWorkspaceSlug(), ReviewIntegrationData.memberToken(course));
+                http,
+                course.workspace().getWorkspaceSlug(),
+                ReviewIntegrationData.memberToken(course),
+                List.of(first, second));
     }
 
     @AfterEach
