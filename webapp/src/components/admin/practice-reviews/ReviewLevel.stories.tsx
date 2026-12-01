@@ -10,7 +10,7 @@ import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-stat
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
-import { expectNoPanelOverflow } from "@/stories/reflow";
+import { expectNoOverflowingElement, expectNoPanelOverflow } from "@/stories/reflow";
 import {
 	expectSectionHeadings,
 	expectSectionLines,
@@ -415,70 +415,90 @@ export const Running: Story = {
  * Cancel review from the keyboard. The dialog opens on its safe choice, and Escape closes only the
  * dialog, not the level under it. A confirmed cancel holds focus on the action while it runs. When the
  * review stops, the action and its dialog go, and focus goes to the action that takes its place.
+ *
+ * The same steps run wide and at 320 CSS pixels, each at the width it names, in any order.
  */
+function cancelByKeyboard(width: number): Story {
+	return {
+		args: { review: ready(reviewDetailRunning) },
+		parameters: { chromatic: { disableSnapshot: true } },
+		render: (args) => (
+			<Stateful initial={{ review: reviewDetailRunning, cancelling: false }}>
+				{({ review, cancelling }, set) => (
+					<InLevelStack entry={reviewLevel(review.id)} path={args.path}>
+						{(level) => (
+							<ReviewLevel
+								{...args}
+								{...level}
+								review={ready(review)}
+								cancelPending={cancelling}
+								onCancel={() => {
+									args.onCancel();
+									set({ review, cancelling: true });
+									// The route's answer: the review stopped, read again a moment later.
+									setTimeout(() => {
+										set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
+									}, 50);
+								}}
+							/>
+						)}
+					</InLevelStack>
+				)}
+			</Stateful>
+		),
+		play: async ({ args, userEvent }) => {
+			// The variant's own width, read before anything else: a story that names no viewport runs at
+			// the test runner's default, not at the width the variant claims.
+			await expect(window.innerWidth).toBe(width);
+			const panelElement = await settledDrawerPanel();
+			await expectNoPanelOverflow(panelElement);
+			await expectNoOverflowingElement(panelElement);
+			const panel = within(panelElement);
+			const cancel = panel.getByRole("button", { name: "Cancel review" });
+			cancel.focus();
+			await userEvent.keyboard("{Enter}");
+			const confirm = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
+			await expectNoOverflowingElement(confirm);
+			await expect(confirm).toHaveAccessibleDescription(
+				"The running review stops and cannot be resumed.",
+			);
+			const keep = within(confirm).getByRole("button", { name: "Keep review running" });
+			await waitFor(async () => expect(keep).toHaveFocus());
+
+			await userEvent.keyboard("{Escape}");
+			await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+			await expect(panelElement).toBeVisible();
+			await expect(args.path.onClose).not.toHaveBeenCalled();
+			await waitFor(async () => expect(cancel).toHaveFocus());
+
+			await userEvent.keyboard("{Enter}");
+			const again = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
+			await waitFor(async () =>
+				expect(within(again).getByRole("button", { name: "Keep review running" })).toHaveFocus(),
+			);
+			await userEvent.tab();
+			const confirmCancel = within(again).getByRole("button", { name: "Cancel review" });
+			await expect(confirmCancel).toHaveFocus();
+			await userEvent.keyboard("{Enter}");
+			await expect(args.onCancel).toHaveBeenCalledOnce();
+			await expect(confirmCancel).toHaveFocus();
+
+			await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+			await waitFor(async () =>
+				expect(panel.getByRole("button", { name: "Request another review" })).toHaveFocus(),
+			);
+		},
+	};
+}
+
 export const CancelByKeyboard: Story = {
-	args: { review: ready(reviewDetailRunning) },
-	parameters: { chromatic: { disableSnapshot: true } },
-	render: (args) => (
-		<Stateful initial={{ review: reviewDetailRunning, cancelling: false }}>
-			{({ review, cancelling }, set) => (
-				<InLevelStack entry={reviewLevel(review.id)} path={args.path}>
-					{(level) => (
-						<ReviewLevel
-							{...args}
-							{...level}
-							review={ready(review)}
-							cancelPending={cancelling}
-							onCancel={() => {
-								args.onCancel();
-								set({ review, cancelling: true });
-								// The route's answer: the review stopped, read again a moment later.
-								setTimeout(() => {
-									set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
-								}, 50);
-							}}
-						/>
-					)}
-				</InLevelStack>
-			)}
-		</Stateful>
-	),
-	play: async ({ args, userEvent }) => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		const cancel = panel.getByRole("button", { name: "Cancel review" });
-		cancel.focus();
-		await userEvent.keyboard("{Enter}");
-		const confirm = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
-		await expect(confirm).toHaveAccessibleDescription(
-			"The running review stops and cannot be resumed.",
-		);
-		const keep = within(confirm).getByRole("button", { name: "Keep review running" });
-		await waitFor(async () => expect(keep).toHaveFocus());
+	...cancelByKeyboard(1440),
+	globals: { viewport: { value: "desktop" } },
+};
 
-		await userEvent.keyboard("{Escape}");
-		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
-		await expect(panelElement).toBeVisible();
-		await expect(args.path.onClose).not.toHaveBeenCalled();
-		await waitFor(async () => expect(cancel).toHaveFocus());
-
-		await userEvent.keyboard("{Enter}");
-		const again = await screen.findByRole("alertdialog", { name: "Cancel this review?" });
-		await waitFor(async () =>
-			expect(within(again).getByRole("button", { name: "Keep review running" })).toHaveFocus(),
-		);
-		await userEvent.tab();
-		const confirmCancel = within(again).getByRole("button", { name: "Cancel review" });
-		await expect(confirmCancel).toHaveFocus();
-		await userEvent.keyboard("{Enter}");
-		await expect(args.onCancel).toHaveBeenCalledOnce();
-		await expect(confirmCancel).toHaveFocus();
-
-		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
-		await waitFor(async () =>
-			expect(panel.getByRole("button", { name: "Request another review" })).toHaveFocus(),
-		);
-	},
+export const CancelByKeyboardAt320: Story = {
+	...cancelByKeyboard(320),
+	globals: { viewport: { value: "reflow" } },
 };
 
 export const Queued: Story = {
