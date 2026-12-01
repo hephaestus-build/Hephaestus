@@ -9,6 +9,10 @@ vi.mock("@/lib/page-tools/allow", async (original) => {
 	const { sweptAllow } = await import("@/test/confirm-sweep");
 	return sweptAllow(original);
 });
+vi.mock("@/components/ui/tooltip", async () => {
+	const { sweptTooltip } = await import("@/test/confirm-sweep");
+	return sweptTooltip();
+});
 
 describe("the confirm sweep over practice administration", () => {
 	sweepEach(PRACTICE_ADMIN_ROUTES, () => [...accountHandlers, ...workspaceHandlers()]);

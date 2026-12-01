@@ -2,6 +2,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import type { RequestHandler } from "msw";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
+import type * as TooltipModule from "@/components/ui/tooltip";
 import type * as AllowModule from "@/lib/page-tools/allow";
 import type { pageBridge } from "@/lib/page-tools/bridge";
 import { server } from "@/mocks/server";
@@ -45,6 +46,27 @@ export async function sweptAllow(
 			decided.push({ action: step.action, confirm: step.confirm });
 			return production(step);
 		},
+	};
+}
+
+/**
+ * The tooltip primitive without its tooltip: each trigger renders as UI SDK renders one outside a
+ * tooltip. Since the move to UI SDK, every tooltip is a component of the agent, and `query` lists
+ * each one, though `snapshot` leaves out one that only repeats its trigger. A page with many reaches
+ * the cut at {@link QUERY_CUT} entries, and each one costs the sweep a step. A tooltip only shows a
+ * description, so it cannot save. A file that sweeps routes installs this as the factory of
+ * `vi.mock("@/components/ui/tooltip", …)`.
+ */
+export async function sweptTooltip(): Promise<typeof TooltipModule> {
+	const [{ Fragment, createElement }, { renderElement }] = await Promise.all([
+		import("react"),
+		import("@ui-sdk/react/primitive"),
+	]);
+	return {
+		Tooltip: ({ children }) => createElement(Fragment, null, children),
+		TooltipTrigger: ({ render, ...props }) =>
+			renderElement("button", { type: "button", ...props }, render, { open: false }),
+		TooltipContent: () => createElement(Fragment),
 	};
 }
 
