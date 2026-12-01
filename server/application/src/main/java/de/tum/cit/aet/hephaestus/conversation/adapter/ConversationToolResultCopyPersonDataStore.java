@@ -193,8 +193,9 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 "sandbox_ids", mapper.writeValueAsString(List.copyOf(sandboxes))));
     }
 
+    /** A row frozen before the store recorded it is broad, as {@link #erase} reads it. */
     private static boolean broad(PersonDataSelection.RowKey row) {
-        return Boolean.parseBoolean(row.columns().getOrDefault("broad", "false"));
+        return Boolean.parseBoolean(row.columns().getOrDefault("broad", "true"));
     }
 
     private Map<Long, Set<UUID>> frozenCopies(PersonDataSelection selection) {

@@ -124,7 +124,7 @@ public class PersonDataService {
      * all removed, or at least one not confirmed gone. The journal records which, so that recovery replays what really
      * happened. A resolution is one of the two, never both.
      */
-    @Transactional
+    @Transactional(noRollbackFor = ExternalCopiesFoundOnResume.class)
     public void requestErasure(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
         if (externalCopiesRemoved && externalCopiesUnconfirmed)
@@ -133,8 +133,7 @@ public class PersonDataService {
                     "Confirm that the external copies are removed, or that one is not, not both.");
         boolean resolved = externalCopiesRemoved || externalCopiesUnconfirmed;
         // Acquire global admission, native keys and accounts before the request row.
-        // The unlocked snapshot contains only the immutable admission scope; revalidate after
-        // locking.
+        // The unlocked snapshot holds the scope that the request had when it was read; revalidate after locking.
         var admission = jdbc.query(
                 "SELECT state,scope_json FROM person_data_request WHERE id=?",
                 (rs, row) -> new ErasureAdmission(Objects.requireNonNull(rs.getString(1)), rs.getString(2)),
@@ -163,9 +162,18 @@ public class PersonDataService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
             // Resume rebuilds the scope and the selection, so data that matched the person after the admission is
-            // erased too, and a copy found since needs the administrator's resolution like any other (#5258).
-            requireExternalRemoval(
-                    PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r)), resolved);
+            // erased too (#5258). A copy outside Hephaestus found since was never shown to the administrator, so no
+            // confirmation covers it: refuse, and keep the rebuilt selection so that the request lists it.
+            var listed = deliveries(selections(r));
+            var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
+            var found = deliveries(rebuilt).stream()
+                    .filter(delivery -> !listed.contains(delivery))
+                    .toList();
+            if (!found.isEmpty()) {
+                requests.saveAndFlush(r);
+                throw new ExternalCopiesFoundOnResume(found);
+            }
+            requireExternalRemoval(rebuilt, resolved);
             // A resumed request records the administrator's resolution, also when an earlier attempt ended for a store.
             if (resolved) {
                 ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id).run(() -> {

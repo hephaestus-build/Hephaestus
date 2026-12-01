@@ -120,7 +120,7 @@ The request stays in `ERASING`, and a later pass continues from that store.
 If this continues for an hour, the `HephaestusPersonErasureDeferred` alert fires.
 
 A request also stops with `SELECTION_INCOMPLETE` if data matched the person after you confirmed the erasure.
-For example, an Outline document names the person after a sync.
+For example, an Outline document names the person after a sync, or feedback about the person was posted.
 An Outline erasure also stops if a relevant conversation copy has no source key.
 That stop has the code `STORE_ERASURE_FAILED`.
 
@@ -131,7 +131,8 @@ That stop has the code `STORE_ERASURE_FAILED`.
    For `SELECTION_INCOMPLETE`, there is nothing to correct.
 3. Select **Resume erasure…** on the same request.
    Resume finds the person's data again, and adds what matched since the confirmation.
-   If Resume finds a new copy outside Hephaestus, remove that copy first.
+   If Resume finds a new copy outside Hephaestus, it stops and the request lists that copy.
+   Remove the copy, and then resume again.
    Do not start a second request: the first request keeps the receipts of the stores that it completed.
 
 **Check:** The request shows **Erasure complete**.

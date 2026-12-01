@@ -1,0 +1,65 @@
+package de.tum.cit.aet.hephaestus.core.privacy;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+/** #5258: Resume keeps every frozen row and id, and runs a store again only when its selection grew. */
+@Tag("unit")
+class PersonDataSelectionRebuildTest {
+    private final ObjectMapper mapper = JsonMapper.builder().build();
+    private final PersonDataScopeResolver scopes = mock(PersonDataScopeResolver.class);
+    private final PersonDataRegistry registry = mock(PersonDataRegistry.class);
+
+    @Test
+    void shouldKeepTheReceiptOfAnUnchangedStoreAndDropTheReceiptOfAStoreWhoseSelectionGrew() {
+        var identity = new PersonIdentity(7L, "42", null);
+        var frozenScope = new PersonScope(1L, List.of(identity), List.of(10L), List.of(), List.of(100L), List.of());
+        when(scopes.resolve(1L, List.of(identity)))
+                .thenReturn(new PersonScope(1L, List.of(identity), List.of(11L), List.of(), List.of(101L), List.of()));
+        when(registry.stores()).thenReturn(List.of(store("grew"), store("same")));
+        when(registry.select(any())).thenReturn(Map.of("grew", selection("b"), "same", selection("a")));
+        when(registry.counts(any())).thenReturn(Map.of());
+        var request = new PersonDataRequest();
+        var receipt = new PersonDataStoreReceipt(1, Instant.EPOCH, null);
+        request.setCompletedJson(mapper.writeValueAsString(Map.of("grew", receipt, "same", receipt)));
+
+        var rebuilt = PersonDataSelectionRebuild.rebuild(
+                scopes, registry, mapper, request, frozenScope, Map.of("grew", selection("a"), "same", selection("a")));
+
+        assertThat(rebuilt.get("grew")).isEqualTo(selection("a", "b"));
+        assertThat(rebuilt.get("same")).isEqualTo(selection("a"));
+        assertThat(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()))
+                .containsOnlyKeys("same");
+        var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
+        assertThat(scope.identities()).containsExactly(identity);
+        assertThat(scope.userIds()).containsExactly(10L, 11L);
+        assertThat(scope.outlineDocumentIds()).containsExactly(100L, 101L);
+    }
+
+    private static PersonDataContributor store(String name) {
+        var store = mock(PersonDataContributor.class);
+        when(store.store()).thenReturn(name);
+        return store;
+    }
+
+    private static PersonDataSelection selection(String... ids) {
+        return new PersonDataSelection(List.of(ids).stream()
+                .map(id -> new PersonDataSelection.RowKey(Map.of("id", id)))
+                .toList());
+    }
+}

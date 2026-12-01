@@ -914,6 +914,41 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1L);
     }
 
+    /**
+     * #5258: Resume finds a copy outside Hephaestus that the request never listed. The administrator's earlier
+     * confirmation does not cover it: Resume refuses, names it, and keeps the rebuilt selection, so the request lists it
+     * for the next confirmation.
+     */
+    @Test
+    void shouldListACopyFoundOnResumeAndRefuseUntilTheAdministratorConfirmsIt() {
+        var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
+        var preview = personData.preview(
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+        UUID request = preview.request().getId();
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='SELECTION_INCOMPLETE' WHERE id=?",
+                request);
+        var late = FeedbackIds.copy(fixture.feedbackId(), FeedbackCopyKind.SUMMARY, 1);
+        jdbc.update(
+                """
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_marker,
+                  write_started_at,posted_at,external_ref,created_at)
+                VALUES (?,?,?,'SUMMARY',1,'POSTED',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'note-late',CURRENT_TIMESTAMP)
+                """, late, fixture.workspaceId(), fixture.feedbackId(), late.toString(), FeedbackIds.writeMarker(late));
+
+        assertThatThrownBy(() -> personData.requestErasure(request, fixture.administratorId(), true, false))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("note-late");
+
+        var listed = personData.get(request);
+        assertThat(listed.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(listed.externalDeliveries())
+                .contains(new PersonDataContributor.ExternalDelivery(fixture.workspaceId(), "note-late"));
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+    }
+
     @Test
     void shouldRejectAnOldPreviewWhenAProviderCopyReceiptChanges() {
         var fixture = externalInspectionFixture("https://privacy-gitlab.example.com/team/repo/-/merge_requests/19");
