@@ -1,4 +1,10 @@
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+} from "@ui-sdk/react/dialog";
 import { MessageSquarePlus, Minus, XIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 
@@ -107,7 +113,6 @@ export function ProductFeedbackDialog({
 }: ProductFeedbackDialogProps) {
 	const id = useId();
 	const messageField = useRef<HTMLTextAreaElement>(null);
-	const popup = useRef<HTMLDivElement>(null);
 	const draftButton = useRef<HTMLButtonElement>(null);
 	// Where focus goes when the panel leaves: the corner button after Minimize, the opening control after Close.
 	const leavingTo = useRef<"minimized" | "closed">("closed");
@@ -178,180 +183,169 @@ export function ProductFeedbackDialog({
 					</Button>
 				</div>
 			)}
-			<DialogPrimitive.Root
+			{/* Not modal, so UI SDK hears Escape only while focus is in the panel, and a press on the page
+			    leaves it open. */}
+			<Dialog
 				open={view === "open"}
 				modal={false}
-				disablePointerDismissal
 				onOpenChange={(next, details) => {
 					if (next) {
 						onViewChange("open");
 						return;
 					}
 					if (details.reason === "escape-key") {
-						// Base UI hears Escape on the whole page. One the page itself handles, such as clearing a
-						// search field, is not meant for a panel that the person works beside.
-						const { target } = details.event;
-						if (!(target instanceof Node) || popup.current?.contains(target) !== true) {
-							details.cancel();
-							return;
-						}
 						setAside();
 						return;
 					}
 					leave("closed");
 				}}
 			>
-				<DialogPrimitive.Portal>
-					<DialogPrimitive.Popup
-						ref={popup}
-						data-slot="product-feedback-composer"
-						initialFocus={messageField}
-						finalFocus={() =>
-							(leavingTo.current === "minimized" ? draftButton.current : returnFocus?.current) ??
-							true
-						}
-						className="fixed right-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-background text-sm shadow-xl ring-1 ring-foreground/10 transition-[opacity,transform] duration-280 ease-enter focus-visible:outline-hidden data-ending-style:translate-y-2 data-ending-style:opacity-0 data-ending-style:duration-200 data-ending-style:ease-exit data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-starting-style:translate-y-0"
-					>
-						<DialogForm
-							aria-busy={isSubmitting}
-							onSubmit={(event) => {
+				<DialogContent
+					data-slot="product-feedback-composer"
+					initialFocus={() => messageField.current}
+					finalFocus={() =>
+						leavingTo.current === "minimized" ? draftButton.current : returnFocus?.current
+					}
+					className="fixed right-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-background text-sm shadow-xl ring-1 ring-foreground/10 transition-[opacity,translate] duration-280 ease-enter focus-visible:outline-hidden data-ending-style:translate-y-2 data-ending-style:opacity-0 data-ending-style:duration-200 data-ending-style:ease-exit data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-starting-style:translate-y-0"
+				>
+					<DialogForm
+						aria-busy={isSubmitting}
+						onSubmit={(event) => {
+							event.preventDefault();
+							void submit();
+						}}
+						// On the form, so that it also sends from the box and not only from the text.
+						onKeyDown={(event) => {
+							if (isShortcut(event.nativeEvent, SEND_SHORTCUT)) {
 								event.preventDefault();
-								void submit();
-							}}
-							// On the form, so that it also sends from the box and not only from the text.
-							onKeyDown={(event) => {
-								if (isShortcut(event.nativeEvent, SEND_SHORTCUT)) {
-									event.preventDefault();
-									event.currentTarget.requestSubmit();
-								}
-							}}
-						>
-							<div className="flex shrink-0 items-center gap-2 border-b py-2 pr-2 pl-4">
-								<DialogPrimitive.Title className="flex min-w-0 flex-1 items-center gap-2 text-base leading-none font-medium">
-									Send feedback
-									<Kbd aria-hidden className="pointer-coarse:hidden">
-										{shortcutLabel(FEEDBACK_SHORTCUT)}
-									</Kbd>
-								</DialogPrimitive.Title>
-								<Tooltip>
-									<TooltipTrigger
-										render={
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon-sm"
-												aria-label="Minimize"
-												onClick={setAside}
-											/>
-										}
-									>
-										<Minus />
-									</TooltipTrigger>
-									<TooltipContent>Minimize</TooltipContent>
-								</Tooltip>
-								<Tooltip>
-									<TooltipTrigger
-										render={
-											<DialogPrimitive.Close
-												render={
-													<Button type="button" variant="ghost" size="icon-sm" aria-label="Close" />
-												}
-											/>
-										}
-									>
-										<XIcon />
-									</TooltipTrigger>
-									<TooltipContent>Close</TooltipContent>
-								</Tooltip>
-							</div>
-							<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
-								<DialogPrimitive.Description className="text-muted-foreground">
-									{destinationCopy(sharing)}
-								</DialogPrimitive.Description>
-								<FieldSet disabled={isSubmitting} className="gap-6">
-									<Field data-invalid={messageInvalid || undefined}>
-										<FieldLabel htmlFor={`${id}-message`}>Your feedback</FieldLabel>
-										<Textarea
-											ref={messageField}
-											id={`${id}-message`}
-											name="message"
-											autoComplete="off"
-											required
-											value={message}
-											maxLength={MESSAGE_MAX_LENGTH}
-											className="min-h-32"
-											aria-invalid={messageInvalid || undefined}
-											aria-describedby={`${id}-hint${messageInvalid ? ` ${id}-message-error` : ""}`}
-											placeholder="What happened, or what would you change?"
-											onChange={(event) => {
-												const next = event.target.value;
-												setDraftPage((previous) =>
-													hasText(next) ? (previous ?? pagePath) : undefined,
-												);
-												setMessage(next);
-											}}
+								event.currentTarget.requestSubmit();
+							}
+						}}
+					>
+						<div className="flex shrink-0 items-center gap-2 border-b py-2 pr-2 pl-4">
+							<DialogTitle className="flex min-w-0 flex-1 items-center gap-2 text-base leading-none font-medium">
+								Send feedback
+								<Kbd aria-hidden className="pointer-coarse:hidden">
+									{shortcutLabel(FEEDBACK_SHORTCUT)}
+								</Kbd>
+							</DialogTitle>
+							<Tooltip>
+								<TooltipTrigger
+									render={
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon-sm"
+											aria-label="Minimize"
+											onClick={setAside}
 										/>
-										<FieldDescription id={`${id}-hint`}>
-											Leave out passwords and other people’s personal details.
-											{attachedPage !== undefined &&
-												" Hephaestus includes the page where you started this report and the app version."}
-										</FieldDescription>
-										<span
-											aria-live="polite"
-											className="text-xs text-muted-foreground tabular-nums empty:sr-only"
-										>
-											{remaining <= COUNTER_THRESHOLD &&
-												`${formatNumber(remaining)} characters left`}
-										</span>
-										{messageInvalid && (
-											<FieldError id={`${id}-message-error`}>
-												Write your feedback before sending.
-											</FieldError>
-										)}
-									</Field>
-									{sharing.status === "loading" && <SharingSkeleton />}
-									{sharing.status === "public" && (
-										<Field orientation="horizontal">
-											<Checkbox
-												id={`${id}-share`}
-												checked={share}
-												onCheckedChange={setShareChoice}
-												aria-describedby={`${id}-share-detail`}
-											/>
-											<FieldContent>
-												<FieldLabel htmlFor={`${id}-share`}>{SHARING_COPY.label}</FieldLabel>
-												<FieldDescription id={`${id}-share-detail`}>
-													{SHARING_COPY.detail}
-												</FieldDescription>
-											</FieldContent>
-										</Field>
-									)}
-								</FieldSet>
-								{hasText(error) && (
-									<div className="flex flex-col items-start gap-2">
-										<FieldError>{error}</FieldError>
-										{reportsLink}
-									</div>
-								)}
-							</div>
-							<div className="flex shrink-0 justify-end border-t bg-muted/50 px-4 py-3">
-								<Button
-									pending={isSubmitting}
-									type="submit"
-									aria-keyshortcuts={shortcutAria(SEND_SHORTCUT)}
+									}
 								>
-									{isSubmitting ? "Sending…" : "Send"}
-									{!isSubmitting && (
-										<span aria-hidden className="text-xs opacity-70 pointer-coarse:hidden">
-											{shortcutLabel(SEND_SHORTCUT)}
-										</span>
+									<Minus />
+								</TooltipTrigger>
+								<TooltipContent>Minimize</TooltipContent>
+							</Tooltip>
+							<Tooltip>
+								<TooltipTrigger
+									render={
+										<DialogClose
+											render={
+												<Button type="button" variant="ghost" size="icon-sm" aria-label="Close" />
+											}
+										/>
+									}
+								>
+									<XIcon />
+								</TooltipTrigger>
+								<TooltipContent>Close</TooltipContent>
+							</Tooltip>
+						</div>
+						<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
+							<DialogDescription className="text-muted-foreground">
+								{destinationCopy(sharing)}
+							</DialogDescription>
+							<FieldSet disabled={isSubmitting} className="gap-6">
+								<Field data-invalid={messageInvalid || undefined}>
+									<FieldLabel htmlFor={`${id}-message`}>Your feedback</FieldLabel>
+									<Textarea
+										ref={messageField}
+										id={`${id}-message`}
+										name="message"
+										autoComplete="off"
+										required
+										value={message}
+										maxLength={MESSAGE_MAX_LENGTH}
+										className="min-h-32"
+										aria-invalid={messageInvalid || undefined}
+										aria-describedby={`${id}-hint${messageInvalid ? ` ${id}-message-error` : ""}`}
+										placeholder="What happened, or what would you change?"
+										onChange={(event) => {
+											const next = event.target.value;
+											setDraftPage((previous) =>
+												hasText(next) ? (previous ?? pagePath) : undefined,
+											);
+											setMessage(next);
+										}}
+									/>
+									<FieldDescription id={`${id}-hint`}>
+										Leave out passwords and other people’s personal details.
+										{attachedPage !== undefined &&
+											" Hephaestus includes the page where you started this report and the app version."}
+									</FieldDescription>
+									<span
+										aria-live="polite"
+										className="text-xs text-muted-foreground tabular-nums empty:sr-only"
+									>
+										{remaining <= COUNTER_THRESHOLD && `${formatNumber(remaining)} characters left`}
+									</span>
+									{messageInvalid && (
+										<FieldError id={`${id}-message-error`}>
+											Write your feedback before sending.
+										</FieldError>
 									)}
-								</Button>
-							</div>
-						</DialogForm>
-					</DialogPrimitive.Popup>
-				</DialogPrimitive.Portal>
-			</DialogPrimitive.Root>
+								</Field>
+								{sharing.status === "loading" && <SharingSkeleton />}
+								{sharing.status === "public" && (
+									<Field orientation="horizontal">
+										<Checkbox
+											id={`${id}-share`}
+											checked={share}
+											onCheckedChange={setShareChoice}
+											aria-describedby={`${id}-share-detail`}
+										/>
+										<FieldContent>
+											<FieldLabel htmlFor={`${id}-share`}>{SHARING_COPY.label}</FieldLabel>
+											<FieldDescription id={`${id}-share-detail`}>
+												{SHARING_COPY.detail}
+											</FieldDescription>
+										</FieldContent>
+									</Field>
+								)}
+							</FieldSet>
+							{hasText(error) && (
+								<div className="flex flex-col items-start gap-2">
+									<FieldError>{error}</FieldError>
+									{reportsLink}
+								</div>
+							)}
+						</div>
+						<div className="flex shrink-0 justify-end border-t bg-muted/50 px-4 py-3">
+							<Button
+								pending={isSubmitting}
+								type="submit"
+								aria-keyshortcuts={shortcutAria(SEND_SHORTCUT)}
+							>
+								{isSubmitting ? "Sending…" : "Send"}
+								{!isSubmitting && (
+									<span aria-hidden className="text-xs opacity-70 pointer-coarse:hidden">
+										{shortcutLabel(SEND_SHORTCUT)}
+									</span>
+								)}
+							</Button>
+						</div>
+					</DialogForm>
+				</DialogContent>
+			</Dialog>
 		</>
 	);
 }
