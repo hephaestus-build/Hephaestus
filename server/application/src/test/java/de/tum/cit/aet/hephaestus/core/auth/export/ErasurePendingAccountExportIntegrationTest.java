@@ -392,11 +392,10 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 Timestamp.from(AT.plusSeconds(2)));
         jdbc.update(
                 "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,"
-                        + "conversation_entry_id,created_at,posted_at) VALUES (?,?,?,'CHAT_TURN',1,?,'POSTED',?,?,?,?)",
+                        + "conversation_entry_id,created_at,posted_at) VALUES (?,?,?,'CHAT_TURN',1,NULL,'POSTED',?,?,?,?)",
                 UUID.randomUUID(),
                 workspace.getId(),
                 derived,
-                DERIVED,
                 turn,
                 answer,
                 Timestamp.from(AT),
@@ -548,7 +547,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     private void response(UUID feedback, String comment) {
         jdbc.update(
                 "INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)"
-                        + " VALUES (?,?,?,'AGREE',?,?)",
+                        + " VALUES (?,?,?,'ADDRESSED',?,?)",
                 UUID.randomUUID(),
                 workspace.getId(),
                 feedback,
