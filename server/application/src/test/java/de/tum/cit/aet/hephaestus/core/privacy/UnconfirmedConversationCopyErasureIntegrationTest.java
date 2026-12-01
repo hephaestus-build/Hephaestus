@@ -21,12 +21,12 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.conversation.spi.TurnRuns;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.ListedCopy;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -38,9 +38,9 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -56,8 +56,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -348,9 +348,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(waiting.getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
         assertThat(jdbc.queryForList(
                         "SELECT subject_account_id IS NULL AND native_recipient IS NULL FROM agent_action"
-                                + " WHERE kind='SLACK_REPLY_DELETE' AND lane_key=?",
+                                + " WHERE kind='SLACK_REPLY_DELETE' AND lane_key LIKE ?",
                         Boolean.class,
-                        "slack-reply-delete:" + request))
+                        lanePattern(request)))
                 .containsExactly(true);
 
         answerDeletes(request);
@@ -750,10 +750,35 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_action WHERE lane_key=?",
-                        Long.class,
-                        "slack-reply-delete:" + request))
+                        "SELECT count(*) FROM agent_action WHERE lane_key LIKE ?", Long.class, lanePattern(request)))
                 .isZero();
+    }
+
+    /**
+     * #5447 C1 row 29, within one request: each reply's delete has a lane of its own. A reply that keeps answering "not
+     * now" holds back no other reply, so every reply's 24 h cap runs at once and the wait stays within it.
+     */
+    @Test
+    void shouldNotHoldOneReplysDeleteBehindAnotherThatWaits() {
+        long mate = teammate("D0SECOND");
+        delivered(main);
+        deliveredTo(conversations.findOrCreateMain(workspace.getId(), mate), "D0SECOND", developer);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+        var lanes = openLanes(request);
+        assertThat(lanes).hasSize(2);
+
+        slack.add(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
+        answerLane(lanes.get(0));
+        answerLane(lanes.get(1));
+
+        assertThat(openLanes(request)).containsExactly(lanes.get(0));
+        assertThat(jdbc.queryForList(
+                        "SELECT outcome FROM person_data_reply_deletion WHERE request_id=? AND first_attempt_at IS NOT NULL",
+                        String.class,
+                        request))
+                .containsExactlyInAnyOrder(null, "DELETED");
     }
 
     /** #5447 C1 row 16: two replies, one delete each; the erasure waits until Slack answered both. */
@@ -1035,7 +1060,36 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
      * answers "not now", so only these answers decide an outcome.
      */
     private void answerDeletes(UUID request) {
-        String lane = "slack-reply-delete:" + request;
+        var answering = answering();
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            for (String lane : openLanes(request)) {
+                ActionTestSupport.due(jdbc, lane);
+                ActionTestSupport.runLane(executor, jdbc, lane, answering);
+            }
+            return openLanes(request).isEmpty();
+        });
+    }
+
+    /** Each reply's delete has a lane of its own. */
+    private static String lanePattern(UUID request) {
+        return PersonDataReplyDeletions.LANE_PREFIX + request + ":%";
+    }
+
+    /** The request's lanes whose delete may still run, in a stable order. */
+    private List<String> openLanes(UUID request) {
+        return jdbc
+                .queryForList(
+                        "SELECT DISTINCT lane_key FROM agent_action WHERE lane_key LIKE ? AND ended_at IS NULL"
+                                + " ORDER BY lane_key",
+                        String.class,
+                        lanePattern(request))
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
+    /** The real adapter, with Slack's answers from {@link #slack}; "deleted" when none is left. */
+    private SlackReplyDeleteAdapter answering() {
         var beans = new StaticListableBeanFactory();
         beans.addBean("slack", (SlackReplyDeletion) (workspaceId, locator, admitAtSend) -> {
             if (!admitAtSend.getAsBoolean()) return new SlackReplyDeletion.Outcome.Transient("not_admitted", null);
@@ -1043,16 +1097,16 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
             var answer = slack.poll();
             return answer == null ? new SlackReplyDeletion.Outcome.Deleted() : answer;
         });
-        var answering = new SlackReplyDeleteAdapter(
+        return new SlackReplyDeleteAdapter(
                 beans.getBeanProvider(SlackReplyDeletion.class), replyDeletions, mapper, meters);
+    }
+
+    /** Runs the due head of one lane once, with Slack's next answer. */
+    private void answerLane(String lane) {
+        var answering = answering();
         await().atMost(Duration.ofSeconds(30)).until(() -> {
             ActionTestSupport.due(jdbc, lane);
-            ActionTestSupport.runLane(executor, jdbc, lane, answering);
-            return Objects.requireNonNull(jdbc.queryForObject(
-                            "SELECT count(*) FROM agent_action WHERE lane_key=? AND ended_at IS NULL",
-                            Long.class,
-                            lane))
-                    == 0;
+            return ActionTestSupport.runLane(executor, jdbc, lane, answering).isPresent();
         });
     }
 
@@ -1148,22 +1202,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         return account;
     }
 
-    /** Runs the request's next due delete once, with Slack's next answer. */
+    /** Runs the request's first delete that may still run, once, with Slack's next answer. */
     private void answerOnce(UUID request) {
-        String lane = "slack-reply-delete:" + request;
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("slack", (SlackReplyDeletion) (workspaceId, locator, admitAtSend) -> {
-            if (!admitAtSend.getAsBoolean()) return new SlackReplyDeletion.Outcome.Transient("not_admitted", null);
-            deleted.add(locator);
-            var answer = slack.poll();
-            return answer == null ? new SlackReplyDeletion.Outcome.Deleted() : answer;
-        });
-        var answering = new SlackReplyDeleteAdapter(
-                beans.getBeanProvider(SlackReplyDeletion.class), replyDeletions, mapper, meters);
-        await().atMost(Duration.ofSeconds(30)).until(() -> {
-            ActionTestSupport.due(jdbc, lane);
-            return ActionTestSupport.runLane(executor, jdbc, lane, answering).isPresent();
-        });
+        answerLane(openLanes(request).getFirst());
     }
 
     private static JsonNode answer(String text) {

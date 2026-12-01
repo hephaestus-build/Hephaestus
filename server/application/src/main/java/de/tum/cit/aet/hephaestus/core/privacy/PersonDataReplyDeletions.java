@@ -38,6 +38,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 class PersonDataReplyDeletions {
     static final String KEY_PREFIX = "erasure-reply:";
+    static final String LANE_PREFIX = "slack-reply-delete:";
     /** How long a waiting request rests between two cheap checks of its deletes. */
     static final Duration CHECK_AGAIN = Duration.ofSeconds(30);
     /** The bounded retry: every "not now" ends 24 hours after the first delete. */
@@ -128,7 +129,9 @@ class PersonDataReplyDeletions {
         actions.enqueue(new ActionRequest(
                 ActionKind.SLACK_REPLY_DELETE,
                 workspace,
-                "slack-reply-delete:" + request,
+                // One lane per reply: a reply that keeps answering "not now" holds back no other reply's delete, so
+                // every reply's 24 h cap runs at once.
+                LANE_PREFIX + request + ":" + reply,
                 KEY_PREFIX + reply,
                 mapper.valueToTree(new Payload(reply)),
                 null,
