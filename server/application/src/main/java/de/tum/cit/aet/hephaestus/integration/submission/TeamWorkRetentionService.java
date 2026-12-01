@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
+import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
@@ -20,8 +21,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * A workspace's course end, which ends the time its project teams' submitted work is kept (ADR 0165, policy P4). Each
@@ -92,7 +91,7 @@ public class TeamWorkRetentionService {
         }
         // A restore from a backup taken before this change brings the later ends back; the recovery runbook reads this.
         // Written after the commit: a change that does not commit leaves no record.
-        afterCommit(() -> log.info(
+        TransactionCallbacks.afterCommit(() -> log.info(
                 "team_work.retention.changed: workspaceId={}, courseEndsOn={}, keepUntil={}, versionsShortened={}",
                 workspaceId,
                 courseEndsOn,
@@ -111,18 +110,9 @@ public class TeamWorkRetentionService {
                 workspaceId,
                 workspaceId,
                 new TeamWorkRetentionAuditSnapshot(before)));
-        afterCommit(() -> log.info(
+        TransactionCallbacks.afterCommit(() -> log.info(
                 "team_work.retention.changed: workspaceId={}, courseEndsOn=null, keepUntil=null, versionsShortened=0",
                 workspaceId));
-    }
-
-    private static void afterCommit(Runnable action) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                action.run();
-            }
-        });
     }
 
     /**

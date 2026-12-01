@@ -27,11 +27,14 @@ class TeamWorkRetentionTest {
     }
 
     @Test
-    void shouldAcceptTenYearsAndRefuseALongerPeriod() {
-        assertThat(new TeamWorkRetentionProperties(Period.ofYears(10)).keepAfterCourseEnd())
-                .isEqualTo(Period.ofYears(10));
-        for (Period tooLong : List.of(Period.of(10, 1, 0), Period.ofDays(3661), Period.ofYears(999_999_999))) {
-            assertThatThrownBy(() -> new TeamWorkRetentionProperties(tooLong))
+    void shouldAcceptOneUnitUpToTenYearsAndRefuseTheRest() {
+        for (String ok : List.of("P0D", "P6M", "P10Y", "P120M", "P3660D", "P2W")) {
+            assertThat(new TeamWorkRetentionProperties(Period.parse(ok)).keepAfterCourseEnd())
+                    .isEqualTo(Period.parse(ok));
+        }
+        for (String refused : List.of("P10Y1D", "P1Y6M", "P11Y", "P121M", "P3661D", "P999999999Y")) {
+            assertThatThrownBy(() -> new TeamWorkRetentionProperties(Period.parse(refused)))
+                    .as(refused)
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("at most 10 years");
         }

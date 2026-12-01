@@ -22,14 +22,17 @@ public record TeamWorkRetentionProperties(
         if (keepAfterCourseEnd.isNegative()) {
             throw new IllegalArgumentException("hephaestus.team-work.keep-after-course-end must not be negative");
         }
-        if (tooLong(keepAfterCourseEnd)) {
-            throw new IllegalArgumentException("hephaestus.team-work.keep-after-course-end must be at most 10 years");
+        if (unsupported(keepAfterCourseEnd)) {
+            throw new IllegalArgumentException("hephaestus.team-work.keep-after-course-end must be one number of"
+                    + " years, months or days, and at most 10 years");
         }
     }
 
-    /** The months part and the days part are checked apart, so no combination of them overflows a date. */
-    @SuppressWarnings("JavaPeriodGetDays") // The days part is bounded beside the months part on purpose.
-    private static boolean tooLong(Period period) {
-        return period.toTotalMonths() > MAX_MONTHS || period.getDays() > MAX_DAYS;
+    /** One unit only, and at most 10 years in that unit, so no value overflows a date and the Helm schema can say it. */
+    @SuppressWarnings("JavaPeriodGetDays") // The days part is bounded on its own, beside the years and the months.
+    private static boolean unsupported(Period period) {
+        int units =
+                (period.getYears() != 0 ? 1 : 0) + (period.getMonths() != 0 ? 1 : 0) + (period.getDays() != 0 ? 1 : 0);
+        return units > 1 || period.toTotalMonths() > MAX_MONTHS || period.getDays() > MAX_DAYS;
     }
 }
