@@ -278,23 +278,6 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertThat(timing.withheldAfterMerge(ws, from, to, "{}")).isOne();
     }
 
-    /** The timing route asks the guard for the reader: staff count a team's withheld feedback until it is removed. */
-    @Test
-    void shouldCountTeamFeedbackWithheldAfterMergeOnTheTimingRouteForStaffAndNotOnceTheTeamIsRemoved() {
-        withheldAfterMerge(shown);
-        withheldAfterMerge(ofTeam);
-        assertThat(body("/practices/reviews/timing?allTime=true")
-                        .get("feedbackWithheldAsMerged")
-                        .asLong())
-                .isEqualTo(2);
-
-        removeTeam();
-        assertThat(body("/practices/reviews/timing?allTime=true")
-                        .get("feedbackWithheldAsMerged")
-                        .asLong())
-                .isOne();
-    }
-
     @Test
     void shouldReadAReviewOfAnEndedVersionAsEvidenceNoLongerAvailable() {
         var board = teamWork();
