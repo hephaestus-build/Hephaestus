@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { ReviewFileCoverage } from "@/api/types.gen";
+import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
 
 import { FileCoverageTree } from "./FileCoverageTree";
 
@@ -67,7 +68,7 @@ describe("FileCoverageTree", () => {
 
 	it("names no cause when the reviewed version is gone", () => {
 		show({ ...COVERAGE, contentState: "UNAVAILABLE", files: [], practices: [] });
-		expect(screen.getByText("Evidence no longer available")).not.toBeNull();
+		expect(screen.getByText(WITHHELD_CONTENT.UNAVAILABLE)).not.toBeNull();
 		expect(screen.queryByRole("tree")).toBeNull();
 	});
 });

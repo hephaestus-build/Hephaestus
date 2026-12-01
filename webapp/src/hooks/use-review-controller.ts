@@ -3,11 +3,12 @@ import { toast } from "@/lib/toast";
 
 import {
 	cancelReviewMutation,
+	getReviewFileCoverageOptions,
 	getReviewOptions,
 	listReviewFeedbackChecksOptions,
 	listReviewsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { FeedbackCheck, ReviewDetail } from "@/api/types.gen";
+import type { FeedbackCheck, ReviewDetail, ReviewFileCoverage } from "@/api/types.gen";
 import {
 	ACTIVE_REVIEW_POLL_MS,
 	PRACTICE_REVIEW_READS,
@@ -23,6 +24,7 @@ import { useInvalidateOnSettle } from "./use-invalidate-on-settle";
 export interface ReviewController {
 	review: PanelState<{ review: ReviewDetail }>;
 	feedbackChecks: PanelState<{ checks: FeedbackCheck[] }>;
+	coverage: PanelState<{ coverage: ReviewFileCoverage }>;
 	onCancel: () => void;
 	cancelPending: boolean;
 }
@@ -46,12 +48,15 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	});
 	const checksOptions = listReviewFeedbackChecksOptions({ path: { workspaceSlug, reviewId } });
 	const checksQuery = useQuery({ ...checksOptions, retry: retryQuery });
+	const coverageOptions = getReviewFileCoverageOptions({ path: { workspaceSlug, reviewId } });
+	const coverageQuery = useQuery({ ...coverageOptions, retry: retryQuery });
 
-	// Refresh checks and lists after processing finishes; their last polled state can predate the final results.
+	// Refresh checks, coverage and lists after processing finishes; their last polled state can predate the final results.
 	// The work's lists include the read of whether a review of it is still active.
 	const settled = reviewQuery.data !== undefined && !isMoving(reviewQuery.data);
 	useInvalidateOnSettle(reviewId, reviewQuery.data !== undefined && !settled, [
 		checksOptions.queryKey,
+		coverageOptions.queryKey,
 		listReviewsQueryKey({ path: { workspaceSlug }, query: { reviewId } }),
 		listReviewsQueryKey({ path: { workspaceSlug }, query: { itemId: reviewQuery.data?.item.id } }),
 	]);
@@ -72,6 +77,7 @@ export function useReviewController(workspaceSlug: string, reviewId: string): Re
 	return {
 		review: panelState(reviewQuery, (review) => ({ status: "ready" as const, review })),
 		feedbackChecks: panelState(checksQuery, (checks) => ({ status: "ready" as const, checks })),
+		coverage: panelState(coverageQuery, (coverage) => ({ status: "ready" as const, coverage })),
 		onCancel: () => cancelReview.mutate({ path: { workspaceSlug, reviewId } }),
 		cancelPending: cancelReview.isPending,
 	};

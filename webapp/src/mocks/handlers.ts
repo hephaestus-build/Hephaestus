@@ -14,6 +14,7 @@ import type {
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	ProductFeedbackSharing,
+	ReviewFileCoverage,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
 } from "@/api/types.gen";
@@ -78,6 +79,21 @@ export const handlers = [
 	// MCP clients are off by default, so the endpoint does not exist.
 	http.get("*/workspaces/:workspaceSlug/mcp-grants", () =>
 		HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
+	),
+	// Every review sheet reads which files the review covered; by default it planned none.
+	http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId/coverage", ({ params }) =>
+		HttpResponse.json({
+			reviewId: String(params.reviewId),
+			status: "COMPLETED",
+			contentState: "SHOWN",
+			practices: [],
+			files: [],
+			fileCount: 0,
+			truncated: false,
+			excluded: [],
+			excludedCount: 0,
+			excludedTruncated: false,
+		} satisfies ReviewFileCoverage),
 	),
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),

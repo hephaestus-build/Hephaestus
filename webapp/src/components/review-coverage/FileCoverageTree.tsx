@@ -49,7 +49,7 @@ export function FileCoverageTree({ state, observationHref }: FileCoverageTreePro
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="Could not load the files this review covered"
+				title="We could not load the files this review covered"
 				onRetry={state.onRetry}
 			/>
 		);

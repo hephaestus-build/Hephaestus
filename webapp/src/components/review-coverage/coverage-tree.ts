@@ -48,9 +48,10 @@ export function coverageOf(pairs: readonly ReviewPair[]): NodeCoverage {
 	let reviewed = 0;
 	let notReviewed = 0;
 	let withheld = 0;
+	let unknown = 0;
 	for (const { status } of pairs) {
-		// A status outside this build's type, from a newer server, matches no case and counts toward
-		// nothing, so it never reads as withheld or not reviewed.
+		// A status outside this build's type, from a newer server, counts toward nothing, so it never
+		// reads as withheld or not reviewed; nor does a row with one read as wholly reviewed.
 		switch (status) {
 			case "LISTED": {
 				listed += 1;
@@ -69,10 +70,14 @@ export function coverageOf(pairs: readonly ReviewPair[]): NodeCoverage {
 				withheld += 1;
 				break;
 			}
+			default: {
+				unknown += 1;
+			}
 		}
 	}
+	const mark = markOf(listed, reviewed, notReviewed, withheld);
 	return {
-		mark: markOf(listed, reviewed, notReviewed, withheld),
+		mark: mark === "REVIEWED" && unknown > 0 ? "PARTLY_REVIEWED" : mark,
 		withheld,
 		reviewed,
 		notReviewed,

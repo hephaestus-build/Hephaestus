@@ -8,6 +8,7 @@ import type {
 	ReviewPair,
 	ReviewPairStatus,
 } from "@/api/types.gen";
+import { WITHHELD_CONTENT } from "@/components/practice-vocabulary/review-content-state";
 
 import { FileCoverageTree } from "./FileCoverageTree";
 
@@ -227,7 +228,7 @@ export const Unavailable = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Evidence no longer available")).toBeVisible();
+		await expect(canvas.getByText(WITHHELD_CONTENT.UNAVAILABLE)).toBeVisible();
 		await expect(canvas.queryByRole("tree")).toBeNull();
 	},
 });
@@ -262,7 +263,7 @@ export const Loading = meta.story({
 export const Error = meta.story({
 	args: { state: { status: "error", error: { status: 500 }, onRetry: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText(/Could not load the files this review covered/u)).toBeVisible();
+		await expect(canvas.getByText("We could not load the files this review covered")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Try again|Retry/u }));
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
