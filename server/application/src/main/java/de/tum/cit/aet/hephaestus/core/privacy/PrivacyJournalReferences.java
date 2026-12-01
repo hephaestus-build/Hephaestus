@@ -3,12 +3,15 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ResearchSubjectReference;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
 
 final class PrivacyJournalReferences {
 
@@ -41,7 +44,91 @@ final class PrivacyJournalReferences {
             "versionId",
             "workspaceId");
 
+    private static final Set<String> TIMES = Set.of(
+            "through",
+            "releasedAt",
+            "useUntil",
+            "decidedAt",
+            "removedAt",
+            "closedAt",
+            "erasedAt",
+            "copiesErasedThrough");
+    private static final Set<String> LONGS =
+            Set.of("workspaceId", "accountId", "connectionId", "messageId", "repositoryId", "monitorId", "consentId");
+    private static final Set<String> BOOLEANS =
+            Set.of("externalCopiesRemoved", "externalCopiesUnconfirmed", "collected");
+    private static final Set<String> TEXTS = Set.of(
+            "scope",
+            "target",
+            "receiptDigest",
+            "reason",
+            "closure",
+            "change",
+            "policy",
+            "collectionId",
+            "channelId",
+            "rowKey",
+            "value",
+            "slackTeamId",
+            "slackUserId");
+
     private PrivacyJournalReferences() {}
+
+    /**
+     * Reads written references back into the types that {@link #validate} checks. A number with a fraction never
+     * becomes an identifier: it would name another account, workspace or record.
+     */
+    static Map<String, Object> parse(JsonNode refs, ObjectReader strict) {
+        if (!refs.isObject()) throw new IllegalArgumentException("Recovery references must be an object");
+        Map<String, Object> typed = new HashMap<>();
+        for (var field : refs.properties()) {
+            typed.put(field.getKey(), parse(field.getKey(), field.getValue(), strict));
+        }
+        return typed;
+    }
+
+    private static Object parse(String name, JsonNode value, ObjectReader strict) {
+        if (TIMES.contains(name)) return Instant.parse(text(value));
+        if (TEXTS.contains(name)) return text(value);
+        if (LONGS.contains(name)) return integral(value);
+        if (BOOLEANS.contains(name)) {
+            if (!value.isBoolean()) throw new IllegalArgumentException("Expected a boolean reference");
+            return value.booleanValue();
+        }
+        return switch (name) {
+            case "rowKeys" ->
+                elements(value).stream().map(PrivacyJournalReferences::text).toList();
+            case "identities" ->
+                elements(value).stream()
+                        .map(identity -> strict.forType(PersonDataRecovery.NativeIdentity.class)
+                                .<PersonDataRecovery.NativeIdentity>readValue(identity))
+                        .toList();
+            case "subjectLinks" ->
+                elements(value).stream()
+                        .map(link -> strict.forType(ResearchSubjectReference.class)
+                                .<ResearchSubjectReference>readValue(link))
+                        .toList();
+            default -> value.isString() ? UUID.fromString(text(value)) : integral(value);
+        };
+    }
+
+    private static String text(JsonNode value) {
+        if (!value.isString()) throw new IllegalArgumentException("Expected a text reference");
+        return value.stringValue();
+    }
+
+    private static long integral(JsonNode value) {
+        if (!value.isIntegralNumber() || !value.canConvertToLong())
+            throw new IllegalArgumentException("Expected a whole-number reference");
+        return value.longValue();
+    }
+
+    private static List<JsonNode> elements(JsonNode value) {
+        if (!value.isArray()) throw new IllegalArgumentException("Expected a list reference");
+        List<JsonNode> elements = new ArrayList<>();
+        value.forEach(elements::add);
+        return elements;
+    }
 
     static void validate(PrivacyJournalKind kind, Map<String, Object> refs) {
         var required = kind.requiredReferences();

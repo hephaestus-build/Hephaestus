@@ -57,7 +57,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -199,8 +202,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);
 
         String manifest = """
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[{"workspaceId":%d,"connectionId":%d}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%d,"connectionId":%d}}]}
                 """.formatted(workspace.getId(), connection.getId());
         recover(manifest);
 
@@ -243,8 +246,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 null));
 
         String manifest = """
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"collectionErasures":[],"messageDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[{"workspaceId":%d}],"disconnects":[]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%d}}]}
                 """.formatted(workspace.getId());
         recover(manifest);
 
@@ -267,9 +270,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(words(message)).as("the restore brought the words back").contains("Words to take back");
 
         String manifest = """
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[],"collectionErasures":[],
-                 "messageDeletions":[{"workspaceId":%d,"entryId":"%s"}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ENTRY_DELETED","refs":{"workspaceId":%d,"entryId":"%s"}}]}
                 """.formatted(workspace.getId(), message);
         recover(manifest);
 
@@ -303,9 +305,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(exportStatus(held)).as("the restore brought the export back").isEqualTo("READY");
 
         recover("""
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[],"collectionErasures":[],
-                 "messageDeletions":[{"workspaceId":%d,"entryId":"%s"}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ENTRY_DELETED","refs":{"workspaceId":%d,"entryId":"%s"}}]}
                 """.formatted(workspace.getId(), message));
 
         assertThat(exportStatus(held)).isEqualTo("EXPIRED");
@@ -325,15 +326,16 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .queryForList("SELECT id, status, payload FROM account_export WHERE id = ?", export);
 
         String manifest = """
-                {"version":5,"recordDeletions":["%s"],"slackMessageChanges":[],"slackChannelErasures":[],
-                 "restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"RECORD_DELETED","refs":{"recordId":"%s"}}]}
                 """.formatted(goal);
+        long journal = journalMark();
         recover(manifest);
         assertThat(exportStatus(export)).isEqualTo("EXPIRED");
 
         seedGoal(goal, words, 1);
         restoreExports(exports);
+        restoreJournal(journal);
         assertThat(exportStatus(export)).isEqualTo("READY");
 
         recover(manifest);
@@ -398,11 +400,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackText(deleted)).isEqualTo("Words before the delete");
 
         String manifest = """
-                {"version":5,"recordDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],
-                 "slackChannelErasures":[],
-                 "slackMessageChanges":[{"workspaceId":%d,"messageId":%d,"change":"EDITED"},
-                                        {"workspaceId":%d,"messageId":%d,"change":"DELETED"}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":%d,"change":"EDITED"}},
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
                 """.formatted(workspace.getId(), edited, workspace.getId(), deleted);
         recover(manifest);
 
@@ -446,10 +446,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(consent("C-erased")).isEqualTo("ACTIVE");
 
         String manifest = """
-                {"version":5,"recordDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],
-                 "slackMessageChanges":[],
-                 "slackChannelErasures":[{"workspaceId":%d,"channelId":"C-erased"}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_CHANNEL_ERASED","refs":{"workspaceId":%d,"channelId":"C-erased"}}]}
                 """.formatted(workspace.getId());
         recover(manifest);
 
@@ -492,9 +490,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(words(copy)).contains(copiedWords);
         UUID later = copyingToolResult("2026-01-04T00:00:00Z", "Work after the recorded copy cutoff");
         String manifest = """
-                {"version":5,"recordDeletions":[],"restorePoint":"2026-01-03T01:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],
-                 "slackMessageChanges":[],"slackChannelErasures":[%s]}
+                {"version":6,"restorePoint":"2026-01-03T01:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_CHANNEL_ERASED","refs":%s}]}
                 """.formatted(references);
 
         recover(manifest);
@@ -542,9 +539,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         backup.restore();
         assertThat(redacted(answer)).isFalse();
         recover("""
-                {"version":5,"recordDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],
-                 "slackMessageChanges":[],"slackChannelErasures":[%s]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_CHANNEL_ERASED","refs":%s}]}
                 """.formatted(references));
 
         assertThat(redacted(copy)).isTrue();
@@ -561,10 +557,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long earlier = slackMessage("1700000003.000300", "Earlier consent");
         jdbc.update("UPDATE slack_message SET slack_channel_id = 'C-erased' WHERE id = ?", earlier);
         String manifest = """
-                {"version":5,"recordDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],
-                 "slackMessageChanges":[],
-                 "slackChannelErasures":[{"workspaceId":%d,"channelId":"C-erased","erasedAt":"2026-01-02T00:00:00Z"}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_CHANNEL_ERASED","refs":{"workspaceId":%d,"channelId":"C-erased","erasedAt":"2026-01-02T00:00:00Z"}}]}
                 """.formatted(workspace.getId());
 
         recover(manifest);
@@ -598,13 +592,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         UUID before = copyingToolResult("2026-01-01T00:00:00Z", "Earlier channel words");
         UUID after = copyingToolResult("2026-01-03T00:00:00Z", "Later work");
         String manifest = """
-                {"version":5,"recordDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[],"collectionErasures":[],"messageDeletions":[],
-                 "slackMessageChanges":[],
-                 "slackChannelErasures":[{"workspaceId":%d,"channelId":"C-erased"%s}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_CHANNEL_ERASED","refs":{"workspaceId":%d,"channelId":"C-erased"%s}}]}
                 """;
 
-        // Old manifests have only the recovery point as a safe cutoff.
+        // A fact without its erasure time has only the recovery point as a safe cutoff.
         recover(manifest.formatted(workspace.getId(), ""));
         assertThat(words(before)).isBlank();
         assertThat(words(after)).contains("Later work");
@@ -688,6 +680,65 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 channelId));
     }
 
+    @Test
+    void shouldRecordEachReplayedFactAndReplayNoneAfterTheRecoveryCompleted() throws Exception {
+        long message = slackMessage("1700000101.000100", "Words that their author deleted in Slack");
+        UUID entry = UUID.randomUUID();
+        Instant recordedAt = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s",
+                  "refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
+                """.formatted(entry, recordedAt, workspace.getId(), message);
+
+        recover(manifest);
+
+        assertThat(slackText(message)).isNull();
+        assertThat(jdbc.queryForList(
+                        "SELECT kind || ' ' || (recorded_at = ?) || ' ' || (refs ->> 'messageId')"
+                                + " FROM privacy_journal WHERE entry_id = ?",
+                        String.class,
+                        Timestamp.from(recordedAt),
+                        entry))
+                .as("the replay record keeps the fact's entry ID, so a later restore finds it")
+                .containsExactly("SLACK_MESSAGE_CHANGED true " + message);
+
+        // Words that arrive after the recovery completed are not the erased ones: a restart replays nothing.
+        jdbc.update(
+                "UPDATE slack_message SET text = 'Written after the recovery', deleted_at = NULL WHERE id = ?",
+                message);
+        recover(manifest);
+        assertThat(slackText(message)).isEqualTo("Written after the recovery");
+    }
+
+    @Test
+    void shouldReplayNoFactThatJournalRetentionPrunedBeforeTheRestoredBackup() throws Exception {
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                INSERT INTO privacy_journal_prune_floor(id, pruned_before) VALUES (1, ?)
+                ON CONFLICT (id) DO UPDATE
+                SET pruned_before = GREATEST(privacy_journal_prune_floor.pruned_before, EXCLUDED.pruned_before)
+                """, Timestamp.from(Instant.now().minus(Duration.ofHours(1))));
+        Instant floor = Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT pruned_before FROM privacy_journal_prune_floor WHERE id = 1", Timestamp.class))
+                .toInstant();
+        long pruned = slackMessage("1700000102.000100", "The backup already holds this erasure");
+        long lost = slackMessage("1700000103.000100", "The restore undid this erasure");
+
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s",
+                  "refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}},
+                 {"kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s",
+                  "refs":{"workspaceId":%d,"messageId":%d,"change":"DELETED"}}]}
+                """.formatted(floor.minusSeconds(1), workspace.getId(), pruned, floor, workspace.getId(), lost));
+
+        assertThat(slackText(pruned))
+                .as("a fact below the boundary was pruned before the backup, which holds its effect")
+                .isEqualTo("The backup already holds this erasure");
+        assertThat(slackText(lost)).isNull();
+    }
+
     private long slackMessage(String ts, String text) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text, ingested_at)"
@@ -725,9 +776,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isOne();
 
         String manifest = """
-                {"version":5,"recordDeletions":[],"slackMessageChanges":[],"slackChannelErasures":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[],"messageDeletions":[],
-                 "collectionErasures":[{"workspaceId":%d,"connectionId":%d,"collectionId":"%s"}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"COLLECTION_ERASED","refs":{"workspaceId":%d,"connectionId":%d,"collectionId":"%s"}}]}
                 """.formatted(workspace.getId(), outlineId, collectionId);
         recover(manifest);
 
@@ -767,16 +817,17 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         // A fact whose erasure finds nothing: the channel was never stored.
         String manifest =
                 """
-                {"version":5,"recordDeletions":[],"restorePoint":"2026-01-01T00:00:00Z","noLaterErasures":false,"people":[],
-                 "workspacePurges":[],"disconnects":[{"workspaceId":%1$d,"connectionId":%2$d}],
-                 "collectionErasures":[{"workspaceId":%1$d,"connectionId":%3$d,"collectionId":"%4$s"}],
-                 "messageDeletions":[{"workspaceId":%1$d,"entryId":"%5$s"}],
-                 "slackMessageChanges":[{"workspaceId":%1$d,"messageId":%6$d,"change":"EDITED"},
-                                        {"workspaceId":%1$d,"messageId":%7$d,"change":"DELETED"}],
-                 "slackChannelErasures":[{"workspaceId":%1$d,"channelId":"C-erased"},
-                                         {"workspaceId":%1$d,"channelId":"C-never-stored"}]}
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%1$d,"connectionId":%2$d}},
+                 {"kind":"COLLECTION_ERASED","refs":{"workspaceId":%1$d,"connectionId":%3$d,"collectionId":"%4$s"}},
+                 {"kind":"ENTRY_DELETED","refs":{"workspaceId":%1$d,"entryId":"%5$s"}},
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%1$d,"messageId":%6$d,"change":"EDITED"}},
+                 {"kind":"SLACK_MESSAGE_CHANGED","refs":{"workspaceId":%1$d,"messageId":%7$d,"change":"DELETED"}},
+                 {"kind":"SLACK_CHANNEL_ERASED","refs":{"workspaceId":%1$d,"channelId":"C-erased"}},
+                 {"kind":"SLACK_CHANNEL_ERASED","refs":{"workspaceId":%1$d,"channelId":"C-never-stored"}}]}
                 """.formatted(workspace.getId(), connection.getId(), outlineId, collectionId, message, edited, deleted);
 
+        long journal = journalMark();
         recover(manifest);
         var once = erasedRows(message);
         assertThat(state()).isEqualTo(IntegrationState.UNINSTALLED);
@@ -785,7 +836,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackRows("C-erased")).isZero();
         assertThat(mirrored(collectionId)).isZero();
 
-        // A duplicate fact replays the same manifest: each step finds its target erased and changes nothing.
+        // A restart before the replay record committed replays the same manifest: each step finds its target erased
+        // and changes nothing.
+        restoreJournal(journal);
         recover(manifest);
         assertThat(erasedRows(message)).isEqualTo(once);
     }
@@ -908,6 +961,16 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         }
     }
 
+    private long journalMark() {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
+    }
+
+    /** The journal as it was at the mark: a restore, or a restart before the replay record committed. */
+    private void restoreJournal(long mark) {
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM privacy_journal WHERE id > ?", mark);
+    }
+
     private void recover(String content) throws Exception {
         Path manifest = Files.writeString(directory.resolve("recovery-" + UUID.randomUUID() + ".json"), content);
         var environment = new MockEnvironment()
@@ -922,18 +985,24 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                             mapper,
                             environment,
                             beans.getBean(PersonDataRequestRepository.class),
-                            beans.getBean(RestoredWorkspacePurges.class),
-                            beans.getBean(RestoredDisconnects.class),
-                            new RestoredOwnerContent(
+                            new RecoverySteps(
+                                    beans.getBean(RestoredDisconnects.class),
+                                    beans.getBean(RestoredWorkspacePurges.class),
+                                    beans.getBean(RestoredCollectionErasures.class),
+                                    new RestoredOwnerContent(
+                                            jdbc,
+                                            beans.getBean(RestoredMessageDeletions.class),
+                                            new PersonalGoalRecoveryAdapter(
+                                                    jdbc, beans.getBean(OwnerScope.class), transactions),
+                                            beans.getBean(RestoredTeamWork.class),
+                                            beans.getBean(RestoredTeamProjects.class)),
+                                    beans.getBean(RestoredSlackChannelErasures.class),
+                                    beans.getBean(RestoredSlackMessageChanges.class)),
+                            new RecoveryJournal(
                                     jdbc,
-                                    beans.getBean(RestoredMessageDeletions.class),
-                                    new PersonalGoalRecoveryAdapter(
-                                            jdbc, beans.getBean(OwnerScope.class), transactions),
-                                    beans.getBean(RestoredTeamWork.class),
-                                    beans.getBean(RestoredTeamProjects.class)),
-                            beans.getBean(RestoredCollectionErasures.class),
-                            beans.getBean(RestoredSlackMessageChanges.class),
-                            beans.getBean(RestoredSlackChannelErasures.class),
+                                    new TransactionTemplate(transactions),
+                                    beans.getBean(PrivacyJournalShipping.class),
+                                    mapper),
                             new PersonDataRecoveryProperties(manifest.toString())));
             context.refresh();
             assertThat(context.getBean(PersonDataRecovery.class).isRunning()).isTrue();
@@ -965,13 +1034,15 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /**
      * Every row of one workspace as a backup holds it: the workspace row and each row that carries its workspace, as
      * every workspace-owned table does. A provider removal that the erasure recorded is global, so the restore also
-     * deletes the repairs that the workspace's links name and the backup did not hold.
+     * deletes the repairs that the workspace's links name and the backup did not hold. The journal loses every row
+     * written after the backup, as a real restore does, so a replay record from an earlier recovery is gone too.
      */
     private record Backup(
             JdbcTemplate jdbc,
             long workspaceId,
             Map<String, List<Map<String, @Nullable Object>>> rows,
-            Set<String> generated) {
+            Set<String> generated,
+            long journalThrough) {
 
         static Backup of(JdbcTemplate jdbc, long workspaceId) {
             var generated = jdbc.queryForList("""
@@ -985,7 +1056,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             for (String table : workspaceTables(jdbc)) {
                 rows.put(table, jdbc.queryForList("SELECT * FROM " + table + " WHERE workspace_id = ?", workspaceId));
             }
-            return new Backup(jdbc, workspaceId, rows, generated);
+            long journalThrough = Objects.requireNonNull(
+                    jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
+            return new Backup(jdbc, workspaceId, rows, generated, journalThrough);
         }
 
         private static List<String> workspaceTables(JdbcTemplate jdbc) {
@@ -1004,7 +1077,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         Backup with(String table, List<Map<String, @Nullable Object>> tableRows) {
             var changed = new LinkedHashMap<>(rows);
             changed.put(table, tableRows);
-            return new Backup(jdbc, workspaceId, changed, generated);
+            return new Backup(jdbc, workspaceId, changed, generated, journalThrough);
         }
 
         void restore() throws SQLException {
@@ -1030,6 +1103,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                     if (!held.contains(recorded))
                         restore.update("DELETE FROM provider_resource_repair WHERE id = ?", recorded);
                 }
+                restore.update("DELETE FROM privacy_journal WHERE id > ?", journalThrough);
                 for (var table : rows.entrySet()) {
                     String key = table.getKey().equals("workspace") ? "id" : "workspace_id";
                     restore.update("DELETE FROM " + table.getKey() + " WHERE " + key + " = ?", workspaceId);

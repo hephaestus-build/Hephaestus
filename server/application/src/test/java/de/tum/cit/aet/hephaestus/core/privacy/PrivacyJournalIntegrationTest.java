@@ -207,6 +207,21 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheFirstFactWhenAWriterRecordsItsEntryIdAgain() {
+        var id = UUID.randomUUID();
+        transactions.executeWithoutResult(
+                status -> journal.record(id, PrivacyJournalKind.ACCOUNT_ERASED, Map.of("accountId", 37L)));
+
+        // Recovery's replay record holds the fact under its entry ID. A replayed writer finds it and adds nothing.
+        transactions.executeWithoutResult(
+                status -> journal.record(id, PrivacyJournalKind.ACCOUNT_ERASED, Map.of("accountId", 38L)));
+
+        assertThat(jdbc.queryForList(
+                        "SELECT refs ->> 'accountId' FROM privacy_journal WHERE entry_id = ?", String.class, id))
+                .containsExactly("37");
+    }
+
+    @Test
     void shouldKeepAFactWhoseTransactionCommitsAfterTheBackupPoint() {
         var id = UUID.randomUUID();
         var backup = Objects.requireNonNull(transactions.execute(status -> {
