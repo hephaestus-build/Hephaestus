@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795996171000-1" author="hephaestus">
+        <comment>A team item has one record in item, which reviews name (ADR 0167). A removed team item removes that record, whoever removes it. The trigger runs after the one that withdraws the item's versions, so the record is locked after them.</comment>
+        <createProcedure>
+CREATE FUNCTION public.remove_record_of_removed_team_item() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE public.item i SET removed_at = NEW.removed_at
+        WHERE i.workspace_id = NEW.workspace_id AND i.kind = NEW.kind AND i.source_id = NEW.id AND i.removed_at IS NULL;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <sql>
+CREATE TRIGGER team_item_removed_record AFTER UPDATE OF removed_at ON public.team_item
+    FOR EACH ROW WHEN (NEW.removed_at IS NOT NULL) EXECUTE FUNCTION public.remove_record_of_removed_team_item();
+        </sql>
+        <rollback>
+DROP TRIGGER team_item_removed_record ON public.team_item;
+DROP FUNCTION public.remove_record_of_removed_team_item();
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
