@@ -98,7 +98,8 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
     @Test
     void shouldLetATurnInsertItsEntryWhileAWorkspacePurgeWaitsForTheContextFence() {
         long workspaceId = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-purge-order-" + UUID.randomUUID()))
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
+                        "slack-purge-" + UUID.randomUUID().toString().substring(0, 8)))
                 .getId());
         var handedOff = new AtomicBoolean();
 
