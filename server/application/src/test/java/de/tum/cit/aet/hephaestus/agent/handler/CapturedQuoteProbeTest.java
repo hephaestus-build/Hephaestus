@@ -61,7 +61,7 @@ class CapturedQuoteProbeTest extends BaseUnitTest {
                 DIFF.value(), "context/change.json#/diff", CitationSide.NEW, null, record, sha(record)));
         when(files.readText(eq(job), eq(record), any())).thenReturn(Optional.of("-" + QUOTE + "\n+requireUser();"));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.0.0"),
+                new SourceContractVersion("3.1.0"),
                 "a".repeat(64),
                 "scm.pull_request",
                 Instant.now(),

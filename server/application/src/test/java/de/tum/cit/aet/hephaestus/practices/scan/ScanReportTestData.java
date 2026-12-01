@@ -92,7 +92,7 @@ public class ScanReportTestData {
                         List.of(),
                         List.of("**/*"),
                         new PracticeReads(
-                                "3.0.0",
+                                "3.1.0",
                                 List.of(new PracticeReadSource(
                                         new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)))),
                 false,

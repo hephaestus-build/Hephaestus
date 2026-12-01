@@ -236,7 +236,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         var repository = sources.pin(root, null);
         var pinnedFile = sources.pin(file, null);
-        sources.capture(repository, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(), "3.0.0", 3));
+        sources.capture(repository, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(), "3.1.0", 3));
 
         assertThat(repository.version().value()).isEqualTo(COMMIT);
         assertThat(pinnedFile.version().baseVersion()).isEqualTo(COMMIT);
@@ -266,7 +266,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var captured = sources.capture(
                 pinned,
                 new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.0.0", 3));
+                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.1.0", 3));
 
         assertThat(captured.stateOverrides().get(LinkedWorkItemContentSource.KIND))
                 .isEqualTo(new SourceCaptureState.Unavailable(SourceAbsenceReason.REPOSITORY_FETCH_FAILED));
@@ -300,7 +300,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(transactionAtProvider).containsExactly(false, false);
         var captured = sources.capture(
                 sources.pin(pullRef, null),
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.0.0", 3));
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.1.0", 3));
         assertThat(afterSync)
                 .containsEntry(
                         LinkedWorkItemContentSource.KIND,
@@ -338,7 +338,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var kinds = Set.of(LinkedWorkItemContentSource.KIND);
         var captured = sources.capture(
                 sources.pin(pullRef, null),
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.0.0", 3));
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, kinds, "3.1.0", 3));
         var recorded = new HashMap<SourceKind, String>();
         var fingerprint = SourceFingerprint.of(mapper, LinkedWorkItemContentSource.KIND, captured);
         if (fingerprint != null) recorded.put(LinkedWorkItemContentSource.KIND, fingerprint);
@@ -379,7 +379,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var pullRef = pullRequestItem(fixture());
         var pinned = sources.pin(pullRef, null);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.0.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.1.0", 3);
 
         assertThatThrownBy(
                         () -> new TransactionTemplate(transactions).execute(status -> sources.capture(pinned, request)))

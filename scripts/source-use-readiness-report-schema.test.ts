@@ -10,7 +10,7 @@ await test("serialized absent, matched and undecidable reports conform to source
 		parseJson(
 			await readFile(
 				new URL(
-					"../server/application/src/main/resources/contracts/source-use/3.0.0/automated-review-readiness-report.schema.json",
+					"../server/application/src/main/resources/contracts/source-use/3.1.0/automated-review-readiness-report.schema.json",
 					import.meta.url,
 				),
 				"utf8",

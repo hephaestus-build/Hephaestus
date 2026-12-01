@@ -127,7 +127,7 @@ class ScanAdmissionTest extends BaseUnitTest {
                         List.of("**/*"),
                         List.of(),
                         List.of("**/*"),
-                        new PracticeReads("3.0.0", List.of(new PracticeReadSource(SOURCE, ReadNeed.REQUIRED)))),
+                        new PracticeReads("3.1.0", List.of(new PracticeReadSource(SOURCE, ReadNeed.REQUIRED)))),
                 original.lineNotes(),
                 original.guidance());
     }

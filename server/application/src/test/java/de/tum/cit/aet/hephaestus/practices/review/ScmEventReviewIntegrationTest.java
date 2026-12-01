@@ -1388,7 +1388,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         UUID.randomUUID(),
                         1,
                         Set.of(core),
-                        "3.0.0",
+                        "3.1.0",
                         3,
                         null,
                         Set.of(core),
@@ -1413,7 +1413,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThatThrownBy(() -> source.capture(
                         pinned,
                         new CaptureRequest(
-                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.0.0", 3, null, Set.of(core))))
+                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.1.0", 3, null, Set.of(core))))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1485,7 +1485,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 UUID.randomUUID(),
                 1,
                 Set.of(threads),
-                "3.0.0",
+                "3.1.0",
                 3,
                 null,
                 Set.of(threads),
@@ -1507,7 +1507,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(staged.toString()).doesNotContain("An edited later decision.");
         // The same request without its occasion reads the edited review, which no longer has the pinned version.
         var current = new CaptureRequest(
-                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.0.0", 3, null, Set.of(threads));
+                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.1.0", 3, null, Set.of(threads));
         assertThatThrownBy(() -> source.capture(pinned, current))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
@@ -1726,7 +1726,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                 UUID.randomUUID(),
                                 1,
                                 Set.of(kind),
-                                "3.0.0",
+                                "3.1.0",
                                 3,
                                 null,
                                 Set.of(kind),
@@ -4140,7 +4140,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pinned = source.pinOccasion(prepared.item(), withAssignee.version(), occasion);
         var core = PullRequestContentSource.CORE;
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.0.0", 3, null, Set.of(core), occasion);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.1.0", 3, null, Set.of(core), occasion);
         UUID restriction = databaseTestUtils.erase(providerId(assignee), Long.toString(assignee.getNativeId()), "");
         try {
             assertThatThrownBy(() -> source.capture(pinned, request))

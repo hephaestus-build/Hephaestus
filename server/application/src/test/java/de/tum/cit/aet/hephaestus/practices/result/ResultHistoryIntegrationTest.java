@@ -741,7 +741,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var kind = new SourceKind("scm.pull-request.core");
         var contribution = captureSource.capture(
                 productItems.pin(ref, null),
-                new CaptureRequest(recorded.getReviewId(), UUID.randomUUID(), 0, Set.of(kind), "3.0.0", 3));
+                new CaptureRequest(recorded.getReviewId(), UUID.randomUUID(), 0, Set.of(kind), "3.1.0", 3));
         var facts = json.createObjectNode();
         try (var evidence = captureIndex.build(ref.kind(), Map.of(kind, contribution))) {
             facts.set("sourceFingerprints", json.valueToTree(CapturedSourceFingerprints.of(json, evidence)));

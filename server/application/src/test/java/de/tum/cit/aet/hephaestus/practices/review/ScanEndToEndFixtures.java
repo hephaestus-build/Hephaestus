@@ -311,7 +311,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     /** A file-scope practice that scans the files that {@code include} matches and {@code exclude} does not. */
     protected Practice practice(Workspace workspace, String slug, List<String> include, List<String> exclude) {
         var reads = new PracticeReads(
-                "3.0.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
+                "3.1.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
         var definition = new PracticeDefinition(
                 "Keep each file clear",
                 new ReviewOn(List.of(), Map.of()),
