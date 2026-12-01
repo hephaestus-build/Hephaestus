@@ -132,12 +132,13 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                         List.of())));
         derived = delivered(modelFixtures.result(copying, teammate, "Derived result"), DERIVED, AT);
         copy(derived, PIECE);
-        response(derived, RESPONSE);
+        response(derived, RESPONSE, AT.plusSeconds(20));
 
         var unrelated = modelFixtures.work(workspace, "export-pending-own", "scm.pull_request", 56_222L);
         own = delivered(modelFixtures.result(unrelated, teammate, "Own result"), OWN, AT.plusSeconds(1));
         copy(own, "The teammate's own piece.");
-        response(own, "Done.");
+        // A later time, so the export orders the two responses the same way in every run.
+        response(own, "Done.", AT.plusSeconds(21));
     }
 
     enum Active {
@@ -546,7 +547,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 Timestamp.from(AT.plusSeconds(10)));
     }
 
-    private void response(UUID feedback, String comment) {
+    private void response(UUID feedback, String comment, Instant at) {
         jdbc.update(
                 "INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)"
                         + " VALUES (?,?,?,'ADDRESSED',?,?)",
@@ -554,7 +555,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 workspace.getId(),
                 feedback,
                 comment,
-                Timestamp.from(AT.plusSeconds(20)));
+                Timestamp.from(at));
     }
 
     private void awaitBlockedBy(int pid, CompletableFuture<?> waiting) {
