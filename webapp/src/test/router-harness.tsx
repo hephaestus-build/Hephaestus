@@ -22,10 +22,17 @@ import { routeTree } from "@/routeTree.gen";
 import { AuthProvider } from "@/runtime/auth/AuthContext";
 
 /**
- * Bounds route-code setup hooks and DOM queries; each test keeps its own execution timeout.
- * Load split modules with `loadRouteCode` before the test starts.
+ * Bounds route-code setup hooks and DOM queries. Load split modules with `loadRouteCode` before the
+ * test starts.
  */
 export const ROUTE_RENDER_WAIT = { timeout: 30_000 } as const;
+
+// A route test is a journey of renders and requests, and each step may wait ROUTE_RENDER_WAIT.
+// Vitest's 5 s default leaves such a journey little room on a slow runner. Every file that imports
+// this harness gets one execution limit, with room for a full query wait after the other steps, so a
+// query that never resolves fails with its own message. Vitest resets `vi.setConfig` after each
+// file, so the other tests keep the default.
+vi.setConfig({ testTimeout: 2 * ROUTE_RENDER_WAIT.timeout });
 
 /**
  * The routers a test rendered. A navigation that a test starts and does not wait for still loads after
