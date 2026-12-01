@@ -243,3 +243,40 @@ export function acceptGrowth(
 		reason,
 	}));
 }
+
+/** The first line of a chunk that preloads files for a dynamic import: the map of those files. */
+const PRELOAD_MAP = "const __vite__mapDeps=";
+
+/**
+ * Why a chunk that most visits never open costs every visit: an importer lists it for preload again
+ * (`tools/rarely-opened-chunks.ts`). Vite's list for a dynamic import names the lazy chunk with its
+ * scripts; it lists the stylesheets alone when it lists no scripts. `code` holds each built chunk's
+ * code by its file name. A chunk that nothing imports breaks the check too, so it never passes blind.
+ */
+export function preloadListViolations(
+	chunks: readonly BuiltChunk[],
+	code: ReadonlyMap<string, string>,
+	rarelyOpened: readonly string[],
+): string[] {
+	return rarelyOpened.flatMap((module) => {
+		const target = chunks.find((chunk) => chunk.isDynamicEntry && chunk.facadeModule === module);
+		if (target === undefined) {
+			return [`No lazy chunk stands for ${module}; update tools/rarely-opened-chunks.ts.`];
+		}
+		const base = target.fileName.slice(target.fileName.lastIndexOf("/") + 1);
+		const importers = [...code].filter(
+			([file, text]) => file !== target.fileName && text.includes(base),
+		);
+		if (importers.length === 0) {
+			return [
+				`No chunk imports ${target.fileName} (${module}), so its preload list is not checked.`,
+			];
+		}
+		return importers
+			.filter(([, text]) => {
+				const map = text.startsWith(PRELOAD_MAP) ? text.slice(0, text.indexOf("\n")) : "";
+				return map.includes(`/${base}"`) || map.includes(`"${base}"`);
+			})
+			.map(([file]) => `${file} lists ${module} for preload, which most visits never open.`);
+	});
+}

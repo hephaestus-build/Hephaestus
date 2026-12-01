@@ -11,6 +11,7 @@ import {
 	lazyKey,
 	measure,
 	ownAcceptances,
+	preloadListViolations,
 	TOLERANCE_BYTES,
 } from "./bundle-budget";
 
@@ -126,6 +127,52 @@ describe("componentViolations", () => {
 	it("breaks on a component-only package in the entry closure", () => {
 		expect(componentViolations(measure(build), { react: PANEL })).toStrictEqual([
 			`react is in the entry closure; only ${PANEL} may load it.`,
+		]);
+	});
+});
+
+/** A build's code by file name: an entry, and the palette chunk that it imports. */
+const code = (entry: string) =>
+	new Map([
+		["assets/index.js", entry],
+		["assets/palette-a1.js", "export{}"],
+	]);
+
+describe("preloadListViolations", () => {
+	const PALETTE = "src/routes/-CommandPalette.tsx";
+	const chunks = [
+		chunk({ fileName: "assets/index.js", isEntry: true }),
+		chunk({ fileName: "assets/palette-a1.js", isDynamicEntry: true, facadeModule: PALETTE }),
+	];
+	const PALETTE_IMPORT = "U(()=>import(`./palette-a1.js`),__vite__mapDeps([0]))";
+	const withMap = (files: string[]) =>
+		`const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=${JSON.stringify(files)})))=>i.map(i=>d[i]);\n${PALETTE_IMPORT}`;
+
+	it("passes an importer that lists only the chunk's stylesheets, or nothing", () => {
+		expect(
+			preloadListViolations(chunks, code(withMap(["assets/mark.css"])), [PALETTE]),
+		).toStrictEqual([]);
+		expect(
+			preloadListViolations(chunks, code("U(()=>import(`./palette-a1.js`),[])"), [PALETTE]),
+		).toStrictEqual([]);
+	});
+
+	it("breaks on an importer that lists the chunk with its scripts", () => {
+		expect(
+			preloadListViolations(chunks, code(withMap(["assets/palette-a1.js", "assets/command.js"])), [
+				PALETTE,
+			]),
+		).toStrictEqual([
+			`assets/index.js lists ${PALETTE} for preload, which most visits never open.`,
+		]);
+	});
+
+	it("breaks when it cannot find the chunk or an import of it, so that it never passes blind", () => {
+		expect(preloadListViolations(chunks, code("export{}"), [PALETTE])).toStrictEqual([
+			`No chunk imports assets/palette-a1.js (${PALETTE}), so its preload list is not checked.`,
+		]);
+		expect(preloadListViolations(chunks, code("export{}"), ["src/Gone.tsx"])).toStrictEqual([
+			"No lazy chunk stands for src/Gone.tsx; update tools/rarely-opened-chunks.ts.",
 		]);
 	});
 });

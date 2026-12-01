@@ -7,6 +7,7 @@ import { bundleBudget } from "./tools/bundle-budget/bundle-budget-plugin.ts";
 import { BUNDLE_LICENSE_FILE, bundlePackages } from "./tools/bundle-packages.ts";
 import { loadLintConfig } from "./tools/oxlint/load-config.ts";
 import { precompress } from "./tools/precompress.ts";
+import { preloadDependencies } from "./tools/rarely-opened-chunks.ts";
 import { appSourcePlugins } from "./vite.shared.ts";
 
 const lint = loadLintConfig(new URL(".oxlintrc.json", import.meta.url));
@@ -34,6 +35,8 @@ const viteConfig = defineConfig({
 	html: { cspNonce: "HEPHAESTUS_CSP_NONCE" },
 	build: {
 		license: { fileName: BUNDLE_LICENSE_FILE },
+		// The command palette and the page tools: `tools/rarely-opened-chunks.ts` names them and the round trip it accepts.
+		modulePreload: { resolveDependencies: preloadDependencies },
 		rolldownOptions: {
 			// The generated zod schemas carry no pure annotations. Without this, a chunk that imports one schema ships all of them.
 			// It marks every `z.*` call pure, so a call kept only for its side effect, such as `z.config(...)`, would be dropped.

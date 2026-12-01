@@ -4,7 +4,14 @@ import path from "node:path";
 import type { Plugin } from "vite";
 
 import { BUNDLE_METADATA_FILE } from "../bundle-packages.ts";
-import { bundleMetadata, componentViolations, entryViolations, measure } from "./bundle-budget.ts";
+import { RARELY_OPENED_CHUNKS } from "../rarely-opened-chunks.ts";
+import {
+	bundleMetadata,
+	componentViolations,
+	entryViolations,
+	measure,
+	preloadListViolations,
+} from "./bundle-budget.ts";
 
 /**
  * Every page's cold load fetches the entry's static JavaScript before it renders. With the router
@@ -46,9 +53,18 @@ export function bundleBudget(): Plugin {
 					JSON.parse(await readFile(path.join(outDir, BUNDLE_METADATA_FILE), "utf8")),
 				);
 				const measured = measure(metadata.chunks);
+				const code = new Map(
+					await Promise.all(
+						metadata.chunks.map(
+							async ({ fileName }) =>
+								[fileName, await readFile(path.join(outDir, fileName), "utf8")] as const,
+						),
+					),
+				);
 				const violations = [
 					...entryViolations(measured, routeOnlyPackages),
 					...componentViolations(measured, componentOnlyPackages),
+					...preloadListViolations(metadata.chunks, code, RARELY_OPENED_CHUNKS),
 				];
 				if (violations.length > 0) {
 					throw new Error(violations.join("\n"));
