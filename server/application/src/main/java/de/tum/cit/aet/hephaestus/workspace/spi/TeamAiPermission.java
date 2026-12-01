@@ -8,5 +8,8 @@ package de.tum.cit.aet.hephaestus.workspace.spi;
  * <p>Ask about a review through the review's own check, which decides whether it is team work.
  */
 public interface TeamAiPermission {
+    /** Why a review of team work is refused or stopped when the rule permits no model: one text for every refusal. */
+    String NOT_PERMITTED = "The review is team work, and no team AI rule lets a model read it.";
+
     boolean permitsTeamWork(long workspaceId);
 }

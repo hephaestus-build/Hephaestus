@@ -82,9 +82,7 @@ class TeamReviewRequestService implements TeamReviewRequests {
         }
         // The course's team AI rule (ADR 0165, P2), asked before any review, job or quota row exists.
         if (!teamAi.permitsTeamWork(workspaceId))
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    "The review is team work, and no team AI rule lets a model read it.");
+            throw new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, TeamAiPermission.NOT_PERMITTED);
         UUID setupId = setups.findStandingOfTeam(workspaceId, teamId).stream()
                 .map(ReviewSetupRepository.Offered::getId)
                 .findFirst()
