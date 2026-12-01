@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
@@ -29,7 +28,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -282,25 +280,13 @@ public class ConversationTurnContexts {
     /** The turn's context documents, each time in them in the developer's zone ({@link ContextTimes}). */
     private Map<String, byte[]> build(
             TurnAttempt turn, UUID questionEntryId, ZoneId zone, List<ConversationBasis.Source> sources) {
-        var outlineSources = new LinkedHashSet<OutlinePersonCopyScope.Source>();
         Map<String, byte[]> built = contextBuilder.build(new ConversationContextRequest(
                 turn.workspaceId(),
                 turn.accountId(),
                 turn.conversationId(),
                 questionEntryId,
-                new ConversationContextRequest.Sources() {
-                    @Override
-                    public void outlineInstance(String origin, String team) {
-                        outlineSources.add(new OutlinePersonCopyScope.Source(origin, team));
-                    }
-
-                    @Override
-                    public void outlineDocument(long documentId, String file) {
-                        sources.add(new ConversationBasis.Source(
-                                BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, documentId, file));
-                    }
-                }));
-        turns.recordOutlineContext(turn.workspaceId(), turn.turnId(), turn.attempt(), turn.runId(), outlineSources);
+                (documentId, file) -> sources.add(
+                        new ConversationBasis.Source(BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, documentId, file))));
         Map<String, byte[]> local = new LinkedHashMap<>();
         built.forEach((key, bytes) -> local.put(key, local(bytes, zone)));
         return local;

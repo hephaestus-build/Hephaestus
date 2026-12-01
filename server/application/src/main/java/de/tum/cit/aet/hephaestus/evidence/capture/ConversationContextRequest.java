@@ -24,14 +24,8 @@ public record ConversationContextRequest(
         /** A source that hears nothing: a build whose documents no conversation stores. */
         Sources NONE = new Sources() {
             @Override
-            public void outlineInstance(String origin, String team) {}
-
-            @Override
             public void outlineDocument(long documentId, String file) {}
         };
-
-        /** The Outline instance and team of an emitted document, which a person's erasure selects by. */
-        void outlineInstance(String origin, String team);
 
         /**
          * A mirrored Outline document ({@code outline_document.id}) whose words the document at {@code file} holds.

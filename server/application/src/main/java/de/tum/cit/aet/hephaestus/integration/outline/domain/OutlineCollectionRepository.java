@@ -28,6 +28,34 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
             Long workspaceId, Long connectionId, String collectionId);
 
     /**
+     * Locks the registration before its removal locks the collection's documents, so a mirror write into the collection
+     * waits for the removal and then finds no registration ({@link #shareForWrite}).
+     */
+    @Query(value = """
+            SELECT id FROM outline_collection
+            WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND collection_id = :collectionId
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<Long> lockForRemoval(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("collectionId") String collectionId);
+
+    /**
+     * Shares the registration of the collection a mirror write puts a document in, after the write fence and before the
+     * document. Empty when the collection is not registered, or a removal deleted it while this waited.
+     */
+    @Query(value = """
+            SELECT id FROM outline_collection
+            WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND collection_id = :collectionId
+            FOR SHARE
+            """, nativeQuery = true)
+    Optional<Long> shareForWrite(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("collectionId") String collectionId);
+
+    /**
      * The collections one sync pass walks: ENABLED rows for the workspace's install, stalest
      * first ({@code NULLS FIRST} puts never-synced collections at the front).
      */

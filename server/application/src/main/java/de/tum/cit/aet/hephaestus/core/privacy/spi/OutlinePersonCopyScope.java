@@ -11,5 +11,12 @@ public interface OutlinePersonCopyScope {
 
     Selection selectSources(PersonScope person);
 
+    /**
+     * The Outline instance and team of each Outline identity of the person, read from the identities, not from the
+     * documents: a tombstone clears a document's person keys, and turns from before the documents were bound to their
+     * basis name only these keys.
+     */
+    List<Source> identitySources(PersonScope person);
+
     boolean onlyOutline(PersonScope person);
 }

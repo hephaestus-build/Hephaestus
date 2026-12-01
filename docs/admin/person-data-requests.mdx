@@ -112,7 +112,9 @@ The [personal-data map](./dsms/personal-data-map.mdx) gives what each store keep
 
 For Outline, erasure hides the selected documents from Hephaestus when the request starts.
 It removes the person's local document data, including titles in the item directory.
-It redacts context copies and their answers by Outline instance and team before the request completes.
+Before the request completes, it redacts the answers that read the person's documents, and the later answers built on them.
+An answer counts as a reader when Hephaestus opened the documents file that held the document, or ran a command.
+An answer written before Hephaestus recorded the documents it read is redacted by the person's Outline instance and team.
 
 The receipt keeps the acting instance admin, the state, the times and the counts.
 It keeps no erased content and no identity of the person.

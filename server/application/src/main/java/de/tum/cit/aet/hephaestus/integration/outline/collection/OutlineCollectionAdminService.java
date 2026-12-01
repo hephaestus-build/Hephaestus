@@ -237,8 +237,10 @@ public class OutlineCollectionAdminService {
                 install.connectionId(),
                 "collectionId",
                 new NativeId(collectionId));
+        // The registration before the documents: a mirror write that shares it cannot add a row behind the removal.
         var row = collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, install.connectionId(), collectionId)
+                .lockForRemoval(workspaceId, install.connectionId(), collectionId)
+                .flatMap(collectionRepository::findById)
                 .orElse(null);
         if (row == null) {
             if (journal.confirmIfRecorded(null, PrivacyJournalKind.COLLECTION_ERASED, target)) return;

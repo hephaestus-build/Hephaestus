@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
@@ -65,12 +66,21 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
     private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
     private final Optional<OutlinePersonCopyScope> outline;
+    private final ConversationBasis basis;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
                 new ConversationToolResultCopyPersonDataStore(
-                        jdbc, mapper, redaction, contextChanges, contextFence, sandboxCopies, memberships, outline),
+                        jdbc,
+                        mapper,
+                        redaction,
+                        contextChanges,
+                        contextFence,
+                        sandboxCopies,
+                        memberships,
+                        outline,
+                        basis),
                 new ConversationFeedbackCopyPersonDataStore(jdbc, mapper, redaction, copySources),
                 new ConversationEntryPersonDataStore(
                         jdbc,

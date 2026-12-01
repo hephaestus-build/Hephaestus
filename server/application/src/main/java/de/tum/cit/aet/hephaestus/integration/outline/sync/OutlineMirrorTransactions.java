@@ -10,8 +10,11 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.integration.outline.identity.OutlineRosterIdentityResolver;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -43,6 +46,9 @@ public class OutlineMirrorTransactions {
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineRosterIdentityResolver people;
     private final ApplicationEventPublisher events;
+
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
 
     public OutlineMirrorTransactions(
             OutlineDocumentRepository documentRepository,
@@ -86,6 +92,15 @@ public class OutlineMirrorTransactions {
         mutator.accept(doc);
         // Before the row is written: a person under an erasure restriction gets no field and no words back.
         people.admitAuthors(doc);
+        String collectionId = doc.getCollectionId();
+        if (collectionId != null
+                && collectionRepository
+                        .shareForWrite(workspaceId, connectionId, collectionId)
+                        .isEmpty()) {
+            // A removed collection's documents are erased; writing this one would leave a row that no sync visits.
+            if (existing.isPresent()) Objects.requireNonNull(entityManager).detach(doc);
+            return null;
+        }
         people.recordAuthors(doc);
         return OutlineDocumentSnapshot.of(documentRepository.saveAndFlush(doc));
     }

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import de.tum.cit.aet.hephaestus.core.TimeOrderedIds;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OutlinePersonCopyScope;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,7 +13,6 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -27,8 +25,6 @@ import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Persistable;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * One question to Hephaestus and the work to answer it. {@link ConversationTurnService} owns execution and
@@ -249,7 +245,10 @@ public class ConversationTurn implements Persistable<UUID> {
     @ColumnDefault("0")
     private int toolsLoads;
 
-    /** The Outline instance and team keys of the context served to this attempt. Null means it was not recorded. */
+    /**
+     * The Outline instance and team keys that an attempt from before documents were bound to its basis could read. The
+     * server no longer writes it; a person's erasure still selects such a turn by it.
+     */
     @Nullable
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "outline_context", columnDefinition = "jsonb")
@@ -306,20 +305,6 @@ public class ConversationTurn implements Persistable<UUID> {
 
     void admit(JsonNode admittedWith) {
         this.admission = admittedWith;
-    }
-
-    void recordOutlineContext(Collection<OutlinePersonCopyScope.Source> sources) {
-        ArrayNode keys = outlineContext instanceof ArrayNode recorded
-                ? recorded.deepCopy()
-                : JsonNodeFactory.instance.arrayNode();
-        for (var source : sources) {
-            var key = JsonNodeFactory.instance
-                    .objectNode()
-                    .put("origin", source.origin())
-                    .put("team", source.team());
-            if (keys.valueStream().noneMatch(key::equals)) keys.add(key);
-        }
-        outlineContext = keys;
     }
 
     void stop(Instant now) {
