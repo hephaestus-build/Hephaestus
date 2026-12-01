@@ -134,13 +134,15 @@ public final class ClasspathSourceCatalogRegistry {
 
     private static Map<String, JsonNode> entries(JsonNode catalog) {
         var entries = new HashMap<String, JsonNode>();
-        catalog.path("sources").forEach(source -> entries.put(source.path("kind").asString(), source));
+        catalog.path("sources")
+                .forEach(source -> entries.put(source.path("kind").asString(), source));
         return entries;
     }
 
     private static Map<String, JsonNode> decisionNodes(JsonNode document) {
         var nodes = new HashMap<String, JsonNode>();
-        document.path("decisions").forEach(decision -> nodes.put(decision.path("id").asString(), decision));
+        document.path("decisions")
+                .forEach(decision -> nodes.put(decision.path("id").asString(), decision));
         return nodes;
     }
 

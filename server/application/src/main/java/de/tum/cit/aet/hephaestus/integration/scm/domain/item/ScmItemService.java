@@ -441,10 +441,13 @@ public class ScmItemService implements ItemSource {
             if (!parsed.blobId().equals(file.objectId())) throw versionUnavailable();
             version = requested;
         }
+        // SCM work always arrives through a connection; a repository without one is not this source's.
+        var integration = holder.integration();
+        if (integration == null) throw invisible();
         return new ItemSnapshot(
                 item,
                 version,
-                integrationOf(holder),
+                integration,
                 Map.of("mode", file.mode()),
                 List.of(),
                 new ItemLabel(
@@ -455,7 +458,7 @@ public class ScmItemService implements ItemSource {
                         null,
                         repository.getNameWithOwner(),
                         null,
-                        integrationOf(holder).kind()));
+                        integration.kind()));
     }
 
     /**
@@ -696,13 +699,6 @@ public class ScmItemService implements ItemSource {
 
     static ItemCaptureException gone() {
         return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "SCM item is unavailable");
-    }
-
-    /** SCM work always arrives through a connection; a snapshot without one is not this source's. */
-    private static IntegrationRef integrationOf(ItemSnapshot snapshot) {
-        var integration = snapshot.integration();
-        if (integration == null) throw invisible();
-        return integration;
     }
 
     static ItemCaptureException invisible() {

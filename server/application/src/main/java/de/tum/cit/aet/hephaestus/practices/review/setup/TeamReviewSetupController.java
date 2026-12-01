@@ -61,6 +61,10 @@ public class TeamReviewSetupController {
             description = "The request key offered another setup or one that has changed since, or another change got"
                     + " in the way (problem type concurrent-modification)",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "The practice does not review team work",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "TEAM_PROJECT")
     public ResponseEntity<TeamReviewSetupDTO> offer(
             WorkspaceContext workspace,

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796147520000-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="review_setup" columnName="request_key"/>
+        </preConditions>
+        <comment>A team review pins a submitted version, so a team review setup reviews only team work. A standing team setup of another item kind could never start a review: it is removed, as an offer removes the team's last setup. It keeps its practices and its team, and an admin offers the team a practice for team work.</comment>
+        <sql>UPDATE review_setup s SET removed_at = clock_timestamp() WHERE s.removed_at IS NULL AND s.item_kind NOT LIKE 'team.%' AND EXISTS (SELECT 1 FROM review_setup_team t WHERE t.setup_id = s.id AND t.workspace_id = s.workspace_id);</sql>
+        <rollback>
+            <stop>A removed setup cannot be told apart from one that an admin replaced or withdrew. Restore the database backup taken before this upgrade to bring the removed setups back.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

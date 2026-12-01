@@ -127,7 +127,9 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
         var predecessor = read("contracts/source-use/3.0.0/catalog.json");
 
         var kinds = new ArrayList<SourceKind>();
-        predecessor.path("sources").forEach(source -> kinds.add(new SourceKind(source.path("kind").asString())));
+        predecessor
+                .path("sources")
+                .forEach(source -> kinds.add(new SourceKind(source.path("kind").asString())));
 
         assertThat(kinds).isNotEmpty();
         assertThat(registry.predecessorSources()).containsExactlyInAnyOrderElementsOf(kinds);

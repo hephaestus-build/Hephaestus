@@ -229,8 +229,9 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
 
     @Override
     public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
+        var integration = pinned.integration();
         if (!supports(pinned.item())
-                || !(pinned.integration() instanceof IntegrationRef integration)
+                || integration == null
                 || integration.kind() != IntegrationKind.SLACK
                 || pinned.item().workspaceId() != integration.workspaceId())
             throw new ItemCaptureException(

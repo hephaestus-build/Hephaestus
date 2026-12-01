@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemChecks;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemChecksSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -42,8 +41,8 @@ class PullRequestChecksSource implements ItemChecksSource {
     @Override
     @Transactional(readOnly = true)
     public ItemChecks checks(ItemSnapshot pinned, @Nullable UUID eventId) {
-        if (!(pinned.integration() instanceof IntegrationRef integration) || integration.kind() != IntegrationKind.GITHUB)
-            return ItemChecks.NONE_REPORTED;
+        var integration = pinned.integration();
+        if (integration == null || integration.kind() != IntegrationKind.GITHUB) return ItemChecks.NONE_REPORTED;
         var item = pinned.item();
         var checks = eventId != null
                 ? PullRequestChecksRecord.retained(

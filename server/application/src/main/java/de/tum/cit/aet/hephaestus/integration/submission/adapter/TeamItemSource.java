@@ -114,13 +114,18 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
         Long sourceId = item.sourceId();
         if (!supports(item) || sourceId == null || requested == null) throw removed();
         var versionId = versionId(requested);
-        int sequence = versions.findAvailableSequence(item.workspaceId(), sourceId, item.kind().value(), versionId)
+        int sequence = versions.findAvailableSequence(
+                        item.workspaceId(), sourceId, item.kind().value(), versionId)
                 .orElseThrow(TeamItemSource::removed);
         return new ItemSnapshot(
                 item,
                 new ItemVersion(versionId.toString(), null),
                 null,
-                Map.of("sequence", Integer.toString(sequence), "kind", item.kind().value()),
+                Map.of(
+                        "sequence",
+                        Integer.toString(sequence),
+                        "kind",
+                        item.kind().value()),
                 List.of(),
                 label(item));
     }
@@ -136,7 +141,8 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
         boolean supporting = request.sources().contains(SUPPORTING);
         if (!elements && !supporting) return CaptureContribution.empty();
         var versionId = versionId(pinned.version());
-        var lines = versions.findAvailableSnapshotLines(item.workspaceId(), sourceId, item.kind().value(), versionId);
+        var lines = versions.findAvailableSnapshotLines(
+                item.workspaceId(), sourceId, item.kind().value(), versionId);
         if (lines.isEmpty()) throw removed();
 
         var snapshots = snapshots(lines);
@@ -184,13 +190,15 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
 
     /** A version names its row by the canonical text of its id; any other text names no version. */
     private static UUID versionId(ItemVersion version) {
+        UUID id;
         try {
-            var id = UUID.fromString(version.value());
-            if (!id.toString().equals(version.value()) || version.baseVersion() != null) throw removed();
-            return id;
+            id = UUID.fromString(version.value());
         } catch (IllegalArgumentException malformed) {
-            throw removed();
+            throw new ItemCaptureException(
+                    ItemCaptureCode.ITEM_REMOVED, "The submitted version is not available", malformed);
         }
+        if (!id.toString().equals(version.value()) || version.baseVersion() != null) throw removed();
+        return id;
     }
 
     private static ItemCaptureException removed() {
@@ -261,8 +269,9 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
          * that may not be empty is unavailable rather than read as empty work.
          */
         void add(SourceKind source, String prefix, List<Snapshot> snapshots) {
-            var withElements =
-                    snapshots.stream().filter(snapshot -> !snapshot.elements().isEmpty()).toList();
+            var withElements = snapshots.stream()
+                    .filter(snapshot -> !snapshot.elements().isEmpty())
+                    .toList();
             if (withElements.isEmpty() && source.equals(ELEMENTS)) {
                 states.put(source, new SourceCaptureState.Unavailable(SourceAbsenceReason.EMPTY_NOT_VALID));
                 return;
@@ -332,7 +341,8 @@ public class TeamItemSource implements ItemSource, ItemSourceAccess {
 
         private static String sha256(byte[] bytes) {
             try {
-                return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+                return HexFormat.of()
+                        .formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
             } catch (NoSuchAlgorithmException e) {
                 throw new IllegalStateException("SHA-256 is a required JDK algorithm", e);
             }

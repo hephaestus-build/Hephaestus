@@ -45,6 +45,24 @@ public final class DefinitionTestFixtures {
                         null));
     }
 
+    /** A practice for a submitted team board: a member requests its review, so it names no event and no person. */
+    public static PracticeDefinition teamBoard() {
+        return new PracticeDefinition(
+                "Show the decision path",
+                new ReviewOn(List.of(), Map.of()),
+                null,
+                null,
+                new PracticeReads(
+                        "3.1.0",
+                        List.of(new PracticeReadSource(new SourceKind("team.work.elements"), ReadNeed.REQUIRED))),
+                new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
+                "Each decision on the board names the step that leads to it.",
+                null,
+                null,
+                false,
+                new PracticeGuidance(null, null, null, null, null));
+    }
+
     public static PracticeDefinition rename(PracticeDefinition original, String name) {
         return edit(original, name, original.criteria());
     }

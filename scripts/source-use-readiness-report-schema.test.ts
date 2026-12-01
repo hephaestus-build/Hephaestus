@@ -5,7 +5,7 @@ import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020.js";
 import { asRecord, parseJson } from "./lib/json.ts";
 
-await test("serialized absent, matched and undecidable reports conform to source contract 3.0.0", async () => {
+await test("serialized absent, matched and undecidable reports conform to source contract 3.1.0", async () => {
 	const schema = asRecord(
 		parseJson(
 			await readFile(
@@ -49,7 +49,7 @@ await test("serialized absent, matched and undecidable reports conform to source
 				sourceChecks: [
 					{
 						sourceKind: "scm.repository.tree",
-						sourceContractVersion: "3.0.0",
+						sourceContractVersion: "3.1.0",
 						checkedAt: unavailable.decidedAt,
 						temporalAnchor: unavailable.manifestCapturedAt,
 						meetsRequirements: false,

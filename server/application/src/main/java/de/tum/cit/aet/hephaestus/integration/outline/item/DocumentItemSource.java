@@ -201,8 +201,9 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
 
     @Override
     public JsonNode record(ItemSnapshot pinned, Map<String, byte[]> capturedFiles) {
+        var integration = pinned.integration();
         if (!supports(pinned.item())
-                || !(pinned.integration() instanceof IntegrationRef integration)
+                || integration == null
                 || integration.kind() != IntegrationKind.OUTLINE
                 || pinned.item().workspaceId() != integration.workspaceId())
             throw new ItemCaptureException(
@@ -227,8 +228,9 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
     @Override
     @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
     public CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request) {
+        var integration = pinned.integration();
         if (!DocumentEvents.DOCUMENT.equals(pinned.item().kind())
-                || !(pinned.integration() instanceof IntegrationRef integration)
+                || integration == null
                 || integration.kind() != IntegrationKind.OUTLINE
                 || pinned.item().workspaceId() != integration.workspaceId())
             throw new ItemCaptureException(

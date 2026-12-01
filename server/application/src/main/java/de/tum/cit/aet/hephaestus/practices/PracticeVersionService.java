@@ -27,7 +27,6 @@ public class PracticeVersionService {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final JsonMapper mapper;
-    private final PracticeDefinitionValidator validator;
     private final SourceContractPins pins;
     private final PracticeDrafts drafts;
     private final PracticeIdentities identities;

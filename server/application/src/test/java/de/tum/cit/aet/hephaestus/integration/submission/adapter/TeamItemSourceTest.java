@@ -52,8 +52,7 @@ class TeamItemSourceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        source = new TeamItemSource(
-                versions, JsonMapper.builder().build(), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+        source = new TeamItemSource(versions, JsonMapper.builder().build(), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         var item = new ItemRef(WORKSPACE, 3, BOARD, TEAM_ITEM, null, null);
         when(versions.findAvailableSequence(WORKSPACE, TEAM_ITEM, "team.board", VERSION))
                 .thenReturn(Optional.of(1));
@@ -97,8 +96,9 @@ class TeamItemSourceTest extends BaseUnitTest {
         var capture = source.capture(pinned, ItemSource.recordRequest(TeamItemSource.SUPPORTING, null));
 
         assertThat(capture.files()).containsOnlyKeys("inputs/context/supporting/research.txt");
-        assertThat(capture.citableTexts()).singleElement().satisfies(text -> assertThat(text.path())
-                .isEqualTo("context/supporting/research.txt"));
+        assertThat(capture.citableTexts())
+                .singleElement()
+                .satisfies(text -> assertThat(text.path()).isEqualTo("context/supporting/research.txt"));
     }
 
     @Test

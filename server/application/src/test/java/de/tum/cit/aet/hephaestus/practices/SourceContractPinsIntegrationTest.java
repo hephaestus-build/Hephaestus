@@ -56,12 +56,14 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(definition.reads().contract())
                     .as(entry.slug())
                     .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
-            assertThat(UncapturableReads.of(sources, definition.reads(), document.kind().value()))
+            assertThat(UncapturableReads.of(
+                            sources, definition.reads(), document.kind().value()))
                     .as(entry.slug())
                     .isNull();
             var scan = definition.scan();
             if (scan != null) {
-                assertThat(UncapturableReads.of(sources, scan.reads(), scan.itemKind().value()))
+                assertThat(UncapturableReads.of(
+                                sources, scan.reads(), scan.itemKind().value()))
                         .as(entry.slug())
                         .isNull();
             }
@@ -100,7 +102,8 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
         var saved = versions.definitionOf(edited);
         assertThat(saved.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
         assertThat(saved.criteria()).isEqualTo("Edited here");
-        assertThat(saved.reads().sources()).isEqualTo(document.definition().reads().sources());
+        assertThat(saved.reads().sources())
+                .isEqualTo(document.definition().reads().sources());
     }
 
     private CatalogPracticeDocument first() {

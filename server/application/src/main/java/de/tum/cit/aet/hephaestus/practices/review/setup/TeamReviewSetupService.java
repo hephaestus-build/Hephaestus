@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.practices.review.setup.ReviewSetupRepository.Offered;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
@@ -45,6 +46,10 @@ public class TeamReviewSetupService {
         if (earlier.isPresent()) return repeated(earlier.get(), teamId, practiceId);
         var practice = setups.holdActivePractice(workspaceId, practiceId)
                 .orElseThrow(() -> new EntityNotFoundException("practice", Long.toString(practiceId)));
+        // A team review pins a submitted version, so only a practice for team work can review one.
+        if (!new ItemKind(practice.getKind()).isTeamWork())
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT, "Offer a practice that reviews team work, such as a team board.");
         UUID setupId = UUID.randomUUID();
         if (setups.insertTeamSetupIfAbsent(setupId, workspaceId, practice.getSlug(), practice.getKind(), requestKey)
                 == 0) {

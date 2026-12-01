@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.practices.review.teamwork;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.io.IOException;
@@ -87,7 +89,8 @@ class TeamReviewJourneyIntegrationTest extends BaseIntegrationTest {
         });
         liveSource.start();
         databaseTestUtils.cleanDatabase();
-        course = data.scenario();
+        // Only a practice for team work can be offered to a team.
+        course = data.scenario(new ItemKind("team.board"), DefinitionTestFixtures.teamBoard());
         long workspaceId = Objects.requireNonNull(course.workspace().getId());
         long first = Objects.requireNonNull(data.member(workspaceId).getId());
         long second = Objects.requireNonNull(data.member(workspaceId).getId());

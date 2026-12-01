@@ -97,7 +97,8 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
 
         var pinned = source.pin(ref(course, submitted), version(submitted));
 
-        assertThat(pinned.version()).isEqualTo(new ItemVersion(submitted.versionId().toString(), null));
+        assertThat(pinned.version())
+                .isEqualTo(new ItemVersion(submitted.versionId().toString(), null));
         assertThat(pinned.integration()).isNull();
         assertThat(pinned.roles()).isEmpty();
         assertThat(pinned.state()).containsExactlyInAnyOrderEntriesOf(Map.of("sequence", "1", "kind", "team.board"));
@@ -175,7 +176,8 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
 
         var record = source.record(pinned, Map.of());
 
-        assertThat(record.path("versionId").asString()).isEqualTo(submitted.versionId().toString());
+        assertThat(record.path("versionId").asString())
+                .isEqualTo(submitted.versionId().toString());
         assertThat(record.path("sequence").asInt()).isOne();
         assertThat(record.toString()).doesNotContain("Cup return");
         try (var schema = new ClassPathResource("contracts/items/team/board.schema.json").getInputStream()) {
@@ -251,9 +253,10 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
         var ref = ref(course, submitted);
 
         assertRemoved(() -> source.pin(ref, null));
-        assertRemoved(() -> source.pin(
-                ref, new ItemVersion(submitted.versionId().toString().toUpperCase(Locale.ROOT), null)));
-        assertRemoved(() -> source.pin(ref, new ItemVersion(submitted.versionId().toString(), "base")));
+        assertRemoved(() ->
+                source.pin(ref, new ItemVersion(submitted.versionId().toString().toUpperCase(Locale.ROOT), null)));
+        assertRemoved(
+                () -> source.pin(ref, new ItemVersion(submitted.versionId().toString(), "base")));
         assertRemoved(() -> source.pin(ref, new ItemVersion("not-a-version", null)));
     }
 
@@ -302,8 +305,7 @@ class TeamItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Long> counts() {
-        return List.of(
-                count("team_item"), count("team_item_version"), count("team_snapshot"), count("team_element"));
+        return List.of(count("team_item"), count("team_item_version"), count("team_snapshot"), count("team_element"));
     }
 
     private long count(String table) {
