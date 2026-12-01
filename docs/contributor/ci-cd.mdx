@@ -621,7 +621,7 @@ No ruleset requires that status.
 The heavy legs start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
 The heavy legs are `Server package`, `Quality`, `Server tests` and `Images`.
 `Build`, `Kubernetes` and `Release evidence preflight` wait through `Server package` or `Images`.
-Thus, an advisory against the whole base ends the group before a heavy leg takes a runner.
+Thus, a dependency finding that the group introduced ends the group before a heavy leg takes a runner.
 `Workflow lint`, `Image advisories` and `Pinned upstream images` run beside `Security`.
 
 One `Security` job calls the scan in every event.

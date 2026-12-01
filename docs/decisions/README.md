@@ -80,5 +80,6 @@ To read the numbers, titles and statuses as one table, run `vp run report:decisi
 - [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) amends ADR 0048 for installed clients without a redirect.
 - [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) amends ADR 0110's scopes and its grant guard.
 - [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) amends ADR 0110's data contract with workspace aggregates and a consented explanation of one review.
+- [ADR 0174](0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md) amends ADR 0092's build-time vulnerability verdict on a `main` push.
 
 Template: [0000-template.md](0000-template.md).

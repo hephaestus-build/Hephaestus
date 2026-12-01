@@ -430,8 +430,14 @@ jobs:
             fi
           done
           if (( ${#refused[@]} > 0 )); then
-            echo "::error::The vulnerability scan or policy failed for: ${refused[*]}"
-            exit 1
+            # A push to main judges no change: its merge group did (ADR 0174). A refusal here is a
+            # finding the base already had. The release evidence gate fails on it.
+            if [ "$GITHUB_EVENT_NAME" = push ]; then
+              echo "::warning::The vulnerability scan or policy refused, reported and not failed on a push: ${refused[*]}"
+            else
+              echo "::error::The vulnerability scan or policy failed for: ${refused[*]}"
+              exit 1
+            fi
           fi
 
       # The policy results name the CVEs; the gate's exit status alone cannot.

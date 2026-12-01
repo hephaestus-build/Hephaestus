@@ -210,11 +210,19 @@ void describe("ci-contract: release", () => {
 		const workflow = parseDocument(
 			await readFile(".github/workflows/ci-security-scan.yml", "utf8"),
 		);
-		for (const name of ["Trivy dependency scan", "Enforce dependency vulnerability policy"]) {
-			const scan = stepInputs(namedStep(workflow, ["jobs", "security-scan"], name));
-			assert.equal(scan.get("scan-type"), "fs");
-			assert.equal(scan.get("scan-ref"), ".");
-		}
+		const scan = stepInputs(
+			namedStep(workflow, ["jobs", "security-scan"], "Trivy dependency scan"),
+		);
+		assert.equal(scan.get("scan-type"), "fs");
+		assert.equal(scan.get("scan-ref"), ".");
+		const policyScan = String(
+			namedStep(
+				workflow,
+				["jobs", "security-scan"],
+				"Scan dependencies for the vulnerability policy",
+			).get("run"),
+		);
+		assert.match(policyScan, /trivy fs [\s\S]*--output "\$1" \.\n/u);
 	});
 
 	void test("Chromatic retains structured evidence without credential-bearing debug files", async () => {
@@ -296,6 +304,11 @@ void describe("ci-contract: release", () => {
 		);
 		// Every image is scanned before the step fails, so one refusal does not hide another's.
 		assert.match(String(enforce.get("run")), /refused\+=\("\$name"\)/u);
+		// ADR 0174: only a push to main reports a refusal instead of failing; every other event fails.
+		assert.match(
+			String(enforce.get("run")),
+			/if \(\( \$\{#refused\[@\]\} > 0 \)\); then\n[\s\S]*?if \[ "\$GITHUB_EVENT_NAME" = push \]; then\n\s+echo "::warning::[^\n]*\n\s+else\n\s+echo "::error::[^\n]*\n\s+exit 1\n/u,
+		);
 		assert.match(job(reusable, "build"), /uses: \.\/\.github\/actions\/download-trivy-db/u);
 		// The scanners pull through the registry login, not with the token in their environment.
 		assert.equal(enforce.hasIn(["env", "TRIVY_PASSWORD"]), false);
@@ -894,19 +907,44 @@ void describe("ci-contract: release", () => {
 			"trivy fs defaults to vuln,secret, and narrowing this pass drops tree-wide secret findings from code scanning",
 		);
 
-		const gateStep = namedStep(workflow, scanPath, "Enforce dependency vulnerability policy");
-		const gate = stepInputs(gateStep);
-		assert.equal(gate.get("format"), "table");
-		assert.equal(gate.get("scanners"), "vuln");
-		assert.equal(gate.get("severity"), "HIGH,CRITICAL");
-		assert.equal(gate.get("ignore-unfixed"), true);
-		assert.equal(gate.get("exit-code"), "1");
-		assert.equal(gate.get("trivyignores"), "security/trivy-dependency-ignore.yaml");
-		assert.equal(gate.get("skip-setup-trivy"), true);
+		// ADR 0174: one scan of the head and one of the event base, with the same filter and the head's
+		// exceptions. The Version PR and a manual run judge the whole tree.
+		const scanStep = namedStep(
+			workflow,
+			scanPath,
+			"Scan dependencies for the vulnerability policy",
+		);
+		const scanRun = String(scanStep.get("run"));
+		for (const flag of [
+			"--scanners vuln",
+			"--severity HIGH,CRITICAL",
+			"--ignore-unfixed",
+			'--ignorefile "$GITHUB_WORKSPACE/security/trivy-dependency-ignore.yaml"',
+			"--format json",
+		]) {
+			assert.ok(scanRun.includes(flag), flag);
+		}
+		assert.match(scanRun, /scan "\$RUNNER_TEMP\/dependencies-head\.json"/u);
+		assert.match(
+			scanRun,
+			/if \[ "\$WHOLE_TREE" != true \] && \[ -n "\$EVENT_BASE" \]; then\n\s+git worktree add --detach "\$RUNNER_TEMP\/dependency-base" "\$EVENT_BASE"\n\s+\(cd "\$RUNNER_TEMP\/dependency-base" && scan "\$RUNNER_TEMP\/dependencies-base\.json"\)/u,
+		);
+		assert.equal(scanStep.getIn(["env", "WHOLE_TREE"]), `\${{ inputs.whole-tree }}`);
+		const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+		assert.equal(
+			cicd.getIn(["jobs", "Security", "with", "whole-tree"]),
+			`\${{ needs.detect-changes.outputs.release-candidate == 'true' || github.event_name == 'workflow_dispatch' }}`,
+		);
 
-		// The step is continue-on-error so the table reaches the log; the aggregator is what turns
-		// its outcome into the job's verdict.
+		// The step is continue-on-error so its summary reaches the log; the aggregator is what turns
+		// its outcome into the job's verdict. A failed scan skips it, and a skipped verdict fails.
+		const gateStep = namedStep(workflow, scanPath, "Enforce dependency vulnerability policy");
 		assert.equal(gateStep.get("id"), "dependency-policy");
+		assert.equal(gateStep.get("if"), "steps.dependency-scan.outcome == 'success'");
+		assert.match(
+			String(gateStep.get("run")),
+			/node scripts\/check-dependency-findings\.ts "\$RUNNER_TEMP\/dependencies-head\.json" \$\{base:\+"\$base"\}/u,
+		);
 		const aggregator = namedStep(workflow, scanPath, "Evaluate security checks");
 		const env = aggregator.get("env");
 		assert.ok(isMap(env));

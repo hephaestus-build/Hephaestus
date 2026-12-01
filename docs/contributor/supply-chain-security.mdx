@@ -18,7 +18,7 @@ For a single API operation, use a runner tool when it meets the workflow's requi
 
 | Control                               | Timing                                                                       | Enforcement                                                                                                                       | Destination                                 |
 | ------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| Dependency vulnerability gate         | Security workflow                                                            | owns the dependency verdict. Blocks fixable high or critical findings in every dependency the checkout resolves                   | required Security workflow                  |
+| Dependency vulnerability gate         | Security workflow                                                            | owns the dependency verdict. Blocks fixable high or critical findings that the change introduces, and base findings with an advisory older than 7 days. The Version PR blocks on every finding | required Security workflow                  |
 | Dependency baseline                   | `vp run check` and Quality → Tooling and docs                                | fails when an npm package count of a lockfile rises above `security/dependency-baseline.json`, or when a lockfile installs a package from `security/retired-dependencies.json`. A lower count passes with a notice | gate output                                 |
 | GitHub dependency review              | pull requests that change a dependency input                                 | reports the advisories a pull request introduces, with their patched versions. Holds no verdict                                   | Independent dependency-review summary       |
 | TruffleHog and GitHub push protection | pull requests and pushes                                                     | block verified secrets                                                                                                            | Security workflow and repository protection |
@@ -37,17 +37,23 @@ scanner's vendor-severity provenance visible rather than changing severity sourc
 analyzers to remove a warning. The vulnerability policy result and retained scanner JSON carry the
 actual verdict.
 
-One check owns the dependency verdict: the dependency vulnerability gate in `ci-security-scan.yml`,
-a second Trivy pass in `table` format over the same checkout. It runs on pull requests and on `main`
-pushes and includes development and test dependencies from the lockfiles.
+One check owns the dependency verdict: the dependency vulnerability gate in `ci-security-scan.yml`.
+It is a second Trivy pass over the same checkout and a third over the event base, both in JSON.
+It runs on pull requests, merge groups and version-bump pushes to `main`, and includes development and test dependencies from the lockfiles.
+`scripts/check-dependency-findings.ts` compares the two reports ([ADR 0174](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)):
+
+- A finding that the change introduced fails.
+- A finding that the base already has is a warning while its advisory is less than 7 days old.
+  The job summary lists it. After 7 days, it fails.
+- The Version PR and a manual run compare nothing: every finding fails.
 
 The native `server/buildscript-gradle.lockfile` also covers the resolved Gradle plugin classpath.
 Trivy reads this file through its [Gradle lockfile analyzer](https://github.com/aquasecurity/trivy/blob/main/pkg/fanal/analyzer/language/java/gradle/lockfile.go).
 Application lockfiles and container scans do not cover build plugins.
 
-An advisory published
-against a pin no pull request touches fails the next run rather than waiting for someone to open
-the code-scanning dashboard. It applies the [vulnerability remediation](./vulnerability-remediation.mdx) severity policy: fixable high or critical.
+An advisory published against a pin that no pull request touches therefore does not stop unrelated changes for its first 7 days.
+The release refuses it at once, and the daily rescan reports it.
+It applies the [vulnerability remediation](./vulnerability-remediation.mdx) severity policy: fixable high or critical.
 `security/trivy-dependency-ignore.yaml` records its exceptions, the sole exception path for dependency findings.
 
 Dependency review compares the base and head dependency graphs, so it cannot hold that verdict. It
