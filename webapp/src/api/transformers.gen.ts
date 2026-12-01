@@ -40,6 +40,7 @@ import type {
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
+	CompareTeamReviewResponse,
 	CreateFeedbackDecisionResponse,
 	CreatePracticeGroupResponse,
 	CreatePracticeResponse,
@@ -150,6 +151,7 @@ import type {
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
+	ListTeamReviewResultsResponse,
 	ListTeamReviewsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
 	ListWorkspacesResponse,
@@ -3266,6 +3268,37 @@ export const getTeamReviewResponseTransformer = async (
 	data: any,
 ): Promise<GetTeamReviewResponse> => {
 	data = reviewDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const reviewProblemChangeSchemaResponseTransformer = (data: any) => {
+	data.problem = reviewProblemSchemaResponseTransformer(data.problem);
+	return data;
+};
+
+const reviewComparisonSchemaResponseTransformer = (data: any) => {
+	data.problems = data.problems.map((item: any) =>
+		reviewProblemChangeSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const compareTeamReviewResponseTransformer = async (
+	data: any,
+): Promise<CompareTeamReviewResponse> => {
+	data = reviewComparisonSchemaResponseTransformer(data);
+	return data;
+};
+
+const cursorPageDtoReviewResultSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => reviewResultSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listTeamReviewResultsResponseTransformer = async (
+	data: any,
+): Promise<ListTeamReviewResultsResponse> => {
+	data = cursorPageDtoReviewResultSchemaResponseTransformer(data);
 	return data;
 };
 

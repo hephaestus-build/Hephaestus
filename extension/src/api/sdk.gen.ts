@@ -241,6 +241,9 @@ import type {
 	CloseResearchDisclosureData,
 	CloseResearchDisclosureErrors,
 	CloseResearchDisclosureResponses,
+	CompareTeamReviewData,
+	CompareTeamReviewErrors,
+	CompareTeamReviewResponses,
 	CompleteFirstLoginConsentData,
 	CompleteFirstLoginConsentErrors,
 	CompleteFirstLoginConsentResponses,
@@ -835,6 +838,9 @@ import type {
 	ListTeamProjectsData,
 	ListTeamProjectsErrors,
 	ListTeamProjectsResponses,
+	ListTeamReviewResultsData,
+	ListTeamReviewResultsErrors,
+	ListTeamReviewResultsResponses,
 	ListTeamReviewsData,
 	ListTeamReviewsErrors,
 	ListTeamReviewsResponses,
@@ -7831,6 +7837,40 @@ export const getTeamReview = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).get<GetTeamReviewResponses, GetTeamReviewErrors, ThrowOnError>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}",
+		...options,
+	});
+
+/**
+ * Compare a review of your team project with its baseline
+ *
+ * NOT_COMPARABLE names no problem: the work that either review read ended, the reader may not read one of them, or the baseline is not the review's own.
+ */
+export const compareTeamReview = <ThrowOnError extends boolean = false>(
+	options: Options<CompareTeamReviewData, ThrowOnError>,
+): RequestResult<CompareTeamReviewResponses, CompareTeamReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<CompareTeamReviewResponses, CompareTeamReviewErrors, ThrowOnError>(
+		{
+			security: [{ scheme: "bearer", type: "http" }],
+			url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/compare",
+			...options,
+		},
+	);
+
+/**
+ * List the observations of a review of your team project
+ *
+ * Newest first.
+ */
+export const listTeamReviewResults = <ThrowOnError extends boolean = false>(
+	options: Options<ListTeamReviewResultsData, ThrowOnError>,
+): RequestResult<ListTeamReviewResultsResponses, ListTeamReviewResultsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListTeamReviewResultsResponses,
+		ListTeamReviewResultsErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/results",
 		...options,
 	});
 

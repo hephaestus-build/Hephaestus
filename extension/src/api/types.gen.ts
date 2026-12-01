@@ -796,7 +796,8 @@ export type Comparison =
 	| "METHOD_CHANGED"
 	| "STANDARD_CHANGED"
 	| "INCOMPLETE"
-	| "MIXED";
+	| "MIXED"
+	| "NOT_COMPARABLE";
 
 export type ConfigAuditAction = "CREATED" | "UPDATED" | "DELETED";
 
@@ -1906,6 +1907,17 @@ export type CursorPageDtoGitLabProject = {
  */
 export type CursorPageDtoPublicActivityWork = {
 	content: Array<PublicActivityWork>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoReviewResult = {
+	content: Array<ReviewResult>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -6249,6 +6261,19 @@ export type ReviewChange = {
 };
 
 /**
+ * The problem changes between a team review and its baseline: the newest earlier closed review of the same setup and
+ * item (ADR 0167 decision 6). <code>NOT_COMPARABLE</code> carries no problem: the version that either review read is no
+ * longer available, the reader may not read one of them, or the baseline is not that review. <code>MIXED</code> carries the
+ * problems of the practices that compare.
+ */
+export type ReviewComparison = {
+	baselineReviewId: string;
+	comparison: Comparison;
+	problems: Array<ReviewProblemChange>;
+	reviewId: string;
+};
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: a team review whose team the reader may not read; status, times, cost, setup and coverage are shown. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
  */
 export type ReviewContentState = string;
@@ -6664,6 +6689,16 @@ export type ReviewProblem = {
 	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason: UnverifiableReason | null;
+};
+
+/**
+ * How one problem changed between a team review and its baseline. An absent problem is the baseline's problem; any
+ * other is the newer review's problem, with the baseline's problem it matched, if any.
+ */
+export type ReviewProblemChange = {
+	priorProblemId: string | null;
+	problem: ReviewProblem;
+	state: ProblemBaselineState;
 };
 
 export type ReviewProblemDetail = {
@@ -24028,6 +24063,96 @@ export type GetTeamReviewResponses = {
 };
 
 export type GetTeamReviewResponse = GetTeamReviewResponses[keyof GetTeamReviewResponses];
+
+export type CompareTeamReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query: {
+		baseline: string;
+	};
+	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/compare";
+};
+
+export type CompareTeamReviewErrors = {
+	/**
+	 * No review that the reader may read
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CompareTeamReviewError = CompareTeamReviewErrors[keyof CompareTeamReviewErrors];
+
+export type CompareTeamReviewResponses = {
+	/**
+	 * The problem changes
+	 */
+	200: ReviewComparison;
+};
+
+export type CompareTeamReviewResponse =
+	CompareTeamReviewResponses[keyof CompareTeamReviewResponses];
+
+export type ListTeamReviewResultsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/results";
+};
+
+export type ListTeamReviewResultsErrors = {
+	/**
+	 * No review that the reader may read
+	 */
+	404: ProblemDetail;
+	/**
+	 * Evidence no longer available: the work that the review read ended
+	 */
+	410: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListTeamReviewResultsError =
+	ListTeamReviewResultsErrors[keyof ListTeamReviewResultsErrors];
+
+export type ListTeamReviewResultsResponses = {
+	/**
+	 * A page of the review's observations
+	 */
+	200: CursorPageDtoReviewResult;
+};
+
+export type ListTeamReviewResultsResponse =
+	ListTeamReviewResultsResponses[keyof ListTeamReviewResultsResponses];
 
 export type ListSlackChannelsData = {
 	body?: never;

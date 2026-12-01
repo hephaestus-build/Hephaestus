@@ -97,6 +97,7 @@ export { claimGitHubInstallation } from "./sdk/claimGitHubInstallation.gen.js";
 export { clearConversationVote } from "./sdk/clearConversationVote.gen.js";
 export { clearOwnFeedbackResponse } from "./sdk/clearOwnFeedbackResponse.gen.js";
 export { closeResearchDisclosure } from "./sdk/closeResearchDisclosure.gen.js";
+export { compareTeamReview } from "./sdk/compareTeamReview.gen.js";
 export { completeFirstLoginConsent } from "./sdk/completeFirstLoginConsent.gen.js";
 export { confirmProductFeedbackCleanup } from "./sdk/confirmProductFeedbackCleanup.gen.js";
 export { countReviewFeedbackByLocation } from "./sdk/countReviewFeedbackByLocation.gen.js";
@@ -295,6 +296,7 @@ export { listSlackChannelCandidates } from "./sdk/listSlackChannelCandidates.gen
 export { listSlackChannelConsentEvents } from "./sdk/listSlackChannelConsentEvents.gen.js";
 export { listSlackChannels } from "./sdk/listSlackChannels.gen.js";
 export { listTeamProjects } from "./sdk/listTeamProjects.gen.js";
+export { listTeamReviewResults } from "./sdk/listTeamReviewResults.gen.js";
 export { listTeamReviews } from "./sdk/listTeamReviews.gen.js";
 export { listWorkspaceConfigAuditEvents } from "./sdk/listWorkspaceConfigAuditEvents.gen.js";
 export { listWorkspaces } from "./sdk/listWorkspaces.gen.js";

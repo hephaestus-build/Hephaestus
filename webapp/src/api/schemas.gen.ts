@@ -1792,7 +1792,15 @@ export const CloseResearchDisclosureSchema = {
 
 export const ComparisonSchema = {
 	type: "string",
-	enum: ["COMPARABLE", "FIRST_SCAN", "METHOD_CHANGED", "STANDARD_CHANGED", "INCOMPLETE", "MIXED"],
+	enum: [
+		"COMPARABLE",
+		"FIRST_SCAN",
+		"METHOD_CHANGED",
+		"STANDARD_CHANGED",
+		"INCOMPLETE",
+		"MIXED",
+		"NOT_COMPARABLE",
+	],
 } as const;
 
 export const ConfigAuditActionSchema = {
@@ -3564,6 +3572,24 @@ export const CursorPageDTOPublicActivityWorkSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/PublicActivityWork",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOReviewResultSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewResult",
 			},
 		},
 		nextCursor: {
@@ -13131,6 +13157,32 @@ export const ReviewChangeSchema = {
 	required: ["baselineReviewId", "evidence", "setup", "version"],
 } as const;
 
+export const ReviewComparisonSchema = {
+	type: "object",
+	description:
+		"The problem changes between a team review and its baseline: the newest earlier closed review of the same setup and\n item (ADR 0167 decision 6). <code>NOT_COMPARABLE</code> carries no problem: the version that either review read is no\n longer available, the reader may not read one of them, or the baseline is not that review. <code>MIXED</code> carries the\n problems of the practices that compare.",
+	properties: {
+		baselineReviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		comparison: {
+			$ref: "#/components/schemas/Comparison",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ReviewProblemChange",
+			},
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["baselineReviewId", "comparison", "problems", "reviewId"],
+} as const;
+
 export const ReviewContentStateSchema = {
 	type: "string",
 	description:
@@ -14542,6 +14594,25 @@ export const ReviewProblemSchema = {
 		"summary",
 		"unverifiableReason",
 	],
+} as const;
+
+export const ReviewProblemChangeSchema = {
+	type: "object",
+	description:
+		"How one problem changed between a team review and its baseline. An absent problem is the baseline's problem; any\n other is the newer review's problem, with the baseline's problem it matched, if any.",
+	properties: {
+		priorProblemId: {
+			type: ["string", "null"],
+			format: "uuid",
+		},
+		problem: {
+			$ref: "#/components/schemas/ReviewProblem",
+		},
+		state: {
+			$ref: "#/components/schemas/ProblemBaselineState",
+		},
+	},
+	required: ["priorProblemId", "problem", "state"],
 } as const;
 
 export const ReviewProblemDetailSchema = {

@@ -224,6 +224,10 @@ export { claimGitHubInstallationMutation } from "./react-query/claimGitHubInstal
 export { clearConversationVoteMutation } from "./react-query/clearConversationVote.gen.js";
 export { clearOwnFeedbackResponseMutation } from "./react-query/clearOwnFeedbackResponse.gen.js";
 export { closeResearchDisclosureMutation } from "./react-query/closeResearchDisclosure.gen.js";
+export {
+	compareTeamReviewOptions,
+	compareTeamReviewQueryKey,
+} from "./react-query/compareTeamReview.gen.js";
 export { completeFirstLoginConsentMutation } from "./react-query/completeFirstLoginConsent.gen.js";
 export { confirmProductFeedbackCleanupMutation } from "./react-query/confirmProductFeedbackCleanup.gen.js";
 export {
@@ -873,6 +877,12 @@ export {
 	listTeamProjectsOptions,
 	listTeamProjectsQueryKey,
 } from "./react-query/listTeamProjects.gen.js";
+export {
+	listTeamReviewResultsInfiniteOptions,
+	listTeamReviewResultsInfiniteQueryKey,
+	listTeamReviewResultsOptions,
+	listTeamReviewResultsQueryKey,
+} from "./react-query/listTeamReviewResults.gen.js";
 export {
 	listTeamReviewsInfiniteOptions,
 	listTeamReviewsInfiniteQueryKey,

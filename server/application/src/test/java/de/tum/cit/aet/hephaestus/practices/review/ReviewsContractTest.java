@@ -30,7 +30,13 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewedVersionDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.SubmittedVersionDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.SubmittedVersionRequestItemDTO;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.dto.ReviewScheduleDTO;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewComparisonDTO;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewProblemChangeDTO;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewProblemDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
+import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewCadence;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -39,6 +45,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -119,8 +126,8 @@ class ReviewsContractTest {
         for (var review : fixture().get("reviews").properties()) {
             var summary = review.getValue().get("summary");
             var kind = summary.get("item").get("kind").asString();
-            // A board is a submitted item that no adapter registers yet.
-            if (!List.of("scm.repository", "scm.pull_request", "figma.board").contains(kind))
+            // A board is a team item: its kind is named by its shape (one item key).
+            if (!List.of("scm.repository", "scm.pull_request", "team.board").contains(kind))
                 impossible.add(review.getKey() + " item kind " + kind);
             if (summary.get("kind").asString().equals("SCAN")
                     && !summary.get("progress").isNull()) impossible.add(review.getKey() + ": a scan has no progress");
@@ -262,7 +269,23 @@ class ReviewsContractTest {
         reviews.put("itemRevisionOlder", olderItemReview());
         reviews.put("submittedVersionHidden", notShown(submitted, ReviewContentState.HIDDEN));
         reviews.put("submittedVersionUnavailable", notShown(submitted, ReviewContentState.UNAVAILABLE));
+        // The team's next request, of the next version: its baseline is the first request (ADR 0167 decision 6).
+        var next = versionReview(
+                "bbbb0000-0000-4000-8000-000000000023",
+                ReviewOrigin.REQUEST,
+                NEXT_VERSION,
+                3,
+                new ReviewChangeDTO(
+                        submitted.summary().id(),
+                        ReviewDifference.CHANGED,
+                        ReviewDifference.SAME,
+                        ReviewDifference.SAME));
+        reviews.put("submittedVersionNextRequest", next);
+        reviews.put("submittedVersionRefused", refusedReview());
         contract.put("reviews", reviews);
+        contract.put(
+                "comparisons",
+                comparisons(next.summary().id(), submitted.summary().id()));
         contract.put("schedules", List.of(recurringCheck()));
         return contract;
     }
@@ -308,7 +331,7 @@ class ReviewsContractTest {
     private static ReviewCase versionReview(
             String id, ReviewOrigin origin, UUID version, int number, @Nullable ReviewChangeDTO change) {
         var board = new ItemRefDTO(
-                "9001", "figma.board", null, null, "Checkout flow", "Checkout flow", null, null, null, null);
+                "9001", "team.board", null, null, "Checkout flow", "Checkout flow", null, null, null, null);
         return detail(
                 id,
                 ReviewKind.ITEM,
@@ -323,6 +346,105 @@ class ReviewsContractTest {
                 List.of(),
                 TEAM_SETUP,
                 TEAM_AUDIENCE);
+    }
+
+    /**
+     * The member route's comparison of the next request with the first: one problem that stays, and the same pair once
+     * the first version ended (W6), which shows no problem at all.
+     */
+    private static Map<String, ReviewComparisonDTO> comparisons(UUID next, UUID first) {
+        var board = new ItemRefDTO(
+                "9001", "team.board", null, null, "Checkout flow", "Checkout flow", null, null, null, null);
+        var problem = new ReviewProblemDTO(
+                UUID.fromString("9a0b0000-0000-4000-8000-000000000051"),
+                UUID.fromString("9a0b0000-0000-4000-8000-000000000052"),
+                next,
+                board,
+                "flows-name-their-goal",
+                "flows-name-their-goal",
+                null,
+                Severity.MINOR,
+                "The payment step does not say what it is for.",
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                Currentness.CURRENT,
+                null,
+                created(ReviewOrigin.REQUEST),
+                null,
+                null,
+                null,
+                created(ReviewOrigin.REQUEST).plusSeconds(600));
+        Map<String, ReviewComparisonDTO> comparisons = new LinkedHashMap<>();
+        comparisons.put(
+                "nextAfterFirst",
+                new ReviewComparisonDTO(
+                        next,
+                        first,
+                        Comparison.COMPARABLE,
+                        List.of(new ReviewProblemChangeDTO(
+                                ProblemBaselineState.UNCHANGED,
+                                problem,
+                                UUID.fromString("9a0b0000-0000-4000-8000-000000000053")))));
+        comparisons.put(
+                "nextAfterFirstEnded", new ReviewComparisonDTO(next, first, Comparison.NOT_COMPARABLE, List.of()));
+        return comparisons;
+    }
+
+    /**
+     * A team request that no team AI rule permitted: it ends cancelled with that reason, with its practice withheld,
+     * no observation and no usage.
+     */
+    private static ReviewCase refusedReview() {
+        var refused =
+                versionReview("bbbb0000-0000-4000-8000-000000000024", ReviewOrigin.REQUEST, NEXT_VERSION, 3, null);
+        var s = refused.summary();
+        var practices = List.of(new ReviewPracticeDTO(
+                "flows-name-their-goal",
+                "flows-name-their-goal",
+                PracticeEditedIn.HEPHAESTUS,
+                "1",
+                1,
+                ReviewPracticeStatus.WITHHELD,
+                ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(),
+                counts(1, 0, 0, 1, 0),
+                new ReviewResultCountsDTO(0, 0, 0, 0),
+                null,
+                PracticeLevel.ITEM));
+        var summary = new ReviewSummaryDTO(
+                s.id(),
+                s.contentState(),
+                s.kind(),
+                s.item(),
+                s.itemVersion(),
+                s.origin(),
+                ReviewStatus.CANCELLED,
+                s.createdAt(),
+                s.completedAt(),
+                // No observation, so no seal.
+                null,
+                s.startedBy(),
+                s.batchId(),
+                s.orderedAt(),
+                ReviewStopReason.TEAM_AI_NOT_PERMITTED,
+                practices,
+                total(practices),
+                s.feedback(),
+                s.jobCount(),
+                0,
+                null,
+                s.progress(),
+                s.setup(),
+                s.versionKind(),
+                s.audience(),
+                s.reviewedVersion(),
+                ReviewSummaryQueryService.coverage(practices),
+                null);
+        return new ReviewCase(
+                summary, detailOf(summary, new ReviewUsageDTO(null, true, false, 0, 0, 0, List.of()), List.of()));
     }
 
     /** An event review of a pull request that no setup started. */

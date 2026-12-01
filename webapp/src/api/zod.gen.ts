@@ -457,6 +457,7 @@ export const zComparison = z.enum([
 	"STANDARD_CHANGED",
 	"INCOMPLETE",
 	"MIXED",
+	"NOT_COMPARABLE",
 ]);
 
 export const zConfigAuditAction = z.enum(["CREATED", "UPDATED", "DELETED"]);
@@ -6239,6 +6240,29 @@ export const zOffsetPageDtoReviewProblem = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * How one problem changed between a team review and its baseline. An absent problem is the baseline's problem; any
+ * other is the newer review's problem, with the baseline's problem it matched, if any.
+ */
+export const zReviewProblemChange = z.object({
+	priorProblemId: z.uuid().nullable(),
+	problem: zReviewProblem,
+	state: zProblemBaselineState,
+});
+
+/**
+ * The problem changes between a team review and its baseline: the newest earlier closed review of the same setup and
+ * item (ADR 0167 decision 6). <code>NOT_COMPARABLE</code> carries no problem: the version that either review read is no
+ * longer available, the reader may not read one of them, or the baseline is not that review. <code>MIXED</code> carries the
+ * problems of the practices that compare.
+ */
+export const zReviewComparison = z.object({
+	baselineReviewId: z.uuid(),
+	comparison: zComparison,
+	problems: z.array(zReviewProblemChange),
+	reviewId: z.uuid(),
+});
+
 export const zReviewResult = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
@@ -6261,6 +6285,14 @@ export const zReviewResult = z.object({
 	severity: zSeverity.nullable(),
 	summary: z.string().nullable(),
 	unverifiableReason: zUnverifiableReason.nullable(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoReviewResult = z.object({
+	content: z.array(zReviewResult),
+	nextCursor: z.string().optional(),
 });
 
 /**
