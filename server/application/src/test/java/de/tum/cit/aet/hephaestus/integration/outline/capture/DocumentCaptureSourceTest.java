@@ -77,6 +77,58 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                 41L);
     }
 
+    /** A tombstoned mirror row: no body, kept so a conversation can say it was removed. */
+    private static ProjectedDocument tombstoned(String slug, long mirrorId) {
+        return new ProjectedDocument(
+                "Product",
+                slug,
+                "Removed page",
+                null,
+                true,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                mirrorId);
+    }
+
+    /**
+     * #5795 N9: a document that was already tombstoned when the build read it carries no words, so it is no source. The
+     * bind then has nothing to refuse, and the turn is not failed by a removed page in its archive.
+     */
+    @Test
+    void shouldReportOnlyLiveDocumentsAsSources() {
+        when(projection.documentsForWorkspace(WORKSPACE_ID))
+                .thenReturn(List.of(tombstoned("removed", 90L), doc("Product", "roadmap", "Roadmap", "Q3 plans.")));
+        var documents = new ArrayList<Long>();
+
+        provider.contribute(
+                new ConversationContextRequest(
+                        WORKSPACE_ID, 7L, UUID.randomUUID(), null, new ConversationContextRequest.Sources() {
+                            @Override
+                            public void outlineInstance(String origin, String team) {}
+
+                            @Override
+                            public void outlineDocument(long documentId, String file) {
+                                documents.add(documentId);
+                            }
+                        }),
+                new LinkedHashMap<>());
+
+        assertThat(documents).containsExactly(41L);
+    }
+
     private static final Instant CREATED = Instant.parse("2025-11-01T08:00:00Z");
     private static final Instant UPDATED = Instant.parse("2026-02-03T09:30:00Z");
 

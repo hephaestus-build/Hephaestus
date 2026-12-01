@@ -215,6 +215,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
         verify(timeline, timeout(WAIT.toMillis())).liveTurn(WORKSPACE, ACCOUNT, turnId);
         // The notifications dropped the partial answer before the hub hears of the change.
         kept.set(false);
+        // A change of another account's conversations leaves this stream alone: no extra snapshot.
+        hub.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE, List.of(ACCOUNT + 1)));
         hub.contextChanged(new ConversationLedgerEvents.ContextChanged(WORKSPACE));
         emitter.release();
 

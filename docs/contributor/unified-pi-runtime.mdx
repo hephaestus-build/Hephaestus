@@ -827,7 +827,8 @@ A tombstone, a collection removal or a disconnect publishes `OutlineDocumentsEra
 `ConversationSourceErasure` then takes the workspace's context fence and erases the entries of each attempt that read the file, with what derives from them.
 It then revokes the sandboxes of the accounts whose turns still read the document or whose entries it erased.
 
-Every other turn of the workspace runs on.
+For a tombstone or a collection removal, every other turn of the workspace runs on.
+A disconnect still revokes every sandbox of the workspace through the connection lifecycle (`ConnectionLifecycleEffects`).
 A turn whose build read the document before the erasure is refused when its handoff binds it, and the loop asks for its context again.
 An attempt that read a document that is gone by its end stores nothing (`ConversationBasis.lostSource`).
 A workspace purge publishes nothing, because it deletes the conversations itself.
