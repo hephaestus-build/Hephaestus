@@ -286,7 +286,11 @@ export function PracticeProfileTour({
 				<Dialog.Portal>
 					{/* Over the page and its levels, so a press outside the guide reaches nothing under it. */}
 					<Dialog.Backdrop className="fixed inset-0 z-[1000]" />
+					{/* Modal although Base UI only traps focus here: the backdrop takes every press outside the
+					    guide, so nothing else on the page is usable. The mark also keeps the global shortcuts
+					    from opening an overlay over the tour. */}
 					<Dialog.Popup
+						aria-modal
 						data-tour-guide=""
 						data-spot={spot.status}
 						initialFocus={primary}

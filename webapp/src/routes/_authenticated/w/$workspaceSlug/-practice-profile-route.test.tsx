@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -409,6 +409,79 @@ describe("practice profile route", () => {
 		await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
 		fireEvent.click(screen.getByRole("button", { name: "Close the tour" }));
 		await waitFor(() => expect(document.activeElement).toBe(start));
+	});
+
+	it("keeps the tour in front when a global shortcut is pressed in it", async () => {
+		// Both overlays load their code first, so it is here before the presses.
+		await Promise.all([
+			import("@/routes/-CommandPaletteContainer"),
+			import("@/routes/-ProductFeedbackComposer"),
+		]);
+		await renderProfile();
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Take the tour" }, ROUTE_RENDER_WAIT),
+		);
+		const tour = await screen.findByRole("dialog", { name: "Guided tour" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(tour.contains(document.activeElement)).toBe(true));
+		const inTour = document.activeElement;
+		assert(inTour instanceof HTMLElement);
+
+		let search = false;
+		let feedback = false;
+		await act(async () => {
+			search = fireEvent.keyDown(inTour, { key: "k", code: "KeyK", ctrlKey: true });
+			feedback = fireEvent.keyDown(inTour, {
+				key: "F",
+				code: "KeyF",
+				ctrlKey: true,
+				shiftKey: true,
+			});
+			await nextFrame();
+		});
+
+		expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
+		expect(tour.contains(document.activeElement)).toBe(true);
+		// Taken, so the browser's own binding does not move focus out of the tour.
+		expect([search, feedback]).toStrictEqual([false, false]);
+
+		// A press on the dimmed page leaves focus on the body, and the tour still holds the keys.
+		inTour.blur();
+		await act(async () => {
+			search = fireEvent.keyDown(document.body, { key: "k", code: "KeyK", ctrlKey: true });
+			feedback = fireEvent.keyDown(document.body, {
+				key: "F",
+				code: "KeyF",
+				ctrlKey: true,
+				shiftKey: true,
+			});
+			await nextFrame();
+		});
+
+		expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
+		expect([search, feedback]).toStrictEqual([false, false]);
+	});
+
+	it("still opens the palette from a detail level", async () => {
+		renderRouteAtWithRouter(
+			`${PAGE}?detail=${encodeURIComponent(JSON.stringify(["practice-groups:all"]))}`,
+		);
+		const table = await screen.findByRole(
+			"table",
+			{ name: "All practice groups" },
+			ROUTE_RENDER_WAIT,
+		);
+		const inLevel = await within(table).findByRole(
+			"button",
+			{ name: `Open group ${packagingGroup.name}` },
+			ROUTE_RENDER_WAIT,
+		);
+
+		const search = fireEvent.keyDown(inLevel, { key: "k", code: "KeyK", ctrlKey: true });
+
+		expect(search).toBe(false);
+		await screen.findByRole("combobox", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT);
 	});
 
 	it("tells the reader that no admin opens the page and admins see results with no name", async () => {

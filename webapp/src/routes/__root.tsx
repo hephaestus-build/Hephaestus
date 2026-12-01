@@ -59,6 +59,7 @@ import { useWorkspaceSwitcher } from "@/hooks/use-workspace-switcher";
 import {
 	COMMAND_PALETTE_SHORTCUT,
 	FEEDBACK_SHORTCUT,
+	isInModalDialog,
 	isShortcut,
 	SIDEBAR_SHORTCUT,
 	shortcutAria,
@@ -376,7 +377,11 @@ function ProductFeedbackControls({
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (isShortcut(event, FEEDBACK_SHORTCUT)) {
+				// Taken also when a modal dialog holds it, so the browser's own binding does not take focus.
 				event.preventDefault();
+				if (isInModalDialog(event)) {
+					return;
+				}
 				setFeedbackView("open");
 				setFocusRequest((previous) => previous + 1);
 				setComposerLoaded(true);
@@ -475,10 +480,12 @@ function CommandPaletteControls({ onSendFeedback }: { onSendFeedback: () => void
 			// The boundary below reports it.
 			.catch(() => undefined);
 	};
-	const onShortcut = useEffectEvent(() => {
+	// The palette opens only outside a modal dialog. The key is taken either way, so the browser's own
+	// Ctrl+K does not move focus out of the dialog to its search bar.
+	const onShortcut = useEffectEvent((event: KeyboardEvent) => {
 		if (open && ready) {
 			setOpen(false);
-		} else {
+		} else if (!isInModalDialog(event)) {
 			openPalette();
 		}
 	});
@@ -486,7 +493,7 @@ function CommandPaletteControls({ onSendFeedback }: { onSendFeedback: () => void
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (isShortcut(event, COMMAND_PALETTE_SHORTCUT) && !event.repeat) {
 				event.preventDefault();
-				onShortcut();
+				onShortcut(event);
 			}
 		};
 		window.addEventListener("keydown", onKeyDown);

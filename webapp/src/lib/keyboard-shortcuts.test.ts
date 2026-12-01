@@ -5,6 +5,7 @@ import {
 	FEEDBACK_SHORTCUT,
 	goToShortcut,
 	isComposing,
+	isInModalDialog,
 	isKeyForFocusedControl,
 	isShortcut,
 	matchesPress,
@@ -188,6 +189,70 @@ describe("isKeyForFocusedControl", () => {
 
 	it("lets a key on the page or a button through", () => {
 		expect(keyOn(document.createElement("button"))).toBe(false);
+	});
+});
+
+/** A press on a button inside a dialog with these attributes. */
+function pressInDialog(attributes: Record<string, string>) {
+	const dialog = document.createElement("div");
+	for (const [name, value] of Object.entries(attributes)) {
+		dialog.setAttribute(name, value);
+	}
+	const button = document.createElement("button");
+	dialog.append(button);
+	document.body.replaceChildren(dialog);
+	const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true });
+	button.dispatchEvent(event);
+	return isInModalDialog(event);
+}
+
+/** A press with focus on no element, as after a press on a dimmed page. */
+function onBody() {
+	const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true });
+	document.body.dispatchEvent(event);
+	return isInModalDialog(event);
+}
+
+describe("isInModalDialog", () => {
+	it("holds a global shortcut inside a modal dialog", () => {
+		expect(pressInDialog({ role: "dialog", "aria-modal": "true" })).toBe(true);
+	});
+
+	it("holds it in a modal dialog opened inside a detail level", () => {
+		const level = document.createElement("div");
+		level.setAttribute("aria-modal", "true");
+		level.dataset.detailDepth = "0";
+		const dialog = document.createElement("div");
+		dialog.setAttribute("aria-modal", "true");
+		const button = document.createElement("button");
+		dialog.append(button);
+		level.append(dialog);
+		document.body.replaceChildren(level);
+		const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true });
+		button.dispatchEvent(event);
+		expect(isInModalDialog(event)).toBe(true);
+	});
+
+	it("holds one pressed on the body while a modal dialog is open, and only then", () => {
+		const dialog = document.createElement("div");
+		dialog.setAttribute("aria-modal", "true");
+		document.body.replaceChildren(dialog);
+		expect(onBody()).toBe(true);
+		dialog.dataset.detailDepth = "0";
+		expect(onBody()).toBe(false);
+		document.body.replaceChildren();
+		expect(onBody()).toBe(false);
+	});
+
+	it("lets it through in a panel that is not modal", () => {
+		expect(pressInDialog({ role: "dialog" })).toBe(false);
+		expect(pressInDialog({ role: "dialog", "aria-modal": "false" })).toBe(false);
+	});
+
+	it("lets it through in a detail level, which is modal only to keep focus in it", () => {
+		expect(pressInDialog({ role: "dialog", "aria-modal": "true", "data-detail-depth": "0" })).toBe(
+			false,
+		);
 	});
 });
 

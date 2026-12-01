@@ -9,8 +9,8 @@ export const APPLE = /Mac|iPhone|iPad|iPod/u.test(navigator.userAgent);
  * Apple platforms and Control elsewhere.
  *
  * The app listens with its own `keydown` listeners, not UI SDK's `shortcuts` registry. The registry
- * pauses page shortcuts only under UI SDK's own popups, and the dialogs are still Base UI. Its typing
- * check also lets a plain letter through in a combobox or an open menu.
+ * pauses page shortcuts only under UI SDK's own popups, and the guided tour and the feedback panel
+ * are still Base UI. Its typing check also lets a plain letter through in a combobox or an open menu.
  */
 export interface KeyboardShortcut {
 	/** One press, such as `["mod+k"]`, or two presses in a row, such as `["g", "p"]`. */
@@ -118,6 +118,24 @@ export function isKeyForFocusedControl(event: KeyboardEvent): boolean {
 			'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="menubar"], [role="dialog"], [role="alertdialog"]',
 		) !== null
 	);
+}
+
+/** A modal dialog. A detail level is modal only to keep focus in it: it is a page of its own. */
+const MODAL_DIALOG = '[aria-modal="true"]:not([data-detail-depth])';
+
+/**
+ * Whether a modal dialog holds the key press, such as the guided tour or the palette itself. A global
+ * shortcut then does nothing, so no overlay opens over a dialog that the person must finish or close
+ * first. A detail level does not hold one, and neither does a panel that is not modal, such as the
+ * feedback panel. A press outside a dialog that keeps the page from use, such as the tour's dimmed
+ * area, leaves focus on the body, so a press there is held while such a dialog is open.
+ */
+export function isInModalDialog(event: KeyboardEvent): boolean {
+	const { target } = event;
+	if (target === document.body || target === document.documentElement) {
+		return document.querySelector(MODAL_DIALOG) !== null;
+	}
+	return target instanceof Element && target.closest(MODAL_DIALOG) !== null;
 }
 
 /**
