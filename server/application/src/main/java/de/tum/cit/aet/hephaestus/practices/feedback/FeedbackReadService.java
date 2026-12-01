@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import java.util.List;
@@ -45,9 +45,10 @@ public class FeedbackReadService {
     private final FeedbackQueryRepository queries;
     private final FeedbackListReadQuery listRead;
     private final ObjectMapper mapper;
+    private final TeamReaders teamReaders;
 
     public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
-        return listRead.list(workspaceId, filter, pageable);
+        return listRead.list(workspaceId, filter, pageable, readableTeams(workspaceId));
     }
 
     public List<ReasonCountDTO> locations(long workspaceId, FeedbackQueryFilter filter) {
@@ -59,7 +60,9 @@ public class FeedbackReadService {
     }
 
     private List<ReasonCountDTO> counts(long workspaceId, FeedbackQueryFilter filter, boolean byLocation) {
-        return queries.counts(workspaceId, mapper.writeValueAsString(filter), byLocation).stream()
+        return queries
+                .counts(workspaceId, mapper.writeValueAsString(filter), byLocation, readableTeams(workspaceId))
+                .stream()
                 .map(row -> new ReasonCountDTO(row.getReason(), description(row.getReason()), row.getCount()))
                 .toList();
     }
@@ -70,9 +73,11 @@ public class FeedbackReadService {
     }
 
     public ReviewFeedbackDetailDTO detail(long workspaceId, UUID id) {
-        var row = required(workspaceId, id);
+        var teams = readableTeams(workspaceId);
+        var row = readable(workspaceId, id, teams);
         var summary = listRead.summary(
-                row, queries.locations(workspaceId, List.of(id)).getFirst().getLocation());
+                row,
+                queries.locations(workspaceId, List.of(id), teams).getFirst().getLocation());
         var selected = basisRead.read(workspaceId, id);
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
@@ -105,7 +110,7 @@ public class FeedbackReadService {
                 bound,
                 actualCopies,
                 activeSend,
-                decisionHistory(workspaceId, id),
+                history(workspaceId, id),
                 // As disagreedAt: the developer's answer is theirs, and the field stays for one release.
                 null,
                 checks(row),
@@ -113,7 +118,12 @@ public class FeedbackReadService {
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {
-        required(workspaceId, id);
+        readable(workspaceId, id, readableTeams(workspaceId));
+        return history(workspaceId, id);
+    }
+
+    /** The decisions on feedback that the caller already found readable. */
+    private List<FeedbackDecisionDTO> history(long workspaceId, UUID id) {
         var rows = decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, id);
         var actors = references.accounts(
                 workspaceId,
@@ -128,15 +138,16 @@ public class FeedbackReadService {
     }
 
     public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId) {
+        var teams = teamReaders.readableTeams(workspaceId);
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(TeamAudience::shown)
+                .filter(found -> TeamReaders.readable(found, teams))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, review.getId());
-        // A piece of this review that rests on a team result is not shown here either.
+        // A piece of this review that rests on the result of a team that the reader may not read is not shown either.
         var shown = rows.isEmpty()
                 ? Set.<UUID>of()
-                : Set.copyOf(feedback.findShownIds(
-                        workspaceId, rows.stream().map(Feedback::getId).toList()));
+                : Set.copyOf(feedback.findReadableIds(
+                        workspaceId, rows.stream().map(Feedback::getId).toList(), TeamReaders.parameter(teams)));
         return rows.stream()
                 .filter(row -> shown.contains(row.getId()))
                 .flatMap(row -> checks(row).stream())
@@ -161,7 +172,21 @@ public class FeedbackReadService {
         required(workspaceId, id);
     }
 
-    /** A team review's feedback reads as unknown here (ADR 0167 decision 3). */
+    /** The teams whose feedback the reader may read, as the readable fragments take them (ADR 0167 decision 3). */
+    private String readableTeams(long workspaceId) {
+        return TeamReaders.parameter(teamReaders.readableTeams(workspaceId));
+    }
+
+    /** Feedback that the reader may read; another team's feedback reads as unknown. */
+    private Feedback readable(long workspaceId, UUID id, String readableTeams) {
+        return feedback.findReadable(id, workspaceId, readableTeams)
+                .orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));
+    }
+
+    /**
+     * A team review's feedback reads as unknown to a write (ADR 0167 decision 3): staff read a team's feedback, and only
+     * its team decides on it.
+     */
     private Feedback required(long workspaceId, UUID id) {
         return feedback.findShown(id, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Feedback", id.toString()));

@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -152,6 +153,42 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         assertThat(teams.isStandingTeam(id(course), UUID.randomUUID()))
                 .as("an unknown team")
                 .isFalse();
+    }
+
+    /** The batch reads name, for the same rows, exactly the teams that the single reads accept. */
+    @Test
+    void shouldNameInOneReadEachTeamThatTheSingleReadsAccept() {
+        join(otherCourse, student, WorkspaceRole.MEMBER);
+        UUID team = team(course, student);
+        UUID removed = team(course, student);
+        UUID left = team(course, student);
+        UUID neighbours = team(course, classmate);
+        UUID elsewhere = team(otherCourse, student);
+        jdbc.update(
+                "UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?", removed, id(course));
+        jdbc.update(
+                "DELETE FROM project_team_member WHERE team_id = ? AND workspace_id = ? AND account_id = ?",
+                left,
+                id(course),
+                student);
+        var candidates = List.of(team, removed, left, neighbours, elsewhere);
+
+        assertThat(teams.currentTeams(id(course), student))
+                .containsExactlyInAnyOrderElementsOf(candidates.stream()
+                        .filter(candidate -> teams.isCurrentMember(id(course), candidate, student))
+                        .toList())
+                .containsExactly(team);
+        assertThat(teams.standingTeams(id(course)))
+                .containsExactlyInAnyOrderElementsOf(candidates.stream()
+                        .filter(candidate -> teams.isStandingTeam(id(course), candidate))
+                        .toList())
+                .containsExactlyInAnyOrder(team, left, neighbours);
+        assertThat(teams.currentTeams(id(otherCourse), student))
+                .as("another workspace")
+                .containsExactly(elsewhere);
+        assertThat(teams.currentTeams(id(course), account(Account.Status.ACTIVE)))
+                .as("an account outside the workspace")
+                .isEmpty();
     }
 
     @Test

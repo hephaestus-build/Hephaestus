@@ -67,10 +67,13 @@ interface ReviewLineageRepository extends Repository<Feedback, UUID> {
         """;
 
     @Query(value = FEEDBACK_COLUMNS + """
-        WHERE f.workspace_id = :workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK + """
+        WHERE f.workspace_id = :workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK_READABLE + """
         ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
-    List<FeedbackRow> findFeedback(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+    List<FeedbackRow> findFeedback(
+            @Param("workspaceId") long workspaceId,
+            @Param("ids") Collection<UUID> ids,
+            @Param("readableTeams") String readableTeams);
 
     interface FeedbackRow {
         UUID getId();
@@ -97,10 +100,13 @@ interface ReviewLineageRepository extends Repository<Feedback, UUID> {
 
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.review_id = :reviewId
-          AND\s""" + TeamAudience.FEEDBACK + """
+          AND\s""" + TeamAudience.FEEDBACK_READABLE + """
         ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
-    List<UUID> findFeedbackIdsOfReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+    List<UUID> findFeedbackIdsOfReview(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("readableTeams") String readableTeams);
 
     @Query(value = """
         SELECT b.feedback_id AS "feedbackId", b.result_id AS "resultId", b.problem_id AS "problemId"

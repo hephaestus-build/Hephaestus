@@ -40,14 +40,17 @@ public class FeedbackListReadQuery {
     private final FeedbackVisibilityService visibility;
     private final ObjectMapper mapper;
 
-    public Page<ReviewFeedbackDTO> list(long workspaceId, FeedbackQueryFilter filter, Pageable pageable) {
+    /** {@code readableTeams} is {@code TeamReaders.parameter}: the teams whose feedback the reader may read. */
+    public Page<ReviewFeedbackDTO> list(
+            long workspaceId, FeedbackQueryFilter filter, Pageable pageable, String readableTeams) {
         var page = queries.page(
                 workspaceId,
                 mapper.writeValueAsString(filter),
+                readableTeams,
                 PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
         if (page.isEmpty()) return new PageImpl<>(List.of(), page.getPageable(), page.getTotalElements());
         var ids = page.getContent().stream().map(Feedback::getId).toList();
-        var locations = queries.locations(workspaceId, ids).stream()
+        var locations = queries.locations(workspaceId, ids, readableTeams).stream()
                 .collect(Collectors.toMap(
                         FeedbackQueryRepository.LocationRow::getId, FeedbackQueryRepository.LocationRow::getLocation));
         var facts = facts(workspaceId, page.getContent());

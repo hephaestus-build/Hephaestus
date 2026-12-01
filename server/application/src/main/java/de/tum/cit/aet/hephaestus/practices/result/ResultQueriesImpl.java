@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -314,9 +315,10 @@ public class ResultQueriesImpl implements ResultQueries {
     }
 
     private Selection selection(long ws, ResultQueryFilter f) {
-        var where = new StringBuilder(" WHERE r.workspace_id=:ws AND " + TeamAudience.RESULT);
+        var where = new StringBuilder(" WHERE r.workspace_id=:ws AND " + TeamAudience.RESULT_READABLE);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
+        params.put("readableTeams", TeamReaders.parameter(f.readableTeams()));
         add(where, params, "r.review_id=:reviewId", "reviewId", f.reviewId());
         if (f.reviewId() == null) where.append(" AND r.lineage_setup_id IS NULL");
         add(where, params, "r.item_id=:itemId", "itemId", f.itemId());

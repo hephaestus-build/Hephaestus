@@ -34,6 +34,13 @@ class ContentAudienceGuardAdapter implements ContentAudienceGuard {
     }
 
     @Override
+    public Set<UUID> readableTeams(long workspaceId, long accountId) {
+        if (workspaceMembers.isAdministrator(workspaceId, accountId)) return teams.standingTeams(workspaceId);
+        if (!workspaceMembers.isActiveMember(workspaceId, accountId)) return Set.of();
+        return teams.currentTeams(workspaceId, accountId);
+    }
+
+    @Override
     public boolean mayReadReview(long workspaceId, UUID reviewId, long accountId) {
         return reviews.findTeamOfReview(workspaceId, reviewId, ReviewAudience.TEAM)
                 .filter(team -> mayReadTeam(workspaceId, team, accountId))

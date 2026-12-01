@@ -93,7 +93,7 @@ public class PracticeReviewOutputController {
     @GetMapping("/results/{resultId}/marks")
     @Operation(operationId = "listResultMarks", summary = "List the marks on a result")
     public List<ResultMarkDTO> marks(WorkspaceContext ws, @PathVariable UUID resultId) {
-        return marks.list(ws.id(), resultId).stream()
+        return query.marks(ws.id(), resultId).stream()
                 .map(m -> presentation.mark(ws.id(), m))
                 .toList();
     }

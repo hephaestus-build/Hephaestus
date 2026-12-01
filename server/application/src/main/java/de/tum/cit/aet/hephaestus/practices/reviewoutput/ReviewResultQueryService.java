@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.model.ResultMark;
 import de.tum.cit.aet.hephaestus.practices.result.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultMarkService;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultView;
 import de.tum.cit.aet.hephaestus.practices.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.practices.result.dto.ProblemSummaryDTO;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReaders;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewBoundResultDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewProblemDetailDTO;
@@ -31,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -54,9 +57,11 @@ public class ReviewResultQueryService {
     private final EvidenceAuthorization authorization;
     private final ResultMarkService marks;
     private final ReviewResultListRepository listRows;
+    private final TeamReaders teamReaders;
 
     public Page<ReviewResultDTO> list(long workspaceId, ResultQueryFilter filter, ResultSort sort, Pageable page) {
-        var rows = results.list(workspaceId, filter, sort, false, page);
+        var rows =
+                results.list(workspaceId, filter.readableBy(teamReaders.readableTeams(workspaceId)), sort, false, page);
         if (rows.isEmpty()) return new PageImpl<>(List.of(), page, rows.getTotalElements());
         var facts = rows.getContent().stream().map(Result::facts).toList();
         var permitted = authorization.permitsAll(workspaceId, facts, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
@@ -120,7 +125,8 @@ public class ReviewResultQueryService {
     }
 
     public ReviewResultDetailDTO get(long ws, UUID id) {
-        var r = require(ws, id);
+        var teams = teamReaders.readableTeams(ws);
+        var r = require(ws, id, teams);
         var v = views.operatorViews(ws, List.of(r.facts())).getFirst();
         boolean permitted = authorization.permits(ws, r, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         var freshness = presentation.freshness(v);
@@ -156,21 +162,31 @@ public class ReviewResultQueryService {
                 r.getEndReason(),
                 r.getEvidenceVersion(),
                 !permitted,
-                marks.list(ws, id).stream().map(m -> presentation.mark(ws, m)).toList(),
+                marks.list(ws, id, teams).stream()
+                        .map(m -> presentation.mark(ws, m))
+                        .toList(),
                 presentation.disagreements(r),
                 presentation.boundFeedback(r));
     }
 
+    /** The marks of a result that the reader may read: a team review's result for a reader of its team. */
+    public List<ResultMark> marks(long workspaceId, UUID resultId) {
+        return marks.list(workspaceId, resultId, teamReaders.readableTeams(workspaceId));
+    }
+
     public Page<ReviewProblemDTO> listProblems(
             long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
-        var rows = results.problems(workspaceId, filter, child, page);
+        var rows =
+                results.problems(workspaceId, filter.readableBy(teamReaders.readableTeams(workspaceId)), child, page);
         var parents = parents(workspaceId, rows.getContent());
         return rows.map(p -> problemRow(p, Objects.requireNonNull(parents.get(p.getResultId()))));
     }
 
     public ReviewProblemDetailDTO problem(long ws, UUID id) {
         var p = problems.findByIdAndWorkspaceId(id, ws)
-                .filter(problem -> results.findShown(problem.getResultId(), ws).isPresent())
+                .filter(problem -> results.findReadable(
+                                problem.getResultId(), ws, TeamReaders.parameter(teamReaders.readableTeams(ws)))
+                        .isPresent())
                 .orElseThrow(() -> new EntityNotFoundException("Problem", id.toString()));
         var parent = Objects.requireNonNull(parents(ws, List.of(p)).get(p.getResultId()));
         var row = problemRow(p, parent);
@@ -299,7 +315,8 @@ public class ReviewResultQueryService {
                 r.getRecordedAt());
     }
 
-    private Result require(long ws, UUID id) {
-        return results.findShown(id, ws).orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
+    private Result require(long ws, UUID id, Set<UUID> teams) {
+        return results.findReadable(id, ws, TeamReaders.parameter(teams))
+                .orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
     }
 }

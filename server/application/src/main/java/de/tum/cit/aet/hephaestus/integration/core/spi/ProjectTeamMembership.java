@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -16,4 +17,14 @@ public interface ProjectTeamMembership {
 
     /** Whether the team is a team of the workspace that is not removed. An unknown id gets false. */
     boolean isStandingTeam(long workspaceId, UUID teamId);
+
+    /** The workspace's teams that are not removed, in one read: each one that {@link #isStandingTeam} accepts. */
+    Set<UUID> standingTeams(long workspaceId);
+
+    /**
+     * The teams of which the account is now a member, in one read: each team that {@link #isCurrentMember} accepts for
+     * it, by the same rules. So it names standing teams only, and none while the account is not in the workspace. It
+     * does not read the account's status either.
+     */
+    Set<UUID> currentTeams(long workspaceId, long accountId);
 }
