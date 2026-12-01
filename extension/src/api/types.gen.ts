@@ -7835,6 +7835,58 @@ export type TeamProject = {
 };
 
 /**
+ * A fact that the page states before and after a person joins a team project
+ */
+export type TeamProjectDisclosure =
+	| "STAFF_CAN_READ_TEAM_WORK"
+	| "TEAM_HISTORY_IS_SHARED"
+	| "COURSE_AI_RULE"
+	| "PERSONAL_CONVERSATIONS_STAY_PRIVATE";
+
+/**
+ * The team project that the person is a member of now, and what that means
+ */
+export type TeamProjectJoin = {
+	disclosures: Array<TeamProjectDisclosure>;
+	/**
+	 * When this membership began; the same on every repeat of the join
+	 */
+	joinedAt: string;
+	name: string;
+	teamId: string;
+};
+
+/**
+ * A team project's join link. Any current member of the workspace who has it can join the team
+ */
+export type TeamProjectJoinLink = {
+	createdAt: string;
+	/**
+	 * The secret part of the link. Put it in the link's fragment, never in its path or query
+	 */
+	token: string;
+};
+
+/**
+ * The team project that a join link leads to, and what joining it means. Reading it joins nothing
+ */
+export type TeamProjectJoinPreview = {
+	disclosures: Array<TeamProjectDisclosure>;
+	name: string;
+	teamId: string;
+};
+
+/**
+ * The token of a team project's join link
+ */
+export type TeamProjectJoinRequest = {
+	/**
+	 * The secret part of the join link
+	 */
+	token: string;
+};
+
+/**
  * A current member of a team project
  */
 export type TeamProjectMember = {
@@ -16237,6 +16289,141 @@ export type RemoveTeamProjectResponses = {
 export type RemoveTeamProjectResponse =
 	RemoveTeamProjectResponses[keyof RemoveTeamProjectResponses];
 
+export type RevokeTeamProjectJoinLinkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link";
+};
+
+export type RevokeTeamProjectJoinLinkErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RevokeTeamProjectJoinLinkError =
+	RevokeTeamProjectJoinLinkErrors[keyof RevokeTeamProjectJoinLinkErrors];
+
+export type RevokeTeamProjectJoinLinkResponses = {
+	/**
+	 * The team project has no join link, now or earlier
+	 */
+	204: void;
+};
+
+export type RevokeTeamProjectJoinLinkResponse =
+	RevokeTeamProjectJoinLinkResponses[keyof RevokeTeamProjectJoinLinkResponses];
+
+export type GetTeamProjectJoinLinkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link";
+};
+
+export type GetTeamProjectJoinLinkErrors = {
+	/**
+	 * The team project has no join link or does not exist, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamProjectJoinLinkError =
+	GetTeamProjectJoinLinkErrors[keyof GetTeamProjectJoinLinkErrors];
+
+export type GetTeamProjectJoinLinkResponses = {
+	/**
+	 * The team's join link
+	 */
+	200: TeamProjectJoinLink;
+};
+
+export type GetTeamProjectJoinLinkResponse =
+	GetTeamProjectJoinLinkResponses[keyof GetTeamProjectJoinLinkResponses];
+
+export type CreateTeamProjectJoinLinkData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link";
+};
+
+export type CreateTeamProjectJoinLinkErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CreateTeamProjectJoinLinkError =
+	CreateTeamProjectJoinLinkErrors[keyof CreateTeamProjectJoinLinkErrors];
+
+export type CreateTeamProjectJoinLinkResponses = {
+	/**
+	 * The team's existing join link
+	 */
+	200: TeamProjectJoinLink;
+	/**
+	 * The new join link
+	 */
+	201: TeamProjectJoinLink;
+};
+
+export type CreateTeamProjectJoinLinkResponse =
+	CreateTeamProjectJoinLinkResponses[keyof CreateTeamProjectJoinLinkResponses];
+
 export type RemoveTeamProjectMemberData = {
 	body?: never;
 	path: {
@@ -23970,6 +24157,143 @@ export type GetWorkspaceSyncProgressResponses = {
 
 export type GetWorkspaceSyncProgressResponse =
 	GetWorkspaceSyncProgressResponses[keyof GetWorkspaceSyncProgressResponses];
+
+export type PreviewTeamProjectJoinData = {
+	body: TeamProjectJoinRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/join-preview";
+};
+
+export type PreviewTeamProjectJoinErrors = {
+	/**
+	 * The body holds no well-formed token
+	 */
+	400: ProblemDetail;
+	/**
+	 * The link leads to no team project that the caller can join
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PreviewTeamProjectJoinError =
+	PreviewTeamProjectJoinErrors[keyof PreviewTeamProjectJoinErrors];
+
+export type PreviewTeamProjectJoinResponses = {
+	/**
+	 * Where the link leads
+	 */
+	200: TeamProjectJoinPreview;
+};
+
+export type PreviewTeamProjectJoinResponse =
+	PreviewTeamProjectJoinResponses[keyof PreviewTeamProjectJoinResponses];
+
+export type JoinTeamProjectData = {
+	body: TeamProjectJoinRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/joins";
+};
+
+export type JoinTeamProjectErrors = {
+	/**
+	 * The body holds no well-formed token
+	 */
+	400: ProblemDetail;
+	/**
+	 * The link leads to no team project that the caller can join
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type JoinTeamProjectError = JoinTeamProjectErrors[keyof JoinTeamProjectErrors];
+
+export type JoinTeamProjectResponses = {
+	/**
+	 * The caller is a member of the team project
+	 */
+	200: TeamProjectJoin;
+};
+
+export type JoinTeamProjectResponse = JoinTeamProjectResponses[keyof JoinTeamProjectResponses];
+
+export type LeaveTeamProjectData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamId}/members/me";
+};
+
+export type LeaveTeamProjectErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The caller left and the recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type LeaveTeamProjectError = LeaveTeamProjectErrors[keyof LeaveTeamProjectErrors];
+
+export type LeaveTeamProjectResponses = {
+	/**
+	 * The caller is not a member of the team project
+	 */
+	204: void;
+};
+
+export type LeaveTeamProjectResponse = LeaveTeamProjectResponses[keyof LeaveTeamProjectResponses];
 
 export type GetAllTeamsData = {
 	body?: never;

@@ -191,6 +191,10 @@ tags:
     A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. Every route
      answers 404 while team mentoring is off in the workspace.
   name: team-project
+- description: |-
+    A workspace member's own team project acts: see where a join link leads, join through it, and leave a team. Every
+     refusal of a link is the same answer. Every route answers 404 while team mentoring is off in the workspace.
+  name: team-project-join
 - name: workspace
 - name: workspace-onboarding
 - name: workspace-passkey-policy
@@ -7607,6 +7611,167 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Remove a team project
+      tags:
+      - team-project
+  /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link:
+    delete:
+      description: The link stops working at once. People who joined through it stay
+        members.
+      operationId: revokeTeamProjectJoinLink
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: "The team project has no join link, now or earlier"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change got in the way (problem type concurrent-modification)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Revoke a team project's join link
+      tags:
+      - team-project
+    get:
+      operationId: getTeamProjectJoinLink
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectJoinLink"
+          description: The team's join link
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The team project has no join link or does not exist, or team\
+            \ mentoring is off"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a team project's join link
+      tags:
+      - team-project
+    post:
+      description: "Any current member of the workspace who has the link can join\
+        \ the team. A team has one link; a repeated call answers it unchanged. To\
+        \ replace a link, revoke it and make a new one."
+      operationId: createTeamProjectJoinLink
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectJoinLink"
+          description: The team's existing join link
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectJoinLink"
+          description: The new join link
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change got in the way (problem type concurrent-modification)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Make a team project's join link
       tags:
       - team-project
   /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}:
@@ -17325,6 +17490,180 @@ paths:
       summary: Whether a sync is running in this workspace
       tags:
       - Sync
+  /workspaces/{workspaceSlug}/team-projects/join-preview:
+    post:
+      description: Answers the team's name and what joining it means. It joins nothing
+        and records nothing.
+      operationId: previewTeamProjectJoin
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamProjectJoinRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectJoinPreview"
+          description: Where the link leads
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The body holds no well-formed token
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The link leads to no team project that the caller can join
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: See the team project that a join link leads to
+      tags:
+      - team-project-join
+  /workspaces/{workspaceSlug}/team-projects/joins:
+    post:
+      description: The caller becomes a member of the team now. Joining again changes
+        nothing and answers the same membership.
+      operationId: joinTeamProject
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamProjectJoinRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectJoin"
+          description: The caller is a member of the team project
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The body holds no well-formed token
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The link leads to no team project that the caller can join
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change got in the way (problem type concurrent-modification)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Join a team project through its join link
+      tags:
+      - team-project-join
+  /workspaces/{workspaceSlug}/team-projects/{teamId}/members/me:
+    delete:
+      description: The caller loses access to the team at once. Joining again is a
+        new act and restores nothing.
+      operationId: leaveTeamProject
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The caller is not a member of the team project
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change got in the way (problem type concurrent-modification)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller left and the recovery record is pending (journal-pending)
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Leave a team project
+      tags:
+      - team-project-join
   /workspaces/{workspaceSlug}/teams:
     get:
       description: Returns all teams in the workspace organization
@@ -32225,6 +32564,82 @@ components:
       - id
       - members
       - name
+    TeamProjectDisclosure:
+      type: string
+      description: A fact that the page states before and after a person joins a team
+        project
+      enum:
+      - STAFF_CAN_READ_TEAM_WORK
+      - TEAM_HISTORY_IS_SHARED
+      - COURSE_AI_RULE
+      - PERSONAL_CONVERSATIONS_STAY_PRIVATE
+    TeamProjectJoin:
+      type: object
+      description: "The team project that the person is a member of now, and what\
+        \ that means"
+      properties:
+        disclosures:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamProjectDisclosure"
+        joinedAt:
+          type: string
+          format: date-time
+          description: When this membership began; the same on every repeat of the
+            join
+        name:
+          type: string
+        teamId:
+          type: string
+          format: uuid
+      required:
+      - disclosures
+      - joinedAt
+      - name
+      - teamId
+    TeamProjectJoinLink:
+      type: object
+      description: A team project's join link. Any current member of the workspace
+        who has it can join the team
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        token:
+          type: string
+          description: "The secret part of the link. Put it in the link's fragment,\
+            \ never in its path or query"
+      required:
+      - createdAt
+      - token
+    TeamProjectJoinPreview:
+      type: object
+      description: "The team project that a join link leads to, and what joining it\
+        \ means. Reading it joins nothing"
+      properties:
+        disclosures:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamProjectDisclosure"
+        name:
+          type: string
+        teamId:
+          type: string
+          format: uuid
+      required:
+      - disclosures
+      - name
+      - teamId
+    TeamProjectJoinRequest:
+      type: object
+      description: The token of a team project's join link
+      properties:
+        token:
+          type: string
+          description: The secret part of the join link
+          pattern: "[A-Za-z0-9_-]{43}"
+      required:
+      - token
     TeamProjectMember:
       type: object
       description: A current member of a team project
