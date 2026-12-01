@@ -871,6 +871,40 @@ class LlmProxyServiceTest extends BaseUnitTest {
             return proxyConversationTurn(upstream.url("/v1").toString());
         }
 
+        /**
+         * An eraser holds the context fence when the call's send is admitted: the call may ask again, and the attempt
+         * still runs. The runtime retries a 503, as it does for a provider outage.
+         */
+        @Test
+        void shouldAnswerABusyContextFenceWithARetryableRefusal() throws Exception {
+            doThrow(new ProxyRoutingService.ModelRequestRefused(true))
+                    .when(routingService)
+                    .sendConversationRequest(any(), any());
+
+            MockHttpServletResponse answer =
+                    proxyConversationTurn(upstream.url("/v1").toString());
+
+            assertThat(answer.getStatus()).isEqualTo(503);
+            assertThat(answer.getHeader(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
+            assertThat(answer.getHeader(LlmProxyService.REFUSAL_HEADER)).isEqualTo("CONTEXT_BUSY");
+            assertThat(upstream.getRequestCount()).isZero();
+        }
+
+        /** A change revoked the sandbox: the attempt has ended, so the call is refused for good. */
+        @Test
+        void shouldAnswerARevokedSandboxAsAnEndedAttempt() throws Exception {
+            doThrow(new ProxyRoutingService.ModelRequestRefused(false))
+                    .when(routingService)
+                    .sendConversationRequest(any(), any());
+
+            MockHttpServletResponse answer =
+                    proxyConversationTurn(upstream.url("/v1").toString());
+
+            assertThat(answer.getStatus()).isEqualTo(409);
+            assertThat(answer.getHeader(LlmProxyService.REFUSAL_HEADER)).isEqualTo("ATTEMPT_ENDED");
+            assertThat(upstream.getRequestCount()).isZero();
+        }
+
         @Test
         @DisplayName("keep-alive comments keep a slow Hephaestus call alive past the idle bound until it answers")
         void keepAliveCommentsKeepASlowConversationCallAlive() throws Exception {
