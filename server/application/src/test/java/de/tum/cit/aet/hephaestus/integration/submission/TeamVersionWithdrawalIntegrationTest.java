@@ -88,7 +88,10 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDeleteTheContentAndRecordTheWithdrawalWhenAMemberWithdrawsAVersion() {
-        withdraw(student, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
+        withdraw(student, team, version.versionId())
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
 
         assertThat(state(version.versionId())).isEqualTo("WITHDRAWN");
         assertThat(count("SELECT count(*) FROM team_item_version WHERE id = ? AND title IS NULL", version.versionId()))
@@ -107,16 +110,25 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAnswerARepeatedWithdrawalWithoutRecordingItAgain() {
-        withdraw(student, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
+        withdraw(student, team, version.versionId())
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
 
-        withdraw(student, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
+        withdraw(student, team, version.versionId())
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
 
         assertThat(recorded(version.versionId())).isOne();
     }
 
     @Test
     void shouldLetAnotherCurrentMemberOfTheTeamWithdrawAVersion() {
-        withdraw(classmate, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
+        withdraw(classmate, team, version.versionId())
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
 
         assertThat(state(version.versionId())).isEqualTo("WITHDRAWN");
         assertThat(state(kept.versionId())).isEqualTo("AVAILABLE");
@@ -216,7 +228,10 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
                 id(course),
                 version.versionId());
 
-        withdraw(student, team, version.versionId()).expectStatus().isNoContent().expectBody(Void.class);
+        withdraw(student, team, version.versionId())
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
 
         assertThat(state(version.versionId())).isEqualTo("EXPIRED");
         assertThat(recorded(version.versionId())).isZero();
@@ -314,8 +329,9 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
     }
 
     private long member(Workspace workspace, WorkspaceRole role) {
-        long account = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
-                .getId());
+        long account =
+                Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
+                        .getId());
         memberships.createMembership(workspace, account, role);
         return account;
     }

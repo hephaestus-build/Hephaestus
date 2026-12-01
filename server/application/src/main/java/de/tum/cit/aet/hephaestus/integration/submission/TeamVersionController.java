@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
+import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
@@ -31,6 +32,7 @@ public class TeamVersionController {
     private final TeamVersionWithdrawals withdrawals;
 
     @DeleteMapping("/team-projects/{teamProjectId}/versions/{versionId}")
+    @RecentSignInExempt(reason = "withdraws one version of team work, which a member can submit again")
     @Operation(
             operationId = "withdrawTeamVersion",
             summary = "Withdraw a version of your team's work",
