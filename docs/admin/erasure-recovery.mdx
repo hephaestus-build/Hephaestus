@@ -14,7 +14,7 @@ The server's `erasure-recovery` startup profile turns background work off: no sc
 Startup stops if a setting turns background work on beside the profile.
 The profile then reapplies each erasure in a manifest, in order.
 
-The order is disconnects, workspace purges, erased collections, deleted messages, forgotten goals and withdrawn team work.
+The order is disconnects, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
 Then come removed teams and team members, erased Slack channels, changed Slack messages and, last, people.
 Each step is idempotent, so a restart with the same manifest is safe.
 A missing or invalid manifest, a manifest earlier than version 5, an unknown provider instance, or an incomplete erasure stops startup.
@@ -166,12 +166,14 @@ What each entry does:
   Until then, reviews and Hephaestus do not read its thread.
   A history read covers only recent threads, so the thread of an older edited message stays unread.
 - A team version withdrawal withdraws the version again, which deletes its content.
-- A workspace departure withdraws the team work that the person submitted in that workspace, as leaving it did.
+- A workspace departure deletes the person's notes again, as leaving the workspace did.
+  These are the notes on the team work that they submitted there.
+  The work stays with its team.
   It also takes the person out of every team project of that workspace.
   It does not end the workspace membership itself.
 - A team removal removes the team project again, which withdraws the work that it submitted.
 - A team member removal takes the person out of the team project again.
-  That withdraws the work that they submitted there.
+  That deletes their notes on the work that they submitted there. The work stays.
 - An entry needs nothing more if the restored database does not have it, or if it is erased already.
 
 Recovery also deletes every team project join link, whatever the manifest lists.

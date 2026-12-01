@@ -13,14 +13,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The confirmation says what the removal ends at once and what it withdraws. */
+/** The confirmation says what the removal ends at once, and that the team keeps the member's versions. */
 export const Default: Story = {
 	play: async ({ args }) => {
 		const dialog = await screen.findByRole("alertdialog", {
 			name: "Remove Alan Turing from Team Wayfinding?",
 		});
 		await expect(dialog).toHaveTextContent(/at once/u);
-		await expect(dialog).toHaveTextContent(/versions they sent to this team are withdrawn/u);
+		await expect(dialog).toHaveTextContent(/versions they sent stay with the team/u);
 		await userEvent.click(screen.getByRole("button", { name: "Remove from team" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({ team: WAYFINDING, member: ALAN });
 	},

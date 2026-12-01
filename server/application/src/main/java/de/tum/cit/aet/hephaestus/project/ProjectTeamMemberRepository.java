@@ -138,7 +138,7 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
         Instant getJoinedAt();
     }
 
-    /** Takes the account out of the team. The database withdraws what the account submitted there. */
+    /** Takes the account out of the team. The database deletes their notes there; what they submitted stays. */
     @Modifying
     @Transactional
     @Query(

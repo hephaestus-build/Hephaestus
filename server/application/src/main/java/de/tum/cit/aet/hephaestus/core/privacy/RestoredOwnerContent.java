@@ -45,12 +45,12 @@ final class RestoredOwnerContent {
         teams.forgetJoinLinks();
     }
 
-    void withdrawAgain(
+    void replayTeamWork(
             List<PersonDataRecovery.TeamVersionWithdrawal> versions,
             List<PersonDataRecovery.WorkspaceDeparture> departures) {
         for (var version : versions) teamWork.withdrawAgain(version.workspaceId(), version.versionId());
         for (var departure : departures) {
-            teamWork.withdrawDepartedAgain(departure.workspaceId(), departure.accountId());
+            teamWork.deleteDepartedNotesAgain(departure.workspaceId(), departure.accountId());
             teams.removeDepartedAgain(departure.workspaceId(), departure.accountId());
         }
     }

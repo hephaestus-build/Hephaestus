@@ -19,7 +19,7 @@ class TeamWorkRecoveryAdapter implements RestoredTeamWork {
     }
 
     @Override
-    public int withdrawDepartedAgain(long workspaceId, long accountId) {
-        return versions.withdrawSubmittedBy(workspaceId, accountId);
+    public int deleteDepartedNotesAgain(long workspaceId, long accountId) {
+        return versions.deleteNotesSubmittedBy(workspaceId, accountId);
     }
 }

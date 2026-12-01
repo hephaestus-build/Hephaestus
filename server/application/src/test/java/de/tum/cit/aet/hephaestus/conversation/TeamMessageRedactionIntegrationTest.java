@@ -34,7 +34,7 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
     @Autowired
     private WorkspaceLifecycleService lifecycle;
 
-    /** A member of the team who submits the versions, so that the author's erasure does not also end them. */
+    /** A member of the team who submits the versions, so that the author's erasure does not reach them. */
     private long classmate;
 
     private int position;
@@ -270,8 +270,9 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         assertRedacted(message, later);
     }
 
+    /** K3: the submitter's erasure keeps the version, so what rests on its results and review stands. */
     @Test
-    void shouldRedactResultAndReviewCitersWhenTheSubmitterIsErasedWhileTheResultsStand() {
+    void shouldKeepResultAndReviewCitersWhenTheSubmitterIsErased() {
         var seen = teamProblem(place, team, classmate);
         UUID onResult = answerResting(seen, "RESULT", seen.result());
         UUID onReview = answerResting(seen, "REVIEW", seen.review());
@@ -279,7 +280,7 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         deleting(classmate);
         personData.eraseForAccount(classmate);
 
-        assertRedacted(onResult, onReview);
+        assertStands(onResult, onReview);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id = ?", Long.class, seen.result()))
                 .isOne();
     }
@@ -339,8 +340,9 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
         assertStands(cited, other);
     }
 
+    /** K1: a leave keeps the member's versions, so what rests on them stands. */
     @Test
-    void shouldRedactWhatRestsOnTheVersionsThatALeaveWithdraws() {
+    void shouldKeepWhatRestsOnTheVersionsOfAMemberWhoLeaves() {
         var theirs = teamProblem(place, team, classmate);
         var mine = teamProblem(place, team, author);
         UUID question = question();
@@ -350,8 +352,7 @@ class TeamMessageRedactionIntegrationTest extends AbstractTeamDiscussionStorageI
 
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, classmate);
 
-        assertRedacted(onTheirs);
-        assertStands(onMine);
+        assertStands(onTheirs, onMine);
         assertThat(row(question)).isEqualTo(before);
     }
 

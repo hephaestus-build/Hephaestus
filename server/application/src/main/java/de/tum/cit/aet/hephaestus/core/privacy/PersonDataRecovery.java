@@ -31,8 +31,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Reapplies the erasures that a database restore undid, from the operator-held manifest: disconnects, then workspace
- * purges, then erased documentation collections, deleted conversation messages, withdrawn team work, removed teams and
- * team members, erased Slack
+ * purges, then erased documentation collections, deleted conversation messages, withdrawn team work and departures,
+ * removed teams and team members, erased Slack
  * channels and Slack messages changed in Slack, then people. It runs only in a server with background work off, so no scheduled task,
  * claimer or inbox subscriber writes while it skips the purge's quiescence guards; the {@code erasure-recovery} profile
  * turns background work off, and startup stops if anything turns it on again.
@@ -123,7 +123,7 @@ final class PersonDataRecovery implements SmartLifecycle {
     /** A submitted team version that was withdrawn. */
     record TeamVersionWithdrawal(long workspaceId, UUID versionId) {}
 
-    /** A person who left a workspace, which withdraws the team work that they submitted there. */
+    /** A person who left a workspace, which ends their team memberships there and deletes their notes on that work. */
     record WorkspaceDeparture(long workspaceId, long accountId) {}
 
     /** A project team that was removed. */
@@ -293,8 +293,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             for (CollectionErasure collection : manifest.collectionErasures())
                 collections.eraseAgain(collection.workspaceId(), collection.connectionId(), collection.collectionId());
             content.deleteAgain(manifest.messageDeletions(), recordDeletions);
-            // Before the people: erasure of an account also ends the versions that this leaves available.
-            content.withdrawAgain(withdrawals, departures);
+            // Before the people: a departure finds its notes through the submitter, which erasing the account removes.
+            content.replayTeamWork(withdrawals, departures);
             content.removeTeamsAgain(removedTeams, removedMembers);
             for (SlackChannelErasure channel : manifest.slackChannelErasures()) {
                 Instant erasedAt = Objects.requireNonNullElse(channel.erasedAt(), manifest.restorePoint());

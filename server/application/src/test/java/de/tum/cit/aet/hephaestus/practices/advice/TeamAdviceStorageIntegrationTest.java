@@ -132,14 +132,7 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRedactEachRevisionWithASourceOnAVersionThatLeavesAvailable() {
-        long classmate = account();
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                id(course),
-                team,
-                classmate);
-        UUID withdrawn = sourced(teams.version(course, board, classmate));
+        UUID withdrawn = sourced(teams.version(course, board, student));
         long removedBoard = teams.teamItem(course, team, "team.board");
         UUID removedItem = sourcedOn(removedBoard);
         UUID expired = sourced(teams.version(course, board, student));
@@ -147,7 +140,8 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
         UUID deleted = sourced(teams.version(course, board, student));
         UUID untouched = sourced(version);
 
-        jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, classmate);
+        jdbc.update(
+                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", versionOf(withdrawn));
         jdbc.update("UPDATE team_item SET removed_at = now() WHERE id = ?", removedBoard);
         jdbc.update("UPDATE team_item_version SET state = 'EXPIRED', title = NULL WHERE id = ?", versionOf(expired));
         jdbc.update(
@@ -179,23 +173,16 @@ class TeamAdviceStorageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRedactARevisionOnceWhenSeveralOfItsSourcesEndOrGo() {
-        long classmate = account();
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                id(course),
-                team,
-                classmate);
-        UUID first = teams.version(course, board, classmate);
-        UUID second = teams.version(course, board, classmate);
+        UUID first = teams.version(course, board, student);
+        UUID second = teams.version(course, board, student);
         UUID left = revision();
         UUID firstResult = observed(first);
         UUID secondResult = observed(second);
         source(left, firstResult, first);
         source(left, secondResult, second);
 
-        // One leave ends both versions of one revision.
-        jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, classmate);
+        // One statement ends both versions of one revision.
+        jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id IN (?, ?)", first, second);
         Object staleAt = revisionRow(left).get("stale_at");
         assertThat(staleAt).isNotNull();
 

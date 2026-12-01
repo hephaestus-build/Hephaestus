@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * The note that the submitter sends with a version, such as a rationale. It is context and never evidence: no citation
- * points into it. The database deletes it when its version ends.
+ * points into it. The database deletes it when its version ends and when its submitter leaves the team.
  */
 @Entity
 @Table(

@@ -18,14 +18,13 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * A person's project teams and the team decisions that they recorded (ADR 0165). An erasure deletes the memberships,
  * and the database removes the person's host grants and pairing requests with them. The person's submitted versions
- * have ended by then, so no withdrawal is left. A decision is the team's record: it keeps its note and loses its
- * author.
+ * stay with their teams, and their notes are gone by then. A decision is the team's record: it keeps its note and
+ * loses its author.
  *
  * <p>Both stores take the workspace rows of the person's rows first, so neither can deadlock with a workspace purge.
  *
  * <p>Both stores are live: a row written between the preview and the request goes too. The memberships go after the
- * person's submitted versions, which the membership delete would otherwise end team by team, and before the workspace
- * memberships, whose delete would take them first.
+ * person's submitted versions, and before the workspace memberships, whose delete would take them first.
  */
 @Component
 @ConditionalOnServerRole

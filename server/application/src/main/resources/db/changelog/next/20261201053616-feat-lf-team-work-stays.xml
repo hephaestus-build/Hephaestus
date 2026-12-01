@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+      Submitted team work stays with the team (LF-BUILD-1 P3, P4). A member who leaves a team, is removed from it, or
+      leaves the workspace loses only their notes there. An erased member's versions lose their submitter and notes.
+      Each change set locks only one existing table.
+    -->
+    <changeSet id="1796049031000-1" author="hephaestus">
+        <comment>A version keeps its state when its submitter is erased: any version may lose its submitter, and an erased version has none.</comment>
+        <sql>
+ALTER TABLE public.team_item_version DROP CONSTRAINT ck_team_item_version_submitter,
+    ADD CONSTRAINT ck_team_item_version_submitter CHECK (state &lt;&gt; 'ERASED' OR submitted_by IS NULL);
+        </sql>
+        <rollback>
+            <sql>
+-- The earlier rule ends every version without a submitter, as its erasure did.
+UPDATE public.team_item_version SET state = 'ERASED', title = NULL WHERE submitted_by IS NULL AND state &lt;&gt; 'ERASED';
+ALTER TABLE public.team_item_version DROP CONSTRAINT ck_team_item_version_submitter,
+    ADD CONSTRAINT ck_team_item_version_submitter CHECK ((state = 'ERASED') = (submitted_by IS NULL));
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796049031000-2" author="hephaestus">
+        <comment>A deleted team membership deletes the notes of the versions that the member submitted in that team. The versions stay available.</comment>
+        <createProcedure>
+CREATE FUNCTION public.delete_departed_team_member_notes() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- The versions in id order before the first note, as every path that ends versions and deletes their notes.
+    PERFORM 1 FROM public.team_item_version v
+        JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+        WHERE i.team_id = OLD.team_id AND i.workspace_id = OLD.workspace_id
+        AND v.submitted_by = OLD.account_id AND v.state = 'AVAILABLE'
+        ORDER BY v.id FOR SHARE OF v;
+    DELETE FROM public.team_context c USING public.team_item_version v, public.team_item i
+        WHERE c.version_id = v.id AND c.workspace_id = v.workspace_id
+        AND i.id = v.item_id AND i.workspace_id = v.workspace_id
+        AND i.team_id = OLD.team_id AND i.workspace_id = OLD.workspace_id
+        AND v.submitted_by = OLD.account_id;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <sql>DROP FUNCTION public.delete_departed_team_member_notes();</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796049031000-3" author="hephaestus">
+        <comment>A leave or a removal no longer withdraws the member's versions (P4).</comment>
+        <sql>
+DROP TRIGGER project_team_member_withdraws_versions ON public.project_team_member;
+CREATE TRIGGER project_team_member_deletes_notes AFTER DELETE ON public.project_team_member
+    FOR EACH ROW EXECUTE FUNCTION public.delete_departed_team_member_notes();
+DROP FUNCTION public.withdraw_departed_team_member_versions();
+        </sql>
+        <rollback>
+            <createProcedure>
+CREATE FUNCTION public.withdraw_departed_team_member_versions() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM public.team_item_version v
+        JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+        WHERE i.team_id = OLD.team_id AND i.workspace_id = OLD.workspace_id
+        AND v.submitted_by = OLD.account_id AND v.state = 'AVAILABLE'
+        ORDER BY v.id FOR UPDATE OF v;
+    UPDATE public.team_item_version v SET state = 'WITHDRAWN', title = NULL FROM public.team_item i
+        WHERE i.id = v.item_id AND i.workspace_id = v.workspace_id
+        AND i.team_id = OLD.team_id AND i.workspace_id = OLD.workspace_id
+        AND v.submitted_by = OLD.account_id AND v.state = 'AVAILABLE';
+    RETURN NULL;
+END $$
+            </createProcedure>
+            <sql>
+DROP TRIGGER project_team_member_deletes_notes ON public.project_team_member;
+CREATE TRIGGER project_team_member_withdraws_versions AFTER DELETE ON public.project_team_member
+    FOR EACH ROW EXECUTE FUNCTION public.withdraw_departed_team_member_versions();
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796049031000-4" author="hephaestus">
+        <comment>An ended workspace membership share-locks the person's versions, which no longer end, before it deletes the team memberships and their notes.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.end_project_team_memberships() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- Each deleted membership locks the versions of its own team. All of them first, in id order, as an erasure
+    -- takes them, so the deletes of several teams cannot deadlock with it.
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.account_id = NEW.account_id AND m.workspace_id = NEW.workspace_id
+        ORDER BY m.id FOR UPDATE;
+    PERFORM 1 FROM public.team_item_version v
+        JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+        JOIN public.project_team_member m ON m.team_id = i.team_id AND m.workspace_id = i.workspace_id
+            AND m.account_id = v.submitted_by
+        WHERE m.account_id = NEW.account_id AND m.workspace_id = NEW.workspace_id AND v.state = 'AVAILABLE'
+        ORDER BY v.id FOR SHARE OF v;
+    DELETE FROM public.project_team_member m
+        WHERE m.account_id = NEW.account_id AND m.workspace_id = NEW.workspace_id;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.end_project_team_memberships() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- Deleting one membership ends the versions of that team, so every version of the person is locked first.
+    PERFORM 1 FROM public.project_team_member m
+        WHERE m.account_id = NEW.account_id AND m.workspace_id = NEW.workspace_id
+        ORDER BY m.id FOR UPDATE;
+    PERFORM 1 FROM public.team_item_version v
+        JOIN public.team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id
+        JOIN public.project_team_member m ON m.team_id = i.team_id AND m.workspace_id = i.workspace_id
+            AND m.account_id = v.submitted_by
+        WHERE m.account_id = NEW.account_id AND m.workspace_id = NEW.workspace_id AND v.state = 'AVAILABLE'
+        ORDER BY v.id FOR UPDATE OF v;
+    DELETE FROM public.project_team_member m
+        WHERE m.account_id = NEW.account_id AND m.workspace_id = NEW.workspace_id;
+    RETURN NULL;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796049031000-5" author="hephaestus">
+        <comment>A leave or a removal of a member no longer reaches a team redaction. It touches no table.</comment>
+        <sql>
+COMMENT ON FUNCTION public.lock_team_redaction() IS 'The team redaction lock, held until the transaction ends. Rule: a transaction takes every version and result lock it needs before its first redaction, and every team redactor takes this lock before its first team message or team guidance revision lock, and only when a message or a revision with text rests on what is going. When the transaction''s own statement locks a team message or revision (an update, a delete or a cascade), it takes the lock before that statement, not in a trigger it fires. Takers: every caller of redact_team_mentor_messages (the version-end, version-delete, result-delete, problem-delete, review-delete, message-delete and message-tombstone triggers); the team guidance redactions on a version end, a version delete and a source delete; the person-data stores of team guidance and of team messages, before their update; and the workspace purge. A writer of a message that rests on another message takes the lock in shared mode instead, through lock_team_redaction_shared(). No transaction that holds the lock, in either mode, then waits for the person-data copy fence. A user-facing request that can reach a taker, such as removing a team or deleting a workspace, sets a short lock_timeout; the wait then ends in SQLSTATE 55P03, the whole transaction rolls back, and the caller retries. The workspace purge is one transaction and takes the lock right before its first team message or revision lock; during a workspace purge, other redacting requests may get 55P03 and retry. A wait above one second is logged where the lock is taken; a wait that ends in 55P03 logs the lock timeout error instead.';
+        </sql>
+        <rollback>
+            <sql>
+COMMENT ON FUNCTION public.lock_team_redaction() IS 'The team redaction lock, held until the transaction ends. Rule: a transaction takes every version and result lock it needs before its first redaction, and every team redactor takes this lock before its first team message or team guidance revision lock, and only when a message or a revision with text rests on what is going. When the transaction''s own statement locks a team message or revision (an update, a delete or a cascade), it takes the lock before that statement, not in a trigger it fires. Takers: every caller of redact_team_mentor_messages (the version-end, version-delete, result-delete, problem-delete, review-delete, message-delete and message-tombstone triggers); the team guidance redactions on a version end, a version delete and a source delete; the person-data stores of team guidance and of team messages, before their update; and the workspace purge. A writer of a message that rests on another message takes the lock in shared mode instead, through lock_team_redaction_shared(). No transaction that holds the lock, in either mode, then waits for the person-data copy fence. A user-facing request that can reach a taker, such as leaving a workspace, removing a member or deleting a workspace, sets a short lock_timeout; the wait then ends in SQLSTATE 55P03, the whole transaction rolls back, and the caller retries. The workspace purge is one transaction and takes the lock right before its first team message or revision lock; during a workspace purge, other redacting requests may get 55P03 and retry. A wait above one second is logged where the lock is taken; a wait that ends in 55P03 logs the lock timeout error instead.';
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796049031000-6" author="hephaestus">
+        <comment>A version keeps its submitter while its note stands, so a plain account delete cannot leave a note that no erasure finds.</comment>
+        <createProcedure>
+CREATE OR REPLACE FUNCTION public.guard_team_item_version() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.workspace_id, NEW.item_id, NEW.sequence_number, NEW.submitted_at, NEW.request_key,
+            NEW.created_in_transaction)
+        IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.item_id, OLD.sequence_number, OLD.submitted_at,
+            OLD.request_key, OLD.created_in_transaction)
+        OR (NEW.submitted_by IS NOT NULL AND NEW.submitted_by IS DISTINCT FROM OLD.submitted_by)
+        OR (NEW.title IS NOT NULL AND NEW.title IS DISTINCT FROM OLD.title)
+        OR NEW.expires_at &gt; OLD.expires_at
+        OR (NEW.state IS DISTINCT FROM OLD.state AND OLD.state != 'AVAILABLE' AND NEW.state != 'ERASED')
+        OR (NEW.state = 'AVAILABLE' AND OLD.state != 'AVAILABLE') THEN
+        RAISE EXCEPTION 'a team item version is immutable and ends once' USING ERRCODE = '23514';
+    END IF;
+    -- An erasure finds the note through the submitter. A note never arrives later than its version.
+    IF OLD.submitted_by IS NOT NULL AND NEW.submitted_by IS NULL AND EXISTS (SELECT 1 FROM public.team_context c
+            WHERE c.version_id = NEW.id AND c.workspace_id = NEW.workspace_id) THEN
+        RAISE EXCEPTION 'a team item version loses its submitter only after its note' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+        </createProcedure>
+        <rollback>
+            <createProcedure>
+CREATE OR REPLACE FUNCTION public.guard_team_item_version() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.workspace_id, NEW.item_id, NEW.sequence_number, NEW.submitted_at, NEW.request_key,
+            NEW.created_in_transaction)
+        IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.item_id, OLD.sequence_number, OLD.submitted_at,
+            OLD.request_key, OLD.created_in_transaction)
+        OR (NEW.submitted_by IS NOT NULL AND NEW.submitted_by IS DISTINCT FROM OLD.submitted_by)
+        OR (NEW.title IS NOT NULL AND NEW.title IS DISTINCT FROM OLD.title)
+        OR NEW.expires_at &gt; OLD.expires_at
+        OR (NEW.state IS DISTINCT FROM OLD.state AND OLD.state != 'AVAILABLE' AND NEW.state != 'ERASED')
+        OR (NEW.state = 'AVAILABLE' AND OLD.state != 'AVAILABLE') THEN
+        RAISE EXCEPTION 'a team item version is immutable and ends once' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$
+            </createProcedure>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
