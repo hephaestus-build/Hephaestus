@@ -19,34 +19,36 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
 
     @Query(value = """
         SELECT r.practice_id AS practiceId, r.outcome, count(*) AS count FROM result r
-        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT + """
+        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT_READABLE + """
         GROUP BY GROUPING SETS ((r.practice_id,r.outcome),(r.outcome))
         """, nativeQuery = true)
-    List<OutcomeCount> outcomes(long ws, Instant from, Instant to);
+    List<OutcomeCount> outcomes(long ws, Instant from, Instant to, String readableTeams);
 
-    @Query(value = """
+    @Query(
+            value = """
         WITH pieces AS (SELECT DISTINCT f.id,f.state,r.practice_id FROM feedback f
           JOIN feedback_basis b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
           JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
-          WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK + """
+          WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + """
         )
         SELECT practice_id AS practiceId,state,count(*) AS count FROM pieces GROUP BY practice_id,state
         UNION ALL
         SELECT NULL AS practiceId,f.state,count(*) AS count FROM feedback f
-        WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK + """
+        WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + """
         GROUP BY f.state
-        """, nativeQuery = true)
-    List<FeedbackCount> feedback(long ws, Instant from, Instant to);
+        """,
+            nativeQuery = true)
+    List<FeedbackCount> feedback(long ws, Instant from, Instant to, String readableTeams);
 
     @Query(value = """
         SELECT r.practice_id AS practiceId,count(*) AS count FROM result r
         WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to
           AND EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id
                      AND m.kind='INCORRECT' AND m.removed_at IS NULL)
-          AND\s""" + TeamAudience.RESULT + """
+          AND\s""" + TeamAudience.RESULT_READABLE + """
         GROUP BY GROUPING SETS ((r.practice_id),())
         """, nativeQuery = true)
-    List<MarkedCount> incorrect(long ws, Instant from, Instant to);
+    List<MarkedCount> incorrect(long ws, Instant from, Instant to, String readableTeams);
 
     @Query(
             value = "SELECT q.status AS status,count(*) AS count FROM review q"
@@ -60,15 +62,15 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
           SELECT 'REVIEW' AS kind,created_at AS at FROM review WHERE workspace_id=:ws AND origin<>'TRIAL'
             AND created_at>=:from AND created_at<:to
           UNION ALL SELECT 'RESULT',r.recorded_at FROM result r WHERE r.workspace_id=:ws AND r.recorded_at>=:from
-            AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT + """
+            AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT_READABLE + """
           UNION ALL SELECT 'FEEDBACK',f.created_at FROM feedback f WHERE f.workspace_id=:ws AND f.created_at>=:from
-            AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK + """
+            AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + """
         )
         SELECT width_bucket(CAST(extract(epoch FROM at) AS float8), CAST(:starts AS float8[])) AS bucket,
           count(*) FILTER(WHERE kind='REVIEW') AS reviews,count(*) FILTER(WHERE kind='RESULT') AS results,
           count(*) FILTER(WHERE kind='FEEDBACK') AS feedback FROM dates GROUP BY bucket
         """, nativeQuery = true)
-    List<BucketCount> buckets(long ws, Instant from, Instant to, Long[] starts);
+    List<BucketCount> buckets(long ws, Instant from, Instant to, Long[] starts, String readableTeams);
 
     interface OutcomeCount {
         @Nullable

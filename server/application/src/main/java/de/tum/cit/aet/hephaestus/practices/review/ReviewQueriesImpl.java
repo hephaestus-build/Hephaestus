@@ -8,6 +8,7 @@ import jakarta.persistence.PersistenceContext;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
@@ -24,7 +25,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     private @Nullable EntityManager entityManager;
 
     @Override
-    public Page<Review> search(long ws, ReviewFilterParams filter, @Nullable UUID setupId, Pageable page) {
+    public Page<Review> search(
+            long ws, ReviewFilterParams filter, @Nullable UUID setupId, Set<UUID> readableTeams, Pageable page) {
         var where = new StringBuilder(" WHERE q.workspace_id=:ws");
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
@@ -57,8 +59,10 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     + " g.workspace_id=p.workspace_id WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id AND"
                     + " NOT EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND"
                     + " m.result_id=r.id AND m.kind='INCORRECT' AND m.removed_at IS NULL)"
-                    // A filter by practice would otherwise tell which practices a team review judged.
-                    + " AND " + TeamAudience.RESULT);
+                    // A filter by practice would otherwise tell which practices a team review judged to a reader
+                    // who may not read the team.
+                    + " AND " + TeamAudience.RESULT_READABLE);
+            params.put("readableTeams", TeamReaders.parameter(readableTeams));
             add(basis, params, "p.slug=:practice", "practice", filter.practiceSlug());
             add(basis, params, "g.slug=:group", "group", filter.groupSlug());
             where.append(" AND " + basis + ")");

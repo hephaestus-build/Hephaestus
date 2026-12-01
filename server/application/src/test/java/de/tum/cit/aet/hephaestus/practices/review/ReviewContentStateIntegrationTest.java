@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -19,7 +21,9 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,8 +37,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The admin review routes show a team review's content to the readers whom the content audience guard lets read its
  * team, and its metadata only to anyone else; no route shows the content of a review whose submitted version ended (ADR
- * 0167 decision 3; REVIEWS-CONTRACT W1, W5). The reader is a workspace owner outside the team: staff. Once the team is
- * removed, the guard no longer lets staff read it. Each case keeps a person's review as its control.
+ * 0167 decision 3; REVIEWS-CONTRACT W1, W5). The reader is a workspace owner outside the team: staff, for whom the
+ * aggregates also count the team's results. Once the team is removed, the guard no longer lets staff read it. Each case
+ * keeps a person's review as its control.
  */
 class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
@@ -52,6 +57,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemRepository items;
+
+    @Autowired
+    private ReviewLookupData lookup;
+
+    @Autowired
+    private PullRequestRepository pulls;
 
     @Autowired
     private JdbcClient jdbc;
@@ -105,11 +116,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotFindATeamReviewByThePracticeOfItsResults() {
-        var page = body(
-                "/practices/reviews?size=100&practiceSlug=" + scm.practice().getSlug());
+    void shouldFindATeamReviewByThePracticeOfItsResultsForStaffAndNotOnceTheTeamIsRemoved() {
+        var byPractice =
+                "/practices/reviews?size=100&practiceSlug=" + scm.practice().getSlug();
+        assertThat(ids(body(byPractice)))
+                .contains(shown.getReviewId().toString(), ofTeam.getReviewId().toString());
 
-        assertThat(ids(page))
+        removeTeam();
+        assertThat(ids(body(byPractice)))
                 .contains(shown.getReviewId().toString())
                 .doesNotContain(ofTeam.getReviewId().toString());
     }
@@ -206,40 +220,98 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .isNotEqualTo(ReviewContentStates.WITHHELD_LABEL);
     }
 
+    /** The overview counts a team's results and feedback for a reader of the team, and leaves them out otherwise. */
     @Test
-    void shouldLeaveTeamResultsAndFeedbackOutOfTheOverview() {
+    void shouldCountTeamResultsAndFeedbackInTheOverviewOnlyForAReaderOfTheTeam() {
         fixtures.feedback(shown, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Shown feedback");
         fixtures.feedback(ofTeam, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Team feedback");
         data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
         var from = at.minusSeconds(3600);
         var to = Instant.now().plusSeconds(60);
 
-        assertThat(overview.outcomes(ws, from, to))
-                .filteredOn(row -> row.getPracticeId() == null)
-                .singleElement()
-                .satisfies(total -> assertThat(total.getCount()).isOne());
-        assertThat(overview.feedback(ws, from, to))
-                .filteredOn(row -> row.getPracticeId() == null)
-                .singleElement()
-                .satisfies(total -> assertThat(total.getCount()).isOne());
-        assertThat(overview.incorrect(ws, from, to))
-                .allSatisfy(row -> assertThat(row.getCount()).isZero());
-        assertThat(overview.buckets(ws, from, to, new Long[] {from.getEpochSecond()}))
-                .singleElement()
-                .satisfies(bucket -> {
-                    assertThat(bucket.getResults()).isOne();
-                    assertThat(bucket.getFeedback()).isOne();
-                });
+        for (var reader : List.of(Map.entry(TeamReaders.parameter(Set.of(team)), 2), Map.entry("{}", 1))) {
+            String teams = reader.getKey();
+            int expected = reader.getValue();
+            assertThat(overview.outcomes(ws, from, to, teams))
+                    .as(teams)
+                    .filteredOn(row -> row.getPracticeId() == null)
+                    .singleElement()
+                    .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected));
+            assertThat(overview.feedback(ws, from, to, teams))
+                    .as(teams)
+                    .filteredOn(row -> row.getPracticeId() == null)
+                    .singleElement()
+                    .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected));
+            // The empty grouping set always gives one total row, also when it counts no mark.
+            assertThat(overview.incorrect(ws, from, to, teams))
+                    .as(teams)
+                    .filteredOn(row -> row.getPracticeId() == null)
+                    .singleElement()
+                    .satisfies(total -> assertThat(total.getCount()).isEqualTo(expected - 1));
+            assertThat(overview.buckets(ws, from, to, new Long[] {from.getEpochSecond()}, teams))
+                    .as(teams)
+                    .singleElement()
+                    .satisfies(bucket -> {
+                        assertThat(bucket.getResults()).isEqualTo(expected);
+                        assertThat(bucket.getFeedback()).isEqualTo(expected);
+                    });
+        }
+    }
+
+    /** The overview route asks the guard for the reader: staff count a team's marks until the team is removed. */
+    @Test
+    void shouldCountATeamResultMarkedIncorrectOnTheOverviewForStaffAndNotOnceTheTeamIsRemoved() {
+        data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
+        assertThat(body("/practices/reviews/overview?allTime=true")
+                        .get("resultsMarkedIncorrect")
+                        .asInt())
+                .isOne();
+
+        removeTeam();
+        assertThat(body("/practices/reviews/overview?allTime=true")
+                        .get("resultsMarkedIncorrect")
+                        .asInt())
+                .isZero();
     }
 
     @Test
-    void shouldNotCountTeamFeedbackWithheldAfterMerge() {
+    void shouldCountTeamFeedbackWithheldAfterMergeOnlyForAReaderOfTheTeam() {
         withheldAfterMerge(shown);
         withheldAfterMerge(ofTeam);
+        var from = at.minusSeconds(3600);
+        var to = Instant.now().plusSeconds(60);
 
-        assertThat(timing.withheldAfterMerge(
-                        ws, at.minusSeconds(3600), Instant.now().plusSeconds(60)))
-                .isOne();
+        assertThat(timing.withheldAfterMerge(ws, from, to, TeamReaders.parameter(Set.of(team))))
+                .isEqualTo(2);
+        assertThat(timing.withheldAfterMerge(ws, from, to, "{}")).isOne();
+    }
+
+    /**
+     * The timing route asks the guard for the reader: staff count a team's withheld feedback until the team is removed.
+     * Both reviews are on one merged pull request, and the range leaves out the setup's reviews, whose work has no
+     * merge facts.
+     */
+    @Test
+    void shouldCountTeamFeedbackWithheldAfterMergeOnTheTimingRouteForStaffAndNotOnceTheTeamIsRemoved() {
+        var recent = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(60);
+        // One pull request: the fixture names each repository alike, and a workspace monitors a name once.
+        var merged = onMergedPullRequest(recent);
+        var mine = data.result(merged, ResultOutcome.NOT_MET, recent);
+        // One open result per practice and item; the timing route reads reviews and feedback, not results.
+        jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :id")
+                .param("id", mine.getId())
+                .update();
+        var theirs = data.result(merged, ResultOutcome.NOT_MET, recent);
+        rows.readBy(theirs.getReviewId(), team);
+        withheldAfterMerge(mine, recent);
+        withheldAfterMerge(theirs, recent);
+        var range = "/practices/reviews/timing?from=" + recent.minusSeconds(600) + "&to="
+                + Instant.now().plusSeconds(60);
+
+        assertThat(body(range).get("feedbackWithheldAsMerged").asLong()).isEqualTo(2);
+
+        removeTeam();
+        assertThat(body(range).get("feedbackWithheldAsMerged").asLong()).isOne();
     }
 
     @Test
@@ -409,6 +481,10 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private void withheldAfterMerge(Result result) {
+        withheldAfterMerge(result, at);
+    }
+
+    private void withheldAfterMerge(Result result, Instant createdAt) {
         jdbc.sql("INSERT INTO"
                         + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,created_at)"
                         + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','WITHHELD','ITEM_MERGED',:at)")
@@ -417,8 +493,18 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
                 .param("developer", developer)
-                .param("at", Timestamp.from(at))
+                .param("at", Timestamp.from(createdAt))
                 .update();
+    }
+
+    private Scenario onMergedPullRequest(Instant reviewedAt) {
+        var ref = lookup.work(scm.workspace(), IdentityProviderType.GITHUB, true);
+        var pull = pulls.findById(Objects.requireNonNull(ref.sourceId())).orElseThrow();
+        pull.setMerged(true);
+        pull.setMergedAt(reviewedAt.minusSeconds(30));
+        pulls.saveAndFlush(pull);
+        var item = items.findByIdAndWorkspaceId(ref.itemId(), ws).orElseThrow();
+        return new Scenario(scm.workspace(), scm.account(), scm.practice(), item);
     }
 
     private static JsonNode row(JsonNode page, UUID id) {

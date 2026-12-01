@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.trace.ItemTraceRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,12 @@ class ReviewReferences {
     private final ProductReferenceQuery references;
     private final ItemTraceRepository events;
     private final ReviewContentStates contentStates;
+    private final TeamReaders teamReaders;
+
+    /** The teams that the reader may read: one question to the content audience guard. */
+    Set<UUID> readableTeams(long ws) {
+        return teamReaders.readableTeams(ws);
+    }
 
     /** Each kind in one query for the whole page. */
     PageRefs read(long ws, List<Review> page) {

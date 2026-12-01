@@ -27,9 +27,9 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
 
     @Query(
             value = "SELECT COUNT(*) FROM feedback f WHERE f.workspace_id=:workspaceId AND f.stop_reason='ITEM_MERGED'"
-                    + " AND f.created_at>=:from AND f.created_at<:to AND " + TeamAudience.FEEDBACK,
+                    + " AND f.created_at>=:from AND f.created_at<:to AND " + TeamAudience.FEEDBACK_READABLE,
             nativeQuery = true)
-    long withheldAfterMerge(long workspaceId, Instant from, Instant to);
+    long withheldAfterMerge(long workspaceId, Instant from, Instant to, String readableTeams);
 
     @Query(value = """
         SELECT r.id,r.origin,r.created_at AS createdAt,r.completed_at AS completedAt,
