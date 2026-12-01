@@ -4,12 +4,17 @@ import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataReplyDeletion.Outcome;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.CopyHandler;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.ListedCopy;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,7 +60,11 @@ class PersonDataReplyDeletions {
     }
 
     /** One frozen reply as the request records it. */
-    record Reply(long workspaceId, String locator, @Nullable Outcome outcome, @Nullable Instant resolvedAt) {
+    record Reply(
+            long workspaceId,
+            String locator,
+            @Nullable Outcome outcome,
+            @Nullable Instant resolvedAt) {
         boolean removed() {
             return outcome != null && outcome.removed();
         }
@@ -79,7 +88,7 @@ class PersonDataReplyDeletions {
      * reply that is not gone needs the manifest's resolution.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    Gate gate(UUID request, PersonDataSelection frozen, boolean recovery, boolean manifestResolved) {
+    public Gate gate(UUID request, PersonDataSelection frozen, boolean recovery, boolean manifestResolved) {
         for (var row : frozen.rows()) {
             long workspace = Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id")));
             String locator = Objects.requireNonNull(row.columns().get("locator"));
@@ -98,7 +107,7 @@ class PersonDataReplyDeletions {
                             (rs, n) -> new Object[] {rs.getObject(1, UUID.class), rs.getLong(2)},
                             request)
                     .forEach(open -> enqueue(request, (UUID) open[0], (Long) open[1]));
-        var replies = replies(request).values();
+        var replies = recorded(request).values();
         if (replies.stream().allMatch(reply -> reply.removed() || reply.resolvedAt() != null)) return Gate.READY;
         if (recovery) {
             if (!manifestResolved) return Gate.NEEDS_ADMINISTRATOR;
@@ -128,9 +137,44 @@ class PersonDataReplyDeletions {
                 null));
     }
 
-    /** The request's frozen replies by locator, in the order the erasure froze them. */
+    /**
+     * Every copy outside Hephaestus, with who acts on it. A reply that the selection froze for deletion is Hephaestus's,
+     * until its delete ended without removing it and nobody resolved it. Its own store lists it, so another store's entry
+     * for the same locator is left out.
+     */
     @Transactional(readOnly = true)
-    Map<String, Reply> replies(UUID request) {
+    public List<ListedCopy> listed(
+            List<ExternalDelivery> deliveries, @Nullable PersonDataSelection frozen, @Nullable UUID request) {
+        var replies = new LinkedHashSet<ExternalDelivery>();
+        if (frozen != null)
+            for (var row : frozen.rows())
+                replies.add(new ExternalDelivery(
+                        Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
+                        Objects.requireNonNull(row.columns().get("locator"))));
+        var known = request == null ? Map.<String, Reply>of() : recorded(request);
+        var copies = new ArrayList<ListedCopy>();
+        for (var copy : deliveries)
+            if (!replies.contains(copy))
+                copies.add(new ListedCopy(copy.workspaceId(), copy.locator(), CopyHandler.ADMINISTRATOR));
+        for (var reply : replies) {
+            var recordedReply = known.get(reply.locator());
+            CopyHandler handler = recordedReply == null || recordedReply.outcome() == null || recordedReply.removed()
+                    ? CopyHandler.HEPHAESTUS
+                    : recordedReply.needsAdministrator() ? CopyHandler.DELETE_FAILED : CopyHandler.ADMINISTRATOR;
+            copies.add(new ListedCopy(reply.workspaceId(), reply.locator(), handler));
+        }
+        return copies;
+    }
+
+    /** The copies that need the administrator before the erasure can go on. */
+    static List<ListedCopy> forAdministrator(List<ListedCopy> copies) {
+        return copies.stream()
+                .filter(copy -> copy.handler() != CopyHandler.HEPHAESTUS)
+                .toList();
+    }
+
+    /** The request's frozen replies by locator, in the order the erasure froze them. */
+    private Map<String, Reply> recorded(UUID request) {
         var replies = new LinkedHashMap<String, Reply>();
         jdbc.query(
                 "SELECT workspace_id,locator,outcome,resolved_at FROM person_data_reply_deletion WHERE request_id=?"
@@ -155,21 +199,18 @@ class PersonDataReplyDeletions {
      * so a waiting request costs one query per check.
      */
     @Transactional(readOnly = true)
-    boolean stillDeleting(UUID request) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                """
+    public boolean stillDeleting(UUID request) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM person_data_request q
                   JOIN person_data_reply_deletion r ON r.request_id=q.id AND r.outcome IS NULL
                   JOIN agent_action a ON a.idempotency_key='erasure-reply:'||r.id::text AND a.ended_at IS NULL
                   WHERE q.id=? AND q.state='ERASING' AND q.waiting_for IS NOT NULL)
-                """,
-                Boolean.class,
-                request));
+                """, Boolean.class, request));
     }
 
     /** Sets the waiting request's next check. */
     @Transactional
-    void postpone(UUID request) {
+    public void postpone(UUID request) {
         jdbc.update(
                 "UPDATE person_data_request SET next_check_at=clock_timestamp()+make_interval(secs=>?),"
                         + "version=version+1 WHERE id=? AND state='ERASING'",
@@ -179,7 +220,7 @@ class PersonDataReplyDeletions {
 
     /** Resolves every reply that Hephaestus could not delete and that the administrator was shown. */
     @Transactional(propagation = Propagation.MANDATORY)
-    void resolve(UUID request) {
+    public void resolve(UUID request) {
         jdbc.update(
                 "UPDATE person_data_reply_deletion SET resolved_at=clock_timestamp() WHERE request_id=?"
                         + " AND resolved_at IS NULL AND outcome IS NOT NULL AND outcome NOT IN ('DELETED','ALREADY_GONE')",
@@ -188,7 +229,7 @@ class PersonDataReplyDeletions {
 
     /** Drops the record with the request's completion; the receipt keeps no locator. */
     @Transactional(propagation = Propagation.MANDATORY)
-    void forget(UUID request) {
+    public void forget(UUID request) {
         jdbc.update("DELETE FROM person_data_reply_deletion WHERE request_id=?", request);
     }
 
@@ -197,7 +238,7 @@ class PersonDataReplyDeletions {
      * the request completed or the delete already has an outcome.
      */
     @Transactional
-    Optional<Attempt> begin(UUID reply) {
+    public Optional<Attempt> begin(UUID reply) {
         List<Attempt> started = jdbc.query(
                 """
                 UPDATE person_data_reply_deletion SET first_attempt_at=COALESCE(first_attempt_at,clock_timestamp())
@@ -215,13 +256,13 @@ class PersonDataReplyDeletions {
 
     /** Records the latest "not now" code of a delete that may still run. */
     @Transactional
-    void note(UUID reply, String code) {
+    public void note(UUID reply, String code) {
         jdbc.update("UPDATE person_data_reply_deletion SET last_code=? WHERE id=? AND outcome IS NULL", code, reply);
     }
 
     /** Records what the delete came to, once. */
     @Transactional
-    void settle(UUID reply, Outcome outcome, @Nullable String code) {
+    public void settle(UUID reply, Outcome outcome, @Nullable String code) {
         jdbc.update(
                 "UPDATE person_data_reply_deletion SET outcome=?,last_code=COALESCE(?,last_code) WHERE id=?"
                         + " AND outcome IS NULL",
@@ -235,7 +276,7 @@ class PersonDataReplyDeletions {
      * outbox's own attempt cap, or an exception after the write started.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    void ended(UUID reply, Outcome outcome) {
+    public void ended(UUID reply, Outcome outcome) {
         jdbc.update(
                 "UPDATE person_data_reply_deletion SET outcome=? WHERE id=? AND outcome IS NULL",
                 outcome.name(),

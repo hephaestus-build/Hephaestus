@@ -51,15 +51,13 @@ class PersonDataErasureWaitMetrics {
     private double sample(String key) {
         Map<String, Double> sample = samples.get("all", ignored -> {
             Map<String, Double> values = new HashMap<>();
-            jdbc.query(
-                    """
+            jdbc.query("""
                     SELECT count(*), COALESCE(EXTRACT(EPOCH FROM clock_timestamp()-min(waiting_since)),0)
                     FROM person_data_request WHERE state='ERASING' AND waiting_for IS NOT NULL
-                    """,
-                    rs -> {
-                        values.put("waiting", rs.getDouble(1));
-                        values.put("oldest", rs.getDouble(2));
-                    });
+                    """, rs -> {
+                values.put("waiting", rs.getDouble(1));
+                values.put("oldest", rs.getDouble(2));
+            });
             jdbc.query(
                     "SELECT last_code, count(*) FROM person_data_reply_deletion WHERE outcome IS NULL"
                             + " AND last_code IS NOT NULL GROUP BY last_code",

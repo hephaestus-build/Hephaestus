@@ -57,6 +57,9 @@ import tools.jackson.databind.ObjectMapper;
 /** A conversation-copy receipt cannot commit while its physical sandbox still has the selected person's data. */
 class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
+    private PersonDataReplyDeletions replyDeletions;
+
+    @Autowired
     private ApplicationContext beans;
 
     @Autowired
@@ -446,7 +449,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 beans.getBean(MeterRegistry.class),
                 beans.getBean(PrivacyJournal.class),
                 beans.getBean(PrivacyJournalShipping.class),
-                mock(PersonDataReplyDeletions.class));
+                replyDeletions);
     }
 
     private ConversationPersonDataCatalog conversationCatalog(ConversationSandboxCopies copies) {
@@ -486,7 +489,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 beans.getBean(MeterRegistry.class),
                 mock(PrivacyJournal.class),
                 mock(PrivacyJournalShipping.class),
-                mock(PersonDataReplyDeletions.class));
+                replyDeletions);
     }
 
     @PersonDataStores(ConversationEntryRepository.COPIES_PERSON_DATA_STORE)

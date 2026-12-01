@@ -73,15 +73,16 @@ class SlackReplyDeleteAdapter implements ActionAdapter {
         return switch (outcome) {
             case SlackReplyDeletion.Outcome.Deleted _ -> done(reply, Outcome.DELETED);
             case SlackReplyDeletion.Outcome.AlreadyGone _ -> done(reply, Outcome.ALREADY_GONE);
-            case SlackReplyDeletion.Outcome.NotDeletable refused when "channel_not_found".equals(refused.code()) ->
+            case SlackReplyDeletion.Outcome.NotDeletable refused
+            when "channel_not_found".equals(refused.code()) ->
                 end(reply, Outcome.NOT_CONFIRMED_GONE, refused.code(), ActionStopReason.REJECTED);
-            case SlackReplyDeletion.Outcome.NotDeletable refused when NOT_NOW.contains(refused.code()) ->
-                later(reply, attempt, reached, refused.code(), null);
+            case SlackReplyDeletion.Outcome.NotDeletable refused
+            when NOT_NOW.contains(refused.code()) -> later(reply, attempt, reached, refused.code(), null);
             case SlackReplyDeletion.Outcome.NotDeletable refused ->
                 end(reply, Outcome.NOT_DELETABLE, refused.code(), ActionStopReason.REJECTED);
             // The fence refused: another holder owns the action now, and it records the outcome.
-            case SlackReplyDeletion.Outcome.Transient refused when "not_admitted".equals(refused.code()) ->
-                new ActionResult.Abandoned();
+            case SlackReplyDeletion.Outcome.Transient refused
+            when "not_admitted".equals(refused.code()) -> new ActionResult.Abandoned();
             case SlackReplyDeletion.Outcome.Transient refused ->
                 later(reply, attempt, reached, refused.code(), refused.retryAfter());
         };

@@ -2,13 +2,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnAdmission;
@@ -46,23 +40,28 @@ import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.time.Clock;
 import java.time.Duration;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * A person's erasure admits a conversation copy that a receipt settled unconfirmed (#5440) or delivered (#5447). Its
@@ -138,9 +137,20 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     @Autowired
     private ActionExecutor executor;
 
-    /** Slack's answers to the deletes of Hephaestus's own replies; every test starts with "deleted". */
-    @MockitoBean
-    private SlackReplyDeletion deletion;
+    @Autowired
+    private PersonDataReplyDeletions replyDeletions;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    @Autowired
+    private MeterRegistry meters;
+
+    /** Slack's next answers to the deletes of Hephaestus's own replies; "deleted" when none is left. */
+    private final Deque<SlackReplyDeletion.Outcome> slack = new ArrayDeque<>();
+
+    /** The locators that the deletes reached, in order. */
+    private final List<String> deleted = new CopyOnWriteArrayList<>();
 
     private Workspace workspace;
     private long developer;
@@ -158,7 +168,6 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
         main = conversations.findOrCreateMain(workspace.getId(), developer);
         conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0CLAIMED", CHANNEL);
-        when(deletion.delete(anyLong(), anyString(), any())).thenReturn(new SlackReplyDeletion.Outcome.Deleted());
     }
 
     /** The answer stopped after it showed the feedback; nothing left Hephaestus. */
@@ -291,7 +300,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         finishErasure(request);
 
         assertComplete(request);
-        verify(deletion).delete(eq(workspace.getId()), eq(reply), any());
+        assertThat(deleted).containsExactly(reply);
     }
 
     /**
@@ -326,7 +335,8 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         var preview = personData.preview(administrator, developer, List.of());
         assertThat(preview.externalDeliveries()).isEmpty();
         assertThat(preview.copies())
-                .containsExactly(new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
         UUID request = preview.request().getId();
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
@@ -341,12 +351,12 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         "slack-reply-delete:" + request))
                 .containsExactly(true);
 
-        ActionTestSupport.drain(executor, jdbc);
+        answerDeletes(request);
         personData.run(request);
 
         assertComplete(request);
         assertThat(unredactedAnswers(asked.turn())).isZero();
-        verify(deletion).delete(eq(workspace.getId()), eq(postedReply(CHANNEL, asked)), any());
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
         assertThat(replyRecords(request)).isZero();
     }
 
@@ -386,11 +396,11 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         personData.eraseForAccount(developer);
         assertThat(personData.get(request).request().getWaitingFor())
                 .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
-        ActionTestSupport.drain(executor, jdbc);
+        answerDeletes(request);
         personData.run(request);
 
         assertComplete(request);
-        verify(deletion).delete(eq(workspace.getId()), eq(postedReply(CHANNEL, asked)), any());
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
     }
 
     /**
@@ -587,8 +597,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
      */
     @Test
     void shouldStopForAReplyWhoseChannelSlackNoLongerShowsAndFinishAfterTheAdministratorResolvesIt() {
-        when(deletion.delete(anyLong(), anyString(), any()))
-                .thenReturn(new SlackReplyDeletion.Outcome.NotDeletable("channel_not_found"));
+        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("channel_not_found"));
         Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
@@ -615,31 +624,28 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     /** #5447 C1 row 5: a revoked token is final; Hephaestus tries once and lists the reply. */
     @Test
     void shouldListAReplyAtOnceWhenSlackRevokedTheToken() {
-        when(deletion.delete(anyLong(), anyString(), any()))
-                .thenReturn(new SlackReplyDeletion.Outcome.NotDeletable("token_revoked"));
+        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("token_revoked"));
         Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         finishErasure(request);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        verify(deletion, times(1)).delete(eq(workspace.getId()), eq(postedReply(CHANNEL, asked)), any());
+        assertThat(deleted).hasSize(1).containsOnly(postedReply(CHANNEL, asked));
     }
 
     /** #5447 C1 row 6: Silent Mode says "not now"; the delete tries again and the erasure completes. */
     @Test
     void shouldDeleteTheReplyAfterSilentModeEnds() {
-        when(deletion.delete(anyLong(), anyString(), any()))
-                .thenReturn(
-                        new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null),
-                        new SlackReplyDeletion.Outcome.Deleted());
+        slack.add(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
+        slack.add(new SlackReplyDeletion.Outcome.Deleted());
         Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         finishErasure(request);
 
         assertComplete(request);
-        verify(deletion, times(2)).delete(eq(workspace.getId()), eq(postedReply(CHANNEL, asked)), any());
+        assertThat(deleted).hasSize(2).containsOnly(postedReply(CHANNEL, asked));
     }
 
     /**
@@ -648,8 +654,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
      */
     @Test
     void shouldStopAgainForAFailedDeleteThatTheAdmissionResolutionDidNotCover() {
-        when(deletion.delete(anyLong(), anyString(), any()))
-                .thenReturn(new SlackReplyDeletion.Outcome.NotDeletable("token_revoked"));
+        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("token_revoked"));
         unconfirmed(main);
         Asked posted = delivered(main);
         UUID request = previewId();
@@ -672,8 +677,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     @Test
     void shouldRestAWaitingRequestWhileItsDeleteMayStillRun() {
         // Slack keeps saying "not now", so the delete stays live whenever the outbox runs it.
-        when(deletion.delete(anyLong(), anyString(), any()))
-                .thenReturn(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
+        slack.add(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
         delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
@@ -833,8 +837,35 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     /** Runs a pass that freezes and enqueues the deletes, the outbox, and the pass that decides. */
     private void finishErasure(UUID request) {
         personData.run(request);
-        ActionTestSupport.drain(executor, jdbc);
+        answerDeletes(request);
         personData.run(request);
+    }
+
+    /**
+     * Runs the request's deletes through the real adapter with Slack's answers from {@link #slack}, until none may run
+     * again. The scheduled outbox runs the same actions against the test's real Slack port, which has no connection and
+     * answers "not now", so only these answers decide an outcome.
+     */
+    private void answerDeletes(UUID request) {
+        String lane = "slack-reply-delete:" + request;
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("slack", (SlackReplyDeletion) (workspaceId, locator, admitAtSend) -> {
+            if (!admitAtSend.getAsBoolean()) return new SlackReplyDeletion.Outcome.Transient("not_admitted", null);
+            deleted.add(locator);
+            var answer = slack.poll();
+            return answer == null ? new SlackReplyDeletion.Outcome.Deleted() : answer;
+        });
+        var answering = new SlackReplyDeleteAdapter(
+                beans.getBeanProvider(SlackReplyDeletion.class), replyDeletions, mapper, meters);
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            ActionTestSupport.due(jdbc, lane);
+            ActionTestSupport.runLane(executor, jdbc, lane, answering);
+            return Objects.requireNonNull(jdbc.queryForObject(
+                            "SELECT count(*) FROM agent_action WHERE lane_key=? AND ended_at IS NULL",
+                            Long.class,
+                            lane))
+                    == 0;
+        });
     }
 
     private long replyRecords(UUID request) {

@@ -35,8 +35,8 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataContributor {
     public PersonDataSelection select(PersonScope person) {
         if (deletion.getIfAvailable() == null) return new PersonDataSelection(List.of());
         return new PersonDataSelection(copies.deletableSlackReplies(copies.select(person)).stream()
-                .map(reply -> new PersonDataSelection.RowKey(Map.of(
-                        "workspace_id", Long.toString(reply.workspaceId()), "locator", reply.locator())))
+                .map(reply -> new PersonDataSelection.RowKey(
+                        Map.of("workspace_id", Long.toString(reply.workspaceId()), "locator", reply.locator())))
                 .toList());
     }
 

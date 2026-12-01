@@ -56,8 +56,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
     void setUp() {
         var beans = new StaticListableBeanFactory();
         beans.addBean("deletion", port);
-        adapter = new SlackReplyDeleteAdapter(
-                beans.getBeanProvider(SlackReplyDeletion.class), replies, mapper, meters);
+        adapter = new SlackReplyDeleteAdapter(beans.getBeanProvider(SlackReplyDeletion.class), replies, mapper, meters);
         startedAt(NOW.minus(Duration.ofMinutes(5)));
     }
 

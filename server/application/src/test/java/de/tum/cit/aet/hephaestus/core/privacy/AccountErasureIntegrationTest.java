@@ -150,6 +150,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class AccountErasureIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private PersonDataReplyDeletions replyDeletions;
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -427,7 +429,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(MeterRegistry.class),
                 journal,
                 shipping,
-                mock(PersonDataReplyDeletions.class));
+                replyDeletions);
         return PersonDataService.class.cast(
                 beans.getAutowireCapableBeanFactory().initializeBean(service, "personDataWithPausedJournal"));
     }

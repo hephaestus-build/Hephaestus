@@ -448,6 +448,11 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // only
                     // when GitLab is enabled (@ConditionalOnProperty)
                     "SlackJoinAdapter", // Settles joins on the server even when the Slack client is disabled.
+                    "SlackReplyDeleteAdapter", // Settles an erasure's reply deletes on the server even when the
+                    // Slack integration is disabled: the reply is then listed for the administrator.
+                    "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without
+                    // it the erasure freezes no reply, and the administrator resolves the replies.
+                    "SlackReplyDeletionPersonDataStore", // The same optional Slack port, read when a preview freezes.
                     "SlackConsentAdapter", // Settles consent on the server even when the Slack client is disabled.
                     "SlackNoticeAdapter", // Account-link blocks exist only while the Slack integration is enabled.
                     "MentorSlackEffectAdapter", // Slack transport and links are optional. A build without the

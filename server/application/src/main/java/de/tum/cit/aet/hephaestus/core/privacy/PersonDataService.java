@@ -22,9 +22,7 @@ import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -299,7 +297,7 @@ public class PersonDataService {
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
-        if (!adminCopies(listed(selected, null)).isEmpty()) {
+        if (!PersonDataReplyDeletions.forAdministrator(listed(selected, null)).isEmpty()) {
             request.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
             requests.saveAndFlush(request);
         }
@@ -414,7 +412,10 @@ public class PersonDataService {
                                         recovery,
                                         manifestResolved);
                                 if (gate == PersonDataReplyDeletions.Gate.WAITING) {
-                                    Instant now = databaseNow();
+                                    // The database clock, which every runtime shares.
+                                    Instant now = Objects.requireNonNull(
+                                                    jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
+                                            .toInstant();
                                     r.waitFor(
                                             PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION,
                                             now,
@@ -435,7 +436,10 @@ public class PersonDataService {
                                     .call(() ->
                                             store.erase(Objects.requireNonNull(frozen.get(store.store())), scope(r)));
                             activeStore.set(null);
-                            Instant erasedAt = databaseNow();
+                            // The database clock, which every runtime shares.
+                            Instant erasedAt = Objects.requireNonNull(
+                                            jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
+                                    .toInstant();
                             var previous = completed.get(store.store());
                             long total = count + (previous == null ? 0 : previous.count());
                             completed.put(
@@ -573,7 +577,9 @@ public class PersonDataService {
 
     private void requireExternalRemoval(
             Map<String, PersonDataSelection> selected, @Nullable UUID request, boolean resolved) {
-        if (!resolved && !adminCopies(listed(selected, request)).isEmpty())
+        if (!resolved
+                && !PersonDataReplyDeletions.forAdministrator(listed(selected, request))
+                        .isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Use the un-deliver runbook to remove the listed copies. Then say whether you removed them all"
@@ -661,44 +667,12 @@ public class PersonDataService {
         return PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
     }
 
-    /** The database clock, which every runtime shares. */
-    private Instant databaseNow() {
-        return Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
-                .toInstant();
-    }
-
-    private static List<ListedCopy> adminCopies(List<ListedCopy> copies) {
-        return copies.stream()
-                .filter(copy -> copy.handler() != CopyHandler.HEPHAESTUS)
-                .toList();
-    }
-
     /**
-     * Every copy outside Hephaestus, with who acts on it. A reply that the selection froze for deletion is Hephaestus's,
-     * until its delete ended without removing it and nobody resolved it. Its own store lists it, so the other stores'
-     * entry for the same locator is left out.
+     * Every copy outside Hephaestus, with who acts on it. The replies that the selection froze for deletion come from
+     * their own store.
      */
     private List<ListedCopy> listed(Map<String, PersonDataSelection> selected, @Nullable UUID request) {
-        var frozen = new LinkedHashSet<PersonDataContributor.ExternalDelivery>();
-        var replySelection = selected.get(SlackReplyDeletion.STORE);
-        if (replySelection != null)
-            for (var row : replySelection.rows())
-                frozen.add(new PersonDataContributor.ExternalDelivery(
-                        Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
-                        Objects.requireNonNull(row.columns().get("locator"))));
-        var recorded = request == null ? Map.<String, PersonDataReplyDeletions.Reply>of() : replies.replies(request);
-        var copies = new ArrayList<ListedCopy>();
-        for (var copy : deliveries(selected))
-            if (!frozen.contains(copy))
-                copies.add(new ListedCopy(copy.workspaceId(), copy.locator(), CopyHandler.ADMINISTRATOR));
-        for (var reply : frozen) {
-            var known = recorded.get(reply.locator());
-            CopyHandler handler = known == null || known.outcome() == null || known.removed()
-                    ? CopyHandler.HEPHAESTUS
-                    : known.needsAdministrator() ? CopyHandler.DELETE_FAILED : CopyHandler.ADMINISTRATOR;
-            copies.add(new ListedCopy(reply.workspaceId(), reply.locator(), handler));
-        }
-        return copies;
+        return replies.listed(deliveries(selected), selected.get(SlackReplyDeletion.STORE), request);
     }
 
     private List<PersonDataContributor.ExternalDelivery> deliveries(Map<String, PersonDataSelection> selected) {

@@ -26,7 +26,8 @@ class SlackReplyDeletionPersonDataStoreTest extends BaseUnitTest {
     @Test
     void shouldFreezeEachDeletableReplyByItsWorkspaceAndLocator() {
         var beans = new StaticListableBeanFactory();
-        beans.addBean("deletion", (SlackReplyDeletion) (workspace, locator, admit) -> new SlackReplyDeletion.Outcome.Deleted());
+        beans.addBean("deletion", (SlackReplyDeletion)
+                (workspace, locator, admit) -> new SlackReplyDeletion.Outcome.Deleted());
         var selected = new PersonDataSelection(List.of());
         when(copies.select(person)).thenReturn(selected);
         when(copies.deletableSlackReplies(selected)).thenReturn(List.of(new ExternalDelivery(7L, REPLY)));
