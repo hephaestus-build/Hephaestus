@@ -3,11 +3,14 @@ package de.tum.cit.aet.hephaestus.conversation;
 import de.tum.cit.aet.hephaestus.conversation.spi.TurnRuns;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,6 +50,15 @@ import tools.jackson.databind.ObjectMapper;
 public class ConversationRedaction {
 
     static final String ERASED = "[This content was erased.]";
+
+    /**
+     * At most this many named entries go into one redaction statement. The statement's plan follows the planner's
+     * estimate of how many named entries are still unredacted. When the statistics say that almost every entry is
+     * redacted, as they do once retention has erased most of a deployment's history, that estimate is near zero and the
+     * plan's cost grows with the square of the entries in the statement: 70,001 entries took over 150 s, and the same
+     * entries took 2.3 s under fresh statistics (#5784).
+     */
+    static final int REDACTION_BATCH = 1_000;
 
     private static final String SEARCH_CONVERSATION = "search_conversation";
 
@@ -114,13 +126,29 @@ public class ConversationRedaction {
         if (entryIds.isEmpty()) {
             return;
         }
-        UUID[] ids = entryIds.toArray(UUID[]::new);
-        entries.lockTreesOf(ids);
+        UUID[] locked = entryIds.stream().distinct().toArray(UUID[]::new);
+        entries.lockTreesOf(locked);
         entries.flush();
-        List<ConversationEntryRepository.EntryRef> messages =
-                entries.redactWithCopies(ids, ERASED, true, withCopiedAnswers, withDerivedAnswers);
-        if (messages.stream().anyMatch(ConversationEntryRepository.EntryRef::getRedactionPending))
-            throw new IllegalStateException("A selected conversation entry was not redacted");
+        Set<UUID> holdingWords = new HashSet<>(entries.unredactedAmong(locked));
+        // The batches redact what one statement would: every named entry that held words is a target of its batch, also
+        // when an earlier batch redacted it as a copy, so its own copies and readers are found, and such an entry is
+        // reported again. The walk to derived entries starts from every named entry, as it does for one statement.
+        Map<UUID, ConversationEntryRepository.EntryRef> redacted = new LinkedHashMap<>();
+        for (int from = 0; from < locked.length; from += REDACTION_BATCH) {
+            UUID[] batch = Arrays.copyOfRange(locked, from, Math.min(locked.length, from + REDACTION_BATCH));
+            for (var ref : entries.redactWithCopies(
+                    batch,
+                    Arrays.stream(batch).filter(holdingWords::contains).toArray(UUID[]::new),
+                    ERASED,
+                    true,
+                    withCopiedAnswers,
+                    withDerivedAnswers)) {
+                if (ref.getRedactionPending())
+                    throw new IllegalStateException("A selected conversation entry was not redacted");
+                redacted.putIfAbsent(ref.getId(), ref);
+            }
+        }
+        List<ConversationEntryRepository.EntryRef> messages = new ArrayList<>(redacted.values());
         // Tool results, summaries and system entries are never shown, so only messages change an open conversation.
         Map<Conversation, List<UUID>> byConversation = new LinkedHashMap<>();
         for (ConversationEntryRepository.EntryRef message : messages) {
@@ -160,7 +188,9 @@ public class ConversationRedaction {
     public void eraseCopiesOf(Collection<UUID> entryIds) {
         if (!entryIds.isEmpty()) {
             entries.flush();
-            entries.redactWithCopies(entryIds.toArray(UUID[]::new), ERASED, false, false, false);
+            UUID[] ids = entryIds.toArray(UUID[]::new);
+            entries.redactWithCopies(
+                    ids, entries.unredactedAmong(ids).toArray(UUID[]::new), ERASED, false, false, false);
         }
     }
 

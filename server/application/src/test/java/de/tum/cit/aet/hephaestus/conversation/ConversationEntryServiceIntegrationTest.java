@@ -17,6 +17,7 @@ import jakarta.persistence.EntityManager;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -29,6 +30,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -77,6 +80,9 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /** A fixture changes the schema as its owner: the application role cannot. */
     private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
@@ -354,12 +360,138 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(stored(written).getText()).isEqualTo("Nothing secret");
     }
 
+    /**
+     * A named summary that an earlier batch of the same erasure already erased as a copy still has its own copies
+     * erased, as one statement would: here the summary that covers it (#5784).
+     */
+    @Test
+    void shouldEraseTheSummaryOfASummaryThatAnEarlierBatchErased() {
+        ConversationEntry answer =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Secret"));
+        long seq = stored(answer).getSeq();
+        UUID summary = summary(main, seq + 1, seq);
+        UUID summaryOfSummary = summary(main, seq + 2, seq + 1);
+        List<UUID> fillers = fillers(ConversationRedaction.REDACTION_BATCH - 1);
+        // The answer and the fillers fill the first batch, which erases the summary as the answer's copy. The summary
+        // is named in the second batch.
+        var named = new ArrayList<UUID>();
+        named.add(answer.getId());
+        named.addAll(fillers);
+        named.add(summary);
+
+        redaction.redact(named);
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT redacted_at IS NOT NULL FROM conversation_entry WHERE id = ?",
+                        Boolean.class,
+                        summaryOfSummary))
+                .isTrue();
+    }
+
+    /**
+     * An answer whose basis read a summary that only the second batch reaches is erased with it, as one statement
+     * would erase it (#5784).
+     */
+    @Test
+    void shouldEraseAnAnswerThatReadASummaryOnlyALaterBatchReaches() {
+        ConversationEntry answer =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Secret"));
+        long seq = stored(answer).getSeq();
+        UUID summary = summary(main, seq + 1, seq);
+        UUID summaryOfSummary = summary(main, seq + 2, seq + 1);
+        // A later answer whose basis read the summary of the summary.
+        ConversationEntry reader =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Derived"));
+        UUID basis = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                        + " VALUES (?, ?, 'ENTRY', 0, ?)",
+                basis,
+                summaryOfSummary,
+                workspace.getId());
+        jdbcTemplate.update("UPDATE conversation_entry SET basis_id = ? WHERE id = ?", basis, reader.getId());
+        var named = new ArrayList<UUID>();
+        named.add(answer.getId());
+        named.addAll(fillers(ConversationRedaction.REDACTION_BATCH - 1));
+        named.add(summary);
+
+        redaction.redactWithDerived(named);
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT redacted_at IS NOT NULL FROM conversation_entry WHERE id = ?",
+                        Boolean.class,
+                        reader.getId()))
+                .isTrue();
+    }
+
+    /** Unredacted answers in another person's conversation: they fill a redaction batch and change nothing else. */
+    private List<UUID> fillers(int count) {
+        Conversation other = conversations.findOrCreateMain(
+                workspace.getId(), accountId(persistUser("ask-entries-batch-filler-" + UUID.randomUUID())));
+        return jdbcTemplate.query(
+                """
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                                                created_at)
+                SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', 'filler', now()
+                FROM generate_series(1, ?) s
+                RETURNING id
+                """,
+                (row, index) -> Objects.requireNonNull(row.getObject(1, UUID.class)),
+                workspace.getId(),
+                other.getId(),
+                other.getAccountId(),
+                count);
+    }
+
+    /** A summary in the conversation that covers exactly the entry at {@code covered}. */
+    private UUID summary(Conversation conversation, long seq, long covered) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                                                payload, created_at)
+                VALUES (?, ?, ?, ?, ?, 'SUMMARY', 'APP', 'summary',
+                        jsonb_build_object('fromSeq', CAST(? AS bigint), 'toSeq', CAST(? AS bigint)), now())
+                """,
+                id,
+                conversation.getWorkspaceId(),
+                conversation.getId(),
+                conversation.getAccountId(),
+                seq,
+                covered,
+                covered);
+        return id;
+    }
+
+    /**
+     * The statistics say that almost every entry is redacted, as they do once retention has erased most of a
+     * deployment's history, and they stay so while the test runs: autovacuum would analyze the new entries within a
+     * minute. One statement for all entries took over 150 s under such statistics (#5784).
+     */
     @Test
     void shouldEraseEveryEntryAndTellEachConversationOnceWhenAnErasureNamesMoreEntriesThanABindLimit() {
         Conversation thread = conversations.openThread(
                 workspace.getId(),
                 entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Parent"))
                         .getId());
+        Conversation erased =
+                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-erased-owner")));
+        jdbcTemplate.update("""
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                                                created_at, redacted_at)
+                SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', '', now(), now()
+                FROM generate_series(1, 5000) s
+                """, workspace.getId(), erased.getId(), erased.getAccountId());
+        schemaOwner.execute("ALTER TABLE conversation_entry SET (autovacuum_enabled = false)");
+        try {
+            schemaOwner.execute("ANALYZE conversation_entry");
+            eraseMoreEntriesThanABindLimit(thread);
+        } finally {
+            schemaOwner.execute("ALTER TABLE conversation_entry RESET (autovacuum_enabled)");
+        }
+    }
+
+    private void eraseMoreEntriesThanABindLimit(Conversation thread) {
         // PostgreSQL refuses a statement with more than 65,535 bind parameters.
         long first = entryRepository.findMaxSeqByWorkspaceIdAndConversationId(workspace.getId(), main.getId()) + 1;
         int messages = 150;
@@ -385,7 +517,11 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 inThread.getId());
         events.clear();
 
-        redaction.redact(named);
+        // The guard: a statement that took minutes would hold the conversations' locks that long.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL statement_timeout = '60s'");
+            redaction.redact(named);
+        });
 
         assertThat(named).hasSize(70_002);
         assertThat(jdbcTemplate.queryForObject(
