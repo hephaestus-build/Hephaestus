@@ -10,11 +10,11 @@ import { reviewFromOverview } from "@/components/onboarding/get-started-open";
 import { useExampleFollowed } from "@/components/onboarding/get-started-record";
 import { getStartedState } from "@/components/onboarding/get-started-rows";
 import type { GetStartedState } from "@/components/onboarding/GetStarted";
+import { firstRunLinks } from "@/components/practice-profile/first-run-links";
 import { firstRunContent } from "@/components/practice-profile/ProfileFirstRun";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkProvider } from "@/lib/work-provider-context";
-import { firstRunLinks } from "@/routes/_authenticated/w/$workspaceSlug/-first-run-links";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**

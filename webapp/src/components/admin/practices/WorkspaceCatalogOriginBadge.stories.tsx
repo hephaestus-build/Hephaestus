@@ -1,8 +1,9 @@
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { ItemGroup } from "@/components/ui/item";
+import { precedes } from "@/test/dom";
 
 import { catalogOrigin, OWN_ORIGIN } from "./fixtures";
 import { WorkspaceCatalogOriginBadge, CatalogOriginNote } from "./WorkspaceCatalogOriginBadge";
@@ -58,24 +59,40 @@ export const GroupUpdateWaiting = meta.story({
 	},
 });
 
+const RESET_ACTION = (
+	<Button size="sm" variant="outline" className="mt-2 self-start">
+		Reset to catalog
+	</Button>
+);
+
+/** The note holds the caller's action after the words it acts on, so both read as one item. */
 export const Explained = meta.story({
 	args: { origin: catalogOrigin("clear-pr-description", "EDITED_HERE", ["CRITERIA"]) },
 	render: (args) => (
 		<ItemGroup>
-			<CatalogOriginNote
-				{...args}
-				action={
-					<Button size="sm" variant="outline" className="mt-2 self-start">
-						Reset to catalog
-					</Button>
-				}
-			/>
+			<CatalogOriginNote {...args} action={RESET_ACTION} />
 		</ItemGroup>
 	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Edited here")).toBeVisible();
-		await expect(canvas.getByText(/brings back the catalog’s version/u)).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Reset to catalog" })).toBeVisible();
+		const note = canvas.getByRole("listitem");
+		await expect(within(note).getByText("Edited here")).toBeVisible();
+		const explanation = within(note).getByText(/brings back the catalog’s version/u);
+		const action = within(note).getByRole("button", { name: "Reset to catalog" });
+		await expect(precedes(explanation, action)).toBe(true);
+	},
+});
+
+/** A practice the workspace wrote has no catalog origin to explain, so the note and its action stay away. */
+export const WrittenHereExplained = meta.story({
+	args: { origin: OWN_ORIGIN },
+	render: (args) => (
+		<ItemGroup>
+			<CatalogOriginNote {...args} action={RESET_ACTION} />
+		</ItemGroup>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("listitem")).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Reset to catalog" })).toBeNull();
 	},
 });
 

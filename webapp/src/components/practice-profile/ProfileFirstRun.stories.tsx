@@ -2,11 +2,11 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { MemberReviewReadiness } from "@/api/types.gen";
-import { Button } from "@/components/ui/button";
 import { WorkProviderContext } from "@/lib/work-provider-context";
 import { pullRequest } from "@/stories/practice-profile-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
+import { firstRunLinks } from "./first-run-links";
 
 import { ProfileFirstRun } from "./ProfileFirstRun";
 
@@ -25,11 +25,27 @@ const blocked = (blocker: MemberReviewReadiness["blocker"]): MemberReviewReadine
 	blocker,
 });
 
-/** What the route passes a reader who administers the workspace. */
-const ADMIN_LINKS = {
-	setupSummary: (label: string) => <a href="#settings">{label}</a>,
-	reviewScope: (label: string) => <a href="#review-scope">{label}</a>,
-};
+const WORKSPACE = "intro-course";
+const RETURN_TO = `/w/${WORKSPACE}/practice-profile`;
+
+/** What the route passes a member: the same factory that the Practice profile and Get started use. */
+const MEMBER_LINKS = firstRunLinks({
+	workspaceSlug: WORKSPACE,
+	isAdmin: false,
+	returnTo: RETURN_TO,
+});
+
+/** What the route adds for a reader who administers the workspace. */
+const { adminLinks: ADMIN_LINKS } = firstRunLinks({
+	workspaceSlug: WORKSPACE,
+	isAdmin: true,
+	returnTo: RETURN_TO,
+});
+
+const SETUP_SUMMARY_HREF = `/w/${WORKSPACE}/admin/settings`;
+const REVIEW_SCOPE_HREF = `/w/${WORKSPACE}/admin/practices/review?section=automated-review`;
+const ACTIVITY_HREF = `/w/${WORKSPACE}/activity`;
+const AI_CHOICE_HREF = `/w/${WORKSPACE}/onboarding?returnTo=${RETURN_TO}`;
 
 /**
  * What the Practice profile says while the reader has no feedback, chosen from the server's word:
@@ -43,11 +59,7 @@ const meta = preview.meta({
 		workspaceName: "Intro course",
 		readiness: READY,
 		reviewed: false,
-		aiChoiceLink: (label: string) => (
-			<Button variant="outline" size="sm">
-				{label}
-			</Button>
-		),
+		...MEMBER_LINKS,
 	},
 });
 
@@ -243,7 +255,10 @@ export const NoAi = meta.story({
 	args: { readiness: blocked("NO_AI") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hephaestus does not review your work here")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Change your AI choice" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Change your AI choice" })).toHaveAttribute(
+			"href",
+			AI_CHOICE_HREF,
+		);
 	},
 });
 
@@ -251,7 +266,10 @@ export const ChoiceRequired = meta.story({
 	args: { readiness: blocked("CHOICE_REQUIRED") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Choose your AI to get reviews")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Choose your AI" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Choose your AI" })).toHaveAttribute(
+			"href",
+			AI_CHOICE_HREF,
+		);
 	},
 });
 
@@ -283,7 +301,7 @@ export const ReviewsOffForAdmin = meta.story({
 		await expect(canvas.queryByText(/Ask a workspace admin/u)).toBeNull();
 		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
 			"href",
-			"#settings",
+			SETUP_SUMMARY_HREF,
 		);
 	},
 });
@@ -292,14 +310,15 @@ export const ReviewsOffForAdmin = meta.story({
 export const OnRequestOnlyForAdmin = meta.story({
 	args: {
 		readiness: blocked("ON_REQUEST_ONLY"),
-		requestReviewLink: <a href="#activity">Request a review on Activity</a>,
 		adminLinks: ADMIN_LINKS,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Request a review on Activity" })).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: "Request a review on Activity" }),
+		).toHaveAttribute("href", ACTIVITY_HREF);
 		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
 			"href",
-			"#settings",
+			SETUP_SUMMARY_HREF,
 		);
 	},
 });
@@ -309,10 +328,13 @@ export const NoModelForChoiceForAdmin = meta.story({
 	args: { readiness: blocked("NO_MODEL"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/until a workspace admin adds one/u)).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Your AI choice" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Your AI choice" })).toHaveAttribute(
+			"href",
+			AI_CHOICE_HREF,
+		);
 		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
 			"href",
-			"#settings",
+			SETUP_SUMMARY_HREF,
 		);
 	},
 });
@@ -322,7 +344,7 @@ export const NoPracticeForAdmin = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
 			"href",
-			"#settings",
+			SETUP_SUMMARY_HREF,
 		);
 	},
 });
@@ -340,11 +362,12 @@ export const WorkspaceInactiveForAdmin = meta.story({
 export const OnRequestOnly = meta.story({
 	args: {
 		readiness: blocked("ON_REQUEST_ONLY"),
-		requestReviewLink: <a href="#activity">Request a review on Activity</a>,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Reviews here start only on request")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Request a review on Activity" })).toBeVisible();
+		await expect(
+			canvas.getByRole("link", { name: "Request a review on Activity" }),
+		).toHaveAttribute("href", ACTIVITY_HREF);
 	},
 });
 
@@ -361,7 +384,7 @@ export const OutsideReviewScopeForAdmin = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "review scope" })).toHaveAttribute(
 			"href",
-			"#review-scope",
+			REVIEW_SCOPE_HREF,
 		);
 	},
 });
@@ -384,8 +407,11 @@ export const WorkspaceInactive = meta.story({
 export const NoAiForAdmin = meta.story({
 	args: { readiness: blocked("NO_AI"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Change your AI choice" })).toBeVisible();
-		await expect(canvas.queryByRole("link")).toBeNull();
+		await expect(canvas.getByRole("link", { name: "Change your AI choice" })).toHaveAttribute(
+			"href",
+			AI_CHOICE_HREF,
+		);
+		await expect(canvas.queryByRole("link", { name: /setup summary|review scope/u })).toBeNull();
 	},
 });
 
