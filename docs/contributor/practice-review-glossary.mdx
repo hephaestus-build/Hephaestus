@@ -244,6 +244,25 @@ The server records no observation for the refused candidate.
 This refusal establishes neither missing evidence nor a defect in the person's work.
 The [operations guide](/admin/practice-review-operations#the-trace-line) gives the operator's next step.
 
+## Review batch skip reasons
+
+A **review batch skip reason** tells why a scheduled review batch or a backfill advanced past a target without submitting a review.
+`ReviewBatchSkipReason` gives the reasons that a batch can record.
+
+| Reason | Meaning |
+| --- | --- |
+| `BOT_AUTHOR` | A bot is the author of the work. |
+| `BOT_REVIEWER` | A bot is the reviewer of the work. |
+| `GATE_WITHHELD` | The workspace settings stop requested reviews. |
+| `ITEM_INELIGIBLE` | The request refused the work without a more specific batch reason. |
+| `ITEM_NOT_VISIBLE` | Hephaestus can no longer see the work. |
+| `NO_ACTIVE_PRACTICE` | No active practice matches the work, or the AI choice of a reviewed person keeps every model from it. |
+| `OUT_OF_REVIEW_SCOPE` | The work is outside the workspace's review scope. |
+| `PRACTICES_DISABLED` | The workspace has practice reviews off. |
+| `REF_UNSUPPORTED` | The request names a ref other than the default branch for a scan. |
+| `REQUEST_CONFLICT` | A conflict stops the review request. |
+| `SOURCE_UNAVAILABLE` | The request could not read the scan source. |
+
 ## Readiness reasons
 
 A practice with the withheld membership reason `VERSION_UNAVAILABLE` read a submitted version that was withdrawn, erased or expired, or whose item was removed.

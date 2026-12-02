@@ -77,7 +77,7 @@ export const NothingInRange = meta.story({
 });
 
 export const Running = meta.story({
-	args: { batches: [batch({ status: "RUNNING", submittedCount: 40, skippedCount: 12 })] },
+	args: { batches: [batch({ status: "RUNNING", submittedCount: 40 })] },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
 		await expect(args.onChangeStatus).toHaveBeenCalledWith(args.batches[0], "PAUSED");
@@ -90,7 +90,7 @@ export const SomeCouldNotBeRead = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/3 could not be read, so were not reviewed/iu)).toBeVisible();
-		await expect(canvas.getByText(/12 already reviewed/iu)).toBeVisible();
+		await expect(canvas.getByText("12 skipped. 12 with no recorded reason.")).toBeVisible();
 	},
 });
 
@@ -101,7 +101,6 @@ export const PausedOnBudget = meta.story({
 				status: "PAUSED",
 				pauseReason: "BUDGET_EXHAUSTED",
 				submittedCount: 40,
-				skippedCount: 12,
 			}),
 		],
 	},
@@ -128,6 +127,7 @@ export const PausedOnBudget = meta.story({
 			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
 		);
 		await expect(canvas.getByText(/nothing has been skipped/iu)).toBeVisible();
+		await expect(canvas.queryByText(/\d+ skipped\./u)).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Resume" }));
 		await expect(args.onChangeStatus).toHaveBeenCalledWith(args.batches[0], "RUNNING");
 		await expectNoPageOverflow();
@@ -149,7 +149,12 @@ export const WithHistory = meta.story({
 				id: "22222222-2222-2222-2222-222222222222",
 				status: "COMPLETED",
 				submittedCount: 118,
-				skippedCount: 10,
+				skippedCount: 12,
+				skipReasonCounts: [
+					{ reason: "NO_ACTIVE_PRACTICE", count: 7 },
+					{ reason: "OUT_OF_REVIEW_SCOPE", count: 3 },
+					{ reason: "SOURCE_UNAVAILABLE", count: 2 },
+				],
 				finishedAt: new Date("2026-08-06T12:00:00Z"),
 			}),
 			batch({
@@ -158,7 +163,6 @@ export const WithHistory = meta.story({
 				status: "CANCELLED",
 				estimatedItems: 60,
 				submittedCount: 12,
-				skippedCount: 3,
 				finishedAt: new Date("2026-08-05T12:00:00Z"),
 			}),
 		],
@@ -166,6 +170,12 @@ export const WithHistory = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Finished")).toBeVisible();
 		await expect(canvas.getByText("Stopped")).toBeVisible();
+		await expect(canvas.getByText(/7 — No practice could review this work\./u)).toBeVisible();
+		await expect(
+			canvas.getByText(/3 — The work is outside the workspace’s review scope\./u),
+		).toBeVisible();
+		await expect(canvas.getByText(/2 — Hephaestus could not access the source\./u)).toBeVisible();
+		await expect(canvas.getAllByText(/\d+ skipped\./u)).toHaveLength(1);
 	},
 });
 

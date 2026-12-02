@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.CreateReviewBatchRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewBatchDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.ReviewBatchSkipCountDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.dto.UpdateReviewBatchStatusRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBatchPauseReason;
@@ -32,6 +33,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -146,6 +148,7 @@ public class ReviewBatchService {
                 cost == null ? null : decimal(cost.setScale(4, RoundingMode.HALF_UP)),
                 0,
                 0,
+                List.of(),
                 0,
                 references.accounts(batch.getWorkspaceId(), List.of(accountId)).get(accountId),
                 null,
@@ -257,6 +260,10 @@ public class ReviewBatchService {
                 decimal(batch.getEstimatedCostUsd()),
                 batch.getSubmittedCount(),
                 batch.getSkippedCount(),
+                batch.getSkipReasonCounts().entrySet().stream()
+                        .sorted(Map.Entry.comparingByKey())
+                        .map(entry -> new ReviewBatchSkipCountDTO(entry.getKey(), entry.getValue()))
+                        .toList(),
                 batch.getFailedCount(),
                 requestedBy == null ? null : people.get(requestedBy),
                 confirmedBy == null ? null : people.get(confirmedBy),

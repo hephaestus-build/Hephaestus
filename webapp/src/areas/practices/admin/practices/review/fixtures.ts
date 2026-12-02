@@ -79,6 +79,7 @@ export function reviewBatch(overrides: Partial<ReviewBatch> = {}): ReviewBatch {
 		budgetUsd: null,
 		submittedCount: 0,
 		skippedCount: 0,
+		skipReasonCounts: [],
 		failedCount: 0,
 		requestedBy: adaAccount,
 		confirmedBy: null,

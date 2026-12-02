@@ -15115,6 +15115,13 @@ export const ReviewBatchSchema = {
 			type: ["string", "null"],
 			format: "uuid",
 		},
+		skipReasonCounts: {
+			type: "array",
+			description: "Skipped targets by batch skip reason. Older skips may have no recorded reason.",
+			items: {
+				$ref: "#/components/schemas/ReviewBatchSkipCount",
+			},
+		},
 		skippedCount: {
 			type: "integer",
 			format: "int32",
@@ -15159,6 +15166,7 @@ export const ReviewBatchSchema = {
 		"requestedBy",
 		"reviewIds",
 		"scheduleId",
+		"skipReasonCounts",
 		"skippedCount",
 		"startedAt",
 		"status",
@@ -15177,6 +15185,38 @@ export const ReviewBatchOriginSchema = {
 export const ReviewBatchPauseReasonSchema = {
 	type: "string",
 	enum: ["BUDGET_EXHAUSTED", "REVIEW_MODEL_UNBOUND", "WORKSPACE_UNAVAILABLE", "PAUSED_BY_ADMIN"],
+} as const;
+
+export const ReviewBatchSkipCountSchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+			minimum: 1,
+		},
+		reason: {
+			$ref: "#/components/schemas/ReviewBatchSkipReason",
+		},
+	},
+	required: ["count", "reason"],
+} as const;
+
+export const ReviewBatchSkipReasonSchema = {
+	type: "string",
+	enum: [
+		"BOT_AUTHOR",
+		"BOT_REVIEWER",
+		"GATE_WITHHELD",
+		"ITEM_INELIGIBLE",
+		"ITEM_NOT_VISIBLE",
+		"NO_ACTIVE_PRACTICE",
+		"OUT_OF_REVIEW_SCOPE",
+		"PRACTICES_DISABLED",
+		"REF_UNSUPPORTED",
+		"REQUEST_CONFLICT",
+		"SOURCE_UNAVAILABLE",
+	],
 } as const;
 
 export const ReviewBatchStatusSchema = {

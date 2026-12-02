@@ -4580,6 +4580,28 @@ export const zReviewBatchPauseReason = z.enum([
 	"PAUSED_BY_ADMIN",
 ]);
 
+export const zReviewBatchSkipReason = z.enum([
+	"BOT_AUTHOR",
+	"BOT_REVIEWER",
+	"GATE_WITHHELD",
+	"ITEM_INELIGIBLE",
+	"ITEM_NOT_VISIBLE",
+	"NO_ACTIVE_PRACTICE",
+	"OUT_OF_REVIEW_SCOPE",
+	"PRACTICES_DISABLED",
+	"REF_UNSUPPORTED",
+	"REQUEST_CONFLICT",
+	"SOURCE_UNAVAILABLE",
+]);
+
+export const zReviewBatchSkipCount = z.object({
+	count: z
+		.int()
+		.gte(1)
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	reason: zReviewBatchSkipReason,
+});
+
 export const zReviewBatchStatus = z.enum([
 	"AWAITING_CONFIRMATION",
 	"RUNNING",
@@ -4612,6 +4634,7 @@ export const zReviewBatch = z.object({
 	requestedBy: zAccountRef.nullable(),
 	reviewIds: z.array(z.uuid()),
 	scheduleId: z.uuid().nullable(),
+	skipReasonCounts: z.array(zReviewBatchSkipCount),
 	skippedCount: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })

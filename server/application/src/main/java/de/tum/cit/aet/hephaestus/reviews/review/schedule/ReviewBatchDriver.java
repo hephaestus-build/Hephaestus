@@ -114,8 +114,7 @@ public class ReviewBatchDriver {
                 switch (submitter.offer(batch, itemId, remaining.remainingUsd())) {
                     case ReviewBatchSubmitter.SubmissionOutcome.Submitted ignored ->
                         batch.setSubmittedCount(batch.getSubmittedCount() + 1);
-                    case ReviewBatchSubmitter.SubmissionOutcome.Skipped ignored ->
-                        batch.setSkippedCount(batch.getSkippedCount() + 1);
+                    case ReviewBatchSubmitter.SubmissionOutcome.Skipped skipped -> batch.recordSkip(skipped.reason());
                     case ReviewBatchSubmitter.SubmissionOutcome.Deferred ignored -> {
                         batch.setUpdatedAt(clock.instant());
                         batches.save(batch);

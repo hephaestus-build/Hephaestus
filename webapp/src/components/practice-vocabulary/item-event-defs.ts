@@ -93,7 +93,10 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 		"An earlier review of the same work still includes a practice that this event selects, or an earlier automatic review has not started yet. This event is decided again after that review starts, ends or is replaced.",
 	ALREADY_CURRENT:
 		"Every practice that reviews on this event already has a current observation of this work.",
-} satisfies Record<string, string>;
+} satisfies Record<ItemEventReason, string>;
+
+export const UNKNOWN_REVIEW_REQUEST_REASON_SENTENCE =
+	"It did not start, for a reason that this version of Hephaestus does not recognize.";
 
 /** Why a review did not start, or that the reason is one this build does not know. */
 export function itemEventReasonSentence(
@@ -103,11 +106,7 @@ export function itemEventReasonSentence(
 	if (reason === "CONCURRENT_DUPLICATE" && context === "event") {
 		return "An earlier event of the same kind already recorded this version of the work.";
 	}
-	return definitionFor(
-		ITEM_EVENT_REASON_SENTENCES,
-		reason,
-		"It did not start, for a reason that this version of Hephaestus does not recognize.",
-	);
+	return definitionFor(ITEM_EVENT_REASON_SENTENCES, reason, UNKNOWN_REVIEW_REQUEST_REASON_SENTENCE);
 }
 
 // Event discovery determines timestamp precision; shared origins use the review-origin wording.

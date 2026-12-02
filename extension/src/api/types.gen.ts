@@ -7316,6 +7316,10 @@ export type ReviewBatch = {
 	requestedBy: AccountRef | null;
 	reviewIds: Array<string>;
 	scheduleId: string | null;
+	/**
+	 * Skipped targets by batch skip reason. Older skips may have no recorded reason.
+	 */
+	skipReasonCounts: Array<ReviewBatchSkipCount>;
 	skippedCount: number;
 	startedAt: string | null;
 	status: ReviewBatchStatus;
@@ -7332,6 +7336,24 @@ export type ReviewBatchPauseReason =
 	| "REVIEW_MODEL_UNBOUND"
 	| "WORKSPACE_UNAVAILABLE"
 	| "PAUSED_BY_ADMIN";
+
+export type ReviewBatchSkipCount = {
+	count: number;
+	reason: ReviewBatchSkipReason;
+};
+
+export type ReviewBatchSkipReason =
+	| "BOT_AUTHOR"
+	| "BOT_REVIEWER"
+	| "GATE_WITHHELD"
+	| "ITEM_INELIGIBLE"
+	| "ITEM_NOT_VISIBLE"
+	| "NO_ACTIVE_PRACTICE"
+	| "OUT_OF_REVIEW_SCOPE"
+	| "PRACTICES_DISABLED"
+	| "REF_UNSUPPORTED"
+	| "REQUEST_CONFLICT"
+	| "SOURCE_UNAVAILABLE";
 
 export type ReviewBatchStatus =
 	| "AWAITING_CONFIRMATION"
