@@ -135,6 +135,9 @@ AS $function$
                        'runtimeError', diagnosis.typed(turn.value -> 'runtimeError', 'boolean'),
                        'modelFailures', diagnosis.numbers(turn.value -> 'modelFailures'),
                        'modelCallTiming', diagnosis.numbers(turn.value -> 'modelCallTiming'),
+                       'inputTokens', diagnosis.typed(turn.value -> 'inputTokens', 'number'),
+                       'outputTokens', diagnosis.typed(turn.value -> 'outputTokens', 'number'),
+                       'lastPromptTokens', diagnosis.typed(turn.value -> 'lastPromptTokens', 'number'),
                        'stoppedBy', diagnosis.code(turn.value -> 'stoppedBy'))) ORDER BY turn.ord)
             FROM jsonb_array_elements(diagnosis.typed(j.output #> '{runnerDebug,turns}', 'array'))
                      WITH ORDINALITY AS turn (value, ord))
@@ -181,9 +184,10 @@ GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagn
 DO $$
 DECLARE
     -- The one home of the allowlist. Left out on purpose: every JSON column (inputs, captures, outputs, reports,
-    -- checks, details, staged payloads, authorization stamps, call failures), every message or error text, every
-    -- name, description and note, every person and actor reference except who asked for a review, every URL and
-    -- base URL, and every credential.
+    -- checks, details, staged payloads, authorization stamps) except llm_usage_event.call_failure, which a check
+    -- constraint holds to a closed kind and an HTTP status; every message or error text; every name, description
+    -- and note; every model ID, cost and payer; every person and actor reference except who asked for a review;
+    -- every URL and base URL; and every credential.
     allowed CONSTANT jsonb := $allowed$ {
         "agent_run": ["id", "workspace_id", "kind", "band", "concurrency_key", "state", "attempt", "lease_epoch",
             "leased_until", "available_at", "deadline", "stop_reason", "hold_reason", "start_within_seconds",
@@ -241,7 +245,11 @@ DECLARE
             "window_first_token_ms", "window_samples", "created_at", "updated_at"],
         "llm_call_permit": ["id", "pool_id", "workspace_id", "source_id", "attempt", "band", "state", "worker_id",
             "session_rank", "lapsed", "requests", "tokens", "input_tokens", "output_tokens", "acquired_at",
-            "granted_at", "renewed_at", "closed_at"]
+            "granted_at", "renewed_at", "closed_at"],
+        "llm_usage_event": ["id", "workspace_id", "job_type", "source_type", "source_id", "source_attempt",
+            "review_id", "practice_id", "run_id", "lease_epoch", "call_state", "call_failure", "input_tokens",
+            "output_tokens", "cache_read_tokens", "cache_write_tokens", "total_calls", "started_at", "occurred_at",
+            "failed_at"]
     } $allowed$;
     reader CONSTANT oid := 'hephaestus_reader'::regrole;
     allowed_table record;

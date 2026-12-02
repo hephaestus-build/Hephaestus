@@ -48,6 +48,7 @@ class DatabaseReaderDatabaseTest {
                           "modelFailures": {"TIMEOUT": 1, "note": "LEARNER note"},
                           "modelCallTiming": {"timedCalls": 3, "elapsedMs": 900},
                           "stoppedBy": "budget",
+                          "inputTokens": 61000, "outputTokens": 900, "lastPromptTokens": 30500,
                           "refusalReasons": ["LEARNER refusal"], "toolErrorReasons": ["LEARNER tool error"]}]}}""";
 
     /** The reader's current password and last day: a test that runs the script again sets new ones. */
@@ -115,6 +116,8 @@ class DatabaseReaderDatabaseTest {
                     SELECT end_event, end_reason, end_error, turns -> 0 ->> 'practiceSlug' AS practice,
                            (turns -> 0 ->> 'durationMs')::int AS duration_ms, (turns -> 0 ->> 'stoppedBy') AS stopped_by,
                            turns -> 0 -> 'modelFailures' = '{"TIMEOUT": 1}'::jsonb AS failures_by_kind,
+                           (turns -> 0 ->> 'inputTokens')::int AS input_tokens,
+                           (turns -> 0 ->> 'lastPromptTokens')::int AS last_prompt_tokens,
                            turns::text AS turns
                     FROM diagnosis.review_job_runner_timing() WHERE job_id = ?
                     """, JOB_ID);
@@ -125,7 +128,9 @@ class DatabaseReaderDatabaseTest {
                     .containsEntry("practice", "small-commits")
                     .containsEntry("duration_ms", 1200)
                     .containsEntry("stopped_by", "budget")
-                    .containsEntry("failures_by_kind", true);
+                    .containsEntry("failures_by_kind", true)
+                    .containsEntry("input_tokens", 61000)
+                    .containsEntry("last_prompt_tokens", 30500);
             // A free-text end error is dropped, not shortened.
             assertThat(timing.get("end_error")).isNull();
             assertThat(String.valueOf(timing.get("turns")))
@@ -149,6 +154,40 @@ class DatabaseReaderDatabaseTest {
                                     + " ORDER BY connection_id",
                             String.class))
                     .containsExactly("api.example.com", "api.example.org", "none");
+        }
+    }
+
+    /**
+     * The model calls: the reader sums tokens by job, run and practice, and of the text and JSON columns it reads only
+     * the closed codes. The model ID, the costs and the payer stay closed.
+     */
+    @Test
+    void shouldReadTheTokenCountsOfAModelCallButNoTextOrCost() throws SQLException {
+        try (Connection connection = connect(asReader())) {
+            var asReader = jdbc(connection);
+            assertThat(asReader.queryForObject("""
+                            SELECT count(*) FROM (
+                                SELECT source_id, run_id, practice_id, sum(input_tokens), sum(cache_write_tokens),
+                                       sum(cache_read_tokens), sum(output_tokens), sum(total_calls),
+                                       max(occurred_at - started_at), count(call_failure ->> 'kind')
+                                FROM public.llm_usage_event
+                                WHERE call_state IS NOT NULL
+                                GROUP BY source_id, run_id, practice_id) AS calls
+                            """, Long.class)).isNotNull();
+            for (String column : List.of("model", "cost_usd", "cost_bound_usd", "payer_account_id", "pricing_state")) {
+                assertRefused(asReader, "SELECT " + column + " FROM public.llm_usage_event", "42501");
+            }
+        }
+        try (Connection connection = connect(INSTALLED)) {
+            assertThat(jdbc(connection).queryForList("""
+                            SELECT a.attname FROM pg_attribute a
+                            WHERE a.attrelid = 'public.llm_usage_event'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+                              AND a.atttypid IN ('text'::regtype, 'varchar'::regtype, 'bpchar'::regtype,
+                                                 'json'::regtype, 'jsonb'::regtype)
+                              AND has_column_privilege('hephaestus_reader', a.attrelid, a.attnum, 'SELECT')
+                            ORDER BY a.attname
+                            """, String.class))
+                    .containsExactly("call_failure", "call_state", "job_type", "source_type");
         }
     }
 
