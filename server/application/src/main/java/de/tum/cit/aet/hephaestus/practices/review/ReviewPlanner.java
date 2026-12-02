@@ -107,10 +107,11 @@ class ReviewPlanner {
                     .filter(p -> {
                         var d = json.convertValue(p.getCurrentVersion().getDefinition(), PracticeDefinition.class);
                         if (d.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return false;
-                        // A practice of the repository itself joins a scan only when the request names it, as a setup
-                        // does: a scan that names no practice reviews the files (ADR 0167 decision 5).
+                        // A practice of the repository itself joins a scan only when a setup names it. A scan from the
+                        // Scans page reviews the files, as before (ADR 0167 decision 5).
                         return d.scan() != null
-                                || (p.getKind().value().equals("scm.repository")
+                                || (request.setupId() != null
+                                        && p.getKind().value().equals("scm.repository")
                                         && request.practiceIds().contains(p.getId()));
                     })
                     .filter(p -> request.practiceIds().isEmpty()

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -36,7 +37,8 @@ class PracticeScriptInputsTest extends BaseUnitTest {
 
     @Test
     void shouldKeepExplicitNobodyForAScanEvenWhenTheItemPracticeHasAnAuthor() {
-        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        var assignment =
+                RuntimeReviewTestData.atLevel(RuntimeReviewTestData.assignment(5L, null), PracticeLevel.MEMBER);
         var files = new PracticeScriptInputs(mapper)
                 .stage(
                         RuntimeReviewTestData.review(ReviewKind.SCAN, assignment),
@@ -48,6 +50,22 @@ class PracticeScriptInputsTest extends BaseUnitTest {
         assertThat(input.path("about").isNull()).isTrue();
         assertThat(input.path("scope").path("kind").asString()).isEqualTo("SCAN");
         assertThat(input.path("scope").has("baseVersion")).isFalse();
+    }
+
+    /** A scan's practice of the item itself runs as the item's review, about nobody, as each scan pair is. */
+    @Test
+    void shouldScopeAPracticeOfTheItemItselfInAScanToTheItem() {
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        var files = new PracticeScriptInputs(mapper)
+                .stage(
+                        RuntimeReviewTestData.review(ReviewKind.SCAN, assignment),
+                        assignment,
+                        mapper.createObjectNode(),
+                        Instant.EPOCH,
+                        null);
+        var input = mapper.readTree(files.values().iterator().next());
+        assertThat(input.path("scope").path("kind").asString()).isEqualTo("ITEM");
+        assertThat(input.path("about").isNull()).isTrue();
     }
 
     @Test

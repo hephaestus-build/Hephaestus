@@ -1,4 +1,4 @@
 ---
 ---
 
-No change for operators or people yet. A review setup can now review the repository itself beside its files, but no route or schedule starts a setup review yet. A scan started from the Scans page reviews the files only, as before.
+No change for operators or people yet. A review setup can review the repository itself beside its files, but no route starts a setup review yet, and the setup scheduler is off unless an operator turns it on. A scan started from the Scans page reviews the files only, as before.

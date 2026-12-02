@@ -193,10 +193,13 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         var withheld = review(request(refused, refusedSetup, ReviewOrigin.REQUEST, UUID.randomUUID(), null));
 
         assertThat(awaitClosed(withheld)).as("%s", sandbox.calls).containsEntry("status", "PARTIAL");
-        assertThat(pairs(withheld, refusedMerge)).singleElement().satisfies(pair -> {
-            assertThat(pair).containsEntry("state", "WITHHELD").containsEntry("outcome", null);
-            assertThat(pair.get("reason")).isNotNull();
-        });
+        assertThat(pairs(withheld, refusedMerge))
+                .as("the cited rule is no source that the capture holds")
+                .singleElement()
+                .satisfies(pair -> assertThat(pair)
+                        .containsEntry("state", "WITHHELD")
+                        .containsEntry("reason", "malformed_candidate")
+                        .containsEntry("outcome", null));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM result WHERE workspace_id = ? AND practice_id = ?",
                         Long.class,
@@ -266,18 +269,25 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         assertThat(reviews(upstream.workspace(), setup)).isEmpty();
     }
 
-    /** Today's scan, which names no practice, reviews the files only: a practice of the repository waits for a setup. */
+    /**
+     * A scan from the Scans page reviews the files only, as before, whether it names no practice or names a practice of
+     * the repository: such a practice waits for a setup.
+     */
     @Test
-    void shouldLeaveAPracticeOfTheRepositoryOutOfAScanThatNamesNoPractice() throws Exception {
+    void shouldLeaveAPracticeOfTheRepositoryOutOfAScanThatNoSetupStarts() throws Exception {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
         var files = filePractice(upstream);
-        repositoryPractice(upstream.workspace(), "merge-rule");
+        var merge = repositoryPractice(upstream.workspace(), "merge-rule");
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
-        var scan = scan(upstream, false);
+        var unnamed = scan(upstream, false);
+        assertThat(awaitClosed(unnamed)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        var named = scan(upstream, false, files, merge);
+        assertThat(awaitClosed(named)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
-        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        assertThat(levels(scan)).containsExactly(files.getId() + " MEMBER");
+        assertThat(levels(unnamed)).containsExactly(files.getId() + " MEMBER");
+        assertThat(levels(named)).containsExactly(files.getId() + " MEMBER");
+        assertThat(sandbox.judged).extracting(Judged::practiceSlug).containsOnly("clear-files");
     }
 
     @Test

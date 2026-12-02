@@ -59,6 +59,19 @@ public final class RuntimeReviewTestData {
                 practice);
     }
 
+    /** {@code assignment} with its practice at {@code level}: a file of a scan, or the item itself. */
+    public static ReviewAssignmentSnapshot atLevel(ReviewAssignmentSnapshot assignment, PracticeLevel level) {
+        var p = assignment.practice();
+        return new ReviewAssignmentSnapshot(
+                assignment.id(),
+                assignment.item(),
+                assignment.version(),
+                assignment.developerId(),
+                assignment.practiceSlug(),
+                new PinnedPractice(
+                        p.practiceId(), p.practiceVersionId(), p.definition(), p.reviewDigest(), p.method(), level));
+    }
+
     public static ReviewSnapshot review(ReviewKind kind, ReviewAssignmentSnapshot assignment) {
         return new ReviewSnapshot(
                 REVIEW, 1, ITEM, kind, assignment.version(), ReviewOrigin.REQUEST, 1, List.of(assignment.practice()));
