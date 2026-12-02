@@ -137,10 +137,13 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     @Test
     void shouldReadBackOnlyTheWindowWhenThePreviousRunReadEverything() throws Exception {
         configured();
+        stored = NOW.minus(Duration.ofHours(30));
         SettableClock clock = new SettableClock(NOW);
         GitHubWebhookRedelivery job = jobAt(clock);
         respond(deliveries(delivery(43, "fine", 1, 202)), null);
         job.redeliverFailed();
+
+        assertThat(stored).isEqualTo(NOW.minus(GitHubWebhookRedelivery.WINDOW));
 
         clock.set(NOW.plus(GitHubWebhookRedelivery.INTERVAL));
         respond(
@@ -310,6 +313,38 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                         .timeGauge()
                         .value(TimeUnit.HOURS))
                 .isEqualTo(30);
+    }
+
+    @Test
+    void shouldRedeliverAnOlderFailureWhenTheNextScanCompletes() throws Exception {
+        configured();
+        stored = NOW.minus(Duration.ofHours(30));
+        // The start takes the first clock reading, then the job starts one page read per minute.
+        int newerPages = Math.toIntExact(GitHubWebhookRedelivery.RUN_BUDGET.toMinutes()) - 1;
+        respondNewerDeliveryPages(newerPages);
+
+        jobAt(new MinutePerReading(NOW)).redeliverFailed();
+
+        assertThat(github.getRequestCount()).isEqualTo(newerPages);
+        assertThat(outcome("truncated")).isOne();
+
+        respondNewerDeliveryPages(newerPages);
+        respond(
+                deliveries(
+                        redelivery(211, "recovered", 179, 202),
+                        delivery(212, "missed", 180, 503),
+                        delivery(213, "recovered", 181, 503)),
+                null);
+        github.enqueue(new MockResponse.Builder().code(202).build());
+
+        jobAt(Clock.fixed(NOW.plus(GitHubWebhookRedelivery.INTERVAL), ZoneOffset.UTC)).redeliverFailed();
+
+        int listRequests = 2 * newerPages + 1;
+        assertThat(github.getRequestCount()).isEqualTo(listRequests + 1);
+        for (int i = 0; i < listRequests; i++) github.takeRequest();
+        RecordedRequest retry = github.takeRequest();
+        assertThat(retry.getMethod()).isEqualTo("POST");
+        assertThat(retry.getTarget()).isEqualTo("/app/hook/deliveries/212/attempts");
     }
 
     @Test
@@ -691,6 +726,14 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 .tag("outcome", outcome)
                 .counter()
                 .count();
+    }
+
+    private void respondNewerDeliveryPages(int count) {
+        for (int page = 1; page <= count; page++) {
+            respond(
+                    deliveries(delivery(100 + page, "newer-" + page, page, 202)),
+                    "<" + github.url("/app/hook/deliveries?per_page=100&cursor=page" + (page + 1)) + ">; rel=\"next\"");
+        }
     }
 
     private void respond(String body, @Nullable String link) {
