@@ -70,6 +70,18 @@ class ExportPendingAnswerRedactionMigrationTest {
                     .as("the resume expires the ready export of the account that has a conversation there now")
                     .containsExactly("978003:EXPIRED", "978007:EXPIRED");
 
+            // An export still being generated at an admission is named too, so the admission waits for its fence.
+            PracticeMigrationFixture.execute(
+                    owner,
+                    "INSERT INTO account_export(account_id,status,expires_at)"
+                            + " VALUES (978003,'PROCESSING',now() + interval '1 day')");
+            assertThat(PracticeMigrationFixture.column(
+                            owner,
+                            "SELECT CAST(o.account_id AS text) FROM public.erasure_export_owners((SELECT"
+                                    + " CAST(selections_json AS jsonb) FROM person_data_request WHERE id='" + REQUEST
+                                    + "')) AS o(account_id)"))
+                    .contains("978003");
+
             assertThatThrownBy(() -> liquibase.rollback(1, new Contexts("prod"), new LabelExpression()))
                     .as("the data correction cannot be rolled back")
                     .isInstanceOf(LiquibaseException.class);

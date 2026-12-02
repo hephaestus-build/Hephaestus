@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1796194500388-1" author="hephaestus">
-        <comment>An erasure's last step redacts every answer after a tool result that can copy anyone's data in each workspace it selected (#5668). A ready export of an account with a conversation there can hold such answers, and a stopped erasure can wait without bound. So at admission those ready exports expire too, under the owner's export fence. The branch starts from the ready exports, so it reads few rows.</comment>
+        <comment>An erasure's last step redacts every answer after a tool result that can copy anyone's data in each workspace it selected (#5668). A ready export of an account with a conversation there can hold such answers, and a stopped erasure can wait without bound. So at admission those ready exports expire too, under the owner's export fence. The branch also names an owner whose export is still being generated, so the admission waits for that generation and expires what it publishes. It starts from the open exports, so it reads few rows.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION public.erasure_export_owners(selections jsonb) RETURNS SETOF bigint
     LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
@@ -30,7 +30,7 @@ CREATE OR REPLACE FUNCTION public.erasure_export_owners(selections jsonb) RETURN
                         FROM jsonb_array_elements(COALESCE(selections -> 'feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
         UNION
         SELECT x.account_id FROM public.account_export x
-        WHERE x.status = 'READY' AND EXISTS (
+        WHERE x.status IN ('PENDING', 'PROCESSING', 'READY') AND EXISTS (
             SELECT 1 FROM public.conversation c
             WHERE c.account_id = x.account_id
               AND c.workspace_id IN (
@@ -78,8 +78,10 @@ $$;
     </changeSet>
     <changeSet id="1796194500388-2" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="account_export" columnName="account_id"/>
             <columnExists tableName="account_export" columnName="status"/>
             <columnExists tableName="account_export" columnName="payload"/>
+            <columnExists tableName="conversation" columnName="account_id"/>
             <columnExists tableName="conversation" columnName="workspace_id"/>
             <columnExists tableName="person_data_request" columnName="state"/>
             <columnExists tableName="person_data_request" columnName="selections_json"/>
