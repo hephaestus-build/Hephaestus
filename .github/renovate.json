@@ -520,6 +520,7 @@
 		"groupName": null
 	},
 	"ignorePaths": ["**/node_modules/**", "**/target/**", "**/dist/**", "**/build/**"],
+	"rebaseWhen": "conflicted",
 	"prConcurrentLimit": 2,
 	"branchConcurrentLimit": 2,
 	"prHourlyLimit": 2,
