@@ -5,14 +5,14 @@
 		{
 			"name": "victoria-metrics",
 			"repository": "docker.io/victoriametrics/victoria-metrics",
-			"tag": "v1.156.0",
-			"digest": "sha256:da8a90ac0912f16589be2b96a6441a2fca4bca415c83783d972d92e3b5b66970"
+			"tag": "v1.156.0-scratch",
+			"digest": "sha256:be0353bced62103ae01f72cf33240b8003a496a452a193e2409120ce31763872"
 		},
 		{
 			"name": "vmalert",
 			"repository": "docker.io/victoriametrics/vmalert",
-			"tag": "v1.156.0",
-			"digest": "sha256:4fea7d1a888d4db4ff18804434ef0f3ca8eb6482e289c50d32001c2db218287c"
+			"tag": "v1.156.0-scratch",
+			"digest": "sha256:e1ee6661c4c2f5fe811090a03069a9b8b75f55c137d7892acd2197dba34ec47b"
 		},
 		{
 			"name": "alertmanager",
