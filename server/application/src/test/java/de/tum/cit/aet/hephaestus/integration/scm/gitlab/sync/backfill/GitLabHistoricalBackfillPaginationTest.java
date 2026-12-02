@@ -154,8 +154,11 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
         history.cursor = "A";
         history.pages.put(
                 "A",
-                history.response(null, false, null, List.of(GraphQlResponses.error(
-                        "Read failed", "project", kind.connection, "nodes"))));
+                history.response(
+                        null,
+                        false,
+                        null,
+                        List.of(GraphQlResponses.error("Read failed", "project", kind.connection, "nodes"))));
 
         history.assertFailedResume(new PageRequest("A", 30));
         assertThat(history.storedIds).isEmpty();
@@ -190,7 +193,8 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
 
     private enum Kind {
         ISSUE("issues", "Issue", "GetProjectIssuesHistorical", SyncCursorKind.ISSUE),
-        MERGE_REQUEST("mergeRequests", "MergeRequest", "GetProjectMergeRequestsHistorical", SyncCursorKind.PULL_REQUEST);
+        MERGE_REQUEST(
+                "mergeRequests", "MergeRequest", "GetProjectMergeRequestsHistorical", SyncCursorKind.PULL_REQUEST);
 
         private final String connection;
         private final String globalIdType;
@@ -234,25 +238,40 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
 
             when(targets.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
                     .thenAnswer(invocation -> Optional.of(new SyncSession(
-                            SCOPE_ID, "acme", "Acme", "acme", null, null, List.of(target()),
+                            SCOPE_ID,
+                            "acme",
+                            "Acme",
+                            "acme",
+                            null,
+                            null,
+                            List.of(target()),
                             new SyncContext(SCOPE_ID, "acme", "Acme", null))));
             lenient().when(targets.findSyncTargetById(TARGET_ID)).thenAnswer(invocation -> Optional.of(target()));
             when(targets.getSyncTargetsForScope(SCOPE_ID)).thenAnswer(invocation -> List.of(target()));
             if (kind == Kind.ISSUE) {
-                lenient().doAnswer(invocation -> {
-                    updateCheckpoint(invocation.getArgument(1), invocation.getArgument(2));
-                    return null;
-                }).when(targets).updateIssueBackfillState(eq(TARGET_ID), any(), any(), any());
+                lenient()
+                        .doAnswer(invocation -> {
+                            updateCheckpoint(invocation.getArgument(1), invocation.getArgument(2));
+                            return null;
+                        })
+                        .when(targets)
+                        .updateIssueBackfillState(eq(TARGET_ID), any(), any(), any());
             } else {
-                lenient().doAnswer(invocation -> {
-                    updateCheckpoint(invocation.getArgument(1), invocation.getArgument(2));
-                    return null;
-                }).when(targets).updatePullRequestBackfillState(eq(TARGET_ID), any(), any(), any());
+                lenient()
+                        .doAnswer(invocation -> {
+                            updateCheckpoint(invocation.getArgument(1), invocation.getArgument(2));
+                            return null;
+                        })
+                        .when(targets)
+                        .updatePullRequestBackfillState(eq(TARGET_ID), any(), any(), any());
             }
-            lenient().doAnswer(invocation -> {
-                cursor = invocation.getArgument(2);
-                return null;
-            }).when(targets).updateSyncCursor(eq(TARGET_ID), eq(kind.cursorKind), nullable(String.class));
+            lenient()
+                    .doAnswer(invocation -> {
+                        cursor = invocation.getArgument(2);
+                        return null;
+                    })
+                    .when(targets)
+                    .updateSyncCursor(eq(TARGET_ID), eq(kind.cursorKind), nullable(String.class));
 
             var provider = mock(GitLabGraphQlClientProvider.class);
             when(provider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
@@ -267,20 +286,34 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
 
             var handler = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
             var properties = new GitLabProperties(
-                    "https://gitlab.example.test", Duration.ofSeconds(30), Duration.ofSeconds(60),
-                    Duration.ZERO, Duration.ofMinutes(5));
+                    "https://gitlab.example.test",
+                    Duration.ofSeconds(30),
+                    Duration.ofSeconds(60),
+                    Duration.ZERO,
+                    Duration.ofMinutes(5));
             service = new GitLabHistoricalBackfillService(
-                    targets, repositories, actors,
+                    targets,
+                    repositories,
+                    actors,
                     kind == Kind.ISSUE ? issueReader(provider, handler, properties, admission) : null,
                     kind == Kind.MERGE_REQUEST ? mergeRequestReader(provider, handler, properties, admission) : null,
-                    new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15,
-                            new BackfillProperties(true, 50, 100, 60), new FilterProperties(Set.of(), Set.of())),
-                    mock(ActivityLedgerRepair.class), mock(PullRequestRepository.class), mock(IssueRepository.class),
+                    new SyncSchedulerProperties(
+                            true,
+                            7,
+                            "0 0 3 * * *",
+                            15,
+                            new BackfillProperties(true, 50, 100, 60),
+                            new FilterProperties(Set.of(), Set.of())),
+                    mock(ActivityLedgerRepair.class),
+                    mock(PullRequestRepository.class),
+                    mock(IssueRepository.class),
                     admission);
         }
 
         private GitLabIssueSyncService issueReader(
-                GitLabGraphQlClientProvider provider, GitLabGraphQlResponseHandler handler, GitLabProperties properties,
+                GitLabGraphQlClientProvider provider,
+                GitLabGraphQlResponseHandler handler,
+                GitLabProperties properties,
                 GitLabProjectAdmission admission) {
             var processor = mock(GitLabIssueProcessor.class);
             lenient().when(processor.processFromSync(any(), any())).thenAnswer(invocation -> {
@@ -288,12 +321,14 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                 storedIds.add(Objects.requireNonNull(data.globalId()));
                 return new Issue();
             });
-            return new GitLabIssueSyncService(provider, handler, processor, mock(GitLabNoteSyncService.class),
-                    properties, admission);
+            return new GitLabIssueSyncService(
+                    provider, handler, processor, mock(GitLabNoteSyncService.class), properties, admission);
         }
 
         private GitLabMergeRequestSyncService mergeRequestReader(
-                GitLabGraphQlClientProvider provider, GitLabGraphQlResponseHandler handler, GitLabProperties properties,
+                GitLabGraphQlClientProvider provider,
+                GitLabGraphQlResponseHandler handler,
+                GitLabProperties properties,
                 GitLabProjectAdmission admission) {
             var processor = mock(GitLabMergeRequestProcessor.class);
             lenient().when(processor.processFromSync(any(), any())).thenAnswer(invocation -> {
@@ -303,9 +338,15 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                 pullRequest.setDiscussionReadWhole(true);
                 return pullRequest;
             });
-            return new GitLabMergeRequestSyncService(provider, handler, processor,
-                    mock(GitLabDiscussionSyncService.class), mock(GitLabClosingIssueClient.class), properties,
-                    mock(GitLabApprovalClient.class), admission);
+            return new GitLabMergeRequestSyncService(
+                    provider,
+                    handler,
+                    processor,
+                    mock(GitLabDiscussionSyncService.class),
+                    mock(GitLabClosingIssueClient.class),
+                    properties,
+                    mock(GitLabApprovalClient.class),
+                    admission);
         }
 
         private int runPass() {
@@ -347,11 +388,15 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             assertThat(checkpoint).isEqualTo(3);
             assertThat(cursor).isEqualTo("A");
             String subject = kind == Kind.ISSUE ? "issue" : "merge request";
-            verify(targets).updateSyncError(TARGET_ID, SyncPass.HISTORICAL_BACKFILL, "Historical " + subject + " backfill aborted");
+            verify(targets)
+                    .updateSyncError(
+                            TARGET_ID, SyncPass.HISTORICAL_BACKFILL, "Historical " + subject + " backfill aborted");
         }
 
         private List<String> ids(int newestIid, int count) {
-            return IntStream.range(0, count).mapToObj(index -> globalId(newestIid - index)).toList();
+            return IntStream.range(0, count)
+                    .mapToObj(index -> globalId(newestIid - index))
+                    .toList();
         }
 
         private String globalId(int iid) {
@@ -359,11 +404,22 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
         }
 
         private ClientGraphQlResponse page(int newestIid, int count, boolean hasNext, @Nullable String endCursor) {
-            var nodes = IntStream.range(0, count).mapToObj(index -> {
-                int iid = newestIid - index;
-                return Map.of("id", globalId(iid), "iid", Integer.toString(iid), "title", "Work item " + iid,
-                        "state", "opened", "userNotesCount", 0);
-            }).toList();
+            var nodes = IntStream.range(0, count)
+                    .mapToObj(index -> {
+                        int iid = newestIid - index;
+                        return Map.of(
+                                "id",
+                                globalId(iid),
+                                "iid",
+                                Integer.toString(iid),
+                                "title",
+                                "Work item " + iid,
+                                "state",
+                                "opened",
+                                "userNotesCount",
+                                0);
+                    })
+                    .toList();
             return response(nodes, hasNext, endCursor, List.of());
         }
 

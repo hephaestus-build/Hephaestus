@@ -394,7 +394,8 @@ public class GitLabIssueSyncService {
 
                 remaining -= nodes.size();
 
-                lastPage = Objects.requireNonNull(page.field("project.issues.pageInfo").toEntity(GitLabPageInfo.class));
+                lastPage = Objects.requireNonNull(
+                        page.field("project.issues.pageInfo").toEntity(GitLabPageInfo.class));
                 if (!lastPage.hasNextPage()) break;
 
                 String nextCursor = lastPage.endCursor();

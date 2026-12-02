@@ -15,10 +15,6 @@ import org.jspecify.annotations.Nullable;
  */
 public record BackfillBatchResult(
         int count, int minIid, int maxIid, @Nullable String nextCursor, boolean complete, boolean aborted) {
-    public static BackfillBatchResult empty() {
-        return new BackfillBatchResult(0, -1, -1, null, true, false);
-    }
-
     public static BackfillBatchResult abortedWithError() {
         return new BackfillBatchResult(0, -1, -1, null, false, true);
     }
