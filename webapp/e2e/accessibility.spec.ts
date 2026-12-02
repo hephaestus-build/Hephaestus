@@ -227,6 +227,28 @@ for (const [group, test, surfaces] of [
 	});
 }
 
+/**
+ * A scroll that names no behaviour, or names `auto`, takes the root's `scroll-behavior` (CSSOM View).
+ * The root glides only for a reader who has not asked for reduced motion, so every such scroll in
+ * the app jumps for one who has (SC 2.3.3).
+ */
+for (const [reducedMotion, rootBehavior] of [
+	["reduce", "auto"],
+	["no-preference", "smooth"],
+] as const) {
+	publicTest.describe(`with reduced motion "${reducedMotion}"`, () => {
+		publicTest.use({ reducedMotion });
+
+		publicTest(`the page scrolls with "${rootBehavior}" behaviour`, async ({ page }) => {
+			await open(page, "/");
+			const behavior = await page.evaluate(
+				() => getComputedStyle(document.documentElement).scrollBehavior,
+			);
+			expect(behavior).toBe(rootBehavior);
+		});
+	});
+}
+
 interface FocusStop {
 	label: string;
 	/** Name and position together, so the same control twice in a row is told from two like it. */

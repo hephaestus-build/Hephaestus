@@ -1,4 +1,4 @@
-import type { Decorator } from "@storybook/react-vite";
+import type { Decorator, StoryContext } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
@@ -1010,6 +1010,73 @@ export const OpensWithoutMotion = meta.story({
 		);
 		await expect(smooth).toStrictEqual([]);
 		await expect(viewport).toBeVisible();
+	},
+});
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+/**
+ * Sets the reader's motion preference for one story: the reduced-motion query then reads `all`, which
+ * always matches, or `not all`, which never does. Every other query keeps the browser's answer.
+ */
+function withMotionPreference(reduceMotion: boolean) {
+	return () => {
+		scrollTo = spyOn(HTMLElement.prototype, "scrollTo");
+		const matchMedia = window.matchMedia.bind(window);
+		const preference = reduceMotion ? "all" : "not all";
+		const media = spyOn(window, "matchMedia").mockImplementation((query: string) =>
+			matchMedia(query === REDUCED_MOTION ? preference : query),
+		);
+		return () => {
+			scrollTo?.mockRestore();
+			media.mockRestore();
+		};
+	};
+}
+
+/** Clicks Jump to latest and returns the behaviour of each scroll the click started. */
+async function jumpToLatest({ canvas, userEvent }: Pick<StoryContext, "canvas" | "userEvent">) {
+	const viewport = canvas.getByRole("region", { name: "Your conversation" });
+	await waitFor(async () => {
+		await expect(viewport).toBeVisible();
+	});
+	const jump = canvas.getByRole("button", { name: "Jump to latest" });
+	await waitFor(async () => {
+		await expect(jump).toHaveAttribute("data-active", "true");
+	});
+	const before = scrollTo?.mock.calls.length ?? 0;
+	await userEvent.click(jump);
+	const behaviors = (scrollTo?.mock.calls ?? [])
+		.slice(before)
+		.map(([options]) => (isRecord(options) ? options.behavior : undefined));
+	return { viewport, behaviors };
+}
+
+const distanceFromEnd = (viewport: HTMLElement) =>
+	viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+
+/** Jump to latest glides to the end for a reader who has not asked for reduced motion. */
+export const JumpToLatestGlides = meta.story({
+	beforeEach: withMotionPreference(false),
+	decorators: SHORT_VIEW,
+	play: async (context) => {
+		const { viewport, behaviors } = await jumpToLatest(context);
+		await expect(behaviors[0]).toBe("smooth");
+		await waitFor(async () => {
+			await expect(distanceFromEnd(viewport)).toBeLessThanOrEqual(1);
+		});
+	},
+});
+
+/** Under reduced motion, Jump to latest lands at the end at once, with no glide (SC 2.3.3). */
+export const JumpToLatestUnderReducedMotion = meta.story({
+	beforeEach: withMotionPreference(true),
+	decorators: SHORT_VIEW,
+	play: async (context) => {
+		const { viewport, behaviors } = await jumpToLatest(context);
+		await expect(behaviors[0]).toBe("instant");
+		await expect(behaviors).not.toContain("smooth");
+		await expect(distanceFromEnd(viewport)).toBeLessThanOrEqual(1);
 	},
 });
 
