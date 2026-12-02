@@ -53,6 +53,7 @@ import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { carriedSearchParams, nonEmpty, useSearchState } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
+import { invalidateActivityVisibilityReads } from "@/runtime/tanstack-query/invalidate-activity-visibility-reads";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 /** The reads that list an account among the people or the automation. */
@@ -60,9 +61,6 @@ const ACTIVITY_READS = new Set(["getActivityPeople", "getActivityPerson"]);
 
 /** Where an account's classification is filed while it saves; the workspace follows it. */
 const AUTOMATION_MUTATION_KEY = ["activity-automation"] as const;
-
-/** Hiding takes a person out of the timeline as well. */
-const HIDING_READS = new Set([...ACTIVITY_READS, "getActivityWork"]);
 
 /**
  * One hide, or its Undo, with the person it is about as the level named them. The person is for
@@ -205,7 +203,7 @@ function WorkspaceActivity() {
 		},
 		onSuccess: async (_data, { request, subject }) => {
 			const submitted = { path: { workspaceSlug: request.path.workspaceSlug } };
-			await invalidateWorkspaceReads(queryClient, submitted.path.workspaceSlug, HIDING_READS);
+			await invalidateActivityVisibilityReads(queryClient, submitted.path.workspaceSlug);
 			void queryClient.invalidateQueries({ queryKey: listHiddenContributorsQueryKey(submitted) });
 			const description = inWorkspace(submitted.path.workspaceSlug);
 			if (request.query.hidden) {

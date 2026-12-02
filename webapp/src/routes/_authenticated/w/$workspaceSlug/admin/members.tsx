@@ -40,6 +40,7 @@ import { hasText } from "@/lib/text";
 import type { WorkspaceRole } from "@/lib/workspace-roles";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { invalidateActivityVisibilityReads } from "@/runtime/tanstack-query/invalidate-activity-visibility-reads";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 import { prefetchPageRead } from "@/runtime/tanstack-query/prefetch-page-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -156,13 +157,11 @@ function AdminMembersContainer() {
 	});
 	const toggleHidden = useMutation({
 		...setMemberHiddenMutation(),
-		onSuccess: (_data, variables) => {
-			void queryClient.invalidateQueries({ queryKey: membersKey });
-			void queryClient.invalidateQueries({
-				queryKey: getUsersWithTeamsQueryKey({
-					path: { workspaceSlug: variables.path.workspaceSlug },
-				}),
-			});
+		onSuccess: (_data, { path: { workspaceSlug: submitted } }) => {
+			const workspace = { path: { workspaceSlug: submitted } };
+			void queryClient.invalidateQueries({ queryKey: listMembershipsQueryKey(workspace) });
+			void queryClient.invalidateQueries({ queryKey: getUsersWithTeamsQueryKey(workspace) });
+			void invalidateActivityVisibilityReads(queryClient, submitted);
 		},
 		onError: (error) => {
 			toast.error("We could not update visibility in workspace activity", {

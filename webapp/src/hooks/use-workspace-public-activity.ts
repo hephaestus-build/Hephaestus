@@ -25,6 +25,7 @@ import { panelState } from "@/components/common/panel-state";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { problemDetailOf } from "@/lib/problem-detail";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { invalidateActivityVisibilityReads } from "@/runtime/tanstack-query/invalidate-activity-visibility-reads";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /**
@@ -74,6 +75,7 @@ export function useWorkspacePublicActivity({
 		onSuccess: (_data, { path: { workspaceSlug: submitted } }) => {
 			const workspace = { path: { workspaceSlug: submitted } };
 			void queryClient.invalidateQueries({ queryKey: listHiddenContributorsQueryKey(workspace) });
+			void invalidateActivityVisibilityReads(queryClient, submitted);
 			toast.success("Shown in activity again", { description: inWorkspace(submitted) });
 		},
 		onError: (error, { path: { workspaceSlug: submitted } }) =>
