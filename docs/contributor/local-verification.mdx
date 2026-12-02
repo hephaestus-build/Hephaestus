@@ -267,6 +267,9 @@ their inputs and cached outputs.
 Vite does not cache a second verdict over the Java build. The scoped
 commands `format:java:check` and `lint:java` use the same native tasks. Test execution remains uncached.
 
+`gate:server` and the Java check of the pre-push hook run Gradle with `--continue`.
+Thus, one run reports each formatting, PMD and architecture failure that another failure does not block.
+
 Gradle reports individual deprecations through `org.gradle.warning.mode=all`. The pinned
 [GraphQL code-generation plugin](https://github.com/kobylynskyi/graphql-java-codegen/blob/v5.10.0/plugins/gradle/graphql-java-codegen-gradle-plugin/src/main/java/io/github/kobylynskyi/graphql/codegen/gradle/GraphQLCodegenGradleTask.java#L1022)
 still exposes nullable `Boolean isX()` properties that Gradle 10 will stop recognizing. This needs
