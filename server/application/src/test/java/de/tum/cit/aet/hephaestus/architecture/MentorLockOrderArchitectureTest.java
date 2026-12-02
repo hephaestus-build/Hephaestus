@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
+import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptCredential;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
@@ -24,6 +27,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -32,7 +36,7 @@ import org.springframework.data.jpa.repository.Query;
 /**
  * The dispatch grant and the commit lock a mentor request before its attempt (MENTOR-RUNTIME-CONTRACT.md § Attempt
  * proofs). A statement that row-locks both leaves their order to the query plan, so none may. A method that locks
- * both takes the request first.
+ * both takes the request first. A connection transition takes the Slack binding guard before it erases or writes.
  */
 class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final String REQUEST = "mentor_request";
@@ -102,6 +106,30 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                                 .getFullName());
     }
 
+    /**
+     * Every connection transition takes the Slack binding guard right after the lifecycle lock, before a disconnect's
+     * erasure and before its own write (#5545). The dispatch fence takes the guard before the provider store and the
+     * mentor rows, so a transition that erased first could deadlock with it.
+     */
+    @Test
+    void shouldTakeTheBindingGuardBeforeATransitionErasesOrWrites() {
+        JavaMethod transition = classes.get(ConnectionService.class)
+                .getMethod(
+                        "applyTransition",
+                        Connection.class,
+                        ConnectionService.TransitionRequest.class,
+                        Consumer.class,
+                        boolean.class,
+                        boolean.class);
+        int guard = firstCall(transition, ConnectionRepository.class, "lockBindingGuard");
+        assertThat(guard)
+                .as("the guard comes before the erasure")
+                .isLessThan(firstCall(transition, Consumer.class, "accept"));
+        assertThat(guard)
+                .as("the guard comes before the transition's write")
+                .isLessThan(firstCall(transition, ConnectionRepository.class, "save"));
+    }
+
     @Test
     void shouldReadTheLockedTablesOfAStatement() {
         assertThat(locked("SELECT 1 FROM mentor_attempt a JOIN mentor_request r ON r.id = a.request_id FOR UPDATE"))
@@ -114,6 +142,19 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 .containsExactly(ATTEMPT);
         assertThat(locked("INSERT INTO mentor_attempt(id) SELECT r.id FROM mentor_request r"))
                 .isEmpty();
+    }
+
+    /** The line of the method's first call of {@code name} on {@code owner}. */
+    private static int firstCall(JavaMethod method, Class<?> owner, String name) {
+        OptionalInt line = method.getMethodCallsFromSelf().stream()
+                .filter(call -> call.getTargetOwner().isEquivalentTo(owner)
+                        && call.getName().equals(name))
+                .mapToInt(JavaMethodCall::getLineNumber)
+                .min();
+        assertThat(line)
+                .as("%s calls %s.%s", method.getFullName(), owner.getSimpleName(), name)
+                .isPresent();
+        return line.getAsInt();
     }
 
     /** The line of the method's first call that row-locks the table, if any. */

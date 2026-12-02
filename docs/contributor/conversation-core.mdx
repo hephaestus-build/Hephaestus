@@ -242,6 +242,10 @@ Any write of the row holds it, also an unrelated edit such as a profile change.
 `LocalMentorAuthorization` reads a held guard again after a short pause, at most three times, and then answers busy.
 Busy is not a refusal: the caller rolls back and runs the work again later.
 
+A connection transition locks the binding guard right after the lifecycle lock of the connection, before a disconnect erases anything.
+The dispatch fence also takes the guard first, before the provider store and the mentor rows.
+So the two never wait for each other in a cycle.
+
 `mentor_authority_busy_total` counts a held guard that a later read found free (`recovered`) and one that stayed held (`busy`).
 The app retries a failed request once without a notice.
 It reports only a failed retry, so this counter is the only signal of the busy path.

@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
@@ -49,7 +50,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +69,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * PostgreSQL transactions. Only Slack's token exchange is a test double.
  */
 class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
+    private static final int PATIENCE_SECONDS = 20;
+
     @Autowired
     private MentorAuthorization authorization;
 
@@ -109,6 +115,9 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackOAuthClient slack;
+
+    @Autowired
+    private MentorSourceEvidence evidence;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -401,6 +410,68 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         assertThat(capture(actor, binding, dm)).isEmpty();
     }
 
+    /**
+     * A disconnect beside a dispatch fence that holds the guard (#5545). The fence takes the guard, then the stored
+     * message. The disconnect takes the guard before it erases that message, so it waits, and the fence reads the
+     * message and commits. A disconnect that erased first would hold the message while it waited for the guard, and
+     * the fence's read would deadlock with it.
+     */
+    @Test
+    void shouldMakeADisconnectWaitForAFenceThatHoldsTheGuard() throws Exception {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        String ts = storedMessage();
+        var holder = new CompletableFuture<Integer>();
+        var release = new CountDownLatch(1);
+        var fence = CompletableFuture.supplyAsync(() -> transactions.execute(status -> {
+            assertThat(authorization.recheck(stamp, dm)).isEqualTo(Recheck.CURRENT);
+            holder.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            awaitQuietly(release);
+            return evidence.deleted(workspaceId(), channel(), ts);
+        }));
+        int fencePid = holder.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
+
+        var disconnect = CompletableFuture.runAsync(() -> connectionService.disconnect(
+                connection(), request(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy));
+        try {
+            Awaitility.await()
+                    .atMost(PATIENCE_SECONDS, TimeUnit.SECONDS)
+                    .until(() -> disconnect.isDone() || blocks(fencePid));
+            assertThat(disconnect)
+                    .as("the disconnect waits for the fence's guard")
+                    .isNotDone();
+        } finally {
+            release.countDown();
+        }
+
+        assertThat(fence.get(PATIENCE_SECONDS, TimeUnit.SECONDS))
+                .as("the fence reads the message")
+                .isFalse();
+        disconnect.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
+        assertThat(current(stamp, dm)).isFalse();
+        assertThat(storedMessages()).as("the disconnect erased the message").isZero();
+    }
+
+    /** A disconnect that holds the guard first: the fence answers busy at once and never reaches the stored message. */
+    @Test
+    void shouldAnswerBusyBesideADisconnectThatHoldsTheGuard() throws Exception {
+        ScopeStamp stamp = capture(actor, binding, dm).orElseThrow();
+        storedMessage();
+        var disconnecting = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> connectionService.disconnect(
+                        connection(), request(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy));
+
+        try {
+            assertThat(inTransaction(() -> authorization.recheck(stamp, dm))).isEqualTo(Recheck.BUSY);
+        } finally {
+            disconnecting.commitAfter(CompletableFuture.completedFuture(null));
+        }
+
+        assertThat(current(stamp, dm)).isFalse();
+        assertThat(storedMessages()).isZero();
+    }
+
     /** The recheck holds the guard first: the revocation waits for its commit, then the next recheck refuses. */
     @Test
     void shouldHoldARevocationUntilTheRecheckCommits() throws Exception {
@@ -469,6 +540,46 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
                     .containsExactly(connection);
         } finally {
             recheck.commitAfter(CompletableFuture.completedFuture(null));
+        }
+    }
+
+    /** A channel message in the Slack store of this workspace, which a disconnect erases. Its timestamp. */
+    private String storedMessage() {
+        String ts = "1700000000." + suffix.substring(0, 6);
+        owner.update(
+                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text, ingested_at)"
+                        + " VALUES (?, ?, ?, ?, 'stored question', now())",
+                workspaceId(),
+                team,
+                channel(),
+                ts);
+        return ts;
+    }
+
+    private int storedMessages() {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM slack_message WHERE workspace_id = ?", Integer.class, workspaceId()));
+    }
+
+    private String channel() {
+        return "C" + suffix.toUpperCase(Locale.ROOT);
+    }
+
+    /** Whether a PostgreSQL backend waits for {@code pid}. */
+    private boolean blocks(int pid) {
+        jdbc.execute("SELECT pg_stat_clear_snapshot()");
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                Boolean.class,
+                pid));
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(PATIENCE_SECONDS, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
         }
     }
 
