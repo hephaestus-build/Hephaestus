@@ -202,7 +202,7 @@ describe("instance catalog routes", () => {
 		});
 	});
 
-	it("reorders groups", async () => {
+	it("reorders groups from the keyboard", async () => {
 		mockCatalog({ groups: [packaging, delivery] });
 		let body: unknown;
 		server.use(
@@ -219,14 +219,19 @@ describe("instance catalog routes", () => {
 		);
 		renderRouteAt("/admin/catalog");
 
-		fireEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: "More actions for Packaging work" },
-				ROUTE_RENDER_WAIT,
-			),
+		const handle = await screen.findByRole(
+			"button",
+			{ name: "Reorder Packaging work" },
+			ROUTE_RENDER_WAIT,
 		);
-		fireEvent.click(await screen.findByRole("menuitem", { name: "Move down" }));
+		handle.focus();
+		const user = userEvent.setup();
+		await user.keyboard("[Space][ArrowDown]");
+		expect(precedes(screen.getByText("Delivery"), screen.getByText("Packaging work"))).toBe(true);
+		expect(body).toBeUndefined();
+
+		await waitFor(() => expect(document.activeElement).toBe(handle));
+		await user.keyboard("[Space]");
 
 		await waitFor(() => expect(body).toStrictEqual({ slugs: ["delivery", "packaging"] }));
 	});

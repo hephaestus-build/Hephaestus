@@ -10,7 +10,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { expectNoOverflowingElement } from "@/stories/reflow";
+import { expectNoOverflowingElement, expectTargetSize } from "@/stories/reflow";
 
 import {
 	type SortableCatalogEntry,
@@ -63,6 +63,7 @@ interface HarnessProps {
 	groupLockedEntries?: readonly string[];
 	/** When set, only these rows are listed — the shape a search box produces. */
 	visible?: readonly string[];
+	rejectPlacement?: boolean;
 	onPlaceEntry: (entrySlug: string, groupSlug: string | null, position: number) => void;
 	onReorderGroups: (orderedSlugs: string[]) => void;
 }
@@ -83,13 +84,20 @@ function CatalogTreeHarness({
 	disabledEntries = NONE,
 	groupLockedEntries = NONE,
 	visible,
+	rejectPlacement = false,
 	onPlaceEntry,
 	onReorderGroups,
 }: HarnessProps) {
 	const [rows, setRows] = useState(entries);
+	const [orderedGroups, setOrderedGroups] = useState(groups);
+	const [previousRows, setPreviousRows] = useState<SortableCatalogEntry[] | null>(null);
+	const [placementFailed, setPlacementFailed] = useState(false);
 
 	const place = (entrySlug: string, groupSlug: string | null, position: number) => {
 		onPlaceEntry(entrySlug, groupSlug, position);
+		if (rejectPlacement) {
+			setPreviousRows(rows);
+		}
 		setRows((previous) => {
 			const moved = previous.find((row) => row.slug === entrySlug);
 			if (!moved) {
@@ -109,76 +117,97 @@ function CatalogTreeHarness({
 	};
 
 	return (
-		<SortableCatalogTree
-			groups={groups}
-			entries={rows.map((row) =>
-				groupLockedEntries.includes(row.slug) ? { ...row, groupLocked: true } : row,
-			)}
-			visibleEntrySlugs={visible ? new Set(visible) : undefined}
-			groupReorderDisabled={false}
-			disabledGroupSlugs={new Set(disabledGroups)}
-			disabledEntrySlugs={new Set(disabledEntries)}
-			blockedEntryOrderBuckets={new Set(blockedOrderBuckets)}
-			blockedMoveDestinationSlugs={new Set(blockedDestinations)}
-			showEntryReorderHandles
-			onReorderGroups={onReorderGroups}
-			onPlaceEntry={place}
-			renderGroupActions={(group, move, actionTriggerRef) => (
+		<>
+			{previousRows && (
 				<Button
-					variant="outline"
-					size="sm"
-					ref={actionTriggerRef}
-					aria-disabled={!move.canMoveDown}
-					aria-label={`Group down: ${group.name}`}
-					onClick={move.moveDown}
+					onClick={() => {
+						setRows(previousRows);
+						setPreviousRows(null);
+						setPlacementFailed(true);
+					}}
 				>
-					Group down
+					Reject save
 				</Button>
 			)}
-			renderEntryContent={(entry) => <span className="min-w-0 truncate">{entry.name}</span>}
-			renderEntryActions={(entry, move, actionTriggerRef) => (
-				<DropdownMenu>
-					<DropdownMenuTrigger
-						render={
-							<Button
-								ref={actionTriggerRef}
-								variant="ghost"
-								size="sm"
-								aria-label={`More actions for ${entry.name}`}
-							/>
-						}
+			{placementFailed && <p role="alert">Could not save the practice order.</p>}
+			<SortableCatalogTree
+				groups={orderedGroups}
+				entries={rows.map((row) =>
+					groupLockedEntries.includes(row.slug) ? { ...row, groupLocked: true } : row,
+				)}
+				visibleEntrySlugs={visible ? new Set(visible) : undefined}
+				groupReorderDisabled={false}
+				disabledGroupSlugs={new Set(disabledGroups)}
+				disabledEntrySlugs={new Set(disabledEntries)}
+				blockedEntryOrderBuckets={new Set(blockedOrderBuckets)}
+				blockedMoveDestinationSlugs={new Set(blockedDestinations)}
+				showEntryReorderHandles
+				onReorderGroups={(slugs) => {
+					onReorderGroups(slugs);
+					setOrderedGroups(
+						groups.map((group) => ({ ...group, position: slugs.indexOf(group.slug) })),
+					);
+				}}
+				onPlaceEntry={place}
+				renderGroupActions={(group, move, actionTriggerRef) => (
+					<Button
+						variant="outline"
+						size="sm"
+						ref={actionTriggerRef}
+						aria-disabled={!move.canMoveDown}
+						aria-label={`Group down: ${group.name}`}
+						onClick={move.moveDown}
 					>
-						Actions
-					</DropdownMenuTrigger>
-					<DropdownMenuContent align="end">
-						<DropdownMenuItem aria-disabled={!move.canMoveUp} onSelect={move.moveUp}>
-							Move up
-						</DropdownMenuItem>
-						<DropdownMenuItem aria-disabled={!move.canMoveDown} onSelect={move.moveDown}>
-							Move down
-						</DropdownMenuItem>
-						<DropdownMenuItem
-							aria-disabled={move.currentGroupSlug !== null && !move.canMoveTo(null)}
-							onSelect={() => move.moveTo(null)}
+						Group down
+					</Button>
+				)}
+				renderEntryContent={(entry) => <span className="min-w-0 truncate">{entry.name}</span>}
+				renderEntryActions={(entry, move, actionTriggerRef) => (
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							render={
+								<Button
+									ref={actionTriggerRef}
+									variant="ghost"
+									size="sm"
+									aria-label={`More actions for ${entry.name}`}
+								/>
+							}
 						>
-							Move to Unassigned
-						</DropdownMenuItem>
-						{groups.map((group) => (
-							<DropdownMenuItem
-								key={group.slug}
-								aria-disabled={move.currentGroupSlug !== group.slug && !move.canMoveTo(group.slug)}
-								onSelect={() => move.moveTo(group.slug)}
-							>
-								Move to {group.name}
+							Actions
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end">
+							<DropdownMenuItem aria-disabled={!move.canMoveUp} onSelect={move.moveUp}>
+								Move up
 							</DropdownMenuItem>
-						))}
-					</DropdownMenuContent>
-				</DropdownMenu>
-			)}
-			getEmptyLabel={(_groupSlug, total) =>
-				total > 0 ? "No matching practices." : "Nothing filed here yet."
-			}
-		/>
+							<DropdownMenuItem aria-disabled={!move.canMoveDown} onSelect={move.moveDown}>
+								Move down
+							</DropdownMenuItem>
+							<DropdownMenuItem
+								aria-disabled={move.currentGroupSlug !== null && !move.canMoveTo(null)}
+								onSelect={() => move.moveTo(null)}
+							>
+								Move to Unassigned
+							</DropdownMenuItem>
+							{groups.map((group) => (
+								<DropdownMenuItem
+									key={group.slug}
+									aria-disabled={
+										move.currentGroupSlug !== group.slug && !move.canMoveTo(group.slug)
+									}
+									onSelect={() => move.moveTo(group.slug)}
+								>
+									Move to {group.name}
+								</DropdownMenuItem>
+							))}
+						</DropdownMenuContent>
+					</DropdownMenu>
+				)}
+				getEmptyLabel={(_groupSlug, total) =>
+					total > 0 ? "No matching practices." : "Nothing filed here yet."
+				}
+			/>
+		</>
 	);
 }
 
@@ -189,7 +218,7 @@ const meta = preview.meta({
 	args: { onPlaceEntry: fn(), onReorderGroups: fn() },
 });
 
-const openActions = async (canvas: StoryContext["canvas"], name: string) => {
+const openActions = async (canvas: StoryContext<HarnessProps>["canvas"], name: string) => {
 	// A menu left over from a previous step outlives the click that dismissed it by a frame, and
 	// `findByRole("menu")` would hand back that one.
 	await waitFor(async () => expect(screen.queryByRole("menu")).toBeNull());
@@ -198,9 +227,10 @@ const openActions = async (canvas: StoryContext["canvas"], name: string) => {
 };
 
 const announcement = () =>
-	document.querySelector('[id^="DndLiveRegion"]')?.textContent.trim() ?? "";
+	document.querySelector('[data-ui-sdk-announcer][aria-live="assertive"]')?.textContent.trim() ??
+	"";
 
-const rowOf = (canvas: StoryContext["canvas"], name: string) => {
+const rowOf = (canvas: StoryContext<HarnessProps>["canvas"], name: string) => {
 	const row = canvas.getByRole("button", { name: `Reorder ${name}` }).closest('[role="listitem"]');
 	if (!(row instanceof HTMLElement)) {
 		throw new Error(`No row for ${name}`);
@@ -208,12 +238,7 @@ const rowOf = (canvas: StoryContext["canvas"], name: string) => {
 	return row;
 };
 
-/**
- * A pointer drag from a row's grip. The first move only has to clear the sensor's activation
- * distance; each step then waits on dnd-kit's own announcement rather than on a frame count, which
- * under a full suite run is never both enough and not wasteful.
- */
-const dragTo = async (handle: HTMLElement, clientY: number) => {
+const dragTo = async (handle: HTMLElement, clientY: number, pointerType = "mouse") => {
 	const box = handle.getBoundingClientRect();
 	const clientX = Math.round(box.left + box.width / 2);
 	const startY = Math.round(box.top + box.height / 2);
@@ -223,6 +248,8 @@ const dragTo = async (handle: HTMLElement, clientY: number) => {
 				bubbles: true,
 				cancelable: true,
 				button: 0,
+				buttons: type === "pointerup" ? 0 : 1,
+				pointerType,
 				isPrimary: true,
 				pointerId: 1,
 				clientX,
@@ -232,9 +259,8 @@ const dragTo = async (handle: HTMLElement, clientY: number) => {
 
 	send("pointerdown", startY, handle);
 	send("pointermove", startY + (clientY < startY ? -12 : 12));
-	await waitFor(async () => expect(announcement()).toMatch(/^Picked up/u));
+	await waitFor(async () => expect(announcement()).toMatch(/^(?:Picked up|Moving)/u));
 	send("pointermove", clientY);
-	await waitFor(async () => expect(announcement()).toMatch(/^Moving/u));
 	send("pointerup", clientY);
 	await waitFor(async () => expect(announcement()).toMatch(/^(?:Moved|Move canceled)/u));
 };
@@ -248,11 +274,15 @@ export const Default = meta.story();
  */
 export const MovingBetweenGroupsKeepsFocusOnTheRow = meta.story({
 	play: async ({ args, canvas }) => {
+		const quality = canvas.getByRole("button", { name: /^Quality/u });
+		await userEvent.click(quality);
+		await expect(quality).toHaveAttribute("aria-expanded", "false");
 		const menu = await openActions(canvas, "Small, reviewable changes");
 
 		await userEvent.click(menu.getByRole("menuitem", { name: "Move to Quality" }));
 
 		await expect(args.onPlaceEntry).toHaveBeenCalledWith("small-changes", "quality", 1);
+		await expect(quality).toHaveAttribute("aria-expanded", "true");
 		await expect(
 			await canvas.findByRole("button", { name: "More actions for Small, reviewable changes" }),
 		).toHaveFocus();
@@ -445,16 +475,56 @@ export const DraggingARowPastTheNextRowsMidpoint = meta.story({
 	},
 });
 
-/**
- * A keyboard step down lands after the next row, whatever the two rows' heights. These rows are
- * the same height, and a step puts the dragged row's bottom on the next row's bottom, so comparing
- * their centres resolved the drop back to the row's own place and the move did nothing.
- */
+export const TouchMovesAPracticeBetweenGroups = meta.story({
+	play: async ({ args, canvas }) => {
+		const destination = rowOf(canvas, "Tests ship with the change").getBoundingClientRect();
+
+		await dragTo(
+			canvas.getByRole("button", { name: firstPracticeHandle }),
+			Math.round(destination.top + 2),
+			"touch",
+		);
+
+		await expect(args.onPlaceEntry).toHaveBeenCalledTimes(1);
+		await expect(args.onPlaceEntry).toHaveBeenCalledWith("small-changes", "quality", 0);
+	},
+});
+
+export const PickingUpAgainStartsFromTheNewPosition = meta.story({
+	play: async ({ args, canvas, userEvent: user }) => {
+		const handle = canvas.getByRole("button", { name: firstPracticeHandle });
+		const neighbor = rowOf(canvas, "Explain what changed and why");
+		await dragTo(handle, Math.round(neighbor.getBoundingClientRect().bottom - 2));
+		const row = rowOf(canvas, firstPractice);
+		const placed = row.getBoundingClientRect().top;
+		const grip = handle.getBoundingClientRect();
+		const x = grip.left + grip.width / 2;
+		const y = grip.top + grip.height / 2;
+
+		await user.pointer([
+			{ target: handle, coords: { x, y }, keys: "[MouseLeft>]" },
+			{ target: handle, coords: { x, y: y - 5 } },
+		]);
+		await expect(row).toHaveAttribute("data-dragging");
+		await expect(row.getBoundingClientRect().top).toBe(placed);
+
+		await user.pointer({
+			target: neighbor,
+			coords: { x, y: neighbor.getBoundingClientRect().top + 2 },
+		});
+		await waitFor(async () => expect(row.getBoundingClientRect().top).toBeLessThan(placed));
+		await user.keyboard("[Escape]");
+		await expect(row.getBoundingClientRect().top).toBe(placed);
+		await expect(row).not.toHaveAttribute("data-moving");
+		await user.pointer({ target: handle, keys: "[/MouseLeft]" });
+		await expect(args.onPlaceEntry).toHaveBeenCalledTimes(1);
+	},
+});
+
 export const KeyboardStepDownPassesTheNextRow = meta.story({
 	play: async ({ args, canvas }) => {
 		const name = "Explain what changed and why";
 		canvas.getByRole("button", { name: `Reorder ${name}` }).focus();
-		// Real key presses: dnd-kit's keyboard sensor starts listening a task after the pick-up.
 		await userEvent.keyboard("[Space]");
 		await waitFor(async () => expect(announcement()).toBe(`Picked up ${name}.`));
 		await userEvent.keyboard("[ArrowDown]");
@@ -469,7 +539,6 @@ export const KeyboardStepDownPassesTheNextRow = meta.story({
 	},
 });
 
-/** The same in the other direction: a step up lands before the row above. */
 export const KeyboardStepUpPassesThePreviousRow = meta.story({
 	play: async ({ args, canvas }) => {
 		const name = "Explain what changed and why";
@@ -485,6 +554,137 @@ export const KeyboardStepUpPassesThePreviousRow = meta.story({
 			expect(announcement()).toBe(`Moved ${name} to position 1 of 3 in Delivery.`),
 		);
 		await expect(args.onPlaceEntry).toHaveBeenCalledWith("explain-why", "delivery", 0);
+	},
+});
+
+export const KeyboardReordersGroups = meta.story({
+	play: async ({ args, canvas }) => {
+		const handle = canvas.getByRole("button", { name: "Reorder Delivery" });
+		handle.focus();
+		await userEvent.keyboard("[Space]");
+		await waitFor(async () => expect(announcement()).toBe("Picked up Delivery group."));
+		await userEvent.keyboard("[ArrowDown]");
+		await waitFor(async () =>
+			expect(announcement()).toBe("Moving Delivery group, position 2 of 2."),
+		);
+		await expect(args.onReorderGroups).not.toHaveBeenCalled();
+		await waitFor(async () => expect(handle).toHaveFocus());
+		await userEvent.keyboard("[Space]");
+		await expect(args.onReorderGroups).toHaveBeenCalledTimes(1);
+		await expect(args.onReorderGroups).toHaveBeenCalledWith(["quality", "delivery"]);
+	},
+});
+
+const groupPanel = (canvas: StoryContext<HarnessProps>["canvas"], name: string) => {
+	const trigger = canvas.getByRole("button", { name: new RegExp(`^${name}`, "u") });
+	const panel = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
+	if (!panel) {
+		throw new Error(`No panel for ${name}`);
+	}
+	return within(panel);
+};
+
+const firstPractice = "Small, reviewable changes";
+const firstPracticeHandle = `Reorder ${firstPractice}`;
+
+export const KeyboardMovesAPracticeBetweenGroups = meta.story({
+	play: async ({ args, canvas }) => {
+		const quality = canvas.getByRole("button", { name: /^Quality/u });
+		await userEvent.click(quality);
+		await expect(quality).toHaveAttribute("aria-expanded", "false");
+		canvas.getByRole("button", { name: firstPracticeHandle }).focus();
+
+		await userEvent.keyboard("[Space][ArrowRight]");
+		await waitFor(async () =>
+			expect(announcement()).toBe(`Moving ${firstPractice}, position 1 of 2 in Quality.`),
+		);
+		const handle = groupPanel(canvas, "Quality").getByRole("button", { name: firstPracticeHandle });
+		const panel = handle.closest('[data-slot="accordion-panel"]');
+		if (!panel) {
+			throw new Error("Quality panel did not open for the keyboard move");
+		}
+		await expect(getComputedStyle(panel).animationName).toBe("none");
+		await waitFor(async () => expect(handle).toHaveFocus());
+		await expect(args.onPlaceEntry).not.toHaveBeenCalled();
+		await userEvent.keyboard("[ArrowDown][Space]");
+
+		await expect(args.onPlaceEntry).toHaveBeenCalledTimes(1);
+		await expect(args.onPlaceEntry).toHaveBeenCalledWith("small-changes", "quality", 1);
+		await waitFor(async () =>
+			expect(announcement()).toBe(`Moved ${firstPractice} to position 2 of 2 in Quality.`),
+		);
+	},
+});
+
+export const EscapeCancelsTheDraft = meta.story({
+	play: async ({ args, canvas }) => {
+		const quality = canvas.getByRole("button", { name: /^Quality/u });
+		await userEvent.click(quality);
+		canvas.getByRole("button", { name: firstPracticeHandle }).focus();
+		await userEvent.keyboard("[Space][ArrowRight]");
+		const draftHandle = groupPanel(canvas, "Quality").getByRole("button", {
+			name: firstPracticeHandle,
+		});
+		await waitFor(async () => expect(draftHandle).toHaveFocus());
+
+		await userEvent.keyboard("[Escape]");
+
+		await expect(quality).toHaveAttribute("aria-expanded", "false");
+		await expect(
+			groupPanel(canvas, "Delivery").getByRole("button", { name: firstPracticeHandle }),
+		).toBeVisible();
+		await waitFor(async () => expect(announcement()).toBe("Move canceled."));
+		await expect(args.onPlaceEntry).not.toHaveBeenCalled();
+		await waitFor(async () =>
+			expect(
+				groupPanel(canvas, "Delivery").getByRole("button", { name: firstPracticeHandle }),
+			).toHaveFocus(),
+		);
+	},
+});
+
+export const ActionsRemainPressableBesideTheHandle = meta.story({
+	play: async ({ args, canvas }) => {
+		const handle = canvas.getByRole("button", { name: firstPracticeHandle });
+		await expectTargetSize(handle);
+		await expectTargetSize(canvas.getByRole("button", { name: "Reorder Delivery" }));
+		await expect(getComputedStyle(handle).touchAction).toBe("none");
+		await expect(getComputedStyle(rowOf(canvas, firstPractice)).touchAction).toBe("auto");
+		const menu = await openActions(canvas, firstPractice);
+
+		await expect(menu.getByRole("menuitem", { name: "Move to Quality" })).toBeVisible();
+		await expect(rowOf(canvas, firstPractice)).not.toHaveAttribute("data-moving");
+		await expect(args.onPlaceEntry).not.toHaveBeenCalled();
+	},
+});
+
+export const FailedPersistenceRestoresTheSavedOrder = meta.story({
+	args: { rejectPlacement: true },
+	play: async ({ args, canvas }) => {
+		canvas.getByRole("button", { name: firstPracticeHandle }).focus();
+		await userEvent.keyboard("[Space][ArrowRight]");
+		await waitFor(async () =>
+			expect(
+				groupPanel(canvas, "Quality").getByRole("button", { name: firstPracticeHandle }),
+			).toHaveFocus(),
+		);
+		await userEvent.keyboard("[Space]");
+		await expect(args.onPlaceEntry).toHaveBeenCalledTimes(1);
+		await expect(args.onPlaceEntry).toHaveBeenCalledWith("small-changes", "quality", 0);
+		await expect(
+			groupPanel(canvas, "Quality").getByRole("button", { name: firstPracticeHandle }),
+		).toBeVisible();
+
+		await userEvent.click(canvas.getByRole("button", { name: "Reject save" }));
+
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Could not save the practice order.");
+		await expect(
+			groupPanel(canvas, "Quality").queryByRole("button", { name: firstPracticeHandle }),
+		).toBeNull();
+		await expect(
+			groupPanel(canvas, "Delivery").getByRole("button", { name: firstPracticeHandle }),
+		).toBeVisible();
+		await expect(rowOf(canvas, firstPractice)).not.toHaveAttribute("data-moving");
 	},
 });
 

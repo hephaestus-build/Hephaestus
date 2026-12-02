@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { GripVertical, Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
+import { Library, ListChecks, MoreHorizontal, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
 import { cn } from "cn";
@@ -57,7 +57,7 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/components/ui/empty";
-import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Toggle } from "@/components/ui/toggle";
 import { itemKindNoun, type KnownItemKind } from "@/lib/item-kinds";
@@ -281,12 +281,6 @@ export function WorkspacePracticeCatalog({
 						pending={pending.practiceSlugs.has(row.slug)}
 						onDelete={onDeletePractice}
 						onDownload={onDownloadPractice}
-					/>
-				)}
-				renderEntryPreview={(row) => (
-					<PracticeDragPreview
-						practice={row.practice}
-						inheritedFrom={inheritedFromFor(row.practice)}
 					/>
 				)}
 				getEmptyLabel={(groupSlug, total) => {
@@ -658,26 +652,5 @@ function PracticeRowDetails({
 				/>
 			</ItemDescription>
 		</ItemContent>
-	);
-}
-
-function PracticeDragPreview({
-	practice,
-	inheritedFrom,
-}: {
-	practice: Practice;
-	inheritedFrom: string | null;
-}) {
-	return (
-		<Item aria-hidden="true" variant="overlay" size="xs" className="flex-nowrap">
-			<div className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
-				<GripVertical className="size-4" />
-			</div>
-			<PracticeRowDetails
-				practice={practice}
-				inheritedFrom={inheritedFrom}
-				title={<span className="break-words">{currentDefinition(practice).name}</span>}
-			/>
-		</Item>
 	);
 }

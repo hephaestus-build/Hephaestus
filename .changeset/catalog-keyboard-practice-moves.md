@@ -1,0 +1,5 @@
+---
+"hephaestus": patch
+---
+
+Drag a practice by its grip. To move it with the keyboard, focus the grip and press Space to pick up the practice. Use Left or Right to move it between groups, then press Space to drop it or Escape to cancel.
