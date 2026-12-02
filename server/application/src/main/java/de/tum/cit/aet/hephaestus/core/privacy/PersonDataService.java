@@ -393,7 +393,7 @@ public class PersonDataService {
                         var completed = completed(r);
                         if (!inventory.containsAll(completed.keySet()))
                             throw new IllegalStateException("Erasure contributor inventory changed");
-                        if (!completed.containsKey(store.store()) || !store.selectionMustStayUnchanged()) {
+                        if (PersonDataStoreReceipt.stillRuns(store, completed)) {
                             activeStore.set(store.store());
                             if (store.store().equals(SlackReplyDeletion.STORE)) {
                                 var gate = replies.gate(

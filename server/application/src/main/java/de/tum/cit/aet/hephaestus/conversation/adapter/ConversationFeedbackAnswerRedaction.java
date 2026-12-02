@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.conversation.adapter;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationRedactionSeed;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Collection;
@@ -9,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** The answers of a turn that claimed feedback about an erased person go, with what derives from them (#5150). */
@@ -20,13 +22,24 @@ class ConversationFeedbackAnswerRedaction implements PersonFeedbackAnswerRedacti
     private final ConversationRedaction redaction;
 
     @Override
-    public void redactClaimedAnswers(
-            Map<Long, ? extends Collection<UUID>> claimedTurns, Collection<UUID> boundAnswers) {
-        var answers = new LinkedHashSet<UUID>(boundAnswers);
+    public ConversationRedactionSeed claimedAnswers(
+            Map<Long, ? extends Collection<UUID>> claimedTurns,
+            Collection<UUID> boundAnswers,
+            @Nullable Long ownerAccountId) {
+        var answers = new LinkedHashSet<UUID>(
+                ownerAccountId == null || boundAnswers.isEmpty()
+                        ? boundAnswers
+                        : entries.ownedAmong(boundAnswers.toArray(UUID[]::new), ownerAccountId));
         claimedTurns.forEach((workspace, turns) -> {
-            if (!turns.isEmpty()) answers.addAll(entries.findUnredactedAnswerIds(workspace, turns));
+            if (!turns.isEmpty()) answers.addAll(entries.findUnredactedAnswerIds(workspace, turns, ownerAccountId));
         });
+        return ConversationRedactionSeed.withDerived(answers);
+    }
+
+    @Override
+    public void redact(ConversationRedactionSeed seed) {
         // Locks the conversation trees before the caller deletes the copies, as a receipt takes them.
-        redaction.redactWithDerived(answers);
+        redaction.redactWithDerived(seed.withDerived());
+        redaction.redactWithReaders(seed.withReaders());
     }
 }

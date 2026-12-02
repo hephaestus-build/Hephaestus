@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationSandboxCopies;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationRedactionSeed;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OutlinePersonCopyScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -23,6 +25,8 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -44,7 +48,8 @@ import tools.jackson.databind.ObjectMapper;
  * after it and starts again. A turn that starts after it reads erased sources. They are Hephaestus's runtime
  * memory, not anyone's record, and Hephaestus reads current data again when it needs it. They are never exported.
  */
-final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStore {
+final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStore
+        implements PersonConversationRedactionSeeds {
     /** After every other step, including the steps that erase the sources the context folder reads. */
     static final int ORDER = Integer.MAX_VALUE;
 
@@ -53,6 +58,13 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             UNION SELECT workspace_id FROM item
                 WHERE kind IN ('scm.issue', 'scm.pull_request') AND source_id = ANY(:items)
             UNION SELECT workspace_id FROM review_job WHERE id = ANY(:derivedJobs)
+            """;
+
+    /** Every entry, or only those in the owner's conversations: a walk from an entry stays in its conversation tree. */
+    private static final String OWNER = """
+            (CAST(:owner AS bigint) IS NULL OR EXISTS (
+                SELECT 1 FROM conversation c
+                WHERE c.id=e.conversation_id AND c.workspace_id=e.workspace_id AND c.account_id=:owner))
             """;
 
     private static final TypeReference<Set<UUID>> SANDBOX_IDS = new TypeReference<>() {};
@@ -253,36 +265,67 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         for (var row : workspaces) {
             long workspaceId = workspace(row);
             var sources = outlineSources(row);
-            if (Boolean.parseBoolean(row.columns().getOrDefault("broad", "true"))) {
-                var toolResults = jdbc.query(
-                        """
-                    SELECT e.id FROM conversation_entry e
-                    WHERE e.workspace_id=:workspaceId AND e.redacted_at IS NULL AND %s
-                    """.formatted(ConversationEntryRepository.COPIES_PERSON_DATA),
-                        Map.of("workspaceId", workspaceId),
-                        (rs, index) -> Objects.requireNonNull(rs.getObject(1, UUID.class)));
-                redaction.redactWithDerived(toolResults);
-            }
+            if (broad(row)) redaction.redactWithDerived(broadSeed(workspaceId, null));
             if (!sources.isEmpty()) {
                 requireCopyProvenance(workspaceId, frozenScope);
-                var affected = jdbc.query(
-                        """
-                    SELECT e.id FROM conversation_entry e
-                    JOIN conversation_turn t ON t.id=e.turn_id AND t.workspace_id=e.workspace_id
-                    WHERE e.workspace_id=:workspaceId AND e.redacted_at IS NULL
-                      AND (e.kind IN ('ANSWER','DIGEST','SYSTEM') OR (%s))
-                      AND EXISTS (SELECT 1 FROM jsonb_array_elements(CAST(:sources AS jsonb)) AS k(value)
-                                  WHERE t.outline_context @> jsonb_build_array(k.value))
-                    """.formatted(ConversationEntryRepository.COPIES_PERSON_DATA),
-                        Map.of("workspaceId", workspaceId, "sources", mapper.writeValueAsString(sources)),
-                        (rs, index) -> Objects.requireNonNull(rs.getObject(1, UUID.class)));
                 // The exact turns name what read the source, so only their basis readers go with them, and no
                 // later answer of the conversation.
-                redaction.redactWithReaders(affected);
+                redaction.redactWithReaders(outlineSeed(workspaceId, sources, null));
             }
             // A running turn may hold a physical copy even when it stored no ledger entry yet.
             contextChanges.changed(workspaceId);
         }
         return workspaces.size();
+    }
+
+    /**
+     * What {@link #erase} will redact in the owner's conversations (#5668): the same two reads per workspace, without the
+     * fence, the provenance check and the context change, which only the step needs.
+     */
+    @Override
+    public ConversationRedactionSeed pendingConversationRedaction(
+            PersonDataSelection selection, PersonScope frozenScope, long ownerAccountId) {
+        var derived = new LinkedHashSet<UUID>();
+        var readers = new LinkedHashSet<UUID>();
+        for (var row : perWorkspace(selection)) {
+            long workspaceId = workspace(row);
+            if (broad(row)) derived.addAll(broadSeed(workspaceId, ownerAccountId));
+            var sources = outlineSources(row);
+            if (!sources.isEmpty()) readers.addAll(outlineSeed(workspaceId, sources, ownerAccountId));
+        }
+        return new ConversationRedactionSeed(derived, readers);
+    }
+
+    /** The tool results of the workspace that can copy anyone's data, which the step redacts with what derives from them. */
+    private List<UUID> broadSeed(long workspaceId, @Nullable Long ownerAccountId) {
+        var params = new MapSqlParameterSource("workspaceId", workspaceId).addValue("owner", ownerAccountId);
+        return jdbc.query(
+                """
+                SELECT e.id FROM conversation_entry e
+                WHERE e.workspace_id=:workspaceId AND e.redacted_at IS NULL AND %s
+                  AND %s
+                """.formatted(ConversationEntryRepository.COPIES_PERSON_DATA, OWNER),
+                params,
+                (rs, index) -> Objects.requireNonNull(rs.getObject(1, UUID.class)));
+    }
+
+    /** The entries of the turns that received one of the sources in their context, which the step redacts with readers. */
+    private List<UUID> outlineSeed(
+            long workspaceId, List<OutlinePersonCopyScope.Source> sources, @Nullable Long ownerAccountId) {
+        var params = new MapSqlParameterSource("workspaceId", workspaceId)
+                .addValue("sources", mapper.writeValueAsString(sources))
+                .addValue("owner", ownerAccountId);
+        return jdbc.query(
+                """
+                SELECT e.id FROM conversation_entry e
+                JOIN conversation_turn t ON t.id=e.turn_id AND t.workspace_id=e.workspace_id
+                WHERE e.workspace_id=:workspaceId AND e.redacted_at IS NULL
+                  AND (e.kind IN ('ANSWER','DIGEST','SYSTEM') OR (%s))
+                  AND EXISTS (SELECT 1 FROM jsonb_array_elements(CAST(:sources AS jsonb)) AS k(value)
+                              WHERE t.outline_context @> jsonb_build_array(k.value))
+                  AND %s
+                """.formatted(ConversationEntryRepository.COPIES_PERSON_DATA, OWNER),
+                params,
+                (rs, index) -> Objects.requireNonNull(rs.getObject(1, UUID.class)));
     }
 }

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OutlinePersonCopyScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import jakarta.persistence.EntityManager;
 import java.sql.DriverManager;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -63,6 +65,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
@@ -77,6 +80,12 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataService service;
+
+    @Autowired
+    private PendingAnswerRedactions pendingAnswers;
+
+    @Autowired
+    private EntityManager entities;
 
     @Autowired
     private AccountRepository accounts;
@@ -213,6 +222,29 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertCopy(fixture.first(), fixture.first().answer(), true);
         assertCopy(fixture.first(), laterAnswer, true);
         assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    /**
+     * #5668: while an Outline erasure is stopped, a new account export leaves out the answer of a turn that received a
+     * frozen source in its context, as the last step will redact it. The control turn read another instance and stays.
+     */
+    @Test
+    void shouldLeaveOutOfANewExportTheAnswerOfATurnThatReadAFrozenOutlineSource() {
+        var fixture = fixture(true);
+        UUID request = admit(fixture, Key.TEAM);
+        var transactions = new TransactionTemplate(transactionManager);
+        transactions.executeWithoutResult(
+                status -> Objects.requireNonNull(entities.find(PersonDataRequest.class, request))
+                        .fail("TEST"));
+        long colleague = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT c.account_id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id WHERE e.id=?",
+                Long.class,
+                fixture.first().answer()));
+
+        var pending = Objects.requireNonNull(transactions.execute(status -> pendingAnswers.pendingAmong(
+                colleague, List.of(fixture.first().answer(), fixture.control().answer()))));
+
+        assertThat(pending).containsExactly(fixture.first().answer());
     }
 
     @Test

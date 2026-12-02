@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationRedactionSeed;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
@@ -19,13 +21,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
+final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore implements PersonConversationRedactionSeeds {
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
     private final PersonConversationReplies replies;
@@ -55,6 +58,19 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
      */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+        var claimed = claimedAnswers(selection, null);
+        if (!claimed.isEmpty()) answers.redact(claimed);
+        return super.erase(selection, frozenScope);
+    }
+
+    /** The answers in the owner's conversations that {@link #erase} will redact (#5668). */
+    @Override
+    public ConversationRedactionSeed pendingConversationRedaction(
+            PersonDataSelection selection, PersonScope frozenScope, long ownerAccountId) {
+        return claimedAnswers(selection, ownerAccountId);
+    }
+
+    private ConversationRedactionSeed claimedAnswers(PersonDataSelection selection, @Nullable Long ownerAccountId) {
         var turns = new LinkedHashMap<Long, Set<UUID>>();
         var entries = new LinkedHashSet<UUID>();
         for (var row : querySelected(
@@ -68,8 +84,8 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
             if (row.path("entry").isString())
                 entries.add(UUID.fromString(row.path("entry").asString()));
         }
-        if (!turns.isEmpty() || !entries.isEmpty()) answers.redactClaimedAnswers(turns, entries);
-        return super.erase(selection, frozenScope);
+        if (turns.isEmpty() && entries.isEmpty()) return ConversationRedactionSeed.NONE;
+        return answers.claimedAnswers(turns, entries, ownerAccountId);
     }
 
     @Override

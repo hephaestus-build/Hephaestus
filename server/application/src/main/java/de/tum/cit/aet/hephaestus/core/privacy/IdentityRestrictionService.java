@@ -201,12 +201,6 @@ public class IdentityRestrictionService implements PersonProcessingSuppression, 
         return frozenRows("feedback", feedbackIds);
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public Set<UUID> suppressedFeedbackAnswers(Collection<UUID> entryIds) {
-        return frozenRows("conversation_entry_feedback_copy", entryIds);
-    }
-
     /** The ids among {@code ids} that an active request froze in the {@code id} column of the store's selection. */
     private Set<UUID> frozenRows(String store, Collection<UUID> ids) {
         if (ids.isEmpty()) return Set.of();
