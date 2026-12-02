@@ -41,9 +41,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -218,7 +218,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(receipt).containsEntry("kind", "RECEIPT").containsEntry("outcome", null);
         var action = action(key);
         assertThat(action).containsEntry("id", receipt.get("action_id")).containsEntry("state", "ADMITTED");
-        assertThat(((OffsetDateTime) Objects.requireNonNull(action.get("next_attempt_at"))).toInstant())
+        assertThat(((Timestamp) Objects.requireNonNull(action.get("next_attempt_at"))).toInstant())
                 .isAfter(Instant.now().plus(MentorEffects.RECEIPT_DELAY).minusSeconds(5));
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_effect WHERE account_id = ? AND kind = 'RETENTION_NOTICE'",
@@ -290,7 +290,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldSuppressAnUnsentReceiptWhenTheAnswerCommits() {
-        ask(message());
+        answer(ask(message()), new Outcome.Answered(new BasisRef(UUID.randomUUID())));
         UUID request = ask(message());
 
         answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID())));
@@ -302,7 +302,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveAReceiptWhoseActionAlreadyRanWhenTheAnswerCommits() {
-        ask(message());
+        answer(ask(message()), new Outcome.Answered(new BasisRef(UUID.randomUUID())));
         UUID request = ask(message());
         String key = "request:" + request + ":receipt";
         owner.update("UPDATE agent_action SET attempts = 1 WHERE idempotency_key = ?", key);

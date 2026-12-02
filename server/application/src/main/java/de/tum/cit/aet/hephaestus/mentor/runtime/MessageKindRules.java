@@ -65,11 +65,18 @@ class MessageKindRules implements MentorRequestKindRules {
                         basis, request.audience(), request.scopeStamp(), attempt.getId(), attempt.getLeaseEpoch());
     }
 
-    /** A settled question gets its one terminal effect. The answer's words stay out of it: it holds the basis only. */
+    /**
+     * A settled question gets its one terminal effect. The answer's words stay out of it: it holds the basis only, and
+     * only an answer has one. An answer that the commit turned into a failure, such as after a lost authority, does not.
+     */
     @Override
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
         @Nullable
-        UUID basis = outcome instanceof Outcome.Answered(@Nullable BasisRef ref) && ref != null ? ref.id() : null;
+        UUID basis = state == MentorRequest.State.ANSWERED
+                        && outcome instanceof Outcome.Answered(@Nullable BasisRef ref)
+                        && ref != null
+                ? ref.id()
+                : null;
         effects.settled(request, state, basis);
     }
 }
