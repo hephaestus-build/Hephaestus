@@ -228,7 +228,8 @@ What each fact does:
   - A replayed resolution covers a reply whose delete already failed in the restored database.
   - A reply with no delete outcome needs a replayed `SLACK_REPLIES_SETTLED` fact for the person.
   - Without that evidence, the erasure waits for an administrator, and startup continues.
-    After Silent Mode ends, the administrator selects **Resume erasure…** on the request. Hephaestus then deletes the reply.
+    The administrator resumes it in step 13 of [Recover the live installation](./backup-restore#recover-the-live-installation), after silent mode ends.
+    Hephaestus then deletes the reply.
 - A settled-replies fact changes no data. It is the evidence that the person's erasure finished its Slack replies.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.

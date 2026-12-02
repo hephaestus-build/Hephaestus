@@ -241,6 +241,10 @@ final class PersonDataRecovery implements SmartLifecycle {
     /**
      * The people whose erasure passed its Slack reply gate in the restored timeline (#5979): by account, or by the
      * identities that this restore knows. A settled fact is only this flag: it adds no person and no administrator.
+     *
+     * <p>The match is by person, not by request: a request that recovery admits anew has another ID than the one that
+     * recorded the fact. It cannot settle another request's replies, because an account, and each identity through its
+     * restriction's single owner, has at most one unfinished erasure, and a later one is not in the restored database.
      */
     private record SettledReplies(Set<Long> accounts, Set<Set<PersonIdentity>> people) {
         boolean covers(@Nullable Long accountId, List<PersonIdentity> identities) {
