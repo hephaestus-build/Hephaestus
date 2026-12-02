@@ -22,7 +22,13 @@ export const listPersonDataDeliveries = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listPersonDataDeliveriesResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/person-data-deliveries",
 		...options,
 	});

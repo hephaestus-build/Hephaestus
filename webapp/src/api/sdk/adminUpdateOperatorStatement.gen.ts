@@ -24,7 +24,13 @@ export const adminUpdateOperatorStatement = <ThrowOnError extends boolean = fals
 		AdminUpdateOperatorStatementErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/operator",
 		...options,
 		headers: {

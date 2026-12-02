@@ -24,7 +24,13 @@ export const downloadPersonDataDelivery = <ThrowOnError extends boolean = false>
 		DownloadPersonDataDeliveryErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/person-data-deliveries/{id}/download",
 		...options,
 	});

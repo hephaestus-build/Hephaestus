@@ -2443,7 +2443,13 @@ export const adminDeliverPersonData = <ThrowOnError extends boolean = false>(
 		AdminDeliverPersonDataErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/person-data/{id}/delivery",
 		...options,
 	});
@@ -3352,7 +3358,13 @@ export const adminGetOperatorStatement = <ThrowOnError extends boolean = false>(
 		AdminGetOperatorStatementErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/operator",
 		...options,
 	});
@@ -3372,7 +3384,13 @@ export const adminUpdateOperatorStatement = <ThrowOnError extends boolean = fals
 		AdminUpdateOperatorStatementErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/operator",
 		...options,
 		headers: {
@@ -5037,7 +5055,13 @@ export const listPersonDataDeliveries = <ThrowOnError extends boolean = false>(
 		ListPersonDataDeliveriesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/person-data-deliveries",
 		...options,
 	});
@@ -5057,7 +5081,13 @@ export const downloadPersonDataDelivery = <ThrowOnError extends boolean = false>
 		DownloadPersonDataDeliveryErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/person-data-deliveries/{id}/download",
 		...options,
 	});
