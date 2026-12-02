@@ -24,6 +24,8 @@ await test("a dropped connection, a 5xx and a hung read are transient", () => {
 		"i/o timeout",
 		// The ghcr.io manifest read that a closed connection ends, as `docker run` reports it.
 		'Error response from daemon: Get "https://ghcr.io/v2/o/postgres/manifests/sha256:49": EOF',
+		// A layer read that a closed connection ends, as `docker pull` reports it.
+		'failed to copy: httpReadSeeker: failed open: failed to do request: Get "https://ghcr.io/v2/o/agent/blobs/sha256:40": EOF',
 		"unexpected EOF",
 	]) {
 		assert.equal(isTransientRegistryFailure(failure(stderr)), true, stderr);

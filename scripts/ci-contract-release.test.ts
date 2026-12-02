@@ -544,7 +544,7 @@ void describe("ci-contract: release", () => {
 				source,
 				/node scripts\/sandbox-security\.ts --image "\$IMAGE" --application-image "\$APPLICATION_IMAGE"/u,
 			);
-			assert.match(source, /docker pull "\$APPLICATION_IMAGE"/u);
+			assert.match(source, /node scripts\/pull-images\.ts "\$IMAGE" "\$APPLICATION_IMAGE"/u);
 			assert.match(
 				source,
 				/APPLICATION_IMAGE: ghcr\.io\/hephaestus-build\/server@\$\{\{ steps\.(?:retag|images)\.outputs\.server-digest \}\}/u,

@@ -356,7 +356,7 @@ jobs:
           LAYOUT: server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/runtime/SandboxLayout.java
         run: |
           set -euo pipefail
-          docker pull "$IMAGE"
+          node scripts/pull-images.ts "$IMAGE"
           docker run --rm --entrypoint /bin/sh "$IMAGE" -c \
             'node --version && for runtime in npm npx corepack yarn yarnpkg pnpm pnpx; do ! command -v "$runtime" || exit 1; done'
 
@@ -377,8 +377,7 @@ jobs:
           APPLICATION_IMAGE: ghcr.io/hephaestus-build/server@${{ steps.retag.outputs.server-digest }}
         run: |
           set -euo pipefail
-          docker pull "$IMAGE"
-          docker pull "$APPLICATION_IMAGE"
+          node scripts/pull-images.ts "$IMAGE" "$APPLICATION_IMAGE"
           node scripts/sandbox-security.ts --image "$IMAGE" --application-image "$APPLICATION_IMAGE" --report "$RUNNER_TEMP/sandbox-security.json"
 
       - uses: ./.github/actions/setup-release-security-tools
