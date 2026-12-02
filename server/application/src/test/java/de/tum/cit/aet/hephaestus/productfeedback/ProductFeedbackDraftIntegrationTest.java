@@ -530,7 +530,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         Account reporter = accounts.save(account);
         UUID id = feedbackService
                 .add(
-                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "The list jumps", null, null, false),
+                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "The list jumps", null, false),
                         Objects.requireNonNull(reporter.getId()),
                         null,
                         false)

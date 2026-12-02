@@ -38,7 +38,7 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "product_feedback",
                         "product_feedback",
                         "t.account_id = :account",
-                        "id,account_id,workspace_id,kind,message,page_path,created_at,submission_minute,app_version,user_agent,resolved_at,resolved_by_account_id",
+                        "id,account_id,workspace_id,kind,message,page_path,created_at,submission_minute,app_version,resolved_at,resolved_by_account_id",
                         "id",
                         "",
                         400),

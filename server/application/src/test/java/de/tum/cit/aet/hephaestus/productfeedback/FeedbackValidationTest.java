@@ -30,28 +30,24 @@ class FeedbackValidationTest {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             assertThat(factory.getValidator()
                             .validate(new FeedbackDTOs.FeedbackRequestDTO(
-                                    ProductFeedback.Kind.BUG, "Bug", path, null, null)))
+                                    ProductFeedback.Kind.BUG, "Bug", path, null)))
                     .isNotEmpty();
         }
     }
 
     @Test
-    void shouldAcceptOmittedContextAndOrdinaryPageAndBrowserDetails() {
+    void shouldAcceptOmittedContextAndARouteTemplate() {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
             assertThat(validator.validate(new FeedbackDTOs.FeedbackRequestDTO(
-                            ProductFeedback.Kind.FEEDBACK, "An idea", null, null, null)))
+                            ProductFeedback.Kind.FEEDBACK, "An idea", null, null)))
                     .isEmpty();
             assertThat(validator.validate(new FeedbackDTOs.FeedbackRequestDTO(
                             ProductFeedback.Kind.BUG,
                             "Bug",
                             "/w/$workspaceSlug/practice-profile",
-                            "Mozilla/5.0 (X11; Linux x86_64)",
                             null)))
                     .isEmpty();
-            assertThat(validator.validate(new FeedbackDTOs.FeedbackRequestDTO(
-                            ProductFeedback.Kind.BUG, "Bug", "/w/team", "Mozilla\u0000", null)))
-                    .isNotEmpty();
         }
     }
 }

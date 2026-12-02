@@ -471,7 +471,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         destination.setPublicRepository(PUBLIC);
         destinationRows.save(destination);
         UUID report = feedback.add(
-                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "The list jumps", null, null, false),
+                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "The list jumps", null, false),
                         reporter,
                         null,
                         false)

@@ -550,7 +550,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private UUID send(Account reporter, boolean share) {
         return feedbackService
                 .add(
-                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", null, null, share),
+                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", null, share),
                         Objects.requireNonNull(reporter.getId()),
                         null,
                         false)
@@ -1378,7 +1378,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private UUID send(Account reporter, @Nullable Boolean share, @Nullable String page) {
         return feedbackService
                 .add(
-                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", page, null, share),
+                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", page, share),
                         Objects.requireNonNull(reporter.getId()),
                         null,
                         false)
@@ -1799,7 +1799,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     private UUID report() {
         return feedbackService
                 .add(
-                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", null, null, true),
+                        new FeedbackRequestDTO(ProductFeedback.Kind.FEEDBACK, "The list jumps", null, true),
                         // A new account for each report: an account can send one report per minute.
                         Objects.requireNonNull(newReporter().getId()),
                         null,

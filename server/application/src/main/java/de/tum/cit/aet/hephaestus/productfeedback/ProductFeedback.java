@@ -46,9 +46,6 @@ public class ProductFeedback {
     @Column(name = "page_path", length = 500)
     private @Nullable String pagePath;
 
-    @Column(name = "user_agent", length = 500)
-    private @Nullable String userAgent;
-
     @Column(name = "app_version", length = 64)
     private @Nullable String appVersion;
 
@@ -71,14 +68,12 @@ public class ProductFeedback {
             Kind kind,
             String message,
             @Nullable String pagePath,
-            @Nullable String userAgent,
             String appVersion) {
         this.accountId = accountId;
         this.workspaceId = workspaceId;
         this.kind = kind;
         this.message = message;
         this.pagePath = pagePath;
-        this.userAgent = userAgent;
         this.appVersion = appVersion;
     }
 

@@ -84,7 +84,6 @@ class FeedbackService {
                     request.kind(),
                     request.message(),
                     request.pagePath(),
-                    request.userAgent(),
                     appVersion));
             ProductFeedbackFiling filing = reports.open(saved, request.share(), clock.instant());
             if (filing.getState() == FilingState.SAVED) {
@@ -176,7 +175,6 @@ class FeedbackService {
                 f.getKind(),
                 f.getMessage(),
                 f.getPagePath(),
-                f.getUserAgent(),
                 f.getAppVersion(),
                 Objects.requireNonNull(f.getCreatedAt()),
                 f.getResolvedAt(),

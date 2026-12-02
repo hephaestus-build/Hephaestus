@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.productfeedback;
 
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.constraints.NotBlank;
@@ -10,6 +11,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 final class FeedbackDTOs {
     private FeedbackDTOs() {}
@@ -24,6 +26,7 @@ final class FeedbackDTOs {
     record FeedbackWorkspaceRefDTO(
             @NonNull Long id, @NonNull String slug, @NonNull String displayName) {}
 
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     record FeedbackRequestDTO(
             @NotNull ProductFeedback.@NonNull Kind kind,
             @NotBlank @Size(max = 5000) @NonNull String message,
@@ -32,12 +35,14 @@ final class FeedbackDTOs {
             @Size(max = 500) @Pattern(regexp = "/|(/(?:[a-z0-9][a-z0-9-]*|\\$[A-Za-z]*))+") @Nullable
             String pagePath,
 
-            @Size(max = 500) @Pattern(regexp = "[^\\p{Cc}]*") @Nullable
-            String userAgent,
-
             /* The composer's box: may this report become a public issue? Null keeps the remembered choice, and
             without one the report stays private. */
-            @Nullable Boolean share) {}
+            @Nullable Boolean share) {
+        @JsonAnySetter
+        void rejectUnknownField(String field, @Nullable JsonNode value) {
+            throw new IllegalArgumentException("The product feedback request contains an unknown field.");
+        }
+    }
 
     record FeedbackTriageDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) boolean resolved) {}
@@ -61,7 +66,6 @@ final class FeedbackDTOs {
             ProductFeedback.@NonNull Kind kind,
             @NonNull String message,
             @Nullable String pagePath,
-            @Nullable String userAgent,
             @Nullable String appVersion,
             @NonNull Instant createdAt,
             @Nullable Instant resolvedAt,

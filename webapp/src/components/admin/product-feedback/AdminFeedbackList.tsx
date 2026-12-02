@@ -334,9 +334,8 @@ function HeldDraft({ title, description }: { title: string; description?: string
 	);
 }
 
-/** Where the report was sent from. The browser string is long and has few spaces, so it wraps anywhere. */
 function ReportDetails({ item }: { item: FeedbackItem }) {
-	if (!hasText(item.pagePath) && !hasText(item.userAgent) && !hasText(item.appVersion)) {
+	if (!hasText(item.pagePath) && !hasText(item.appVersion)) {
 		return null;
 	}
 	return (
@@ -353,12 +352,6 @@ function ReportDetails({ item }: { item: FeedbackItem }) {
 				<>
 					<dt>Version</dt>
 					<dd className="min-w-0">Hephaestus {item.appVersion}</dd>
-				</>
-			)}
-			{hasText(item.userAgent) && (
-				<>
-					<dt>Browser</dt>
-					<dd className="min-w-0 break-all">{item.userAgent}</dd>
 				</>
 			)}
 		</dl>

@@ -233,7 +233,7 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
     private UUID report(Account reporter) {
         return feedback.add(
                         new FeedbackRequestDTO(
-                                ProductFeedback.Kind.BUG, "private-feedback-content", "/private/page", null, null),
+                                ProductFeedback.Kind.BUG, "private-feedback-content", "/private/page", null),
                         accountId(reporter),
                         null,
                         false)
