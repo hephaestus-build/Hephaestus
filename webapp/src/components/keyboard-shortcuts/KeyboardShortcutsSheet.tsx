@@ -5,12 +5,21 @@ import {
 	DialogBody,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Kbd } from "@/components/ui/kbd";
+import { Switch } from "@/components/ui/switch";
 import type { ShortcutSheetGroup } from "@/lib/commands/shortcut-sheet";
-import { type KeyboardShortcut, shortcutKeyCaps } from "@/lib/keyboard-shortcuts";
+import {
+	COMMAND_PALETTE_SHORTCUT,
+	isPlainKeyShortcut,
+	type KeyboardShortcut,
+	shortcutKeyCaps,
+	shortcutLabel,
+} from "@/lib/keyboard-shortcuts";
 
 export interface KeyboardShortcutsSheetProps {
 	open: boolean;
@@ -19,10 +28,24 @@ export interface KeyboardShortcutsSheetProps {
 	groups: readonly ShortcutSheetGroup[];
 	/** Whether to name the keys of an Apple keyboard, such as ⌘, or of any other keyboard, such as Ctrl. */
 	apple: boolean;
+	/**
+	 * Whether `?` and G then a letter work. The sheet still lists them while they are off, and says so:
+	 * it is where the person turns them back on.
+	 */
+	characterKeysOn: boolean;
+	onCharacterKeysOnChange: (on: boolean) => void;
 }
 
 /** One key cap per press. A sequence reads "G then P", so nobody presses the two keys together. */
-function Keys({ shortcut, apple }: { shortcut: KeyboardShortcut; apple: boolean }) {
+function Keys({
+	shortcut,
+	apple,
+	off,
+}: {
+	shortcut: KeyboardShortcut;
+	apple: boolean;
+	off: boolean;
+}) {
 	const [first, then] = shortcutKeyCaps(shortcut, apple);
 	return (
 		<span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -32,11 +55,20 @@ function Keys({ shortcut, apple }: { shortcut: KeyboardShortcut; apple: boolean 
 					then <Kbd>{then}</Kbd>
 				</>
 			)}
+			{off && <span>(off)</span>}
 		</span>
 	);
 }
 
-function Group({ group, apple }: { group: ShortcutSheetGroup; apple: boolean }) {
+function Group({
+	group,
+	apple,
+	characterKeysOn,
+}: {
+	group: ShortcutSheetGroup;
+	apple: boolean;
+	characterKeysOn: boolean;
+}) {
 	const headingId = useId();
 	return (
 		<section aria-labelledby={headingId} className="flex flex-col gap-2">
@@ -48,7 +80,11 @@ function Group({ group, apple }: { group: ShortcutSheetGroup; apple: boolean }) 
 					<Fragment key={entry.id}>
 						<dt>{entry.label}</dt>
 						<dd className="justify-self-end">
-							<Keys shortcut={entry.shortcut} apple={apple} />
+							<Keys
+								shortcut={entry.shortcut}
+								apple={apple}
+								off={!characterKeysOn && isPlainKeyShortcut(entry.shortcut)}
+							/>
 						</dd>
 					</Fragment>
 				))}
@@ -63,21 +99,51 @@ export function KeyboardShortcutsSheet({
 	onOpenChange,
 	groups,
 	apple,
+	characterKeysOn,
+	onCharacterKeysOnChange,
 }: KeyboardShortcutsSheetProps) {
+	const switchId = useId();
+	const switchHintId = useId();
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-md" motion="none">
 				<DialogHeader>
 					<DialogTitle>Keyboard shortcuts</DialogTitle>
 					<DialogDescription>
-						Letters and the question mark work when no text field has focus.
+						{characterKeysOn
+							? "Letters and the question mark work when no text field has focus."
+							: "Letters and the question mark are off. Turn on character key shortcuts to use them."}
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="flex flex-col gap-5 py-1">
 					{groups.map((group) => (
-						<Group key={group.heading} group={group} apple={apple} />
+						<Group
+							key={group.heading}
+							group={group}
+							apple={apple}
+							characterKeysOn={characterKeysOn}
+						/>
 					))}
 				</DialogBody>
+				{/* Below the list, so the sheet still opens on the list and Space never flips the switch by accident. */}
+				<DialogFooter className="sm:justify-start">
+					<Field orientation="horizontal">
+						<FieldContent>
+							<FieldLabel htmlFor={switchId}>Character key shortcuts</FieldLabel>
+							<FieldDescription id={switchHintId}>
+								? and G, then a letter. Turn them off if you use speech input or press keys by
+								accident. {shortcutLabel(COMMAND_PALETTE_SHORTCUT, apple)} always opens Search. Only
+								in this browser.
+							</FieldDescription>
+						</FieldContent>
+						<Switch
+							id={switchId}
+							aria-describedby={switchHintId}
+							checked={characterKeysOn}
+							onCheckedChange={onCharacterKeysOnChange}
+						/>
+					</Field>
+				</DialogFooter>
 			</DialogContent>
 		</Dialog>
 	);

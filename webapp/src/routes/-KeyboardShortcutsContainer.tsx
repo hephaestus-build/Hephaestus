@@ -1,5 +1,9 @@
 import { KeyboardShortcutsSheet } from "@/components/keyboard-shortcuts/KeyboardShortcutsSheet";
 import { useCommands } from "@/hooks/use-commands";
+import {
+	setCharacterKeyShortcutsOn,
+	useCharacterKeyShortcutsOn,
+} from "@/lib/character-key-shortcuts";
 import { shortcutSheet } from "@/lib/commands/shortcut-sheet";
 import { usePlainKeyShortcuts } from "@/lib/commands/use-plain-key-shortcuts";
 import { APPLE } from "@/lib/keyboard-shortcuts";
@@ -12,7 +16,8 @@ interface KeyboardShortcutsContainerProps {
 }
 
 /**
- * The shortcuts without a modifier, `?` and G then a letter, and the sheet that lists every shortcut.
+ * The shortcuts without a modifier, `?` and G then a letter, and the sheet that lists every shortcut
+ * and turns those off.
  * It loads after the page, in its own chunk: the shortcuts with a command key listen in the entry.
  */
 export default function KeyboardShortcutsContainer({
@@ -25,12 +30,15 @@ export default function KeyboardShortcutsContainer({
 		onShowKeyboardShortcuts: () => onSheetOpenChange(true),
 	});
 	usePlainKeyShortcuts(commands, run);
+	const characterKeysOn = useCharacterKeyShortcutsOn();
 	return (
 		<KeyboardShortcutsSheet
 			open={sheetOpen}
 			onOpenChange={onSheetOpenChange}
 			groups={shortcutSheet(commands)}
 			apple={APPLE}
+			characterKeysOn={characterKeysOn}
+			onCharacterKeysOnChange={setCharacterKeyShortcutsOn}
 		/>
 	);
 }

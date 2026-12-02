@@ -452,6 +452,7 @@ export const NamesDidNotLoad: Story = {
 function PaletteAndShortcutsSheet(args: ComponentProps<typeof CommandPalette>) {
 	const [open, setOpen] = useState(false);
 	const [sheetOpen, setSheetOpen] = useState(false);
+	const [characterKeysOn, setCharacterKeysOn] = useState(true);
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (isShortcut(event, COMMAND_PALETTE_SHORTCUT)) {
@@ -483,6 +484,8 @@ function PaletteAndShortcutsSheet(args: ComponentProps<typeof CommandPalette>) {
 				onOpenChange={setSheetOpen}
 				groups={shortcutSheet(memberCommands)}
 				apple={APPLE}
+				characterKeysOn={characterKeysOn}
+				onCharacterKeysOnChange={setCharacterKeysOn}
 			/>
 		</>
 	);

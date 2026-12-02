@@ -1,7 +1,9 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { setCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -13,6 +15,9 @@ beforeAll(async () => {
 	await import("@/routes/-ProductFeedbackComposer");
 	await import("@/routes/-KeyboardShortcutsContainer");
 }, ROUTE_RENDER_WAIT.timeout);
+
+// The choice lives in this browser's storage, so no test inherits another's.
+beforeEach(() => setCharacterKeyShortcutsOn(true));
 
 /** Cmd or Ctrl and K opens the palette on any page; a command goes through the router. */
 describe("command palette", () => {
@@ -200,5 +205,128 @@ describe("keyboard shortcuts without a modifier", () => {
 		);
 		await user.keyboard("gt");
 		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/teams"));
+	});
+});
+
+/** The person can turn `?` and G then a letter off (WCAG 2.2 SC 2.1.4); Ctrl+K still opens Search. */
+describe("character key shortcuts turned off", () => {
+	beforeEach(() => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]),
+			),
+			http.get("*/workspaces/:workspaceSlug/members/me", () =>
+				HttpResponse.json(ownMembership("MEMBER")),
+			),
+			// The destination's own data is not under test here.
+			http.get("*/workspaces/:workspaceSlug/activity/*", () =>
+				HttpResponse.json(null, { status: 503 }),
+			),
+			...new ConversationFake("acme").handlers(),
+		);
+	});
+
+	const sheetName = { name: "Keyboard shortcuts" };
+	const searchName = { name: "Search pages and actions" };
+
+	async function openSheetFromSearch(user: ReturnType<typeof userEvent.setup>) {
+		await user.click(await screen.findByRole("button", searchName, ROUTE_RENDER_WAIT));
+		await user.type(
+			await screen.findByRole("combobox", searchName, ROUTE_RENDER_WAIT),
+			"keyboard shortcuts",
+		);
+		await user.keyboard("{Enter}");
+		return screen.findByRole("dialog", sheetName, ROUTE_RENDER_WAIT);
+	}
+
+	/** Search opens on Ctrl+K from the focused control. A navigation by G then A would have started by then. */
+	async function openSearchWithCtrlK() {
+		act(() => {
+			fireEvent.keyDown(document.activeElement ?? document.body, {
+				key: "k",
+				code: "KeyK",
+				ctrlKey: true,
+			});
+		});
+		return screen.findByRole("combobox", searchName, ROUTE_RENDER_WAIT);
+	}
+
+	async function closeSheet(user: ReturnType<typeof userEvent.setup>) {
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(screen.queryByRole("dialog", sheetName)).toBeNull());
+	}
+
+	it("stops ? and G then A from the page, keeps Ctrl+K, and starts both again when turned back on", async () => {
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/settings");
+		const account = await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
+		account.focus();
+
+		// The listener arrives with its own chunk, after the page.
+		await waitFor(async () => {
+			await user.keyboard("?");
+			expect(screen.getByRole("dialog", sheetName)).not.toBeNull();
+		}, ROUTE_RENDER_WAIT);
+		const toggle = screen.getByRole("switch", { name: "Character key shortcuts" });
+		expect(toggle.getAttribute("aria-checked")).toBe("true");
+		await user.click(toggle);
+		expect(toggle.getAttribute("aria-checked")).toBe("false");
+		await closeSheet(user);
+
+		account.focus();
+		await user.keyboard("?");
+		expect(screen.queryByRole("dialog", sheetName)).toBeNull();
+		await user.keyboard("ga");
+		const search = await openSearchWithCtrlK();
+		expect(router.state.location.pathname).toBe("/settings");
+		// Search names no shortcut that is off, to the eye or to a screen reader.
+		await user.type(search, "keyboard shortcuts");
+		const row = await screen.findByRole("option", sheetName, ROUTE_RENDER_WAIT);
+		expect(row.getAttribute("aria-keyshortcuts")).toBeNull();
+		expect(row.textContent).toBe("Keyboard shortcuts");
+		await user.keyboard("{Escape}{Escape}");
+		await waitFor(() => expect(screen.queryByRole("dialog", searchName)).toBeNull());
+
+		// Search still reaches the sheet, which says the shortcuts are off and turns them back on.
+		const sheet = await openSheetFromSearch(user);
+		expect(within(sheet).getByText(/Letters and the question mark are off/u)).not.toBeNull();
+		await user.click(within(sheet).getByRole("switch", { name: "Character key shortcuts" }));
+		await closeSheet(user);
+
+		account.focus();
+		await user.keyboard("?");
+		await screen.findByRole("dialog", sheetName, ROUTE_RENDER_WAIT);
+		await closeSheet(user);
+		await user.keyboard("ga");
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/activity"));
+	});
+
+	it("stays off after a reload", async () => {
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/settings");
+		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
+		await user.click(
+			within(await openSheetFromSearch(user)).getByRole("switch", {
+				name: "Character key shortcuts",
+			}),
+		);
+		cleanup();
+
+		const { router } = renderRouteAtWithRouter("/settings");
+		const account = await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
+		// The sheet and the listener mount together, so once the sheet opens the listener is there.
+		const sheet = await openSheetFromSearch(user);
+		expect(
+			within(sheet)
+				.getByRole("switch", { name: "Character key shortcuts" })
+				.getAttribute("aria-checked"),
+		).toBe("false");
+		await closeSheet(user);
+
+		account.focus();
+		await user.keyboard("?ga");
+		expect(screen.queryByRole("dialog", sheetName)).toBeNull();
+		await openSearchWithCtrlK();
+		expect(router.state.location.pathname).toBe("/settings");
 	});
 });

@@ -17,8 +17,10 @@ import {
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { useCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import type { Command } from "@/lib/commands/command-list";
 import { recordRecentPage, useRecentPageIds } from "@/lib/commands/recent-pages";
+import { isPlainKeyShortcut } from "@/lib/keyboard-shortcuts";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 interface CommandPaletteContainerProps {
@@ -43,7 +45,16 @@ export default function CommandPaletteContainer({
 	onShowKeyboardShortcuts,
 	onAskHephaestus,
 }: CommandPaletteContainerProps) {
-	const { commands, run } = useCommands({ onSendFeedback, onShowKeyboardShortcuts });
+	const { commands: allCommands, run } = useCommands({ onSendFeedback, onShowKeyboardShortcuts });
+	// A row names its shortcut, in its key cap and `aria-keyshortcuts`, only while the shortcut works.
+	const characterKeysOn = useCharacterKeyShortcutsOn();
+	const commands = characterKeysOn
+		? allCommands
+		: allCommands.map((command) =>
+				command.shortcut && isPlainKeyShortcut(command.shortcut)
+					? { ...command, shortcut: undefined }
+					: command,
+			);
 	const navigate = useNavigate();
 	const accountId = useAuth().getUserId() ?? undefined;
 	const { chromeWorkspace, role, isAdmin } = useWorkspaceAccess();
