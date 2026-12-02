@@ -3009,6 +3009,20 @@ void test("the web app's unit test shards cover the suite once, and one report m
 	);
 	assert.match(String(report.if), /!cancelled\(\)/u);
 	assert.equal(asRecord(report.env, "report env").QUALITY_LEG, "webapp-report");
+	// A re-run of failed jobs runs only the failed shards, so the report reads every attempt's
+	// artifacts and merges each shard's newest blob, not only the current attempt's.
+	const reportSteps = asArray(report.steps, "report steps").map((item) => asRecord(item, "step"));
+	const at = (name: string) => reportSteps.findIndex((item) => item.name === name);
+	const download = reportSteps[at("Download the web app's test shards")];
+	assert.deepEqual(asRecord(download?.with, "download inputs"), {
+		pattern: "webapp-tests-*-blob-*",
+		path: `\${{ runner.temp }}/webapp-test-blobs`,
+	});
+	assert.equal(
+		reportSteps[at("Select each shard's newest blob")]?.run,
+		'node scripts/select-shard-blobs.ts "$RUNNER_TEMP/webapp-test-blobs" webapp/test-results/blobs',
+	);
+	assert.ok(at("Select each shard's newest blob") > at("Download the web app's test shards"));
 	const tasks = await readFile("vite.config.ts", "utf8");
 	// A shard drops the coverage floors, and the merged report applies them to the whole suite.
 	assert.match(
