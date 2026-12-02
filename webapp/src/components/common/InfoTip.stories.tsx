@@ -12,10 +12,10 @@ const meta = {
 	tags: ["autodocs"],
 	args: { label: "About your figures", children: "Counted over the last 30 days." },
 	render: (args) => (
-		<p className="flex items-center gap-1 text-sm text-muted-foreground">
+		<div className="flex items-center gap-1 text-sm text-muted-foreground">
 			Your figures
 			<InfoTip {...args} />
-		</p>
+		</div>
 	),
 } satisfies Meta<typeof InfoTip>;
 
