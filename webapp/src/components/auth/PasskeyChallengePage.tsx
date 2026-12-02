@@ -155,7 +155,7 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 							{pendingLabel(pending) ?? (step === "add" ? "Add passkey" : "Confirm with passkey")}
 						</Button>
 					) : (
-						<Alert role="none">
+						<Alert>
 							<AlertTitle>This browser cannot use passkeys</AlertTitle>
 							<AlertDescription>
 								Open Hephaestus in a current browser on HTTPS, on a device that can hold a passkey.

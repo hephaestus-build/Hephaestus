@@ -13,7 +13,7 @@ import { useSpinDelay } from "@/lib/use-spin-delay";
 export function CodeEditorError({ reset }: ErrorComponentProps) {
 	return (
 		<div className="space-y-3 p-3">
-			<Alert variant="destructive" role="alert">
+			<Alert variant="destructive">
 				<AlertTitle>The editor could not load</AlertTitle>
 				<AlertDescription>
 					Your script is still in the form. Save the practice, then reload the page to edit the

@@ -323,7 +323,7 @@ function ProviderSection({
 			    one would cut across whatever is being read (SC 4.1.3). */}
 			<div role="status" className="empty:hidden">
 				{outcome?.tone === "ok" && (
-					<Alert variant="success" role="none">
+					<Alert variant="success">
 						<AlertDescription>{outcome.message}</AlertDescription>
 					</Alert>
 				)}

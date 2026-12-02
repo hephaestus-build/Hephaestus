@@ -281,7 +281,7 @@ interface ProbeFoundProps {
 function ProbeFound({ probeResult }: ProbeFoundProps) {
 	if (probeResult?.reachable === true) {
 		return (
-			<Alert variant="success" role="none">
+			<Alert variant="success">
 				<AlertDescription>
 					Reachable. Found {probeResult.models.length} model
 					{probeResult.models.length === 1 ? "" : "s"}.
