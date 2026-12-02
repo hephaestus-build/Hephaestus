@@ -146,11 +146,17 @@ describe("useAccountDangerZone — records delivered for an access request", () 
 
 	it("lists a delivery and saves its records as a file", async () => {
 		vi.stubGlobal("Blob", FetchBlob);
-		const { createObjectURL } = captureExportDownloads();
+		const { createObjectURL, click } = captureExportDownloads();
 		const payload = { stores: { slack_message: [] } };
 		server.use(
 			http.get("*/user/person-data-deliveries", () => HttpResponse.json([delivery])),
-			http.get("*/user/person-data-deliveries/:id/download", () => HttpResponse.json(payload)),
+			http.get("*/user/person-data-deliveries/:id/download", () =>
+				HttpResponse.json(payload, {
+					headers: {
+						"Content-Disposition": `attachment; filename="hephaestus-records-${delivery.id}.json"`,
+					},
+				}),
+			),
 		);
 		renderWithClient(<DangerZone onAccountDeleted={vi.fn()} />);
 
@@ -162,6 +168,11 @@ describe("useAccountDangerZone — records delivered for an access request", () 
 		const [file] = savedCall;
 		assert(file instanceof FetchBlob);
 		await expect(file.text()).resolves.toBe(JSON.stringify(payload));
+		// The file takes the name that the server gives it.
+		expect(click.mock.contexts.at(0)).toHaveProperty(
+			"download",
+			`hephaestus-records-${delivery.id}.json`,
+		);
 	});
 
 	it("says that an ended delivery is gone, and saves nothing", async () => {

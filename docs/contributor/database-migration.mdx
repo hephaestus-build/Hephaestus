@@ -304,7 +304,7 @@ The [upgrade path](../admin/compatibility-policy#upgrade-path) defines the suppo
 
 These rolling rules apply to every release after the 1.0 cutover, every release candidate included: each one rolls.
 A release with a `#### 🔴 Stop every role` fragment is the exception, for example one that adds a [person-data store](#a-new-person-data-store).
-Only the cutover itself stopped every role ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0070-1-0-is-a-cutover-release.md#decision), [ADR 0096](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md#decision)).
+The 1.0 cutover also stopped every role ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0070-1-0-is-a-cutover-release.md#decision), [ADR 0096](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md#decision)).
 
 A change that the previous release cannot run beside takes two releases.
 Release *N* stops reads and writes, and migrates data if necessary.

@@ -49,7 +49,8 @@ final class PersonDataSelectionRebuild {
                 union(resolved, PersonScope::scmArtifactIds),
                 union(resolved, PersonScope::derivedJobIds));
         var fresh = registry.select(scope);
-        // A store that a newer release froze keeps its selection: that release erases it.
+        // A frozen store that this release does not know keeps its selection. The erasure pass then stops with
+        // STORE_ERASURE_FAILED, and a Resume on a release that knows the store erases it.
         Map<String, PersonDataSelection> merged = new TreeMap<>(frozen);
         var receipts = new TreeMap<>(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()));
         for (var store : registry.stores()) {

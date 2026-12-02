@@ -14,7 +14,7 @@ import type {
 	DeliveredRecordsState,
 } from "@/components/settings/DangerZoneSection";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { saveBlobFile } from "@/lib/download";
+import { attachmentFilename, saveBlobFile } from "@/lib/download";
 import {
 	isProblemType,
 	problemStatusOf,
@@ -151,31 +151,39 @@ function useDataExport(): DangerZoneSectionProps["dataExport"] {
 }
 
 async function saveDeliveredRecords(id: string): Promise<void> {
-	const response = await downloadPersonDataDelivery({
+	const { data, response } = await downloadPersonDataDelivery({
 		path: { id },
 		parseAs: "blob",
 		throwOnError: true,
 	});
 	// The SDK types this response as a string, although parseAs returns a Blob.
-	const payload: unknown = response.data;
+	const payload: unknown = data;
 	if (!(payload instanceof Blob)) {
 		throw new Error("The delivered records response is not a file.");
 	}
-	saveBlobFile(payload, "hephaestus-access-request.json");
+	// The server names the file. The fallback serves only a proxy that drops the header.
+	saveBlobFile(
+		payload,
+		attachmentFilename(response.headers.get("Content-Disposition")) ?? "hephaestus-records.json",
+	);
 }
 
 async function saveDataExport(exportId: number): Promise<void> {
-	const response = await downloadDataExport({
+	const { data, response } = await downloadDataExport({
 		path: { id: exportId },
 		parseAs: "blob",
 		throwOnError: true,
 	});
 	// The SDK types this response as a string, although parseAs returns a Blob.
-	const payload: unknown = response.data;
+	const payload: unknown = data;
 	if (!(payload instanceof Blob)) {
 		throw new Error("The data export response is not a file.");
 	}
-	saveBlobFile(payload, "hephaestus-export.json");
+	// The server names the file. The fallback serves only a proxy that drops the header.
+	saveBlobFile(
+		payload,
+		attachmentFilename(response.headers.get("Content-Disposition")) ?? "hephaestus-export.json",
+	);
 }
 
 // The server requires the confirmation header to equal the caller's own account id

@@ -224,6 +224,9 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://signer.example.test"));
+        long otherProviderId = Objects.requireNonNull(providers
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.signer.example.test"))
+                .getId());
         long providerId = Objects.requireNonNull(provider.getId());
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "signing-target", provider));
         var other = users.saveAndFlush(TestUserFactory.createUser(84L, "signing-other", provider));
@@ -237,6 +240,21 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
             rows.insert("repository", Map.of("id", 996601L, "native_id", 996601L, "provider_id", providerId));
+            rows.insert("repository", Map.of("id", 996607L, "native_id", 996607L, "provider_id", otherProviderId));
+            // On another provider, the same login can belong to another person.
+            rows.insert(
+                    "git_commit",
+                    Map.of(
+                            "id",
+                            996608L,
+                            "repository_id",
+                            996607L,
+                            "sha",
+                            "8".repeat(40),
+                            "author_id",
+                            target.getId(),
+                            "signature_signer_login",
+                            "signing-target"));
             rows.insert(
                     "git_commit",
                     Map.of(
@@ -326,7 +344,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                         row -> row.path("signature_signer_login").isNull()
                                 ? null
                                 : row.path("signature_signer_login").asString())
-                .containsExactly(tuple(996602L, "Signing-Target"), tuple(996606L, null));
+                .containsExactly(tuple(996602L, "Signing-Target"), tuple(996606L, null), tuple(996608L, null));
         assertThat(export.path("git_commit_committer"))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("signature_signer_login").asString())
@@ -338,9 +356,10 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
 
         assertThat(jdbc.queryForList(
-                        "SELECT signature_signer_login FROM git_commit WHERE id IN (996602, 996603)", String.class))
+                        "SELECT signature_signer_login FROM git_commit WHERE id IN (996602, 996603, 996606, 996608)",
+                        String.class))
                 .containsOnlyNulls()
-                .hasSize(2);
+                .hasSize(4);
         assertThat(jdbc.queryForObject("SELECT signature_signer_login FROM git_commit WHERE id=996604", String.class))
                 .isEqualTo("signing-other");
         assertThat(jdbc.queryForObject(
