@@ -171,7 +171,9 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
                     .rootCause()
                     .hasMessageContaining("binds another account");
         }
-        assertThat(as(student, () -> call(rows, student))).as("the person's own binding").isOne();
+        assertThat(as(student, () -> call(rows, student)))
+                .as("the person's own binding")
+                .isOne();
         assertThat(count("mentor_source", asked.get("mentor_source"))).isOne();
     }
 
@@ -213,12 +215,13 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
         var edges = store("mentor_attempt_basis_edge");
         var edgeSelection = as(student, () -> edges.select(scope(student)));
         assertThat(as(student, () -> edges.export(edgeSelection, scope(student))))
-                .singleElement().satisfies(record -> {
-            assertThat(record.path("attempt_id").asString()).isEqualTo(asked.get("mentor_attempt"));
-            assertThat(record.path("ordinal").asInt()).isZero();
-            assertThat(record.path("ref_id").asString()).isEqualTo("message-" + asked.get("mentor_attempt"));
-            assertThat(record.has("account_id")).isFalse();
-        });
+                .singleElement()
+                .satisfies(record -> {
+                    assertThat(record.path("attempt_id").asString()).isEqualTo(asked.get("mentor_attempt"));
+                    assertThat(record.path("ordinal").asInt()).isZero();
+                    assertThat(record.path("ref_id").asString()).isEqualTo("message-" + asked.get("mentor_attempt"));
+                    assertThat(record.has("account_id")).isFalse();
+                });
     }
 
     @Test
