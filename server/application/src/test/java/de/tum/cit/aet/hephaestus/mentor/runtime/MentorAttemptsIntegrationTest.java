@@ -918,6 +918,37 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
 
+    /** A busy authority guard at the commit is no refusal: the commit rolls back, and the holder commits again later. */
+    @Test
+    void shouldRollTheCommitBackWhileTheAskersAuthorityGuardIsBusy() {
+        UUID request = ask(message());
+        AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
+        prepare(lease);
+        observe(lease);
+        MentorAuthorization busy = mock(MentorAuthorization.class);
+        when(busy.recheck(any(), any())).thenReturn(MentorAuthorization.Recheck.BUSY);
+        var basis = currentBasis(true);
+        var wiring = wiring(
+                busy,
+                store(),
+                List.of(new MessageKindRules(
+                        busy,
+                        new StaticListableBeanFactory(Map.of("basis", basis))
+                                .getBeanProvider(MentorEvidenceBasis.class))));
+
+        assertThatThrownBy(() -> commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
+                .isInstanceOf(CannotAcquireLockException.class);
+        assertThat(attempt(request)).containsEntry("state", "LEASED").containsEntry("end_reason", null);
+        assertThat(requestState(request)).isEqualTo("RUNNING");
+
+        var retried = commit(
+                wiring(authorization, store(), List.of(messageRules(currentBasis(true)))),
+                lease,
+                new Outcome.Answered(new BasisRef(UUID.randomUUID())));
+        assertThat(retried)
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+    }
+
     private MessageKindRules messageRules(MentorEvidenceBasis basis) {
         return new MessageKindRules(
                 authorization,
@@ -1106,7 +1137,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         observe(lease);
         MentorAuthorization busy = mock(MentorAuthorization.class);
         when(busy.recheck(any(), any())).thenReturn(MentorAuthorization.Recheck.BUSY);
-        var wiring = new MentorAttempts(attemptRows, fence, owners, busy, sourceEvidence);
+        var wiring = wiring(busy, store(), List.of());
 
         assertThatThrownBy(() -> current(wiring, credential(lease))).isInstanceOf(CannotAcquireLockException.class);
         assertThat(current(credential(lease))).isTrue();
