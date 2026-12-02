@@ -55,7 +55,6 @@ export default defineConfig({
 			}),
 			instances: [{ browser: "chromium" }],
 		},
-		setupFiles: [".storybook/vitest.setup.ts"],
 		reporters: ["default", "junit"],
 		outputFile: {
 			junit: "./test-results/junit-storybook.xml",

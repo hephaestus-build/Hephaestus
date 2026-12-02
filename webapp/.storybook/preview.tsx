@@ -1,22 +1,24 @@
 import { withThemeByClassName, withThemeFromJSXProvider } from "@storybook/addon-themes";
-import type { Decorator, Preview } from "@storybook/react-vite";
+import type { Decorator, Loader, Preview } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	createMemoryHistory,
 	createRootRoute,
 	createRouter,
+	Router,
 	RouterProvider,
 } from "@tanstack/react-router";
 import { isCommonAssetRequest } from "msw";
 import { initialize, mswLoader } from "msw-storybook-addon";
-import { createContext, type ReactNode, useContext, useState } from "react";
-import { sb } from "storybook/test";
+import { createContext, type ReactNode, useContext } from "react";
+import { clearAllMocks, configure, type MockInstance, sb, spyOn } from "storybook/test";
 
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { Toaster } from "@/components/ui/sonner";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { handlers } from "@/mocks/handlers";
 import { ThemeProvider } from "@/runtime/theme/ThemeContext";
+import { ANIMATION_TIME_ATTRIBUTE } from "@/stories/animation-time";
 
 import "@/styles.css";
 
@@ -70,32 +72,42 @@ function StoryContent(): ReactNode {
 	return useContext(StoryContentContext);
 }
 
-function StoryRouter({ children, url }: { children: ReactNode; url?: string }) {
-	const [router] = useState(() =>
-		createRouter({
-			...ROUTER_SEARCH,
-			routeTree: createRootRoute({
-				validateSearch: (search) => ({
-					...search,
-					detail: search.detail === undefined ? undefined : stackInSearch(search.detail),
-				}),
-				component: StoryContent,
+function storyRouter(url: string | undefined) {
+	return createRouter({
+		...ROUTER_SEARCH,
+		routeTree: createRootRoute({
+			validateSearch: (search) => ({
+				...search,
+				detail: search.detail === undefined ? undefined : stackInSearch(search.detail),
 			}),
-			history: createMemoryHistory({ initialEntries: [url ?? "/"] }),
+			component: StoryContent,
 		}),
-	);
+		history: createMemoryHistory({ initialEntries: [url ?? "/"] }),
+	});
+}
+
+/**
+ * The router matches its first route asynchronously. Loaded here, before the story renders, it
+ * mounts with its route resolved, so the story is in the document when its play function starts,
+ * in the Storybook UI as in a story test.
+ */
+const routerLoader: Loader = async ({ parameters }) => {
+	const router = storyRouter(initialUrl(parameters.router));
+	await router.load();
+	return { router };
+};
+
+const withRouter: Decorator = (Story, { loaded }) => {
+	const router: unknown = loaded.router;
+	if (!(router instanceof Router)) {
+		throw new TypeError("The story router loader did not run");
+	}
 	return (
-		<StoryContentContext value={children}>
+		<StoryContentContext value={<Story />}>
 			<RouterProvider router={router} />
 		</StoryContentContext>
 	);
-}
-
-const withRouter: Decorator = (Story, { parameters }) => (
-	<StoryRouter url={initialUrl(parameters.router)}>
-		<Story />
-	</StoryRouter>
-);
+};
 
 function initialUrl(router: unknown): string | undefined {
 	if (typeof router === "object" && router !== null && "initialUrl" in router) {
@@ -129,10 +141,103 @@ function StorybookThemeProvider({ theme, children }: { theme: string; children: 
 	);
 }
 
+/*
+ * The page setup every runner shares: the Storybook UI, Chromatic and the story tests open a story on
+ * the same page, so a play function that passes in one passes in the others.
+ *
+ * Every animation and transition ends the moment it starts. A zero-duration animation applies its end
+ * state when the style resolves, so an overlay never shows the opacity-0 first frame of its fade, in
+ * which `toBeVisible()` reads it as hidden and fails by chance. The emulated reduced motion keeps fades,
+ * so it does not prevent that frame. UI SDK's mount and unmount waits on `getAnimations()` resolve at
+ * once. Two kinds of story still need time:
+ * - one that tests a transition itself opts out with `withAnimationTime`;
+ * - one that tests an overlay's arrival through UI SDK's `data-starting-style` frame, a lifecycle marker
+ *   rather than a duration, waits with `expectSettledVisible`.
+ * A popup holds that frame's styles until the next one, whatever the duration, so here the frame
+ * starts opaque. Reduced motion leaves only the fade, and `translate` also centres a dialog.
+ */
+if (document.head.querySelector("style[data-story-no-animation-time]") === null) {
+	const style = document.createElement("style");
+	style.dataset.storyNoAnimationTime = "";
+	const scope = `:root:not([${ANIMATION_TIME_ATTRIBUTE}])`;
+	style.textContent = `${scope} *, ${scope} *::before, ${scope} *::after {
+	animation-duration: 0s !important;
+	animation-delay: 0s !important;
+	transition-duration: 0s !important;
+	transition-delay: 0s !important;
+}
+${scope} [data-starting-style] {
+	opacity: 1 !important;
+}`;
+	document.head.append(style);
+}
+
+declare global {
+	var __UI_SDK_STRICT__: boolean | undefined;
+}
+// A UI SDK development warning, such as a control without a name, fails the story that caused it.
+globalThis.__UI_SDK_STRICT__ = true;
+
+// UI SDK moves a drawer with the Web Animations API, which the stylesheet above cannot reach, so its
+// timing is zeroed here too. The story tests run every story file in one page, so this patches once.
+// oxlint-disable-next-line typescript/unbound-method -- called below with each element as `this`.
+const timedAnimate = Element.prototype.animate;
+function animateWithoutTime(
+	this: Element,
+	keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+	options?: number | KeyframeAnimationOptions,
+): Animation {
+	if (document.documentElement.hasAttribute(ANIMATION_TIME_ATTRIBUTE)) {
+		return timedAnimate.call(this, keyframes, options);
+	}
+	const timing = typeof options === "object" ? options : {};
+	return timedAnimate.call(this, keyframes, { ...timing, duration: 0, delay: 0 });
+}
+if (timedAnimate.name !== animateWithoutTime.name) {
+	Element.prototype.animate = animateWithoutTime;
+}
+
+// UI SDK keeps closed content such as a tooltip in the page with `hidden`, which no reader sees.
+configure({ defaultIgnore: "script, style, [hidden], [hidden] *" });
+
+/**
+ * React reports duplicate or missing keys only on `console.error` and renders on. A row with a
+ * shared key can be dropped or duplicated, so a story that logs one fails.
+ */
+const KEY_ERRORS = [
+	/Encountered two children with the same key/u,
+	/Each child in a list should have a unique "key" prop/u,
+];
+
+let consoleErrors: MockInstance<typeof console.error> | undefined;
+
+const beforeEachStory = () => {
+	clearAllMocks();
+	consoleErrors = spyOn(console, "error");
+	// The UI SDK keeps its live regions on the document, outside any story's canvas, and makes a new one
+	// on its next announcement when the old one is gone. Left in place, a region that an earlier story
+	// filled is a `status` in a story that proves it shows none, which then fails by story order.
+	for (const region of document.querySelectorAll("[data-ui-sdk-announcer]")) {
+		region.remove();
+	}
+};
+
+const afterEachStory = () => {
+	const keyErrors = (consoleErrors?.mock.calls ?? [])
+		.map((args) => args.map(String).join(" "))
+		.filter((text) => KEY_ERRORS.some((pattern) => pattern.test(text)));
+	consoleErrors?.mockRestore();
+	if (keyErrors.length > 0) {
+		throw new Error(`React reported a key error:\n${keyErrors.join("\n")}`);
+	}
+};
+
 const preview: Preview = {
 	// A story test plays at the width that Chromatic snapshots, 1440 px, unless the story names another
 	// viewport. Before each story the test resizes the page to this global, or to 1200 px without it.
 	initialGlobals: { viewport: { value: "desktop", isRotated: false } },
+	beforeEach: beforeEachStory,
+	afterEach: afterEachStory,
 	parameters: {
 		// Base UI focus guards redirect focus immediately but axe flags their hidden sentinels.
 		// https://github.com/mui/base-ui/issues/4668
@@ -199,6 +304,7 @@ const preview: Preview = {
 	},
 	loaders: [
 		mswLoader,
+		routerLoader,
 		// The app loads the Markdown renderers on first use. Loading them before each story renders its
 		// Markdown in the same pass as the rest of it, so a play function can read it at once. The
 		// modules load dynamically so they stay out of the preview runtime chunk and its size budget.
