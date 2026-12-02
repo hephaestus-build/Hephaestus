@@ -11,7 +11,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { freshnessTone } from "./sync-format";
+import { freshnessTone, neverSyncedLabel } from "./sync-format";
 import { WorkspaceActiveJobProgress } from "./WorkspaceActiveJobProgress";
 import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge";
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
@@ -100,6 +100,7 @@ export function WorkspaceIntegrationOverviewCard({
 					<CardAction>
 						<WorkspaceConnectionHealthBadge
 							health={status.health}
+							synced={status.lastSuccessfulSyncAt != null}
 							isSyncing={status.activeJob != null}
 						/>
 					</CardAction>
@@ -278,7 +279,7 @@ function OverviewBody({
 							/>
 						</>
 					) : (
-						"Never synced"
+						neverSyncedLabel(status.health)
 					)}
 				</span>
 				<span>

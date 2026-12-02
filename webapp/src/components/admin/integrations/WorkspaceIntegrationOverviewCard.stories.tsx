@@ -117,18 +117,23 @@ export const UnknownCadence: Story = {
 	},
 };
 
+/** Connected before any sync has succeeded: the server's `HEALTHY` reads "Not synced yet" until one has. */
 export const NeverSynced: Story = {
 	args: {
 		status: {
 			...status,
-			health: "PENDING",
+			health: "HEALTHY",
 			lastSuccessfulSyncAt: undefined,
 			lastEventProcessedAt: undefined,
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Never synced");
-		canvas.getByText(/no events received yet/iu);
+		await expect(
+			canvas.getByRole("status", { name: "Connection health: Not synced yet" }),
+		).toBeVisible();
+		await expect(canvas.getByText("Waiting for first sync")).toBeVisible();
+		await expect(canvas.queryByText(/healthy/iu)).not.toBeInTheDocument();
+		await expect(canvas.getByText(/no events received yet/iu)).toBeVisible();
 	},
 };
 

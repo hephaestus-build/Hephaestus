@@ -129,12 +129,21 @@ export const UnknownCadence: Story = {
 	},
 };
 
+/**
+ * Connected, before any sync has succeeded. The server reports `HEALTHY` because nothing has failed
+ * (`SyncStatusService.deriveHealth`); the header does not call it healthy until a sync succeeds.
+ */
 export const NeverSynced: Story = {
 	args: {
-		status: { ...baseStatus, health: "PENDING", lastSuccessfulSyncAt: undefined },
+		status: { ...baseStatus, health: "HEALTHY", lastSuccessfulSyncAt: undefined },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Never synced");
+		await expect(
+			canvas.getByRole("status", { name: "Connection health: Not synced yet" }),
+		).toBeVisible();
+		await expect(canvas.getByText("Waiting for first sync")).toBeVisible();
+		await expect(canvas.queryByText(/healthy/iu)).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Never synced")).not.toBeInTheDocument();
 	},
 };
 
@@ -144,7 +153,7 @@ export const NothingToSyncYet: Story = {
 		status: {
 			...baseStatus,
 			kind: "SLACK",
-			health: "PENDING",
+			health: "HEALTHY",
 			backfillSupported: false,
 			lastSuccessfulSyncAt: undefined,
 			rateLimit: undefined,
@@ -154,6 +163,10 @@ export const NothingToSyncYet: Story = {
 	play: async ({ canvas }) => {
 		canvas.getByText(/no resources to sync yet/iu);
 		await expect(canvas.queryByText(/never synced/iu)).not.toBeInTheDocument();
+		await expect(
+			canvas.getByRole("status", { name: "Connection health: Not synced yet" }),
+		).toBeVisible();
+		await expect(canvas.queryByText(/healthy/iu)).not.toBeInTheDocument();
 	},
 };
 
