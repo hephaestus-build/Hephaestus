@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, userEvent } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import { minutesBefore } from "@/stories/story-clock";
 
@@ -49,6 +49,96 @@ export const Default: Story = {
 		await expect(canvas.getByText("2 files")).toBeVisible();
 		await expect(
 			canvas.getByText(/It also read this conversation and the page you asked from\./u),
+		).toBeVisible();
+		await expect(canvas.queryByRole("region", { name: "Sources" })).toBeNull();
+	},
+};
+
+/**
+ * The sources an answer used, in the order it first used them. The person's goal links to Our work, where they keep
+ * it. No source shows a name: the wire carries none yet.
+ */
+export const Sources: Story = {
+	args: {
+		used: {
+			recorded: true,
+			cited: true,
+			askedFromPage: false,
+			refs: [
+				{ kind: "GOAL", available: true },
+				{ kind: "WORK_ITEM", available: true },
+				{ kind: "OBSERVATION", available: true },
+				{ kind: "OBSERVATION", available: true },
+				{ kind: "PROBLEM", available: true },
+			],
+			read: [{ kind: "CONTEXT_DOCUMENT", document: "RESULTS_HISTORY", count: 1 }],
+			couldNotCheck: [],
+		},
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
+		const sources = canvas.getByRole("region", { name: "Sources" });
+		const items = within(sources).getAllByRole("listitem");
+		await expect(items.map((item) => item.textContent)).toStrictEqual([
+			"Your goal",
+			"A version of your work",
+			"An observation of your work",
+			"An observation of your work",
+			"A problem in your work",
+		]);
+		await expect(within(sources).getByRole("link", { name: "Your goal" })).toHaveAttribute(
+			"href",
+			"/our-work",
+		);
+	},
+};
+
+/** A forgotten goal and a source the person can no longer see keep their fixed words, never the name they had. */
+export const SourcesNoLongerAvailable: Story = {
+	args: {
+		used: {
+			recorded: true,
+			cited: false,
+			askedFromPage: false,
+			refs: [
+				{ kind: "GOAL", available: false },
+				{ kind: "OBSERVATION", available: false },
+				{ kind: "DECISION", available: true },
+			],
+			read: [],
+			couldNotCheck: [],
+		},
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
+		const sources = canvas.getByRole("region", { name: "Sources" });
+		await expect(within(sources).getByText("A goal that you have since forgotten")).toBeVisible();
+		await expect(
+			within(sources).getByText("An observation of your work, no longer available"),
+		).toBeVisible();
+		await expect(within(sources).getByText("A team decision")).toBeVisible();
+		await expect(within(sources).queryByRole("link")).toBeNull();
+		// The answer used sources, so the closing line does not claim that it opened nothing.
+		await expect(canvas.queryByText(/opened nothing beyond/u)).toBeNull();
+	},
+};
+
+/** A kind of source that this build does not know is "A source", never a guess. */
+export const UnknownSourceKind: Story = {
+	args: {
+		used: {
+			recorded: false,
+			cited: false,
+			askedFromPage: false,
+			refs: [{ kind: "A_KIND_FROM_A_NEWER_SERVER", available: true }],
+			read: [],
+			couldNotCheck: [],
+		},
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /What Hephaestus used/u }));
+		await expect(
+			within(canvas.getByRole("region", { name: "Sources" })).getByText("A source"),
 		).toBeVisible();
 	},
 };
