@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceOwner;
+import java.lang.reflect.AnnotatedElement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -43,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ReflectionUtils;
@@ -63,14 +66,22 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  *   <li>A current member and staff (the workspace's owner) are admitted. The sweep proves that it reaches the team's
  *       content by finding the marker for each of them on the routes that serve it to them.
  *   <li>The twin's marker shows that a route serves review content at all.
+ *   <li>What the team's review addressed to the removed member, and the version they wrote, carry a third marker. Their
+ *       own export holds it (ADR 0167 decision 3's one exception), and no route serves them the team's marker.
  * </ul>
  *
- * A new GET route is either probed or listed here: the inventory test fails on one that is neither.
+ * A new GET route is either probed or listed here: the inventory test fails on one that is neither. A probed route
+ * needs a control (an admitted reader gets a marker back), or a reason in {@code NO_REVIEW_CONTENT}, unless only staff
+ * may call it: then the role refuses every reader that the guard refuses.
  */
 @Tag("integration")
 class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private static final String TEAM = "TEAMCANARY7Q2X";
     private static final String TWIN = "TWINCANARY4K9W";
+    /** What the team's review addressed to the removed member, or what they wrote: theirs to export (ADR 0167). */
+    private static final String OWN = "OWNCANARY8R3V";
+
+    private static final String OWN_EXPORT = "/user/exports/{id}/download";
     private static final Pattern VARIABLE = Pattern.compile("\\{\\*?(\\w+)}");
 
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
@@ -146,18 +157,26 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "A trial is never a team review: it records no observation (ADR 0167 decision 1)."),
             Map.entry(
                     W + "/practices/feedback/on-work",
-                    "Feedback metadata on provider work by its address, with no bodies; a team review is of a team"
-                            + " item, never of provider work."),
+                    "The seed has no provider address to fill the required url. It returns no bodies, and it drops"
+                            + " team feedback (TeamAudience.FEEDBACK in DeliveredWorkFeedbackRepository)."),
             Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
             Map.entry(
                     W + "/practices/review-context",
-                    "Provider work by its address; a team review is of a team item, never of provider work."),
+                    "The seed has no provider address to fill the required url. It returns an item reference and"
+                            + " what the caller may do, never review content."),
             Map.entry(
                     W + "/practices/tiles",
                     "The reader's own counts beside a workspace's middle half; no review text (ADR 0125)."),
             Map.entry(
                     W + "/slack/channels/{slackChannelId}/consent-events",
                     "A Slack channel's consent events; no review content."));
+
+    /**
+     * Probed GET routes that serve no review content, by path below the API prefix, with the reason. The sweep still
+     * probes each of them as every reader, so a leak fails it, but no reader can get a marker back to prove the route
+     * reaches review content. A listed route that does return a marker fails the sweep: it is not listed.
+     */
+    private static final Map<String, String> NO_REVIEW_CONTENT = Map.ofEntries();
 
     /** Routes that must serve the team's content to an admitted reader: the sweep's proof that it reaches it. */
     private static final Map<Reader, Set<String>> SHOWN = Map.of(
@@ -180,7 +199,21 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private record Route(String path, HandlerMethod handler) {}
+    private record Route(String path, HandlerMethod handler) {
+        /**
+         * A route that only workspace staff or an instance admin may call. The guard admits staff, and the role refuses
+         * every other reader, so no admitted reader is needed to prove the refusals.
+         */
+        boolean staffOnly() {
+            for (var element : List.<AnnotatedElement>of(handler.getMethod(), handler.getBeanType())) {
+                if (AnnotatedElementUtils.hasAnnotation(element, RequireAtLeastWorkspaceAdmin.class)
+                        || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceOwner.class)) return true;
+                var rule = AnnotatedElementUtils.findMergedAnnotation(element, PreAuthorize.class);
+                if (rule != null && rule.value().contains("app_admin")) return true;
+            }
+            return false;
+        }
+    }
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -264,12 +297,15 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         var seeded = seed();
         Map<Reader, Set<String>> teamSeen = new EnumMap<>(Reader.class);
         Set<String> twinSeen = new TreeSet<>();
+        Set<String> ownSeen = new TreeSet<>();
+        Set<String> staffOnly = new TreeSet<>();
         Set<String> probedRoutes = new TreeSet<>();
         List<String> leaks = new ArrayList<>();
         int probed = 0;
         for (Route route : routes()) {
             if (NOT_PROBED.containsKey(route.path())) continue;
             probedRoutes.add(route.path());
+            if (route.staffOnly()) staffOnly.add(route.path());
             for (Reader reader : Reader.values()) {
                 var values = seeded.values(reader);
                 if (!resolvable(route, values)) continue;
@@ -281,6 +317,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 }
                 // The twin is the plain member's own review: they are the reader it is served to.
                 if (reader == Reader.PLAIN && body.contains(TWIN)) twinSeen.add(route.path());
+                if (reader == Reader.REMOVED && body.contains(OWN)) ownSeen.add(route.path());
             }
         }
         // A route's control: an admitted reader gets the team's marker back, or the plain member their own review's.
@@ -290,6 +327,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         controlled.addAll(teamSeen.getOrDefault(Reader.STAFF, Set.of()));
         var uncontrolled = new TreeSet<>(probedRoutes);
         uncontrolled.removeAll(controlled);
+        uncontrolled.removeAll(NO_REVIEW_CONTENT.keySet());
+        uncontrolled.removeAll(staffOnly);
+        var mislisted = new TreeSet<>(NO_REVIEW_CONTENT.keySet());
+        mislisted.retainAll(controlled);
+        var unprobedListed = new TreeSet<>(NO_REVIEW_CONTENT.keySet());
+        unprobedListed.removeAll(probedRoutes);
 
         int probes = probed;
         SoftAssertions.assertSoftly(softly -> {
@@ -299,7 +342,16 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             softly.assertThat(uncontrolled)
                     .as("probed routes where no admitted reader gets a marker back: list them NO_REVIEW_CONTENT")
                     .isEmpty();
+            softly.assertThat(mislisted)
+                    .as("routes listed NO_REVIEW_CONTENT that return a marker: they serve review content")
+                    .isEmpty();
+            softly.assertThat(unprobedListed)
+                    .as("routes listed NO_REVIEW_CONTENT that the sweep does not probe")
+                    .isEmpty();
             softly.assertThat(probes).as("probes").isGreaterThan(100);
+            softly.assertThat(ownSeen)
+                    .as("the removed member's own export holds what the team's review addressed to them")
+                    .contains(OWN_EXPORT);
             SHOWN.forEach((reader, routes) -> softly.assertThat(teamSeen.getOrDefault(reader, Set.of()))
                     .as("routes that serve the team's content to %s", reader)
                     .containsAll(routes));
@@ -417,7 +469,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         long item = teams.item(course, "team.board", board);
         Instant at = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MICROS);
         // The baseline: the team's earlier review of the same item, so the comparison names the problem.
-        UUID baseVersion = teams.version(course, board, member);
+        UUID baseVersion = teams.version(course, board, removed);
         UUID baseResult = teams.resultWithProblem(
                 scenario, "TEAM", team, "SUBMITTED_VERSION", item, baseVersion.toString(), null, at.minusSeconds(600));
         teams.link(course, baseResult, team);
@@ -435,8 +487,11 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 """, baseResult, teamResult);
         mark(baseResult, TEAM);
         mark(teamResult, TEAM);
-        replica("UPDATE team_item_version SET title = ? WHERE id IN (?, ?)", TEAM, baseVersion, version);
-        UUID teamFeedback = feedback(teamReview, teamResult, member, TEAM);
+        replica("UPDATE team_item_version SET title = ? WHERE id = ?", TEAM, version);
+        replica("UPDATE team_item_version SET title = ? WHERE id = ?", OWN, baseVersion);
+        UUID teamFeedback = teamFeedback(teamReview, teamResult, member, TEAM);
+        // The removed member was a recipient while in the team: only their own export still holds it.
+        teamFeedback(teamReview, teamResult, removed, OWN);
         UUID advice = teams.advice(
                 course, team, Objects.requireNonNull(scenario.practice().getId()));
         UUID revision = teams.revision(course, team, advice);
@@ -512,9 +567,29 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Delivered feedback on the work, resting on {@code result}, to {@code person}, with {@code marker} as its body. A
-     * team result names no person, so the reader is named here.
+     * Delivered feedback of a team review to {@code person}, with {@code marker} as its body. A basis row must name the
+     * result's person, and a team result names none, so the piece has no basis row.
      */
+    private UUID teamFeedback(UUID review, UUID result, long person, String marker) {
+        var basis = results.findById(result).orElseThrow();
+        UUID id = UUID.randomUUID();
+        var at = Timestamp.from(basis.getRecordedAt());
+        jdbc.update(
+                "INSERT INTO feedback(id, workspace_id, review_id, item_id, person_account_id, destination, state, body,"
+                        + " checks, created_at, delivered_at)"
+                        + " VALUES (?, ?, ?, ?, ?, 'ON_WORK', 'DELIVERED', ?, '{}'::jsonb, ?, ?)",
+                id,
+                basis.getWorkspaceId(),
+                review,
+                basis.getItemId(),
+                person,
+                marker,
+                at,
+                at);
+        return id;
+    }
+
+    /** Delivered feedback on the work, resting on {@code result}, to its person, with {@code marker} as its body. */
     private UUID feedback(UUID review, UUID result, long person, String marker) {
         var basis = results.findById(result).orElseThrow();
         UUID id = UUID.randomUUID();
