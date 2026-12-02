@@ -68,6 +68,12 @@ const CLOUD_SERVER_URL = "https://app.getoutline.com";
 const EXPIRY_WARNING_DAYS = 14;
 
 /**
+ * Takes focus when a disconnect removes the connected card. The page remounts this card for the new
+ * connection, and the id carries over, so focus lands on Connect Outline.
+ */
+const OUTLINE_HEADING_ID = "outline-connection-heading";
+
+/**
  * The Outline lifecycle card — the one piece with no SCM/Slack analogue, because Outline is an
  * API-token paste rather than an OAuth install.
  *
@@ -77,12 +83,6 @@ const EXPIRY_WARNING_DAYS = 14;
  * lives in the shared `WorkspaceSyncStatusHeader` above this card, and which collections are mirrored is
  * managed in `OutlineCollectionsSection` below it. Pure presentation.
  */
-/**
- * Takes focus when a disconnect removes the connected card. The page remounts this card for the new
- * connection, and the id carries over, so focus lands on Connect Outline.
- */
-const OUTLINE_HEADING_ID = "outline-connection-heading";
-
 export function OutlineConnectCard({
 	connected,
 	connectionState,
