@@ -436,12 +436,13 @@ For each model call, the role reads its token counts, times, failure kind and HT
 It also reads the job, run and practice that made the call.
 
 The role reads no free text, feedback, evidence, message, name, URL, model ID, cost or credential.
-Three functions in the schema `diagnosis` give it narrow views of the job output, the job configuration and the base URLs:
+Four functions in the schema `diagnosis` give it narrow views of the job output, the job configuration, the script runs' calls and the base URLs:
 
 | Function | Returns |
 | --- | --- |
 | `diagnosis.review_job_runner_timing(since)` | For each review job that ended since `since`: the runner's end codes, and the timings, counts and stop codes of each practice turn |
 | `diagnosis.review_job_limits(since)` | For each review job submitted since `since`, its session limit and time limit |
+| `diagnosis.review_job_script_run_calls(since)` | For each practice script run that finished since `since`, its calls by kind and its review-session counts |
 | `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
 
 `since` is a time and is 24 hours ago by default.

@@ -76,6 +76,14 @@ class DatabaseReaderDatabaseTest {
                         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '{}',
                         '{"timeoutSeconds": 900, "reviewSessionLimit": 6, "model": {"slug": "LEARNER"}}', '%s')
                     """.formatted(JOB_ID, ITEM_ID, JOB_OUTPUT));
+            statement.execute("""
+                    INSERT INTO public.review_job_script_run (job_id, attempt, practice_id, workspace_id,
+                        practice_version_id, status, script_kind, stop_reason, calls, finished_at, error, duration_ms)
+                    VALUES ('%s', 1, %d, %d, %d, 'FAILED', 'BUILTIN', 'ERROR',
+                        '{"model": 3, "note": "LEARNER note",
+                          "reviewSessions": {"modelCalls": 2, "evidenceRefusals": 1, "why": "LEARNER why"}}',
+                        now(), 'LEARNER error', 10)
+                    """.formatted(JOB_ID, ITEM_ID, ITEM_ID, ITEM_ID));
             // The user information of a URL can hold a credential: the host projection drops it.
             statement.execute("""
                     INSERT INTO public.llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode,
@@ -157,6 +165,28 @@ class DatabaseReaderDatabaseTest {
         }
     }
 
+    /** A script run's calls: the counts by kind pass, and its text and error stay closed. */
+    @Test
+    void shouldReturnOnlyTheCountsOfAScriptRunsCalls() throws SQLException {
+        try (Connection connection = connect(asReader())) {
+            var asReader = jdbc(connection);
+            assertThat(asReader.queryForObject(
+                            "SELECT calls = '{\"model\": 3, \"reviewSessions\": {\"modelCalls\": 2,"
+                                    + " \"evidenceRefusals\": 1}}'::jsonb"
+                                    + " FROM diagnosis.review_job_script_run_calls() WHERE job_id = ?",
+                            Boolean.class,
+                            JOB_ID))
+                    .isTrue();
+            assertThat(asReader.queryForObject(
+                            "SELECT stop_reason FROM public.review_job_script_run WHERE job_id = ?",
+                            String.class,
+                            JOB_ID))
+                    .isEqualTo("ERROR");
+            assertRefused(asReader, "SELECT error FROM public.review_job_script_run", "42501");
+            assertRefused(asReader, "SELECT calls FROM public.review_job_script_run", "42501");
+        }
+    }
+
     /**
      * The model calls: the reader sums tokens by job, run and practice, and of the text and JSON columns it reads only
      * the closed codes. The model ID, the costs and the payer stay closed.
@@ -197,6 +227,7 @@ class DatabaseReaderDatabaseTest {
             strings = {
                 "SELECT * FROM diagnosis.review_job_runner_timing()",
                 "SELECT * FROM diagnosis.review_job_limits()",
+                "SELECT * FROM diagnosis.review_job_script_run_calls()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
             })
     void shouldRefuseAnotherLoginWhenItCallsADiagnosisFunction(String statement) throws SQLException {
@@ -220,7 +251,11 @@ class DatabaseReaderDatabaseTest {
                               AND has_function_privilege('hephaestus_reader', p.oid, 'EXECUTE')
                             ORDER BY p.proname
                             """, String.class))
-                    .containsExactly("model_connection_hosts", "review_job_limits", "review_job_runner_timing");
+                    .containsExactly(
+                            "model_connection_hosts",
+                            "review_job_limits",
+                            "review_job_runner_timing",
+                            "review_job_script_run_calls");
             assertThat(asSuperuser.queryForList("""
                             SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                             WHERE n.nspname = 'diagnosis'
