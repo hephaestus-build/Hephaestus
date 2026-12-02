@@ -2412,6 +2412,11 @@ export const ConversationEntrySchema = {
 			format: "date-time",
 			description: "Set when the developer edited the message in Slack",
 		},
+		fixedReply: {
+			$ref: "#/components/schemas/ConversationFixedReply",
+			description:
+				"The fixed reply that Hephaestus shows in place of a written answer; only on the last message of an answer that shows one. That message has no text, no links and no used.",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -2520,6 +2525,28 @@ export const ConversationEntryVoteSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["HELPFUL", "NOT_HELPFUL"],
+} as const;
+
+export const ConversationFixedReplySchema = {
+	type: "object",
+	description: "The fixed reply that Hephaestus shows in place of a written answer",
+	properties: {
+		kind: {
+			$ref: "#/components/schemas/ConversationFixedReplyKind",
+		},
+		supportResources: {
+			type: "string",
+			description:
+				"The support resources that apply in the workspace now: plain text, shown verbatim, whose links the client follows. The workspace's own text, else the instance's. Absent when neither is set, and always absent for ABOUT_ANOTHER_PERSON.",
+		},
+	},
+	required: ["kind"],
+} as const;
+
+export const ConversationFixedReplyKindSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["DISTRESS", "ABOUT_ANOTHER_PERSON"],
 } as const;
 
 export const ConversationLinkSchema = {

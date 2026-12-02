@@ -18,7 +18,20 @@ export const CONVERSATION_TOOL_NAMES = [
 	"link_problem",
 	"show_feedback",
 	"search_conversation",
+	"refer_to_people",
 ] as const;
+
+/**
+ * Why `refer_to_people` was called. The server shows the fixed reply of the reason in place of the model's words
+ * (`ConversationPiEntries.fixedReply`).
+ */
+export const REFERRAL_REASONS = ["DISTRESS", "ABOUT_ANOTHER_PERSON"] as const;
+
+export type ReferralReason = (typeof REFERRAL_REASONS)[number];
+
+export function isReferralReason(value: unknown): value is ReferralReason {
+	return REFERRAL_REASONS.some((reason) => reason === value);
+}
 
 /**
  * The tools that show the developer feedback, each with the turn endpoint that admits its id and the field that

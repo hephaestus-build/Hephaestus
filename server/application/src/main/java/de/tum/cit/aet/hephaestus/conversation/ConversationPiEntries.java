@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -54,7 +55,16 @@ final class ConversationPiEntries {
     static final Pattern CANONICAL_ID =
             Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
+    /**
+     * The tool with which the model signals a fixed reply (ADR 0157 decisions 12 and 13). It is local to the runner
+     * ({@code turn.ts}): its successful result is the whole signal.
+     */
+    static final String REFER_TO_PEOPLE = "refer_to_people";
+
     private ConversationPiEntries() {}
+
+    /** A {@code refer_to_people} call with a known reason: its tool call id and the fixed reply that it asks for. */
+    record Referral(String callId, ConversationFixedReplyDTO.Kind kind) {}
 
     /**
      * A link tool call: the tool call id, what it shows (a result, a problem or prepared feedback), its id, and Hephaestus's
@@ -150,6 +160,107 @@ final class ConversationPiEntries {
             }
         }
         return succeeded;
+    }
+
+    /**
+     * The fixed reply of one turn's entries: the reason of the turn's last {@code refer_to_people} call whose result is no
+     * error, or {@code null}. A failed call shows nothing, so the turn shows its words as usual. This is the one rule.
+     * The end of the turn stores the turn as it decides ({@link #withFixedReply}). The views read it back from the
+     * stored calls, by the call ids whose result succeeded ({@link ConversationEntryRepository#findSucceededReferrals}).
+     */
+    static ConversationFixedReplyDTO.@Nullable Kind fixedReply(List<JsonNode> turnEntries) {
+        return fixedReply(turnEntries, succeededReferrals(turnEntries));
+    }
+
+    /**
+     * The fixed reply of assistant message entries of one turn, in order, given the ids of the turn's
+     * {@code refer_to_people} calls whose result is no error: the reason of the last of those calls, or {@code null}.
+     */
+    static ConversationFixedReplyDTO.@Nullable Kind fixedReply(Collection<JsonNode> answers, Set<String> succeeded) {
+        ConversationFixedReplyDTO.Kind kind = null;
+        for (JsonNode piEntry : answers) {
+            for (Referral referral : referrals(piEntry)) {
+                if (succeeded.contains(referral.callId())) {
+                    kind = referral.kind();
+                }
+            }
+        }
+        return kind;
+    }
+
+    /** The tool call ids of the {@code refer_to_people} results among one turn's entries that are no error. */
+    private static Set<String> succeededReferrals(List<JsonNode> turnEntries) {
+        Set<String> succeeded = new HashSet<>();
+        for (JsonNode piEntry : turnEntries) {
+            JsonNode message = piEntry.path("message");
+            if ("toolResult".equals(message.path("role").asString(""))
+                    && REFER_TO_PEOPLE.equals(message.path("toolName").asString(""))
+                    && !message.path("isError").asBoolean(false)) {
+                succeeded.add(message.path("toolCallId").asString(""));
+            }
+        }
+        return succeeded;
+    }
+
+    /**
+     * The {@code refer_to_people} calls of a Pi assistant message entry, in order. A call without a known reason asks
+     * for no fixed reply.
+     */
+    static List<Referral> referrals(@Nullable JsonNode piEntry) {
+        if (piEntry == null) {
+            return List.of();
+        }
+        List<Referral> referrals = new ArrayList<>();
+        for (JsonNode block : piEntry.path("message").path("content")) {
+            if (!"toolCall".equals(block.path("type").asString(""))
+                    || !REFER_TO_PEOPLE.equals(block.path("name").asString(""))) {
+                continue;
+            }
+            String reason = block.path("arguments").path("reason").asString("");
+            for (ConversationFixedReplyDTO.Kind kind : ConversationFixedReplyDTO.Kind.values()) {
+                if (kind.name().equals(reason)) {
+                    referrals.add(new Referral(block.path("id").asString(""), kind));
+                }
+            }
+        }
+        return referrals;
+    }
+
+    /**
+     * One turn's entries as the turn stores them. A turn that shows a fixed reply ({@link #fixedReply}) stores no model
+     * words and shows no feedback: each assistant message keeps only its tool calls, without its text and its thinking,
+     * and the link tool calls and their results are left out. The {@code refer_to_people} call and its result stay, so
+     * the next turn's model reads that the fixed reply was shown. Every reader reads this projection: the app, Slack,
+     * search, the next turn's path, its summaries and the export. Any other turn's entries are returned unchanged.
+     */
+    static List<JsonNode> withFixedReply(List<JsonNode> turnEntries) {
+        if (fixedReply(turnEntries) == null) {
+            return turnEntries;
+        }
+        List<JsonNode> stored = new ArrayList<>(turnEntries.size());
+        for (JsonNode piEntry : turnEntries) {
+            JsonNode message = piEntry.path("message");
+            String role = message.path("role").asString("");
+            if ("toolResult".equals(role)
+                    && LinkKind.of(message.path("toolName").asString("")) != null) {
+                continue;
+            }
+            if (kind(piEntry) != ConversationEntry.Kind.ANSWER) {
+                stored.add(piEntry);
+                continue;
+            }
+            ArrayNode calls = JsonNodeFactory.instance.arrayNode();
+            for (JsonNode block : message.path("content")) {
+                if ("toolCall".equals(block.path("type").asString(""))
+                        && LinkKind.of(block.path("name").asString("")) == null) {
+                    calls.add(block);
+                }
+            }
+            ObjectNode withoutWords = (ObjectNode) piEntry.deepCopy();
+            ((ObjectNode) withoutWords.path("message")).set("content", calls);
+            stored.add(withoutWords);
+        }
+        return stored;
     }
 
     /**

@@ -72,10 +72,22 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     }
 
     /**
+     * The tool results, as a predicate on {@code r}, of the {@code refer_to_people} calls that succeeded: the calls whose
+     * fixed reply the app shows ({@link ConversationPiEntries#fixedReply}). A result names its call by
+     * {@code toolCallId}.
+     */
+    String SUCCEEDED_REFERRAL_RESULT = """
+             r.kind = 'TOOL_RESULT'
+             AND r.payload -> 'message' ->> 'toolName' = 'refer_to_people'
+             AND COALESCE(r.payload -> 'message' ->> 'isError', 'false') <> 'true'
+            """;
+
+    /**
      * The entries the app can show, as a predicate on {@code e}: the developer's messages and weekly digests, deleted
-     * ones included, and Hephaestus's messages that have text or call a link tool ({@code link_result}, {@code link_problem},
-     * {@code show_feedback}). Tool results, summaries, system entries and erased Hephaestus messages stay out. A Hephaestus message
-     * without text whose calls show nothing matches, but the app does not show it ({@code ConversationEntryViews.shows}).
+     * ones included, and Hephaestus's messages that have text, call a link tool ({@code link_result}, {@code link_problem},
+     * {@code show_feedback}) or show a fixed reply (a {@code refer_to_people} call that succeeded). Tool results,
+     * summaries, system entries and erased Hephaestus messages stay out. A Hephaestus message without text whose calls
+     * show nothing matches, but the app does not show it ({@code ConversationEntryViews.shows}).
      */
     String SHOWN = """
              e.kind IN ('USER', 'ANSWER', 'DIGEST')
@@ -86,7 +98,13 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                  SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.payload -> 'message' -> 'content') = 'array'
                      THEN e.payload -> 'message' -> 'content' ELSE '[]'::jsonb END) AS block(value)
                  WHERE block.value ->> 'type' = 'toolCall'
-                   AND block.value ->> 'name' IN ('link_result', 'link_problem', 'show_feedback')))))
+                   AND (block.value ->> 'name' IN ('link_result', 'link_problem', 'show_feedback')
+                     OR (block.value ->> 'name' = 'refer_to_people' AND EXISTS (
+                         SELECT 1 FROM conversation_entry r
+                         WHERE r.workspace_id = e.workspace_id AND r.turn_id = e.turn_id
+                           AND r.payload -> 'message' ->> 'toolCallId' = block.value ->> 'id' AND
+            """ + SUCCEEDED_REFERRAL_RESULT + """
+                     )))))))
             """;
 
     /**
@@ -210,6 +228,25 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """ + SUCCEEDED_LINK_RESULT, nativeQuery = true)
     List<ShownLinkCall> findShownLinkCalls(
             @Param("workspaceId") Long workspaceId, @Param("turnIds") Collection<UUID> turnIds);
+
+    /**
+     * The {@code refer_to_people} calls of these turns that succeeded: the turn and the tool call id of each. Reads only
+     * the matching tool results, never the content of other tool results.
+     */
+    @Query(value = """
+            SELECT r.turn_id AS "turnId", r.payload -> 'message' ->> 'toolCallId' AS "callId"
+            FROM conversation_entry r
+            WHERE r.workspace_id = :workspaceId AND r.turn_id IN (:turnIds) AND
+            """ + SUCCEEDED_REFERRAL_RESULT, nativeQuery = true)
+    List<SucceededReferral> findSucceededReferrals(
+            @Param("workspaceId") Long workspaceId, @Param("turnIds") Collection<UUID> turnIds);
+
+    /** One row of {@link #findSucceededReferrals}. */
+    interface SucceededReferral {
+        UUID getTurnId();
+
+        String getCallId();
+    }
 
     /** The answers of these turns that still hold words: a person erasure redacts them when a turn claimed feedback. */
     @Query(value = """

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.conversation.ConversationFixedReplyDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRejectedException;
 import de.tum.cit.aet.hephaestus.core.exception.MentoringProblems;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
@@ -27,6 +28,9 @@ class ProblemTypeCatalogTest {
         Stream.of(ConversationRejectedException.Reason.values())
                 .map(ConversationRejectedException.Reason::label)
                 .forEach(label -> assertThat(german).containsKey(label.code()));
+        Stream.of(ConversationFixedReplyDTO.Kind.values())
+                .map(ConversationFixedReplyDTO.Kind::copyCode)
+                .forEach(code -> assertThat(german).containsKey(code));
     }
 
     @Test

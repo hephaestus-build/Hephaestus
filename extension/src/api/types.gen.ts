@@ -1185,6 +1185,10 @@ export type ConversationEntry = {
 	 * Set when the developer edited the message in Slack
 	 */
 	editedAt?: string;
+	/**
+	 * The fixed reply that Hephaestus shows in place of a written answer; only on the last message of an answer that shows one. That message has no text, no links and no used.
+	 */
+	fixedReply?: ConversationFixedReply;
 	id: string;
 	kind: ConversationEntryKind;
 	/**
@@ -1260,6 +1264,22 @@ export type ConversationEntrySurface = string;
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type ConversationEntryVote = string;
+
+/**
+ * The fixed reply that Hephaestus shows in place of a written answer
+ */
+export type ConversationFixedReply = {
+	kind: ConversationFixedReplyKind;
+	/**
+	 * The support resources that apply in the workspace now: plain text, shown verbatim, whose links the client follows. The workspace's own text, else the instance's. Absent when neither is set, and always absent for ABOUT_ANOTHER_PERSON.
+	 */
+	supportResources?: string;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConversationFixedReplyKind = string;
 
 /**
  * A practice result, problem or prepared feedback Hephaestus showed in a message

@@ -17,10 +17,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.conversation.ConversationFixedReplyDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
@@ -37,6 +39,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
@@ -1285,6 +1288,45 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         argThat(post -> post.text().contains("The live answer")
                                 && !post.text().contains("Older words")),
                         any());
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+    }
+
+    /** A distress turn asked in Slack posts the fixed line and the support resources, and none of the model's words. */
+    @Test
+    void shouldPostTheFixedLineAndTheSupportResourcesAndNoModelWordsWhenASlackTurnShowsTheDistressReply() {
+        String support = "Talk to the student counselling service: https://counselling.example.org/help";
+        jdbc.update("UPDATE workspace SET support_resources = ? WHERE id = ?", support, workspace.getId());
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        String call = "call-" + UUID.randomUUID();
+        completion.end(
+                workspace.getId(),
+                running.getId(),
+                running.getAttempt(),
+                Objects.requireNonNull(running.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.referToPeople(
+                                        ConversationLedgerFixtures.piId(), "Words the model wrote", call, "DISTRESS"),
+                                ConversationLedgerFixtures.referred(call),
+                                ConversationLedgerFixtures.answer(
+                                        ConversationLedgerFixtures.piId(), "More words the model wrote")),
+                        null,
+                        null,
+                        null,
+                        null));
+        posts();
+
+        attempt(asked);
+
+        var sent = ArgumentCaptor.forClass(SlackMessageService.Outgoing.class);
+        verify(slack, times(1)).postAdmitted(anyLong(), sent.capture(), any());
+        var answer = (MarkdownBlock) sent.getValue().blocks().getFirst();
+        assertThat(answer.getText())
+                .isEqualTo(MentoringCopy.text(ConversationFixedReplyDTO.Kind.DISTRESS.copyCode()) + "\n\n" + support);
+        assertThat(sent.getValue().text()).doesNotContain("the model wrote");
         assertThat(replies.delivery(workspace.getId(), key(asked)))
                 .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
     }

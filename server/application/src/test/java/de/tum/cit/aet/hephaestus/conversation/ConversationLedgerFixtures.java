@@ -90,6 +90,30 @@ public final class ConversationLedgerFixtures {
         return message(id, "assistant", content);
     }
 
+    /** An assistant message that says {@code said}, then calls {@code refer_to_people} with {@code reason}. */
+    public static ObjectNode referToPeople(String id, String said, String callId, String reason) {
+        ArrayNode content = NODES.arrayNode();
+        content.addObject().put("type", "text").put("text", said);
+        content.addObject()
+                .put("type", "toolCall")
+                .put("id", callId)
+                .put("name", "refer_to_people")
+                .putObject("arguments")
+                .put("reason", reason);
+        return message(id, "assistant", content);
+    }
+
+    /** The successful result of a {@code refer_to_people} call, as the runner writes it. */
+    public static ObjectNode referred(String callId) {
+        return toolResult(
+                piId(),
+                callId,
+                "refer_to_people",
+                "Hephaestus showed the person its fixed reply. Write nothing more in this answer: none of your words"
+                        + " are shown.",
+                false);
+    }
+
     public static ObjectNode toolResult(String id, String callId, String tool, String text, boolean error) {
         ArrayNode content = NODES.arrayNode();
         content.addObject().put("type", "text").put("text", text);

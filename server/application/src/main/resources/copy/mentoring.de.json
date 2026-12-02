@@ -1,4 +1,6 @@
 {
+  "conversation.fixed-reply.about-another-person": "Hephaestus sagt dir nichts über andere Personen. Es hilft jeder Person nur bei ihrer eigenen Arbeit.",
+  "conversation.fixed-reply.distress": "Hephaestus ist kein Krisendienst. Sprich mit einem Menschen, der helfen kann, zum Beispiel mit jemandem, dem du vertraust, oder mit einer Beratungsstelle.",
   "conversation.person-erased": "Hephaestus kann nicht antworten, weil deine personenbezogenen Daten gelöscht wurden. Wende dich an den Datenschutzkontakt dieser Instanz.",
   "conversation.refused.choice-required": "Wähle aus, welche KI deine Arbeit verarbeiten darf. Du findest die Einstellung unter „Deine KI-Auswahl“ in Hephaestus.",
   "conversation.refused.no-ai": "Du hast „Keine KI“ gewählt. Um Hephaestus zu nutzen, ändere „Deine KI-Auswahl“ in Hephaestus.",

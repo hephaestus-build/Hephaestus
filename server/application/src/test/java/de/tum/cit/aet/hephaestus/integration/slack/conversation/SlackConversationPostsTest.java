@@ -6,6 +6,7 @@ import com.slack.api.model.Message;
 import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
+import de.tum.cit.aet.hephaestus.conversation.ConversationFixedReplyDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.core.ModelLinks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -20,6 +21,7 @@ import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Link;
 import org.commonmark.node.Text;
 import org.commonmark.parser.Parser;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class SlackConversationPostsTest extends BaseUnitTest {
@@ -112,6 +114,11 @@ class SlackConversationPostsTest extends BaseUnitTest {
     }
 
     private static ConversationEntryDTO hephaestus(String text, ConversationLinkDTO... links) {
+        return hephaestus(text, null, links);
+    }
+
+    private static ConversationEntryDTO hephaestus(
+            String text, @Nullable ConversationFixedReplyDTO fixedReply, ConversationLinkDTO... links) {
         return new ConversationEntryDTO(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
@@ -132,7 +139,30 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 List.of(links),
                 null,
                 null,
-                null);
+                null,
+                fixedReply);
+    }
+
+    @Test
+    void shouldPostTheFixedLineAndTheSupportResourcesWordForWordWhenAReplyIsFixed() {
+        String support = "Talk to the student counselling service: https://counselling.example.org/help";
+
+        SlackConversationPosts.Reply distress = SlackConversationPosts.reply(
+                List.of(hephaestus(
+                        "", new ConversationFixedReplyDTO(ConversationFixedReplyDTO.Kind.DISTRESS, support))),
+                Set.of("github.com"));
+        SlackConversationPosts.Reply aboutAnother = SlackConversationPosts.reply(
+                List.of(hephaestus(
+                        "", new ConversationFixedReplyDTO(ConversationFixedReplyDTO.Kind.ABOUT_ANOTHER_PERSON, null))),
+                Set.of("github.com"));
+
+        assertThat(distress.text())
+                .isEqualTo("Hephaestus is not a crisis service. Talk to a person who can help, such as someone you"
+                        + " trust or a support service.\n\n" + support);
+        assertThat(distress.shownIn(distress.text()).whole()).isEmpty();
+        assertThat(aboutAnother.text())
+                .isEqualTo("Hephaestus does not tell you about another person. It helps each person only with"
+                        + " their own work.");
     }
 
     @Test

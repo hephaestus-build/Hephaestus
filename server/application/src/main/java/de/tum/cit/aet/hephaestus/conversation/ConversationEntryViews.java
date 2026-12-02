@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestDTO;
 import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestFacts;
 import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestPayload;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSupportResources;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -31,7 +33,8 @@ import tools.jackson.databind.ObjectMapper;
  * <p>A message in the main conversation carries a summary of its thread. A Hephaestus message shows what its successful
  * link tool calls showed: results, problems and prepared feedback, with where to read about them. A question carries
  * the outcome of its turn, so a stopped or failed turn survives a reload. A Slack question carries how its reply stands.
- * A weekly digest is rendered by {@link WeeklyDigestFacts}.
+ * A weekly digest is rendered by {@link WeeklyDigestFacts}. An answer that shows a fixed reply carries it on its last
+ * message, with the support resources as they read now.
  */
 @Component
 @ConditionalOnServerRole
@@ -46,6 +49,7 @@ class ConversationEntryViews {
     private final ObjectMapper objectMapper;
     private final AgentActions actions;
     private final AnswerSources sources;
+    private final WorkspaceSupportResources supportResources;
 
     /** The messages among {@code rows} of one conversation that the app shows, as it shows them. */
     List<ConversationEntryDTO> shown(Conversation conversation, List<ConversationEntry> rows) {
@@ -54,11 +58,12 @@ class ConversationEntryViews {
                 .toList();
     }
 
-    /** A Hephaestus message shows only when it has text or shows feedback. */
+    /** A Hephaestus message shows only when it has text, shows feedback or shows a fixed reply. */
     static boolean shows(ConversationEntryDTO entry) {
         return entry.kind() != ConversationEntryDTO.Kind.ANSWER
                 || !entry.text().isEmpty()
-                || !entry.links().isEmpty();
+                || !entry.links().isEmpty()
+                || entry.fixedReply() != null;
     }
 
     /**
@@ -102,6 +107,7 @@ class ConversationEntryViews {
                         .collect(Collectors.toMap(ConversationTurn::getId, Function.identity()));
         Map<UUID, WeeklyDigestDTO> digests = digests(conversation, rows);
         Map<UUID, ConversationAnswerUseDTO> uses = uses(conversation, rows);
+        Map<UUID, ConversationFixedReplyDTO> fixedReplies = fixedReplies(conversation, rows);
         Map<String, LaneAction> replies = actions.byKeys(
                 workspaceId,
                 rows.stream()
@@ -122,7 +128,8 @@ class ConversationEntryViews {
                             : null,
                     digests.get(row.getId()),
                     slackDelivery(row, replies),
-                    uses.get(row.getId())));
+                    uses.get(row.getId()),
+                    fixedReplies.get(row.getId())));
         }
         return mapped;
     }
@@ -226,7 +233,8 @@ class ConversationEntryViews {
             @Nullable ConversationTurn questionTurn,
             @Nullable WeeklyDigestDTO digest,
             ConversationEntry.@Nullable SlackDelivery slackDelivery,
-            @Nullable ConversationAnswerUseDTO used) {
+            @Nullable ConversationAnswerUseDTO used,
+            @Nullable ConversationFixedReplyDTO fixedReply) {
         return new ConversationEntryDTO(
                 entry.getId(),
                 entry.getConversationId(),
@@ -253,8 +261,63 @@ class ConversationEntryViews {
                 links,
                 thread,
                 digest,
-                used);
+                used,
+                fixedReply);
     }
+
+    /**
+     * The fixed reply of each answer among {@code rows} that shows one, by the id of the message that holds the turn's
+     * last {@code refer_to_people} call that succeeded ({@link ConversationPiEntries#fixedReply}). The end of that turn
+     * stored no model words and no feedback ({@link ConversationPiEntries#withFixedReply}), so each of its messages reads
+     * empty and has no {@code used}. The support text is read now, so an operator's change applies to earlier replies
+     * too.
+     */
+    private Map<UUID, ConversationFixedReplyDTO> fixedReplies(Conversation conversation, List<ConversationEntry> rows) {
+        Set<UUID> referring = new HashSet<>();
+        for (ConversationEntry row : rows) {
+            if (row.getTurnId() != null
+                    && row.getKind() == ConversationEntry.Kind.ANSWER
+                    && !row.isRedacted()
+                    && !ConversationPiEntries.referrals(row.getPayload()).isEmpty()) {
+                referring.add(row.getTurnId());
+            }
+        }
+        if (referring.isEmpty()) return Map.of();
+        long workspaceId = conversation.getWorkspaceId();
+        Map<UUID, Set<String>> succeeded = new HashMap<>();
+        for (var call : entries.findSucceededReferrals(workspaceId, referring)) {
+            succeeded.computeIfAbsent(call.getTurnId(), turn -> new HashSet<>()).add(call.getCallId());
+        }
+        // The message with the turn's last successful call, whatever the order of rows.
+        Map<UUID, FixedReplyAnchor> anchors = new HashMap<>();
+        for (ConversationEntry row : rows) {
+            UUID turnId = row.getTurnId();
+            JsonNode payload = row.getPayload();
+            if (turnId == null || payload == null || !referring.contains(turnId) || row.isRedacted()) continue;
+            var kind = ConversationPiEntries.fixedReply(List.of(payload), succeeded.getOrDefault(turnId, Set.of()));
+            if (kind != null) {
+                anchors.merge(
+                        turnId,
+                        new FixedReplyAnchor(row, kind),
+                        (earlier, later) -> earlier.row().getSeq() < later.row().getSeq() ? later : earlier);
+            }
+        }
+        if (anchors.isEmpty()) return Map.of();
+        boolean distress =
+                anchors.values().stream().anyMatch(anchor -> anchor.kind() == ConversationFixedReplyDTO.Kind.DISTRESS);
+        String support = distress ? supportResources.effectiveText(workspaceId) : null;
+        Map<UUID, ConversationFixedReplyDTO> fixed = new HashMap<>();
+        for (FixedReplyAnchor anchor : anchors.values()) {
+            fixed.put(
+                    anchor.row().getId(),
+                    new ConversationFixedReplyDTO(
+                            anchor.kind(), anchor.kind() == ConversationFixedReplyDTO.Kind.DISTRESS ? support : null));
+        }
+        return fixed;
+    }
+
+    /** The message of a turn that carries its fixed reply, and the reply's kind. */
+    private record FixedReplyAnchor(ConversationEntry row, ConversationFixedReplyDTO.Kind kind) {}
 
     /**
      * What Hephaestus used for each answer among {@code rows}, by the id of the answer's last shown message over its whole

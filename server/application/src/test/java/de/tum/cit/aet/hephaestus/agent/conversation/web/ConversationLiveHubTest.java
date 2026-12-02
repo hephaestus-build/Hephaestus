@@ -129,6 +129,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 List.of(),
                 null,
                 null,
+                null,
                 null);
     }
 

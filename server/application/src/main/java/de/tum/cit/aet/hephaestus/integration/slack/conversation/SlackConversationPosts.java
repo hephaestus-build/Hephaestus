@@ -10,8 +10,10 @@ import com.slack.api.model.block.composition.PlainTextObject;
 import com.slack.api.model.block.element.FeedbackButtonsElement;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDTO;
+import de.tum.cit.aet.hephaestus.conversation.ConversationFixedReplyDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.core.ModelLinks;
+import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -169,7 +171,11 @@ public final class SlackConversationPosts {
         }
     }
 
-    /** Each of Hephaestus's messages as the app shows it: its text, then what it showed, quoted. */
+    /**
+     * Each of Hephaestus's messages as the app shows it: its text, then what it showed, quoted. A fixed reply follows as
+     * its fixed line and the support resources, word for word: the operator wrote them, so the link rule for the
+     * model's words does not apply to them.
+     */
     static Reply reply(List<ConversationEntryDTO> messages, Set<String> linkHosts) {
         StringBuilder raw = new StringBuilder();
         List<ConversationLinkDTO> links = new ArrayList<>();
@@ -199,7 +205,16 @@ public final class SlackConversationPosts {
             shown.add(new Reply.Shown(link.kind(), link.id(), quote, start));
             from = start + quote.length();
         }
-        return new Reply(text, shown);
+        StringBuilder whole = new StringBuilder(text);
+        for (ConversationEntryDTO message : messages) {
+            ConversationFixedReplyDTO fixedReply = message.fixedReply();
+            if (fixedReply != null) {
+                paragraph(whole, MentoringCopy.text(fixedReply.kind().copyCode()));
+                String support = fixedReply.supportResources();
+                if (support != null) paragraph(whole, support);
+            }
+        }
+        return new Reply(whole.toString(), shown);
     }
 
     private static void paragraph(StringBuilder text, String part) {

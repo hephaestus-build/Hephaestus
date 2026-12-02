@@ -249,6 +249,19 @@ After a deployment with silent mode on, follow [Prove silence, then turn off sil
 1. Open **Instance administration → Instance settings** to inspect or change silent mode.
 2. Before you turn it off, read the current state.
 
+## Support resources
+
+Support resources tell a person where to find human help, such as a counselling service.
+The instance has one text.
+A workspace can set its own text, which replaces the instance text in that workspace only.
+If the workspace clears its text, the instance text applies again.
+
+The text shows in the fixed reply to distress, in the app and in Slack.
+No model writes this reply.
+It is a fixed line that points to human support, then the text that applies in the workspace, word for word, with its links.
+Hephaestus reads the text each time it shows the reply, so a change also applies to earlier replies.
+If no text is set, the reply shows only the fixed line.
+
 ## Provider removals
 
 When a connection ends, Hephaestus removes what it created at the provider.

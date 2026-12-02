@@ -272,13 +272,15 @@ public class ConversationTurnService {
      * ends after the developer's erasure was requested stores nothing either, because the erasure would not find it.
      * An attempt that read words erased since ({@link ConversationBasis#lostSource}) keeps only its entries' skeletons
      * and fails, as one that an erasure overtook does. The turn's run ends with it, so a repeated end finds the run ended
-     * and stores nothing twice.
+     * and stores nothing twice. A turn that shows a fixed reply is stored as {@link ConversationPiEntries#withFixedReply}
+     * projects it.
      */
     @Transactional
     public EndedTurn end(long workspaceId, UUID turnId, int epoch, UUID runId, Ending ending) {
         ConversationTurn.Status outcome = ending.outcome();
-        // Whatever the agent sent, a context tool's output is not stored (ADR 0154).
-        List<JsonNode> appended = ContextToolNotes.stored(ending.appended());
+        // Whatever the agent sent, a context tool's output is not stored (ADR 0154). A turn that shows a fixed reply
+        // stores no model words and shows no feedback, so no reader and no receipt can find them.
+        List<JsonNode> appended = ConversationPiEntries.withFixedReply(ContextToolNotes.stored(ending.appended()));
         // Before any row lock: a person erasure holds this fence while it deletes the ledger.
         boolean writable = turns.findAccountIdByIdAndWorkspaceId(turnId, workspaceId)
                 .map(writeFence::holdForAccountWrite)

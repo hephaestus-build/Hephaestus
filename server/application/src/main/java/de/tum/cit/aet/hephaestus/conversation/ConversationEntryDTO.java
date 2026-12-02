@@ -86,7 +86,13 @@ public record ConversationEntryDTO(
                 description = "What Hephaestus opened for this answer and what it could not open; only on the last"
                         + " message of an answer. Its links are what it cited.")
         @Nullable
-        ConversationAnswerUseDTO used) {
+        ConversationAnswerUseDTO used,
+
+        @Schema(
+                description = "The fixed reply that Hephaestus shows in place of a written answer; only on the last"
+                        + " message of an answer that shows one. That message has no text, no links and no used.")
+        @Nullable
+        ConversationFixedReplyDTO fixedReply) {
 
     /** Who wrote a message the app shows. */
     public enum Kind {

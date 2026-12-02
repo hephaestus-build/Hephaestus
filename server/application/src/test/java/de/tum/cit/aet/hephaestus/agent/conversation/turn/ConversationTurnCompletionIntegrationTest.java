@@ -36,6 +36,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -318,6 +319,30 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(settled(shown)).isEqualTo("DELIVERED/POSTED/true/m0a1b2c3");
         assertThat(settled(notShown)).as("the answer never showed it").isEqualTo("FAILED/FAILED/true/-");
+    }
+
+    /**
+     * A turn that shows a fixed reply shows no feedback: the end stores no {@code show_feedback} call, so the feedback
+     * that the turn called is not delivered, and the stored answer links nothing.
+     */
+    @Test
+    void shouldNotDeliverTheFeedbackThatAFixedReplyTurnCalled() {
+        ConversationTurn turn = admittedTurn(Duration.ofMinutes(5));
+        UUID called = claimed(turn);
+        List<JsonNode> entries = new ArrayList<>(showing(called, "m5a1b2c3"));
+        entries.add(ConversationLedgerFixtures.referToPeople(
+                ConversationLedgerFixtures.piId(), "I am sorry to hear that.", "call-2", "DISTRESS"));
+        entries.add(ConversationLedgerFixtures.referred("call-2"));
+
+        end(turn, ConversationTurn.Status.DONE, entries);
+
+        assertThat(settled(called)).as("nothing showed it").isEqualTo("FAILED/FAILED/true/-");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM conversation_entry WHERE turn_id = ? AND kind <> 'USER'"
+                                + " AND (text <> '' OR search_text <> '' OR payload::text LIKE '%show_feedback%')",
+                        Long.class, turn.getId()))
+                .as("no stored entry holds the model's words or the call")
+                .isZero();
     }
 
     @Test

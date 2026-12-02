@@ -622,6 +622,19 @@ export const zConversationEntryVote = z.string();
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
+export const zConversationFixedReplyKind = z.string();
+
+/**
+ * The fixed reply that Hephaestus shows in place of a written answer
+ */
+export const zConversationFixedReply = z.object({
+	kind: zConversationFixedReplyKind,
+	supportResources: z.string().optional(),
+});
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
 export const zConversationLinkKind = z.string();
 
 /**
@@ -6926,6 +6939,7 @@ export const zConversationEntry = z.object({
 	deleted: z.boolean(),
 	digest: zWeeklyDigest.optional(),
 	editedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	fixedReply: zConversationFixedReply.optional(),
 	id: z.uuid(),
 	kind: zConversationEntryKind,
 	links: z.array(zConversationLink),

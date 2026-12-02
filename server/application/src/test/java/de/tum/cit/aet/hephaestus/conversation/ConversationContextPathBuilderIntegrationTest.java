@@ -306,6 +306,53 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 .containsExactly("call-1", "call-2");
     }
 
+    /** The next turn's model reads that the fixed reply was shown, and none of the words the model wrote in that turn. */
+    @Test
+    void shouldReplayAFixedReplyTurnAsItsReferralWithoutTheModelsWords() {
+        ask(main, "I cannot cope any more");
+        ConversationTurn turn = claims.claimNext().orElseThrow();
+        turns.end(
+                turn.getWorkspaceId(),
+                turn.getId(),
+                turn.getAttempt(),
+                Objects.requireNonNull(turn.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                ConversationLedgerFixtures.referToPeople(
+                                        ConversationLedgerFixtures.piId(),
+                                        "Words the model wrote",
+                                        "call-1",
+                                        "DISTRESS"),
+                                ConversationLedgerFixtures.referred("call-1"),
+                                ConversationLedgerFixtures.answer(
+                                        ConversationLedgerFixtures.piId(), "More words the model wrote")),
+                        null,
+                        null));
+
+        List<ObjectNode> path = mainPath();
+
+        assertThat(path.toString()).doesNotContain("the model wrote");
+        List<String> calls = new ArrayList<>();
+        List<String> results = new ArrayList<>();
+        for (ObjectNode entry : path) {
+            JsonNode message = entry.path("message");
+            for (JsonNode block : message.path("content")) {
+                if (block.path("type").asString("").equals("toolCall")) {
+                    calls.add(block.path("name").asString() + ":"
+                            + block.path("arguments").path("reason").asString(""));
+                }
+            }
+            if (message.path("role").asString("").equals("toolResult")) {
+                results.add(message.path("toolName").asString() + ":" + text(entry));
+            }
+        }
+        assertThat(calls).containsExactly("refer_to_people:DISTRESS");
+        assertThat(results)
+                .containsExactly("refer_to_people:Hephaestus showed the person its fixed reply. Write nothing more in"
+                        + " this answer: none of your words are shown.");
+    }
+
     @Test
     void shouldMarkTheQuestionWhenTheDeveloperStoppedATurnBeforeItRan() {
         ConversationTurnService.Submission submission = ask(main, "Never mind");

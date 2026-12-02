@@ -1,4 +1,6 @@
 {
+  "conversation.fixed-reply.about-another-person": "Hephaestus does not tell you about another person. It helps each person only with their own work.",
+  "conversation.fixed-reply.distress": "Hephaestus is not a crisis service. Talk to a person who can help, such as someone you trust or a support service.",
   "conversation.person-erased": "Hephaestus cannot reply because your personal data was erased. Contact the instance privacy contact.",
   "conversation.refused.choice-required": "Choose which AI may handle your work before you use Hephaestus. You can do that under “Your AI choice” in Hephaestus.",
   "conversation.refused.no-ai": "Ask Hephaestus is off for you because you chose No AI. To use Hephaestus, change “Your AI choice” in Hephaestus.",

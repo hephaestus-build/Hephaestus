@@ -36,12 +36,14 @@ import {
 	CONVERSATION_TOOL_NAMES,
 	isLinkTool,
 	isRecord,
+	isReferralReason,
 	LINK_TOOLS,
 	type LinkToolName,
 	type PartialMessage,
 	type PartialSnapshot,
 	type PartialUpdate,
 	MAX_PARTIAL_CHARS,
+	REFERRAL_REASONS,
 	type StopReason,
 	type TurnContext,
 	type TurnEnd,
@@ -836,6 +838,17 @@ function bashDescription(folder: string): string {
 	);
 }
 
+const REFER_DESCRIPTION =
+	"Show the person Hephaestus's fixed reply instead of your own words. `DISTRESS`: the person is in distress or in " +
+	"crisis. The fixed reply says that Hephaestus is not a crisis service, points to human support and shows the " +
+	"support resources that the operator set. `ABOUT_ANOTHER_PERSON`: someone asks you about another person. The " +
+	"fixed reply refuses, in the same words whether or not you know anything about that person. Nothing that you " +
+	"write in this answer is shown, and no feedback that you show in it is shown. After this call, write nothing more.";
+
+/** What the model reads after `refer_to_people`. */
+export const REFERRED =
+	"Hephaestus showed the person its fixed reply. Write nothing more in this answer: none of your words are shown.";
+
 const LOAD_DESCRIPTION =
 	"Load a repository into the context folder, so read and bash can open its files and its Git history. `path` is a " +
 	"repository path that INDEX.md lists, such as `repos/github.com/acme/api`, with an optional ref: `@<branch>`, " +
@@ -1031,6 +1044,26 @@ function turnTools(
 			return { content: [{ type: "text", text: JSON.stringify(result) }], details: {} };
 		},
 	});
+	// Local to the turn: the server reads the stored call and shows the fixed reply (ConversationPiEntries.fixedReply).
+	const referToPeople = defineTool({
+		name: "refer_to_people",
+		label: "Refer To People",
+		description: REFER_DESCRIPTION,
+		parameters: {
+			type: "object",
+			additionalProperties: false,
+			required: ["reason"],
+			properties: { reason: { type: "string", enum: [...REFERRAL_REASONS] } },
+		},
+		execute: async (_toolCallId, params) => {
+			const reason = argumentText(params.reason);
+			// The server shows a fixed reply only for a call whose result is no error.
+			if (!isReferralReason(reason)) {
+				throw new Error(`refer_to_people: reason must be one of ${REFERRAL_REASONS.join(", ")}`);
+			}
+			return { content: [{ type: "text", text: REFERRED }], details: { reason } };
+		},
+	});
 	return [
 		...(folderRoot === null
 			? []
@@ -1043,6 +1076,7 @@ function turnTools(
 				)),
 		...linkTools,
 		searchConversation,
+		referToPeople,
 	];
 }
 
@@ -1832,7 +1866,8 @@ async function endStopped(state: TurnState, end: Ending): Promise<void> {
 }
 
 /**
- * Why the turn ends without an answer, or `null` when the last assistant message the turn stores completed with text.
+ * Why the turn ends without an answer, or `null` when the last assistant message the turn stores completed with text or
+ * a `refer_to_people` call of the turn succeeded.
  * An answer Pi left out of the model's view, as it does with one it reads as a context overflow, is not stored and
  * so does not count.
  */
@@ -1844,6 +1879,10 @@ function unanswered(entries: readonly SessionEntry[]): FailureDetail | null {
 	);
 	if (last?.type !== "message" || last.message.role !== "assistant") {
 		return "no_answer";
+	}
+	// The fixed reply is the answer, whatever the model did after it.
+	if (referred(entries)) {
+		return null;
 	}
 	// The provider's error message stays out: it can quote the request. The worker's proxy logs the call's status.
 	const { stopReason } = last.message;
@@ -1863,6 +1902,17 @@ function unanswered(entries: readonly SessionEntry[]): FailureDetail | null {
 		return answeredBeforeLinks(entries, last) ? null : "empty_answer";
 	}
 	return null;
+}
+
+/** Whether a `refer_to_people` call of the turn succeeded, so the server shows its fixed reply. */
+function referred(entries: readonly SessionEntry[]): boolean {
+	return entries.some(
+		(entry) =>
+			entry.type === "message" &&
+			entry.message.role === "toolResult" &&
+			entry.message.toolName === "refer_to_people" &&
+			!entry.message.isError,
+	);
 }
 
 function hasWords(message: AssistantMessage): boolean {

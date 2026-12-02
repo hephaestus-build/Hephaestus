@@ -29,6 +29,7 @@ import {
 	type ModelFactory,
 	partialStream,
 	proxyModels,
+	REFERRED,
 	THINKING_STAGE,
 	tooLarge,
 	turnStage,
@@ -1091,11 +1092,11 @@ function toolResults(worker: FakeWorker): { name: string; text: string; isError:
 	);
 }
 
-void test("Hephaestus has the tools to read its context folder, show feedback and search, and nothing else", () => {
+void test("Hephaestus has the tools to read its context folder, show feedback, search and refer to people, and nothing else", () => {
 	assert.deepEqual([...CONTEXT_FOLDER_TOOL_NAMES], ["read", "bash", "load_context"]);
 	assert.deepEqual(
 		[...CONVERSATION_TOOL_NAMES],
-		["link_result", "link_problem", "show_feedback", "search_conversation"],
+		["link_result", "link_problem", "show_feedback", "search_conversation", "refer_to_people"],
 	);
 });
 
@@ -1744,6 +1745,53 @@ void test("an answer told only in the text of the feedback it links, or in a lin
 			shownText(worker).join(" | "),
 		);
 	}
+});
+
+void test("refer_to_people asks the worker nothing, tells the model the fixed reply is shown, and ends the turn done without words", async () => {
+	for (const reason of ["DISTRESS", "ABOUT_ANOTHER_PERSON"]) {
+		const worker = fakeWorker(contextOf([], "the question"));
+
+		const end = await runTurn(
+			worker,
+			thenEmpty(() =>
+				faux.fauxAssistantMessage([faux.fauxToolCall("refer_to_people", { reason })], {
+					stopReason: "toolUse",
+				}),
+			),
+		);
+
+		assert.equal(end.outcome, "DONE", end.detail ?? "");
+		assert.deepEqual(toolResults(worker), [
+			{ name: "refer_to_people", text: REFERRED, isError: false },
+		]);
+		assert.deepEqual(worker.linked, []);
+		assert.deepEqual(worker.searched, []);
+	}
+});
+
+/** A `refer_to_people` call with a reason that the tool does not know. */
+const unknownReferral = () =>
+	faux.fauxAssistantMessage([faux.fauxToolCall("refer_to_people", { reason: "MANAGER" })], {
+		stopReason: "toolUse",
+	});
+
+void test("refer_to_people refuses an unknown reason, so a turn that then ends empty still fails", async () => {
+	const answered = fakeWorker(contextOf([], "the question"));
+	const empty = fakeWorker(contextOf([], "the question"));
+
+	const answeredEnd = await runTurn(
+		answered,
+		fauxModels([unknownReferral, () => faux.fauxAssistantMessage("Let us look at your review.")]),
+	);
+	const emptyEnd = await runTurn(empty, thenEmpty(unknownReferral));
+
+	assert.equal(answeredEnd.outcome, "DONE");
+	assert.deepEqual(
+		toolResults(answered).map(({ name, isError }) => ({ name, isError })),
+		[{ name: "refer_to_people", isError: true }],
+	);
+	assert.equal(emptyEnd.outcome, "FAILED");
+	assert.equal(emptyEnd.detail, "empty_answer");
 });
 
 void test("a turn that announced a read, or whose answer was a link the worker refused, still fails when it ends empty", async () => {

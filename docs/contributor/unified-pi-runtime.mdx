@@ -381,6 +381,28 @@ In a thread on a digest, Hephaestus discusses a piece through `link_result` or `
 A `show_feedback` call for a piece of the digest gets `422`, because that feedback is not `READY`.
 [ADR 0057 § Weekly digest](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0057-one-heph-conversation-per-developer.md#weekly-digest) owns what the digest lists.
 
+### Fixed reply
+
+No model writes the reply to distress or to a question about another person (ADR 0157, decisions 12 and 13).
+The model calls `refer_to_people` with the reason `DISTRESS` or `ABOUT_ANOTHER_PERSON`.
+The tool is local to the loop and calls no endpoint.
+Its result tells the model that the fixed reply is shown, and the turn ends done even when no words follow.
+[Mentoring behaviour § Hard cases](./mentoring-behaviour.mdx#hard-cases) owns when the model calls it.
+
+`ConversationPiEntries.fixedReply` is the one rule: a turn whose entries hold a `refer_to_people` call with a result that is no error shows a fixed reply.
+A failed call shows nothing.
+`ConversationTurnService.end` stores such a turn as `ConversationPiEntries.withFixedReply` projects it:
+
+- Each assistant message keeps only its tool calls, without its text and its thinking.
+- The `link_result`, `link_problem` and `show_feedback` calls and their results are left out. The turn shows no feedback, and a copy that it claimed is not delivered.
+- The `refer_to_people` call and its result stay, so the next turn's model reads that the fixed reply was shown.
+
+Every reader reads the stored projection: the app, Slack, search, the next turn's path, its summaries, the export and support shares.
+The partial answer of the running turn is not projected.
+The views put `fixedReply` on the message that holds the call, with no `used`.
+For `DISTRESS`, they read the support resources of the workspace at each read (`WorkspaceSupportResources`).
+A Slack reply posts the fixed line from the mentoring copy catalog and the support resources, word for word.
+
 ## Slack replies
 
 The ledger stores the complete admitted answer and enqueues one `SLACK_POST` action in the same transaction.
@@ -930,7 +952,7 @@ They replace each older `read`, `bash` and `load_context` result with a note: th
 Only the latest turn's results of these tools stay verbatim.
 A `load_context` note says that each turn has a new context folder, so Hephaestus must load the repository again.
 A `fetch_context` result that a development build stored before this change is not replaced.
-`link_result`, `link_problem`, `show_feedback`, and `search_conversation` results stay, because they record what Hephaestus showed and found.
+`link_result`, `link_problem`, `show_feedback`, `search_conversation`, and `refer_to_people` results stay, because they record what Hephaestus showed and found.
 
 ### Compaction
 

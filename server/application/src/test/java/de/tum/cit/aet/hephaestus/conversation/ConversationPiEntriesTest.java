@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 class ConversationPiEntriesTest extends BaseUnitTest {
@@ -41,6 +45,43 @@ class ConversationPiEntriesTest extends BaseUnitTest {
         assertThat(ConversationPiEntries.copiesPersonData(
                         ConversationLedgerFixtures.toolResult("b", "call", "search_conversation", "x", false)))
                 .isFalse();
+    }
+
+    @Test
+    void shouldMakeNoFixedReplyAndStoreTheTurnAsItIsWhenTheReferralCallFailed() {
+        List<JsonNode> turn = List.of(
+                ConversationLedgerFixtures.referToPeople("a", "Here is what I think.", "call-1", "DISTRESS"),
+                ConversationLedgerFixtures.toolResult("b", "call-1", "refer_to_people", "Validation failed", true),
+                ConversationLedgerFixtures.answer("c", "Let us look at your review."));
+
+        assertThat(ConversationPiEntries.fixedReply(turn)).isNull();
+        assertThat(ConversationPiEntries.withFixedReply(turn)).isSameAs(turn);
+    }
+
+    @Test
+    void shouldStoreNoModelWordsAndNoFeedbackWhenTheReferralCallSucceeded() {
+        UUID feedback = UUID.randomUUID();
+        List<JsonNode> turn = List.of(
+                ConversationLedgerFixtures.showFeedback("a", "Here is what I saw.", Map.of("call-1", feedback), "Pin."),
+                ConversationLedgerFixtures.toolResult("b", "call-1", "show_feedback", "Shown", false),
+                ConversationLedgerFixtures.referToPeople("c", "I am sorry.", "call-2", "ABOUT_ANOTHER_PERSON"),
+                ConversationLedgerFixtures.referred("call-2"),
+                ConversationLedgerFixtures.answer("d", "Alice merged it late."));
+
+        List<JsonNode> stored = ConversationPiEntries.withFixedReply(turn);
+
+        assertThat(ConversationPiEntries.fixedReply(turn))
+                .isEqualTo(ConversationFixedReplyDTO.Kind.ABOUT_ANOTHER_PERSON);
+        assertThat(ConversationPiEntries.fixedReply(stored))
+                .isEqualTo(ConversationFixedReplyDTO.Kind.ABOUT_ANOTHER_PERSON);
+        assertThat(stored).extracting(ConversationPiEntries::text).containsOnly("");
+        assertThat(stored)
+                .allSatisfy(
+                        entry -> assertThat(ConversationPiEntries.links(entry)).isEmpty());
+        assertThat(stored.toString()).doesNotContain("Pin.", "show_feedback", "I am sorry.", "Alice");
+        assertThat(stored)
+                .extracting(entry -> entry.path("message").path("toolName").asString(""))
+                .containsExactly("", "", "refer_to_people", "");
     }
 
     @Test
