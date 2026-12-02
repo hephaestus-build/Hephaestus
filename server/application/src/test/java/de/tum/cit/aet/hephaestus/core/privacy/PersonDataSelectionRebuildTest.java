@@ -138,6 +138,33 @@ class PersonDataSelectionRebuildTest {
         assertThat(scope.outlineDocumentIds()).containsExactly(100L, 200L);
     }
 
+    /** A request without an account resolves its supplied identities in the same groups. */
+    @Test
+    void shouldResolveTheIdentitiesOfARequestWithoutAnAccountInGroups() {
+        var identities = IntStream.range(0, 33)
+                .mapToObj(n -> new PersonIdentity(7L, "subject-" + n, null))
+                .toList();
+        var frozenScope = new PersonScope(null, identities, List.of(), List.of(), List.of(), List.of());
+        when(scopes.resolve(null, identities.subList(0, 32)))
+                .thenReturn(
+                        new PersonScope(null, identities.subList(0, 32), List.of(), List.of(), List.of(), List.of()));
+        when(scopes.resolve(null, identities.subList(32, 33)))
+                .thenReturn(
+                        new PersonScope(null, identities.subList(32, 33), List.of(), List.of(), List.of(), List.of()));
+        when(registry.stores()).thenReturn(List.of());
+        when(registry.select(any())).thenReturn(Map.of());
+        when(registry.counts(any())).thenReturn(Map.of());
+        var request = new PersonDataRequest();
+
+        PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, request, frozenScope, Map.of());
+
+        verify(scopes).resolve(null, identities.subList(0, 32));
+        verify(scopes).resolve(null, identities.subList(32, 33));
+        verifyNoMoreInteractions(scopes);
+        var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
+        assertThat(scope.identities()).isEqualTo(identities);
+    }
+
     private static PersonDataContributor store(String name) {
         return store(name, true);
     }
