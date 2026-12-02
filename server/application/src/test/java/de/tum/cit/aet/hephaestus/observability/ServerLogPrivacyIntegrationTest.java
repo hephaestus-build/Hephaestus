@@ -15,6 +15,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -44,9 +46,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.context.request.async.WebAsyncTask;
@@ -113,7 +118,9 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
     void shouldKeepDecodedBodiesOutOfTheLogWhenSpringWebDebugIsEnabled(CapturedOutput output) throws Exception {
         String requestMarker = "mvc-body-canary";
         String responseMarker = requestMarker.toUpperCase(Locale.ROOT);
-        var mvc = MockMvcBuilders.standaloneSetup(new PrivacyProbeController()).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new PrivacyProbeController())
+                .setControllerAdvice(new PrivacyProbeAdvice())
+                .build();
         Logger springWeb = (Logger) LoggerFactory.getLogger("org.springframework.web");
         Level previous = springWeb.getLevel();
         springWeb.setLevel(Level.DEBUG);
@@ -144,6 +151,13 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
             mvc.perform(asyncDispatch(started))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.marker").value(asyncResponseMarker));
+
+            // A rejected request's exception quotes the rejected value, and the exception resolver logs it.
+            String rejectedMarker = "mvc-rejected-canary";
+            mvc.perform(post("/log-privacy-probe-rejected")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"marker\":\"" + rejectedMarker + "\"}"))
+                    .andExpect(status().isBadRequest());
 
             String vendorUri = "https://vendor.example/token";
             String restClientMarker = "rest-client-canary";
@@ -178,6 +192,7 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
                             entityResponseMarker,
                             asyncMarker,
                             asyncResponseMarker,
+                            rejectedMarker,
                             restClientMarker,
                             restTemplateMarker);
         } finally {
@@ -187,6 +202,18 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
 
     record BodyDTO(String marker) {}
 
+    record RejectedDTO(@Size(max = 1) String marker) {}
+
+    @TestComponent
+    @RestControllerAdvice
+    static class PrivacyProbeAdvice {
+
+        @ExceptionHandler(MethodArgumentNotValidException.class)
+        ResponseEntity<Void> rejected() {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
     @TestComponent
     @RestController
     static class PrivacyProbeController {
@@ -195,6 +222,9 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
         BodyDTO roundTrip(@RequestBody BodyDTO request) {
             return new BodyDTO(request.marker().toUpperCase(Locale.ROOT));
         }
+
+        @PostMapping("/log-privacy-probe-rejected")
+        void reject(@Valid @RequestBody RejectedDTO request) {}
 
         @PostMapping("/log-privacy-probe-async")
         WebAsyncTask<ResponseEntity<BodyDTO>> roundTripAsync(@RequestBody BodyDTO request) {
