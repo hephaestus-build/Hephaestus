@@ -56,6 +56,10 @@ public class CheckInController {
     @PatchMapping("/{checkInId}")
     @Operation(summary = "Pause, resume, stop or reschedule your check-in", operationId = "updateCheckIn")
     @ApiResponse(
+            responseCode = "200",
+            description = "The check-in as it is now",
+            content = @Content(schema = @Schema(implementation = CheckInDTO.class)))
+    @ApiResponse(
             responseCode = "409",
             description = "The revision is stale (check-in.rejected.stale-revision), or the check-in is stopped"
                     + " (check-in.rejected.stopped). Nothing changed",
