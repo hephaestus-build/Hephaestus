@@ -156,13 +156,13 @@ AS $function$
 $function$;
 
 -- The host of each model connection's base URL, which names who serves the model. The user information of a URL can
--- hold a credential, so the host starts after its last @.
+-- hold a credential, so the host starts after its last @, and a URL without a host gives NULL.
 CREATE OR REPLACE FUNCTION diagnosis.model_connection_hosts()
     RETURNS TABLE (scope text, connection_id bigint, workspace_id bigint, host text)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $function$
     SELECT c.scope, c.id, c.workspace_id,
-           lower(substring(c.base_url FROM '^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#]*@)?([^/?#:@]+)'))
+           lower(substring(c.base_url FROM '^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#]*@)?([^/?#:@]+)(?=[:/?#]|$)'))
     FROM (SELECT 'instance' AS scope, id, NULL::bigint AS workspace_id, base_url FROM public.llm_connection
           UNION ALL
           SELECT 'workspace', id, workspace_id, base_url FROM public.workspace_llm_connection) AS c
@@ -235,7 +235,7 @@ DECLARE
         "llm_model": ["id", "connection_id", "slug", "upstream_model_id", "call_pool_id", "visibility",
             "context_window", "max_output_tokens", "discovered_context_window", "discovered_max_output_tokens",
             "reasoning_effort", "forced_tool_choice", "operated_by", "brand", "enabled", "created_at", "updated_at"],
-        "llm_call_pool": ["id", "slug", "display_name", "dedicated", "max_concurrent_calls", "requests_per_minute",
+        "llm_call_pool": ["id", "slug", "dedicated", "max_concurrent_calls", "requests_per_minute",
             "tokens_per_minute", "tokens_per_call", "input_tokens_per_minute", "output_tokens_per_minute",
             "learned_limit", "limit_credit", "throttled_at", "no_call_before", "baseline_first_token_ms",
             "window_first_token_ms", "window_samples", "created_at", "updated_at"],

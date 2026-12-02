@@ -50,8 +50,10 @@ class DatabaseReaderDatabaseTest {
                           "stoppedBy": "budget",
                           "refusalReasons": ["LEARNER refusal"], "toolErrorReasons": ["LEARNER tool error"]}]}}""";
 
-    /** The reader's current password: a test that runs the script again sets a new one. */
+    /** The reader's current password and last day: a test that runs the script again sets new ones. */
     private static String password = "reader-" + UUID.randomUUID();
+
+    private static int daysOfAccess = 7;
 
     /** A migrated database with the roles of the chart and one item, which the reader may partly read. */
     private static final TestDatabase INSTALLED = install();
@@ -80,12 +82,14 @@ class DatabaseReaderDatabaseTest {
                     VALUES (917001, 'reader-probe', 'Probe', 'https://user:sk-reader-secret@API.Example.com:8443/v1',
                             'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now()),
                            (917002, 'reader-probe-at', 'Probe', 'https://sk-reader@secret@api.example.org/v1',
+                            'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now()),
+                           (917003, 'reader-probe-no-host', 'Probe', 'https://sk-reader-user@/v1',
                             'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now())""");
             connection.commit();
         } catch (SQLException failure) {
             throw new IllegalStateException("Failed to set up the reader's database", failure);
         }
-        ExecResult reader = runReader(lastDay(7), password);
+        ExecResult reader = runReader(lastDay(daysOfAccess), password);
         if (reader.getExitCode() != 0) {
             throw new IllegalStateException("database-reader.sql failed: " + reader.getStderr());
         }
@@ -140,11 +144,11 @@ class DatabaseReaderDatabaseTest {
                     JOB_ID);
             assertThat(limits).containsEntry("sessions", 6).containsEntry("timeout", 900);
             assertThat(asReader.queryForList(
-                            "SELECT host FROM diagnosis.model_connection_hosts()"
-                                    + " WHERE scope = 'instance' AND connection_id IN (917001, 917002)"
+                            "SELECT coalesce(host, 'none') FROM diagnosis.model_connection_hosts()"
+                                    + " WHERE scope = 'instance' AND connection_id IN (917001, 917002, 917003)"
                                     + " ORDER BY connection_id",
                             String.class))
-                    .containsExactly("api.example.com", "api.example.org");
+                    .containsExactly("api.example.com", "api.example.org", "none");
         }
     }
 
@@ -250,7 +254,7 @@ class DatabaseReaderDatabaseTest {
                                    AND rolcanlogin AND rolconnlimit = 2
                                    AND rolvaliduntil = (?::date + 1)::timestamp AT TIME ZONE 'UTC'
                             FROM pg_roles WHERE rolname = 'hephaestus_reader'
-                            """, Boolean.class, lastDay(7)))
+                            """, Boolean.class, lastDay(daysOfAccess)))
                     .isTrue();
             assertThat(asSuperuser.queryForObject(
                             "SELECT count(*) FROM pg_auth_members WHERE member = 'hephaestus_reader'::regrole",
@@ -272,9 +276,21 @@ class DatabaseReaderDatabaseTest {
     void shouldSetANewPasswordAndLastDayWhenTheScriptRunsAgain() throws SQLException {
         String previous = password;
         String next = "reader-" + UUID.randomUUID();
-        ExecResult again = runReader(lastDay(7), next);
+        int nextDays = daysOfAccess + 1;
+        ExecResult again = runReader(lastDay(nextDays), next);
         assertThat(again.getExitCode()).as(again.getStderr()).isZero();
         password = next;
+        daysOfAccess = nextDays;
+
+        try (Connection connection = connect(INSTALLED)) {
+            assertThat(jdbc(connection)
+                            .queryForObject(
+                                    "SELECT rolvaliduntil = (?::date + 1)::timestamp AT TIME ZONE 'UTC'"
+                                            + " FROM pg_roles WHERE rolname = 'hephaestus_reader'",
+                                    Boolean.class,
+                                    lastDay(nextDays)))
+                    .isTrue();
+        }
 
         assertThatThrownBy(() -> connect(new TestDatabase(INSTALLED.jdbcUrl(), READER, previous)))
                 .isInstanceOfSatisfying(
@@ -287,14 +303,17 @@ class DatabaseReaderDatabaseTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"yesterday", "in-40-days", "not-a-date"})
+    @ValueSource(strings = {"missing", "yesterday", "in-40-days", "not-a-date"})
     void shouldRefuseALastDayThatIsMissingPastOrTooFarAhead(String day) {
-        String lastDay = switch (day) {
-            case "yesterday" -> lastDay(-1);
-            case "in-40-days" -> lastDay(40);
-            default -> "2026-13-45";
+        ExecResult refused = switch (day) {
+            case "missing" ->
+                PostgreSQLTestContainer.execShell(
+                        "sh /tmp/chart-files/database-reader.sh",
+                        Map.of("DATABASE_READER_PASSWORD", "reader-" + UUID.randomUUID()));
+            case "yesterday" -> runReader(lastDay(-1), "reader-" + UUID.randomUUID());
+            case "in-40-days" -> runReader(lastDay(40), "reader-" + UUID.randomUUID());
+            default -> runReader("2026-13-45", "reader-" + UUID.randomUUID());
         };
-        ExecResult refused = runReader(lastDay, "reader-" + UUID.randomUUID());
         assertThat(refused.getExitCode()).isNotZero();
         assertReaderUnchanged();
     }
