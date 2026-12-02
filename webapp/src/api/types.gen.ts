@@ -17649,7 +17649,7 @@ export type GetConversationError = GetConversationErrors[keyof GetConversationEr
 
 export type GetConversationResponses = {
 	/**
-	 * OK
+	 * The conversation
 	 */
 	200: Conversation;
 };
@@ -17687,7 +17687,7 @@ export type ListConversationEntriesError =
 
 export type ListConversationEntriesResponses = {
 	/**
-	 * OK
+	 * The page
 	 */
 	200: CursorPageDtoConversationEntry;
 };
