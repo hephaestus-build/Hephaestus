@@ -12,9 +12,9 @@ const meta = {
 		children: <InfoLines lines={PAGE_INTRO} />,
 	},
 	render: (args) => (
-		<p className="text-sm text-muted-foreground">
+		<div className="text-sm text-muted-foreground">
 			How each practice goes across this workspace. <InfoTip {...args} />
-		</p>
+		</div>
 	),
 } satisfies Meta<typeof InfoTip>;
 
