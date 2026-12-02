@@ -2856,6 +2856,27 @@ export type HostCoverage = Omit<ResultCoverage, "source"> & {
 	source: "HostCoverage";
 };
 
+export type HostGrant = {
+	expiresAt: string;
+	grantId: string;
+	hostKind: HostKind;
+	issuedAt: string;
+	team: HostGrantTeam;
+	workspace: HostGrantWorkspace;
+};
+
+export type HostGrantTeam = {
+	id: string;
+	name: string;
+};
+
+export type HostGrantWorkspace = {
+	name: string;
+	slug: string;
+};
+
+export type HostKind = "FIGJAM" | "FIGMA_DESIGN" | "APOLLON";
+
 export type Identity = {
 	providerId: number;
 	subject: string;
@@ -14984,6 +15005,70 @@ export type GetUserFeaturesResponses = {
 };
 
 export type GetUserFeaturesResponse = GetUserFeaturesResponses[keyof GetUserFeaturesResponses];
+
+export type ListHostGrantsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/host-grants";
+};
+
+export type ListHostGrantsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListHostGrantsError = ListHostGrantsErrors[keyof ListHostGrantsErrors];
+
+export type ListHostGrantsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<HostGrant>;
+};
+
+export type ListHostGrantsResponse = ListHostGrantsResponses[keyof ListHostGrantsResponses];
+
+export type RevokeHostGrantData = {
+	body?: never;
+	path: {
+		grantId: string;
+	};
+	query?: never;
+	url: "/user/host-grants/{grantId}";
+};
+
+export type RevokeHostGrantErrors = {
+	/**
+	 * The grant is not available to the account
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RevokeHostGrantError = RevokeHostGrantErrors[keyof RevokeHostGrantErrors];
+
+export type RevokeHostGrantResponses = {
+	/**
+	 * Editor disconnected
+	 */
+	204: void;
+};
+
+export type RevokeHostGrantResponse = RevokeHostGrantResponses[keyof RevokeHostGrantResponses];
 
 export type ListLinkedIdentitiesData = {
 	body?: never;

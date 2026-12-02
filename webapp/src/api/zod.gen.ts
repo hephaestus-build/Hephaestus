@@ -1529,6 +1529,27 @@ export const zGroupRef = z.object({
 
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
 
+export const zHostGrantTeam = z.object({
+	id: z.uuid(),
+	name: z.string(),
+});
+
+export const zHostGrantWorkspace = z.object({
+	name: z.string(),
+	slug: z.string(),
+});
+
+export const zHostKind = z.enum(["FIGJAM", "FIGMA_DESIGN", "APOLLON"]);
+
+export const zHostGrant = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	grantId: z.uuid(),
+	hostKind: zHostKind,
+	issuedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	team: zHostGrantTeam,
+	workspace: zHostGrantWorkspace,
+});
+
 export const zIdentity = z.object({
 	providerId: z.int(),
 	subject: z.string().min(1).max(255),

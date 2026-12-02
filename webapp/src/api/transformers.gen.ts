@@ -122,6 +122,7 @@ import type {
 	ListedScanReportItem,
 	ListFeedbackDecisionsResponse,
 	ListGitHubInstallationsResponse,
+	ListHostGrantsResponse,
 	ListInstallationDeadLettersResponse,
 	ListInstanceProviderRepairsResponse,
 	ListLinkedIdentitiesResponse,
@@ -1039,6 +1040,19 @@ export const getDataExportStatusResponseTransformer = async (
 	data: any,
 ): Promise<GetDataExportStatusResponse> => {
 	data = exportStatusSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostGrantSchemaResponseTransformer = (data: any) => {
+	data.expiresAt = new Date(data.expiresAt);
+	data.issuedAt = new Date(data.issuedAt);
+	return data;
+};
+
+export const listHostGrantsResponseTransformer = async (
+	data: any,
+): Promise<ListHostGrantsResponse> => {
+	data = data.map((item: any) => hostGrantSchemaResponseTransformer(item));
 	return data;
 };
 

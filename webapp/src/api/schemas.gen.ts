@@ -5533,6 +5533,66 @@ export const HostCoverageSchema = {
 	],
 } as const;
 
+export const HostGrantSchema = {
+	type: "object",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		grantId: {
+			type: "string",
+			format: "uuid",
+		},
+		hostKind: {
+			$ref: "#/components/schemas/HostKind",
+		},
+		issuedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		team: {
+			$ref: "#/components/schemas/HostGrantTeam",
+		},
+		workspace: {
+			$ref: "#/components/schemas/HostGrantWorkspace",
+		},
+	},
+	required: ["expiresAt", "grantId", "hostKind", "issuedAt", "team", "workspace"],
+} as const;
+
+export const HostGrantTeamSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["id", "name"],
+} as const;
+
+export const HostGrantWorkspaceSchema = {
+	type: "object",
+	properties: {
+		name: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["name", "slug"],
+} as const;
+
+export const HostKindSchema = {
+	type: "string",
+	enum: ["FIGJAM", "FIGMA_DESIGN", "APOLLON"],
+} as const;
+
 export const IdentitySchema = {
 	type: "object",
 	properties: {
@@ -10779,6 +10839,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
 		"https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#feedback-withheld",
+		"https://docs.hephaestus.build/contributor/api-error-handling#grant-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#journal-pending",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-in-use",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-slug-conflict",

@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.practices.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.project.HostGrantController;
+import de.tum.cit.aet.hephaestus.project.UserHostGrantController;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceOwner;
@@ -314,6 +315,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // The caller's own support shares: each read binds the caller's account, and a share names its workspace
             // only for display (SupportShareIntegrationTest).
             OwnSupportShareController.class,
+            // The caller's own editor grants: each read and revoke binds the caller's account, and a grant names its
+            // workspace and team only for display (UserHostGrantControllerIntegrationTest).
+            UserHostGrantController.class,
             // The records that an instance admin delivered for the caller's access request: a delivery answers only
             // the account that its preview froze, across every workspace, and 404 to anyone else
             // (PersonDataDeliveryIntegrationTest).
