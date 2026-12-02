@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
@@ -59,8 +61,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * B3: a person's effect intents. Intake writes a question's receipt and, once per person and binding, the notice; the
- * commit writes the one terminal effect. Each intent is one effect row and one outbox action keyed by the effect key,
- * and a replay adds neither.
+ * commit writes the one terminal effect; an eligible contact decision writes an unprompted notice. Each intent is one
+ * effect row and one outbox action keyed by the effect key, and a replay adds neither.
  */
 class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
@@ -76,6 +78,12 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorEffects effects;
+
+    @Autowired
+    private MentorEffectRepository effectRows;
+
+    @Autowired
+    private AgentActions actions;
 
     @Autowired
     private SystemSecrets secrets;
@@ -112,6 +120,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private long account;
     private MentorIntake intake;
     private MentorAttempts attempts;
+    /** The writer with the person's Slack authority, for the unprompted notice. */
+    private MentorEffects notices;
     /** What the authorization port answers for a stored stamp; false is a revoke. */
     private volatile boolean authorized = true;
 
@@ -143,6 +153,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 new StaticListableBeanFactory(Map.of("basis", basis)).getBeanProvider(MentorEvidenceBasis.class),
                 effects);
         intake = new MentorIntake(rows, fence, owners, authority, effects);
+        notices = new MentorEffects(effectRows, actions, secrets, authority);
         attempts = new MentorAttempts(
                 attemptRows,
                 copies,
@@ -361,6 +372,91 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Claims the question's attempt, freezes its route and binds an observation, then commits {@code outcome}. */
+    @Test
+    void shouldWriteOneUnpromptedNoticeAndItsActionForADecisionAndNothingOnItsRetry() {
+        Optional<UUID> written = unprompted(notices, "decision-1");
+        Optional<UUID> retried = unprompted(notices, "decision-1");
+
+        String key = "unprompted:" + account + ":decision-1";
+        var notice = effect(key);
+        assertThat(written).contains((UUID) Objects.requireNonNull(notice.get("id")));
+        assertThat(retried).isEmpty();
+        assertThat(notice)
+                .containsEntry("kind", "UNPROMPTED_NOTICE")
+                .containsEntry("request_id", null)
+                .containsEntry("request_version", null)
+                .containsEntry("delivery_generation", null)
+                .containsEntry("audience_container_id", "U" + account)
+                .containsEntry("route_channel_id", "U" + account)
+                .containsEntry("route_outbound_parent", null)
+                .containsEntry("route_native_asker_id", "U" + account)
+                .containsEntry("scope_authority", "SLACK")
+                .containsEntry("scope_binding_id", binding)
+                .containsEntry("outcome", null);
+        assertThat((String) notice.get("route_source_ts")).matches("\\d+\\.\\d{6}");
+        assertThat(notice.get("created_at")).isNotNull();
+        assertThat(action(key))
+                .containsEntry("id", notice.get("action_id"))
+                .containsEntry("kind", "MENTOR_EFFECT")
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("lane_key", "mentor-effect:" + binding + ":" + account)
+                .containsEntry("effect_id", Objects.requireNonNull(notice.get("id")).toString());
+        assertThat(actionCount(key)).isOne();
+    }
+
+    @Test
+    void shouldWriteNoUnpromptedNoticeWithoutThePersonsSlackAuthority() {
+        MentorAuthorization refusing = mock(MentorAuthorization.class);
+        when(refusing.captureSlack(any(), any(), any())).thenReturn(Optional.empty());
+        var refused = new MentorEffects(
+                effectRows,
+                actions,
+                secrets,
+                new StaticListableBeanFactory(Map.of("authorization", refusing))
+                        .getBeanProvider(MentorAuthorization.class));
+        var unwired = new MentorEffects(
+                effectRows, actions, secrets, new StaticListableBeanFactory().getBeanProvider(MentorAuthorization.class));
+
+        assertThat(unprompted(refused, "refused")).isEmpty();
+        assertThat(unprompted(unwired, "unwired")).isEmpty();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM mentor_effect WHERE account_id = ? AND kind = 'UNPROMPTED_NOTICE'",
+                        Integer.class,
+                        account))
+                .isZero();
+    }
+
+    @Test
+    void shouldRefuseAnUnpromptedNoticeKeyThatDoesNotFitTheEffectKey() {
+        var where = new Binding(workspace, binding, "T" + binding);
+        Instant deadline = Instant.now().plusSeconds(60);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new MentorEffects.UnpromptedNotice(account, where, "U1", "", deadline));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new MentorEffects.UnpromptedNotice(
+                        account, where, "U1", "k".repeat(MentorEffects.MAX_UNPROMPTED_KEY + 1), deadline));
+        assertThat(MentorEffects.slackTs(Instant.parse("2026-12-02T12:00:00.000042Z")))
+                .isEqualTo("1796212800.000042");
+    }
+
+    /** What the sending unit does: the write fence, the owner bound and its row locked, then the notice. */
+    private Optional<UUID> unprompted(MentorEffects writer, String decision) {
+        var notice = new MentorEffects.UnpromptedNotice(
+                account,
+                new Binding(workspace, binding, "T" + binding),
+                "U" + account,
+                decision,
+                Instant.now().plus(Duration.ofHours(1)));
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+            assertThat(fence.holdForAccountWrite(account)).isTrue();
+            owners.ofJob(account);
+            var _ = rows.insertOwner(account);
+            var _ = rows.lockOwner(account);
+            return writer.unprompted(notice);
+        }));
+    }
+
     private CommitResult answer(UUID request, Outcome outcome) {
         AttemptLease lease = held();
         assertThat(lease.requestId()).isEqualTo(request);
