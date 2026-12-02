@@ -169,9 +169,10 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A change that selects nothing, such as a paused channel, publishes its context change without the fence.
   A Slack reply's admission shares the main conversation row of step 7 before it locks the question.
   It then checks that no answer that the reply read is redacted since.
-- A live conversation frame takes the owner's history scope in share mode, then tries the account and workspace rows without a wait (`ConversationLiveHub`).
-  A held row rolls the frame back, and the frame tries again after a pause.
-  So a frame never waits for a row while it holds the history scope.
+- A live conversation frame takes the owner's history scope in share mode, then rechecks its authority stamp (`ConversationLiveHub`, `MentorAuthorization.recheck`).
+  The recheck reads the account and workspace rows without a wait, and reads a held row again only after a few short pauses.
+  If a writer still holds the row, the recheck answers busy, the frame rolls back, and it tries again after a longer pause.
+  So a frame never blocks on a row while it holds the history scope, and it holds no lock between its tries.
 - Use `pg_advisory_xact_lock`. It is "automatically released at the end of the transaction".
   Use a session lock only on a dedicated connection that you release in `finally`.
 - Work that calls a network service and must run one at a time takes a `ClusterLock`, not `synchronized`.

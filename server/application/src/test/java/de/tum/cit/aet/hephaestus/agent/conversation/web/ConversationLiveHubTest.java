@@ -56,7 +56,6 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.AnnotationConfigUtils;
 import org.springframework.context.support.GenericApplicationContext;
-import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.server.ResponseStatusException;
@@ -75,7 +74,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private final MentorAuthorization authorization = mock(MentorAuthorization.class);
     private final OwnerScope owners = mock(OwnerScope.class);
     private final AtomicBoolean current = new AtomicBoolean(true);
-    /** How many authority checks still find a writer holding a row; each such check fails as the database would. */
+    /** How many authority checks still find a writer holding a row; each such check answers busy. */
     private final AtomicInteger busy = new AtomicInteger();
 
     private static final ScopeStamp STAMP = new ScopeStamp(
@@ -105,24 +104,24 @@ class ConversationLiveHubTest extends BaseUnitTest {
             handoff.run();
             return true;
         });
-        when(authorization.captureApp(eq(ACCOUNT), any(), eq(WORKSPACE))).thenAnswer(call -> {
-            held();
-            return current.get() ? Optional.of(STAMP) : Optional.empty();
-        });
-        when(authorization.isCurrent(eq(STAMP), any())).thenAnswer(call -> {
-            held();
-            return current.get();
-        });
+        when(authorization.captureApp(eq(ACCOUNT), any(), eq(WORKSPACE)))
+                .thenAnswer(call -> held()
+                        ? new MentorAuthorization.Capture.Busy()
+                        : current.get()
+                                ? new MentorAuthorization.Capture.Stamped(STAMP)
+                                : new MentorAuthorization.Capture.Refused());
+        when(authorization.recheck(eq(STAMP), any()))
+                .thenAnswer(call -> held()
+                        ? MentorAuthorization.Recheck.BUSY
+                        : current.get() ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
         when(timeline.conversation(anyLong(), anyLong()))
                 .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null));
         when(timeline.liveEntry(anyLong(), anyLong(), any()))
                 .thenAnswer(call -> Optional.of(entry(call.getArgument(2))));
     }
 
-    private void held() {
-        if (busy.getAndUpdate(left -> Math.max(left - 1, 0)) > 0) {
-            throw new CannotAcquireLockException("a writer holds the workspace row");
-        }
+    private boolean held() {
+        return busy.getAndUpdate(left -> Math.max(left - 1, 0)) > 0;
     }
 
     @AfterEach

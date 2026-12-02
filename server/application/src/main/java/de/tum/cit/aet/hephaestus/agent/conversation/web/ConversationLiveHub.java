@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import io.micrometer.core.instrument.Gauge;
@@ -34,14 +36,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.SmartLifecycle;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -66,8 +69,8 @@ import tools.jackson.databind.ObjectMapper;
  * to hide their public activity reads their conversation like any other. The writer rechecks the stamp in the
  * transaction that sends each frame, after the history lock (docs/contributor/transactions.mdx § Lock in one order), and
  * holds its guards through the send: a revocation commits only after a frame that was already admitted. A frame after a
- * revocation is never sent, and the stream closes. The authority rows are tried without a wait: while any writer holds
- * one, the frame waits and tries again, for up to {@link #BUSY_LIMIT}.
+ * revocation is never sent, and the stream closes. A writer that holds an authority row makes the check answer busy:
+ * the frame rolls back, waits, and tries again, for up to {@link #BUSY_LIMIT}.
  */
 @Component
 @ConditionalOnServerRole
@@ -193,7 +196,16 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         /** The account's authority changed: the stream closes. */
         REVOKED,
         /** A writer held an authority row for longer than {@link #BUSY_LIMIT}: the stream closes, and the client opens a new one. */
-        BUSY
+        BUSY;
+
+        /** A stale authority revokes the stream, and a busy one tries again; a current one leaves the frame's outcome. */
+        static Delivery after(Recheck recheck, Delivery current) {
+            return switch (recheck) {
+                case CURRENT -> current;
+                case STALE -> REVOKED;
+                case BUSY -> BUSY;
+            };
+        }
     }
 
     /**
@@ -217,10 +229,12 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     SseEmitter subscribe(long workspaceId, long accountId, SseEmitter emitter) {
         // The app audience: no connection, and the account's history in the workspace as the container.
         Audience audience = new Audience(Transport.APP, null, "conversation:" + workspaceId + ":" + accountId, null);
-        ScopeStamp stamp = whileBusy(() -> Objects.requireNonNull(
-                        admissions.execute(status -> authorization.captureApp(accountId, audience, workspaceId))))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Try again."))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        ScopeStamp stamp = switch (whileBusy(
+                () -> authorization.captureApp(accountId, audience, workspaceId), Capture.Busy.class::isInstance)) {
+            case Capture.Stamped(ScopeStamp stamped) -> stamped;
+            case Capture.Refused() -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            case Capture.Busy() -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Try again.");
+        };
         if (listening.compareAndSet(false, true)) {
             notifications.subscribe(this);
         }
@@ -466,8 +480,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     /**
      * Sends one frame if the stream's authority is still current, in one transaction. A frame of the history takes the
-     * history lock first and rechecks the authority under it, as transactions.mdx orders them. The authority rows are
-     * tried without a wait, so the frame never waits for a row while it holds the history lock. A held row fails only
+     * history lock first and rechecks the authority under it, as transactions.mdx orders them. A busy recheck fails only
      * the check, before the handoff, so a try again never sends a frame twice.
      */
     private Delivery deliver(Stream stream, Event event) {
@@ -478,52 +491,54 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 throw new UncheckedIOException(failure);
             }
         };
-        return whileBusy(() -> Objects.requireNonNull(admissions.execute(status -> {
+        return whileBusy(
+                () -> {
                     Long epoch = event.scopeEpoch();
                     if (epoch == null) {
-                        if (!authorization.isCurrent(stream.stamp, stream.audience)) return Delivery.REVOKED;
-                        handOff.run();
-                        return Delivery.SENT;
+                        Recheck recheck = authorization.recheck(stream.stamp, stream.audience);
+                        if (recheck == Recheck.CURRENT) handOff.run();
+                        return Delivery.after(recheck, Delivery.SENT);
                     }
-                    AtomicBoolean revoked = new AtomicBoolean();
+                    // Not read when the scope moved on or the stream closed: then the frame is stale, not revoked.
+                    AtomicReference<Recheck> recheck = new AtomicReference<>(Recheck.CURRENT);
                     boolean sent = scopeFence.admit(
                             new Scope(stream.workspaceId, stream.accountId, epoch),
                             () -> {
                                 if (stream.closed.get()) return false;
-                                if (authorization.isCurrent(stream.stamp, stream.audience)) return true;
-                                revoked.set(true);
-                                return false;
+                                recheck.set(authorization.recheck(stream.stamp, stream.audience));
+                                return recheck.get() == Recheck.CURRENT;
                             },
                             handOff);
-                    if (sent) return Delivery.SENT;
-                    return revoked.get() ? Delivery.REVOKED : Delivery.STALE;
-                })))
-                .orElse(Delivery.BUSY);
+                    return Delivery.after(recheck.get(), sent ? Delivery.SENT : Delivery.STALE);
+                },
+                Delivery.BUSY::equals);
     }
 
     /**
-     * Runs {@code attempt} again while a writer holds a row that it locks without a wait, with a growing pause, for up to
-     * {@link #BUSY_LIMIT}. Each try is a new transaction that rechecks the authority, so a revocation that held the row
-     * ends as a refusal.
+     * Runs {@code attempt} in a new transaction, and again while it answers busy, with a growing pause, for up to
+     * {@link #BUSY_LIMIT}. A busy answer rolls its transaction back, so the pause holds no lock. Each try rechecks the
+     * authority, so a revocation that held the row ends as a refusal.
      *
-     * @return empty when a writer still held the row at the limit, or the thread was interrupted
+     * @return the first answer that is not busy, or the busy answer at the limit or on an interrupt
      */
-    private static <T> Optional<T> whileBusy(Supplier<T> attempt) {
+    private <T> T whileBusy(Supplier<T> attempt, Predicate<T> busy) {
         long deadline = System.nanoTime() + BUSY_LIMIT.toNanos();
         long pause = BUSY_PAUSE_MS;
         while (true) {
+            T answer = Objects.requireNonNull(admissions.execute(status -> {
+                T tried = attempt.get();
+                if (busy.test(tried)) status.setRollbackOnly();
+                return tried;
+            }));
+            if (!busy.test(answer) || System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(pause) - deadline > 0)
+                return answer;
             try {
-                return Optional.of(attempt.get());
-            } catch (PessimisticLockingFailureException busy) {
-                if (System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(pause) - deadline > 0) return Optional.empty();
-                try {
-                    Thread.sleep(pause);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return Optional.empty();
-                }
-                pause = Math.min(pause * 2, BUSY_MAX_PAUSE_MS);
+                Thread.sleep(pause);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return answer;
             }
+            pause = Math.min(pause * 2, BUSY_MAX_PAUSE_MS);
         }
     }
 
