@@ -62,8 +62,8 @@ export function FeedbackExamplePage({
 				<AlertTitle id={titleId}>This is an example, not your work</AlertTitle>
 				<AlertDescription className="flex flex-col items-start gap-2">
 					<p>
-						A made-up pull request in a made-up web shop. Nothing you do here is saved or sent, and
-						your own feedback is not opened.
+						A made-up pull request in a made-up web shop. Nothing you do here is sent, and your own
+						feedback is not opened.
 					</p>
 					<Button variant="outline" size="sm" render={leaveLink}>
 						Leave the example

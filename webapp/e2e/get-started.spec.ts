@@ -17,21 +17,32 @@ import { handlers, NOW, WORKSPACE } from "./screenshots/workspace.ts";
 const GET_STARTED_PAGE = `/w/${WORKSPACE}/onboarding`;
 const PROFILE = `/w/${WORKSPACE}/practice-profile`;
 
-/** The member before their first review: no review recorded, and nothing that blocks one. */
-const dayOne = http.get(`*/workspaces/${WORKSPACE}/practice-profile/overview`, () =>
-	HttpResponse.json({
-		latestReview: null,
-		activeReview: null,
-		reviewReadiness: {
-			blocker: null,
-			events: ["scm.pull_request.opened"],
-			approvalBeforePosting: false,
-		},
-		reviewedItems: [],
-		changes: [],
-		window: { since: NOW.toISOString(), until: NOW.toISOString() },
-	}),
-);
+/**
+ * The member before their first review: no review recorded, nothing that blocks one, and so no
+ * standing and no feedback yet.
+ */
+const dayOne = [
+	http.get(`*/workspaces/${WORKSPACE}/practice-profile/overview`, () =>
+		HttpResponse.json({
+			latestReview: null,
+			activeReview: null,
+			reviewReadiness: {
+				blocker: null,
+				events: ["scm.pull_request.opened"],
+				approvalBeforePosting: false,
+			},
+			reviewedItems: [],
+			changes: [],
+			window: { since: NOW.toISOString(), until: NOW.toISOString() },
+		}),
+	),
+	http.get(`*/workspaces/${WORKSPACE}/practices/standings`, () => HttpResponse.json([])),
+	http.get(`*/workspaces/${WORKSPACE}/practice-groups/standings`, () => HttpResponse.json([])),
+	http.get(`*/workspaces/${WORKSPACE}/practices/reviewed`, () => HttpResponse.json([])),
+	http.get(`*/workspaces/${WORKSPACE}/practices/feedback/practice-page`, () =>
+		HttpResponse.json([]),
+	),
+];
 
 /** Answers the API from the synthetic workspace and records every request the page makes. */
 async function member(context: BrowserContext): Promise<string[]> {
@@ -45,7 +56,7 @@ async function member(context: BrowserContext): Promise<string[]> {
 		const request = route.request();
 		requests.push(`${request.method()} ${new URL(request.url()).pathname}`);
 		const response = await getResponse(
-			[dayOne, ...handlers("MEMBER")],
+			[...dayOne, ...handlers("MEMBER")],
 			new Request(request.url(), { method: request.method(), headers: request.headers() }),
 		);
 		if (response === undefined) {
