@@ -48,9 +48,12 @@ const pullRequestSources = [
 	readSource("scm.linked-work-items", "Linked work items", false),
 ];
 
-const applicabilitySources = pullRequestSources.filter(
-	({ source }) => source === "scm.review-threads" || source === "scm.general-review-comments",
-);
+const applicabilitySources = [
+	readSource("scm.review-threads", "Review threads"),
+	readSource("scm.review-decision-bodies", "Review decision bodies"),
+	readSource("scm.inline-review-comments", "Inline review comments"),
+	readSource("scm.general-review-comments", "General review comments"),
+];
 
 export const mockPullRequestItemType = {
 	kind: "scm.pull_request",

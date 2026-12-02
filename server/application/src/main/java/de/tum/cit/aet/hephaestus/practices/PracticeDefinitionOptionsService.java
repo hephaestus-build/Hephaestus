@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.evidence.EvidenceCollection;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.ReadSourceOptionDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.StateDimensionDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ApplicabilityClauseKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -77,11 +79,17 @@ public class PracticeDefinitionOptionsService {
                         .sorted()
                         .map(ApplicabilityClauseKind::valueOf)
                         .toList(),
-                readSources.stream()
-                        .filter(source ->
-                                capabilities.appliesWhenEvidenceCollections().contains(source.source()))
+                Arrays.stream(EvidenceCollection.values())
+                        .filter(collection ->
+                                capabilities.appliesWhenEvidenceCollections().contains(collection.id()))
+                        .flatMap(collection -> readSources.stream()
+                                .filter(source -> source.source()
+                                        .equals(collection.sourceKind().value()))
+                                .map(source -> new ReadSourceOptionDTO(
+                                        collection.id(), collection.label(), source.needs(), source.citation())))
                         .toList(),
-                // The rule of PublicReviewEligibility: a summary or line note, about the author of the work.
+                // The rule of PublicReviewEligibility: a summary or line note, about the author of the
+                // work.
                 item.roles().contains(AboutRole.AUTHOR)
                         && (item.copyCapabilities().contains(CopyCapability.SUMMARY)
                                 || item.copyCapabilities().contains(CopyCapability.LINE_NOTE)));

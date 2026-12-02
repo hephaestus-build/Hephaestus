@@ -102,7 +102,8 @@ public class ScmCapturedApplicability implements CapturedApplicability {
         if (collection == null) {
             return AppliesWhenCheck.Result.UNDECIDABLE;
         }
-        String fileName = fileNameOf(collection);
+        var evidenceCollection = EvidenceCollection.of(collection);
+        String fileName = fileNameOf(evidenceCollection);
         CapturedSource artifact = capture.files().stream()
                 .filter(candidate -> candidate.path().endsWith(fileName))
                 .findFirst()
@@ -117,12 +118,28 @@ public class ScmCapturedApplicability implements CapturedApplicability {
         } catch (RuntimeException unparseable) {
             return AppliesWhenCheck.Result.UNDECIDABLE;
         }
-        String field = fieldOf(collection);
+        String field = fieldOf(evidenceCollection);
         JsonNode items = field.isEmpty() ? root : root.path(field);
         if (!items.isArray()) {
             return AppliesWhenCheck.Result.UNDECIDABLE;
         }
+        if (evidenceCollection == EvidenceCollection.SCM_REVIEW_DECISION_BODIES) {
+            return reviewDecisionBodies(items);
+        }
         return items.isEmpty() ? AppliesWhenCheck.Result.NOT_FOUND : AppliesWhenCheck.Result.FOUND;
+    }
+
+    private static AppliesWhenCheck.Result reviewDecisionBodies(JsonNode decisions) {
+        for (JsonNode decision : decisions) {
+            var body = decision.path("body");
+            if (!decision.isObject() || (!body.isMissingNode() && !body.isString())) {
+                return AppliesWhenCheck.Result.UNDECIDABLE;
+            }
+            if (!body.asString("").isBlank()) {
+                return AppliesWhenCheck.Result.FOUND;
+            }
+        }
+        return AppliesWhenCheck.Result.NOT_FOUND;
     }
 
     /**
@@ -163,17 +180,18 @@ public class ScmCapturedApplicability implements CapturedApplicability {
                 : clause.diffContains() != null ? "DIFF_CONTAINS" : "HAS_ITEMS";
     }
 
-    private static String fileNameOf(String collection) {
-        return switch (EvidenceCollection.of(collection)) {
+    private static String fileNameOf(EvidenceCollection collection) {
+        return switch (collection) {
             case SCM_INLINE_REVIEW_COMMENTS -> "comments.json";
-            case SCM_REVIEW_THREADS -> ReviewThreadContentSource.FILE_NAME;
+            case SCM_REVIEW_THREADS, SCM_REVIEW_DECISION_BODIES -> ReviewThreadContentSource.FILE_NAME;
             case SCM_GENERAL_REVIEW_COMMENTS -> GeneralReviewCommentContentSource.FILE_NAME;
         };
     }
 
-    private static String fieldOf(String collection) {
-        return switch (EvidenceCollection.of(collection)) {
+    private static String fieldOf(EvidenceCollection collection) {
+        return switch (collection) {
             case SCM_REVIEW_THREADS -> "threads";
+            case SCM_REVIEW_DECISION_BODIES -> "reviewDecisions";
             case SCM_GENERAL_REVIEW_COMMENTS -> "comments";
             case SCM_INLINE_REVIEW_COMMENTS -> "";
         };
