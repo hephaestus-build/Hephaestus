@@ -186,6 +186,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
 		"access": "internal"
 	},
