@@ -1032,11 +1032,40 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepProcessingStoppedWhenReapplicationCannotComplete() throws Exception {
+    void shouldKeepProcessingStoppedWhenReapplicationCannotComplete(CapturedOutput output) throws Exception {
+        long personId = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Restored person")).getId());
+        // The removed copies of a restored account need the administrator that the manifest lacks.
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":-1,"facts":[
-                 {"kind":"PERSON_ERASED","refs":{"accountId":1,"identities":[],"externalCopiesRemoved":true}}]}
-                """));
+                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":true}}]}
+                """.formatted(personId)));
+        assertThat(output).contains("MANIFEST_INVALID").doesNotContain("ERASURE_INCOMPLETE");
+        assertThat(jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM person_data_request WHERE (scope_json::jsonb) ->> 'accountId' = ?)",
+                        Boolean.class,
+                        Long.toString(personId)))
+                .isFalse();
+    }
+
+    /** An erasure of an account that the restore lacks needs no administrator: nothing is erased under the account. */
+    @Test
+    void shouldStartWithoutAnAdministratorWhenTheRestoreLacksTheErasedAccount() throws Exception {
+        long absentAccountId = 987654321991L;
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":-1,"facts":[
+                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}
+                """.formatted(absentAccountId));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM person_data_request WHERE (scope_json::jsonb) ->> 'accountId' = ?)",
+                        Boolean.class,
+                        Long.toString(absentAccountId)))
+                .isFalse();
     }
 
     /** #5447 B2: a person whose copies are both removed and not confirmed gone stops recovery before any step. */
