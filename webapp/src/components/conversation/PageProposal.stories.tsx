@@ -263,6 +263,12 @@ export const RevertAfterASave: Story = {
 	play: async ({ canvas }) => {
 		const input = field(canvas);
 		await waitFor(async () => expect(input("Display name").value).toBe("Ada Lovelace"));
+		// The value is on the control before the proposal resolves, so Save waits for its status.
+		await waitFor(async () =>
+			expect(canvas.getByRole("status")).toHaveTextContent(
+				"Filled in on User settings. Nothing is saved yet.",
+			),
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
 		await waitFor(async () => expect(input("Pronouns").value).toBe("she/her"));
 		await waitFor(async () =>
@@ -293,6 +299,12 @@ export const RevertAfterAFailedSave: Story = {
 	play: async ({ canvas }) => {
 		const input = field(canvas);
 		await waitFor(async () => expect(input("Display name").value).toBe("Ada Lovelace"));
+		// The value is on the control before the proposal resolves, so Save waits for its status.
+		await waitFor(async () =>
+			expect(canvas.getByRole("status")).toHaveTextContent(
+				"Filled in on User settings. Nothing is saved yet.",
+			),
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Save" }));
 		await waitFor(async () =>
 			expect(canvas.getByRole("status")).toHaveTextContent(
