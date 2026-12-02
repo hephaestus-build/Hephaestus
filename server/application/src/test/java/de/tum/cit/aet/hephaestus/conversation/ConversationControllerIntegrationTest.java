@@ -25,6 +25,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketException;
+import java.sql.Connection;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1022,6 +1024,34 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
 
             assertThat(reader.readLine()).isEqualTo("event:entry");
             assertThat(reader.readLine()).contains("Words for a hidden member");
+        }
+    }
+
+    /**
+     * B12: a write that holds the workspace row for a moment, as an item event or a settings save does, delays a frame and
+     * closes no stream. The frame tries the row without a wait, and tries again once the writer commits.
+     */
+    @Test
+    void shouldSendTheFrameOnTheSameStreamWhenAWriterHoldsTheWorkspaceRowForAMoment() throws Exception {
+        var main = main();
+        try (var socket = new Socket();
+                Connection writer = beans.getBean(DataSource.class).getConnection()) {
+            var reader = openLiveStream(socket);
+            assertThat(reader.readLine()).startsWith("data:");
+            assertThat(reader.readLine()).isEmpty();
+
+            writer.setAutoCommit(false);
+            try (var lock = writer.prepareStatement("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE")) {
+                lock.setLong(1, workspace.getId());
+                lock.executeQuery().close();
+            }
+            entryService.append(
+                    workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Words after a held row"));
+            Thread.sleep(500);
+            writer.commit();
+
+            assertThat(reader.readLine()).isEqualTo("event:entry");
+            assertThat(reader.readLine()).contains("Words after a held row");
         }
     }
 

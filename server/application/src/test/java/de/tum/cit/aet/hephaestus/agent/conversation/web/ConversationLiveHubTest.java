@@ -46,6 +46,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
@@ -55,6 +56,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.AnnotationConfigUtils;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.web.server.ResponseStatusException;
@@ -73,6 +75,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private final MentorAuthorization authorization = mock(MentorAuthorization.class);
     private final OwnerScope owners = mock(OwnerScope.class);
     private final AtomicBoolean current = new AtomicBoolean(true);
+    /** How many authority checks still find a writer holding a row; each such check fails as the database would. */
+    private final AtomicInteger busy = new AtomicInteger();
     private static final ScopeStamp STAMP = new ScopeStamp(
             ACCOUNT, 3, ScopeStamp.NO_READER_POLICY, ScopeStamp.NO_GRANT, new AuthorityScope.Workspace(WORKSPACE, 5));
     private final AtomicLong epoch = new AtomicLong();
@@ -100,13 +104,24 @@ class ConversationLiveHubTest extends BaseUnitTest {
             handoff.run();
             return true;
         });
-        when(authorization.captureApp(eq(ACCOUNT), any(), eq(WORKSPACE)))
-                .thenAnswer(call -> current.get() ? Optional.of(STAMP) : Optional.empty());
-        when(authorization.isCurrent(eq(STAMP), any())).thenAnswer(call -> current.get());
+        when(authorization.captureApp(eq(ACCOUNT), any(), eq(WORKSPACE))).thenAnswer(call -> {
+            held();
+            return current.get() ? Optional.of(STAMP) : Optional.empty();
+        });
+        when(authorization.isCurrent(eq(STAMP), any())).thenAnswer(call -> {
+            held();
+            return current.get();
+        });
         when(timeline.conversation(anyLong(), anyLong()))
                 .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null));
         when(timeline.liveEntry(anyLong(), anyLong(), any()))
                 .thenAnswer(call -> Optional.of(entry(call.getArgument(2))));
+    }
+
+    private void held() {
+        if (busy.getAndUpdate(left -> Math.max(left - 1, 0)) > 0) {
+            throw new CannotAcquireLockException("a writer holds the workspace row");
+        }
     }
 
     @AfterEach
@@ -344,6 +359,46 @@ class ConversationLiveHubTest extends BaseUnitTest {
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
         assertThat(emitter.frames()).isEmpty();
+    }
+
+    /** A writer that holds an authority row for a moment, such as an item event, delays the frame and drops nothing. */
+    @Test
+    void shouldSendTheFrameOnTheSameStreamWhenAWriterReleasesTheRowSoon() {
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
+
+        busy.set(3);
+        UUID entry = UUID.randomUUID();
+        hub.entryChanged(
+                new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(entry)));
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry"));
+        assertThat(emitter.frames()).anyMatch(frame -> frame.contains(entry.toString()));
+        assertThat(emitter.completed).isFalse();
+    }
+
+    @Test
+    void shouldCloseTheStreamWithoutTheFrameWhenAWriterHoldsTheRowPastTheLimit() {
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
+
+        busy.set(Integer.MAX_VALUE);
+        UUID entry = UUID.randomUUID();
+        hub.entryChanged(
+                new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(entry)));
+
+        await().atMost(WAIT).untilTrue(emitter.completed);
+        assertThat(emitter.frames()).noneMatch(frame -> frame.contains(entry.toString()));
+    }
+
+    @Test
+    void shouldAnswerTryAgainWhenAWriterHoldsTheRowPastTheLimitAsAStreamOpens() {
+        busy.set(Integer.MAX_VALUE);
+
+        assertThatThrownBy(() -> hub.subscribe(WORKSPACE, ACCOUNT, emitter))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     @Test
