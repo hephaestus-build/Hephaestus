@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -245,8 +244,11 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveOutOfANewExportExactlyTheAnswersThatTheErasureRedactsForTheAttemptsThatReadTheDocuments() {
         var fixture = fixture(Copies.EDGE);
         UUID laterAnswer = laterAnswer(fixture.first());
-        List<UUID> answers =
-                List.of(fixture.first().answer(), laterAnswer, fixture.second().answer(), fixture.control().answer());
+        List<UUID> answers = List.of(
+                fixture.first().answer(),
+                laterAnswer,
+                fixture.second().answer(),
+                fixture.control().answer());
         long colleague = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT c.account_id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id WHERE e.id=?",
                 Long.class,
