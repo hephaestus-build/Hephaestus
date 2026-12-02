@@ -16,6 +16,21 @@ public interface SyncExecutionHandle {
 
     void reportCancelled();
 
+    /**
+     * Stands before work that a requested cancel skips. A requested cancel is recorded as observed here, and
+     * the caller skips the work that follows. A cancel that arrives after the last checkpoint skipped nothing,
+     * so it is never recorded and the finished run keeps its own outcome.
+     *
+     * @return whether the work after this checkpoint is skipped
+     */
+    default boolean stopsHere() {
+        if (!isCancellationRequested()) {
+            return false;
+        }
+        reportCancelled();
+        return true;
+    }
+
     void reportWarnings();
 
     /**

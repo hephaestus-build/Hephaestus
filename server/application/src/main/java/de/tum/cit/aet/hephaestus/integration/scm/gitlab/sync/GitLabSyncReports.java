@@ -32,10 +32,10 @@ public final class GitLabSyncReports {
     }
 
     /**
-     * The cancellation checkpoints of one run. Each checkpoint stands before work that a requested cancel skips. The
-     * first checkpoint that sees the cancel reports it, and every later one skips its work without reporting it again,
-     * so one cancel is reported once. A cancel that arrives after the last checkpoint stopped nothing, so the run does
-     * not report it.
+     * The cancellation checkpoints of one run, over a handle that may be absent outside a recorded job. Each
+     * checkpoint stands before work that a requested cancel skips, and the handle records the first one that sees
+     * it ({@link SyncExecutionHandle#stopsHere()}). Every later checkpoint skips its work without asking the handle
+     * again, so one cancel is reported once.
      */
     public static final class Cancellation {
 
@@ -49,8 +49,7 @@ public final class GitLabSyncReports {
         /** @return whether the work after this checkpoint is skipped */
         public boolean stopsHere() {
             if (stopped) return true;
-            if (handle == null || !handle.isCancellationRequested()) return false;
-            handle.reportCancelled();
+            if (handle == null || !handle.stopsHere()) return false;
             stopped = true;
             return true;
         }

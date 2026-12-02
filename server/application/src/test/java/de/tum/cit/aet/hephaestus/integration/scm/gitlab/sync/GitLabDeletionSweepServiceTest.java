@@ -126,6 +126,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        // The handle's checkpoint is the code under test, over the stubbed request flag.
+        lenient().doCallRealMethod().when(handle).stopsHere();
         GitLabProperties properties = new GitLabProperties(
                 "https://gitlab.com",
                 Duration.ofSeconds(30),
