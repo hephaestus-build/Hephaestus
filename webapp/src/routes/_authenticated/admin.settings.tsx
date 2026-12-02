@@ -139,6 +139,7 @@ function WorkspaceSettingsPage() {
 			// The saved setting reaches the card only through a fresh read, so a read that is refused
 			// by the time the change returns stays refused.
 			await queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
+			await refreshRevisions();
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -147,6 +148,7 @@ function WorkspaceSettingsPage() {
 				return;
 			}
 			void queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
+			void refreshRevisions();
 			toast.error(problemDetailOf(error, "We could not change public activity pages. Try again."));
 		},
 	});

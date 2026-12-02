@@ -335,6 +335,50 @@ describe("instance settings route", () => {
 		await screen.findByRole("dialog", { name: "Confirm access" });
 	});
 
+	it("saves the statement after public activity pages were allowed, with the revision that the change made", async () => {
+		const user = userEvent.setup();
+		// One settings row: its version is the revision that the statement carries.
+		let version = 0;
+		let allowed = false;
+		const putIfMatch: (string | null)[] = [];
+		server.use(
+			http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed })),
+			http.put("*/admin/settings/public-activity", () => {
+				allowed = true;
+				version += 1;
+				return HttpResponse.json({ allowed });
+			}),
+			http.get("*/admin/settings/operator", () =>
+				HttpResponse.json({ notEmployer: false, etag: `"${version}"` }),
+			),
+			http.put("*/admin/settings/operator", ({ request }) => {
+				putIfMatch.push(request.headers.get("If-Match"));
+				return HttpResponse.json({
+					name: "Example University",
+					notEmployer: false,
+					etag: `"${version + 1}"`,
+				});
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await user.type(
+			await screen.findByRole("textbox", { name: "Name" }, ROUTE_RENDER_WAIT),
+			"Example University",
+		);
+		await user.click(screen.getByRole("switch", { name: "Allow public activity pages" }));
+		await waitFor(() =>
+			expect(screen.getByRole("switch", { name: "Allow public activity pages" })).toHaveProperty(
+				"ariaChecked",
+				"true",
+			),
+		);
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		await screen.findByText(/Statement saved/u);
+		expect(putIfMatch).toStrictEqual(['"1"']);
+	});
+
 	it("shows the instance's choice after it is allowed", async () => {
 		const user = userEvent.setup();
 		let allowed = false;
