@@ -145,6 +145,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.review.ReviewTimingFactsIntegrationTest", "review-reviewtimingfacts"),
             assignment("practices.review.feedbackmode.FeedbackModeReviewIntegrationTest", "review-feedbackmodereview"),
             assignment("practices.scan.ScanReportIntegrationTest", "review-scanreport"),
+            assignment("practices.review.TeamContentCanarySweepIntegrationTest", "review-content-canary-sweep"),
             assignment("observability.ScrapeContractIntegrationTest", "scrape-contract"),
             assignment("performance.SignedInApiReadCostIntegrationTest", "signed-in-read-cost"),
             assignment("productfeedback.ProductFeedbackEmailIntegrationTest", "email-capture"),
@@ -303,6 +304,10 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry(
                     "review-migrated-history",
                     "real persisted historical reads with only current SCM source access controlled"),
+            Map.entry(
+                    "review-content-canary-sweep",
+                    "real routes and content audience guard with the source check, history custody, one job's"
+                            + " runtime and the sandbox owner check controlled"),
             Map.entry(
                     "review-resultadmission",
                     "real transactional result admission with controlled runtime attempts,"
@@ -513,6 +518,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "practices.review.RequestedReviewReuseIntegrationTest",
             "practices.review.ReviewOperationalViewsIntegrationTest",
             "practices.review.ReviewTimingFactsIntegrationTest",
+            "practices.review.TeamContentCanarySweepIntegrationTest",
             "practices.review.feedbackmode.FeedbackModeReviewIntegrationTest",
             "practices.scan.ScanReportIntegrationTest",
             "workspace.RepositoryProviderScopeIntegrationTest");
