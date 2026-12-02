@@ -39,6 +39,7 @@ class ScanReportComparisonTest extends BaseUnitTest {
                         start,
                         end,
                         quote,
+                        null,
                         null)),
                 new StateBasis("The file has this problem."),
                 "Correct the problem.");

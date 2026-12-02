@@ -210,6 +210,7 @@ const CANDIDATE_REFUSALS = [
 	"absence_hits_unexplained",
 	"undeclared_source_cited",
 	"unfinished_run_cited",
+	"citation_element_unresolved",
 ] as const;
 
 const CANDIDATE_REFUSAL_SENTENCE =

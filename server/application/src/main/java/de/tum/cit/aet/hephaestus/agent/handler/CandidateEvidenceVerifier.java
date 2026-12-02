@@ -168,7 +168,8 @@ class CandidateEvidenceVerifier {
                     new CitationProof(
                             CitationVerificationStatus.VERIFIED,
                             proof.sha256(),
-                            ProvenanceDigest.sha256Hex(quote.getBytes(StandardCharsets.UTF_8))));
+                            ProvenanceDigest.sha256Hex(quote.getBytes(StandardCharsets.UTF_8))),
+                    null);
             verified.put(citation, annotated);
             locations.put(citation, new QuoteLocation(proof.stagedPath(), side, commit, firstLine, lastLine));
             checks.add(new CitationToCheck(i, source.value(), path, side, commit, firstLine, lastLine, quote));
@@ -237,7 +238,7 @@ class CandidateEvidenceVerifier {
         }
         if (verifier != null) {
             var version = assignment.version();
-            var refusals = verifier.verify(new CitationCheck(
+            var verdict = verifier.verify(new CitationCheck(
                     job.getWorkspaceId(),
                     assignment.item(),
                     version,
@@ -245,12 +246,17 @@ class CandidateEvidenceVerifier {
                     files.verificationDirectory(job),
                     checks,
                     bases));
-            if (!refusals.isEmpty()) {
-                var refusal = refusals.getFirst();
+            if (!verdict.refusals().isEmpty()) {
+                var refusal = verdict.refusals().getFirst();
                 EvidenceCitation failure =
                         refusal.index() >= 0 && refusal.index() < located.size() ? located.get(refusal.index()) : null;
                 throw new Unverified(refusal.reason(), refusal.message(), failure);
             }
+            verdict.anchors().forEach((index, anchor) -> {
+                var citation = located.get(index);
+                verified.put(
+                        citation, Objects.requireNonNull(verified.get(citation)).withAnchor(anchor));
+            });
         }
         return candidate.withCitations(citation -> Objects.requireNonNull(verified.get(citation)));
     }

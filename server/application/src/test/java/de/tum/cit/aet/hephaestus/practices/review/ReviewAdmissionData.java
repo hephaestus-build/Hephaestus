@@ -351,7 +351,8 @@ public class ReviewAdmissionData {
                 1,
                 1,
                 "changed();",
-                new CitationProof(CitationVerificationStatus.VERIFIED, digest, digest));
+                new CitationProof(CitationVerificationStatus.VERIFIED, digest, digest),
+                null);
         var problem = new ProblemCandidate(
                 0,
                 "problem-1",

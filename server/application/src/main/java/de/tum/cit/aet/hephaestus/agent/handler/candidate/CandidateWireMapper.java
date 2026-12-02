@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.handler.candidate;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.StrictJson;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
@@ -69,7 +70,8 @@ final class CandidateWireMapper {
             @JsonProperty(required = true) int startLine,
             @JsonProperty(required = true) int endLine,
             @JsonProperty(required = true) String quote,
-            @JsonIgnore @Nullable CitationProof verification) {}
+            @JsonIgnore @Nullable CitationProof verification,
+            @JsonIgnore @Nullable ElementAnchor anchor) {}
 
     private record ReceiptFields(
             @JsonProperty(required = true) SourceKind sourceKind,

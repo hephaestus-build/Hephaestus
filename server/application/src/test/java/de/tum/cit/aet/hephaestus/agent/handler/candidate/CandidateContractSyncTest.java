@@ -45,7 +45,8 @@ class CandidateContractSyncTest extends BaseUnitTest {
                                 && value != CandidateRefusal.ABSENCE_NOT_SEARCHED
                                 && value != CandidateRefusal.ABSENCE_HITS_UNEXPLAINED
                                 && value != CandidateRefusal.UNDECLARED_SOURCE_CITED
-                                && value != CandidateRefusal.UNFINISHED_RUN_CITED)
+                                && value != CandidateRefusal.UNFINISHED_RUN_CITED
+                                && value != CandidateRefusal.CITATION_ELEMENT_UNRESOLVED)
                         .map(CandidateRefusal::wireValue)
                         .toList());
     }
