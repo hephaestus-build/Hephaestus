@@ -36,7 +36,7 @@ export function FilterToggle<TValue extends string>({
 	className,
 }: FilterToggleProps<TValue>) {
 	return (
-		<div className={cn("min-w-0", className)}>
+		<div className={cn("max-w-full min-w-0", className)}>
 			{/* `items` is what lets `SelectValue` render the chosen label without a render prop. */}
 			<Select
 				items={options.map(({ value: optionValue, label: optionLabel }) => ({

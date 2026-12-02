@@ -312,6 +312,32 @@ export const NarrowContainer: Story = {
 	},
 };
 
+/** At 640 px the filter turns from a select into a segmented control, which must still fit the row. */
+export const At640: Story = {
+	args: WithInstanceCatalog.args,
+	globals: { viewport: { value: "zoom200" } },
+	parameters: { chromatic: { viewports: [640] } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(window.innerWidth).toBe(640);
+		const group = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
+		await expectNoPageOverflow();
+		// The labels wrap to fit, and the highlight still covers the chosen option exactly.
+		await userEvent.click(
+			within(group).getByRole("radio", { name: /Pull or merge request reviews/u }),
+		);
+		const chosen = within(group).getByRole("radio", { checked: true }).getBoundingClientRect();
+		await waitFor(async () => {
+			const highlight = group
+				.querySelector('[data-slot="segmented-control-indicator"]')
+				?.getBoundingClientRect();
+			await expect(highlight?.top).toBeCloseTo(chosen.top, 0);
+			await expect(highlight?.left).toBeCloseTo(chosen.left, 0);
+			await expect(highlight?.height).toBeCloseTo(chosen.height, 0);
+			await expect(highlight?.width).toBeCloseTo(chosen.width, 0);
+		});
+	},
+};
+
 /** The library is a section of this page, so its failure must not take the tree down with it. */
 export const InstanceCatalogFailed: Story = {
 	args: {
