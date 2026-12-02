@@ -86,7 +86,7 @@ Option 7.
    | Does not apply | An observation outcome | The practice did not apply to that work |
    | Could not determine | An observation outcome | It could not tell, and why |
    | Not met | An observation outcome | The problem, with its evidence |
-   | Could not check | Later work is in view, and its review stopped before it judged the practice | That it could not check that work, and why. It offers **Request a new review** only when the stop can be retried. Never that the person did not apply the practice. |
+   | Could not check | Later work is in view, and its review stopped before it judged the practice | That it could not check that work, and why. It offers a new review only when the stop can be retried. Never that the person did not apply the practice. |
    | Out of view | No reviewed later work | That it cannot see later work. Never that the person did not apply the practice. |
 
    - Could not check reuses the state of ADR 0157 decision 13. A capture failure is never a claim about the work ([ADR 0124](0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md) decision 4).
