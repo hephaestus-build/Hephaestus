@@ -424,6 +424,85 @@ kubectl -n hephaestus exec hephaestus-postgresql-0 -c postgresql -- \
 For most statements, the statistics replace constants with placeholders.
 A clean restart keeps them, and `SELECT pg_stat_statements_reset()` clears them.
 
+## Give read access for diagnosis
+
+The role `hephaestus_reader` lets a person diagnose the review queue in the database without the application's password.
+Create it only for a diagnosis, and give it a short life.
+
+The role reads only the columns in the allowlist of `files/database-reader.sql`.
+These columns are the identifiers, states, stop reasons, attempt counts and times of reviews, review jobs, runs and memberships.
+They also include the practices and review setups that a review measures, and the provider type and limits of the model connections.
+The role reads no free text, feedback, evidence, message, name, URL or credential.
+Three functions in the schema `diagnosis` give it narrow views of the job output, the job configuration and the base URLs:
+
+| Function | Returns |
+| --- | --- |
+| `diagnosis.review_job_runner_timing(since)` | For each review job that ended since `since`, the runner's end codes and, for each practice turn, its timings, call counts and closed stop codes |
+| `diagnosis.review_job_limits(since)` | For each review job submitted since `since`, its session limit and time limit |
+| `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
+
+`since` is a time and is 24 hours ago by default.
+The functions return no other part of these columns.
+
+The role cannot read a table with row-level security, such as `account_export` or `personal_goal`.
+It writes nothing in the application's database.
+
+The role has these limits:
+
+- It has no role attribute and no membership. The script stops if `PUBLIC` or another grant gives it more than the allowlist.
+- It can open at most 2 connections.
+- Its password stops working after the last day that you give, at midnight UTC. The last day is at most 30 days ahead.
+  A session that is open at that time stays open. End it as described below.
+- Its sessions start read-only and stop a statement after 30 seconds.
+  These settings prevent mistakes, but the role can change them for itself. Only the grants keep it from writing.
+- PostgreSQL logs each statement of the role (`log_statement = all`). Only a superuser can change this setting.
+
+To create the role, or to set a new password and last day:
+
+1. Get the folder `files/` from the verified chart of the release, as [Verify the release chart](./kubernetes#verify-the-release-chart) describes.
+   You need `psql` 15 or later, and Perl with the module `Digest::SHA`.
+2. With the bundled PostgreSQL, forward its port first:
+
+   ```bash
+   kubectl -n hephaestus port-forward --address 127.0.0.1 svc/hephaestus-postgresql 15432:5432
+   ```
+
+3. Export `DATABASE_READER_PASSWORD` with a new random password.
+   Then run the script as the administrator, with the last day of access and the application's database:
+
+   ```bash
+   sh "chart-$VERSION/hephaestus/files/database-reader.sh" 2026-12-31 \
+     "host=127.0.0.1 port=15432 dbname=hephaestus user=<administrator> sslmode=require"
+   ```
+
+   The script sends PostgreSQL only the verifier of the password.
+   It runs in one transaction. If a check fails, the role keeps its earlier password and last day.
+   An administrator that is not a superuser needs the right to set `log_statement` for the role.
+4. Give the password to the person through your secret store.
+   The person signs in as `hephaestus_reader` to the application's database.
+
+To set a new password, run the script again with a new password and last day.
+
+To end the access, or a session that is still open after the last day, run as the administrator:
+
+```sql
+ALTER ROLE hephaestus_reader NOLOGIN;
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'hephaestus_reader';
+```
+
+`NOLOGIN` does not end a session that is open, so the second statement ends them.
+The next run of the script lets the role sign in again.
+To remove the role and the functions, run this as a superuser in the application's database:
+
+```sql
+DROP OWNED BY hephaestus_reader;
+DROP ROLE hephaestus_reader;
+DROP SCHEMA IF EXISTS diagnosis CASCADE;
+```
+
+The last day applies only to password sign-in.
+If `pg_hba.conf` lets the role sign in another way, such as `trust`, the role does not expire.
+
 ## Collect logs
 
 Hephaestus sends no logs and no error reports to any service.

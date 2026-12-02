@@ -402,6 +402,7 @@ No Hephaestus process logs in as a superuser.
 | `hephaestus_owner` | The migration Job | It owns the database and every schema object, and runs the migrations. It is not a superuser, and it cannot create roles or replicate. | `DATABASE_OWNER_PASSWORD` |
 | `hephaestus_app` | The server | It reads and writes the rows of the application tables. It owns nothing, and it cannot change the schema or read the role catalog. | `DATABASE_APP_PASSWORD` |
 | `hephaestus_monitor` | The PostgreSQL exporter | It reads statistics only, as a member of `pg_monitor` ([Database metrics](./monitoring#turn-on-database-metrics)). | `DATABASE_MONITOR_PASSWORD` |
+| `hephaestus_reader` | A person who diagnoses the review queue, only when you create it | It reads an allowlist of columns of the review queue, and its access expires ([Read access for diagnosis](./monitoring#give-read-access-for-diagnosis)). | None. You give its password to the person. |
 
 Neither `hephaestus_owner` nor `hephaestus_app` has the `BYPASSRLS` attribute.
 The migration removes the database's `TEMPORARY` grant from `PUBLIC`, the owner, the application, the backup reporter, and the monitor.
