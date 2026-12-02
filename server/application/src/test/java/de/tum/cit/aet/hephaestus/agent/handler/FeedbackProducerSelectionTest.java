@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -468,7 +469,8 @@ class FeedbackProducerSelectionTest {
                         practice.practiceVersionId(),
                         DefinitionTestFixtures.withAbout(practice.definition(), about),
                         practice.reviewDigest(),
-                        practice.method()));
+                        practice.method(),
+                        PracticeLevel.ITEM));
     }
 
     private static ReviewSnapshot review(ItemRef item, ReviewOrigin origin) {

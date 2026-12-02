@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
@@ -335,7 +336,12 @@ final class LiveRunnerWorkspace {
                     MAPPER.treeToValue(definitions.get(entry.path("slug").asString()), PracticeDefinition.class);
             long versionId = Long.parseLong(entry.path("versionId").asString());
             var pinned = new PinnedPractice(
-                    practiceId, versionId, definition, "a".repeat(64), new ReviewMethod(1, "b".repeat(64), List.of()));
+                    practiceId,
+                    versionId,
+                    definition,
+                    "a".repeat(64),
+                    new ReviewMethod(1, "b".repeat(64), List.of()),
+                    PracticeLevel.ITEM);
             var assignment = new ReviewAssignmentSnapshot(
                     new ReviewAssignmentId(task.reviewId(), practiceId, 1),
                     item,
@@ -355,7 +361,7 @@ final class LiveRunnerWorkspace {
                     List.of(pinned));
             staged.putAll(new PracticeScriptInputs(MAPPER).stage(review, assignment, work, LiveWorkRecords.AT, null));
         }
-        new PracticeCatalogInjector(MAPPER).inject(staged, assignments, ReviewKind.ITEM, Map.of());
+        new PracticeCatalogInjector(MAPPER).inject(staged, assignments, Map.of());
         for (var file : staged.entrySet()) {
             Path path = workspace.resolve(file.getKey());
             Files.createDirectories(path.getParent());

@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.practices.ReviewLimit;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -32,7 +32,7 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
         var pinned = RuntimeReviewTestData.assignment(5L, "export default {};");
-        new PracticeCatalogInjector(mapper).inject(files, List.of(pinned), ReviewKind.ITEM, Map.of());
+        new PracticeCatalogInjector(mapper).inject(files, List.of(pinned), Map.of());
         assertThat(files)
                 .containsOnlyKeys(
                         SandboxLayout.PRACTICES_PREFIX + "index.json",
@@ -49,7 +49,7 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
     void shouldStageNoAuthoredScriptForTheBuiltInProgram() {
         var files = new LinkedHashMap<String, byte[]>();
         new PracticeCatalogInjector(new JsonMapper())
-                .inject(files, List.of(RuntimeReviewTestData.assignment(null, null)), ReviewKind.ITEM, Map.of());
+                .inject(files, List.of(RuntimeReviewTestData.assignment(null, null)), Map.of());
         assertThat(files).doesNotContainKey(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + "clear-names.ts");
     }
 
@@ -59,8 +59,7 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
         var pinned = scanAssignment();
         for (var paths : List.of(List.<String>of(), List.of("docs/rules.md"))) {
             var files = new LinkedHashMap<String, byte[]>();
-            new PracticeCatalogInjector(mapper)
-                    .inject(files, List.of(pinned), ReviewKind.SCAN, Map.of(pinned.id(), paths));
+            new PracticeCatalogInjector(mapper).inject(files, List.of(pinned), Map.of(pinned.id(), paths));
             var entry = mapper.readTree(files.get(SandboxLayout.PRACTICES_PREFIX + "index.json"))
                     .get(0);
             assertThat(entry.path("contextPaths")).isEqualTo(mapper.valueToTree(paths));
@@ -93,10 +92,11 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 original.version(),
                 original.developerId(),
                 original.practiceSlug(),
-                new PinnedPractice(p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method()));
+                new PinnedPractice(
+                        p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method(), p.level()));
         var mapper = JsonMapper.builder().build();
         var files = new LinkedHashMap<String, byte[]>();
-        new PracticeCatalogInjector(mapper).inject(files, List.of(assignment), ReviewKind.ITEM, Map.of());
+        new PracticeCatalogInjector(mapper).inject(files, List.of(assignment), Map.of());
         assertThat(mapper.readTree(files.get(SandboxLayout.PRACTICES_PREFIX + "index.json"))
                         .get(0)
                         .path("knownLimitations"))
@@ -106,7 +106,7 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
     @Test
     void missingScanGrantIsRefusedRatherThanExposingAllCapturedPaths() {
         assertThatThrownBy(() -> new PracticeCatalogInjector(new JsonMapper())
-                        .inject(new LinkedHashMap<>(), List.of(scanAssignment()), ReviewKind.SCAN, Map.of()))
+                        .inject(new LinkedHashMap<>(), List.of(scanAssignment()), Map.of()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("Missing frozen scan context grant");
     }
@@ -141,6 +141,12 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 original.version(),
                 original.developerId(),
                 original.practiceSlug(),
-                new PinnedPractice(p.practiceId(), p.practiceVersionId(), definition, p.reviewDigest(), p.method()));
+                new PinnedPractice(
+                        p.practiceId(),
+                        p.practiceVersionId(),
+                        definition,
+                        p.reviewDigest(),
+                        p.method(),
+                        PracticeLevel.MEMBER));
     }
 }

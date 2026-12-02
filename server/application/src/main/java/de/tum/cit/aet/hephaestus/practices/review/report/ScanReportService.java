@@ -216,11 +216,12 @@ public class ScanReportService {
         return count[0];
     }
 
-    public int withheldProofPairs(Review review) {
+    /** The pairs of {@code practiceId}, or of every practice when null, whose proof the reader may not read. */
+    public int withheldProofPairs(Review review, @Nullable Long practiceId) {
         int[] denied = {0};
         eachProof(
                 review,
-                null,
+                practiceId,
                 false,
                 rows -> denied[0] = Math.addExact(
                         denied[0],

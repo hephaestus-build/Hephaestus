@@ -330,6 +330,31 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
+     * A practice of the repository itself, which a scan reviews once, on the repository at the scanned commit, when a
+     * setup names it. It reads the repository's tree.
+     */
+    protected Practice repositoryPractice(Workspace workspace, String slug) {
+        var reads = new PracticeReads(
+                "3.1.0", List.of(new PracticeReadSource(new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)));
+        var definition = new PracticeDefinition(
+                "State how a change merges",
+                new ReviewOn(List.of(), Map.of()),
+                null,
+                null,
+                reads,
+                new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
+                "The repository states the rule that a change must pass before it merges.",
+                null,
+                null,
+                false,
+                new PracticeGuidance(null, null, null, null, null));
+        Practice practice = practiceVersions.create(
+                new PracticeVersionService.NewPractice(workspace.getId(), slug, REPOSITORY, definition, null, 0, null));
+        practice.setFeedbackMode(FeedbackMode.OFF);
+        return practices.saveAndFlush(practice);
+    }
+
+    /**
      * Requests a scan of the default branch through today's {@link ScanRequestService}, as an admin does: of the
      * {@code selected} practices, or of every scan practice when none is selected.
      */

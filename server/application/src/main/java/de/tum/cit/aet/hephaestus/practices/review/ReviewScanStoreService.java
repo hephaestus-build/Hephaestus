@@ -93,15 +93,14 @@ public class ReviewScanStoreService implements ReviewScanStore {
                         .filter(p -> p.getItemsListed() != null)
                         .map(p -> p.getPracticeId())
                         .collect(Collectors.toUnmodifiableSet());
-        var inventory = review.getInventoryReceipt();
         return new ScanExecutionSnapshot(
                 snapshots.find(review.getWorkspaceId(), review.getId()).orElseThrow(),
                 review.getStatus(),
                 Objects.requireNonNull(review.getBudgetUsd(), "A scan must have a budget."),
                 review.getCreatedAt(),
                 review.isCancelRequested(),
-                inventory != null,
-                inventory != null && inventory.path("complete").asBoolean(),
+                review.getInventoryReceipt() != null,
+                review.inventoryComplete(),
                 listedPractices,
                 counts.getListed(),
                 counts.getJudged(),

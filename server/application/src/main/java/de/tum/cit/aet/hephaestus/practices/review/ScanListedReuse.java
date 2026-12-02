@@ -33,8 +33,7 @@ public class ScanListedReuse implements ReviewScanReuse {
     public void reuseListed(long workspaceId, UUID reviewId, Instant deadline) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (!acceptsReuse(review) || review.getChecks().path("reuseComplete").asBoolean()) return;
-        if (review.getInventoryReceipt() == null
-                || !review.getInventoryReceipt().path("complete").asBoolean()
+        if (!review.inventoryComplete()
                 || practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId).stream()
                         .anyMatch(p -> !Boolean.TRUE.equals(p.getListingComplete()))) return;
         while (clock.instant().isBefore(deadline)) {

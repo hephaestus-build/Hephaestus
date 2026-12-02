@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -47,7 +48,8 @@ public final class RuntimeReviewTestData {
                                 true),
                         developer == null ? null : AboutRole.AUTHOR),
                 "a".repeat(64),
-                method);
+                method,
+                PracticeLevel.ITEM);
         return new ReviewAssignmentSnapshot(
                 new ReviewAssignmentId(REVIEW, 31, 2),
                 ITEM,

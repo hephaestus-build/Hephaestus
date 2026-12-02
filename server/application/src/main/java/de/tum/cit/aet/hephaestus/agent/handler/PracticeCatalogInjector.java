@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.agent.handler;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,18 +27,15 @@ public class PracticeCatalogInjector {
     public void inject(
             Map<String, byte[]> files,
             List<ReviewAssignmentSnapshot> assignments,
-            ReviewKind scope,
             Map<ReviewAssignmentId, List<String>> contextPaths) {
         var index = new ArrayList<PracticeIndexEntry>();
         for (var assignment : assignments) {
             var practice = assignment.practice();
             var definition = practice.definition();
-            var paths = scope == ReviewKind.SCAN
+            var paths = practice.level() == PracticeLevel.MEMBER
                     ? Objects.requireNonNull(contextPaths.get(assignment.id()), "Missing frozen scan context grant")
                     : null;
-            var reads = scope == ReviewKind.SCAN
-                    ? Objects.requireNonNull(definition.scan()).reads()
-                    : definition.reads();
+            var reads = definition.reads(practice.level());
             index.add(new PracticeIndexEntry(
                     assignment.practiceSlug(),
                     definition.name(),

@@ -111,7 +111,8 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
                         pinned.getPracticeVersionId(),
                         definition,
                         version.orElseThrow().getReviewDigest(),
-                        pinned.getMethod())));
+                        pinned.getMethod(),
+                        pinned.getLevel())));
     }
 
     /**

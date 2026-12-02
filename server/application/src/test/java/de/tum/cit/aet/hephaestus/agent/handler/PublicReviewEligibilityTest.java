@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
@@ -102,7 +103,12 @@ class PublicReviewEligibilityTest {
         var definition = mock(PracticeDefinition.class);
         when(definition.about()).thenReturn(about);
         return new PinnedPractice(
-                practiceId, versionId, definition, "practice-" + practiceId, mock(ReviewMethod.class));
+                practiceId,
+                versionId,
+                definition,
+                "practice-" + practiceId,
+                mock(ReviewMethod.class),
+                PracticeLevel.ITEM);
     }
 
     private static ReviewJob job() {

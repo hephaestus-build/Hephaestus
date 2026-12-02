@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceiptStatus;
@@ -108,7 +109,8 @@ class ScanAdmissionTest extends BaseUnitTest {
                         practice.practiceVersionId(),
                         scanned(DefinitionTestFixtures.definition(KIND, "Clear names", "Use clear names.", null)),
                         practice.reviewDigest(),
-                        practice.method()));
+                        practice.method(),
+                        PracticeLevel.MEMBER));
     }
 
     /** The practice as a scan runs it: its scan settings read the repository files. */

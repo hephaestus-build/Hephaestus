@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceiptStatus;
@@ -480,7 +481,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         pinned.practiceVersionId(),
                         definition,
                         pinned.reviewDigest(),
-                        pinned.method()));
+                        pinned.method(),
+                        kind == ReviewKind.SCAN ? PracticeLevel.MEMBER : PracticeLevel.ITEM));
         when(assignments.admissible(job)).thenReturn(List.of(assignment));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(kind, assignment));
         // FOUND permits the session to run; it does not add this source to the session's Reads.
@@ -1060,7 +1062,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         42,
                         first.practice().definition(),
                         first.practice().reviewDigest(),
-                        first.practice().method()));
+                        first.practice().method(),
+                        first.practice().level()));
         when(assignments.admissible(job)).thenReturn(List.of(first, second));
 
         var valid = submission("clear-names", "docs:one").results().getFirst();
@@ -1104,7 +1107,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         42,
                         first.practice().definition(),
                         first.practice().reviewDigest(),
-                        first.practice().method()));
+                        first.practice().method(),
+                        first.practice().level()));
         when(assignments.admissible(job)).thenReturn(List.of(first, second));
 
         var request = new AdmissionRequestDTO(
@@ -1143,7 +1147,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         42,
                         first.practice().definition(),
                         first.practice().reviewDigest(),
-                        first.practice().method()));
+                        first.practice().method(),
+                        first.practice().level()));
         when(assignments.admissible(job)).thenReturn(List.of(first, second));
 
         var request = new AdmissionRequestDTO(

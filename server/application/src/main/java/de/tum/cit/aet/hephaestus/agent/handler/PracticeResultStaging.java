@@ -92,7 +92,7 @@ public class PracticeResultStaging {
                             expires);
                     if (!candidates.isEmpty() && assignments.review(owned).kind() == ReviewKind.ITEM) {
                         var pinned = new LinkedHashMap<String, byte[]>();
-                        catalog.inject(pinned, List.of(assignment), ReviewKind.ITEM, Map.of());
+                        catalog.inject(pinned, List.of(assignment), Map.of());
                         evidence.set(
                                 "practice",
                                 mapper.readTree(Objects.requireNonNull(

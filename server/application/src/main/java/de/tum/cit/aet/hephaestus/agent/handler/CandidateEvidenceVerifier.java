@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.DutyBasis;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.IntroducedBasis;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.StateBasis;
@@ -204,8 +205,15 @@ class CandidateEvidenceVerifier {
                                 CandidateRefusal.BASIS_STATE_UNSUPPORTED,
                                 "State claims are supported only in a scan",
                                 null);
+                    // The repository's state shows in any file of the tree that it read, a file's in the file.
                     String itemPath = assignment.item().path();
-                    if (itemPath == null
+                    if (assignment.practice().level() == PracticeLevel.ITEM) {
+                        if (problem.citations().isEmpty())
+                            throw new Unverified(
+                                    CandidateRefusal.BASIS_WITNESS_MISSING,
+                                    "A state claim needs a witness from the repository",
+                                    null);
+                    } else if (itemPath == null
                             || problem.citations().stream().noneMatch(citation -> itemPath.equals(citation.path()))) {
                         throw new Unverified(
                                 CandidateRefusal.BASIS_WITNESS_MISSING,

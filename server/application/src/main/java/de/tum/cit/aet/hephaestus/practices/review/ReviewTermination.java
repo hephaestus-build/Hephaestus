@@ -47,10 +47,7 @@ class ReviewTermination {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The active invocation must settle before closure.");
         boolean incomplete = (review.getKind() == ReviewKind.SCAN
-                        && (review.getInventoryReceipt() == null
-                                || !review.getInventoryReceipt()
-                                        .path("complete")
-                                        .asBoolean()
+                        && (!review.inventoryComplete()
                                 || assignments
                                         .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, reviewId)
                                         .stream()
