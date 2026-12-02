@@ -32,6 +32,23 @@ class DatabaseReaderDatabaseTest {
     private static final String DATABASE = "hephaestus_reader_installed";
     private static final String READER = "hephaestus_reader";
     private static final long ITEM_ID = 917_001L;
+    private static final UUID JOB_ID = UUID.randomUUID();
+
+    /**
+     * A finished job's output: the runner's timings beside learner text, a free-text end error, and per-turn texts and
+     * keys that the timing projection must drop.
+     */
+    private static final String JOB_OUTPUT = """
+            {"result": "LEARNER TEXT",
+             "runnerDebug": {
+               "end": {"event": "review.failed", "reason": "ceiling_before_start", "error": "LEARNER error text"},
+               "turns": [{"practiceSlug": "small-commits", "label": "review", "phase": "practice",
+                          "durationMs": 1200, "calls": 3, "stored": 1, "refused": 0,
+                          "modelError": false, "runtimeError": false,
+                          "modelFailures": {"TIMEOUT": 1, "note": "LEARNER note"},
+                          "modelCallTiming": {"timedCalls": 3, "elapsedMs": 900},
+                          "stoppedBy": "budget",
+                          "refusalReasons": ["LEARNER refusal"], "toolErrorReasons": ["LEARNER tool error"]}]}}""";
 
     /** The reader's current password: a test that runs the script again sets a new one. */
     private static String password = "reader-" + UUID.randomUUID();
@@ -49,6 +66,21 @@ class DatabaseReaderDatabaseTest {
             statement.execute("SET LOCAL session_replication_role = replica");
             statement.execute("INSERT INTO public.item (id, workspace_id, kind, source_id) VALUES (" + ITEM_ID + ", "
                     + ITEM_ID + ", 'github.issue', 42)");
+            statement.execute("""
+                    INSERT INTO public.review_job (id, review_id, workspace_id, run_id, submitted_at, status,
+                        completed_at, processing_status, trace_id, input, config_snapshot, output)
+                    VALUES ('%s', gen_random_uuid(), %d, gen_random_uuid(), now(), 'COMPLETED', now(), 'DONE',
+                        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '{}',
+                        '{"timeoutSeconds": 900, "reviewSessionLimit": 6, "model": {"slug": "LEARNER"}}', '%s')
+                    """.formatted(JOB_ID, ITEM_ID, JOB_OUTPUT));
+            // The user information of a URL can hold a credential: the host projection drops it.
+            statement.execute("""
+                    INSERT INTO public.llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode,
+                        api_key, enabled, created_at)
+                    VALUES (917001, 'reader-probe', 'Probe', 'https://user:sk-reader-secret@API.Example.com:8443/v1',
+                            'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now()),
+                           (917002, 'reader-probe-at', 'Probe', 'https://sk-reader@secret@api.example.org/v1',
+                            'anthropic-messages', 'BEARER', 'sk-reader-secret', false, now())""");
             connection.commit();
         } catch (SQLException failure) {
             throw new IllegalStateException("Failed to set up the reader's database", failure);
@@ -72,10 +104,57 @@ class DatabaseReaderDatabaseTest {
         }
     }
 
+    @Test
+    void shouldReturnOnlyTheRunnerTimingsWhenTheReaderReadsAJobOutput() throws SQLException {
+        try (Connection connection = connect(asReader())) {
+            var timing = jdbc(connection).queryForMap("""
+                    SELECT end_event, end_reason, end_error, turns -> 0 ->> 'practiceSlug' AS practice,
+                           (turns -> 0 ->> 'durationMs')::int AS duration_ms, (turns -> 0 ->> 'stoppedBy') AS stopped_by,
+                           turns -> 0 -> 'modelFailures' = '{"TIMEOUT": 1}'::jsonb AS failures_by_kind,
+                           turns::text AS turns
+                    FROM diagnosis.review_job_runner_timing() WHERE job_id = ?
+                    """, JOB_ID);
+            assertThat(timing)
+                    .containsEntry("end_event", "review.failed")
+                    .containsEntry("end_reason", "ceiling_before_start")
+                    .containsKey("end_error")
+                    .containsEntry("practice", "small-commits")
+                    .containsEntry("duration_ms", 1200)
+                    .containsEntry("stopped_by", "budget")
+                    .containsEntry("failures_by_kind", true);
+            // A free-text end error is dropped, not shortened.
+            assertThat(timing.get("end_error")).isNull();
+            assertThat(String.valueOf(timing.get("turns")))
+                    .doesNotContain("LEARNER")
+                    .doesNotContain("Reasons");
+        }
+    }
+
+    @Test
+    void shouldReturnAJobsLimitsAndAConnectionsHostWithoutItsCredential() throws SQLException {
+        try (Connection connection = connect(asReader())) {
+            var asReader = jdbc(connection);
+            var limits = asReader.queryForMap(
+                    "SELECT review_session_limit::int AS sessions, timeout_seconds::int AS timeout"
+                            + " FROM diagnosis.review_job_limits() WHERE job_id = ?",
+                    JOB_ID);
+            assertThat(limits).containsEntry("sessions", 6).containsEntry("timeout", 900);
+            assertThat(asReader.queryForList(
+                            "SELECT host FROM diagnosis.model_connection_hosts()"
+                                    + " WHERE scope = 'instance' AND connection_id IN (917001, 917002)"
+                                    + " ORDER BY connection_id",
+                            String.class))
+                    .containsExactly("api.example.com", "api.example.org");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
                 "SELECT path FROM public.item",
+                "SELECT output FROM public.review_job",
+                "SELECT config_snapshot FROM public.review_job",
+                "SELECT diagnosis.code('\"text\"'::jsonb)",
                 "SELECT * FROM public.item",
                 "SELECT error_message FROM public.review_job",
                 "SELECT input FROM public.review_job",

@@ -433,7 +433,18 @@ The role reads only the columns in the allowlist of `files/database-reader.sql`.
 These columns are the identifiers, states, stop reasons, attempt counts and times of reviews, review jobs, runs and memberships.
 They also include the practices and review setups that a review measures, and the provider type and limits of the model connections.
 The role reads no free text, feedback, evidence, message, name, URL or credential.
-It cannot read a table with row-level security, such as `account_export` or `personal_goal`.
+Three functions in the schema `diagnosis` give it narrow views of three other columns:
+
+| Function | Returns |
+| --- | --- |
+| `diagnosis.review_job_runner_timing(since)` | For each review job that ended since `since`, the runner's end codes and, for each practice turn, its timings, call counts and closed stop codes |
+| `diagnosis.review_job_limits(since)` | For each review job submitted since `since`, its session limit and time limit |
+| `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
+
+`since` is a time and is 24 hours ago by default.
+The functions return no other part of these columns.
+
+The role cannot read a table with row-level security, such as `account_export` or `personal_goal`.
 It writes nothing.
 
 The role has these limits:
@@ -479,7 +490,13 @@ SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'hephaest
 
 `NOLOGIN` does not end a session that is open, so the second statement ends them.
 The next run of the script lets the role sign in again.
-To remove the role, run `DROP OWNED BY hephaestus_reader; DROP ROLE hephaestus_reader;` in the application's database.
+To remove the role and the functions, run this in the application's database:
+
+```sql
+DROP OWNED BY hephaestus_reader;
+DROP ROLE hephaestus_reader;
+DROP SCHEMA IF EXISTS diagnosis CASCADE;
+```
 
 The last day applies only to password sign-in.
 If `pg_hba.conf` lets the role sign in another way, such as `trust`, the role does not expire.

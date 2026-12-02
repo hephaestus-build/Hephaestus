@@ -8,7 +8,8 @@
 --
 -- hephaestus_reader holds no role attribute and no membership. It reads only the columns of the allowlist below: the
 -- identifiers, states, reasons, counts and times of the review queue, its runs and attempts, the practices they
--- measure and the model connections that serve them. It reads no free text, no feedback, no evidence and no
+-- measure and the model connections that serve them. Three functions of the schema diagnosis add narrow projections
+-- of the runner's timings, a job's limits and a connection's host. It reads no free text, no feedback, no evidence and no
 -- credential, it writes nothing, and its access ends on the given day. PostgreSQL logs each of its statements. Each
 -- statement is idempotent: a new run sets a new verifier and a new last day, and grants the allowlist again.
 \set ON_ERROR_STOP on
@@ -74,6 +75,106 @@ ALTER ROLE hephaestus_reader SET log_statement = 'all';
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM hephaestus_reader;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM hephaestus_reader;
 GRANT USAGE ON SCHEMA public TO hephaestus_reader;
+
+-- Three projections of a JSON or URL column, which a column grant cannot narrow. Each function reads as
+-- hephaestus_owner, and returns only identifiers, numbers, booleans, closed codes that match diagnosis.code, and a
+-- host. A view would do the same, but PostgreSQL would then refuse a migration that drops or changes a column it
+-- reads; a function body records no such dependency, and fails only when it is called.
+CREATE SCHEMA IF NOT EXISTS diagnosis AUTHORIZATION hephaestus_owner;
+ALTER SCHEMA diagnosis OWNER TO hephaestus_owner;
+REVOKE ALL ON SCHEMA diagnosis FROM PUBLIC;
+GRANT USAGE ON SCHEMA diagnosis TO hephaestus_reader;
+
+-- A JSON string that is a closed code, or NULL: free text never matches.
+CREATE OR REPLACE FUNCTION diagnosis.code(value jsonb) RETURNS text
+    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+AS $function$
+    SELECT value #>> '{}' WHERE jsonb_typeof(value) = 'string' AND value #>> '{}' ~ '^[A-Za-z0-9_.:-]{1,96}$'
+$function$;
+
+-- A JSON value of the given type, or NULL.
+CREATE OR REPLACE FUNCTION diagnosis.typed(value jsonb, kind text) RETURNS jsonb
+    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+AS $function$
+    SELECT value WHERE jsonb_typeof(value) = kind
+$function$;
+
+-- The number fields of a JSON object whose keys are closed codes, such as counts by kind.
+CREATE OR REPLACE FUNCTION diagnosis.numbers(value jsonb) RETURNS jsonb
+    LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+AS $function$
+    SELECT jsonb_object_agg(field.key, field.value)
+    FROM jsonb_each(CASE WHEN jsonb_typeof(value) = 'object' THEN value END) AS field
+    WHERE jsonb_typeof(field.value) = 'number' AND field.key ~ '^[A-Za-z0-9_]{1,64}$'
+$function$;
+
+-- The runner's per-practice timings of each review job that ended since the given time (runnerDebug in the job's
+-- output). The output also holds results and candidate text, and each turn holds refusal and tool error texts: only
+-- these keys pass.
+CREATE OR REPLACE FUNCTION diagnosis.review_job_runner_timing(since timestamptz DEFAULT now() - interval '1 day')
+    RETURNS TABLE (job_id uuid, workspace_id bigint, review_id uuid, admission_attempt integer,
+                   execution_started_at timestamptz, completed_at timestamptz, end_event text, end_reason text,
+                   end_error text, turns jsonb)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog
+AS $function$
+    SELECT j.id, j.workspace_id, j.review_id, j.admission_attempt, j.execution_started_at, j.completed_at,
+           diagnosis.code(j.output #> '{runnerDebug,end,event}'),
+           diagnosis.code(j.output #> '{runnerDebug,end,reason}'),
+           diagnosis.code(j.output #> '{runnerDebug,end,error}'),
+           (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+                       'practiceSlug', diagnosis.code(turn.value -> 'practiceSlug'),
+                       'label', diagnosis.code(turn.value -> 'label'),
+                       'phase', diagnosis.code(turn.value -> 'phase'),
+                       'durationMs', diagnosis.typed(turn.value -> 'durationMs', 'number'),
+                       'calls', diagnosis.typed(turn.value -> 'calls', 'number'),
+                       'stored', diagnosis.typed(turn.value -> 'stored', 'number'),
+                       'refused', diagnosis.typed(turn.value -> 'refused', 'number'),
+                       'modelError', diagnosis.typed(turn.value -> 'modelError', 'boolean'),
+                       'runtimeError', diagnosis.typed(turn.value -> 'runtimeError', 'boolean'),
+                       'modelFailures', diagnosis.numbers(turn.value -> 'modelFailures'),
+                       'modelCallTiming', diagnosis.numbers(turn.value -> 'modelCallTiming'),
+                       'stoppedBy', diagnosis.code(turn.value -> 'stoppedBy'))) ORDER BY turn.ord)
+            FROM jsonb_array_elements(diagnosis.typed(j.output #> '{runnerDebug,turns}', 'array'))
+                     WITH ORDINALITY AS turn (value, ord))
+    FROM public.review_job j
+    WHERE j.completed_at >= since
+$function$;
+
+-- The session width and time limit that each review job submitted since the given time ran with (config_snapshot).
+CREATE OR REPLACE FUNCTION diagnosis.review_job_limits(since timestamptz DEFAULT now() - interval '1 day')
+    RETURNS TABLE (job_id uuid, workspace_id bigint, review_id uuid, submitted_at timestamptz,
+                   review_session_limit numeric, timeout_seconds numeric)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog
+AS $function$
+    SELECT j.id, j.workspace_id, j.review_id, j.submitted_at,
+           (diagnosis.typed(j.config_snapshot -> 'reviewSessionLimit', 'number') #>> '{}')::numeric,
+           (diagnosis.typed(j.config_snapshot -> 'timeoutSeconds', 'number') #>> '{}')::numeric
+    FROM public.review_job j
+    WHERE j.submitted_at >= since
+$function$;
+
+-- The host of each model connection's base URL, which names who serves the model. The user information of a URL can
+-- hold a credential, so the host starts after its last @.
+CREATE OR REPLACE FUNCTION diagnosis.model_connection_hosts()
+    RETURNS TABLE (scope text, connection_id bigint, workspace_id bigint, host text)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog
+AS $function$
+    SELECT c.scope, c.id, c.workspace_id,
+           lower(substring(c.base_url FROM '^[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#]*@)?([^/?#:@]+)'))
+    FROM (SELECT 'instance' AS scope, id, NULL::bigint AS workspace_id, base_url FROM public.llm_connection
+          UNION ALL
+          SELECT 'workspace', id, workspace_id, base_url FROM public.workspace_llm_connection) AS c
+$function$;
+
+ALTER FUNCTION diagnosis.code(jsonb) OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.typed(jsonb, text) OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.numbers(jsonb) OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.review_job_runner_timing(timestamptz) OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.review_job_limits(timestamptz) OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
+GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
+    diagnosis.model_connection_hosts() TO hephaestus_reader;
 
 DO $$
 DECLARE
@@ -186,6 +287,9 @@ BEGIN
         JOIN pg_namespace n ON n.oid = p.pronamespace
         WHERE p.prosecdef
           AND p.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype)
+          AND p.oid NOT IN ('diagnosis.review_job_runner_timing(timestamptz)'::regprocedure,
+                            'diagnosis.review_job_limits(timestamptz)'::regprocedure,
+                            'diagnosis.model_connection_hosts()'::regprocedure)
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')
           AND has_function_privilege(reader, p.oid, 'EXECUTE')
