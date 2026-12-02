@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.contact;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
@@ -111,10 +112,12 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
         long other = person();
         UUID active = checkIn(owner, "ACTIVE");
 
-        assertThat(as(other, () -> dispatch(other, active))).isEqualTo(silence(Reason.OUTSIDE_AGREEMENT));
-        assertThat(as(other, () -> dispatch(owner, active)))
-                .as("row-level security hides the owner's check-in from a call bound to another account")
+        assertThat(as(other, () -> dispatch(other, active)))
+                .as("the check-in is not the other account's")
                 .isEqualTo(silence(Reason.OUTSIDE_AGREEMENT));
+        assertThatThrownBy(() -> as(other, () -> dispatch(owner, active)))
+                .as("a transaction that another account owns refuses the decision")
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -173,6 +176,16 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountANoticeCommittedAfterTheEvaluationTime() {
+        long owner = person();
+        // Another transaction commits its notice just after this decision's evaluation time.
+        notice(owner, NOON.plusSeconds(5), null);
+
+        assertThat(as(owner, () -> unpromptedAtNoon(owner).delivery()))
+                .isEqualTo(new Delivery(Reason.DAILY_LIMIT, null, null));
+    }
+
+    @Test
     void shouldNotifyWhenTheOnlyNoticeWasOnThePreviousLocalDate() {
         long owner = person();
         // 21:00 in Berlin on Sunday: the previous local date, though less than a day ago.
@@ -199,9 +212,21 @@ class ContactDecisionsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(as(owner, () -> unpromptedAtNoon(owner).delivery()))
                 .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.SLACK_DM, NOON));
-        assertThat(as(owner, () -> unpromptedAtNoon(other).delivery()))
-                .as("row-level security hides another account's notices from the bound owner")
-                .isEqualTo(new Delivery(Reason.ELIGIBLE, Transport.SLACK_DM, NOON));
+        assertThatThrownBy(() -> as(owner, () -> unpromptedAtNoon(other)))
+                .as("a transaction that another account owns refuses the decision")
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    /** An unbound read would see no notices and open the budget, so the decision binds the account itself. */
+    @Test
+    void shouldCountTheNoticesWhenTheCallerLeftTheTransactionUnbound() {
+        long owner = person();
+        notice(owner, Instant.parse("2026-12-07T07:30:00Z"), null);
+
+        Decision unbound = Objects.requireNonNull(
+                new TransactionTemplate(transactions).execute(status -> unpromptedAtNoon(owner)));
+
+        assertThat(unbound.delivery()).isEqualTo(new Delivery(Reason.DAILY_LIMIT, null, null));
     }
 
     /** At send, an unprompted message keeps the Slack route that its batch was claimed on. */

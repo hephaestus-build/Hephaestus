@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.contact;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreed;
@@ -32,8 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Whether the mentor may reach a person now (ADR 0139), decided over the stored facts: the person's check-in, the
- * unprompted notices they already had, the instance's silent mode and their time zone. The caller binds the owner and gives the {@link Moment}. A row of another
- * account reads as none, so a call bound to the wrong owner finds no agreement.
+ * unprompted notices they already had, the instance's silent mode and their time zone. The caller gives the
+ * {@link Moment}. Each call binds the account as its transaction's owner, so the reads see exactly the account's rows:
+ * an unbound read would count no notices and open the budget. A transaction that another account owns refuses the call.
  *
  * <p>Until a person's contact settings are stored, their controls are the ADR 0139 defaults: not paused, the Sometimes
  * initiative, the app as the preferred route, and quiet hours from 22:00 to 08:00. No instance or workspace setting
@@ -42,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @ConditionalOnServerRole
+@OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class ContactDecisions {
@@ -49,6 +52,7 @@ public class ContactDecisions {
 
     private final MentorCheckInRepository checkIns;
     private final MentorNoticeRepository notices;
+    private final OwnerScope owners;
     private final AccountDirectory accounts;
     private final SilentModeQuery silentMode;
 
@@ -65,6 +69,7 @@ public class ContactDecisions {
 
     /** The occurrence of a check-in that is due at {@code dueAt}. A stopped or forgotten check-in gives silence. */
     public Decision checkIn(long account, UUID checkIn, Instant dueAt, Moment moment) {
+        owners.ofJob(account);
         Agreed agreed = checkIns.findTerms(account, checkIn)
                 .map(terms -> new Agreed(
                         switch (terms.state()) {
@@ -83,11 +88,13 @@ public class ContactDecisions {
      * claimed route finds no route.
      */
     public Decision requestedResult(long account, Moment moment) {
+        owners.ofJob(account);
         return decide(account, new RequestedResult(), moment);
     }
 
     /** A message that the mentor starts for a reason in code; only its notification spends the daily budget. */
     public Decision unprompted(long account, Unprompted contact, Moment moment) {
+        owners.ofJob(account);
         return decide(account, contact, moment);
     }
 
@@ -118,7 +125,7 @@ public class ContactDecisions {
         Instant dayStart = local.toLocalDate().atStartOfDay(local.getZone()).toInstant();
         Instant spacingStart = now.minus(ContactPolicy.OFTEN_SPACING);
         Instant from = dayStart.isBefore(spacingStart) ? dayStart : spacingStart;
-        int today = Math.toIntExact(notices.countSince(account, dayStart, now));
-        return new Budget(today, notices.lastSince(account, from, now).orElse(null));
+        int today = Math.toIntExact(notices.countSince(account, dayStart));
+        return new Budget(today, notices.lastSince(account, from).orElse(null));
     }
 }

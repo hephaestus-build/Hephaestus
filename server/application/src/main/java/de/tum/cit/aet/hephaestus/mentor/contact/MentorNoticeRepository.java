@@ -11,7 +11,8 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * The unprompted notices that a person already had, which B3's commit writes with the send intent. A notice counts from
- * its commit unless its transport refused it or it expired, so a notice in flight holds the next one too.
+ * its commit unless its transport refused it or it expired, so a notice in flight holds the next one too. The window
+ * has no upper end: a notice that another transaction commits after the caller's evaluation time still counts.
  */
 @WorkspaceAgnostic(
         "ADR 0139 rule 4 caps a person's unprompted notices across all workspaces; the account and row-level security"
@@ -24,9 +25,9 @@ interface MentorNoticeRepository extends Repository<MentorEffect, UUID> {
                 AND e.kind = de.tum.cit.aet.hephaestus.mentor.spi.EffectKind.UNPROMPTED_NOTICE
                 AND (e.outcome IS NULL
                     OR e.outcome = de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffect.Outcome.DELIVERED)
-                AND e.createdAt >= :from AND e.createdAt <= :until
+                AND e.createdAt >= :from
             """)
-    long countSince(@Param("account") long account, @Param("from") Instant from, @Param("until") Instant until);
+    long countSince(@Param("account") long account, @Param("from") Instant from);
 
     @Query("""
             SELECT max(e.createdAt) FROM MentorEffect e
@@ -35,8 +36,7 @@ interface MentorNoticeRepository extends Repository<MentorEffect, UUID> {
                 AND e.kind = de.tum.cit.aet.hephaestus.mentor.spi.EffectKind.UNPROMPTED_NOTICE
                 AND (e.outcome IS NULL
                     OR e.outcome = de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffect.Outcome.DELIVERED)
-                AND e.createdAt >= :from AND e.createdAt <= :until
+                AND e.createdAt >= :from
             """)
-    Optional<Instant> lastSince(
-            @Param("account") long account, @Param("from") Instant from, @Param("until") Instant until);
+    Optional<Instant> lastSince(@Param("account") long account, @Param("from") Instant from);
 }
