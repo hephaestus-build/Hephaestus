@@ -30,6 +30,10 @@ function beforeOf(request: Request): number | undefined {
  * requests and reads back what the app wrote. Every top-level message and every thread has its own
  * `seq`, as on the server.
  */
+export function scopeEpochHeader(scopeEpoch: number): Record<string, string> {
+	return { "X-Conversation-Scope-Epoch": String(scopeEpoch) };
+}
+
 export class ConversationFake {
 	readonly entries: WireEntry[] = [];
 	readonly turns: WireTurn[] = [];
@@ -150,7 +154,7 @@ export class ConversationFake {
 	handlers() {
 		const base = `*/workspaces/${this.workspaceSlug}/conversation`;
 		return [
-			http.get(base, () => HttpResponse.json(this.conversation())),
+			http.get(base, () => this.read(this.conversation())),
 			http.put<PathParams, { at: string }>(`${base}/read`, async ({ request }) => {
 				const { at } = await request.json();
 				// The server keeps the later time.
@@ -160,14 +164,14 @@ export class ConversationFake {
 				return HttpResponse.json({ lastReadAt: this.lastReadAt });
 			}),
 			http.get(`${base}/entries`, ({ request }) =>
-				HttpResponse.json(this.page(this.scope(undefined), beforeOf(request))),
+				this.read(this.page(this.scope(undefined), beforeOf(request))),
 			),
 			http.get<{ entryId: string }>(`${base}/entries/:entryId/thread`, ({ params, request }) => {
 				const parent = this.entries.find(({ id }) => id === params.entryId);
 				if (!parent || parent.parentEntryId !== undefined) {
 					return HttpResponse.json({ status: 404 }, { status: 404 });
 				}
-				return HttpResponse.json({
+				return this.read({
 					parent,
 					...(parent.thread ? { conversationId: parent.thread.conversationId } : {}),
 					replies: this.page(this.scope(parent.id), beforeOf(request)),
@@ -231,10 +235,15 @@ export class ConversationFake {
 				}
 				return new HttpResponse(null, {
 					status: 204,
-					headers: { "X-Conversation-Scope-Epoch": String(this.scopeEpoch) },
+					headers: scopeEpochHeader(this.scopeEpoch),
 				});
 			}),
 		];
+	}
+
+	/** A read's answer, in the scope it was read in, as every conversation read carries it. */
+	read(body: object, scopeEpoch = this.scopeEpoch) {
+		return HttpResponse.json(body, { headers: scopeEpochHeader(scopeEpoch) });
 	}
 
 	private vote(entryId: string, vote: ConversationVoteRequest["vote"] | null) {

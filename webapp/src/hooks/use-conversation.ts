@@ -41,6 +41,7 @@ import {
 	patchShownEntry,
 	rereadConversation,
 	rereadInOrder,
+	scopeEpochOf,
 } from "@/hooks/conversation-cache";
 import { usePageVisible } from "@/hooks/use-page-visible";
 
@@ -278,13 +279,10 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 				path: { workspaceSlug, entryId: entry.id },
 				throwOnError: true,
 			});
-			const header = response.headers.get("X-Conversation-Scope-Epoch");
-			return header === null ? Number.NaN : Number(header);
+			return scopeEpochOf(response);
 		},
 		onSuccess: (epoch, entry) => {
-			if (Number.isSafeInteger(epoch) && epoch >= 0) {
-				observeScopeEpoch(queryClient, workspaceSlug, epoch);
-			}
+			observeScopeEpoch(queryClient, workspaceSlug, epoch);
 			patchShownEntry(queryClient, workspaceSlug, entry, (shown) => ({
 				...shown,
 				deleted: true,

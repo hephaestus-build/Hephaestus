@@ -2,10 +2,11 @@ import {
 	focusManager,
 	type InfiniteData,
 	InfiniteQueryObserver,
+	QueryObserver,
 	QueryClient,
 } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
 	getConversationQueryKey,
@@ -20,6 +21,7 @@ import type {
 } from "@/api/types.gen";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
+import { scopeEpochHeader } from "@/test/conversation-server";
 
 import {
 	applyEntry,
@@ -29,6 +31,7 @@ import {
 	applyVote,
 	entriesOf,
 	conversationEntriesOptions,
+	conversationOptions,
 	conversationThreadOptions,
 	type ConversationThreadPage,
 	inOrder,
@@ -557,7 +560,10 @@ describe("a late answer to the developer's own write", () => {
 });
 
 const readThreadWithReply = () =>
-	HttpResponse.json({ parent: entry(1, { id: PARENT }), replies: { content: [reply(1)] } });
+	HttpResponse.json(
+		{ parent: entry(1, { id: PARENT }), replies: { content: [reply(1)] } },
+		{ headers: scopeEpochHeader(0) },
+	);
 
 describe("a read in flight", () => {
 	const turnId = turn("RUNNING").id;
@@ -566,7 +572,7 @@ describe("a read in flight", () => {
 		const question = entry(1, { kind: "USER", turnId, turnStatus: "RUNNING" });
 		const response = deferred();
 		// Both reads are from before Hephaestus answered: the question still runs, and no answer is stored.
-		const read = () => HttpResponse.json({ content: [question] });
+		const read = () => HttpResponse.json({ content: [question] }, { headers: scopeEpochHeader(0) });
 		server.use(
 			http.get("*/workspaces/acme/conversation/entries", async () => {
 				await response.promise;
@@ -648,10 +654,212 @@ describe("conversation removal", () => {
 			activeTurns: [],
 		});
 
-		// The epoch also fences an older response when a stream started before the first read landed.
+		// The epoch also fences an older response when a stream started before the first read landed,
+		// without inventing a state for it.
 		queryClient.removeQueries({ queryKey: conversationKey });
 		observeScopeEpoch(queryClient, SLUG, 1);
+		expect(queryClient.getQueryData(conversationKey)).toBeUndefined();
 		await applySnapshot(queryClient, SLUG, snapshot);
-		expect(queryClient.getQueryData<Conversation>(conversationKey)?.activeTurns).toStrictEqual([]);
+		expect(queryClient.getQueryData(conversationKey)).toBeUndefined();
+	});
+});
+
+/** Serves the main pages: each read answers with the next of `answers`, the last one repeated. */
+function serveEntries(
+	...answers: { epoch: number; content: ConversationEntry[]; wait?: Promise<void> }[]
+) {
+	const reads: number[] = [];
+	server.use(
+		http.get("*/workspaces/acme/conversation/entries", async () => {
+			const answer = answers[Math.min(reads.length, answers.length - 1)];
+			assert(answer !== undefined);
+			reads.push(answer.epoch);
+			await answer.wait;
+			return HttpResponse.json(
+				{ content: answer.content },
+				{ headers: scopeEpochHeader(answer.epoch) },
+			);
+		}),
+	);
+	return reads;
+}
+
+/**
+ * Serves two main pages: the newest (messages 3 and 4) and an older one (1 and 2). In scope 1, a
+ * removal has withdrawn message 4.
+ */
+function pagedEntries() {
+	const state = { epoch: 0, advanceBeforeOlderPage: false };
+	server.use(
+		http.get("*/workspaces/acme/conversation/entries", ({ request }) => {
+			const older = new URL(request.url).searchParams.get("cursor") !== null;
+			if (older && state.advanceBeforeOlderPage) {
+				state.epoch = 1;
+			}
+			const content = older
+				? [entry(1), entry(2)]
+				: [entry(3), ...(state.epoch === 0 ? [entry(4, { kind: "USER" })] : [])];
+			return HttpResponse.json(
+				{ content, ...(older ? {} : { nextCursor: "older" }) },
+				{ headers: scopeEpochHeader(state.epoch) },
+			);
+		}),
+	);
+	return state;
+}
+
+function observeEntries() {
+	const observer = new InfiniteQueryObserver(queryClient, conversationEntriesOptions(SLUG));
+	onTestFinished(observer.subscribe(() => undefined));
+	return observer;
+}
+
+describe("a read from an older scope", () => {
+	const withdrawn = entry(2, { kind: "USER", text: "Words a removal withdrew" });
+
+	it("reads a page again when it lands after the scope advanced, so withdrawn words do not come back", async () => {
+		const late = deferred();
+		const reads = serveEntries(
+			{ epoch: 0, content: [entry(1), withdrawn], wait: late.promise },
+			{ epoch: 1, content: [entry(1)] },
+		);
+		const observer = observeEntries();
+		await vi.waitFor(() => expect(reads).toStrictEqual([0]));
+
+		expect(observeScopeEpoch(queryClient, SLUG, 1)).toBe(true);
+		late.resolve();
+
+		await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
+		expect(reads).toStrictEqual([0, 1]);
+		expect(mainSeqs()).toStrictEqual([1]);
+	});
+
+	it("fails a read that keeps answering in an older scope", async () => {
+		const reads = serveEntries({ epoch: 0, content: [entry(1), withdrawn] });
+		conversation({ scopeEpoch: 1 });
+		const observer = new InfiniteQueryObserver(queryClient, {
+			...conversationEntriesOptions(SLUG),
+			retry: false,
+		});
+		onTestFinished(observer.subscribe(() => undefined));
+
+		await vi.waitFor(() => expect(observer.getCurrentResult().isError).toBe(true));
+		expect(reads).toStrictEqual([0, 0, 0]);
+		expect(mainEntries()).toStrictEqual([]);
+	});
+
+	it("reads the shown pages again when a read answers in a newer scope", async () => {
+		const reads = serveEntries(
+			{ epoch: 0, content: [entry(1), withdrawn] },
+			{ epoch: 1, content: [entry(1)] },
+		);
+		const observer = observeEntries();
+		await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
+		server.use(
+			http.get("*/workspaces/acme/conversation", () =>
+				HttpResponse.json(
+					{ id: MAIN, latestSeq: 1, scopeEpoch: 1, activeTurns: [], threads: [] },
+					{ headers: scopeEpochHeader(1) },
+				),
+			),
+		);
+
+		await queryClient.query(conversationOptions(SLUG));
+
+		await vi.waitFor(() => expect(mainSeqs()).toStrictEqual([1]));
+		expect(reads).toStrictEqual([0, 1]);
+	});
+
+	it("reads the shown newest page again when loading an older page shows a newer scope", async () => {
+		const entries = pagedEntries();
+		const observer = observeEntries();
+		await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
+		expect(mainSeqs()).toStrictEqual([3, 4]);
+
+		// Somewhere else, a removal withdraws message 4; then the developer loads older messages.
+		entries.epoch = 1;
+		await observer.fetchNextPage();
+
+		await vi.waitFor(() => expect(mainSeqs()).toStrictEqual([1, 2, 3]));
+	});
+
+	it("reads the pages of a refetch again when a later page of it shows a newer scope", async () => {
+		const entries = pagedEntries();
+		const observer = observeEntries();
+		await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
+		await observer.fetchNextPage();
+		expect(mainSeqs()).toStrictEqual([1, 2, 3, 4]);
+
+		// The refetch reads the newest page in the older scope; the removal lands before the older page.
+		entries.advanceBeforeOlderPage = true;
+		await observer.refetch();
+
+		await vi.waitFor(() => expect(mainSeqs()).toStrictEqual([1, 2, 3]));
+	});
+
+	it("leaves a failed read of the conversation's state failed when a page shows a newer scope", async () => {
+		server.use(
+			http.get("*/workspaces/acme/conversation", () =>
+				HttpResponse.json({ status: 503 }, { status: 503 }),
+			),
+		);
+		const state = new QueryObserver(queryClient, { ...conversationOptions(SLUG), retry: false });
+		onTestFinished(state.subscribe(() => undefined));
+		await vi.waitFor(() => expect(state.getCurrentResult().isError).toBe(true));
+		serveEntries({ epoch: 2, content: [entry(1)] });
+
+		await queryClient.infiniteQuery(conversationEntriesOptions(SLUG));
+
+		expect(state.getCurrentResult().isError).toBe(true);
+		expect(queryClient.getQueryData(conversationKey)).toBeUndefined();
+		// The newer scope still fences what is older than it.
+		expect(observeScopeEpoch(queryClient, SLUG, 2)).toBe(false);
+	});
+
+	it("reads the conversation's state again when a page shows a newer scope", async () => {
+		const stateEpochs: number[] = [];
+		server.use(
+			http.get("*/workspaces/acme/conversation", () => {
+				// The first read is of scope 0; a removal then advances it to 1.
+				const epoch = Math.min(stateEpochs.length, 1);
+				stateEpochs.push(epoch);
+				return HttpResponse.json(
+					{ id: MAIN, latestSeq: 1, scopeEpoch: epoch, activeTurns: [], threads: [] },
+					{ headers: scopeEpochHeader(epoch) },
+				);
+			}),
+		);
+		const state = new QueryObserver(queryClient, conversationOptions(SLUG));
+		onTestFinished(state.subscribe(() => undefined));
+		await vi.waitFor(() => expect(state.getCurrentResult().isSuccess).toBe(true));
+		serveEntries({ epoch: 1, content: [entry(1)] });
+
+		await queryClient.infiniteQuery(conversationEntriesOptions(SLUG));
+
+		await vi.waitFor(() => expect(stateEpochs).toStrictEqual([0, 1]));
+	});
+
+	it("forgets a thread that no screen shows once the scope advances", () => {
+		queryClient.setQueryData(
+			threadKey,
+			pages<ConversationThreadPage>({ parent: entry(1, { id: PARENT }), content: [reply(1)] }),
+		);
+
+		expect(observeScopeEpoch(queryClient, SLUG, 1)).toBe(true);
+		expect(queryClient.getQueryData(threadKey)).toBeUndefined();
+		// The same scope again changes nothing.
+		expect(observeScopeEpoch(queryClient, SLUG, 1)).toBe(false);
+	});
+
+	it("fails a read that names no scope", async () => {
+		server.use(
+			http.get("*/workspaces/acme/conversation/entries", () =>
+				HttpResponse.json({ content: [entry(1)] }),
+			),
+		);
+
+		await expect(
+			queryClient.infiniteQuery({ ...conversationEntriesOptions(SLUG), retry: false }),
+		).rejects.toThrow(/X-Conversation-Scope-Epoch/u);
 	});
 });
