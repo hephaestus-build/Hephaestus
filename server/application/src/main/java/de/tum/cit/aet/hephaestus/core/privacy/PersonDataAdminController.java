@@ -138,7 +138,7 @@ public class PersonDataAdminController {
                 body.identities().stream().map(IdentityDTO::identity).toList());
         record(
                 AuthEvent.EventType.PERSON_DATA_PREVIEWED,
-                request(snapshot.request().getId()));
+                requestDetails(snapshot.request().getId()));
         return response(snapshot);
     }
 
@@ -169,9 +169,7 @@ public class PersonDataAdminController {
                     + " the account cannot sign in",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<PersonDataRequestDTO> deliver(@PathVariable UUID id) {
-        // Every call records one event (AuditedRequestCheck). "first" tells a repeat, which changes nothing, apart.
-        boolean first = delivery.deliver(id);
-        record(AuthEvent.EventType.PERSON_DATA_EXPORTED, "{\"request\":\"" + id + "\",\"first\":" + first + "}");
+        delivery.deliver(id, CurrentAccount.requireId());
         return response(service.get(id));
     }
 
@@ -201,12 +199,12 @@ public class PersonDataAdminController {
                 CurrentAccount.requireId(),
                 body.externalCopiesRemoved(),
                 Boolean.TRUE.equals(body.externalCopiesUnconfirmed()));
-        record(AuthEvent.EventType.PERSON_DATA_ERASURE_REQUESTED, request(id));
+        record(AuthEvent.EventType.PERSON_DATA_ERASURE_REQUESTED, requestDetails(id));
         return response(service.get(id));
     }
 
     /** The details of an event that names the request, never the person: the request's own record holds its scope. */
-    private static String request(UUID id) {
+    private static String requestDetails(UUID id) {
         return "{\"request\":\"" + id + "\"}";
     }
 
