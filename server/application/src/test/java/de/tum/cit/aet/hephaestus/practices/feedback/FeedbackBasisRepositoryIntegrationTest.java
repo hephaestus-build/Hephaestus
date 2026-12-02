@@ -213,8 +213,8 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 template.getReviewId());
         jdbc.update(
                 "INSERT INTO"
-                        + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method)"
-                        + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method FROM"
+                        + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,level)"
+                        + " SELECT ?,practice_id,workspace_id,practice_version_id,status,method,level FROM"
                         + " review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
                 nextReview,
                 workspace.getId(),

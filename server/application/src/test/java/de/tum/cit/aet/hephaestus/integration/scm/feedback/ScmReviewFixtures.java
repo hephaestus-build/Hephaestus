@@ -130,8 +130,8 @@ public final class ScmReviewFixtures {
                     Timestamp.from(at));
             jdbc.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status)"
-                            + " VALUES (?,?,?,?,'DONE')",
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,level)"
+                            + " VALUES (?,?,?,?,'DONE','ITEM')",
                     review,
                     practiceId,
                     workspaceId,
