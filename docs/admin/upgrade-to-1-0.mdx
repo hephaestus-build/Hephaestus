@@ -256,7 +256,9 @@ Use [If migration fails](./upgrade#if-migration-fails).
    The upgrade does not read the streams.
    Hephaestus does not handle an event that is still in a stream when the roles stop.
 5. Stop every role.
-   Do phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the source release: `server.replicas` is 0.
+   Do phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the source release.
+   Phase 1 sets `server.stopped=true` and keeps `server.replicas`, so PostgreSQL does not restart while the server drains.
+   A source release from 1.0.0-rc.8 or earlier has no `server.stopped`. For that release, follow the steps that the same section gives.
    On a host on 1.0.0-rc.5 or earlier, also set `worker.replicas` and `webhook.replicas` to 0.
    Wait until every role Pod is gone.
    Then delete the sandbox claims and Jobs in the sandbox namespace, `sandbox.namespace` of your values.
