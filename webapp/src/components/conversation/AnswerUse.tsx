@@ -1,4 +1,11 @@
-import type { ConversationAnswerUse, ConversationUsedSource } from "@/api/types.gen";
+import { Link } from "@tanstack/react-router";
+
+import type {
+	ConversationAnswerRef,
+	ConversationAnswerUse,
+	ConversationUsedSource,
+} from "@/api/types.gen";
+import { definitionFor } from "@/components/common/status-def";
 
 import { AnswerUseDisclosure, UseGroup } from "./AnswerUseDisclosure";
 
@@ -62,11 +69,57 @@ export function usedSourceLabel(source: ConversationUsedSource): string {
 	}
 }
 
+/**
+ * Each kind of source in fixed words. The wire carries no name for a source yet, and a source that is gone never shows
+ * the name it had. A kind that this build does not know is "A source".
+ */
+const REF_LINES: Readonly<Record<string, string>> = {
+	GOAL: "Your goal",
+	WORK_ITEM: "A version of your work",
+	OBSERVATION: "An observation of your work",
+	ADVICE: "Practice feedback",
+	PROBLEM: "A problem in your work",
+	DECISION: "A team decision",
+	MESSAGE: "An earlier message",
+};
+
+function refLine(ref: ConversationAnswerRef): string {
+	if (ref.kind === "GOAL" && !ref.available) {
+		// Only Forget makes the goal unavailable.
+		return "A goal that you have since forgotten";
+	}
+	const line = definitionFor(REF_LINES, ref.kind, "A source");
+	return ref.available ? line : `${line}, no longer available`;
+}
+
+/** The sources in the order the answer first used them. The goal links to where the person keeps it. */
+function Sources({ refs }: { refs: readonly ConversationAnswerRef[] }) {
+	return (
+		<section className="flex flex-col gap-1" aria-label="Sources">
+			<p className="font-medium text-foreground">Sources</p>
+			<ul className="list-disc pl-5 text-muted-foreground">
+				{refs.map((ref, index) => (
+					// The list is ordered by first use and can name one kind twice, so its position is its identity.
+					<li key={index} className="break-words">
+						{ref.kind === "GOAL" && ref.available ? (
+							<Link to="/our-work" className="underline underline-offset-3 hover:text-foreground">
+								{refLine(ref)}
+							</Link>
+						) : (
+							refLine(ref)
+						)}
+					</li>
+				))}
+			</ul>
+		</section>
+	);
+}
+
 function closingLine(used: ConversationAnswerUse): string {
 	const also = used.askedFromPage
 		? "this conversation and the page you asked from"
 		: "this conversation";
-	if (used.read.length === 0 && used.couldNotCheck.length === 0) {
+	if (used.refs.length === 0 && used.read.length === 0 && used.couldNotCheck.length === 0) {
 		return `Hephaestus opened nothing beyond ${also}.`;
 	}
 	return `This list shows what Hephaestus opened, not everything that it read. It also read ${also}.`;
@@ -87,6 +140,7 @@ export interface AnswerUseProps {
 export function AnswerUse({ used, answeredAt, text }: AnswerUseProps) {
 	return (
 		<AnswerUseDisclosure answeredAt={answeredAt} text={text}>
+			{used.refs.length > 0 && <Sources refs={used.refs} />}
 			{used.cited && (
 				<UseGroup
 					title="Cited"
