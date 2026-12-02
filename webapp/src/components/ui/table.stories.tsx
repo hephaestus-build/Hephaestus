@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -14,7 +14,7 @@ import {
 	TableRow,
 } from "./table";
 
-const meta = {
+const meta = preview.meta({
 	component: Table,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
@@ -46,12 +46,9 @@ const meta = {
 			</>
 		),
 	},
-} satisfies Meta<typeof Table>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
-
-export const FitsWithoutATabStop: Story = {
+export const FitsWithoutATabStop = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		const table = canvas.getByRole("table", { name: "Review counts" });
@@ -62,9 +59,9 @@ export const FitsWithoutATabStop: Story = {
 		await userEvent.tab();
 		await expect(canvas.getByRole("button", { name: "After the table" })).toHaveFocus();
 	},
-};
+});
 
-export const OverflowAddsANamedTabStop: Story = {
+export const OverflowAddsANamedTabStop = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: { className: "min-w-lg" },
 	play: async ({ canvas, userEvent }) => {
@@ -90,4 +87,4 @@ export const OverflowAddsANamedTabStop: Story = {
 		await userEvent.tab();
 		await expect(canvas.getByRole("button", { name: "After the table" })).toHaveFocus();
 	},
-};
+});

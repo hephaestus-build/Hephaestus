@@ -1,3 +1,4 @@
+import { paginationRange } from "@ui-sdk/core/pagination";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
@@ -26,31 +27,6 @@ export type TablePaginationProps = TablePaginationCommonProps &
 				onPageChange?: never;
 		  }
 	);
-
-const WINDOW_THRESHOLD = 7;
-
-function paginationItems(current: number, total: number): (number | "ellipsis")[] {
-	if (total <= WINDOW_THRESHOLD) {
-		return Array.from({ length: total }, (_, i) => i);
-	}
-	const pages = new Set<number>([0, total - 1, current, current - 1, current + 1]);
-	const sorted = [...pages].filter((p) => p >= 0 && p < total).sort((a, b) => a - b);
-	const items: (number | "ellipsis")[] = [];
-	let previous: number | undefined;
-	for (const page of sorted) {
-		if (previous !== undefined) {
-			const missingPages = page - previous - 1;
-			if (missingPages === 1) {
-				items.push(previous + 1);
-			} else if (missingPages > 1) {
-				items.push("ellipsis");
-			}
-		}
-		items.push(page);
-		previous = page;
-	}
-	return items;
-}
 
 interface PageControlProps {
 	page: number;
@@ -102,6 +78,8 @@ export function TablePagination({
 	if (totalPages <= 1) {
 		return null;
 	}
+	const currentPage = page + 1;
+	const items = paginationRange({ page: currentPage, pageCount: totalPages });
 
 	return (
 		<Pagination className={className}>
@@ -125,25 +103,23 @@ export function TablePagination({
 						</PageControl>
 					)}
 				</PaginationItem>
-				{paginationItems(page, totalPages).map((item, index) =>
-					item === "ellipsis" ? (
-						<PaginationItem key={`ellipsis-${index}`}>
-							<PaginationEllipsis />
-						</PaginationItem>
-					) : (
-						<PaginationItem key={item}>
+				{items.map((item) => (
+					<PaginationItem key={item}>
+						{typeof item === "number" ? (
 							<PageControl
-								page={item}
-								label={`Go to page ${item + 1}`}
-								current={item === page}
+								page={item - 1}
+								label={`Go to page ${item}`}
+								current={item === currentPage}
 								onPageChange={onPageChange}
 								renderPageLink={renderPageLink}
 							>
-								{item + 1}
+								{item}
 							</PageControl>
-						</PaginationItem>
-					),
-				)}
+						) : (
+							<PaginationEllipsis />
+						)}
+					</PaginationItem>
+				))}
 				<PaginationItem>
 					{page >= totalPages - 1 ? (
 						<Button variant="ghost" aria-label="Go to next page" disabled>
