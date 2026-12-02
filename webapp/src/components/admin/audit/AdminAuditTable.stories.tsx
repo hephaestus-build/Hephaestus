@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import type { AuthEventView } from "@/api/types.gen";
 import { expectTablePlaceholders } from "@/stories/loading-more";
@@ -117,13 +117,24 @@ export const DeletedAccountFallback: Story = {
 
 export const RowDetail: Story = {
 	play: async ({ canvas }) => {
-		const [firstDetails] = canvas.getAllByRole("button", { name: /^View details for/iu });
-		if (!firstDetails) {
-			throw new Error("The table rendered no rows to open");
-		}
-		await userEvent.click(firstDetails);
-		await expectSettledVisible(await screen.findByText("User agent"));
-		screen.getByText("Workspace");
+		const opener = canvas.getByRole("button", {
+			name: "View details for Instance role changed, Ada Lovelace",
+		});
+		opener.focus();
+		await userEvent.keyboard("{Enter}");
+		const sheet = await screen.findByRole("dialog", { name: "Instance role changed" });
+		const detail = within(sheet);
+		await waitFor(async () => expect(sheet).toHaveFocus());
+		await expectSettledVisible(detail.getByText("User agent"));
+		detail.getByText("Workspace");
+
+		await userEvent.tab();
+		await expect(detail.getByRole("button", { name: "Copy raw data" })).toHaveFocus();
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => {
+			await expect(screen.queryByRole("dialog", { name: "Instance role changed" })).toBeNull();
+			await expect(opener).toHaveFocus();
+		});
 	},
 };
 

@@ -66,7 +66,11 @@ export function ConfigAuditDetailSheet({
 
 	return (
 		<Sheet open={open} onOpenChange={onOpenChange}>
-			<SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+			<SheetContent
+				side="right"
+				initialFocus="content"
+				className="w-full overflow-y-auto sm:max-w-lg"
+			>
 				<SheetHeader>
 					<SheetTitle>{entry ? subject?.label : "Settings change"}</SheetTitle>
 					<SheetDescription>
