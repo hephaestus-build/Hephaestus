@@ -14,6 +14,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,9 +41,8 @@ import org.jspecify.annotations.Nullable;
         },
         indexes = {
             @Index(name = "idx_mentor_message_place", columnList = "account_id, place_id, created_at"),
-            @Index(name = "idx_mentor_message_request", columnList = "account_id, request_id"),
-            @Index(name = "idx_mentor_message_parent", columnList = "account_id, place_id, parent_message_id"),
-            @Index(name = "idx_mentor_message_place_workspace", columnList = "account_id, workspace_id, place_id")
+            @Index(name = "idx_mentor_message_request", columnList = "account_id, owner_kind, request_id"),
+            @Index(name = "idx_mentor_message_parent", columnList = "account_id, place_id, parent_message_id")
         })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -56,8 +56,10 @@ public class MentorMessage {
     @Column(nullable = false)
     private UUID placeId;
 
-    /** A copy of the place's workspace. */
-    private @Nullable Long workspaceId;
+    /** Always {@code PERSONAL}: the request key names it, so a message never rests on a team's request. */
+    @Column(nullable = false, length = 16, insertable = false, updatable = false)
+    @ColumnDefault("'PERSONAL'")
+    private String ownerKind;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

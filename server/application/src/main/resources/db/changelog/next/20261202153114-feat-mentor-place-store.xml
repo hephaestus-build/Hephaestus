@@ -25,9 +25,8 @@ CREATE TABLE public.mentor_place (
     -- One place per person and coordinates: a missing coordinate is a value, so the personal place is unique too.
     CONSTRAINT uk_mentor_place_coordinates UNIQUE NULLS NOT DISTINCT (account_id, kind, workspace_id, binding_id,
         container_id, thread_root),
-    -- A foreign key ignores row-level security, so a message's keys name the place's account, and its workspace.
+    -- A foreign key ignores row-level security, so a message's keys name the place's account.
     CONSTRAINT uk_mentor_place_owner UNIQUE (account_id, id),
-    CONSTRAINT uk_mentor_place_workspace UNIQUE (account_id, workspace_id, id),
     CONSTRAINT sfk_mentor_place_account FOREIGN KEY (account_id) REFERENCES public.account (id) ON DELETE CASCADE
 );
 CREATE INDEX idx_mentor_place_workspace ON public.mentor_place (workspace_id);
@@ -38,7 +37,8 @@ CREATE TABLE public.mentor_message (
     id UUID NOT NULL CONSTRAINT mentor_messagePK PRIMARY KEY,
     account_id BIGINT NOT NULL,
     place_id UUID NOT NULL,
-    workspace_id BIGINT,
+    -- The request's owner kind, so that the request key reaches only a person's request, never a team's.
+    owner_kind VARCHAR(16) NOT NULL DEFAULT 'PERSONAL',
     kind VARCHAR(16) NOT NULL,
     -- A question's client event id, or an answer's own id: a retried ask finds the first message.
     native_id VARCHAR(64) NOT NULL,
@@ -47,26 +47,24 @@ CREATE TABLE public.mentor_message (
     parent_message_id UUID,
     text TEXT NOT NULL,
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    CONSTRAINT ck_mentor_message_owner_kind CHECK (owner_kind = 'PERSONAL'),
     CONSTRAINT ck_mentor_message_kind CHECK (kind IN ('QUESTION', 'ANSWER')),
     CONSTRAINT ck_mentor_message_parent CHECK (parent_message_id IS NULL OR kind = 'QUESTION'),
     CONSTRAINT uk_mentor_message_native UNIQUE (place_id, native_id),
     CONSTRAINT uk_mentor_message_request UNIQUE (request_id, kind),
     CONSTRAINT uk_mentor_message_place UNIQUE (account_id, place_id, id),
-    -- A key with a NULL column is not checked: the first key holds every message, the second its workspace copy.
+    -- A message has no workspace of its own: its place's purge deletes it.
     CONSTRAINT sfk_mentor_message_place FOREIGN KEY (account_id, place_id)
         REFERENCES public.mentor_place (account_id, id) ON DELETE CASCADE,
-    CONSTRAINT sfk_mentor_message_place_workspace FOREIGN KEY (account_id, workspace_id, place_id)
-        REFERENCES public.mentor_place (account_id, workspace_id, id) ON DELETE CASCADE,
-    CONSTRAINT sfk_mentor_message_request FOREIGN KEY (account_id, request_id)
-        REFERENCES public.mentor_request (account_id, id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentor_message_request FOREIGN KEY (account_id, owner_kind, request_id)
+        REFERENCES public.mentor_request (account_id, owner_kind, id) ON DELETE CASCADE,
     CONSTRAINT sfk_mentor_message_parent FOREIGN KEY (account_id, place_id, parent_message_id)
         REFERENCES public.mentor_message (account_id, place_id, id) ON DELETE CASCADE
 );
 -- Each key leads an index, so a place's, a request's or a parent's delete does not scan the messages.
 CREATE INDEX idx_mentor_message_place ON public.mentor_message (account_id, place_id, created_at);
-CREATE INDEX idx_mentor_message_request ON public.mentor_message (account_id, request_id);
+CREATE INDEX idx_mentor_message_request ON public.mentor_message (account_id, owner_kind, request_id);
 CREATE INDEX idx_mentor_message_parent ON public.mentor_message (account_id, place_id, parent_message_id);
-CREATE INDEX idx_mentor_message_place_workspace ON public.mentor_message (account_id, workspace_id, place_id);
 
 ALTER TABLE public.mentor_place ENABLE ROW LEVEL SECURITY;
 CREATE POLICY mentor_place_owner ON public.mentor_place TO hephaestus_app

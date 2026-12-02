@@ -32,10 +32,7 @@ import org.jspecify.annotations.Nullable;
             // A reference names its owner too: a foreign key ignores row-level security.
             @UniqueConstraint(
                     name = "uk_mentor_place_owner",
-                    columnNames = {"account_id", "id"}),
-            @UniqueConstraint(
-                    name = "uk_mentor_place_workspace",
-                    columnNames = {"account_id", "workspace_id", "id"})
+                    columnNames = {"account_id", "id"})
         },
         indexes = @Index(name = "idx_mentor_place_workspace", columnList = "workspace_id"))
 @Getter

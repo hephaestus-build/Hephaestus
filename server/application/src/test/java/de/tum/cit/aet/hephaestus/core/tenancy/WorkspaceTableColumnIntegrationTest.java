@@ -77,10 +77,6 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
                             + " binding's workspace, so its purge and its Slack disconnect erase the row, and is NULL"
                             + " for the person's own place"),
             Map.entry(
-                    "mentor_message",
-                    "an account-owned row under row-level security; workspace_id copies its place's, which its purge"
-                            + " deletes with the message"),
-            Map.entry(
                     "support_share",
                     "a person's share with one instance admin; workspace_id only names the workspace of the shared"
                             + " turn"),
