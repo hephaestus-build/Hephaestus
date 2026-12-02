@@ -40,6 +40,12 @@ public record ConversationEntryDTO(
         @Nullable
         String requestId,
 
+        @Schema(
+                description = "Only on the developer's question: the page it was asked from, as sent. Try again sends it"
+                        + " with a new requestId. Absent on Hephaestus's messages and when no page was sent")
+        @Nullable
+        String pageContext,
+
         @Schema(description = "The turn the message asked or answered") @Nullable
         UUID turnId,
 

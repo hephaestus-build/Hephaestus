@@ -242,6 +242,7 @@ class ConversationEntryViews {
                 entry.getSurface(),
                 entry.getText(),
                 entry.getRequestId(),
+                questionTurn == null ? null : questionTurn.getPageContext(),
                 entry.getTurnId(),
                 questionTurn == null ? null : questionTurn.getStatus(),
                 questionTurn == null ? null : questionTurn.getError(),

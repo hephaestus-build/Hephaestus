@@ -118,6 +118,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 ConversationEntry.Surface.APP,
                 "Your reviews are quick.",
                 null,
+                null,
                 UUID.randomUUID(),
                 null,
                 null,

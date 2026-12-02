@@ -121,6 +121,7 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 ConversationEntry.Surface.SLACK,
                 text,
                 null,
+                null,
                 UUID.randomUUID(),
                 null,
                 null,
