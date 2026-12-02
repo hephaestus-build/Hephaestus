@@ -1,4 +1,12 @@
-import { Dialog } from "@base-ui/react/dialog";
+import { bindPersistentLayer } from "@ui-sdk/core";
+import {
+	Dialog,
+	DialogBackdrop,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+} from "@ui-sdk/react/dialog";
 import {
 	ArrowLeftIcon,
 	ArrowRightIcon,
@@ -96,9 +104,9 @@ function readViewport(): Viewport {
 }
 
 /**
- * A control that held focus can leave with its step, and Base UI can park focus on the popup itself,
- * which covers the screen and shows no focus. Focus then goes to the way on, so it never falls out
- * of the guide.
+ * A control that held focus can leave with its step, and UI SDK can leave focus on the dialog's
+ * content itself, as after a touch open. That content covers the screen and shows no focus. Focus then
+ * goes to the way on, so it never falls out of the guide.
  */
 function useFocusStaysInGuide(primary: RefObject<HTMLButtonElement | null>) {
 	useEffect(() => {
@@ -175,7 +183,8 @@ export function PracticeProfileTour({
 	const primary = useRef<HTMLButtonElement>(null);
 	// Read at mount, while focus is still on what started the tour.
 	const [opener] = useState(() => document.activeElement);
-	const closedByLink = useRef(false);
+	// A link the reader followed takes the focus where it goes, so the tour gives none back.
+	const [closedByLink, setClosedByLink] = useState(false);
 	const body = useRef<HTMLDivElement>(null);
 	const [examplePage, setExamplePage] = useState<HTMLDivElement | null>(null);
 
@@ -252,6 +261,15 @@ export function PracticeProfileTour({
 		}
 	};
 
+	// The example's levels open after the tour, so UI SDK hands Escape to the top level, which is inert
+	// and stays open. Escape closes the tour before that, over a level as over the page.
+	const onKeyDownCapture = (event: KeyboardEvent<HTMLElement>) => {
+		if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+			event.preventDefault();
+			onClose();
+		}
+	};
+
 	// A link in the tour leads to the reader's own data, so the tour gets out of its way.
 	const onClickCapture = (event: MouseEvent<HTMLElement>) => {
 		// A modified click opens the link elsewhere, so the reader stays here.
@@ -259,7 +277,7 @@ export function PracticeProfileTour({
 			return;
 		}
 		if (event.target instanceof Element && event.target.closest("a[href]:not([target])")) {
-			closedByLink.current = true;
+			setClosedByLink(true);
 			onClose();
 		}
 	};
@@ -273,36 +291,44 @@ export function PracticeProfileTour({
 			{step?.example !== undefined && (
 				<TourExampleLayer view={step.example} example={example} pageRef={setExamplePage} />
 			)}
-			<Dialog.Root
+			<Dialog
 				open
 				modal="trap-focus"
-				disablePointerDismissal
+				closeOnOutsidePress={false}
 				onOpenChange={(open) => {
 					if (!open) {
 						onClose();
 					}
 				}}
 			>
-				<Dialog.Portal>
-					{/* Over the page and its levels, so a press outside the guide reaches nothing under it. */}
-					<Dialog.Backdrop className="fixed inset-0 z-[1000]" />
-					{/* Modal although Base UI only traps focus here: the backdrop takes every press outside the
-					    guide, so nothing else on the page is usable. The mark also keeps the global shortcuts
-					    from opening an overlay over the tour. */}
-					<Dialog.Popup
-						aria-modal
-						data-tour-guide=""
-						data-spot={spot.status}
-						initialFocus={primary}
-						finalFocus={() => (closedByLink.current ? false : returnFocusTo(opener))}
-						onKeyDown={onKeyDown}
-						onClickCapture={onClickCapture}
-						className="pointer-events-none fixed inset-0 z-[1000] focus-visible:outline-hidden"
-					>
+				{/* Over the page, and under the levels, which are inert: a press outside the guide reaches nothing. */}
+				<DialogBackdrop
+					className="fixed inset-0 z-[1000]"
+					// A press here would move focus to the page body, out of the guide's keys, and Escape
+					// would then reach the top level instead of the tour.
+					onMouseDown={(event) => {
+						event.preventDefault();
+					}}
+				/>
+				<DialogContent
+					// The backdrop takes every press, so the page is not usable and the tour is modal. UI SDK
+					// sets aria-modal only for `modal`, which would make the page inert and stop its scroll;
+					// global shortcuts read it to leave the tour in front.
+					aria-modal="true"
+					data-tour-guide=""
+					data-spot={spot.status}
+					initialFocus={() => primary.current}
+					finalFocus={closedByLink ? "none" : () => returnFocusTo(opener)}
+					onKeyDown={onKeyDown}
+					onKeyDownCapture={onKeyDownCapture}
+					onClickCapture={onClickCapture}
+					className="pointer-events-none fixed inset-0 z-[1000] focus-visible:outline-hidden"
+				>
+					<AboveTheLevels>
 						<Spotlight box={lit} still={still} />
 						{/* Over the dimming and the example's levels, so the caption stays in sight on every
-						    example step. Top left, over the dimmed page, where no level's path sits. The step's
-						    words say it too, for a screen reader. */}
+							    example step. Top left, over the dimmed page, where no level's path sits. The step's
+							    words say it too, for a screen reader. */}
 						{step?.example !== undefined && (
 							<p
 								aria-hidden
@@ -323,7 +349,7 @@ export function PracticeProfileTour({
 							{/* A div, not a header: a header outside a sectioning element is a second banner landmark. */}
 							<div className="flex items-start justify-between gap-3 border-b px-4 py-3">
 								<div className="flex min-w-0 flex-col gap-2">
-									<Dialog.Title className="font-semibold">Guided tour</Dialog.Title>
+									<DialogTitle className="font-semibold">Guided tour</DialogTitle>
 									{step && chapter && (
 										<ChapterNav
 											chapters={chapters}
@@ -333,12 +359,12 @@ export function PracticeProfileTour({
 										/>
 									)}
 								</div>
-								<Dialog.Close
+								<DialogClose
 									render={<Button variant="ghost" size="icon-sm" />}
 									aria-label="Close the tour"
 								>
 									<XIcon aria-hidden />
-								</Dialog.Close>
+								</DialogClose>
 							</div>
 							<div
 								ref={body}
@@ -352,7 +378,7 @@ export function PracticeProfileTour({
 								 * One live region for the whole life of the guide, so the first step of a chapter is
 								 * announced as well: a region that mounts with its text says nothing.
 								 */}
-								<Dialog.Description
+								<DialogDescription
 									render={<div />}
 									aria-live="polite"
 									aria-atomic
@@ -363,7 +389,7 @@ export function PracticeProfileTour({
 									) : (
 										<span className="text-muted-foreground">{menuWords}</span>
 									)}
-								</Dialog.Description>
+								</DialogDescription>
 								{step?.scene !== undefined && <StepScene step={step} still={still} />}
 								{step === undefined && (
 									<MenuView
@@ -390,16 +416,39 @@ export function PracticeProfileTour({
 								/>
 							) : (
 								<footer className="flex border-t px-4 py-3">
-									<Dialog.Close render={<Button variant="ghost" size="sm" className="ml-auto" />}>
+									<DialogClose render={<Button variant="ghost" size="sm" className="ml-auto" />}>
 										Close
-									</Dialog.Close>
+									</DialogClose>
 								</footer>
 							)}
 						</Guide>
-					</Dialog.Popup>
-				</Dialog.Portal>
-			</Dialog.Root>
+					</AboveTheLevels>
+				</DialogContent>
+			</Dialog>
 		</>
+	);
+}
+
+/**
+ * The guide, its spotlight and the example's caption, above the example's levels. A level is a
+ * drawer on the browser's top layer, opened after the tour, so it would paint over the tour's own
+ * popup. UI SDK shows a persistent layer again above each popup that opens, and keeps it out of
+ * `inert`; only an open popover can be one.
+ */
+function raiseAboveLevels(element: HTMLDivElement) {
+	element.showPopover();
+	return bindPersistentLayer(element);
+}
+
+function AboveTheLevels({ children }: { children: ReactNode }) {
+	return (
+		<div
+			popover="manual"
+			className="pointer-events-none fixed inset-0 m-0 size-full max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 text-foreground"
+			ref={raiseAboveLevels}
+		>
+			{children}
+		</div>
 	);
 }
 

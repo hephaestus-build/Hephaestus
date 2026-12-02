@@ -80,13 +80,38 @@ type Story = StoryObj<typeof meta>;
 
 const guide = () => screen.getByRole("dialog", { name: "Guided tour" });
 
+/**
+ * Whether `element` paints at its own middle. A modal tour makes the page under it inert, and hit
+ * testing skips inert elements, so the probe lifts inert for the read: otherwise a level that covers
+ * the guide would let the read fall through to the guide underneath.
+ */
+function paintsOnTop(element: HTMLElement) {
+	const box = element.getBoundingClientRect();
+	const inert = [...document.querySelectorAll<HTMLElement>("[inert]")];
+	for (const each of inert) {
+		each.inert = false;
+	}
+	const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+	for (const each of inert) {
+		each.inert = true;
+	}
+	return hit !== null && element.contains(hit);
+}
+
 /** The example's caption is on top: nothing, not even an open level, covers its middle. */
 async function expectExampleCaptionOnTop() {
 	const caption = document.querySelector<HTMLElement>("[data-tour-example-caption]");
 	await expect(caption).toHaveTextContent("Example, not your work");
-	const box = caption?.getBoundingClientRect();
-	const hit = box && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-	await expect(hit).toBe(caption);
+	await waitFor(async () => expect(caption !== null && paintsOnTop(caption)).toBe(true), SETTLE);
+}
+
+/** The guide's way on (Next, Done or the next chapter) is on top, so the reader sees what they press. */
+async function expectWayOnOnTop() {
+	const button = within(guide()).getByRole("button", { name: /^(?:Next|Done)\b/u });
+	await waitFor(
+		async () => expect(paintsOnTop(button), "the way on is covered").toBe(true),
+		SETTLE,
+	);
 }
 
 /**
@@ -112,6 +137,10 @@ async function walkChapter(page: PracticeProfileTourProps["page"], chapterId: To
 					expect(guide(), `step "${step.id}" finds its part`).toHaveAttribute("data-spot", "found"),
 				SETTLE,
 			);
+		}
+		await expectWayOnOnTop();
+		if (document.querySelector("[data-tour-example-caption]") !== null) {
+			await expectExampleCaptionOnTop();
 		}
 		if (index < steps.length - 1) {
 			await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -402,7 +431,10 @@ export const GoingDeeper: Story = {
 	args: { startChapter: "going-deeper", page: READER_WITH_CARDS },
 	play: async () => {
 		await walkChapter(READER_WITH_CARDS, "going-deeper");
-		await expect(screen.getByRole("link", { name: "See all practice groups" })).toBeVisible();
+		// The page keeps its own link under the guide: a tour that traps focus leaves the page readable.
+		await expect(
+			within(guide()).getByRole("link", { name: "See all practice groups" }),
+		).toBeVisible();
 	},
 };
 
@@ -411,6 +443,27 @@ export const AcrossTheWorkspace: Story = {
 	play: async () => {
 		await walkChapter(NEW_READER, "across-the-workspace");
 		await expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
+	},
+};
+
+/** At 320 px a level covers the whole example, and the guide and its caption still paint over it. */
+export const GoingDeeperReflow: Story = {
+	args: { startChapter: "going-deeper" },
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async () => {
+		await expect(window.innerWidth).toBe(320);
+		await walkChapter(NEW_READER, "going-deeper");
+	},
+};
+
+export const AcrossTheWorkspaceReflow: Story = {
+	args: { startChapter: "across-the-workspace" },
+	globals: { viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async () => {
+		await expect(window.innerWidth).toBe(320);
+		await walkChapter(NEW_READER, "across-the-workspace");
 	},
 };
 
@@ -481,8 +534,7 @@ export const FocusStaysInTheGuide: Story = {
 		await expectExampleCaptionOnTop();
 		for (let press = 0; press < 12; press += 1) {
 			await userEvent.tab();
-			// Base UI's focus guards sit beside the guide and hand focus back at once.
-			await waitFor(async () => expect(guide().contains(document.activeElement)).toBe(true));
+			await expect(guide().contains(document.activeElement)).toBe(true);
 		}
 	},
 };
@@ -491,6 +543,11 @@ export const WordsAreAnnounced: Story = {
 	args: { startChapter: "how-it-works" },
 	play: async () => {
 		const dialog = await screen.findByRole("dialog", { name: "Guided tour" });
+		await expect(dialog).toHaveAttribute("aria-modal", "true");
+		// The guide's layer is a popover, which the browser paints in its own text colour unless told.
+		await expect(getComputedStyle(within(dialog).getByText("Guided tour")).color).toBe(
+			getComputedStyle(document.body).color,
+		);
 		await expect(dialog).toHaveAccessibleDescription(/From your work to your profile/u);
 		const words = dialog.querySelector("[aria-live='polite']");
 		await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -534,7 +591,28 @@ export const EscapeCloses: Story = {
 	play: async ({ args }) => {
 		await screen.findByRole("heading", { level: 3, name: "From your work to your profile" });
 		await userEvent.keyboard("{Escape}");
-		await expect(args.onClose).toHaveBeenCalled();
+		await expect(args.onClose).toHaveBeenCalledOnce();
+	},
+};
+
+/** Escape closes the tour over an example level too, where the level is the top popup. */
+export const EscapeClosesOverALevel: Story = {
+	args: { startChapter: "going-deeper" },
+	play: async ({ args }) => {
+		for (let step = 0; step < 2; step += 1) {
+			await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+		}
+		await screen.findByRole("heading", { level: 3, name: "All practice groups" });
+		await waitFor(async () => expect(document.querySelector("[data-detail-depth]")).not.toBeNull());
+		// A press on the dimmed page keeps focus in the guide, where Escape is heard.
+		const backdrop = document.querySelector<HTMLElement>('[data-slot="dialog-backdrop"]');
+		await expect(backdrop).not.toBeNull();
+		if (backdrop !== null) {
+			await userEvent.click(backdrop);
+		}
+		await expect(guide().contains(document.activeElement)).toBe(true);
+		await userEvent.keyboard("{Escape}");
+		await expect(args.onClose).toHaveBeenCalledOnce();
 	},
 };
 

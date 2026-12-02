@@ -41,6 +41,8 @@ export function DetailDrawerHeader({
 	return (
 		<DrawerHeader className={cn("flex-row items-start gap-3", inPath && "relative", className)}>
 			<DrawerClose
+				// The tour lights it on a phone, where the levels leave no page beside them to press.
+				data-tour-slot="level-close"
 				render={
 					<Button
 						variant="ghost"
