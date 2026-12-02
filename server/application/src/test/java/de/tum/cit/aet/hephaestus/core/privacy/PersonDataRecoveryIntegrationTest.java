@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -698,6 +699,62 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(replies.erased()).isEmpty();
             assertThat(waitingForAdministrator(events)).isEqualTo(1);
         }
+    }
+
+    /**
+     * #5979: a person without an account is erased twice, the second time with one more identity, and neither erasure
+     * has a settled fact. The first request waits for an administrator and holds only the first identity, so recovery
+     * erases the added identity in a request of its own, and startup goes on.
+     */
+    @Test
+    void shouldEraseTheIdentitiesThatAWaitingRequestDoesNotHold() throws Exception {
+        long workspace =
+                Objects.requireNonNull(workspace("recovery-identity-added").getId());
+        String locator = "slack:T0RECOVERY/C0ADDED/1700000000.000500?question=" + UUID.randomUUID();
+        var replies = new FrozenReplies();
+        var service = advisedService(
+                new PersonDataRegistry(List.of(new ReplyStores(List.of(new GrowingStore(), replies)))),
+                List.of(),
+                (kind, refs) -> {});
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long provider = githubProvider();
+        String first = Long.toString(7_000_000 + administratorId % 1_000_000);
+        String added = Long.toString(8_000_000 + administratorId % 1_000_000);
+        replies.add(workspace, locator);
+        String identity = """
+                {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}""";
+        String once = """
+                {"kind":"PERSON_ERASED","refs":{"identities":[%s],"externalCopiesRemoved":true}}"""
+                .formatted(identity.formatted(first));
+        String again = """
+                {"kind":"PERSON_ERASED","refs":{"identities":[%s,%s],"externalCopiesRemoved":true}}"""
+                .formatted(identity.formatted(first), identity.formatted(added));
+
+        var events = recover(factsManifest(administratorId, once, again), service);
+
+        var requests = jdbc.queryForList(
+                "SELECT id, state, failure_code FROM person_data_request WHERE administrator_account_id = ?"
+                        + " ORDER BY created_at",
+                administratorId);
+        assertThat(requests)
+                .as("the waiting request, and one request for the added identity")
+                .hasSize(2);
+        assertThat(requests)
+                .extracting(request -> request.get("state"), request -> request.get("failure_code"))
+                .containsOnly(tuple("FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR));
+        var holders = jdbc.queryForList("""
+                SELECT provider_user_key, active_request_id FROM identity_restriction
+                WHERE provider_id = ? AND provider_user_key IN (?, ?) AND team_key = '' AND kind = 'ERASED'
+                ORDER BY provider_user_key
+                """, provider, first, added);
+        assertThat(holders)
+                .extracting(holder -> holder.get("provider_user_key"), holder -> holder.get("active_request_id"))
+                .containsExactly(
+                        tuple(first, requests.get(0).get("id")), tuple(added, requests.get(1).get("id")));
+        assertThat(waitingForAdministrator(events)).isEqualTo(2);
     }
 
     /**

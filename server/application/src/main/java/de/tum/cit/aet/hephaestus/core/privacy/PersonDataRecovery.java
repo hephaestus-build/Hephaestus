@@ -437,7 +437,8 @@ final class PersonDataRecovery implements SmartLifecycle {
 
     /**
      * Recovery uses the same frozen requests and receipts, including an interrupted request restored from WAL. A request
-     * that waits for an administrator keeps the person's identities, so no second request starts for them.
+     * that waits for an administrator keeps the identities it holds, so no second request starts for them. It can hold
+     * fewer than the fact names, for example after a second erasure added an identity: a new request erases the rest.
      */
     private Erasures reapplyErasure(
             long administratorId,
@@ -449,13 +450,19 @@ final class PersonDataRecovery implements SmartLifecycle {
         List<UUID> interrupted =
                 requests.findInterruptedForPerson(null, mapper.writeValueAsString(person.identities()));
         var outcome = Erasures.NONE;
+        Set<PersonIdentity> held = new HashSet<>();
         for (UUID id : interrupted) {
             // A replayed resolution covers a copy that recovery's rebuild found, as in reapplyPeople.
             service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
-            outcome = outcome.plus(finish(id, true, evidence));
+            var finished = finish(id, true, evidence);
+            if (finished.waitingForAdministrator() > 0)
+                held.addAll(service.scope(service.get(id).request()).identities());
+            outcome = outcome.plus(finished);
         }
-        if (outcome.waitingForAdministrator() > 0) return outcome;
-        UUID id = service.preview(administratorId, null, identities).request().getId();
+        List<PersonIdentity> rest =
+                identities.stream().filter(identity -> !held.contains(identity)).toList();
+        if (rest.isEmpty()) return outcome;
+        UUID id = service.preview(administratorId, null, rest).request().getId();
         service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
         return outcome.plus(finish(id, true, evidence));
     }
