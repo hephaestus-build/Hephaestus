@@ -80,7 +80,7 @@ const card = async () => {
 
 /**
  * A new member's steps to their first practice review, behind a button that the app shell places in
- * the corner of a wide window. A standard non-modal popover shows the compact list; the full list is
+ * the sidebar of a wide window. A standard non-modal popover shows the compact list; the full list is
  * the Get started page.
  */
 const meta = {

@@ -1933,11 +1933,11 @@ const GET_STARTED_RECORD = getStartedRecordKey(String(currentUser.id), "acme");
 const getStartedCard = async () =>
 	screen.findByRole("dialog", { name: "Get started" }, ROUTE_RENDER_WAIT);
 
-/** The corner button, by the count it names. */
+/** The sidebar button, by the count it names. */
 const getStartedPill = async (count: string) =>
 	screen.findByRole("button", { name: `Get started ${count} done` }, ROUTE_RENDER_WAIT);
 
-/** Opens the popover from the corner button, as a reader does. */
+/** Opens the popover from the sidebar button, as a reader does. */
 async function openGetStarted(count: string) {
 	fireEvent.click(await getStartedPill(count));
 	return getStartedCard();
@@ -1947,7 +1947,7 @@ describe("Get started", () => {
 	// Every case starts with no record in this browser; a case that needs one writes it.
 	beforeEach(() => localStorage.removeItem(GET_STARTED_RECORD));
 
-	it("waits in the corner while a step is open, opens nothing by itself, and Continue leads to the step", async () => {
+	it("waits in the sidebar while a step is open, opens nothing by itself, and Continue leads to the step", async () => {
 		server.use(
 			dayOneOverview({ ...READY_REVIEW_READINESS, blocker: "CHOICE_REQUIRED" }),
 			onboardingAnswers({ enabled: true, aiChoiceRequired: true, links: [GITLAB_LINK] }),
@@ -1994,11 +1994,42 @@ describe("Get started", () => {
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
-	it("leaves no corner for a review that only an admin can unblock", async () => {
+	it("leaves no Get started for a review that only an admin can unblock", async () => {
 		server.use(dayOneOverview({ ...READY_REVIEW_READINESS, blocker: "REVIEWS_OFF" }));
 		await renderProfile();
 		await screen.findByText("Practice reviews are off here", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
+	});
+
+	it("is one line in the page on a narrow window, and its link moves focus to the Get started page", async () => {
+		const media = window.matchMedia.bind(window);
+		using _narrow = vi
+			.spyOn(window, "matchMedia")
+			.mockImplementation((query) =>
+				Object.assign(media(query), { matches: query === "(max-width: 767px)" }),
+			);
+		server.use(dayOneOverview(READY_REVIEW_READINESS));
+		const { router } = renderRouteAtWithRouter(PAGE);
+		const entry = await screen.findByRole(
+			"link",
+			{ name: /^Get started 0 of 1 done/u },
+			ROUTE_RENDER_WAIT,
+		);
+		// The line is in the main content, before the page; the sidebar has no button, and nothing floats.
+		const main = screen.getByRole("main");
+		expect(main.contains(entry)).toBe(true);
+		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
+		expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull();
+
+		fireEvent.click(entry);
+		const heading = await screen.findByRole(
+			"heading",
+			{ level: 2, name: "Get started" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(router.state.location.pathname).toBe("/w/acme/onboarding");
+		expect(router.state.location.hash).toBe("get-started");
+		await waitFor(() => expect(document.activeElement).toBe(heading));
 	});
 
 	it("offers Ask Hephaestus only where Hephaestus can answer", async () => {
@@ -2024,7 +2055,7 @@ describe("Get started", () => {
 		};
 		server.events.on("request:start", record);
 		try {
-			// A deep link to Activity: the member has no review yet, and Get started waits in the corner.
+			// A deep link to Activity: the member has no review yet, and Get started waits in the sidebar.
 			const { router } = renderRouteAtWithRouter("/w/acme/activity?range=all");
 			const card = await openGetStarted("0 of 1");
 			// The first review waits for the member's own work, so Continue offers the example.
@@ -2051,8 +2082,10 @@ describe("Get started", () => {
 			expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull();
 			screen.getByRole("region", { name: "This is an example, not your work" });
 			screen.getByText("Bug fixes arrive without a test that would catch the bug again");
-			// The example's card draws no rating: nothing in it can write.
+			// The example's card draws no rating, no Disagree and no comment box: nothing in it can write.
 			expect(screen.queryByRole("button", { name: /useful/iu })).toBeNull();
+			expect(screen.queryByRole("button", { name: "Disagree" })).toBeNull();
+			expect(screen.queryByRole("textbox")).toBeNull();
 
 			fireEvent.click(screen.getByRole("link", { name: /^Next: What the review found/u }));
 			const found = await screen.findByRole("heading", {
@@ -2087,8 +2120,10 @@ describe("Get started", () => {
 		} finally {
 			server.events.removeListener("request:start", record);
 		}
-		// Reading the feedback feed delivers it, so it is never read; nothing is written or sent.
+		// Reading the feedback feed delivers it, so it is never read; nothing is written or sent, and
+		// no question goes to the AI.
 		expect(seen.filter(({ path }) => path.includes("/practices/feedback"))).toStrictEqual([]);
+		expect(seen.filter(({ path }) => path.includes("/conversation/turns"))).toStrictEqual([]);
 		expect(seen.filter(({ method }) => method !== "GET")).toStrictEqual([]);
 	});
 

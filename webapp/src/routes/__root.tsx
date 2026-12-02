@@ -74,7 +74,7 @@ import { showConversationUnavailable } from "./-conversation-unavailable";
 
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
 /** Get started loads only for a member whose list can show; a member who hid or finished it never downloads it. */
-const GetStartedCornerContainer = lazy(async () => import("./-GetStartedCorner"));
+const GetStartedOfferContainer = lazy(async () => import("./-GetStartedOfferContainer"));
 /**
  * The feedback composer loads when someone points at or focuses its button, or presses the shortcut;
  * only the button loads with every page. One import serves the early load and the open, so the first
@@ -150,7 +150,7 @@ function RootLayout() {
 	return <AppLayout surface={surface} pathname={pathname} />;
 }
 
-/** The app around a page: sidebar, header, footer, and the Get started corner. Sign-in pages have none of it. */
+/** The app around a page: sidebar, header, footer, and Get started. Sign-in pages have none of it. */
 function AppLayout({
 	surface,
 	pathname,
@@ -171,7 +171,7 @@ function AppLayout({
 					<SidebarProvider>
 						<AppSidebarContainer
 							getStarted={
-								getStarted.mount?.variant === "corner" ? (
+								getStarted.mount?.variant === "sidebar" ? (
 									<GetStartedOffer mount={getStarted.mount} />
 								) : undefined
 							}
@@ -233,7 +233,7 @@ function ConversationPanelUnavailable() {
 	return null;
 }
 
-function GetStartedCornerUnavailable() {
+function GetStartedOfferUnavailable() {
 	return null;
 }
 
@@ -242,10 +242,10 @@ function GetStartedOffer({ mount }: { mount: GetStartedMount }) {
 	return (
 		<CatchBoundary
 			getResetKey={() => mount.workspaceSlug}
-			errorComponent={GetStartedCornerUnavailable}
+			errorComponent={GetStartedOfferUnavailable}
 		>
 			<Suspense fallback={null}>
-				<GetStartedCornerContainer key={`${mount.accountId}:${mount.workspaceSlug}`} {...mount} />
+				<GetStartedOfferContainer key={`${mount.accountId}:${mount.workspaceSlug}`} {...mount} />
 			</Suspense>
 		</CatchBoundary>
 	);
@@ -257,13 +257,13 @@ const GetStartedPageContext = createContext(false);
 interface GetStartedMount {
 	accountId: string;
 	workspaceSlug: string;
-	variant: "corner" | "entry";
+	variant: "sidebar" | "entry";
 }
 
 /**
  * Where the reader's Get started offer shows: for the signed-in member's own workspace pages where
  * Ask Hephaestus can show, never for someone who is not a member, and not on the conversation,
- * admin, settings or legal pages. A wide window has the corner button; a narrow one a line at the
+ * admin, settings or legal pages. A wide window has the sidebar button; a narrow one a line at the
  * top of the page. An offer the reader hid loads nothing; the Get started page shows it again.
  */
 function useGetStartedOffer(pathname: string): {
@@ -292,7 +292,7 @@ function useGetStartedOffer(pathname: string): {
 			record !== "hidden" &&
 			pathname !== `/w/${workspaceSlug}/onboarding` &&
 			pathname !== `/w/${workspaceSlug}/example`
-				? { accountId, workspaceSlug, variant: narrow ? "entry" : "corner" }
+				? { accountId, workspaceSlug, variant: narrow ? "entry" : "sidebar" }
 				: undefined,
 	};
 }

@@ -5,11 +5,11 @@ import { GetStarted, getStartedDone, GetStartedEntry } from "@/components/onboar
 import { useGetStartedState } from "@/hooks/use-get-started-state";
 import { toast } from "@/lib/toast";
 
-export interface GetStartedCornerContainerProps {
+export interface GetStartedOfferContainerProps {
 	accountId: string;
 	workspaceSlug: string;
 	/** A button in the sidebar's footer on a wide window, or a line in the page's flow on a narrow one. */
-	variant: "corner" | "entry";
+	variant: "sidebar" | "entry";
 }
 
 /**
@@ -17,11 +17,11 @@ export interface GetStartedCornerContainerProps {
  * and its popover on a wide window, a line that links to the Get started page on a narrow one. It reads only
  * what the list shows, never the feedback cards, because reading them delivers them.
  */
-export default function GetStartedCornerContainer({
+export default function GetStartedOfferContainer({
 	accountId,
 	workspaceSlug,
 	variant,
-}: GetStartedCornerContainerProps) {
+}: GetStartedOfferContainerProps) {
 	const here = useLocation({ select: (location) => location.href });
 	const state = useGetStartedState(workspaceSlug, here);
 	const shown = state.status === "ready" && !getStartedDone(state);
@@ -44,7 +44,7 @@ export default function GetStartedCornerContainer({
 			},
 		});
 	};
-	return variant === "corner" ? (
+	return variant === "sidebar" ? (
 		<GetStarted state={state} pageLink={pageLink} onHide={hide} />
 	) : (
 		<GetStartedEntry state={state} pageLink={pageLink} onHide={hide} />

@@ -2,7 +2,7 @@
  * Get started and the example of feedback in the built app, against the synthetic workspace of the
  * user-guide screenshots: a member whose first review still waits for their own work. It proves the
  * routed path at 320 px (the line in the page flow, focus, Back to the opener, the boundary between
- * the example and the member's real state) and the corner's popover on a wide window. Every state it
+ * the example and the member's real state) and the sidebar popover on a wide window. Every state it
  * reaches is attached as a screenshot.
  */
 import type { BrowserContext, Page } from "@playwright/test";
@@ -17,21 +17,32 @@ import { handlers, NOW, WORKSPACE } from "./screenshots/workspace.ts";
 const GET_STARTED_PAGE = `/w/${WORKSPACE}/onboarding`;
 const PROFILE = `/w/${WORKSPACE}/practice-profile`;
 
-/** The member before their first review: no review recorded, and nothing that blocks one. */
-const dayOne = http.get(`*/workspaces/${WORKSPACE}/practice-profile/overview`, () =>
-	HttpResponse.json({
-		latestReview: null,
-		activeReview: null,
-		reviewReadiness: {
-			blocker: null,
-			events: ["scm.pull_request.opened"],
-			approvalBeforePosting: false,
-		},
-		reviewedItems: [],
-		changes: [],
-		window: { since: NOW.toISOString(), until: NOW.toISOString() },
-	}),
-);
+/**
+ * The member before their first review: no review recorded, nothing that blocks one, and so no
+ * standing and no feedback yet.
+ */
+const dayOne = [
+	http.get(`*/workspaces/${WORKSPACE}/practice-profile/overview`, () =>
+		HttpResponse.json({
+			latestReview: null,
+			activeReview: null,
+			reviewReadiness: {
+				blocker: null,
+				events: ["scm.pull_request.opened"],
+				approvalBeforePosting: false,
+			},
+			reviewedItems: [],
+			changes: [],
+			window: { since: NOW.toISOString(), until: NOW.toISOString() },
+		}),
+	),
+	http.get(`*/workspaces/${WORKSPACE}/practices/standings`, () => HttpResponse.json([])),
+	http.get(`*/workspaces/${WORKSPACE}/practice-groups/standings`, () => HttpResponse.json([])),
+	http.get(`*/workspaces/${WORKSPACE}/practices/reviewed`, () => HttpResponse.json([])),
+	http.get(`*/workspaces/${WORKSPACE}/practices/feedback/practice-page`, () =>
+		HttpResponse.json([]),
+	),
+];
 
 /** Answers the API from the synthetic workspace and records every request the page makes. */
 async function member(context: BrowserContext): Promise<string[]> {
@@ -45,7 +56,7 @@ async function member(context: BrowserContext): Promise<string[]> {
 		const request = route.request();
 		requests.push(`${request.method()} ${new URL(request.url()).pathname}`);
 		const response = await getResponse(
-			[dayOne, ...handlers("MEMBER")],
+			[...dayOne, ...handlers("MEMBER")],
 			new Request(request.url(), { method: request.method(), headers: request.headers() }),
 		);
 		if (response === undefined) {
@@ -126,7 +137,7 @@ test("at 320 px Get started is a line in the page, and the example keeps to its 
 	await page.goto(PROFILE);
 	const entry = page.getByRole("link", { name: /^Get started 0 of 1 done/u });
 	await expect(entry).toBeVisible();
-	// Nothing floats: no corner button on a narrow window.
+	// Nothing floats: no sidebar button on a narrow window.
 	await expect(page.getByRole("button", { name: /^Get started/u })).toHaveCount(0);
 	await shot(page, "320-profile-entry");
 
@@ -189,10 +200,10 @@ test("on a wide window the sidebar button opens the list, covers nothing, and Es
 	// The button sits in the sidebar's footer, its own column: in view at the page's top and end.
 	await page.evaluate(() => window.scrollTo(0, 0));
 	await expect(button).toBeInViewport({ ratio: 1 });
-	await shot(page, "wide-corner-top");
+	await shot(page, "wide-sidebar-top");
 	await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 	await expect(button).toBeInViewport({ ratio: 1 });
-	await shot(page, "wide-corner-end");
+	await shot(page, "wide-sidebar-end");
 	await expect(page.getByRole("dialog", { name: "Get started" })).toHaveCount(0);
 	await button.focus();
 	await page.keyboard.press("Enter");
