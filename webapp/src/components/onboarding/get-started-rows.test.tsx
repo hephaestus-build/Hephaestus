@@ -1,3 +1,5 @@
+import { render } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { assert, describe, expect, it } from "vitest";
 
 import type {
@@ -26,6 +28,9 @@ const LINKS = {
 	conversation: <a href="/conversation" />,
 };
 
+/** The words of a row's summary, as a reader sees them. */
+const words = (node: ReactNode) => render(<div>{node}</div>).container.textContent;
+
 const RUNNING = {
 	reviewId: "7a1e2a3b-0000-4000-8000-000000000102",
 	at: minutesBefore(1),
@@ -38,9 +43,9 @@ type Overview = Pick<PracticeProfileOverview, "latestReview" | "activeReview" | 
 
 const overviewOf = (
 	blocker: MemberReviewReadiness["blocker"],
-	{ reviewed = false, running = false } = {},
+	{ reviewed = false, running = false, latestStatus = "COMPLETE" } = {},
 ): Overview => ({
-	latestReview: reviewed ? LATEST_REVIEW : null,
+	latestReview: reviewed ? { ...LATEST_REVIEW, status: latestStatus } : null,
 	activeReview: running ? RUNNING : null,
 	reviewReadiness: { ...READY_REVIEW_READINESS, blocker },
 });
@@ -90,6 +95,12 @@ const GITLAB = {
 	required: true,
 };
 
+/** The first-review row once the reader's latest review has the given status. */
+const reviewRowAfter = (latestStatus: string) =>
+	listFor(overviewOf(null, { reviewed: true, latestStatus })).setup.find(
+		(each) => each.id === "first-review",
+	);
+
 describe("Get started's rows", () => {
 	it("marks the first review done only once a review has recorded something", () => {
 		expect(reviewStatus(overviewOf(null, { reviewed: true }))).toBe("done");
@@ -106,6 +117,33 @@ describe("Get started's rows", () => {
 	] as const)("leaves no review step for a decision the list cannot wait for: %s", (decided) => {
 		expect(reviewStatus(overviewOf(decided))).toBeUndefined();
 	});
+
+	it("calls a review done only once it ended, and says how far it reached", () => {
+		const row = reviewRowAfter;
+		expect(row("COMPLETE")?.status).toBe("done");
+		expect(words(row("COMPLETE")?.summary)).toMatch(/^Hephaestus has reviewed your work\./u);
+		expect(row("PARTIAL")?.status).toBe("done");
+		expect(words(row("PARTIAL")?.summary)).toMatch(/the part of your work that it reached/u);
+		// A status this client does not know: the row claims only that the review exists.
+		expect(words(row("SOMETHING_NEW")?.summary)).toBe(
+			"Your latest review is beside the title of your Practice profile.",
+		);
+		// Still under way: a review that already recorded a result is left out of `activeReview`.
+		expect(row("RUNNING")?.status).toBe("in-progress");
+		expect(row("QUEUED")?.status).toBe("in-progress");
+	});
+
+	it.each(["FAILED", "CANCELLED"])(
+		"keeps the step open after a %s review, and says that it did not finish",
+		(latestStatus) => {
+			const row = listFor(overviewOf(null, { reviewed: true, latestStatus })).setup.find(
+				(each) => each.id === "first-review",
+			);
+			expect(row?.status).toBe("to-do");
+			expect(words(row?.summary)).toMatch(/^Your latest review did not finish/u);
+			expect(words(row?.summary)).not.toMatch(/has reviewed your work/u);
+		},
+	);
 
 	it("keeps a review step for a review the reader can ask for", () => {
 		expect(reviewStatus(overviewOf("ON_REQUEST_ONLY"))).toBe("to-do");

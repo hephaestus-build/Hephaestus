@@ -17,11 +17,44 @@ export type GetStartedOnboarding = Pick<
 	"aiChoiceRequired" | "aiChoice" | "links"
 >;
 
+/**
+ * How the reader's latest review stands. The overview's latest review is the one behind the
+ * reader's newest recorded result, whatever its status, so a failed or cancelled review is one too.
+ * `unknown` is a status that this client does not know: the list then claims only that it exists.
+ */
+export type LatestReviewOutcome = "complete" | "partial" | "unfinished" | "running" | "unknown";
+
 /** What the overview says about the reader's first review. */
 export interface GetStartedReview {
-	reviewed: boolean;
+	/** Absent until a review has recorded something about the reader's work. */
+	latest?: LatestReviewOutcome;
 	reviewRunning: boolean;
 	blocker: MemberReviewReadiness["blocker"];
+}
+
+function latestOutcome(status: string | null): LatestReviewOutcome {
+	if (status === null) {
+		return "unknown";
+	}
+	switch (status) {
+		case "COMPLETE": {
+			return "complete";
+		}
+		case "PARTIAL": {
+			return "partial";
+		}
+		case "FAILED":
+		case "CANCELLED": {
+			return "unfinished";
+		}
+		case "QUEUED":
+		case "RUNNING": {
+			return "running";
+		}
+		default: {
+			return "unknown";
+		}
+	}
 }
 
 /** Whether the AI choice step shows and is still open. */
@@ -37,15 +70,17 @@ function choiceStep(onboarding: GetStartedOnboarding): "open" | "done" | undefin
  * review is under way, their own work starts one, they can ask for one, or a step above removes the
  * reason. A reason that is a decision, the reader's No AI or a workspace admin's setting, leaves no
  * step: the page's first-run state says what it means, and the list does not wait for it forever.
+ * A review that failed or was cancelled leaves the step open: the next review is still to come.
  */
 export function reviewStepStatus(
 	review: GetStartedReview,
 	onboarding: GetStartedOnboarding,
 ): GetStartedStatus | undefined {
-	if (review.reviewed) {
+	const { latest } = review;
+	if (latest !== undefined && latest !== "unfinished" && latest !== "running") {
 		return "done";
 	}
-	if (review.reviewRunning) {
+	if (review.reviewRunning || latest === "running") {
 		return "in-progress";
 	}
 	switch (review.blocker) {
@@ -78,7 +113,8 @@ export function reviewFromOverview(
 	return overview.reviewReadiness === null
 		? undefined
 		: {
-				reviewed: overview.latestReview !== null,
+				latest:
+					overview.latestReview === null ? undefined : latestOutcome(overview.latestReview.status),
 				reviewRunning: overview.activeReview !== null,
 				blocker: overview.reviewReadiness.blocker,
 			};

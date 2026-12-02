@@ -41,6 +41,12 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 	});
 	const exampleFollowed = useExampleFollowed(useAuth().getUserId());
 	const readiness = overview.data?.reviewReadiness ?? null;
+	const facts = overview.data === undefined ? undefined : reviewFromOverview(overview.data);
+	// The overview leaves out of `activeReview` a review that already recorded a result about the
+	// reader; while that review still runs, it is the one under way.
+	const underWay =
+		overview.data?.activeReview ??
+		(facts?.latest === "running" ? (overview.data?.latestReview ?? undefined) : undefined);
 	return getStartedState({
 		workspaceName,
 		exampleFollowed,
@@ -48,7 +54,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 		review: practicesEnabled
 			? {
 					state: queryLoadState(overview),
-					facts: overview.data === undefined ? undefined : reviewFromOverview(overview.data),
+					facts,
 					content:
 						readiness === null
 							? undefined
@@ -56,7 +62,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 									{
 										workspaceName,
 										readiness,
-										activeReview: overview.data?.activeReview ?? undefined,
+										activeReview: underWay,
 										reviewed: false,
 										...firstRunLinks({ workspaceSlug, isAdmin, returnTo: here }),
 									},

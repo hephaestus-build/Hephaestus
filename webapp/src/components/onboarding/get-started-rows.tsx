@@ -153,6 +153,14 @@ function accountRows(
 	});
 }
 
+const LATEST_REVIEW_DONE: Record<"complete" | "partial" | "unknown", string> = {
+	complete:
+		"Hephaestus has reviewed your work. The review is beside the title of your Practice profile.",
+	partial:
+		"Hephaestus reviewed the part of your work that it reached. The review is beside the title of your Practice profile.",
+	unknown: "Your latest review is beside the title of your Practice profile.",
+};
+
 function reviewRow(
 	{ review, onboarding }: GetStartedFacts,
 	requestReview: ReactElement,
@@ -162,20 +170,20 @@ function reviewRow(
 	}
 	const status = reviewStepStatus(review.facts, onboarding);
 	const title = "Your first practice review";
-	if (status === "done") {
-		return [
-			{
-				id: "first-review",
-				title,
-				status,
-				summary: "Hephaestus has reviewed your work. The result is on your Practice profile.",
-			},
-		];
+	const { latest, blocker } = review.facts;
+	if (
+		status === "done" &&
+		(latest === "complete" || latest === "partial" || latest === "unknown")
+	) {
+		return [{ id: "first-review", title, status, summary: LATEST_REVIEW_DONE[latest] }];
 	}
 	const { content } = review;
-	if (status === undefined || content === undefined) {
+	if (status === undefined || status === "done" || content === undefined) {
 		return [];
 	}
+	// A review that did not finish is not a first review that never came: the row says so first,
+	// unless a new review is already under way.
+	const unfinished = latest === "unfinished" && status !== "in-progress";
 	return [
 		{
 			id: "first-review",
@@ -183,7 +191,12 @@ function reviewRow(
 			status,
 			summary: (
 				<>
-					<span className="block font-medium text-foreground">{content.title}</span>
+					<span className="block font-medium text-foreground">
+						{unfinished && content.stage === "waiting"
+							? "Your latest review did not finish"
+							: content.title}
+					</span>
+					{unfinished && content.stage !== "waiting" && "Your latest review did not finish. "}
 					{content.description}
 				</>
 			),
@@ -192,10 +205,7 @@ function reviewRow(
 			action: status === "cannot-start" ? undefined : content.action,
 			// Only a review that waits for the reader's request has a page to go to. Otherwise the reader's
 			// own work starts it, or it is under way.
-			continueTo:
-				status === "to-do" && review.facts.blocker === "ON_REQUEST_ONLY"
-					? requestReview
-					: undefined,
+			continueTo: status === "to-do" && blocker === "ON_REQUEST_ONLY" ? requestReview : undefined,
 		},
 	];
 }

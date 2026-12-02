@@ -1,9 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 
+import type { MemberReviewReadiness, WorkspaceOnboarding } from "@/api/types.gen";
+import { firstRunContent } from "@/components/practice-profile/ProfileFirstRun";
+import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { expectSettledVisible } from "@/stories/overlay";
+import { LATEST_REVIEW, READY_REVIEW_READINESS } from "@/stories/practice-profile-story-mock-data";
 import { expectNoOverflowingElement, expectWithinViewport } from "@/stories/reflow";
 
+import { reviewFromOverview } from "./get-started-open";
+import { getStartedState } from "./get-started-rows";
 import {
 	GetStarted,
 	GetStartedEntry,
@@ -70,6 +76,51 @@ const PARTLY_DONE: GetStartedState = {
 	learn: LEARN,
 	next: { rowId: "account:3", about: "Connect your GitLab account", render: <a href="#connect" /> },
 };
+
+const anchor = (href: string) => <a href={href} />;
+
+/**
+ * Get started as the app derives it from the reader's facts, so a state's words are the model's
+ * own.
+ */
+function derived({
+	blocker = null,
+	latestStatus,
+	onboarding = workspaceOnboarding(),
+}: {
+	blocker?: MemberReviewReadiness["blocker"];
+	latestStatus?: string;
+	onboarding?: WorkspaceOnboarding;
+}): GetStartedState {
+	const readiness = { ...READY_REVIEW_READINESS, blocker };
+	const overview = {
+		latestReview: latestStatus === undefined ? null : { ...LATEST_REVIEW, status: latestStatus },
+		activeReview: null,
+		reviewReadiness: readiness,
+	};
+	return getStartedState({
+		workspaceName: "Acme",
+		onboarding: { state: { status: "ready" }, data: onboarding },
+		review: {
+			state: { status: "ready" },
+			facts: reviewFromOverview(overview),
+			content: firstRunContent(
+				{
+					workspaceName: "Acme",
+					readiness,
+					reviewed: false,
+				},
+				"GITHUB",
+			),
+		},
+		links: {
+			setup: anchor("#setup"),
+			requestReview: anchor("#activity"),
+			example: anchor("#example"),
+			conversation: anchor("#conversation"),
+		},
+	});
+}
 
 /** The popover, once the reader opened it. */
 const card = async () => {
@@ -194,6 +245,25 @@ export const ReadFailed: Story = {
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
+	},
+};
+
+/**
+ * Invitation, failure: the member's latest review failed. The step stays open and says that the
+ * review did not finish; it never says that Hephaestus reviewed their work.
+ */
+export const ReviewDidNotFinish: Story = {
+	args: { state: derived({ latestStatus: "FAILED" }) },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 1 done/u }));
+		const opened = await card();
+		const review = opened.getByText("Your first practice review").closest("li");
+		if (!(review instanceof HTMLElement)) {
+			throw new Error("The review step is not a list item.");
+		}
+		await expect(within(review).getByText("Your latest review did not finish")).toBeVisible();
+		await expect(within(review).getByText("To do")).toBeVisible();
+		await expect(opened.queryByText(/has reviewed your work/u)).toBeNull();
 	},
 };
 
