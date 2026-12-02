@@ -19,6 +19,7 @@ const chunk = (overrides: Partial<BuiltChunk> & Pick<BuiltChunk, "fileName">): B
 	isDynamicEntry: false,
 	facadeModule: null,
 	imports: [],
+	dynamicImports: [],
 	gzipBytes: 100,
 	packages: [],
 	...overrides,
@@ -41,6 +42,28 @@ const build = [
 	chunk({ fileName: "charts.js", packages: ["recharts"], gzipBytes: 400 }),
 ];
 
+// A review sheet's chunk that loads a files tree through `import()`. The tree shares a focus helper
+// with the sheet, so Rolldown places the helper in the sheet's chunk.
+const sheetAndTree = (tree: Partial<BuiltChunk>) => [
+	chunk({ fileName: "index.js", isEntry: true, gzipBytes: 300 }),
+	chunk({
+		fileName: "sheet.js",
+		isDynamicEntry: true,
+		facadeModule: "src/Sheet.tsx",
+		dynamicImports: ["tree.js"],
+		gzipBytes: 80_000,
+	}),
+	chunk({
+		fileName: "tree.js",
+		isDynamicEntry: true,
+		facadeModule: "src/Tree.tsx",
+		imports: ["sheet.js"],
+		gzipBytes: 15_000,
+		...tree,
+	}),
+	chunk({ fileName: "vendor.js", packages: ["heavy-tree"], gzipBytes: 200_000 }),
+];
+
 describe("lazyKey", () => {
 	it("keeps an application module and cuts a dependency's versioned install path", () => {
 		expect(lazyKey(PROFILE)).toBe(PROFILE);
@@ -59,6 +82,33 @@ describe("measure", () => {
 			entryPackages: ["react"],
 			lazyPackages: { [PROFILE]: ["recharts"] },
 		});
+	});
+
+	it("counts what a lazy load fetches: not the chunks that its importer already loaded", () => {
+		expect(measure(sheetAndTree({})).sizes.lazy["src/Tree.tsx"]).toBe(15_000);
+	});
+
+	it("counts a new dependency of a lazy load in full, so the budget still breaks on it", () => {
+		const head = measure(sheetAndTree({ imports: ["sheet.js", "vendor.js"] }));
+		expect(head.sizes.lazy["src/Tree.tsx"]).toBe(215_000);
+		const base = measure(sheetAndTree({}));
+		expect(growthViolations(head.sizes, base.sizes, [])).toStrictEqual([
+			"src/Tree.tsx grew from 15000 to 215000 gzip bytes.",
+		]);
+	});
+
+	it("counts a chunk that only one of a lazy load's importers loads", () => {
+		const twoImporters = [
+			...sheetAndTree({}),
+			chunk({
+				fileName: "page.js",
+				isDynamicEntry: true,
+				facadeModule: "src/Page.tsx",
+				dynamicImports: ["tree.js"],
+				gzipBytes: 500,
+			}),
+		];
+		expect(measure(twoImporters).sizes.lazy["src/Tree.tsx"]).toBe(95_000);
 	});
 
 	it("refuses a build without exactly one entry", () => {

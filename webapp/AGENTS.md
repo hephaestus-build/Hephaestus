@@ -220,10 +220,14 @@ TanStack Router Vite plugin regenerates it when the dev server runs.
 Thus, keep a search schema, its constants and a skeleton in a light module of their own, never in a component module.
 
 `vp run verification:webapp-build` holds two gzip sizes (`tools/bundle-budget/`): the entry's static JavaScript, and what each lazy chunk adds.
-It also builds the commit that the change merges onto.
-A change fails when it grows a size by more than 1 KiB, a new lazy chunk counting from zero.
-A merge group judges each pull request that it merges against the entry before it, so the growth of the entries ahead never counts against yours.
+A lazy chunk counts only what the browser fetches when it loads.
+The chunks that the entry and each chunk that loads it already loaded do not count.
 The build fails when the entry holds a route-only package.
+
+The command also builds the commit that the change merges onto.
+A change fails when it grows a size by more than 1 KiB, a new lazy chunk counting from zero.
+A merge group judges each pull request that it merges against the entry before it.
+Thus, the growth of the entries ahead never counts against yours.
 
 For intended growth, run `BUNDLE_BUDGET=update BUNDLE_ACCEPTED_REASON="<why>" vp run verification:webapp-build` and commit its changes in `tools/bundle-budget/accepted-growth/`.
 It records each grown load with the pull request that accepts it and the reason, and counts only in that change.

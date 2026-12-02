@@ -13,6 +13,8 @@ const builtChunk = z.object({
 	facadeModule: z.string().min(1).nullable(),
 	/** Chunks this one imports statically: the browser fetches them before the chunk runs. */
 	imports: z.array(z.string()),
+	/** Chunks this one loads through `import()`. */
+	dynamicImports: z.array(z.string()),
 	/** The final code compressed as nginx serves it (`gzip_comp_level 6`). */
 	gzipBytes: z.number().int().nonnegative(),
 	packages: z.array(z.string()),
@@ -29,7 +31,11 @@ export type BuiltChunk = z.infer<typeof builtChunk>;
 export interface BundleSizes {
 	/** A cold load of any page: the entry chunk and every chunk it imports statically. */
 	entry: number;
-	/** What each lazy chunk adds when it loads, by its facade module: its static closure past the entry's. */
+	/**
+	 * What each lazy chunk adds when it loads, by its facade module: its static closure past the chunks
+	 * already loaded, which are the entry's closure and what every chunk that loads it through `import()`
+	 * loads statically.
+	 */
 	lazy: Record<string, number>;
 }
 
@@ -80,6 +86,7 @@ export function measure(chunks: readonly BuiltChunk[]): Measured {
 	const entryClosure = staticClosure(entries[0]?.fileName ?? "", byName);
 	const lazy: Record<string, number> = {};
 	const lazyPackages: Record<string, string[]> = {};
+	const importers = (name: string) => chunks.filter((other) => other.dynamicImports.includes(name));
 	for (const chunk of chunks) {
 		if (!chunk.isDynamicEntry || chunk.facadeModule === null) {
 			continue;
@@ -91,7 +98,15 @@ export function measure(chunks: readonly BuiltChunk[]): Measured {
 		const added = [...staticClosure(chunk.fileName, byName)].filter(
 			(name) => !entryClosure.has(name),
 		);
-		lazy[key] = gzipOf(added, byName);
+		// A chunk that each importer already loaded costs this load nothing: Rolldown places a module
+		// shared with the only importer in the importer's chunk. A chunk that no importer loads counts in full.
+		const loaders = importers(chunk.fileName).map((importer) =>
+			staticClosure(importer.fileName, byName),
+		);
+		const fetched = added.filter(
+			(name) => loaders.length === 0 || !loaders.every((closure) => closure.has(name)),
+		);
+		lazy[key] = gzipOf(fetched, byName);
 		lazyPackages[key] = [
 			...new Set(added.flatMap((name) => byName.get(name)?.packages ?? [])),
 		].sort();
