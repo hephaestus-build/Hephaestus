@@ -7,6 +7,7 @@ import { formatDateTime, formatTime } from "~/components/common/format";
 import { CommentList } from "~/components/report/CommentList";
 import { INDENT, ListSkeleton } from "~/components/report/report-parts";
 import {
+	hasUnknownReviewStatus,
 	type Loadable,
 	type ReportState,
 	type ReportSummary,
@@ -57,10 +58,13 @@ function reviewedSentence(context: ReadyContext): string {
 	if (context.trace === undefined) {
 		return "We could not load your review status.";
 	}
-	const reviewed = reviewedAt(context);
 	if (context.trace === null) {
 		return "No review history is available for your account on this work.";
 	}
+	if (hasUnknownReviewStatus(context)) {
+		return "Review status unavailable.";
+	}
+	const reviewed = reviewedAt(context);
 	if (reviewed === undefined) {
 		return "No completed practice review recorded.";
 	}
