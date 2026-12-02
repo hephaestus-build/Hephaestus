@@ -85,7 +85,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.util.TestSocketUtils;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -103,7 +102,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
 abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
-    private static final int GATEWAY_PORT = TestSocketUtils.findAvailableTcpPort();
+    private static final int GATEWAY_PORT = FixedGatewayPort.pick();
     private static final Path ROOT = temporaryRoot();
     private static final ItemKind REPOSITORY = new ItemKind("scm.repository");
 
