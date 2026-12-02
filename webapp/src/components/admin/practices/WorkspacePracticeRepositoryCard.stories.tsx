@@ -231,11 +231,10 @@ export const DirectoryRefused = meta.story({
 		await expect(directory).toHaveAccessibleDescription(
 			/The directory is a path relative to the repository root/u,
 		);
-		await expect(within(dialog).getAllByRole("alert")).toHaveLength(1);
 		await expect(within(dialog).queryByText(/Some fields need changes/u)).toBeNull();
 		// Editing the directory clears the server's mark: it was about the value it refused.
 		await userEvent.type(directory, "practices");
-		await expect(directory).toHaveAttribute("aria-invalid", "false");
+		await expect(directory).toBeValid();
 	},
 });
 

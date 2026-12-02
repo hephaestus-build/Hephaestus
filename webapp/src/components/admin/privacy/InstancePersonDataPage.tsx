@@ -147,20 +147,16 @@ export function InstancePersonDataPage({
 					>
 						<FieldGroup>
 							<Field>
-								<FieldLabel htmlFor="person-account">Account ID</FieldLabel>
+								<FieldLabel>Account ID</FieldLabel>
 								<Input
-									id="person-account"
 									inputMode="numeric"
 									pattern="[1-9][0-9]*"
 									autoComplete="off"
 									value={selection.accountId}
 									disabled={busy}
-									aria-describedby="person-account-description"
 									onChange={(event) => onChange({ ...selection, accountId: event.target.value })}
 								/>
-								<FieldDescription id="person-account-description">
-									Optional when you add a provider identity.
-								</FieldDescription>
+								<FieldDescription>Optional when you add a provider identity.</FieldDescription>
 							</Field>
 							{selection.identities.map((identity, index) => {
 								const isSlack =
@@ -170,9 +166,7 @@ export function InstancePersonDataPage({
 									<FieldSet key={identity.inputId} disabled={busy}>
 										<FieldLegend variant="label">Provider identity {index + 1}</FieldLegend>
 										<Field>
-											<FieldLabel htmlFor={`person-provider-${identity.inputId}`}>
-												Provider instance
-											</FieldLabel>
+											<FieldLabel>Provider instance</FieldLabel>
 											<Select
 												items={providerItems}
 												value={identity.providerId === "" ? null : identity.providerId}
@@ -182,10 +176,7 @@ export function InstancePersonDataPage({
 													updateIdentity(index, { providerId: value, teamId: "" })
 												}
 											>
-												<SelectTrigger
-													id={`person-provider-${identity.inputId}`}
-													className="w-full"
-												>
+												<SelectTrigger className="w-full">
 													<SelectValue placeholder="Select a provider instance" />
 												</SelectTrigger>
 												<SelectContent aria-label={`Provider instance for identity ${index + 1}`}>
@@ -198,11 +189,8 @@ export function InstancePersonDataPage({
 											</Select>
 										</Field>
 										<Field>
-											<FieldLabel htmlFor={`person-subject-${identity.inputId}`}>
-												Provider user ID
-											</FieldLabel>
+											<FieldLabel>Provider user ID</FieldLabel>
 											<Input
-												id={`person-subject-${identity.inputId}`}
 												value={identity.subject}
 												required
 												autoComplete="off"
@@ -212,11 +200,8 @@ export function InstancePersonDataPage({
 										</Field>
 										{isSlack && (
 											<Field>
-												<FieldLabel htmlFor={`person-team-${identity.inputId}`}>
-													Slack workspace ID
-												</FieldLabel>
+												<FieldLabel>Slack workspace ID</FieldLabel>
 												<Input
-													id={`person-team-${identity.inputId}`}
 													value={identity.teamId}
 													required
 													autoComplete="off"

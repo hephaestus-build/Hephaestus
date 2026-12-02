@@ -136,13 +136,12 @@ export function RemoveChannelAlertDialog({
 
 				<div className="space-y-4">
 					{!nothingCollected && (
-						<Field data-invalid={mismatch}>
-							<FieldLabel htmlFor="remove-slack-confirm">
+						<Field invalid={mismatch}>
+							<FieldLabel>
 								Enter the channel ID <span className="font-mono font-medium">{channelId}</span> to
 								confirm
 							</FieldLabel>
 							<Input
-								id="remove-slack-confirm"
 								value={confirmText}
 								disabled={submitting}
 								onChange={(e) => {
@@ -152,10 +151,9 @@ export function RemoveChannelAlertDialog({
 								autoComplete="off"
 								autoCapitalize="off"
 								spellCheck={false}
-								aria-invalid={mismatch}
 							/>
 							{mismatch && (
-								<FieldError>
+								<FieldError match>
 									That does not match. Enter the channel ID exactly: {channelId}
 								</FieldError>
 							)}
@@ -163,9 +161,8 @@ export function RemoveChannelAlertDialog({
 					)}
 
 					<Field>
-						<FieldLabel htmlFor="remove-slack-reason">Reason (optional)</FieldLabel>
+						<FieldLabel>Reason (optional)</FieldLabel>
 						<Textarea
-							id="remove-slack-reason"
 							value={reason}
 							disabled={submitting}
 							onChange={(e) => setReason(e.target.value)}

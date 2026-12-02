@@ -293,15 +293,12 @@ function RequestStep({
 										<FieldTitle id={`${id}-${candidate.teamId}-name`}>
 											{candidate.teamName}
 										</FieldTitle>
-										<FieldDescription id={`${id}-${candidate.teamId}-workspace`}>
-											{candidate.workspaceName}
-										</FieldDescription>
+										<FieldDescription>{candidate.workspaceName}</FieldDescription>
 									</FieldContent>
 									<RadioGroupItem
 										id={`${id}-${candidate.teamId}`}
 										value={candidate.teamId}
 										aria-labelledby={`${id}-${candidate.teamId}-name`}
-										aria-describedby={`${id}-${candidate.teamId}-workspace`}
 									/>
 								</Field>
 							</FieldLabel>

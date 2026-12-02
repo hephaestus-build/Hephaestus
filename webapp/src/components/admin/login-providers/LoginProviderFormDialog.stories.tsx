@@ -3,6 +3,11 @@ import preview from "#.storybook/preview";
 
 import type { LoginProviderView } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
+import {
+	expectControlOnScreen,
+	expectDialogBodyScrolls,
+	expectDialogFitsViewport,
+} from "@/stories/reflow";
 
 import { LoginProviderFormDialog } from "./LoginProviderFormDialog";
 
@@ -64,6 +69,45 @@ export const Create = meta.story({
 		await expectSettledVisible(await screen.findByText("Add login provider"));
 		await expect(screen.getByLabelText("Registration ID")).toBeEnabled();
 		screen.getByLabelText("Instance base URL");
+	},
+});
+
+export const InvalidAt320Pixels = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ args }) => {
+		const dialog = await screen.findByRole("dialog", { name: "Add login provider" });
+		await expectSettledVisible(dialog);
+		await expect(window.innerWidth).toBe(320);
+		const registrationId = screen.getByRole("textbox", { name: "Registration ID" });
+		const baseUrl = screen.getByRole("textbox", { name: "Instance base URL" });
+		const submit = screen.getByRole("button", { name: "Add provider" });
+		const footerTop = submit.getBoundingClientRect().top;
+
+		await userEvent.type(registrationId, "GitLab Acme");
+		await userEvent.type(baseUrl, "http://gitlab.example.com");
+		await userEvent.type(screen.getByLabelText("Client ID"), "client");
+		await userEvent.type(screen.getByLabelText("Client secret"), "secret");
+		await userEvent.click(submit);
+
+		await expect(registrationId).toHaveFocus();
+		await expect(registrationId).toHaveAttribute("aria-invalid", "true");
+		await expect(registrationId).toHaveAccessibleDescription(
+			/The stable ID in the OAuth callback path.*Use lowercase letters, digits, and hyphens\. Start with a letter\./u,
+		);
+		await expect(baseUrl).toHaveAttribute("aria-invalid", "true");
+		await expect(baseUrl).toHaveAccessibleDescription(/Enter an HTTPS URL\./u);
+		await expect(args.onCreate).not.toHaveBeenCalled();
+		await expectDialogFitsViewport(dialog);
+		await expectDialogBodyScrolls(dialog);
+		await expectControlOnScreen(submit);
+		await expectControlOnScreen(screen.getByRole("button", { name: "Cancel" }));
+		await expect(Math.abs(submit.getBoundingClientRect().top - footerTop)).toBeLessThan(1);
+
+		await userEvent.clear(registrationId);
+		await userEvent.type(registrationId, "gitlab-acme");
+		await expect(registrationId).toBeValid();
+		await expect(registrationId).not.toHaveAccessibleDescription(/Start with a letter/u);
+		await expect(baseUrl).toHaveAttribute("aria-invalid", "true");
 	},
 });
 

@@ -196,13 +196,10 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 								checked={draft.enabled}
 								onCheckedChange={(enabled) => edit({ enabled })}
 								disabled={saving}
-								aria-describedby={`${id}-enabled-description`}
 							/>
 							<FieldContent>
-								<FieldLabel htmlFor={`${id}-enabled`}>
-									Ask members to set up on their first visit
-								</FieldLabel>
-								<FieldDescription id={`${id}-enabled-description`}>
+								<FieldLabel>Ask members to set up on their first visit</FieldLabel>
+								<FieldDescription>
 									Members see the setup page once. They can finish it later from Your AI choice in
 									the sidebar. Each member answers once for all their workspaces, so members who
 									answered elsewhere are only asked to connect required accounts. Once this is on,
@@ -271,13 +268,12 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 								const controlId = `${id}-link-${link.connectionId}`;
 								return (
 									<FieldLabel key={link.connectionId} htmlFor={controlId}>
-										<Field orientation="horizontal" data-disabled={unavailable || undefined}>
+										<Field orientation="horizontal" disabled={unavailable}>
 											<Checkbox
 												id={controlId}
 												checked={required}
 												disabled={saving || unavailable}
 												aria-labelledby={`${controlId}-title`}
-												aria-describedby={hasText(detail) ? `${controlId}-detail` : undefined}
 												onCheckedChange={(checked) =>
 													edit({
 														requiredConnectionIds: checked
@@ -290,9 +286,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 											/>
 											<FieldContent>
 												<FieldTitle id={`${controlId}-title`}>{link.displayName}</FieldTitle>
-												{hasText(detail) && (
-													<FieldDescription id={`${controlId}-detail`}>{detail}</FieldDescription>
-												)}
+												{hasText(detail) && <FieldDescription>{detail}</FieldDescription>}
 											</FieldContent>
 										</Field>
 									</FieldLabel>

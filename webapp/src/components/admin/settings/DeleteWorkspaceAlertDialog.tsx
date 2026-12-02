@@ -92,13 +92,12 @@ export function DeleteWorkspaceAlertDialog({
 				</AlertDialogHeader>
 
 				<form onSubmit={confirm} className="grid gap-4">
-					<Field data-invalid={mismatch}>
-						<FieldLabel htmlFor="delete-workspace-confirm">
+					<Field invalid={mismatch}>
+						<FieldLabel>
 							Enter <span className="font-mono font-medium break-all">{workspaceSlug}</span> to
 							confirm
 						</FieldLabel>
 						<Input
-							id="delete-workspace-confirm"
 							value={confirmText}
 							disabled={isDeleting}
 							onChange={(e) => {
@@ -108,11 +107,9 @@ export function DeleteWorkspaceAlertDialog({
 							autoComplete="off"
 							autoCapitalize="off"
 							spellCheck={false}
-							aria-invalid={mismatch}
-							aria-describedby={mismatch ? "delete-workspace-confirm-error" : undefined}
 						/>
 						{mismatch && (
-							<FieldError id="delete-workspace-confirm-error">
+							<FieldError match>
 								That does not match. Enter the workspace’s short name exactly.
 							</FieldError>
 						)}

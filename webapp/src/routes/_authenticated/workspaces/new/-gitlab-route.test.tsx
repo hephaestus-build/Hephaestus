@@ -408,7 +408,7 @@ describe("GitLab workspace wizard: workspace address", () => {
 			const slugField = screen.getByRole<HTMLInputElement>("textbox", { name: "Short name" });
 			expect(slugField.value).toBe(slug);
 			// Nothing interrupts the reader while they type.
-			expect(screen.queryByRole("alert")).toBeNull();
+			expect(slugField.getAttribute("aria-invalid")).toBeNull();
 
 			await user.click(createButton());
 			expect(
@@ -422,7 +422,7 @@ describe("GitLab workspace wizard: workspace address", () => {
 
 			await user.clear(slugField);
 			await user.type(slugField, "qa-team");
-			expect(slugField.getAttribute("aria-invalid")).toBe("false");
+			expect(slugField.getAttribute("aria-invalid")).toBeNull();
 			await user.click(createButton());
 			await screen.findByText(`Workspace “${name}” created`);
 			expect(requests.create.map((body) => body.workspaceSlug)).toStrictEqual(["qa-team"]);

@@ -5,7 +5,7 @@ import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
 import { PracticeReviewedByEditor } from "./PracticeReviewedByEditor";
-import type { ReviewedByDraft } from "./reviewed-by";
+import { PEOPLE_REASON_HINT, type ReviewedByDraft } from "./reviewed-by";
 
 const hephaestus: ReviewedByDraft = {
 	by: "HEPHAESTUS",
@@ -56,9 +56,9 @@ export const People = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("textbox", { name: /Why do people review it/u })).toHaveValue(
-			"The trade-off was agreed in a meeting no review can read.",
-		);
+		const reason = canvas.getByRole("textbox", { name: /Why do people review it/u });
+		await expect(reason).toHaveValue("The trade-off was agreed in a meeting no review can read.");
+		await expect(reason).toHaveAccessibleDescription(PEOPLE_REASON_HINT);
 		await expect(canvas.queryByRole("button", { name: "Add limit" })).toBeNull();
 	},
 });

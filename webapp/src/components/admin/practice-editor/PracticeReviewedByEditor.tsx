@@ -6,7 +6,6 @@ import {
 	Field,
 	FieldContent,
 	FieldDescription,
-	FieldError,
 	FieldLabel,
 	FieldTitle,
 } from "@/components/ui/field";
@@ -98,7 +97,7 @@ export function PracticeReviewedByEditor({
 			>
 				{REVIEWED_BY_ORDER.map((by) => (
 					<FieldLabel key={by} htmlFor={`${REVIEWED_BY_FIELD_ID}-${by}`}>
-						<Field orientation="horizontal" data-disabled={disabled}>
+						<Field orientation="horizontal" disabled={disabled}>
 							<RadioGroupItem id={`${REVIEWED_BY_FIELD_ID}-${by}`} value={by} disabled={disabled} />
 							<FieldContent>
 								<FieldTitle>{REVIEWED_BY_LABELS[by]}</FieldTitle>
@@ -117,8 +116,8 @@ export function PracticeReviewedByEditor({
 			)}
 
 			{value.by === "PEOPLE" && (
-				<Field data-invalid={reasonInvalid || undefined}>
-					<FieldLabel htmlFor={HUMAN_REASON_FIELD_ID}>Why do people review it? *</FieldLabel>
+				<Field invalid={reasonInvalid}>
+					<FieldLabel>Why do people review it? *</FieldLabel>
 					<Input
 						id={HUMAN_REASON_FIELD_ID}
 						disabled={disabled}
@@ -128,13 +127,9 @@ export function PracticeReviewedByEditor({
 						}
 						maxLength={MAX_REASON_LENGTH}
 						aria-invalid={reasonInvalid || undefined}
-						aria-describedby={`${HUMAN_REASON_FIELD_ID}-description${
-							reasonInvalid ? ` ${REVIEWED_BY_FIELD_ID}-error` : ""
-						}`}
+						aria-describedby={reasonInvalid ? `${REVIEWED_BY_FIELD_ID}-error` : undefined}
 					/>
-					<FieldDescription id={`${HUMAN_REASON_FIELD_ID}-description`}>
-						{PEOPLE_REASON_HINT}
-					</FieldDescription>
+					<FieldDescription>{PEOPLE_REASON_HINT}</FieldDescription>
 				</Field>
 			)}
 
@@ -152,7 +147,7 @@ export function PracticeReviewedByEditor({
 						return (
 							<div key={rowId} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-[1fr_auto]">
 								<Field>
-									<FieldLabel htmlFor={limitFieldId(index)}>
+									<FieldLabel>
 										Description <span className="sr-only">for limit {index + 1}</span>
 									</FieldLabel>
 									<Input
@@ -206,7 +201,15 @@ export function PracticeReviewedByEditor({
 					</Button>
 				</div>
 			)}
-			{hasText(error) && <FieldError id={`${REVIEWED_BY_FIELD_ID}-error`}>{error}</FieldError>}
+			{hasText(error) && (
+				<div
+					role="alert"
+					className="text-sm font-normal text-destructive"
+					id={`${REVIEWED_BY_FIELD_ID}-error`}
+				>
+					{error}
+				</div>
+			)}
 		</section>
 	);
 }

@@ -264,16 +264,14 @@ export function WorkspaceRepositoriesSettings({
 					{list}
 
 					{canAdd && (
-						<Field data-invalid={Boolean(addRepositoryError)}>
-							<FieldLabel htmlFor="add-repository">Add a repository</FieldLabel>
+						<Field invalid={Boolean(addRepositoryError)}>
+							<FieldLabel>Add a repository</FieldLabel>
 							<InputGroup>
 								<InputGroupInput
-									id="add-repository"
 									value={repositoryInput}
 									onChange={(e) => setRepositoryInput(e.target.value)}
 									disabled={isAddingRepository}
 									autoComplete="off"
-									aria-invalid={Boolean(addRepositoryError)}
 								/>
 								<InputGroupAddon align="inline-end">
 									<InputGroupButton
@@ -291,7 +289,7 @@ export function WorkspaceRepositoriesSettings({
 								Enter the repository as <code>owner/name</code>.
 							</FieldDescription>
 							{addRepositoryError != null && (
-								<FieldError>{problemDetailOf(addRepositoryError)}</FieldError>
+								<FieldError match>{problemDetailOf(addRepositoryError)}</FieldError>
 							)}
 						</Field>
 					)}

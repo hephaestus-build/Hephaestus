@@ -228,9 +228,8 @@ export function PracticeFeedbackModePage({
 						}}
 					>
 						<Field>
-							<FieldLabel htmlFor="bulk-people-reason">Why do people review them? *</FieldLabel>
+							<FieldLabel>Why do people review them? *</FieldLabel>
 							<Input
-								id="bulk-people-reason"
 								required
 								value={peopleReason?.reason ?? ""}
 								maxLength={MAX_REASON_LENGTH}
@@ -475,7 +474,7 @@ function WorkspaceDecisionCard({
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
-				<Field>
+				<div className="flex flex-col gap-2">
 					<FieldTitle>Feedback mode</FieldTitle>
 					<FeedbackModeLadder
 						label="Workspace feedback mode"
@@ -495,7 +494,7 @@ function WorkspaceDecisionCard({
 						disabled={pending}
 						onClear={onClearWorkspaceDefault}
 					/>
-				</Field>
+				</div>
 			</CardContent>
 		</Card>
 	);

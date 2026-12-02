@@ -41,16 +41,13 @@ export function PublicActivitySection({ state }: PublicActivitySectionProps) {
 			{state.status === "ready" && (
 				<Field orientation="horizontal">
 					<FieldContent>
-						<FieldLabel htmlFor="public-activity-visible">
-							Show me on public activity pages
-						</FieldLabel>
+						<FieldLabel>Show me on public activity pages</FieldLabel>
 						<FieldDescription>
 							Public pages list your pull or merge requests, reviews and issues in public
 							repositories. Off until you turn it on. Your choice covers every public page.
 						</FieldDescription>
 					</FieldContent>
 					<Switch
-						id="public-activity-visible"
 						checked={state.visible}
 						// The switch shows the saved value, so it refuses the change and asks for it instead.
 						onCheckedChange={(next, details) => {

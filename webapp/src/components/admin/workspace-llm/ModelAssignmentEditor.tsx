@@ -164,20 +164,7 @@ export function ModelAssignmentEditor({
 	const modelError = showErrors && !selection ? "Choose the model this runs on." : null;
 	const timeoutError = showErrors ? fieldErrors?.timeoutSeconds?.[0] : undefined;
 
-	const modelId = `${rowId}-model`;
 	const modelLabelId = `${rowId}-model-label`;
-	const modelHintId = `${rowId}-model-hint`;
-	const modelErrorId = `${rowId}-model-error`;
-	const saveErrorId = `${rowId}-save-error`;
-	const timeoutErrorId = `${rowId}-timeout-error`;
-	const modelDescribedBy = Object.entries({
-		[modelHintId]: hintShown,
-		[modelErrorId]: hasText(modelError),
-		[saveErrorId]: hasText(refusal),
-	})
-		.filter(([, shown]) => shown)
-		.map(([id]) => id)
-		.join(" ");
 
 	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -215,24 +202,18 @@ export function ModelAssignmentEditor({
 				{/* Picker, switch and buttons on one line from `md`; the switch and buttons sit level
 				    with the picker, below its label, whatever hint grows under it. */}
 				<div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-[minmax(0,32rem)_auto_1fr]">
-					<Field data-invalid={Boolean(modelError ?? refusal)}>
-						<FieldLabel id={modelLabelId} htmlFor={modelId}>
-							Model{forRow}
-						</FieldLabel>
+					<Field invalid={Boolean(modelError ?? refusal)}>
+						<FieldLabel id={modelLabelId}>Model{forRow}</FieldLabel>
 						<ModelPicker
-							id={modelId}
 							aria-labelledby={modelLabelId}
 							availableModels={availableModels}
 							tier={pickerTier}
 							value={selection}
 							onChange={setSelection}
 							disabled={pending || noModels}
-							invalid={Boolean(modelError ?? refusal)}
-							aria-describedby={modelDescribedBy}
 						/>
 						{hintShown && (
 							<ModelHint
-								id={modelHintId}
 								movedModel={boundModelMoved ? boundModel : undefined}
 								noModels={noModels}
 								undeclared={undeclared}
@@ -240,14 +221,13 @@ export function ModelAssignmentEditor({
 								ownProviderAllowed={ownProviderAllowed}
 							/>
 						)}
-						{modelError && <FieldError id={modelErrorId}>{modelError}</FieldError>}
-						{hasText(refusal) && <FieldError id={saveErrorId}>{refusal}</FieldError>}
+						{modelError && <FieldError match>{modelError}</FieldError>}
+						{hasText(refusal) && <FieldError match>{refusal}</FieldError>}
 					</Field>
 
 					<Field orientation="horizontal" className="w-auto md:mt-7 md:h-8">
-						<FieldLabel htmlFor={`${rowId}-enabled`}>Use this model{forRow}</FieldLabel>
+						<FieldLabel>Use this model{forRow}</FieldLabel>
 						<Switch
-							id={`${rowId}-enabled`}
 							checked={selection != null && enabled}
 							onCheckedChange={setEnabled}
 							disabled={pending || selection == null}
@@ -278,8 +258,8 @@ export function ModelAssignmentEditor({
 						<FieldSet className="pt-2 pb-2">
 							<FieldLegend variant="label">Limits</FieldLegend>
 							<FieldGroup>
-								<Field data-invalid={Boolean(timeoutError)}>
-									<FieldLabel htmlFor={`${rowId}-timeout`}>Timeout (seconds){forRow}</FieldLabel>
+								<Field invalid={Boolean(timeoutError)}>
+									<FieldLabel>Timeout (seconds){forRow}</FieldLabel>
 									<Input
 										id={`${rowId}-timeout`}
 										type="number"
@@ -287,14 +267,10 @@ export function ModelAssignmentEditor({
 										min={MIN_TIMEOUT_SECONDS}
 										max={ceiling.max}
 										value={timeoutSeconds}
-										aria-invalid={Boolean(timeoutError)}
-										aria-describedby={hasText(timeoutError) ? timeoutErrorId : undefined}
 										onChange={(e) => setTimeoutSeconds(e.target.value)}
 										disabled={pending}
 									/>
-									{hasText(timeoutError) && (
-										<FieldError id={timeoutErrorId}>{timeoutError}</FieldError>
-									)}
+									{hasText(timeoutError) && <FieldError match>{timeoutError}</FieldError>}
 								</Field>
 							</FieldGroup>
 						</FieldSet>
@@ -336,7 +312,6 @@ function TierEditorHeading({ id, tier, aiChoiceRequired, readiness }: TierEditor
 }
 
 interface ModelHintProps {
-	id: string;
 	movedModel?: AvailableLlmModel;
 	noModels: boolean;
 	undeclared: boolean;
@@ -346,7 +321,6 @@ interface ModelHintProps {
 }
 
 function ModelHint({
-	id,
 	movedModel,
 	noModels,
 	undeclared,
@@ -355,7 +329,7 @@ function ModelHint({
 }: ModelHintProps) {
 	if (movedModel) {
 		return (
-			<FieldDescription id={id}>
+			<FieldDescription>
 				{movedModel.displayName} is now declared as{" "}
 				<span className="font-medium">
 					{
@@ -380,7 +354,7 @@ function ModelHint({
 	}
 	if (undeclared) {
 		return (
-			<FieldDescription id={id}>
+			<FieldDescription>
 				No model for this use is available yet.{" "}
 				{ownProviderAllowed
 					? "Ask an instance admin to share one, or connect a provider under Your providers."
@@ -389,7 +363,7 @@ function ModelHint({
 		);
 	}
 	return (
-		<FieldDescription id={id}>
+		<FieldDescription>
 			No model for this use declared as <span className="font-medium">{tierLabel}</span> is
 			available yet.{" "}
 			{ownProviderAllowed

@@ -85,9 +85,8 @@ function InstanceLlmSettingsForm({ settings, pending, onSave }: InstanceLlmSetti
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<Field>
-					<FieldLabel htmlFor="llm-settings-allowed-hosts">Allowed provider hosts</FieldLabel>
+					<FieldLabel>Allowed provider hosts</FieldLabel>
 					<Textarea
-						id="llm-settings-allowed-hosts"
 						value={allowedHosts}
 						onChange={(e) => setAllowedHosts(e.target.value)}
 						placeholder="api.openai.com&#10;llm.example.com"
@@ -101,16 +100,13 @@ function InstanceLlmSettingsForm({ settings, pending, onSave }: InstanceLlmSetti
 
 				<Field orientation="horizontal">
 					<FieldContent>
-						<FieldLabel htmlFor="llm-settings-allow-own-provider">
-							Let workspaces add providers and models
-						</FieldLabel>
+						<FieldLabel>Let workspaces add providers and models</FieldLabel>
 						<FieldDescription>
 							Applies to new provider connections and new models. Existing providers and models
 							remain manageable and are billed to the account that owns their credential.
 						</FieldDescription>
 					</FieldContent>
 					<Switch
-						id="llm-settings-allow-own-provider"
 						checked={allowWorkspaceConnections}
 						onCheckedChange={setAllowWorkspaceConnections}
 					/>

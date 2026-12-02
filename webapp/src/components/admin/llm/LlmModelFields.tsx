@@ -1,5 +1,5 @@
 import { AlertTriangle, ChevronDown, ChevronsUpDownIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import type { LlmModelLimits } from "@/api/types.gen";
 import { FactList } from "@/components/auth/FactList";
@@ -188,7 +188,7 @@ function FactChoice<TValue extends string>({
 	onChange,
 }: FactChoiceProps<TValue>) {
 	return (
-		<Field>
+		<div className="flex w-full flex-col gap-2">
 			<FieldTitle id={labelId}>{label}</FieldTitle>
 			<RadioGroup
 				// `undefined` would make the group uncontrolled for its whole life, so "Leave undeclared"
@@ -207,20 +207,15 @@ function FactChoice<TValue extends string>({
 								<Icon className="mt-px size-5 shrink-0 text-muted-foreground" aria-hidden />
 								<FieldContent>
 									<FieldTitle id={`${id}-title`}>{title}</FieldTitle>
-									<FieldDescription id={`${id}-detail`}>{description}</FieldDescription>
+									<FieldDescription>{description}</FieldDescription>
 								</FieldContent>
-								<RadioGroupItem
-									id={id}
-									value={option}
-									aria-labelledby={`${id}-title`}
-									aria-describedby={`${id}-detail`}
-								/>
+								<RadioGroupItem id={id} value={option} aria-labelledby={`${id}-title`} />
 							</Field>
 						</FieldLabel>
 					);
 				})}
 			</RadioGroup>
-		</Field>
+		</div>
 	);
 }
 
@@ -272,15 +267,10 @@ function TokenLimitField({
 	limit,
 	source,
 }: TokenLimitFieldProps) {
-	const errorId = useId();
-	const hintId = `${id}-hint`;
 	const described = source !== null;
-	const describedBy = [described ? hintId : "", hasText(error) ? errorId : ""]
-		.filter(Boolean)
-		.join(" ");
 	return (
-		<Field data-invalid={Boolean(error)}>
-			<FieldLabel htmlFor={id}>
+		<Field invalid={Boolean(error)}>
+			<FieldLabel>
 				{label} <span className="font-normal text-muted-foreground">(optional)</span>
 			</FieldLabel>
 			<Input
@@ -293,11 +283,9 @@ function TokenLimitField({
 					source && source !== "ADMIN" && limit !== undefined ? String(limit) : undefined
 				}
 				onChange={(e) => onChange(e.target.value)}
-				aria-invalid={Boolean(error)}
-				aria-describedby={describedBy || undefined}
 			/>
-			{described && <FieldDescription id={hintId}>{limitHint(limit, source)}</FieldDescription>}
-			{hasText(error) && <FieldError id={errorId}>{error}</FieldError>}
+			{described && <FieldDescription>{limitHint(limit, source)}</FieldDescription>}
+			{hasText(error) && <FieldError match>{error}</FieldError>}
 		</Field>
 	);
 }
@@ -332,9 +320,6 @@ export function LlmModelFields({
 	const copy = COPY[audience];
 	const update = (patch: Partial<LlmModelFieldsValue>) => onChange({ ...value, ...patch });
 
-	const displayNameErrorId = useId();
-	const upstreamModelIdErrorId = useId();
-	const dataHandlingNoteErrorId = useId();
 	const suggestionsId = `${idPrefix}-upstream-id-options`;
 
 	const previewTier = deriveDataHandlingTier(value.operatedBy);
@@ -355,25 +340,20 @@ export function LlmModelFields({
 
 	return (
 		<>
-			<Field data-invalid={Boolean(errors.displayName)}>
-				<FieldLabel htmlFor={`${idPrefix}-display-name`}>Display name</FieldLabel>
+			<Field invalid={Boolean(errors.displayName)}>
+				<FieldLabel>Display name</FieldLabel>
 				<Input
-					id={`${idPrefix}-display-name`}
 					value={value.displayName}
 					onChange={(e) => update({ displayName: e.target.value })}
 					placeholder={copy.displayNamePlaceholder}
 					// Inert under `noValidate`, but it is what announces the field as required (SC 3.3.2).
 					required
-					aria-invalid={Boolean(errors.displayName)}
-					aria-describedby={hasText(errors.displayName) ? displayNameErrorId : undefined}
 				/>
-				{hasText(errors.displayName) && (
-					<FieldError id={displayNameErrorId}>{errors.displayName}</FieldError>
-				)}
+				{hasText(errors.displayName) && <FieldError match>{errors.displayName}</FieldError>}
 			</Field>
 
-			<Field data-invalid={Boolean(errors.upstreamModelId)}>
-				<FieldLabel htmlFor={`${idPrefix}-upstream-id`}>Upstream model ID</FieldLabel>
+			<Field invalid={Boolean(errors.upstreamModelId)}>
+				<FieldLabel>Upstream model ID</FieldLabel>
 				<Input
 					id={`${idPrefix}-upstream-id`}
 					value={value.upstreamModelId}
@@ -383,8 +363,6 @@ export function LlmModelFields({
 					required={!isEdit}
 					autoComplete="off"
 					list={suggestionsId}
-					aria-invalid={Boolean(errors.upstreamModelId)}
-					aria-describedby={hasText(errors.upstreamModelId) ? upstreamModelIdErrorId : undefined}
 				/>
 				{upstreamIdSuggestions && upstreamIdSuggestions.length > 0 && (
 					<datalist id={suggestionsId}>
@@ -396,9 +374,7 @@ export function LlmModelFields({
 				<FieldDescription>
 					{isEdit ? "Create a new model to use a different upstream ID." : copy.upstreamIdHint}
 				</FieldDescription>
-				{hasText(errors.upstreamModelId) && (
-					<FieldError id={upstreamModelIdErrorId}>{errors.upstreamModelId}</FieldError>
-				)}
+				{hasText(errors.upstreamModelId) && <FieldError match>{errors.upstreamModelId}</FieldError>}
 			</Field>
 
 			<Field>
@@ -457,13 +433,12 @@ export function LlmModelFields({
 
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel htmlFor={`${idPrefix}-enabled`}>Active</FieldLabel>
+					<FieldLabel>Active</FieldLabel>
 					<FieldDescription>
 						{isEdit ? copy.activeHintEdit : copy.activeHintCreate}
 					</FieldDescription>
 				</FieldContent>
 				<Switch
-					id={`${idPrefix}-enabled`}
 					checked={value.enabled}
 					disabled={!isEdit || !canBeActive(value.price)}
 					onCheckedChange={(enabled) => update({ enabled })}
@@ -525,25 +500,20 @@ export function LlmModelFields({
 					)}
 				</AlertRegion>
 
-				<Field data-invalid={Boolean(errors.dataHandlingNote)}>
-					<FieldLabel htmlFor={`${idPrefix}-data-handling-note`}>
+				<Field invalid={Boolean(errors.dataHandlingNote)}>
+					<FieldLabel>
 						Note for admins <span className="font-normal text-muted-foreground">(optional)</span>
 					</FieldLabel>
 					<Input
-						id={`${idPrefix}-data-handling-note`}
 						value={value.dataHandlingNote}
 						onChange={(e) => update({ dataHandlingNote: e.target.value })}
 						maxLength={200}
-						aria-invalid={Boolean(errors.dataHandlingNote)}
-						aria-describedby={
-							hasText(errors.dataHandlingNote) ? dataHandlingNoteErrorId : undefined
-						}
 					/>
 					<FieldDescription>
 						Region, agreement or renewal date. Only admins see it.
 					</FieldDescription>
 					{hasText(errors.dataHandlingNote) && (
-						<FieldError id={dataHandlingNoteErrorId}>{errors.dataHandlingNote}</FieldError>
+						<FieldError match>{errors.dataHandlingNote}</FieldError>
 					)}
 				</Field>
 
@@ -619,12 +589,7 @@ export function LlmModelFields({
 						</div>
 
 						<Field>
-							<FieldLabel
-								id={`${idPrefix}-reasoning-effort-label`}
-								htmlFor={`${idPrefix}-reasoning-effort`}
-							>
-								Reasoning effort
-							</FieldLabel>
+							<FieldLabel id={`${idPrefix}-reasoning-effort-label`}>Reasoning effort</FieldLabel>
 							<Select
 								items={REASONING_EFFORT_CHOICES}
 								value={value.reasoningEffort}
@@ -634,10 +599,7 @@ export function LlmModelFields({
 									}
 								}}
 							>
-								<SelectTrigger
-									id={`${idPrefix}-reasoning-effort`}
-									aria-describedby={`${idPrefix}-reasoning-effort-description`}
-								>
+								<SelectTrigger id={`${idPrefix}-reasoning-effort`}>
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent aria-labelledby={`${idPrefix}-reasoning-effort-label`}>
@@ -648,7 +610,7 @@ export function LlmModelFields({
 									))}
 								</SelectContent>
 							</Select>
-							<FieldDescription id={`${idPrefix}-reasoning-effort-description`}>
+							<FieldDescription>
 								Provider default sends no effort setting. Supported levels and defaults depend on
 								the model and provider. Choose only a supported level. None requests no reasoning.
 							</FieldDescription>

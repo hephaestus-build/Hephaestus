@@ -313,6 +313,12 @@ export const NarrowingAppliesAfterOnePreview = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: "Selected repositories" }));
 		await userEvent.click(canvas.getByRole("radio", { name: "Selected people" }));
+		await expect(canvas.getByRole("radiogroup", { name: "Repositories" })).toBeVisible();
+		await expect(canvas.getByRole("radiogroup", { name: "People" })).toHaveAccessibleDescription(
+			/Only eligible human members can be selected/u,
+		);
+		await expect(canvas.getByRole("button", { name: /^Choose repositories/u })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /^Choose people/u })).toBeVisible();
 		await expect(
 			canvas.getByText(/With no repositories selected, Hephaestus reviews no repository work/u),
 		).toBeVisible();

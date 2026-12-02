@@ -30,7 +30,7 @@ export function PracticeFeedbackSection({
 
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel htmlFor="practice-feedback-delivery">Comments on your work</FieldLabel>
+					<FieldLabel>Comments on your work</FieldLabel>
 					<FieldDescription>
 						Turn this off to stop new comments on issues, pull requests, and merge requests you
 						author. Reviews still run, and workspace admins can still see the observations. This
@@ -38,7 +38,6 @@ export function PracticeFeedbackSection({
 					</FieldDescription>
 				</FieldContent>
 				<Switch
-					id="practice-feedback-delivery"
 					checked={practiceFeedbackDeliveryEnabled}
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {

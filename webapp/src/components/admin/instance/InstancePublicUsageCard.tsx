@@ -101,7 +101,7 @@ export function InstancePublicUsageCard({ state, onAllowedChange }: InstancePubl
 						</AlertRegion>
 						<Field orientation="horizontal">
 							<FieldContent>
-								<FieldLabel htmlFor={id}>Publish Hephaestus in numbers</FieldLabel>
+								<FieldLabel>Publish Hephaestus in numbers</FieldLabel>
 								<FieldDescription>
 									{state.allowed
 										? "On. Anyone can read the released half-years."

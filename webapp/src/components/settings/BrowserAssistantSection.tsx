@@ -27,9 +27,7 @@ export function BrowserAssistantSection({
 			</h2>
 			<Field orientation="horizontal">
 				<FieldContent>
-					<FieldLabel htmlFor="browser-assistant-granted">
-						Let this browser’s assistant use Hephaestus pages
-					</FieldLabel>
+					<FieldLabel>Let this browser’s assistant use Hephaestus pages</FieldLabel>
 					<FieldDescription>
 						When you ask, the assistant built into this browser can read the page you are on, fill
 						in fields and open pages. You press every button that saves. It sees what the page shows
@@ -38,7 +36,6 @@ export function BrowserAssistantSection({
 				</FieldContent>
 				{/* A grant that an assistant changed for itself would be a bad record (ADR 0170 decision 4). */}
 				<Switch
-					id="browser-assistant-granted"
 					data-agent-hidden
 					checked={granted}
 					// The switch shows the saved value, so it refuses the change and asks for it instead.

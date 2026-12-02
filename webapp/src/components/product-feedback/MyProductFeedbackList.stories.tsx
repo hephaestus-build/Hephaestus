@@ -175,7 +175,7 @@ export const PrivateIssue = meta.story({
 			"/settings#product-feedback",
 		);
 		await expect(canvas.getByRole("switch", { name: "Allow public" })).toHaveAccessibleDescription(
-			`The maintainers can then publish it as a public issue. ${privateIssue.message}`,
+			`${privateIssue.message} The maintainers can then publish it as a public issue.`,
 		);
 		// A check kept the second one private, so it has no Allow public.
 		await expect(canvas.getAllByRole("switch", { name: "Allow public" })).toHaveLength(1);

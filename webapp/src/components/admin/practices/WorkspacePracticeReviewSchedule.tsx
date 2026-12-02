@@ -405,9 +405,7 @@ function ScheduleForm({
 				{initial === null ? (
 					<Field orientation="responsive">
 						<FieldContent>
-							<FieldLabel id={`${id}-kind-label`} htmlFor={`${id}-kind`}>
-								Kind of work
-							</FieldLabel>
+							<FieldLabel id={`${id}-kind-label`}>Kind of work</FieldLabel>
 							<FieldDescription>One schedule per kind.</FieldDescription>
 						</FieldContent>
 						<Select items={kinds} value={itemKind} onValueChange={setItemKind}>
@@ -427,9 +425,7 @@ function ScheduleForm({
 
 				<Field orientation="responsive">
 					<FieldContent>
-						<FieldLabel id={`${id}-cadence-label`} htmlFor={`${id}-cadence`}>
-							How often
-						</FieldLabel>
+						<FieldLabel id={`${id}-cadence-label`}>How often</FieldLabel>
 						<FieldDescription>Runs on its own. There is nothing to start by hand.</FieldDescription>
 					</FieldContent>
 					<Select items={CADENCES} value={cadence} onValueChange={changeCadence}>
@@ -447,30 +443,21 @@ function ScheduleForm({
 				</Field>
 
 				{scan ? (
-					<Field orientation="responsive" data-invalid={showBudgetError || undefined}>
+					<Field orientation="responsive" invalid={showBudgetError}>
 						<FieldContent>
-							<FieldLabel htmlFor={`${id}-budget`}>Budget for all repositories (USD)</FieldLabel>
-							<FieldDescription id={`${id}-budget-description`}>
+							<FieldLabel>Budget for all repositories (USD)</FieldLabel>
+							<FieldDescription>
 								Each scheduled check scans one repository at a time, up to this amount in total.
 								Spending it ends only that run.
 							</FieldDescription>
-							{showBudgetError ? (
-								<FieldError id={`${id}-budget-error`}>{budgetProblem}</FieldError>
-							) : null}
+							{showBudgetError ? <FieldError match>{budgetProblem}</FieldError> : null}
 						</FieldContent>
 						<Input
-							id={`${id}-budget`}
 							name="schedule-budget"
 							inputMode="decimal"
 							autoComplete="off"
 							placeholder="25"
 							value={budget}
-							aria-invalid={showBudgetError || undefined}
-							aria-describedby={
-								showBudgetError
-									? `${id}-budget-description ${id}-budget-error`
-									: `${id}-budget-description`
-							}
 							onChange={(event) => setBudget(event.currentTarget.value)}
 							onBlur={() => setBudgetTouched(true)}
 							className="w-full @md/field-group:w-56"
@@ -479,9 +466,7 @@ function ScheduleForm({
 				) : (
 					<Field orientation="responsive">
 						<FieldContent>
-							<FieldLabel id={`${id}-window-label`} htmlFor={`${id}-window`}>
-								How far back each time
-							</FieldLabel>
+							<FieldLabel id={`${id}-window-label`}>How far back each time</FieldLabel>
 							<FieldDescription>
 								Overlapping on purpose: work missed once still gets a second chance, and work
 								already reviewed is never paid for twice.
@@ -505,7 +490,7 @@ function ScheduleForm({
 				{initial === null ? null : (
 					<Field orientation="horizontal">
 						<FieldContent>
-							<FieldLabel htmlFor={`${id}-enabled`}>Keep checking</FieldLabel>
+							<FieldLabel>Keep checking</FieldLabel>
 							<FieldDescription>
 								Turn this off to pause the schedule without losing it.
 							</FieldDescription>

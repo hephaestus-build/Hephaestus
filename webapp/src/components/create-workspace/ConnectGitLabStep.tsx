@@ -60,31 +60,23 @@ export function ConnectGitLabStep({
 	return (
 		<div className="flex flex-col gap-4">
 			<Field>
-				<FieldLabel htmlFor="gitlab-server-url">GitLab instance</FieldLabel>
-				<Input
-					id="gitlab-server-url"
-					value={state.serverUrl}
-					disabled
-					aria-describedby="gitlab-server-url-description"
-				/>
-				<FieldDescription id="gitlab-server-url-description">
+				<FieldLabel>GitLab instance</FieldLabel>
+				<Input value={state.serverUrl} disabled />
+				<FieldDescription>
 					The GitLab instance Hephaestus reads from, set by an instance admin.
 				</FieldDescription>
 			</Field>
 
-			<Field data-invalid={hasText(tokenError) ? "true" : undefined}>
-				<FieldLabel htmlFor="gitlab-pat">Access token</FieldLabel>
+			<Field invalid={hasText(tokenError)}>
+				<FieldLabel>Access token</FieldLabel>
 				<InputGroup>
 					<InputGroupInput
-						id="gitlab-pat"
 						type={showToken ? "text" : "password"}
 						placeholder="glpat-... or glgat-..."
 						value={state.personalAccessToken}
 						onChange={(e) => dispatch({ type: "SET_PAT", value: e.target.value })}
 						autoComplete="off"
 						aria-required="true"
-						aria-invalid={hasText(tokenError)}
-						aria-describedby={hasText(tokenError) ? "gitlab-pat-error" : "gitlab-pat-description"}
 						onKeyDown={(e) => {
 							if (e.key === "Enter" && !isComposing(e.nativeEvent)) {
 								e.preventDefault();
@@ -104,7 +96,7 @@ export function ConnectGitLabStep({
 						</InputGroupButton>
 					</InputGroupAddon>
 				</InputGroup>
-				<FieldDescription id="gitlab-pat-description">
+				<FieldDescription>
 					Use a{" "}
 					<InlineLink
 						href={`${state.serverUrl}/help/user/group/settings/group_access_tokens`}
@@ -115,7 +107,7 @@ export function ConnectGitLabStep({
 					with the <strong>Owner</strong> role and the <code className="text-xs">api</code> scope.
 					Webhook registration needs the Owner role. Turn on token rotation for long-lived setups.
 				</FieldDescription>
-				{hasText(tokenError) && <FieldError id="gitlab-pat-error">{tokenError}</FieldError>}
+				{hasText(tokenError) && <FieldError match>{tokenError}</FieldError>}
 			</Field>
 
 			<Button
