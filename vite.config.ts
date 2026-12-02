@@ -187,8 +187,10 @@ export default defineConfig({
 			]),
 			"check:affected": run("node scripts/check-affected.ts"),
 			"check:push": run("node scripts/check-push.ts"),
+			// `--continue` runs every task that a failure does not block, so one run reports each independent
+			// failure (format, PMD, architecture). Any failure still fails the task and the push.
 			"check:push:server": run(
-				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest :application:architectureTest --quiet`,
+				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest :application:architectureTest --quiet --continue`,
 			),
 
 			// Formatting
@@ -303,7 +305,7 @@ export default defineConfig({
 				"node scripts/check-java-nullness.ts && node --test scripts/check-java-nullness.test.ts",
 			),
 			"gate:server": run(
-				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest --quiet`,
+				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest --quiet --continue`,
 			),
 			// After `gate:server`: one Gradle build per checkout. `pmdTest` compiled the tests there, so
 			// this reports what that compile found.
