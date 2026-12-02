@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProviderInstanceRegistered;
@@ -34,7 +35,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @WorkspaceAgnostic("An instance-wide exact provider identity processing fence")
-public class IdentityRestrictionService implements PersonProcessingSuppression {
+public class IdentityRestrictionService implements PersonProcessingSuppression, PersonFeedbackSuppression {
     private final JdbcTemplate jdbc;
     private final PersonDataCopyFence copies;
     private final List<PersonSourceIdentityContributor> sourceOwners;
@@ -190,18 +191,37 @@ public class IdentityRestrictionService implements PersonProcessingSuppression {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public Set<UUID> suppressedResults(Collection<UUID> resultIds) {
-        if (resultIds.isEmpty()) return Set.of();
-        // Each active request's selection is converted once, not once for each result.
+        return frozenRows("result", resultIds);
+    }
+
+    // Joins the caller's transaction: the account export reads it under its source fence (#5622).
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> suppressedFeedback(Collection<UUID> feedbackIds) {
+        return frozenRows("feedback", feedbackIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> suppressedFeedbackAnswers(Collection<UUID> entryIds) {
+        return frozenRows("conversation_entry_feedback_copy", entryIds);
+    }
+
+    /** The ids among {@code ids} that an active request froze in the {@code id} column of the store's selection. */
+    private Set<UUID> frozenRows(String store, Collection<UUID> ids) {
+        if (ids.isEmpty()) return Set.of();
+        // Each active request's selection is converted once, not once for each id.
         return Set.copyOf(jdbc.query(
                 """
-            SELECT DISTINCT result.id FROM person_data_request request
+            SELECT DISTINCT frozen_id.id FROM person_data_request request
             CROSS JOIN LATERAL jsonb_array_elements(
-                COALESCE((request.selections_json::jsonb)->'result'->'rows', '[]'::jsonb)) AS frozen(row)
-            JOIN unnest(CAST(? AS uuid[])) AS result(id) ON frozen.row->'columns'->>'id' = result.id::text
+                COALESCE((request.selections_json::jsonb)->?->'rows', '[]'::jsonb)) AS frozen(row)
+            JOIN unnest(CAST(? AS uuid[])) AS frozen_id(id) ON frozen.row->'columns'->>'id' = frozen_id.id::text
             WHERE request.state IN ('ERASING','FAILED') AND request.selections_json IS NOT NULL
             """,
                 (rs, row) -> rs.getObject(1, UUID.class),
-                new SqlArrayValue("uuid", resultIds.stream().distinct().toArray())));
+                store,
+                new SqlArrayValue("uuid", ids.stream().distinct().toArray())));
     }
 
     private Set<UUID> reviewJobsSuppressed(Collection<UUID> jobIds) {

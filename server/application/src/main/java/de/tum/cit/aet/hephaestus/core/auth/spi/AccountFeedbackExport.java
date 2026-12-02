@@ -18,6 +18,8 @@ public interface AccountFeedbackExport {
      * One delivered feedback. A withdrawn feedback keeps its dates and drops its text.
      *
      * @param pieces what was posted on the work or in a conversation, in order
+     * @param erasurePending another person's active erasure will delete this feedback: its dates stay, its text and
+     *     pieces are left out (#5622)
      */
     record Received(
             String workspace,
@@ -27,7 +29,8 @@ public interface AccountFeedbackExport {
             List<Piece> pieces,
             Instant createdAt,
             Instant deliveredAt,
-            @Nullable Instant withdrawnAt) {}
+            @Nullable Instant withdrawnAt,
+            boolean erasurePending) {}
 
     record Piece(
             String kind,

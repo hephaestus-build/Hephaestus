@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796009597794-1" author="hephaestus">
+        <comment>When an erasure is admitted, the ready exports of each account whose export holds words that the erasure froze expire, under the owner's export fence (#5622). Those words are the feedback addressed to the account and the answers in its conversations that showed frozen feedback.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- The accounts whose export can hold words of these frozen selections, in id order, as the export fence takes them.
+CREATE FUNCTION public.erasure_export_owners(selections jsonb) RETURNS SETOF bigint
+    LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
+    AS $$
+    SELECT owner.account_id FROM (
+        SELECT f.person_account_id AS account_id FROM public.feedback f
+        WHERE f.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                       FROM jsonb_array_elements(COALESCE(selections -> 'feedback' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        SELECT c.account_id FROM public.conversation_entry e
+        JOIN public.conversation c ON c.id = e.conversation_id AND c.workspace_id = e.workspace_id
+        WHERE e.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                       FROM jsonb_array_elements(COALESCE(
+                           selections -> 'conversation_entry_feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        SELECT c.account_id FROM public.feedback_copy fc
+        JOIN public.conversation_turn t ON t.id = fc.conversation_turn_id AND t.workspace_id = fc.workspace_id
+        JOIN public.conversation c ON c.id = t.conversation_id AND c.workspace_id = t.workspace_id
+        WHERE fc.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                        FROM jsonb_array_elements(COALESCE(selections -> 'feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+        UNION
+        SELECT c.account_id FROM public.feedback_copy fc
+        JOIN public.conversation_entry e ON e.id = fc.conversation_entry_id AND e.workspace_id = fc.workspace_id
+        JOIN public.conversation c ON c.id = e.conversation_id AND c.workspace_id = e.workspace_id
+        WHERE fc.id IN (SELECT CAST(frozen.row -> 'columns' ->> 'id' AS uuid)
+                        FROM jsonb_array_elements(COALESCE(selections -> 'feedback_copy' -> 'rows', '[]'::jsonb)) frozen(row))
+    ) owner
+    WHERE owner.account_id IS NOT NULL
+    ORDER BY 1
+$$;
+
+-- Runs as the role whose statement admits the erasure, as the other export triggers do.
+CREATE FUNCTION public.account_export_erasure_admitted() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+    AS $$
+BEGIN
+    PERFORM public.person_row_sweep('EXPORT_SOURCES_CHANGED', owner.account_id, NULL, NULL)
+    FROM public.erasure_export_owners(CAST(NEW.selections_json AS jsonb)) AS owner(account_id);
+    RETURN NULL;
+END
+$$;
+
+-- A self-service account deletion inserts its request as ERASING; an instance admin's erasure updates a preview.
+CREATE TRIGGER trg_person_data_request_inserted_exports
+    AFTER INSERT ON public.person_data_request
+    FOR EACH ROW
+    WHEN (NEW.state = 'ERASING' AND NEW.selections_json IS NOT NULL)
+    EXECUTE FUNCTION public.account_export_erasure_admitted();
+CREATE TRIGGER trg_person_data_request_admitted_exports
+    AFTER UPDATE OF state ON public.person_data_request
+    FOR EACH ROW
+    WHEN (NEW.state = 'ERASING' AND OLD.state IS DISTINCT FROM 'ERASING' AND NEW.selections_json IS NOT NULL)
+    EXECUTE FUNCTION public.account_export_erasure_admitted();
+        ]]></sql>
+        <rollback>
+            <sql>DROP TRIGGER trg_person_data_request_admitted_exports ON public.person_data_request</sql>
+            <sql>DROP TRIGGER trg_person_data_request_inserted_exports ON public.person_data_request</sql>
+            <sql>DROP FUNCTION public.account_export_erasure_admitted()</sql>
+            <sql>DROP FUNCTION public.erasure_export_owners(jsonb)</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796009597794-2" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="account_export" columnName="status"/>
+            <columnExists tableName="account_export" columnName="payload"/>
+            <columnExists tableName="person_data_request" columnName="state"/>
+            <columnExists tableName="person_data_request" columnName="selections_json"/>
+        </preConditions>
+        <comment>Wrong rows: a ready export can hold feedback or answers that an erasure froze before this release, while that erasure is still ERASING or FAILED. The erasure was admitted before the trigger above existed, so nothing expires that export until its step runs. These exports expire once, and their owners request new ones.</comment>
+        <sql><![CDATA[
+UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+WHERE x.status = 'READY' AND x.account_id IN (
+    SELECT owner.account_id FROM public.person_data_request r
+    CROSS JOIN LATERAL public.erasure_export_owners(CAST(r.selections_json AS jsonb)) AS owner(account_id)
+    WHERE r.state IN ('ERASING', 'FAILED') AND r.selections_json IS NOT NULL)
+        ]]></sql>
+        <rollback><stop>This step cleared payloads that can hold words that an active erasure froze, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup, then expire its ready exports before any server serves a download.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

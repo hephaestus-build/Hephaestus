@@ -221,7 +221,7 @@ You cannot undo a revocation. To show the question again, share it again.
 3. Select **Download** to save the JSON file.
 
 The download expires 48 hours after it is ready.
-It expires earlier when one of your conversation or team messages, or feedback you received, is deleted or changed. This happens when you delete or edit a message, or when old messages reach their retention period. Deleting a workspace that holds your message does the same. It also happens when feedback you received, or one of its posted comments, is withdrawn, or when another person's data is erased.
+It expires earlier when one of your conversation or team messages, or feedback you received, is deleted or changed. This happens when you delete or edit a message, or when old messages reach their retention period. Deleting a workspace that holds your message does the same. It also happens when feedback you received or one of its posted comments is withdrawn, or when another person's data erasure starts or removes it.
 Then request a new export.
 
 Keep the file private.
@@ -230,8 +230,10 @@ The file holds your account, connected sign-in identities, memberships, preferen
 It also holds, for every workspace:
 
 - Your conversations with Hephaestus, in the app and in Slack, with the weekly digests. The results of the tools that Hephaestus used stay out, because they can hold other people’s data.
+  A reply that showed feedback from another person's data stays out while the erasure of that data runs.
 - Your own messages in the review discussions of your project teams, also of a team that you left. The messages of other members and of Hephaestus stay out.
 - The feedback delivered to you, with the comments posted on your work. Withdrawn feedback keeps its dates, but not its text.
+  Feedback that came from another person's data keeps only its dates while the erasure of that data runs. It is marked `erasurePending`.
 - Your responses to feedback, also earlier ones that you changed.
 
 The file holds no credentials or session secrets.
