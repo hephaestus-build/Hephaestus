@@ -953,7 +953,12 @@ logging:
         org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: INFO
         org.springframework.web.servlet.mvc.method.annotation.HttpEntityMethodProcessor: INFO
         org.springframework.web.servlet.mvc.method.annotation.RequestPartMethodArgumentResolver: INFO
-        # Keep the HTTP client loggers at INFO. OAuth and installation-token responses can contain credentials.
+        # The adapter logs the value that an asynchronous handler resumes with, which can be a response body.
+        org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter: INFO
+        # The HTTP clients log request bodies under their own names too. Token requests and responses can
+        # contain credentials.
+        org.springframework.web.client.DefaultRestClient: INFO
+        org.springframework.web.client.RestTemplate: INFO
         org.springframework.web.HttpLogging: INFO
         org.springframework.web.reactive.function.client.ExchangeFunctions: INFO
         # Liquibase logs every changeset at INFO on each boot (the bulk of startup noise).

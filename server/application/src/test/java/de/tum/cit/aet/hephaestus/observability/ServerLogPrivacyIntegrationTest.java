@@ -1,8 +1,12 @@
 package de.tum.cit.aet.hephaestus.observability;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ch.qos.logback.classic.Level;
@@ -37,10 +41,15 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.context.request.async.WebAsyncTask;
 
 /** Framework boundaries that write request or row content before application code sees the failure. */
 class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
@@ -124,9 +133,53 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.marker").value(entityResponseMarker));
 
+            // An asynchronous handler's result is resumed by the handler adapter, under its own logger.
+            String asyncMarker = "mvc-async-canary";
+            String asyncResponseMarker = asyncMarker.toUpperCase(Locale.ROOT);
+            MvcResult started = mvc.perform(post("/log-privacy-probe-async")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"marker\":\"" + asyncMarker + "\"}"))
+                    .andExpect(request().asyncStarted())
+                    .andReturn();
+            mvc.perform(asyncDispatch(started))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.marker").value(asyncResponseMarker));
+
+            String vendorUri = "https://vendor.example/token";
+            String restClientMarker = "rest-client-canary";
+            RestClient.Builder restClient = RestClient.builder();
+            MockRestServiceServer restClientServer =
+                    MockRestServiceServer.bindTo(restClient).build();
+            restClientServer.expect(requestTo(vendorUri)).andRespond(withSuccess());
+            restClient
+                    .build()
+                    .post()
+                    .uri(vendorUri)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new BodyDTO(restClientMarker))
+                    .retrieve()
+                    .toBodilessEntity();
+            restClientServer.verify();
+
+            String restTemplateMarker = "rest-template-canary";
+            RestTemplate restTemplate = new RestTemplate();
+            MockRestServiceServer restTemplateServer =
+                    MockRestServiceServer.bindTo(restTemplate).build();
+            restTemplateServer.expect(requestTo(vendorUri)).andRespond(withSuccess());
+            restTemplate.postForEntity(vendorUri, new BodyDTO(restTemplateMarker), Void.class);
+            restTemplateServer.verify();
+
             assertThat(output.getOut())
                     .contains("Mapped to " + PrivacyProbeController.class.getName() + "#roundTrip(")
-                    .doesNotContain(requestMarker, responseMarker, entityMarker, entityResponseMarker);
+                    .doesNotContain(
+                            requestMarker,
+                            responseMarker,
+                            entityMarker,
+                            entityResponseMarker,
+                            asyncMarker,
+                            asyncResponseMarker,
+                            restClientMarker,
+                            restTemplateMarker);
         } finally {
             springWeb.setLevel(previous);
         }
@@ -141,6 +194,12 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
         @PostMapping("/log-privacy-probe")
         BodyDTO roundTrip(@RequestBody BodyDTO request) {
             return new BodyDTO(request.marker().toUpperCase(Locale.ROOT));
+        }
+
+        @PostMapping("/log-privacy-probe-async")
+        WebAsyncTask<ResponseEntity<BodyDTO>> roundTripAsync(@RequestBody BodyDTO request) {
+            return new WebAsyncTask<>(
+                    () -> ResponseEntity.ok(new BodyDTO(request.marker().toUpperCase(Locale.ROOT))));
         }
 
         @PostMapping("/log-privacy-probe-entity")

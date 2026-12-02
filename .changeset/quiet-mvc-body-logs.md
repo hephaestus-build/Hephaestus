@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-You can inspect Spring's route mappings at DEBUG while the MVC body processors keep decoded request and response bodies out of the log.
+You can set Spring web logging to DEBUG to inspect route mappings. Request and response bodies, incoming and outgoing, stay out of the log.
