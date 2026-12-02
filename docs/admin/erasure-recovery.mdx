@@ -79,6 +79,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
 | `SLACK_MESSAGE_CHANGED` | `workspaceId`, `messageId`, `change` | `slack.message_changed` |
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
+| `SLACK_REPLIES_SETTLED` | `identities`, and optionally `accountId` | the journal event |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
 | `ACCOUNT_SUSPENDED` | `accountId` | the journal event |
 | `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
@@ -113,6 +114,8 @@ Rules for these kinds:
   The log event `account.deleted` names each account that its owner deleted, by its `account.id`.
   That account ID alone identifies the person: give it with an empty `identities` list.
   Include the account ID of each person, when you know it, and all known exact native identities.
+- `SLACK_REPLIES_SETTLED`: a person's erasure finished its Slack replies. Each reply is deleted, or an administrator resolved it.
+  List it as the journal recorded it. It adds no person to the recovery.
 
 For a native identity in `identities`:
 
@@ -134,9 +137,11 @@ For a native identity in `identities`:
    An account erasure waits when the restored data lists a copy and neither value is `true`.
    On the administrator path, the recovery stops instead. An erasure from an earlier release can list such a copy, for example a delivered Slack reply.
    Recovery deletes no Slack reply, because the outbox does not run during it.
-   A reply can be one that the erasure deletes, and the restored database does not show it as deleted.
-   Then it counts as a listed copy here.
-   If you cannot confirm that it is gone, set `externalCopiesUnconfirmed`.
+   A Slack reply that the erasure deletes is not a provider copy, and these values do not resolve it.
+   Recovery treats such a reply as handled in two cases only:
+   - A `SLACK_REPLIES_SETTLED` fact for the person shows that the erasure finished its replies.
+   - The restored database shows that the delete failed, and the fact resolves the copies.
+   Otherwise the erasure waits for an administrator, and startup continues.
    If both values are `true` for a person, the recovery stops before it changes data. The startup failure gives the reason `MANIFEST_INVALID`.
 
 The manifest has this structure:
@@ -219,6 +224,12 @@ What each fact does:
   Some pages can still show the data until an administrator resolves the erasure.
   The `person_data.recovery.completed` record counts these erasures as `erasures.waiting_for_administrator`.
   Resolve each one as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
+- Each Slack reply that a person's erasure deletes needs evidence, because recovery deletes no reply:
+  - A replayed resolution covers a reply whose delete already failed in the restored database.
+  - A reply with no delete outcome needs a replayed `SLACK_REPLIES_SETTLED` fact for the person.
+  - Without that evidence, the erasure waits for an administrator, and startup continues.
+    After Silent Mode ends, the administrator selects **Resume erasure…** on the request. Hephaestus then deletes the reply.
+- A settled-replies fact changes no data. It is the evidence that the person's erasure finished its Slack replies.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.
 - An erasure that stopped with `STORE_ERASURE_FAILED` or `SELECTION_INCOMPLETE` first finds the person's data again, as Resume does.
@@ -381,6 +392,8 @@ It does not quote the manifest or the identities.
 1. Keep the other Deployments stopped and external egress denied.
 2. Correct the cause that the reason names:
    - For `MANIFEST_VERSION`, rebuild the manifest in the version 6 format from the `privacy.journal.recorded` events.
+   - For `MANIFEST_INVALID`, check the facts. A fact kind that this release does not know also gives this reason.
+     Restore with the release that wrote the journal.
    - For `JOURNAL_STEP_MISSING`, remove each fact whose kind the table in [Write the manifest](#write-the-manifest) does not list. Keep it in the incident record.
    - For `BACKGROUND_WORK`, remove the setting that turns background work on beside the profile, such as `HEPHAESTUS_BACKGROUND_WORK_ENABLED`.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
