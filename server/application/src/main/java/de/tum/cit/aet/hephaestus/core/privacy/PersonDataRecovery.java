@@ -182,7 +182,6 @@ final class PersonDataRecovery implements SmartLifecycle {
                     .addKeyValue("person_data.recovery.facts.replayed", replays.size())
                     .addKeyValue(
                             "person_data.recovery.erasures.waiting_for_administrator", people.waitingForAdministrator())
-                    .addKeyValue("person_data.recovery.erasures.deferred", people.deferredToNewerRelease())
                     .addKeyValue("person_data.recovery.erasures.unfinished", people.unfinished())
                     .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
                     .log("Erasure recovery completed");
@@ -299,23 +298,20 @@ final class PersonDataRecovery implements SmartLifecycle {
     }
 
     /** The erasures that recovery finished, and the ones that it left with their hold. */
-    private record Erasures(int waitingForAdministrator, int deferredToNewerRelease, int unfinished) {
-        static final Erasures NONE = new Erasures(0, 0, 0);
+    private record Erasures(int waitingForAdministrator, int unfinished) {
+        static final Erasures NONE = new Erasures(0, 0);
 
         Erasures plus(Erasures other) {
             return new Erasures(
-                    waitingForAdministrator + other.waitingForAdministrator,
-                    deferredToNewerRelease + other.deferredToNewerRelease,
-                    unfinished + other.unfinished);
+                    waitingForAdministrator + other.waitingForAdministrator, unfinished + other.unfinished);
         }
     }
 
     /**
      * Finishes each erasure that the restored database left unfinished, then erases each person again, before the first
-     * read: the admission hold restricts the person's processing, not every read of their data. Two cases do not stop
-     * startup, and each keeps its hold. An erasure waits for an administrator to remove a delivered copy. Or its
-     * selection names a store that only a newer release knows, and that release finishes it. A restored erasure that no
-     * fact names and that still does not finish is counted and keeps its hold too.
+     * read: the admission hold restricts the person's processing, not every read of their data. An erasure that waits
+     * for an administrator to remove a delivered copy does not stop startup, and keeps its hold. A restored erasure that
+     * no fact names and that still does not finish is counted and keeps its hold too.
      */
     private Erasures reapplyPeople(List<Subject> subjects, @Nullable Long administrator, Instant restorePoint) {
         var outcome = Erasures.NONE;
@@ -371,13 +367,10 @@ final class PersonDataRecovery implements SmartLifecycle {
         if (request.getState() == PersonDataRequest.State.COMPLETE) return Erasures.NONE;
         if (request.getState() == PersonDataRequest.State.FAILED
                 && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
-            return new Erasures(1, 0, 0);
-        // A pass leaves a request erasing on purpose only for a newer release that knows every store of its selection.
-        // A temporary store failure or a lock timeout leaves it erasing too, and a restart finishes those.
-        if (request.getState() == PersonDataRequest.State.ERASING && erasures.deferredToNewerRelease(id))
-            return new Erasures(0, 1, 0);
+            return new Erasures(1, 0);
+        // A temporary store failure or a lock timeout leaves a request erasing, and a restart finishes it.
         if (named) throw new IllegalStateException("Erasure recovery has an unfinished request");
-        return new Erasures(0, 0, 1);
+        return new Erasures(0, 1);
     }
 
     /** Recovery uses the same frozen requests and receipts, including an interrupted request restored from WAL. */

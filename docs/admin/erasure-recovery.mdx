@@ -228,9 +228,6 @@ What each fact does:
   It keeps its hold, startup continues, and the completion record counts it as `erasures.waiting_for_administrator`.
   For an identity that no restored account links, a found copy stops startup unless the fact resolves the copies.
 - An erasure that the restored database left unfinished finishes before start.
-  Its selection can name a store that only a newer release knows.
-  Then it keeps its hold, and that release finishes it.
-  The completion record counts it as `erasures.deferred`.
   One that no fact names and that still does not finish keeps its hold, and startup continues.
   The completion record counts it as `erasures.unfinished`.
   Resolve it on the person data requests page, as [Person data requests](./person-data-requests) describes.

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -12,14 +11,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * The account side of the person step of an erasure recovery. An erasure that the restored database left unfinished
@@ -48,8 +45,6 @@ class RestoredPersonErasures {
     private final JdbcTemplate jdbc;
     private final IssuedJwtRepository tokens;
     private final TransactionTemplate transactions;
-    private final PersonDataRegistry registry;
-    private final ObjectMapper mapper;
 
     boolean accountExists(long accountId) {
         return Boolean.TRUE.equals(
@@ -154,23 +149,5 @@ class RestoredPersonErasures {
         if (service.rebuildStopped(request).isEmpty()) request.startErasure(request.getAdministratorAccountId());
         else request.setFailureCode(WAITING_FOR_ADMINISTRATOR);
         requests.saveAndFlush(request);
-    }
-
-    /**
-     * Whether the request's selection or receipts name a store that this release does not know. A replica of a newer
-     * release finishes such a request; this release leaves it, with its hold.
-     */
-    boolean deferredToNewerRelease(UUID id) {
-        Set<String> inventory =
-                registry.stores().stream().map(PersonDataContributor::store).collect(Collectors.toUnmodifiableSet());
-        var stored =
-                jdbc.queryForMap("SELECT selections_json, completed_json FROM person_data_request WHERE id = ?", id);
-        for (String column : List.of("selections_json", "completed_json")) {
-            Object json = stored.get(column);
-            if (json == null) continue;
-            for (String store : mapper.readTree(json.toString()).propertyNames())
-                if (!inventory.contains(store)) return true;
-        }
-        return false;
     }
 }

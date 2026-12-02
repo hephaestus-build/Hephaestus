@@ -1692,9 +1692,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(PersonDataRequestRepository.class),
                                 jdbc,
                                 beans.getBean(IssuedJwtRepository.class),
-                                new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),
-                                beans.getBean(PersonDataRegistry.class),
-                                mapper) {
+                                new TransactionTemplate(beans.getBean(PlatformTransactionManager.class))) {
                             // The shared test database holds other tests' unfinished requests; a restore would not.
                             @Override
                             List<UUID> unfinished(Instant restorePoint) {
