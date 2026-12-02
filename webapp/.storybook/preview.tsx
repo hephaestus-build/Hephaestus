@@ -11,6 +11,7 @@ import {
 import { isCommonAssetRequest } from "msw";
 import { initialize, mswLoader } from "msw-storybook-addon";
 import { createContext, type ReactNode, useContext } from "react";
+import { flushSync } from "react-dom";
 import { clearAllMocks, configure, type MockInstance, sb, spyOn } from "storybook/test";
 
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
@@ -19,6 +20,7 @@ import { ROUTER_SEARCH } from "@/lib/router-search";
 import { handlers } from "@/mocks/handlers";
 import { ThemeProvider } from "@/runtime/theme/ThemeContext";
 import { ANIMATION_TIME_ATTRIBUTE } from "@/stories/animation-time";
+import { nextFrame } from "@/test/async";
 
 import "@/styles.css";
 
@@ -232,10 +234,76 @@ const afterEachStory = () => {
 	}
 };
 
+/**
+ * Storybook commits each user event inside React's `act`, which a production build of React does
+ * not have. Without it, a play's next step runs before React has committed the last event. Commit
+ * each event synchronously instead, so a play sees the same page in the built Storybook as in the
+ * story tests. This runs after the renderer's own setup, which it replaces.
+ */
+const commitEachEvent = () => {
+	if (!import.meta.env.PROD) {
+		return;
+	}
+	configure({
+		// The type says `void`, but user-event reads the result: whether the event was canceled.
+		// oxlint-disable-next-line typescript/strict-void-return
+		eventWrapper: flushSync,
+	});
+};
+
+/** Resolves once the page has gone three frames without a DOM change, or after a second at most. */
+async function pageSettled(): Promise<void> {
+	let changes = 0;
+	const observer = new MutationObserver(() => {
+		changes += 1;
+	});
+	observer.observe(document.body, {
+		attributes: true,
+		characterData: true,
+		childList: true,
+		subtree: true,
+	});
+	const deadline = performance.now() + 1000;
+	try {
+		for (let quietFrames = 0; quietFrames < 3 && performance.now() < deadline;) {
+			const before = changes;
+			await nextFrame();
+			quietFrames = changes === before ? quietFrames + 1 : 0;
+		}
+	} finally {
+		observer.disconnect();
+	}
+}
+
+/** Storybook gives `mount` a context with `renderToCanvas`, which its public type leaves out. */
+const canRender = (context: object): context is { renderToCanvas: () => Promise<void> } =>
+	"renderToCanvas" in context && typeof context.renderToCanvas === "function";
+
+/**
+ * The story tests render each story inside React's `act`, so its effects and the updates they
+ * start have run before the play. A production build of React has no `act`, and the play would
+ * start on a page that is still changing. There, it starts once the page has settled.
+ */
+const mountSettled: NonNullable<Preview["mount"]> = (context) => async (ui) => {
+	if (!canRender(context)) {
+		throw new TypeError("Storybook did not pass renderToCanvas to mount");
+	}
+	if (ui != null) {
+		context.originalStoryFn = () => ui;
+	}
+	await context.renderToCanvas();
+	if (import.meta.env.PROD) {
+		await pageSettled();
+	}
+	return context.canvas;
+};
+
 const preview: Preview = {
 	// A story test plays at the width that Chromatic snapshots, 1440 px, unless the story names another
 	// viewport. Before each story the test resizes the page to this global, or to 1200 px without it.
 	initialGlobals: { viewport: { value: "desktop", isRotated: false } },
+	beforeAll: commitEachEvent,
+	mount: mountSettled,
 	beforeEach: beforeEachStory,
 	afterEach: afterEachStory,
 	parameters: {
