@@ -17,7 +17,7 @@ class SandboxAddressMigrationTest {
     private static final String CHANGELOG = "-sandbox-token-address.xml";
 
     @Test
-    void shouldRetireReadySandboxesWhenApplyingTheAddressBinding() throws Exception {
+    void shouldKeepEverySandboxWithoutAnAddressWhenApplyingTheAddressBinding() throws Exception {
         String name = "sandbox_address_" + UUID.randomUUID().toString().replace("-", "");
         var administrator = PostgreSQLTestContainer.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
@@ -32,7 +32,6 @@ class SandboxAddressMigrationTest {
                        ('%2$s', 'DRAFT_REPORT', 'draft:%2$s:1', 'agent-%2$s', 'READY', now() + interval '1 hour'),
                        ('%3$s', 'DRAFT_REPORT', 'draft:%3$s:1', 'agent-%3$s', 'DELETING', now() + interval '1 hour');
                 """.formatted(requested, ready, deleting));
-        String retired = "SELECT state FROM agent_sandbox WHERE id = '" + ready + "'";
 
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -47,10 +46,9 @@ class SandboxAddressMigrationTest {
                               FROM agent_sandbox WHERE id IN ('%1$s','%2$s','%3$s') AND address IS NULL
                             """.formatted(requested, ready, deleting)))
                     .containsExactlyInAnyOrder(
-                            "REQUESTED/agent-" + requested, "DELETING/agent-" + ready, "DELETING/agent-" + deleting);
+                            "REQUESTED/agent-" + requested, "READY/agent-" + ready, "DELETING/agent-" + deleting);
 
             PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
-            assertThat(PracticeMigrationFixture.column(database, retired)).containsExactly("DELETING");
             PracticeMigrationFixture.execute(
                     database, "UPDATE agent_sandbox SET state = 'READY' WHERE id = '" + requested + "'");
             assertThat(PracticeMigrationFixture.column(

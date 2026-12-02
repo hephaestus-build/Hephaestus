@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -37,6 +38,7 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
     }
 
     interface BoundSandboxRow extends SandboxRow {
+        @Nullable
         String getAddress();
     }
 
@@ -168,9 +170,13 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
             @Param("subjectKey") String subjectKey,
             @Param("address") String address);
 
-    /** Locks the live sandbox while the caller takes it back for an address mismatch. */
+    /**
+     * Locks the live sandbox while the caller takes it back for an address mismatch. A sandbox that a server of the
+     * previous release made {@code READY} has no address, and it is taken back too.
+     */
     @Query(
-            value = "SELECT" + COLUMNS + ", address " + READY_ROW + " AND address <> :address FOR NO KEY UPDATE",
+            value = "SELECT" + COLUMNS + ", address " + READY_ROW
+                    + " AND address IS DISTINCT FROM :address FOR NO KEY UPDATE",
             nativeQuery = true)
     Optional<BoundSandboxRow> lockReadyFromAnotherAddress(
             @Param("id") UUID id,

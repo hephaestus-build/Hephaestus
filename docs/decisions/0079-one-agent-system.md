@@ -836,5 +836,6 @@ This update adds a fifth limit to [a tool may hold the sandbox token](#update--2
    It takes back the sandbox when the peer address changes.
 
 The server issues the token before Kubernetes assigns an address to the sandbox.
+So the first call binds it, and only that call can: a `READY` sandbox without an address is taken back at its next call.
 [Sandboxes](../contributor/agent-runs.mdx#sandboxes) describes the binding.
 `SandboxTokenOutOfTurnIntegrationTest` checks the refusal and the change to the sandbox row on both gateway paths.

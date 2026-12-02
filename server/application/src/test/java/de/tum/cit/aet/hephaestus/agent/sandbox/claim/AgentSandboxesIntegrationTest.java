@@ -338,13 +338,15 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseToMakeASandboxReadyWithoutItsAddress() {
+    void shouldTakeBackAReadySandboxWithoutAnAddressAtItsNextCall() {
         var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
+        // A server of the previous release makes a sandbox READY without binding its address.
+        jdbc.update("UPDATE agent_sandbox SET state = 'READY' WHERE id = ?", sandbox.id());
 
-        assertThatThrownBy(() -> jdbc.update("UPDATE agent_sandbox SET state = 'READY' WHERE id = ?", sandbox.id()))
-                .isInstanceOf(DataAccessException.class)
-                .hasMessageContaining("ck_agent_sandbox_address");
-        assertThat(state(sandbox)).isEqualTo("REQUESTED");
+        var unbound = sandboxes.authenticate(token(sandbox), ADDRESS);
+        assertThat(unbound.sandbox()).isEmpty();
+        assertThat(unbound.foreignAddress()).isTrue();
+        assertThat(state(sandbox)).isEqualTo("DELETING");
     }
 
     @Test

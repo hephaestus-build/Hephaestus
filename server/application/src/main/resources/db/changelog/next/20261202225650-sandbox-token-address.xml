@@ -5,16 +5,11 @@
             <dbms type="postgresql"/>
             <columnExists tableName="agent_sandbox" columnName="state"/>
         </preConditions>
-        <comment>Ready sandboxes have no recorded address before this change. Retire them so the reaper deletes their claims.</comment>
+        <comment>A sandbox records its address at its first gateway call. A READY row without one is taken back at its next call.</comment>
         <addColumn tableName="agent_sandbox">
             <column name="address" type="varchar(45)"/>
         </addColumn>
         <sql splitStatements="false">
-UPDATE agent_sandbox SET state = 'DELETING' WHERE state = 'READY';
-
-ALTER TABLE agent_sandbox ADD CONSTRAINT ck_agent_sandbox_address
- CHECK (state &lt;&gt; 'READY' OR address IS NOT NULL);
-
 CREATE OR REPLACE FUNCTION guard_agent_sandbox() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_OP = 'INSERT' THEN
@@ -46,7 +41,6 @@ CREATE TRIGGER agent_sandbox_initial_address BEFORE INSERT ON agent_sandbox FOR 
         </sql>
         <rollback>
             <sql splitStatements="false">
--- Retired sandboxes stay retired. Their claims may already be gone.
 DROP TRIGGER agent_sandbox_initial_address ON agent_sandbox;
 CREATE OR REPLACE FUNCTION guard_agent_sandbox() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -65,7 +59,6 @@ BEGIN
  END IF;
  RETURN NEW;
 END $$;
-ALTER TABLE agent_sandbox DROP CONSTRAINT ck_agent_sandbox_address;
 ALTER TABLE agent_sandbox DROP COLUMN address;
             </sql>
         </rollback>
