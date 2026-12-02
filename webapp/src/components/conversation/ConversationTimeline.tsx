@@ -411,34 +411,40 @@ function TimelineError({ onRetry }: { onRetry: () => void }) {
 }
 
 /**
- * The rows that have rendered once. Each row renders in the commit that adds it, and may skip
- * rendering from two frames later, when `contain-intrinsic-size: auto` holds its real height.
+ * The rows that may skip rendering: those that have rendered for two frames since they left the
+ * always-rendered tail (`tail`, the last anchor and the rows after it), or since they arrived above it.
+ * By then, `contain-intrinsic-size: auto` holds each row's real height.
  *
- * The scroller measures rows in the commit that adds them, before the browser renders them: to place
- * the opening view, to keep the view in place when older rows arrive above it, and to bring a linked
- * message into view. Under `content-visibility: auto`, a row that never rendered measures its 10rem
- * placeholder and takes its real height a frame later, so the content moves under the view. The
- * browser's scroll anchoring does not take up that change. After the scroller moves the view onto such
- * rows, the browser keeps no place. When one of them is partly in view, its own change of height moves
- * the rows below it.
+ * The scroller measures rows in the commit that changes them, before the browser renders them: to place
+ * the opening view, to keep the view in place when older rows arrive above it, to bring a linked
+ * message into view, and to place a sent question. Under `content-visibility: auto`, a row that skips
+ * rendering measures the last height that the browser recorded for it, and takes its real height a
+ * frame later, so the content moves under the view. That is the 10rem placeholder for a row that never
+ * rendered. For a row that the tail just left, it can be an earlier state, such as the streamed answer
+ * before the stored one replaced it in the same row. The browser's scroll anchoring does not take up
+ * that change. After the scroller moves the view onto such rows, the browser keeps no place. When one of
+ * them is partly in view, its own change of height moves the rows below it.
  */
-function useRenderedRows(keys: string[]): ReadonlySet<string> {
-	const [rendered, setRendered] = useState<ReadonlySet<string>>(() => new Set());
-	const unrendered = keys.filter((key) => !rendered.has(key)).join("\n");
+function useSettledRows(keys: string[], tail: number): ReadonlySet<string> {
+	const [settled, setSettled] = useState<ReadonlySet<string>>(() => new Set());
+	const settling = keys
+		.slice(0, tail === -1 ? undefined : tail)
+		.filter((key) => !settled.has(key))
+		.join("\n");
 	useEffect(() => {
-		if (unrendered === "") {
+		if (settling === "") {
 			return;
 		}
 		let frame = requestAnimationFrame(() => {
 			frame = requestAnimationFrame(() => {
-				setRendered((current) => new Set([...current, ...unrendered.split("\n")]));
+				setSettled((current) => new Set([...current, ...settling.split("\n")]));
 			});
 		});
 		return () => {
 			cancelAnimationFrame(frame);
 		};
-	}, [unrendered]);
-	return rendered;
+	}, [settling]);
+	return settled;
 }
 
 /**
@@ -500,7 +506,10 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 	const anchors = useAnchorKeys(rows, state.status === "ready");
 	const isAnchor = (key: string) => anchors.opened.has(key) || anchors.sent.has(key);
 	const lastAnchor = rows.map(({ key }) => isAnchor(key)).lastIndexOf(true);
-	const rendered = useRenderedRows(rows.map(({ key }) => key));
+	const settled = useSettledRows(
+		rows.map(({ key }) => key),
+		lastAnchor,
+	);
 	const first = rows[0];
 	const firstDay = first !== undefined && first.kind !== "live" ? first.day : undefined;
 
@@ -530,12 +539,12 @@ export function ConversationTimeline(props: ConversationTimelineProps) {
 											key={row.key}
 											messageId={row.messageId}
 											scrollAnchor={isAnchor(row.key)}
-											// A row renders until it has rendered once (`useRenderedRows`). The last anchor
-											// and the rows after it always render: the scroller measures them again as they
-											// change, for a sent question's place and the space below it, and a row that
-											// skips rendering keeps the height it had.
+											// The last anchor and the rows after it always render: the scroller measures them
+											// again as they change, for a sent question's place and the space below it, and a
+											// row that skips rendering keeps the height it had. Every other row renders until
+											// it has settled (`useSettledRows`).
 											className={
-												!rendered.has(row.key) || (lastAnchor !== -1 && index >= lastAnchor)
+												(lastAnchor !== -1 && index >= lastAnchor) || !settled.has(row.key)
 													? "[content-visibility:visible]"
 													: undefined
 											}
