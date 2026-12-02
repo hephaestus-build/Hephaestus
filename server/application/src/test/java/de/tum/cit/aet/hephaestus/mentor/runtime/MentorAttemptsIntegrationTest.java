@@ -936,7 +936,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 List.of(new MessageKindRules(
                         busy,
                         new StaticListableBeanFactory(Map.of("basis", basis))
-                                .getBeanProvider(MentorEvidenceBasis.class))));
+                                .getBeanProvider(MentorEvidenceBasis.class),
+                        mock(MentorEffects.class))));
 
         assertThatThrownBy(() -> commit(wiring, lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
                 .isInstanceOf(CannotAcquireLockException.class);
