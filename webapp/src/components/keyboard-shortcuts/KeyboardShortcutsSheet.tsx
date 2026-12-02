@@ -131,9 +131,9 @@ export function KeyboardShortcutsSheet({
 						<FieldContent>
 							<FieldLabel htmlFor={switchId}>Character key shortcuts</FieldLabel>
 							<FieldDescription id={switchHintId}>
-								? and G, then a letter. Turn them off if you use speech input or press keys by
-								accident. {shortcutLabel(COMMAND_PALETTE_SHORTCUT, apple)} always opens Search. Only
-								in this browser.
+								The question mark, and G then a letter. Turn them off if you use speech input or
+								press keys by accident. {shortcutLabel(COMMAND_PALETTE_SHORTCUT, apple)} always
+								opens Search. Only in this browser.
 							</FieldDescription>
 						</FieldContent>
 						<Switch

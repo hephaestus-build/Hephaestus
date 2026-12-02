@@ -311,6 +311,8 @@ describe("character key shortcuts turned off", () => {
 			}),
 		);
 		cleanup();
+		// The second render reads the choice back from storage, as a reload does.
+		expect(window.localStorage.getItem("hephaestus:character-key-shortcuts")).toBe("off");
 
 		const { router } = renderRouteAtWithRouter("/settings");
 		const account = await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
