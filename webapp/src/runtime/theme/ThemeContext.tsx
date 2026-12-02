@@ -2,15 +2,18 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 import environment from "@/environment";
 
-import { readThemeCookie, type Theme, themeCookies } from "./theme-cookie";
+import { legacyThemeCookieDomain, readThemeCookie, type Theme, themeCookies } from "./theme-cookie";
 
-function writeThemeCookie(theme: Theme) {
-	const scope = {
+function cookieScope() {
+	return {
 		hostname: window.location.hostname,
 		secure: window.location.protocol === "https:",
 		instanceHost: new URL(environment.clientUrl).hostname,
 	};
-	for (const cookie of themeCookies(theme, scope)) {
+}
+
+function writeThemeCookie(theme: Theme) {
+	for (const cookie of themeCookies(theme, cookieScope())) {
 		// oxlint-disable-next-line unicorn/no-document-cookie -- `theme-init.js` must read it synchronously before paint; the async Cookie Store cannot serve that read.
 		document.cookie = cookie;
 	}
@@ -53,6 +56,18 @@ export function ThemeProvider({
 		}
 		return readThemeCookie(document.cookie) ?? defaultTheme;
 	});
+
+	// Earlier releases shared the cookie with every host under the instance host. Writing the stored
+	// choice again ends that cookie, so a person who never changes the theme stops sending it too.
+	useEffect(() => {
+		if (!persistent || legacyThemeCookieDomain(cookieScope()) === undefined) {
+			return;
+		}
+		const stored = readThemeCookie(document.cookie);
+		if (stored !== undefined) {
+			writeThemeCookie(stored);
+		}
+	}, [persistent]);
 
 	useEffect(() => {
 		const root = window.document.documentElement;

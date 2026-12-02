@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readThemeCookie, themeCookieDomain, themeCookies } from "./theme-cookie";
+import { legacyThemeCookieDomain, readThemeCookie, themeCookies } from "./theme-cookie";
 
 const instance = { secure: true, instanceHost: "hephaestus.build" };
 
@@ -17,30 +17,42 @@ describe("readThemeCookie", () => {
 	});
 });
 
-describe("themeCookieDomain", () => {
+describe("legacyThemeCookieDomain", () => {
 	it.each(["hephaestus.build", "artemis.hephaestus.build"])(
-		"shares the cookie of %s across the instance host",
+		"names the shared domain that earlier releases set, on %s",
 		(hostname) => {
-			expect(themeCookieDomain({ ...instance, hostname })).toBe("hephaestus.build");
+			expect(legacyThemeCookieDomain({ ...instance, hostname })).toBe("hephaestus.build");
 		},
 	);
 
 	it.each([
 		["evilhephaestus.build", "hephaestus.build"],
+		["docs.example.org", "hephaestus.build"],
 		["localhost", "localhost"],
 		["127.0.0.1", "127.0.0.1"],
-	])("keeps the cookie of %s host-only under the instance host %s", (hostname, instanceHost) => {
-		expect(themeCookieDomain({ ...instance, hostname, instanceHost })).toBeUndefined();
+	])("names none on %s under the instance host %s", (hostname, instanceHost) => {
+		expect(legacyThemeCookieDomain({ ...instance, hostname, instanceHost })).toBeUndefined();
 	});
 });
 
 describe("themeCookies", () => {
-	it("expires a host-only twin, then writes a readable, year-long, lax cookie on the shared domain", () => {
+	it("ends the shared cookie of an earlier release, then writes a host-only, year-long, lax cookie", () => {
 		expect(themeCookies("dark", { ...instance, hostname: "hephaestus.build" })).toStrictEqual([
-			"hephaestus-theme=; Path=/; Max-Age=0",
-			"hephaestus-theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Domain=hephaestus.build; Secure",
+			"hephaestus-theme=; Path=/; Max-Age=0; Domain=hephaestus.build; Secure",
+			"hephaestus-theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure",
 		]);
 	});
+
+	// A Domain attribute sends the cookie to every host under the instance host, the docs site included.
+	it.each(["hephaestus.build", "artemis.hephaestus.build", "localhost"])(
+		"never gives the cookie that holds the choice a Domain attribute, on %s",
+		(hostname) => {
+			const [choice] = themeCookies("light", { ...instance, hostname }).slice(-1);
+
+			expect(choice).toMatch(/^hephaestus-theme=light; /u);
+			expect(choice).not.toContain("Domain");
+		},
+	);
 
 	it("writes one host-only cookie without Secure on a plain-HTTP local host", () => {
 		expect(

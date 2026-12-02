@@ -44,7 +44,7 @@ describe("ThemeProvider", () => {
 		document.documentElement.className = "";
 	});
 
-	it("takes the theme from the shared cookie", () => {
+	it("takes the theme from the cookie", () => {
 		setThemeCookie("dark");
 
 		render(<ThemeProvider defaultTheme="light" />);
@@ -52,7 +52,7 @@ describe("ThemeProvider", () => {
 		expect(paintedTheme()).toBe("dark");
 	});
 
-	it("writes a new choice to the cookie that the other hosts read", () => {
+	it("writes a new choice to the cookie", () => {
 		render(
 			<ThemeProvider defaultTheme="light">
 				<ThemeButtons />
@@ -63,6 +63,20 @@ describe("ThemeProvider", () => {
 
 		expect(readThemeCookie(document.cookie)).toBe("dark");
 		expect(paintedTheme()).toBe("dark");
+	});
+
+	// A host that no instance host contains can hold no shared cookie, so the stored choice stays as it is.
+	it("does not write a stored choice again where no shared cookie can exist", () => {
+		setThemeCookie("dark");
+		const writes: string[] = [];
+		vi.spyOn(document, "cookie", "set").mockImplementation((cookie) => {
+			writes.push(cookie);
+		});
+
+		render(<ThemeProvider defaultTheme="light" />);
+
+		expect(writes).toStrictEqual([]);
+		vi.restoreAllMocks();
 	});
 
 	it("neither reads nor writes the cookie when it is not persistent", () => {

@@ -77,7 +77,7 @@ The index exists only in a build, not in `docs:dev`.
 ## Theme
 
 The site imports `webapp/src/styles/theme-tokens.css` with the Fumadocs shadcn preset, so the docs and the web app share one palette.
-The theme is the `hephaestus-theme` cookie of ADR 0155: a head script reads it before paint, and a change of theme writes it back (`src/components/theme-cookie.tsx`).
+The docs site keeps the reader's theme in the `theme` key of the browser's local storage, which Fumadocs sets. It sets no cookie and does not read the web app's `hephaestus-theme` cookie, which is host-only (ADR 0155). Each page load ends the shared cookie that earlier releases set, in `src/layouts/layout.astro`.
 
 ## Diagrams
 
