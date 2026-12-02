@@ -37,14 +37,16 @@ that the DOM still contains the thing you clicked has not tested the interaction
 For "is this really disabled", use `expectGenuinelyDisabled` / `expectUnavailable`
 (`webapp/src/test/controls.ts`) — they check focus behaviour, not just the attribute, so a look-alike fails.
 
-## Portals: query with `screen`, not the canvas
+## Popups: query with `screen`, and scope to the open one
 
-Dialogs, popovers, selects and toasts render into a portal, so they are on `document` and not in the
-story canvas.
+Dialogs, popovers, selects and menus render in place, on the browser's top layer, and the toast region
+sits outside the story canvas, so query with `screen`.
+A modal popup makes the rest of the page `inert`, and Testing Library still finds inert content.
+Scope a query to the open dialog or the top drawer level when the page behind holds the same name.
 
 ## Overlays: never a bare `toBeVisible()` on something you just opened
 
-Base UI mounts the panel with `data-starting-style`.
+UI SDK mounts the panel with `data-starting-style`.
 It clears that attribute one frame later.
 During that frame, the panel computes to `opacity: 0`, and a mounted element reads as invisible.
 **This is not an animation *duration* problem.**

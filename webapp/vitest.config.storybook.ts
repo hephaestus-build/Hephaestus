@@ -39,9 +39,8 @@ export default defineConfig({
 			),
 			"@shadcn/react/questionnaire",
 			...uiSdkParts,
-			// Base UI, TanStack Store and Recharts import React's shim; it is not an app dependency.
-			"@base-ui/react > use-sync-external-store/shim",
-			"@base-ui/react > use-sync-external-store/shim/with-selector",
+			// Recharts imports React's shim; it is not an app dependency.
+			"recharts > use-sync-external-store/shim/with-selector",
 		],
 	},
 	test: {

@@ -59,8 +59,8 @@ for (const style of document.head.querySelectorAll("style")) {
 	style.remove();
 }
 
-// jsdom has no ResizeObserver; Base UI's anchor positioning observes elements to keep a popup
-// pinned to its trigger. A stub that never fires is enough — no assertion depends on the measurements.
+// jsdom has no ResizeObserver; UI SDK's parts and our own components observe element sizes. A stub
+// that never fires is enough — no assertion depends on the measurements.
 vi.stubGlobal("ResizeObserver", ObserverStub);
 
 // jsdom has no `matchMedia`; the toaster asks it for `prefers-reduced-motion` on mount.
@@ -98,7 +98,7 @@ if (typeof Element.prototype.setPointerCapture !== "function") {
 	Element.prototype.hasPointerCapture = () => false;
 }
 
-// jsdom has no scrollIntoView either; Base UI calls it to keep the highlighted option in view.
+// jsdom has no scrollIntoView either; UI SDK's menu and our own scrolling call it.
 if (typeof Element.prototype.scrollIntoView !== "function") {
 	Element.prototype.scrollIntoView = () => {
 		/* layout is not modelled here */
@@ -106,18 +106,10 @@ if (typeof Element.prototype.scrollIntoView !== "function") {
 }
 
 // jsdom implements no Web Animations API. UI SDK asks a closing part for its running animations
-// before it unmounts the part, and Base UI asks on a timer, which would otherwise throw *after* a
-// test finished and surface as an unhandled error. No assertions depend on animations.
+// before it unmounts the part. No assertions depend on animations.
 if (typeof Element.prototype.getAnimations !== "function") {
 	Element.prototype.getAnimations = () => [];
 }
-// With `getAnimations` present, Base UI unmounts a closed popup only after an animation frame,
-// and jsdom's frames run late when the machine is busy. Its own switch unmounts the popup when it closes.
-// Base UI declares the switch in a `global.d.ts` that its package does not export, so it is declared here.
-declare global {
-	var BASE_UI_ANIMATIONS_DISABLED: boolean;
-}
-globalThis.BASE_UI_ANIMATIONS_DISABLED = true;
 
 declare global {
 	var __UI_SDK_STRICT__: boolean | undefined;

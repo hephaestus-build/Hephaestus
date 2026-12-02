@@ -1,4 +1,4 @@
-// `role="img"`, not a Base UI `Meter`: a meter announces one value in a range, and a split is four
+// `role="img"`, not a UI SDK `Meter`: a meter announces one value in a range, and a split is four
 // counts of one whole. CSS, not Recharts (`ui/chart.tsx`): one stacked row needs no axis or scale.
 
 import type { ComponentType } from "react";

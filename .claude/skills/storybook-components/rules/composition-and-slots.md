@@ -90,12 +90,8 @@ element must:
 - **(d)** stay the element type the primitive expects. A `div` where a `button` was expected loses
   Enter/Space and the tab stop.
 
-(a) and (b) are verbatim Base UI:
-
-*"The custom component must forward the `ref`, and spread all the
-received props on its underlying DOM node."*
-
-<https://base-ui.com/react/handbook/composition>
+(a) and (b) are what UI SDK's `render` asks of the element it receives: it merges its props, ref and
+handlers into the element (`webapp/node_modules/@ui-sdk/react/docs/parts-and-composition.md`).
 (d) is Radix:
 
 <!-- vale STE.Words = NO -->

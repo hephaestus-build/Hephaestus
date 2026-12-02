@@ -54,7 +54,7 @@ export function ActivityPeriodPicker({
 						</Button>
 					}
 				/>
-				{/* Capped at the space Base UI measures between the trigger and the screen edge, so on a short screen the months scroll and Apply stays on screen. */}
+				{/* Capped at `--available-height`, the space UI SDK measures between the trigger and the screen edge, so on a short screen the months scroll and Apply stays on screen. */}
 				<PopoverContent className="max-h-(--available-height) w-auto p-0" align="end">
 					<PopoverTitle className="sr-only">Choose the days to count</PopoverTitle>
 					<CustomRange

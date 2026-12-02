@@ -66,7 +66,7 @@ export const Saving: Story = {
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Saving the project choice…");
 		await expect(canvas.getByRole("radio", { name: "All projects in the group" })).toBeChecked();
-		// The radio is a `<span role="radio">`; Base UI marks a disabled one with `data-disabled`.
+		// UI SDK marks a disabled radio with `data-disabled` and `aria-disabled`, not the native `disabled`.
 		await expect(
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).toHaveAttribute("data-disabled");

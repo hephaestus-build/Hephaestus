@@ -39,8 +39,8 @@ function enteringAnimationsOf(element: Element): Animation[] {
  * `toBeVisible()` on something inside a just-opened overlay, once the overlay has actually arrived.
  *
  * Every story gives every animation zero time (`.storybook/preview.tsx`), so a keyframe fade
- * has no transparent frame there. Two cases remain. Base UI stamps `data-starting-style` on a popup
- * for the frame it mounts in and clears it on the next one. Where the styles it selects hold the popup
+ * has no transparent frame there. Two cases remain. UI SDK stamps `data-starting-style` on a popup
+ * for the first frame it is open and clears it after. Where the styles it selects hold the popup
  * at `opacity: 0`, as the drawer's do under reduced motion, an assertion inside that frame reads the
  * transparent ancestor and fails. The attribute is a lifecycle marker, not a duration, so zero time
  * does not remove it. A story that opts back into real time with `withAnimationTime` also has running
@@ -121,7 +121,7 @@ function topDrawerLevel(): HTMLElement {
 }
 
 /**
- * The mirror of `expectSettledVisible`: Base UI keeps a popup mounted through its exit animation, so
+ * The mirror of `expectSettledVisible`: UI SDK keeps a popup mounted through its exit animation, so
  * `open={false}` is not "gone" and an assertion taken on the next frame passes on a dialog that
  * never leaves.
  */

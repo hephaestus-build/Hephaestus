@@ -238,7 +238,7 @@ export async function sweepRoute({ url: path, heading }: SweptRoute): Promise<Sw
 				await agent.act({ steps: [{ ref: open.ref, action: "setOpen", args: [false] }] });
 				await settle(queryClient, router);
 			}
-			// A Base UI dialog is no component of the bridge. Escape closes it as it does for a person.
+			// A dialog that is no component of the bridge closes on Escape, as it does for a person.
 			for (const dialog of modalDialogs().filter((each) => !dialogsAtStart.has(each))) {
 				current = `closing the dialog "${dialog.getAttribute("aria-label") ?? dialog.querySelector("h2")?.textContent ?? ""}"`;
 				fireEvent.keyDown(dialog, { key: "Escape" });

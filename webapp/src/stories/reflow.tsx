@@ -35,7 +35,7 @@ export async function expectOverlayFollowsTrigger(
 		).toBeGreaterThan(LAYOUT_SLACK_PX);
 	});
 
-	// Base UI repositions on the next frame, not synchronously with the scroll event.
+	// UI SDK repositions on an animation frame, not synchronously with the scroll event.
 	await waitFor(() => {
 		const after = offsetOf();
 		void expect(

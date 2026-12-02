@@ -1,6 +1,6 @@
-import { Meter } from "@base-ui/react/meter";
+import { Meter, MeterTrack, MeterValue } from "@ui-sdk/react/meter";
 import { ArrowRightIcon, CheckIcon, ClockIcon, FootprintsIcon, PackageIcon } from "lucide-react";
-import { type ComponentType, type ReactNode, useId } from "react";
+import { type ComponentProps, type ComponentType, type ReactNode, useId } from "react";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -792,23 +792,21 @@ function CleanMeter({
 	description?: ReactNode;
 }) {
 	const descriptionId = useId();
-	const root: Meter.Root.Props = {
+	const root = {
 		value: cleanCount,
 		max: cleanNeeded,
 		"aria-label": "Clean work in a row",
 		"aria-describedby": description === undefined ? undefined : descriptionId,
-		getAriaValueText: () => label,
+		getValueLabel: () => label,
 		className: cn(
 			"flex w-full flex-col gap-1.5 rounded-sm",
 			description !== undefined && FOCUS_RING,
 		),
-	};
+	} satisfies ComponentProps<typeof Meter>;
 	const parts = (
 		<>
-			<Meter.Value className="text-xs text-muted-foreground tabular-nums">
-				{() => label}
-			</Meter.Value>
-			<Meter.Track className="flex h-2 min-w-24 gap-1">
+			<MeterValue className="text-xs text-muted-foreground tabular-nums">{label}</MeterValue>
+			<MeterTrack className="flex h-2 min-w-24 gap-1">
 				{Array.from({ length: cleanNeeded }, (_, index) => (
 					<span
 						key={index}
@@ -818,16 +816,16 @@ function CleanMeter({
 						)}
 					/>
 				))}
-			</Meter.Track>
+			</MeterTrack>
 		</>
 	);
 	if (description === undefined) {
-		return <Meter.Root {...root}>{parts}</Meter.Root>;
+		return <Meter {...root}>{parts}</Meter>;
 	}
 	return (
 		<>
 			<Tooltip>
-				<TooltipTrigger render={<Meter.Root {...root} tabIndex={0} />}>{parts}</TooltipTrigger>
+				<TooltipTrigger render={<Meter {...root} tabIndex={0} />}>{parts}</TooltipTrigger>
 				<TooltipContent className="max-w-xs">{description}</TooltipContent>
 			</Tooltip>
 			<span id={descriptionId} className="sr-only">

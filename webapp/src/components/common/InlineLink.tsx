@@ -1,15 +1,12 @@
-import { mergeProps } from "@base-ui/react/merge-props";
-import { useRender } from "@base-ui/react/use-render";
-import type { ReactNode } from "react";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
+import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
 import { INLINE_LINK_CLASS, OutboundMark } from "@/components/common/outbound-link";
+import type { ElementProps } from "@/components/ui/element-props";
 import { hasText } from "@/lib/text";
 
-export interface InlineLinkProps extends Omit<
-	useRender.ComponentProps<"a">,
-	"href" | "onClick" | "children"
-> {
+export interface InlineLinkProps extends Omit<ElementProps<"a">, "href" | "onClick" | "children"> {
 	/**
 	 * An address makes it an `<a>`; with `onClick` instead it is a `<button>`; with neither, a
 	 * `<span>` of plain text.
@@ -28,7 +25,7 @@ export interface InlineLinkProps extends Omit<
  * drawn to the practice surfaces' link rule (`webapp/DESIGN.md` § Practice surfaces palette), so a
  * name that opens a level and one that opens the provider's page look alike. A reference with
  * nowhere to go is a word, and a word that answers no press gets no hover. Rendered through
- * `useRender`, so it can stand in a `render=` slot such as a tooltip trigger's.
+ * UI SDK's `renderElement`, so it can stand in a `render=` slot such as a tooltip trigger's.
  */
 export function InlineLink({
 	href,
@@ -46,7 +43,7 @@ export function InlineLink({
 	const interactive = defaultTagName !== "span" || render !== undefined;
 	// Only a real address opens elsewhere; a reference with no address is a word, icon and all.
 	const outbound = hasText(href) && external;
-	const ownProps: useRender.ElementProps<"a"> = {
+	const ownProps: ComponentProps<"a"> & { type?: "button" } = {
 		className: cn(
 			"text-foreground",
 			interactive && INLINE_LINK_CLASS,
@@ -68,10 +65,9 @@ export function InlineLink({
 		ownProps.type = "button";
 		ownProps.onClick = onClick;
 	}
-	return useRender({
+	return renderElement(
 		defaultTagName,
-		render,
-		props: mergeProps(ownProps, props, {
+		mergeProps(ownProps, props, {
 			children: outbound ? (
 				<>
 					{children}
@@ -81,7 +77,8 @@ export function InlineLink({
 				children
 			),
 		}),
-	});
+		render,
+	);
 }
 
 /** An address makes it a link and a handler a button; with neither it is a word. */

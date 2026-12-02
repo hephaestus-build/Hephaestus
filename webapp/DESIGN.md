@@ -91,10 +91,10 @@ Each layer uses only the layers above it.
 Two rules keep the layers apart:
 
 - **A product component takes its behavior from a primitive.**
-  Only `ui/` and the shared components import a behavior library (`@ui-sdk/react` or `@base-ui/react`).
-  `GetStarted`, `ProductFeedbackDialog`, `PracticeProfileTour` and `PracticeFeedbackCard` import Base UI directly.
-  Thus, each one has its own focus, Escape and motion behavior, and a fix in `ui/` does not reach it.
-  Check: after these four move, `no-restricted-imports` refuses both packages in a product area.
+  Only `ui/` and the shared components import the behavior library, `@ui-sdk/react`.
+  `ProductFeedbackDialog` (its dialog), `PracticeFeedbackCard` (its meter) and `CommandPalette` (its command controller) import it directly.
+  Thus, a fix in `ui/` does not reach them.
+  Check: after these three move, `no-restricted-imports` refuses `@ui-sdk/react` in a product area.
 - **A color role that a component restates for dark mode is a missing token or variant.**
   `PracticeFeedbackCard` and `ReviewsTable` both write the accent wash as `bg-highlight/5 dark:bg-highlight/10`.
   `ActionButton`, `ResponseButton` and `ReviewsTable` each restyle a pressed button, and repeat each class under `dark:` to win (§ Styling).
@@ -532,7 +532,7 @@ ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with o
 That move needs a screenshot comparison of every story, because `web.css` restyles every part that it matches by `data-slot`.
 
 - A part keeps its own `role`, `data-slot` and state attributes over a prop. To give the element another role, pass it on the element in `render`. Never select on a slot name that a part overwrites.
-- A boolean state attribute has no value. Tailwind's `data-selected:` matches it. `shadcn/tailwind.css` redefines some variants until it leaves with Base UI: there, write `data-[selected]:`.
+- A boolean state attribute has no value. Tailwind's `data-selected:` matches it. `shadcn/tailwind.css`, which `styles.css` still imports, redefines some variants: there, write `data-[selected]:`.
 - Before you use a component, search the [UI SDK issues](https://github.com/vercel-labs/ui/issues) for its name.
 
 Never import `@ui-sdk/*/agent` outside `src/lib/page-tools/`. That module is the one bridge with the one `allow` (ADR 0170 decision 1), and ADR 0170 also decides the `data-agent-*` marks.

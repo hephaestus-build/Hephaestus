@@ -2,17 +2,18 @@
 
 Everything here fails **silently**. A green run is not evidence against any of them.
 
-## 1. A just-opened Base UI overlay reads as invisible for one frame
+## 1. A just-opened overlay reads as invisible for one frame
 
-Base UI mounts the panel with `data-starting-style`.
+UI SDK mounts the panel with `data-starting-style`.
 It clears the attribute one frame later.
-During that frame, the panel computes to `opacity: 0`.
-A bare `toBeVisible()` fails on a perfectly mounted element.
-It is **not** a duration problem.
-The Playwright context already requests `reducedMotion: "reduce"`, and the media query matches.
+During that frame, the panel can compute to `opacity: 0`.
+A bare `toBeVisible()` then fails on a perfectly mounted element.
+It is **not** a duration problem: the attribute is a lifecycle marker.
 
-Forcing every duration to 1ms does not fix it. Use `expectSettledVisible` /
-`settledPopup()` from `webapp/src/stories/overlay.ts`.
+The story canvas makes that frame opaque (`webapp/.storybook/preview.tsx`).
+A story that opts back into real time with `withAnimationTime` does not get that.
+Neither does a browser test.
+There, use `expectSettledVisible` / `settledPopup()` from `webapp/src/stories/overlay.ts`.
 
 ## 2. `animation.finished` **rejects** when the animation is cancelled
 

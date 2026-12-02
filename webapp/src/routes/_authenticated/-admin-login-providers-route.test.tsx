@@ -227,7 +227,7 @@ function fillCreateForm(form: HTMLElement, registrationId: string) {
 	});
 }
 
-/** A closing dialog stays mounted for its exit transition, so open is Base UI's `data-open` state. */
+/** A closing dialog stays mounted for its exit transition, so open is UI SDK's `data-open` state. */
 function isOpen(name: string) {
 	return screen.queryByRole("dialog", { name })?.dataset.open !== undefined;
 }

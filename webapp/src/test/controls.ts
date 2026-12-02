@@ -2,7 +2,7 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
 /**
- * A closed Base UI select shows the *label* for its value, looked up from the options.
+ * A closed select shows the *label* for its value, which UI SDK looks up in the `items` on the root.
  *
  * When that lookup misses, the trigger falls back to printing the raw value — so asserting the label
  * is what tells a review form that offers "Pull or merge requests" apart from one that asks an admin
