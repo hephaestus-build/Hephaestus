@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnPartialDTO;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
@@ -71,10 +70,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     private final ConversationTimeline timeline = mock(ConversationTimeline.class);
     private final ConversationScopeFence scopeFence = mock(ConversationScopeFence.class);
-    private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final MentorAuthorization authorization = mock(MentorAuthorization.class);
     private final OwnerScope owners = mock(OwnerScope.class);
-    private final AtomicBoolean member = new AtomicBoolean(true);
     private final AtomicBoolean current = new AtomicBoolean(true);
     private static final ScopeStamp STAMP = new ScopeStamp(
             ACCOUNT, 3, ScopeStamp.NO_READER_POLICY, ScopeStamp.NO_GRANT, new AuthorityScope.Workspace(WORKSPACE, 5));
@@ -84,7 +81,6 @@ class ConversationLiveHubTest extends BaseUnitTest {
             mock(ConversationLedgerNotifications.class),
             timeline,
             scopeFence,
-            memberships,
             authorization,
             owners,
             TransactionOperations.withoutTransaction(),
@@ -104,7 +100,6 @@ class ConversationLiveHubTest extends BaseUnitTest {
             handoff.run();
             return true;
         });
-        when(memberships.holdActiveVisibleMember(WORKSPACE, ACCOUNT)).thenAnswer(call -> member.get());
         when(authorization.captureApp(eq(ACCOUNT), any(), eq(WORKSPACE)))
                 .thenAnswer(call -> current.get() ? Optional.of(STAMP) : Optional.empty());
         when(authorization.isCurrent(eq(STAMP), any())).thenAnswer(call -> current.get());
@@ -299,7 +294,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
-        member.set(false);
+        current.set(false);
         hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
                 WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(UUID.randomUUID())));
         hub.heartbeat();
@@ -349,16 +344,6 @@ class ConversationLiveHubTest extends BaseUnitTest {
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
         assertThat(emitter.frames()).isEmpty();
-    }
-
-    @Test
-    void shouldRefuseAStreamWhenTheMemberIsHidden() {
-        member.set(false);
-
-        assertThatThrownBy(() -> hub.subscribe(WORKSPACE, ACCOUNT, emitter))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
     @Test

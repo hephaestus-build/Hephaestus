@@ -689,8 +689,9 @@ The browser authenticates the stream with its cookie, and a native client with `
   When the stream opens, the server stamps the authority of the account (`MentorAuthorization.captureApp`).
   If the account cannot read the conversation, the stream request gets 404.
 - The server admits each frame on its own: each snapshot, each event, and each `ping`.
-  In the transaction that sends the frame, it rechecks the stamp (`MentorAuthorization.isCurrent`) and holds the visible membership of the account.
-  A hide does not change the authority generation of the workspace, so the membership check is necessary too.
+  In the transaction that sends the frame, it rechecks the stamp (`MentorAuthorization.isCurrent`).
+  The stamp needs an active account and a current membership in any role.
+  A member who hides their public activity keeps their access, so their stream stays open.
   The server takes these guards before the history lock, and keeps them until the frame is sent.
   Thus a revocation commits only after a frame that the server already admitted.
 - After a revocation, the server sends no frame and closes the stream.

@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerNotifications;
 import de.tum.cit.aet.hephaestus.conversation.ConversationReplica;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -107,7 +106,6 @@ public final class ConversationReplicaStreams {
                 mock(ConversationLedgerNotifications.class),
                 timeline,
                 beans.getBean(ConversationScopeFence.class),
-                beans.getBean(AccountMembershipQuery.class),
                 beans.getBean(MentorAuthorization.class),
                 beans.getBean(OwnerScope.class),
                 beans.getBean(TransactionTemplate.class),

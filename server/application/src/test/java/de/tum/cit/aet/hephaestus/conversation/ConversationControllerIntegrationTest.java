@@ -1002,6 +1002,29 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .returnResult(Void.class);
     }
 
+    /**
+     * B12: hiding one's public activity takes away no access (ADR 0051, ADR 0093), so a hidden member's stream opens and
+     * sends their frames, as the reads answer them.
+     */
+    @Test
+    void shouldStreamTheConversationOfAMemberWhoHidThemselves() throws IOException {
+        var main = main();
+        workspaceMembershipService.updateMemberVisibility(workspace.getId(), accountId(developer), true);
+        try (var socket = new Socket()) {
+            var reader = openLiveStream(socket);
+            assertThat(reader.readLine()).startsWith("data:");
+            assertThat(reader.readLine()).isEmpty();
+
+            entryService.append(
+                    workspace.getId(),
+                    main.getId(),
+                    ConversationLedgerFixtures.hephaestus("Words for a hidden member"));
+
+            assertThat(reader.readLine()).isEqualTo("event:entry");
+            assertThat(reader.readLine()).contains("Words for a hidden member");
+        }
+    }
+
     /** B12: a revocation that commits while a frame is on its way waits for that frame's transaction. */
     @Test
     void shouldMakeALeaveWaitForTheFrameThatItsStreamIsSending() throws Exception {

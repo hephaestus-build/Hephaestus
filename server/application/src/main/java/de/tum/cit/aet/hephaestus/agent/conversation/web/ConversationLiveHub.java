@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationScopeFence.Scope;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
@@ -62,10 +61,10 @@ import tools.jackson.databind.ObjectMapper;
  * stream's account bound as the owner of its transaction, and only for a developer who has a stream open here.
  *
  * <p>Every frame is admitted on its own (SCREEN-CONTRACTS-1.0 § 4). A stream stamps the account's authority when it opens
- * ({@link MentorAuthorization#captureApp}). The writer rechecks the stamp and the visible membership in the transaction
- * that sends each frame, before the history lock, and holds both guards through the send: a revocation commits only
- * after a frame that was already admitted. A frame after a revocation is never sent, and the stream closes. A hide does
- * not raise the workspace's generation, so the visible membership is checked too.
+ * ({@link MentorAuthorization#captureApp}): an active account and a current membership in any role. A member who chose
+ * to hide their public activity reads their conversation like any other. The writer rechecks the stamp in the
+ * transaction that sends each frame, before the history lock, and holds its guards through the send: a revocation
+ * commits only after a frame that was already admitted. A frame after a revocation is never sent, and the stream closes.
  */
 @Component
 @ConditionalOnServerRole
@@ -89,7 +88,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     private final ConversationLedgerNotifications notifications;
     private final ConversationTimeline timeline;
     private final ConversationScopeFence scopeFence;
-    private final AccountMembershipQuery memberships;
     private final MentorAuthorization authorization;
     private final OwnerScope owners;
     private final TransactionOperations transactions;
@@ -118,7 +116,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
             ConversationScopeFence scopeFence,
-            AccountMembershipQuery memberships,
             MentorAuthorization authorization,
             OwnerScope owners,
             PlatformTransactionManager transactionManager,
@@ -128,7 +125,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 notifications,
                 timeline,
                 scopeFence,
-                memberships,
                 authorization,
                 owners,
                 readOnly(transactionManager),
@@ -142,7 +138,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
             ConversationScopeFence scopeFence,
-            AccountMembershipQuery memberships,
             MentorAuthorization authorization,
             OwnerScope owners,
             TransactionOperations transactions,
@@ -153,7 +148,6 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         this.notifications = notifications;
         this.timeline = timeline;
         this.scopeFence = scopeFence;
-        this.memberships = memberships;
         this.authorization = authorization;
         this.owners = owners;
         this.transactions = transactions;
@@ -208,9 +202,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     SseEmitter subscribe(long workspaceId, long accountId, SseEmitter emitter) {
         // The app audience: no connection, and the account's history in the workspace as the container.
         Audience audience = new Audience(Transport.APP, null, "conversation:" + workspaceId + ":" + accountId, null);
-        ScopeStamp stamp = Objects.requireNonNull(admissions.execute(status -> authorization
-                        .captureApp(accountId, audience, workspaceId)
-                        .filter(captured -> memberships.holdActiveVisibleMember(workspaceId, accountId))))
+        ScopeStamp stamp = Objects.requireNonNull(
+                        admissions.execute(status -> authorization.captureApp(accountId, audience, workspaceId)))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (listening.compareAndSet(false, true)) {
             notifications.subscribe(this);
@@ -462,8 +455,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
      */
     private Delivery deliver(Stream stream, Event event) {
         return Objects.requireNonNull(admissions.execute(status -> {
-            if (!authorization.isCurrent(stream.stamp, stream.audience)
-                    || !memberships.holdActiveVisibleMember(stream.workspaceId, stream.accountId)) {
+            if (!authorization.isCurrent(stream.stamp, stream.audience)) {
                 return Delivery.REVOKED;
             }
             Long epoch = event.scopeEpoch();
