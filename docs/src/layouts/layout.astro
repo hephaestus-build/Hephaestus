@@ -16,6 +16,10 @@ interface Props {
 
 const { title, description = DESCRIPTION, canonical, markdown } = Astro.props;
 const base = BASE;
+// Earlier releases let a reader set the shared theme cookie from this site. This site ends it, so that
+// a reader who never opens the web app stops sending it too.
+const siteHost = new URL(SITE_URL).hostname;
+const sharedDomain = siteHost.split(".").slice(1).join(".");
 ---
 
 <html lang="en" transition:animate="none">
@@ -36,6 +40,12 @@ const base = BASE;
 		{canonical !== undefined && <link rel="canonical" href={`${SITE_URL}${canonical}`} />}
 		{markdown !== undefined && <link rel="alternate" type="text/markdown" href={markdown} />}
 		<link rel="icon" href={`${base}img/favicon.png`} />
+		<script is:inline define:vars={{ siteHost, sharedDomain }}>
+			if (location.hostname === siteHost) {
+				// oxlint-disable-next-line unicorn/no-document-cookie -- the Cookie Store API is not in every browser, and this write only ends a cookie.
+				document.cookie = `hephaestus-theme=; Path=/; Max-Age=0; Domain=${sharedDomain}; Secure`;
+			}
+		</script>
 		<ClientRouter />
 	</head>
 	<body class="flex min-h-screen flex-col">

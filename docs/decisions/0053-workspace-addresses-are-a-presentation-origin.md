@@ -130,6 +130,8 @@ The decision kept the theme in each origin's own storage.
 Thus, a person who switched from one workspace address to another, or to the docs site, saw the theme change.
 Felix asked that the light or dark choice follow the person across these hosts.
 
+[ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#amendment-of-2026-12-02-the-theme-cookie-is-host-only) later made the cookie host-only. This text records the decision of that time.
+
 The theme is now one preference on the registrable domain:
 
 - The `hephaestus-theme` cookie holds `light`, `dark` or `system`. The default is `system`.

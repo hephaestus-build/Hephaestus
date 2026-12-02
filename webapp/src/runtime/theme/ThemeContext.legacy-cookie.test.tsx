@@ -34,7 +34,7 @@ describe("ThemeProvider and the shared cookie of an earlier release", () => {
 		document.documentElement.className = "";
 	});
 
-	it("writes the stored choice again as a host-only cookie, so a person who never changes the theme stops sending the shared one", () => {
+	it("writes the stored choice again as a host-only cookie where the shared cookie can exist", () => {
 		setThemeCookie("dark");
 
 		expect(cookieWritesWhileMounting(true)).toStrictEqual([

@@ -65,6 +65,20 @@ describe("ThemeProvider", () => {
 		expect(paintedTheme()).toBe("dark");
 	});
 
+	// A host that no instance host contains can hold no shared cookie, so the stored choice stays as it is.
+	it("does not write a stored choice again where no shared cookie can exist", () => {
+		setThemeCookie("dark");
+		const writes: string[] = [];
+		vi.spyOn(document, "cookie", "set").mockImplementation((cookie) => {
+			writes.push(cookie);
+		});
+
+		render(<ThemeProvider defaultTheme="light" />);
+
+		expect(writes).toStrictEqual([]);
+		vi.restoreAllMocks();
+	});
+
 	it("neither reads nor writes the cookie when it is not persistent", () => {
 		setThemeCookie("dark");
 

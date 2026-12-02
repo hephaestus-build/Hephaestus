@@ -195,7 +195,8 @@ Earlier releases set the shared cookie.
 The web app ends the shared cookie with `Max-Age=0` on the instance host's domain.
 It does so when it loads and when a person chooses a theme.
 It then writes the host-only cookie with the stored choice.
-A person who never visits the app again keeps the shared cookie until it expires after one year.
+The docs site also ends it on each page load, for a reader who set it there and never opens the app.
+The app renews the host-only cookie for one year at each load, so it expires one year after the last visit.
 
 ## Revisit trigger
 

@@ -360,7 +360,7 @@ Sign-in and its cookies stay on the instance host.
 The web app asks for no cookie choice, because it sets no optional cookie.
 The theme is one cookie, `hephaestus-theme`, on the instance host only (`SameSite=Lax`, and `Secure` on HTTPS).
 No other host receives it, and the documentation site keeps its own choice in the browser's local storage.
-It is a strictly necessary preference cookie that the reader sets, and it expires after one year.
+It is a strictly necessary preference cookie that the reader sets, and it expires one year after the reader last opened the web app.
 
 Releases before this one set it for the instance host and the hosts under it.
 The web app ends that cookie the next time it loads.
@@ -372,6 +372,6 @@ Name it in the notice.
 ```md
 A workspace can have its own address, such as [team.example.org], which redirects to [example.org].
 Sign-in and its cookies stay on [example.org]. [example.org] sets one
-strictly necessary cookie, hephaestus-theme, that remembers your light or dark mode for one year.
+strictly necessary cookie, hephaestus-theme, that remembers your light or dark mode for one year after your last visit.
 [If a proxy or CDN serves these addresses: its provider, role and transfer basis.]
 ```
