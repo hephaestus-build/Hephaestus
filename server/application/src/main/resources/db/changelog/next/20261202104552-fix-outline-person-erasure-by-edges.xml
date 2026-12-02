@@ -7,14 +7,14 @@
             <columnExists tableName="connection" columnName="instance_key"/>
             <columnExists tableName="conversation_entry" columnName="payload"/>
         </preConditions>
-        <comment>Wrong rows: a conversation turn from before v1.0.0-rc.20 holds tool results that can copy Outline documents (read, bash, load_context, fetch_context), and no outline_context. A person's erasure selects such a turn by the Outline instance and team in outline_context, because no document row binds it, so the erasure cannot find it and the earlier release refused the erasure instead. Nothing writes these rows again: the server no longer writes outline_context, and new turns bind their documents to their basis. The step sets outline_context to every Outline (origin, team) of the turn's workspace. A workspace without an Outline connection has nothing to set; its Outline content went with the disconnect. A redacted tool result counts too, because the turn's answers can still hold what it read. The earlier release reads these rows the same way.</comment>
+        <comment>Wrong rows: a conversation turn from before v1.0.0-rc.20 holds tool results that can copy Outline documents (read, bash, load_context, fetch_context), and no outline_context. A person's erasure selects such a turn by the Outline instance and team in outline_context, because no document row binds it, so the erasure cannot find it and the earlier release refused the erasure instead. Nothing writes these rows again: the server no longer writes outline_context, and new turns bind their documents to their basis. The step sets outline_context to every Outline (origin, team) of the turn's workspace. A connection without a team key names the team as an empty string, as the earlier release recorded it. A workspace without an Outline connection has nothing to set; its Outline content went with the disconnect. A redacted tool result counts too, because the turn's answers can still hold what it read. The earlier release reads these rows the same way.</comment>
         <sql splitStatements="false"><![CDATA[
 UPDATE public.conversation_turn t
    SET outline_context = s.sources
   FROM (SELECT c.workspace_id,
-               jsonb_agg(DISTINCT jsonb_build_object('origin', c.outline_origin, 'team', c.instance_key)) AS sources
+               jsonb_agg(DISTINCT jsonb_build_object('origin', c.outline_origin, 'team', COALESCE(c.instance_key, ''))) AS sources
           FROM public.connection c
-         WHERE c.kind = 'OUTLINE' AND c.outline_origin IS NOT NULL AND c.instance_key IS NOT NULL
+         WHERE c.kind = 'OUTLINE' AND c.outline_origin IS NOT NULL
          GROUP BY c.workspace_id) s
  WHERE t.workspace_id = s.workspace_id
    AND t.outline_context IS NULL

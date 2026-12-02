@@ -44,7 +44,9 @@ class OutlineContextBackfillMigrationTest {
             VALUES(978301,978001,'OUTLINE','team-a','ACTIVE',
                 '{"type":"OUTLINE","serverUrl":"https://wiki.example.test"}','https://wiki.example.test'),
               (978302,978001,'OUTLINE','team-b','SUSPENDED',
-                '{"type":"OUTLINE","serverUrl":"https://docs.example.test"}','https://docs.example.test');
+                '{"type":"OUTLINE","serverUrl":"https://docs.example.test"}','https://docs.example.test'),
+              (978303,978001,'OUTLINE',NULL,'ACTIVE',
+                '{"type":"OUTLINE","serverUrl":"https://notes.example.test"}','https://notes.example.test');
             """);
         endedTurn(owner, QUIET, "00000000-0000-0000-0000-000000978158", 2);
         endedTurn(owner, NAMED, "00000000-0000-0000-0000-000000978258", 3);
@@ -64,8 +66,11 @@ class OutlineContextBackfillMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
 
             assertThat(PracticeMigrationFixture.column(owner, sources(COPYING)))
-                    .as("the copying turn names every Outline instance and team of its workspace")
-                    .containsExactly("https://docs.example.test team-b", "https://wiki.example.test team-a");
+                    .as("the copying turn names every Outline instance and team of its workspace, an empty team too")
+                    .containsExactly(
+                            "https://docs.example.test team-b",
+                            "https://notes.example.test ",
+                            "https://wiki.example.test team-a");
             assertThat(PracticeMigrationFixture.column(
                             owner, "SELECT outline_context IS NULL FROM conversation_turn WHERE id='" + QUIET + "'"))
                     .as("a turn whose results copy no one's data names nothing")

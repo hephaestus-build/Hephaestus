@@ -123,7 +123,9 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
     private void erase(IntegrationRef ref, boolean eraseReaders) {
         // The documents are locked and, outside a purge, their readers erased first, under the workspace's context
         // fence. The results and feedback derived from them go next, while the items they name still exist, so a
-        // disconnect erases the same rows as a workspace purge (ADR 0024).
+        // disconnect erases the same rows as a workspace purge (ADR 0024). The registrations come before the documents,
+        // as a mirror write shares one before it writes a document.
+        outlineCollectionRepository.lockWorkspaceForRemoval(ref.workspaceId());
         List<Long> documents = eraseReaders
                 ? documentErasure.lockAndAnnounceWorkspace(ref.workspaceId())
                 : documentErasure.lockWorkspace(ref.workspaceId());

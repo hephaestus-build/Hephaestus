@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.integration.outline.domain;
 
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.MirrorState;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection.SyncStatus;
+import jakarta.persistence.QueryHint;
 import java.util.List;
 import java.util.Optional;
+import org.hibernate.jpa.HibernateHints;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 
 /**
@@ -42,9 +45,20 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
             @Param("collectionId") String collectionId);
 
     /**
-     * Shares the registration of the collection a mirror write puts a document in, after the write fence and before the
-     * document. Empty when the collection is not registered, or a removal deleted it while this waited.
+     * Locks every registration of the workspace, in id order, before a disconnect or a purge locks its documents
+     * ({@link #lockForRemoval}).
      */
+    @Query(value = """
+            SELECT id FROM outline_collection WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE
+            """, nativeQuery = true)
+    List<Long> lockWorkspaceForRemoval(@Param("workspaceId") long workspaceId);
+
+    /**
+     * Shares the registration of the collection a mirror write puts a document in, after the write fence and before the
+     * document. Empty when the collection is not registered, or a removal deleted it while this waited. The query does
+     * not flush: the caller has changed the document, and a flush now would lock its row before the registration.
+     */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(value = """
             SELECT id FROM outline_collection
             WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND collection_id = :collectionId
