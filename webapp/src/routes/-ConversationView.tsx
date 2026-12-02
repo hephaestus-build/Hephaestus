@@ -126,7 +126,8 @@ interface ConversationAccess {
 export interface MainConversationProps extends ConversationAccess {
 	place: ConversationPlace;
 	livePaused: boolean;
-	threads: TimelineThreads;
+	/** Threads to open beside the conversation; none in the person's own place. */
+	threads?: TimelineThreads;
 	/** The page the developer asks from, sent with each message while the chip stays. */
 	pageContext?: { label: string; chip: ReactNode };
 	/**
@@ -135,6 +136,8 @@ export interface MainConversationProps extends ConversationAccess {
 	 */
 	attachablePage?: { name: string };
 	jumpTo?: string;
+	/** The turn whose question comes into view once it is loaded, as **Open in app** names it. */
+	jumpToTurn?: string;
 	/** The Hephaestus panel was just opened, so its composer takes focus. */
 	focusComposer?: boolean;
 	/** The palette asked to focus the main composer. */
@@ -149,6 +152,7 @@ export function MainConversation({
 	pageContext,
 	attachablePage,
 	jumpTo,
+	jumpToTurn,
 	focusComposer = false,
 	focusRequest = 0,
 }: MainConversationProps) {
@@ -164,6 +168,10 @@ export function MainConversation({
 	useMarkConversationRead(place);
 	const stoppable = stoppableTurn(state);
 	const draftKey = mainConversationDraftKey(place);
+	const question =
+		state.status === "ready" && jumpToTurn !== undefined
+			? state.entries.find((entry) => entry.kind === "USER" && entry.turnId === jumpToTurn)?.id
+			: undefined;
 	const drafting = useHasDraft(draftKey);
 	const [exampleFocusRequest, setExampleFocusRequest] = useState(0);
 	// Each question chooses again: the page goes only with the question it was attached to.
@@ -183,7 +191,7 @@ export function MainConversation({
 				onCopy={copy}
 				threads={threads}
 				livePaused={livePaused}
-				jumpTo={jumpTo}
+				jumpTo={jumpTo ?? question}
 				carriedPages={carriedPages}
 				actions={offeredActions(actions, canAsk, support?.open)}
 				empty={emptyConversation(canAsk, drafting ? undefined : askExample)}

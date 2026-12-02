@@ -32,7 +32,11 @@ beforeAll(async () => {
 function serve(...fakes: ConversationFake[]) {
 	server.use(
 		http.get("*/workspaces", () =>
-			HttpResponse.json(fakes.map(({ workspaceSlug }) => workspaceListItem(workspaceSlug))),
+			HttpResponse.json(
+				fakes.flatMap(({ workspaceSlug }) =>
+					workspaceSlug === undefined ? [] : [workspaceListItem(workspaceSlug)],
+				),
+			),
 		),
 		http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags())),
 		http.get("*/workspaces/:workspaceSlug/members/me", () => HttpResponse.json(ownMembership())),
@@ -1384,6 +1388,41 @@ it("shows why a turn failed after Hephaestus wrote part of its answer, and asks 
 		expect(fake.submissions.map(({ text }) => text)).toStrictEqual(["How did my week go?"]),
 	);
 });
+
+it.each([
+	{ asked: "from a page", pageContext: "Teams" },
+	{ asked: "from no page", pageContext: undefined },
+])(
+	"asks a failed question again $asked after a reload, with one new request id",
+	async ({ pageContext }) => {
+		const fake = new ConversationFake();
+		const turn = fake.addTurn({
+			status: "FAILED",
+			error: "The AI model stopped responding. Try again.",
+		});
+		const asked = fake.add({
+			kind: "USER",
+			text: "Who is on my team?",
+			turnId: turn.id,
+			turnStatus: "FAILED",
+			turnError: "The AI model stopped responding. Try again.",
+			requestId: turn.requestId,
+			...(pageContext === undefined ? {} : { pageContext }),
+		});
+		serve(fake);
+
+		// A fresh load of the conversation page: nothing of the first send is left on this device.
+		renderRouteAtWithRouter("/w/acme/conversation");
+		await screen.findByText("The AI model stopped responding. Try again.", {}, ROUTE_RENDER_WAIT);
+		await userEvent.click(screen.getByRole("button", { name: /^Try again \(/u }));
+
+		await waitFor(() => expect(fake.submissions).toHaveLength(1));
+		const [again] = fake.submissions;
+		expect(again?.text).toBe("Who is on my team?");
+		expect(again?.pageContext).toBe(pageContext);
+		expect(again?.requestId).not.toBe(asked.requestId);
+	},
+);
 
 it("reads the conversation again when a reconnect's snapshot is ahead of it", async () => {
 	const fake = new ConversationFake();

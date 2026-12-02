@@ -21,6 +21,7 @@ import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedIntegrationsRouteImport } from './routes/_authenticated/integrations'
+import { Route as AuthenticatedMentorRouteImport } from './routes/_authenticated/mentor'
 import { Route as AuthenticatedOurWorkRouteImport } from './routes/_authenticated/our-work'
 import { Route as AuthenticatedProductFeedbackRouteImport } from './routes/_authenticated/product-feedback'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
@@ -148,6 +149,11 @@ const AuthenticatedIntegrationsRoute =
     path: '/integrations',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedMentorRoute = AuthenticatedMentorRouteImport.update({
+  id: '/mentor',
+  path: '/mentor',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedOurWorkRoute = AuthenticatedOurWorkRouteImport.update({
   id: '/our-work',
   path: '/our-work',
@@ -547,6 +553,7 @@ export interface FileRoutesByFullPath {
   '/usage': typeof UsageRoute
   '/admin': typeof AuthenticatedAdminRouteWithChildren
   '/integrations': typeof AuthenticatedIntegrationsRoute
+  '/mentor': typeof AuthenticatedMentorRoute
   '/our-work': typeof AuthenticatedOurWorkRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -625,6 +632,7 @@ export interface FileRoutesByTo {
   '/unsubscribe': typeof UnsubscribeRoute
   '/usage': typeof UsageRoute
   '/integrations': typeof AuthenticatedIntegrationsRoute
+  '/mentor': typeof AuthenticatedMentorRoute
   '/our-work': typeof AuthenticatedOurWorkRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/settings': typeof AuthenticatedSettingsRoute
@@ -699,6 +707,7 @@ export interface FileRoutesById {
   '/usage': typeof UsageRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRouteWithChildren
   '/_authenticated/integrations': typeof AuthenticatedIntegrationsRoute
+  '/_authenticated/mentor': typeof AuthenticatedMentorRoute
   '/_authenticated/our-work': typeof AuthenticatedOurWorkRoute
   '/_authenticated/product-feedback': typeof AuthenticatedProductFeedbackRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
@@ -780,6 +789,7 @@ export interface FileRouteTypes {
     | '/usage'
     | '/admin'
     | '/integrations'
+    | '/mentor'
     | '/our-work'
     | '/product-feedback'
     | '/settings'
@@ -858,6 +868,7 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/usage'
     | '/integrations'
+    | '/mentor'
     | '/our-work'
     | '/product-feedback'
     | '/settings'
@@ -931,6 +942,7 @@ export interface FileRouteTypes {
     | '/usage'
     | '/_authenticated/admin'
     | '/_authenticated/integrations'
+    | '/_authenticated/mentor'
     | '/_authenticated/our-work'
     | '/_authenticated/product-feedback'
     | '/_authenticated/settings'
@@ -1101,6 +1113,13 @@ declare module '@tanstack/react-router' {
       path: '/integrations'
       fullPath: '/integrations'
       preLoaderRoute: typeof AuthenticatedIntegrationsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/mentor': {
+      id: '/_authenticated/mentor'
+      path: '/mentor'
+      fullPath: '/mentor'
+      preLoaderRoute: typeof AuthenticatedMentorRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/our-work': {
@@ -1806,6 +1825,7 @@ const AuthenticatedWWorkspaceSlugRouteRouteWithChildren =
 interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRouteWithChildren
   AuthenticatedIntegrationsRoute: typeof AuthenticatedIntegrationsRoute
+  AuthenticatedMentorRoute: typeof AuthenticatedMentorRoute
   AuthenticatedOurWorkRoute: typeof AuthenticatedOurWorkRoute
   AuthenticatedProductFeedbackRoute: typeof AuthenticatedProductFeedbackRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
@@ -1820,6 +1840,7 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRouteWithChildren,
   AuthenticatedIntegrationsRoute: AuthenticatedIntegrationsRoute,
+  AuthenticatedMentorRoute: AuthenticatedMentorRoute,
   AuthenticatedOurWorkRoute: AuthenticatedOurWorkRoute,
   AuthenticatedProductFeedbackRoute: AuthenticatedProductFeedbackRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,

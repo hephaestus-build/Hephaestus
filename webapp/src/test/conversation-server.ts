@@ -51,12 +51,19 @@ export class ConversationFake {
 	lastReadAt: string | undefined;
 	scopeEpoch = 0;
 	readonly pageSize: number;
-	readonly workspaceSlug: string;
+	/** The workspace whose conversation this is, or `undefined` for the person's own place. */
+	readonly workspaceSlug: string | undefined;
 	private ids = 0;
 
-	constructor(workspaceSlug = "acme", { pageSize = 50 } = {}) {
-		this.workspaceSlug = workspaceSlug;
+	/** `null` is the person's own place; a default parameter would turn `undefined` into "acme". */
+	constructor(workspaceSlug: string | null = "acme", { pageSize = 50 } = {}) {
+		this.workspaceSlug = workspaceSlug ?? undefined;
 		this.pageSize = pageSize;
+	}
+
+	/** The person's own place: no workspace, no threads and no read marker. */
+	static personal(options: { pageSize?: number } = {}): ConversationFake {
+		return new ConversationFake(null, options);
 	}
 
 	private nextId(prefix: string): string {
@@ -155,9 +162,25 @@ export class ConversationFake {
 	}
 
 	handlers() {
-		const base = `*/workspaces/${this.workspaceSlug}/conversation`;
-		return [
+		const base =
+			this.workspaceSlug === undefined
+				? "*/user/conversation"
+				: `*/workspaces/${this.workspaceSlug}/conversation`;
+		const own = [
 			http.get(base, () => this.read(this.conversation())),
+			http.get(`${base}/entries`, ({ request }) =>
+				this.read(this.page(this.scope(undefined), beforeOf(request))),
+			),
+			http.get<{ turnId: string }>(`${base}/turns/:turnId`, ({ params }) => {
+				const turn = this.turns.find(({ id }) => id === params.turnId);
+				return turn ? HttpResponse.json(turn) : HttpResponse.json({ status: 404 }, { status: 404 });
+			}),
+		];
+		if (this.workspaceSlug === undefined) {
+			return [...own, ...this.writes(base)];
+		}
+		return [
+			...own,
 			http.put<PathParams, { at: string }>(`${base}/read`, async ({ request }) => {
 				const { at } = await request.json();
 				// The server keeps the later time.
@@ -166,9 +189,6 @@ export class ConversationFake {
 				}
 				return HttpResponse.json({ lastReadAt: this.lastReadAt });
 			}),
-			http.get(`${base}/entries`, ({ request }) =>
-				this.read(this.page(this.scope(undefined), beforeOf(request))),
-			),
 			http.get<{ entryId: string }>(`${base}/entries/:entryId/thread`, ({ params, request }) => {
 				const parent = this.entries.find(({ id }) => id === params.entryId);
 				if (!parent || parent.parentEntryId !== undefined) {
@@ -180,6 +200,13 @@ export class ConversationFake {
 					replies: this.page(this.scope(parent.id), beforeOf(request)),
 				} satisfies Wire<ConversationThread>);
 			}),
+			...this.writes(base),
+		];
+	}
+
+	/** The writes, the same on both mounts. */
+	private writes(base: string) {
+		return [
 			http.post<PathParams, ConversationTurnRequest>(`${base}/turns`, async ({ request }) => {
 				const body = await request.json();
 				this.submissions.push(body);
@@ -194,6 +221,7 @@ export class ConversationFake {
 					requestId: body.requestId,
 					turnId: turn.id,
 					...(body.parentEntryId === undefined ? {} : { parentEntryId: body.parentEntryId }),
+					...(body.pageContext === undefined ? {} : { pageContext: body.pageContext }),
 				});
 				return HttpResponse.json({ turn, question: stored } satisfies Wire<ConversationSubmission>);
 			}),

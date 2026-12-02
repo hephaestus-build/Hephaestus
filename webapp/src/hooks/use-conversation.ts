@@ -375,9 +375,13 @@ export function useConversationActions(place: ConversationPlace): ConversationAc
 	return {
 		send,
 		ask: {
-			onTryAgain: (question) => {
-				send(question.text, { parentEntryId: question.parentEntryId });
-			},
+			// The same question from the same page: the stored question keeps the page it was asked from,
+			// so a retry after a reload, from another page, still sends it.
+			onTryAgain: (question) =>
+				send(question.text, {
+					parentEntryId: question.parentEntryId,
+					pageContext: question.pageContext,
+				}),
 			onRetrySend: (requestId) => {
 				const request = queryClient
 					.getMutationCache()
