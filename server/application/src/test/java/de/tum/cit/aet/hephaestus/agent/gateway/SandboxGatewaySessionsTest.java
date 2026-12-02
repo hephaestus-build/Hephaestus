@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.sandbox.SandboxWorkspaceManager.InputArchive;
 import de.tum.cit.aet.hephaestus.core.ControlledClock;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -78,10 +79,12 @@ class SandboxGatewaySessionsTest {
     @Test
     void shouldRetryTheSameFrozenArchiveAndRemoveItWhenCustodyEnds() throws Exception {
         UUID id = UUID.randomUUID();
-        Path archive = Files.writeString(temporary.resolve("input.tar"), "frozen workspace");
-        var session = sessions.register(id, archive);
+        Path archive = Files.writeString(temporary.resolve("input.tar.gz"), "frozen workspace");
+        long tarBytes = 1024;
+        var session = sessions.register(id, new InputArchive(archive, tarBytes));
         try (session) {
             assertThat(session.inputBytes()).isEqualTo(Files.size(archive));
+            assertThat(session.byteBudget()).isEqualTo(tarBytes);
             try (var first = session.download();
                     var second = session.download()) {
                 assertThat(first.readAllBytes()).isEqualTo(second.readAllBytes());
@@ -98,10 +101,13 @@ class SandboxGatewaySessionsTest {
     }
 
     @Test
-    void shouldRefuseAnArchiveAboveTheWorkspaceBudget() throws Exception {
-        Path archive = Files.writeString(temporary.resolve("input.tar"), "too large");
+    void shouldRefuseAnArchiveWhenItsCompressedOrUncompressedSizeExceedsTheWorkspaceBudget() throws Exception {
+        Path large = Files.writeString(temporary.resolve("large.tar.gz"), "too large");
+        Path small = Files.writeString(temporary.resolve("small.tar.gz"), "tiny");
         var bounded = new SandboxGatewaySessions(4);
-        assertThatThrownBy(() -> bounded.register(UUID.randomUUID(), archive))
+        assertThatThrownBy(() -> bounded.register(UUID.randomUUID(), new InputArchive(large, 4)))
+                .isInstanceOf(WorkspaceBudgetExceededException.class);
+        assertThatThrownBy(() -> bounded.register(UUID.randomUUID(), new InputArchive(small, 5)))
                 .isInstanceOf(WorkspaceBudgetExceededException.class);
         assertThat(bounded.jobIds()).isEmpty();
     }

@@ -7,11 +7,14 @@ import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.GZIPInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.junit.jupiter.api.Tag;
@@ -32,36 +35,42 @@ class SandboxWorkspaceArchiveIdentityTest {
     void shouldWriteTheSameBytesForTheSameInputsOnAnotherReplica() throws Exception {
         // Replica A: the inputs in one order, its checkout files written first, at one time.
         Path checkoutA = checkout(temporary.resolve("a"), List.of("src/B.java", "src/A.java", "README.md"), 1_000);
-        Path archiveA = new SandboxWorkspaceManager()
-                .createInputTar(
+        var archiveA = new SandboxWorkspaceManager()
+                .createInputArchive(
                         temporary.resolve("spool-a"),
                         ordered("inputs/z.json", "inputs/a.json"),
                         Map.of(),
                         List.of(new EvidenceDirectory("repos/reviewed/", checkoutA)));
         // Replica B: the same inputs in the other order, its checkout written in another order and at another time.
         Path checkoutB = checkout(temporary.resolve("b"), List.of("README.md", "src/A.java", "src/B.java"), 9_000);
-        Path archiveB = new SandboxWorkspaceManager()
-                .createInputTar(
+        var archiveB = new SandboxWorkspaceManager()
+                .createInputArchive(
                         temporary.resolve("spool-b"),
                         ordered("inputs/a.json", "inputs/z.json"),
                         Map.of(),
                         List.of(new EvidenceDirectory("repos/reviewed/", checkoutB)));
 
-        assertThat(Files.readAllBytes(archiveB)).isEqualTo(Files.readAllBytes(archiveA));
+        byte[] bytesA = Files.readAllBytes(archiveA.path());
+        byte[] bytesB = Files.readAllBytes(archiveB.path());
+        assertThat(bytesB).isEqualTo(bytesA);
+        var sha256 = MessageDigest.getInstance("SHA-256");
+        assertThat(sha256.digest(bytesB)).isEqualTo(sha256.digest(bytesA));
+        assertThat(Arrays.copyOfRange(bytesA, 4, 10))
+                .containsExactly((byte) 0, (byte) 0, (byte) 0, (byte) 0, (byte) 4, (byte) 0xff);
     }
 
     @Test
     void shouldRecordNoTimeHostUserOrOrderOfItsOwn() throws Exception {
         Path checkout = checkout(temporary.resolve("c"), List.of("src/B.java", "src/A.java"), 5_000);
-        Path archive = new SandboxWorkspaceManager()
-                .createInputTar(
+        var archive = new SandboxWorkspaceManager()
+                .createInputArchive(
                         temporary.resolve("spool"),
                         ordered("inputs/z.json", "inputs/a.json"),
                         Map.of(),
                         List.of(new EvidenceDirectory("repos/reviewed/", checkout)));
 
         List<String> names = new ArrayList<>();
-        try (var tar = new TarArchiveInputStream(Files.newInputStream(archive))) {
+        try (var tar = new TarArchiveInputStream(new GZIPInputStream(Files.newInputStream(archive.path())))) {
             TarArchiveEntry entry;
             while ((entry = tar.getNextEntry()) != null) {
                 names.add(entry.getName());

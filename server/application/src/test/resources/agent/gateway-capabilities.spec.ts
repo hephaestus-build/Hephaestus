@@ -27,7 +27,7 @@ void test("capability discovery honours a busy wait and keeps the same claim", a
 		calls += 1;
 		return calls === 1
 			? new Response(null, { status: 503, headers: { "retry-after": "2" } })
-			: Response.json({ protocolVersion: 3, workspaceByteBudget: 1024 });
+			: Response.json({ protocolVersion: 4, workspaceByteBudget: 1024 });
 	});
 	const result = discoverCapabilities(
 		"http://gateway.invalid/runtime",

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { createGunzip } from "node:zlib";
 
 import {
 	discoverCapabilities,
@@ -24,8 +25,8 @@ import { parseProxyClaim } from "./pi-provider.ts";
 export const EXIT_WORKSPACE_UNPREPARED = 44;
 
 /**
- * A cause that another attempt meets again: an archive past its budget or without a valid length, one that tar refuses,
- * or a change view that fails. A signal or a process that could not start says nothing about the archive: it retries.
+ * A cause that another attempt meets again: an archive past its budget, corrupt gzip or tar, or a change view that fails.
+ * A signal or a process that could not start says nothing about the archive: it retries.
  */
 export class WorkspaceUnpreparedError extends Error {
 	override name = "WorkspaceUnpreparedError";
@@ -49,7 +50,7 @@ async function* withinBudget(
 	}
 }
 
-/** Download a complete archive before extraction, so a broken transfer leaves no partial workspace. */
+/** Stage a complete, validated tar before extraction, so a broken transfer leaves no partial workspace. */
 export async function downloadWorkspace(
 	endpoint: string,
 	headers: Readonly<Record<string, string>>,
@@ -70,7 +71,6 @@ export async function downloadWorkspace(
 			const length = response.headers.get("content-length");
 			const expected = length !== null && /^[0-9]+$/u.test(length) ? Number(length) : Number.NaN;
 			if (!Number.isSafeInteger(expected) || expected <= 0 || expected > budget) {
-				retryable = false;
 				await response.body.cancel();
 				throw new WorkspaceUnpreparedError(
 					expected > budget
@@ -83,15 +83,19 @@ export async function downloadWorkspace(
 				await pipeline(
 					response.body,
 					(chunks: AsyncIterable<Uint8Array>) => withinBudget(chunks, budget, transferred),
+					createGunzip(),
+					(chunks: AsyncIterable<Uint8Array>) => withinBudget(chunks, budget, { bytes: 0 }),
 					createWriteStream(archive),
 					{ signal },
 				);
 			} catch (error) {
-				if (transferred.bytes > budget) {
-					retryable = false;
-					throw new WorkspaceUnpreparedError("Workspace exceeded its advertised byte budget", {
-						cause: error,
-					});
+				if (
+					transferred.bytes === expected &&
+					error instanceof Error &&
+					"code" in error &&
+					(error.code === "Z_DATA_ERROR" || error.code === "Z_BUF_ERROR")
+				) {
+					throw new WorkspaceUnpreparedError("Workspace gzip stream is corrupt", { cause: error });
 				}
 				throw error;
 			}
@@ -100,7 +104,11 @@ export async function downloadWorkspace(
 			}
 			return;
 		} catch (error) {
-			if (!retryable || attempt === DOWNLOAD_ATTEMPTS) {
+			if (
+				error instanceof WorkspaceUnpreparedError ||
+				!retryable ||
+				attempt === DOWNLOAD_ATTEMPTS
+			) {
 				throw error;
 			}
 			console.error(`workspace download attempt ${attempt} failed: ${String(error)}`);

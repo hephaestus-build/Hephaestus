@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.agent.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.sandbox.SandboxWorkspaceManager.InputArchive;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.core.auth.ratelimit.BucketResolver;
@@ -570,7 +571,7 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         UUID job = UUID.randomUUID();
         String token = reason + "-job-token";
         when(jwtVerifier.verify(token)).thenThrow(new AttemptTokenInvalidException("job token " + reason, reason));
-        var review = sessions.register(job, Files.createFile(directory.resolve("input.tar")));
+        var review = sessions.register(job, new InputArchive(Files.createFile(directory.resolve("input.tar.gz")), 0));
         try (review) {
             assertThat(sessions.jobIds()).containsExactly(job);
             for (String suffix : List.of("", "/workspace")) {

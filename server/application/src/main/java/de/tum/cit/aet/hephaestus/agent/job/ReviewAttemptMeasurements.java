@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -179,7 +178,7 @@ public class ReviewAttemptMeasurements {
                         throw new StaleRunException(run.fence());
                     }
                     try {
-                        Path input = workspaces.createInputTar(
+                        var input = workspaces.createInputArchive(
                                 evidenceFiles.archiveDirectory(job),
                                 spec.inputFiles(),
                                 spec.inputFilesOnDisk(),
@@ -201,7 +200,7 @@ public class ReviewAttemptMeasurements {
                             transferred = true;
                             return retained;
                         } catch (IOException | RuntimeException failure) {
-                            Files.deleteIfExists(input);
+                            Files.deleteIfExists(input.path());
                             throw failure;
                         }
                     } catch (IOException failure) {

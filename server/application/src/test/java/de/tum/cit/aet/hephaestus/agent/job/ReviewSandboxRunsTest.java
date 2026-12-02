@@ -174,7 +174,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 null);
         var spec = mock(SandboxSpec.class);
         when(spec.workDeadline()).thenReturn(Instant.now().plusSeconds(600));
-        when(workspaces.createInputTar(any(), anyMap(), anyMap(), anyList())).thenReturn(archive);
+        when(workspaces.createInputArchive(any(), anyMap(), anyMap(), anyList()))
+                .thenReturn(new SandboxWorkspaceManager.InputArchive(archive, 1024));
         var runtime = new ReviewSandboxRuns(
                 mock(ReviewJobClaimService.class),
                 custody,

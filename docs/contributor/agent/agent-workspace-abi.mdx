@@ -44,6 +44,15 @@ A folder path alone is not authorization or durable proof.
 The [source contract](../item-source-contract.mdx) owns capture-state meaning.
 The [runtime guide](../practice-review-runtime.mdx) owns execution and retry.
 
+## Workspace transfer
+
+The review gateway serves a gzip-compressed tar at `GET runtime/workspace` with media type `application/gzip`.
+The server stores the compressed archive with the frozen attempt.
+It sorts tar entries by path, clears their times and host user names, and fixes the gzip header and compression level.
+A replica that rebuilds the same frozen inputs uses the same archive bytes.
+The initializer checks the compressed `Content-Length` and applies the advertised workspace byte budget to both the transfer and the decoded tar.
+It checks the gzip stream before extracting any files.
+
 ## Practice inputs
 
 Each practice gets one `<slug>.inputs.json` record.

@@ -97,7 +97,7 @@ export interface GatewayCapabilities {
 	workspaceByteBudget: number;
 }
 
-const PROTOCOL_VERSION = 3;
+const PROTOCOL_VERSION = 4;
 
 const LIMIT_WAIT_MS = 1000;
 

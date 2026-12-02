@@ -103,6 +103,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
+import java.util.zip.GZIPInputStream;
 import org.eclipse.jgit.api.Git;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -565,15 +566,16 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         try {
             try (var captured = server.capture(job)) {
                 record(job, captured, null);
-                archive = new SandboxWorkspaceManager()
-                        .createInputTar(
+                var input = new SandboxWorkspaceManager()
+                        .createInputArchive(
                                 server.files.archiveDirectory(job),
                                 Map.of(),
                                 captured.filesOnDisk(),
                                 captured.directories());
+                archive = input.path();
                 assertThat(archive).startsWith(server.folder(job));
-                var session = sessions.register(job.getId(), archive);
-                try (var download = session.download()) {
+                var session = sessions.register(job.getId(), input);
+                try (var download = new GZIPInputStream(session.download())) {
                     assertThat(download.readAllBytes()).containsSequence(SOURCE.getBytes(StandardCharsets.UTF_8));
                 }
                 server.catalog.eraseJobEvidence(Set.of(job.getId()));
