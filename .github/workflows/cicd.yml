@@ -1717,8 +1717,7 @@ jobs:
           APPLICATION_IMAGE: ghcr.io/hephaestus-build/server@${{ steps.images.outputs.server-digest }}
         run: |
           set -euo pipefail
-          docker pull "$IMAGE"
-          docker pull "$APPLICATION_IMAGE"
+          node scripts/pull-images.ts "$IMAGE" "$APPLICATION_IMAGE"
           node scripts/sandbox-security.ts --image "$IMAGE" --application-image "$APPLICATION_IMAGE" --report "$RUNNER_TEMP/sandbox-security.json"
 
       # The checked-out ref can predate upload-artifact-retry, so the action comes from this workflow's commit.
