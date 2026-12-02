@@ -359,10 +359,12 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             WITHDRAW_PROOF,
                             SLACK + "shouldFailUnsentFeedbackEvenWhenItsQuestionOrSlackDestinationIsGone",
-                            SLACK + "shouldRemoveAnUnknownOutcomeWhenRedactionCommitsDuringItsSettlement"),
+                            SLACK + "shouldRemoveAnUnknownOutcomeWhenRedactionCommitsDuringItsSettlement",
+                            SLACK + "shouldSendNothingWhenTheDeveloperDeletesAMessageThatTheWaitingAnswerRead"),
                     "A post that ended with an unknown outcome goes in a transaction of its own, after the cause"
-                            + " commits. Gap, owned by #5272: a redaction of the answer that commits after the lane read"
-                            + " it and before the send admission does not stop the send."),
+                            + " commits. A delete of an earlier message redacts the waiting reply's answer that read it,"
+                            + " in the tree that the send admission shares, so the admission refuses and the reply is"
+                            + " withdrawn."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.SLACK_POST,
