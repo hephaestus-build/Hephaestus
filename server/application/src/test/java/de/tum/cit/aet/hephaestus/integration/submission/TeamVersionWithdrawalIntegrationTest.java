@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -207,12 +208,14 @@ class TeamVersionWithdrawalIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseACallerWithoutAnAccount() {
+        String csrf = TestAuthUtils.fetchCsrfToken(client);
         client.delete()
                 .uri(
                         "/workspaces/{slug}/team-projects/{team}/versions/{version}",
                         course.getWorkspaceSlug(),
                         team,
                         version.versionId())
+                .headers(TestAuthUtils.withCsrf(csrf))
                 .exchange()
                 .expectStatus()
                 .isUnauthorized()
