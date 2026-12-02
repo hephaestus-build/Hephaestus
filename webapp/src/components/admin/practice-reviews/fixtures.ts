@@ -785,7 +785,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						nextStep:
 							"Fetch the row first, then check the grant, and answer 403 when the caller may not read it.",
 						basis: {
-							type: "IntroducedBasis",
+							type: "introduced",
 							explanation: "The change added this lookup.",
 						},
 					},

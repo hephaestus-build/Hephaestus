@@ -2013,7 +2013,7 @@ export type DutyBasis = Omit<ClaimBasis, "type"> & {
 	criterionQuote?: string;
 	event?: number;
 	explanation?: string;
-	type: "DutyBasis";
+	type: "duty";
 };
 
 export type EditProductFeedbackDraft = {
@@ -2935,7 +2935,7 @@ export type IntegrationState = "PENDING" | "ACTIVE" | "SUSPENDED" | "UNINSTALLED
 export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
 	head?: number;
-	type: "IntroducedBasis";
+	type: "introduced";
 };
 
 export type IssueState = "OPEN" | "CLOSED" | "MERGED";
@@ -7622,7 +7622,7 @@ export type StartTrialRequest = {
 
 export type StateBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
-	type: "StateBasis";
+	type: "state";
 };
 
 export type StateDimension = {
@@ -9773,7 +9773,7 @@ export type WorsenedBasis = Omit<ClaimBasis, "type"> & {
 	base?: number;
 	explanation?: string;
 	head?: number;
-	type: "WorsenedBasis";
+	type: "worsened";
 };
 
 export type GetProvenanceKeysData = {

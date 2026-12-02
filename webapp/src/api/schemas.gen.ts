@@ -1704,6 +1704,12 @@ export const CitationSideSchema = {
 
 export const ClaimBasisSchema = {
 	discriminator: {
+		mapping: {
+			duty: "#/components/schemas/DutyBasis",
+			introduced: "#/components/schemas/IntroducedBasis",
+			state: "#/components/schemas/StateBasis",
+			worsened: "#/components/schemas/WorsenedBasis",
+		},
 		propertyName: "type",
 	},
 	properties: {

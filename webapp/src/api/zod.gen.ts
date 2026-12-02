@@ -823,7 +823,7 @@ export const zDutyBasis = zClaimBasis.and(
 			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 			.optional(),
 		explanation: z.string().optional(),
-		type: z.literal("DutyBasis"),
+		type: z.literal("duty"),
 	}),
 );
 
@@ -1669,7 +1669,7 @@ export const zIntroducedBasis = zClaimBasis.and(
 			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 			.optional(),
-		type: z.literal("IntroducedBasis"),
+		type: z.literal("introduced"),
 	}),
 );
 
@@ -5398,7 +5398,7 @@ export const zStartTrialRequest = z.object({
 export const zStateBasis = zClaimBasis.and(
 	z.object({
 		explanation: z.string().optional(),
-		type: z.literal("StateBasis"),
+		type: z.literal("state"),
 	}),
 );
 
@@ -7528,7 +7528,7 @@ export const zWorsenedBasis = zClaimBasis.and(
 			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 			.optional(),
-		type: z.literal("WorsenedBasis"),
+		type: z.literal("worsened"),
 	}),
 );
 
