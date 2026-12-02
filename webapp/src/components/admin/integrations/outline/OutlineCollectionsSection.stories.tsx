@@ -2,6 +2,9 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import type { OutlineCollection } from "@/api/types.gen";
+import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
+import { expectDismissed } from "@/stories/overlay";
+import { Stateful } from "@/stories/stateful";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
 
 import { OutlineCollectionsSection } from "./OutlineCollectionsSection";
@@ -173,5 +176,67 @@ export const Remove: Story = {
 
 		await userEvent.click(dialog.getByRole("button", { name: /^remove and erase$/iu }));
 		await waitFor(async () => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+	},
+};
+
+/**
+ * Removing from the keyboard, through the row's menu. Escape closes only the confirmation and
+ * returns focus to the row. A confirmed removal keeps focus on the action while it runs. Then the
+ * row and its dialog leave, and focus goes to the section's heading, not to the page.
+ */
+export const RemoveByKeyboard: Story = {
+	args: { collections: [engineering, decisions] },
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<Stateful initial={args.collections}>
+			{(collections, setCollections) => (
+				<OutlineCollectionsSection
+					{...args}
+					collections={collections}
+					onRemoveCollection={async (input) => {
+						await args.onRemoveCollection(input);
+						await standInRequest();
+						setCollections(collections.filter((c) => c.collectionId !== input.collectionId));
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, canvas }) => {
+		const actions = canvas.getByRole("button", { name: "Actions for Engineering" });
+		const openRemove = async () => {
+			actions.focus();
+			await userEvent.keyboard("{Enter}");
+			const remove = await screen.findByRole("menuitem", { name: /remove and erase/iu });
+			await userEvent.keyboard("{ArrowDown}");
+			await waitFor(async () => expect(remove).toHaveFocus());
+			await userEvent.keyboard("{Enter}");
+			const dialog = await screen.findByRole("alertdialog", {
+				name: "Remove “Engineering” and erase its mirror?",
+			});
+			await waitFor(async () =>
+				expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
+			);
+			return dialog;
+		};
+
+		await openRemove();
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed("alertdialog");
+		await waitFor(async () => expect(actions).toHaveFocus());
+
+		const dialog = await openRemove();
+		await userEvent.tab();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onRemoveCollection).toHaveBeenCalledWith({
+			collectionId: engineering.collectionId,
+		});
+		await expectPendingKeepsFocus(dialog, "Removing…");
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Mirrored collections" })).toHaveFocus(),
+		);
+		await expect(screen.queryByRole("alertdialog")).toBeNull();
+		await expect(canvas.queryByText("Engineering")).toBeNull();
 	},
 };

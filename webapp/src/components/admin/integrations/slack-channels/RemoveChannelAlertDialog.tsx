@@ -15,24 +15,32 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
+import { focusOnLeave } from "@/components/admin/integrations/focus-on-leave";
+
 export interface RemoveChannelAlertDialogProps {
 	/** Non-null drives the open state and names the channel being erased. */
 	channel: SlackMonitoredChannel | null;
 	onOpenChange: (open: boolean) => void;
 	/** Confirm removal. Resolves on success (dialog closes), rejects to keep it open. */
 	onConfirm: (input: { slackChannelId: string; reason?: string }) => Promise<void> | void;
+	/**
+	 * The id of the heading that takes focus once a removal takes the row and this dialog: the row's
+	 * Remove button is gone, so focus has nothing to return to.
+	 */
+	removedFocusId: string;
 }
 
 /**
  * Destructive confirmation for a terminal erase. A channel that never got past PENDING has
  * nothing collected yet (no announcement was ever posted), so it gets a lighter variant:
  * accurate copy and no type-to-confirm gate. Every other state has real collected data, so the
- * confirm action stays disabled until the admin types the stable Slack channel ID.
+ * admin types the stable Slack channel ID to confirm.
  */
 export function RemoveChannelAlertDialog({
 	channel,
 	onOpenChange,
 	onConfirm,
+	removedFocusId,
 }: RemoveChannelAlertDialogProps) {
 	const [confirmText, setConfirmText] = useState("");
 	const [reason, setReason] = useState("");
@@ -170,8 +178,9 @@ export function RemoveChannelAlertDialog({
 				<AlertDialogFooter>
 					<AlertDialogCancel disabled={submitting}>Cancel</AlertDialogCancel>
 					<AlertDialogAction
+						ref={focusOnLeave(removedFocusId)}
 						variant="destructive"
-						disabled={submitting}
+						pending={submitting}
 						onClick={() => {
 							void confirm();
 						}}

@@ -761,10 +761,10 @@ describe("Outline integration — managed collections read and Remove", () => {
 			const pending = screen.getByRole("alertdialog", {
 				name: "Remove “Engineering” and erase its mirror?",
 			});
-			expect(within(pending).getByRole("button", { name: "Removing…" })).toHaveProperty(
-				"disabled",
-				true,
-			);
+			// Pending, not disabled: the action keeps the focus of the reader who pressed it.
+			expect(
+				within(pending).getByRole("button", { name: "Removing…" }).getAttribute("aria-disabled"),
+			).toBe("true");
 			const readsBefore = collections.reads;
 
 			collections.status = 403;

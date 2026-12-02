@@ -2459,10 +2459,10 @@ describe("Slack channel management reads", () => {
 					"value",
 					"C02ACTIVE002",
 				);
-				expect(within(pending).getByRole("button", { name: "Removing…" })).toHaveProperty(
-					"disabled",
-					true,
-				);
+				// Pending, not disabled: the action keeps the focus of the reader who pressed it.
+				expect(
+					within(pending).getByRole("button", { name: "Removing…" }).getAttribute("aria-disabled"),
+				).toBe("true");
 				const readsBefore = slack.channels.reads.count;
 
 				slack.channels.answer({ status: 403 });

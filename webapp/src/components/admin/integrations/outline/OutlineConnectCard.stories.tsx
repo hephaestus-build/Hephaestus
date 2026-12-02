@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
+import {
+	expectPendingKeepsFocus,
+	openConfirmByKeyboard,
+	standInRequest,
+} from "@/stories/confirm-by-keyboard";
+import { expectDismissed } from "@/stories/overlay";
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
 import { OutlineConnectCard } from "./OutlineConnectCard";
@@ -250,6 +257,61 @@ export const ConnectedDisconnectDialog: Story = {
 		const dialog = await screen.findByRole("alertdialog", { name: /disconnect outline\?/iu });
 		within(dialog).getByText(/erases every mirrored document/iu);
 		within(dialog).getByRole("button", { name: /^disconnect outline$/iu });
+	},
+};
+
+/**
+ * The page's part: the disconnect runs, then the page reads Outline as disconnected and mounts this
+ * card again for the new connection, keyed as the route keys it.
+ */
+function DisconnectThatEnds({ onDisconnect }: { onDisconnect: () => void }) {
+	const [state, setState] = useState<"connected" | "disconnecting" | "disconnected">("connected");
+	const connected = state !== "disconnected";
+	return (
+		<OutlineConnectCard
+			key={connected ? "acme" : "new"}
+			connected={connected}
+			connectionState={connected ? "ACTIVE" : undefined}
+			connectionLabel={connected ? "Acme Wiki" : undefined}
+			tokenStatus={connected ? healthyToken : undefined}
+			isDisconnecting={state === "disconnecting"}
+			onConnect={fn()}
+			onReplaceToken={fn(async () => true)}
+			onDisconnect={() => {
+				onDisconnect();
+				setState("disconnecting");
+				void standInRequest().then(() => {
+					setState("disconnected");
+				});
+			}}
+		/>
+	);
+}
+
+/**
+ * Disconnecting from the keyboard. Escape closes only the confirmation. A confirmed disconnect
+ * closes it at once, and focus returns to Disconnect Outline…, which stays focusable while the
+ * request runs. Then the card mounts again for the new connection, and focus goes to its heading,
+ * Connect Outline, not to the page.
+ */
+export const DisconnectByKeyboard: Story = {
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => <DisconnectThatEnds onDisconnect={args.onDisconnect} />,
+	play: async ({ args, canvas, canvasElement }) => {
+		const dialog = await openConfirmByKeyboard(
+			canvas.getByRole("button", { name: "Disconnect Outline…" }),
+			"Disconnect Outline?",
+		);
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Disconnect Outline" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onDisconnect).toHaveBeenCalledOnce();
+		await expectDismissed("alertdialog");
+		await expectPendingKeepsFocus(canvasElement, "Disconnecting…");
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Connect Outline" })).toHaveFocus(),
+		);
 	},
 };
 

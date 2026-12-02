@@ -25,8 +25,12 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 
+import { focusOnLeave } from "./focus-on-leave";
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { WorkspaceIntegrationNotEnabled } from "./WorkspaceIntegrationNotEnabled";
+
+/** Takes focus when a disconnect removes the connected controls: the card offers to connect again. */
+const SLACK_HEADING_ID = "slack-connection-heading";
 
 /** What Slack said about the scopes the token holds; only a reconnect grants a missing one. */
 export type SlackScopeCheck =
@@ -65,7 +69,11 @@ export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnection
 	return (
 		<Card>
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading className="flex items-center gap-2">
+				<WorkspaceIntegrationCardHeading
+					id={SLACK_HEADING_ID}
+					tabIndex={-1}
+					className="flex items-center gap-2"
+				>
 					<SlackIcon className="size-4" />
 					Slack integration
 				</WorkspaceIntegrationCardHeading>
@@ -226,7 +234,8 @@ function SlackConnected({
 					<Button
 						variant="destructive-outline"
 						onClick={() => setDisconnectOpen(true)}
-						disabled={isDisconnecting || isReconnecting}
+						disabled={isReconnecting}
+						pending={isDisconnecting}
 					>
 						{isDisconnecting ? "Disconnecting…" : "Disconnect Slack…"}
 					</Button>
@@ -247,9 +256,11 @@ function SlackConnected({
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
+						{/* Once Slack is disconnected, the connected controls and this dialog leave together. */}
 						<AlertDialogAction
+							ref={focusOnLeave(SLACK_HEADING_ID)}
 							variant="destructive"
-							disabled={isDisconnecting}
+							pending={isDisconnecting}
 							onClick={() => {
 								void confirmDisconnect();
 							}}

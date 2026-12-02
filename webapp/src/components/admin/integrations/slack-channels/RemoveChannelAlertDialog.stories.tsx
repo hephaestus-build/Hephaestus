@@ -30,6 +30,7 @@ const meta = {
 		channel: active,
 		onOpenChange: fn(),
 		onConfirm: fn(),
+		removedFocusId: "slack-channels-heading",
 	},
 } satisfies Meta<typeof RemoveChannelAlertDialog>;
 

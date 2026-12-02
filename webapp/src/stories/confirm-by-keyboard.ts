@@ -1,0 +1,53 @@
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+
+import { deferred, nextFrame } from "@/test/async";
+
+import { expectDismissed } from "./overlay";
+
+/** A stand-in for a confirmed request: long enough for a play to check focus while it runs. */
+export async function standInRequest(): Promise<void> {
+	const { promise, resolve } = deferred();
+	setTimeout(resolve, 200);
+	return promise;
+}
+
+/**
+ * Opens a confirmation from its focused trigger with Enter, on its Cancel. Escape closes only the
+ * confirmation and returns focus to the trigger. Then Enter opens it again, and the open dialog is
+ * returned.
+ */
+export async function openConfirmByKeyboard(
+	trigger: HTMLElement,
+	name: string,
+): Promise<HTMLElement> {
+	trigger.focus();
+	await userEvent.keyboard("{Enter}");
+	await focusedOnCancel(await screen.findByRole("alertdialog", { name }));
+	await userEvent.keyboard("{Escape}");
+	await expectDismissed("alertdialog");
+	await waitFor(async () => expect(trigger).toHaveFocus());
+
+	await userEvent.keyboard("{Enter}");
+	const dialog = await screen.findByRole("alertdialog", { name });
+	await focusedOnCancel(dialog);
+	return dialog;
+}
+
+async function focusedOnCancel(dialog: HTMLElement) {
+	await waitFor(async () =>
+		expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
+	);
+}
+
+/**
+ * The button named `name` in `container` keeps focus while its request runs: it is pending, not
+ * disabled. Chrome moves focus off a button that turned disabled a frame later, so the check waits
+ * two frames.
+ */
+export async function expectPendingKeepsFocus(container: HTMLElement, name: string): Promise<void> {
+	await nextFrame();
+	await nextFrame();
+	const running = within(container).getByRole("button", { name });
+	await expect(running).toHaveAttribute("aria-disabled", "true");
+	await expect(running).toHaveFocus();
+}

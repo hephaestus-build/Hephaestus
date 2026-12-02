@@ -3,6 +3,7 @@ import { CheckIcon, CircleAlertIcon, KeyRoundIcon, TriangleAlertIcon } from "luc
 import { useState } from "react";
 
 import type { OutlineTokenStatus } from "@/api/types.gen";
+import { focusOnLeave } from "@/components/admin/integrations/focus-on-leave";
 import {
 	CONNECTION_STATE_LABEL,
 	type ConnectionState,
@@ -67,6 +68,12 @@ const CLOUD_SERVER_URL = "https://app.getoutline.com";
 const EXPIRY_WARNING_DAYS = 14;
 
 /**
+ * Takes focus when a disconnect removes the connected card. The page remounts this card for the new
+ * connection, and the id carries over, so focus lands on Connect Outline.
+ */
+const OUTLINE_HEADING_ID = "outline-connection-heading";
+
+/**
  * The Outline lifecycle card — the one piece with no SCM/Slack analogue, because Outline is an
  * API-token paste rather than an OAuth install.
  *
@@ -104,7 +111,7 @@ export function OutlineConnectCard({
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<WorkspaceIntegrationCardHeading>
+					<WorkspaceIntegrationCardHeading id={OUTLINE_HEADING_ID} tabIndex={-1}>
 						{connected ? "Outline connection" : "Connect Outline"}
 					</WorkspaceIntegrationCardHeading>
 					{!connected && (
@@ -210,10 +217,11 @@ export function OutlineConnectCard({
 					// never on the same row as Sync-now, which lives in the header above.
 					<CardFooter className="justify-end">
 						<Button
+							ref={focusOnLeave(OUTLINE_HEADING_ID)}
 							variant="destructive-outline"
 							size="sm"
 							onClick={() => setDisconnectOpen(true)}
-							disabled={isDisconnecting}
+							pending={isDisconnecting}
 						>
 							{isDisconnecting ? "Disconnecting…" : "Disconnect Outline…"}
 						</Button>
@@ -234,8 +242,9 @@ export function OutlineConnectCard({
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
+							ref={focusOnLeave(OUTLINE_HEADING_ID)}
 							variant="destructive"
-							disabled={isDisconnecting}
+							pending={isDisconnecting}
 							onClick={() => {
 								setDisconnectOpen(false);
 								onDisconnect();
