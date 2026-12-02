@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.observability;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -15,18 +18,28 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.logging.Handler;
 import java.util.logging.LogManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
 import org.slf4j.bridge.SLF4JBridgeHandler;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestComponent;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
 
 /** Framework boundaries that write request or row content before application code sees the failure. */
 class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
@@ -83,6 +96,42 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
         SLF4JBridgeHandler.uninstall();
         assertThat(SLF4JBridgeHandler.isInstalled()).isFalse();
         assertTomcatParserKeepsTheTargetOutOfTheLog();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldKeepDecodedBodiesOutOfTheLogWhenSpringWebDebugIsEnabled(CapturedOutput output) throws Exception {
+        String requestMarker = "mvc-body-canary";
+        String responseMarker = requestMarker.toUpperCase(Locale.ROOT);
+        var mvc = MockMvcBuilders.standaloneSetup(new PrivacyProbeController()).build();
+        Logger springWeb = (Logger) LoggerFactory.getLogger("org.springframework.web");
+        Level previous = springWeb.getLevel();
+        springWeb.setLevel(Level.DEBUG);
+        try {
+            mvc.perform(post("/log-privacy-probe")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"marker\":\"" + requestMarker + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.marker").value(responseMarker));
+
+            assertThat(output.getOut())
+                    .contains("Mapped to " + PrivacyProbeController.class.getName() + "#roundTrip(")
+                    .doesNotContain(requestMarker, responseMarker);
+        } finally {
+            springWeb.setLevel(previous);
+        }
+    }
+
+    record BodyDTO(String marker) {}
+
+    @TestComponent
+    @RestController
+    static class PrivacyProbeController {
+
+        @PostMapping("/log-privacy-probe")
+        BodyDTO roundTrip(@RequestBody BodyDTO request) {
+            return new BodyDTO(request.marker().toUpperCase(Locale.ROOT));
+        }
     }
 
     // Tomcat logs through java.util.logging. Its records reach Logback only through a bridge, which is one handler of
