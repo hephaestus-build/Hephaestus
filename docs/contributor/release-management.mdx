@@ -591,7 +591,8 @@ These changes still show only at publication: the asset names, the signing ident
 A digest or tag change in the same image set does not trip this check.
 An added, removed, or renamed chart image does not trip it either.
 The verifiers from 1.0.0-rc.5 on read the images from the signed lock.
-Only tooling up to 1.0.0-rc.4 refuses such a change, and the manual steps move a host off that tooling.
+Only tooling up to 1.0.0-rc.4 refuses such a change.
+A host on that tooling is below the [upgrade floor](../admin/compatibility-policy#upgrade-path).
 A change to the lock schema, the evidence manifest, the asset names, or the signing identity does, for any older verifier.
 
 To release a planned break, add entries to `security/accepted-verifier-breaks.json` in a reviewed pull request, before the Version PR:
