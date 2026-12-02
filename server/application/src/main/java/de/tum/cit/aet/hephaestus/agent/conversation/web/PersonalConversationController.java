@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -19,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -132,6 +134,31 @@ public class PersonalConversationController {
     @DeleteMapping("/entries/{entryId}/vote")
     @Operation(summary = "Clear the vote on one of Hephaestus's answers in your own conversation")
     public ConversationEntryDTO clearPersonalConversationVote(@PathVariable UUID entryId) {
+        throw notYet();
+    }
+
+    @RecentSignInExempt(reason = "removes the person's own conversation entry and changes no access")
+    @DeleteMapping("/entries/{entryId}")
+    @Operation(
+            summary = "Delete a question you wrote in your own conversation",
+            description = "Erases its text, and every later entry that Hephaestus derived from it. A question "
+                    + "Hephaestus has not answered yet is not answered.")
+    @ApiResponse(
+            responseCode = "204",
+            description = "The message is deleted",
+            headers =
+                    @Header(
+                            name = ConversationEntryController.SCOPE_EPOCH_HEADER,
+                            description = "The current conversation tree epoch after the deletion",
+                            schema = @Schema(type = "integer", format = "int64")))
+    @ApiResponse(
+            responseCode = "404",
+            description = "No question of the person has this id",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<Void> deletePersonalConversationEntry(@PathVariable UUID entryId) {
         throw notYet();
     }
 
