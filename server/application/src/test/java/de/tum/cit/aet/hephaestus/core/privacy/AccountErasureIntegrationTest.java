@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
@@ -150,6 +151,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class AccountErasureIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private PersonDataReplyDeletions replyDeletions;
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -426,7 +429,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 beans.getBean(MeterRegistry.class),
                 journal,
-                shipping);
+                shipping,
+                replyDeletions);
         return PersonDataService.class.cast(
                 beans.getAutowireCapableBeanFactory().initializeBean(service, "personDataWithPausedJournal"));
     }
@@ -1628,7 +1632,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "repository",
                 "outline_collection",
                 "slack_monitored_channel",
-                "workspace_onboarding_settings");
+                "workspace_onboarding_settings",
+                // A frozen reply makes the erasure wait for Slack's delete, so this all-stores erasure holds none.
+                // UnconfirmedConversationCopyErasureIntegrationTest erases a person with frozen replies.
+                SlackReplyDeletion.STORE);
         assertThat(counts.entrySet().stream()
                         .filter(entry -> !nonPersonalProjections.contains(entry.getKey()) && entry.getValue() == 0)
                         .map(Map.Entry::getKey)

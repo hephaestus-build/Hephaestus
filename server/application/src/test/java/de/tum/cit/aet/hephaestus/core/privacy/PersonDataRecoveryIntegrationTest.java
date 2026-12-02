@@ -81,6 +81,9 @@ import tools.jackson.databind.ObjectMapper;
 
 @ExtendWith(OutputCaptureExtension.class)
 class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private PersonDataReplyDeletions replyDeletions;
+
     @TempDir
     Path directory;
 
@@ -796,7 +799,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 beans.getBean(MeterRegistry.class),
                 journal,
-                shipping);
+                shipping,
+                replyDeletions);
         var initialized = beans.getAutowireCapableBeanFactory()
                 .initializeBean(unadvised, "recoveryService" + System.identityHashCode(unadvised));
         return PersonDataService.class.cast(initialized);

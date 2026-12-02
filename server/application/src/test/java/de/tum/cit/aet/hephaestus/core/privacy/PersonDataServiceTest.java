@@ -65,7 +65,8 @@ class PersonDataServiceTest extends BaseUnitTest {
                 mock(JdbcTemplate.class),
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
-                mock(PrivacyJournalShipping.class));
+                mock(PrivacyJournalShipping.class),
+                mock(PersonDataReplyDeletions.class));
     }
 
     @Test

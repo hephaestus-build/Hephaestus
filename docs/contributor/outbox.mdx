@@ -28,6 +28,8 @@ Feedback on the reviewed work uses `DELIVER_FEEDBACK`, `EDIT_FEEDBACK` and `RETR
 Slack answers and digests use `SLACK_POST`.
 Refusal and account-link notices use `SLACK_NOTICE`.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
+A person's erasure deletes Hephaestus's own Slack replies with `SLACK_REPLY_DELETE`.
+Its payload names only the reply record that the erasure request owns, and the adapter writes each outcome there.
 
 One executor carries out the actions on every server replica.
 [ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md) records why there is one outbox.

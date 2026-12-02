@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796139581640-1" author="hephaestus">
+        <createTable tableName="person_data_reply_deletion">
+            <column name="id" type="UUID">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="person_data_reply_deletionPK"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="first_attempt_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            <column name="last_code" type="VARCHAR(48)"/>
+            <column name="locator" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="outcome" type="VARCHAR(32)"/>
+            <column name="request_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolved_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1796139581640-2" author="hephaestus">
+        <addColumn tableName="person_data_request">
+            <column name="next_check_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796139581640-3" author="hephaestus">
+        <addColumn tableName="person_data_request">
+            <column name="waiting_for" type="VARCHAR(32)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796139581640-4" author="hephaestus">
+        <addColumn tableName="person_data_request">
+            <column name="waiting_since" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1796139581640-5" author="hephaestus">
+        <addUniqueConstraint columnNames="request_id, locator" constraintName="uq_person_data_reply_deletion_request_locator" tableName="person_data_reply_deletion"/>
+    </changeSet>
+    <changeSet id="1796139581640-6" author="hephaestus">
+    <comment>A reply record goes with its erasure request.</comment>
+    <addForeignKeyConstraint baseTableName="person_data_reply_deletion" baseColumnNames="request_id"
+        constraintName="sfk_person_data_reply_deletion_request" referencedTableName="person_data_request"
+        referencedColumnNames="id" onDelete="CASCADE"/>
+  </changeSet>
+    <changeSet id="1796139581640-7" author="hephaestus">
+    <comment>The outcomes that the server reads, on the new table.</comment>
+    <sql>
+      ALTER TABLE person_data_reply_deletion ADD CONSTRAINT ck_person_data_reply_deletion_outcome CHECK (outcome IN
+        ('DELETED','ALREADY_GONE','NOT_CONFIRMED_GONE','NOT_DELETABLE','DELETE_RETRY_EXHAUSTED','NOT_CONFIGURED'));
+    </sql>
+    <rollback>ALTER TABLE person_data_reply_deletion DROP CONSTRAINT ck_person_data_reply_deletion_outcome;</rollback>
+  </changeSet>
+    <changeSet id="1796139581640-8" author="hephaestus">
+    <comment>The waits that the server reads, on erasure requests.</comment>
+    <sql>
+      SET LOCAL lock_timeout = '5s';
+      ALTER TABLE person_data_request ADD CONSTRAINT ck_person_data_request_waiting_for
+        CHECK (waiting_for IN ('SLACK_REPLY_DELETION')) NOT VALID;
+    </sql>
+    <rollback>ALTER TABLE person_data_request DROP CONSTRAINT ck_person_data_request_waiting_for;</rollback>
+  </changeSet>
+    <changeSet id="1796139581640-9" author="hephaestus">
+    <comment>Validate the erasure request constraint after releasing the expand lock.</comment>
+    <sql>ALTER TABLE person_data_request VALIDATE CONSTRAINT ck_person_data_request_waiting_for;</sql>
+    <rollback>
+      SET LOCAL lock_timeout = '5s';
+      ALTER TABLE person_data_request DROP CONSTRAINT ck_person_data_request_waiting_for,
+        ADD CONSTRAINT ck_person_data_request_waiting_for CHECK (waiting_for IN ('SLACK_REPLY_DELETION')) NOT VALID;
+    </rollback>
+  </changeSet>
+    <changeSet id="1796139581640-10" author="hephaestus">
+    <comment>Allow the deletes of an erasure's own Slack replies in the action outbox.</comment>
+    <sql>
+      SET LOCAL lock_timeout = '5s';
+      ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_kind,
+        ADD CONSTRAINT ck_agent_action_kind CHECK (kind IN ('EMAIL','FILE_ISSUE','DELIVER_FEEDBACK','EDIT_FEEDBACK',
+          'RETRACT_FEEDBACK','RESOLVE_FEEDBACK_THREAD','SLACK_POST','SLACK_NOTICE','SLACK_JOIN','SLACK_CONSENT',
+          'MENTOR_EFFECT','PUBLISH_REPORT','CLEANUP_ISSUE','TRANSFER_ISSUE','SLACK_REPLY_DELETE')) NOT VALID;
+    </sql>
+    <rollback>
+      ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_kind,
+        ADD CONSTRAINT ck_agent_action_kind CHECK (kind IN ('EMAIL','FILE_ISSUE','DELIVER_FEEDBACK','EDIT_FEEDBACK',
+          'RETRACT_FEEDBACK','RESOLVE_FEEDBACK_THREAD','SLACK_POST','SLACK_NOTICE','SLACK_JOIN','SLACK_CONSENT',
+          'MENTOR_EFFECT','PUBLISH_REPORT','CLEANUP_ISSUE','TRANSFER_ISSUE')) NOT VALID;
+    </rollback>
+  </changeSet>
+    <changeSet id="1796139581640-11" author="hephaestus">
+    <comment>Validate the outbox constraint after releasing the expand lock.</comment>
+    <sql>ALTER TABLE agent_action VALIDATE CONSTRAINT ck_agent_action_kind;</sql>
+    <rollback>
+      SET LOCAL lock_timeout = '5s';
+      ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_kind,
+        ADD CONSTRAINT ck_agent_action_kind CHECK (kind IN ('EMAIL','FILE_ISSUE','DELIVER_FEEDBACK','EDIT_FEEDBACK',
+          'RETRACT_FEEDBACK','RESOLVE_FEEDBACK_THREAD','SLACK_POST','SLACK_NOTICE','SLACK_JOIN','SLACK_CONSENT',
+          'MENTOR_EFFECT','PUBLISH_REPORT','CLEANUP_ISSUE','TRANSFER_ISSUE','SLACK_REPLY_DELETE')) NOT VALID;
+    </rollback>
+  </changeSet>
+</databaseChangeLog>

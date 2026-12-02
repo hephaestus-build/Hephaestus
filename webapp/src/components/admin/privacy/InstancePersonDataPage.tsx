@@ -302,12 +302,24 @@ function RequestCard({
 	const emptyStores = stores.filter((entry) => !holds(entry)).map(([store]) => store);
 	const rowCount = stores.reduce((sum, [, count]) => sum + count, 0);
 	const canErase = request.state === "PREVIEW" || request.state === "FAILED";
+	const waitingForSlack =
+		request.state === "ERASING" && request.waitingFor === "SLACK_REPLY_DELETION";
+	const adminCopies = request.externalDeliveries.filter(
+		(delivery) => delivery.handler !== "HEPHAESTUS",
+	);
+	const hephaestusReplies = request.externalDeliveries.filter(
+		(delivery) => delivery.handler === "HEPHAESTUS",
+	);
 	const providerById = new Map(providers.map((provider) => [provider.id, provider]));
 
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle>{REQUEST_STATE_TITLES[request.state]}</CardTitle>
+				<CardTitle>
+					{waitingForSlack
+						? "Waiting for Slack to confirm deletion"
+						: REQUEST_STATE_TITLES[request.state]}
+				</CardTitle>
 				<CardDescription>
 					{rowCount} {rowCount === 1 ? "row" : "rows"} in {heldStores.length} of {stores.length}{" "}
 					{stores.length === 1 ? "store" : "stores"}.{" "}
@@ -317,7 +329,10 @@ function RequestCard({
 							expires <RelativeTime value={request.expiresAt} />.
 						</>
 					)}
-					{request.state === "ERASING" && "This page refreshes until the job finishes."}
+					{request.state === "ERASING" &&
+						(waitingForSlack
+							? "Hephaestus is deleting its own Slack replies. Slack can take up to 24 hours to answer every delete. This page refreshes until the job finishes."
+							: "This page refreshes until the job finishes.")}
 					{request.state === "FAILED" &&
 						`Stores already erased stay erased. Resume to finish the rest (failure code ${request.failureCode ?? "unknown"}).`}
 					{request.state === "COMPLETE" &&
@@ -358,7 +373,7 @@ function RequestCard({
 						</ul>
 					</section>
 				)}
-				{canErase && request.externalDeliveries.length > 0 && (
+				{canErase && adminCopies.length > 0 && (
 					<Alert variant="warning">
 						<AlertTitle>Feedback is still posted on providers</AlertTitle>
 						<AlertDescription>
@@ -367,8 +382,10 @@ function RequestCard({
 								un-delivering external feedback explains how.
 							</p>
 							<ul className="mt-2 space-y-1">
-								{request.externalDeliveries.map((delivery) => (
+								{adminCopies.map((delivery) => (
 									<li key={`${delivery.workspaceId}:${delivery.locator}`} className="break-all">
+										{delivery.handler === "DELETE_FAILED" &&
+											"Hephaestus could not delete this reply. "}
 										Workspace {delivery.workspaceId}:{" "}
 										{isWebAddress(delivery.locator) ? (
 											<InlineLink href={delivery.locator} external>
@@ -382,6 +399,25 @@ function RequestCard({
 							</ul>
 						</AlertDescription>
 					</Alert>
+				)}
+				{hephaestusReplies.length > 0 && (
+					<section aria-labelledby={`${request.id}-replies`} className="space-y-2">
+						<h3 id={`${request.id}-replies`} className="text-sm font-medium">
+							Slack replies that Hephaestus deletes
+						</h3>
+						<p className="text-sm text-muted-foreground">
+							These replies showed feedback about this person. Hephaestus deletes them during the
+							erasure, so do not remove them by hand. A reply that it cannot delete is listed for
+							you.
+						</p>
+						<ul className="space-y-1 text-sm">
+							{hephaestusReplies.map((delivery) => (
+								<li key={`${delivery.workspaceId}:${delivery.locator}`} className="break-all">
+									Workspace {delivery.workspaceId}: <code>{delivery.locator}</code>
+								</li>
+							))}
+						</ul>
+					</section>
 				)}
 				<Table>
 					<TableHeader>
@@ -407,6 +443,10 @@ function RequestCard({
 						))}
 					</TableBody>
 				</Table>
+				<p className="text-sm text-muted-foreground">
+					Hephaestus’s other answers in this person’s own Slack direct messages stay in Slack. The
+					erasure erases their text in Hephaestus.
+				</p>
 				{emptyStores.length > 0 && (
 					<Collapsible>
 						<CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
@@ -445,7 +485,7 @@ function RequestCard({
 					resume={request.state === "FAILED"}
 					rowCount={rowCount}
 					storeCount={heldStores.length}
-					externalDeliveryCount={request.externalDeliveries.length}
+					externalDeliveryCount={adminCopies.length}
 					onConfirm={state.onErase}
 				/>
 			</CardContent>

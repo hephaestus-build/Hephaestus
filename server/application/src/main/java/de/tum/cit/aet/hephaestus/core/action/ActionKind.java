@@ -73,7 +73,13 @@ public enum ActionKind {
      * Moves a reporter's public product-feedback issue to the private repository, for the instance. The moved issue
      * keeps its marker, so an attempt whose write may have started looks for it there first.
      */
-    TRANSFER_ISSUE(false, true, RestoreTreatment.CHECK);
+    TRANSFER_ISSUE(false, true, RestoreTreatment.CHECK),
+    /**
+     * Deletes one of Hephaestus's own Slack replies for a person's erasure (#5447). A delete is idempotent: Slack answers
+     * {@code message_not_found} for a reply that an earlier attempt deleted, so an attempt deletes again rather than
+     * reading back. The reply and its outcome live on the erasure's request, not in the payload.
+     */
+    SLACK_REPLY_DELETE(false, false, RestoreTreatment.REPEAT);
 
     private static final List<String> NAMES =
             Arrays.stream(values()).map(ActionKind::name).toList();

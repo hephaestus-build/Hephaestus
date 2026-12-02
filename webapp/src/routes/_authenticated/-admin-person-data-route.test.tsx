@@ -14,7 +14,8 @@ beforeAll(async () => loadRouteCode("/admin/person-data"), ROUTE_RENDER_WAIT.tim
 const requestId = "11111111-1111-4111-8111-111111111111";
 const reply: ExternalDelivery = {
 	workspaceId: 7,
-	locator: "slack:T12345/D123/1700000000.000100?question=0b1c2d3e-0000-4000-8000-000000000001",
+	locator: "https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
+	handler: "ADMINISTRATOR",
 };
 
 function preview(externalDeliveries: ExternalDelivery[]): Wire<PersonDataRequest> {

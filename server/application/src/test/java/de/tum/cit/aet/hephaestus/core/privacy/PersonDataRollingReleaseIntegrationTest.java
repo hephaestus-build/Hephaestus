@@ -48,6 +48,9 @@ import tools.jackson.databind.ObjectMapper;
  */
 class PersonDataRollingReleaseIntegrationTest extends BaseIntegrationTest {
     @Autowired
+    private PersonDataReplyDeletions replyDeletions;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -224,7 +227,8 @@ class PersonDataRollingReleaseIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 meters,
                 mock(PrivacyJournal.class),
-                mock(PrivacyJournalShipping.class));
+                mock(PrivacyJournalShipping.class),
+                replyDeletions);
     }
 
     private @Nullable String profileName() {

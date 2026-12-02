@@ -57,13 +57,14 @@ The [EDPB right-of-access guidelines](https://www.edpb.europa.eu/documents/guide
    Give each identity with its provider type and server URL, and the Slack workspace ID for Slack.
    After a database restore, you need them to erase the person again ([Reapply erasures after a restore](./erasure-recovery)).
    The erasure removes them from Hephaestus.
-2. If the preview shows **Feedback is still posted on providers**, remove each listed copy.
+2. If the preview shows **Feedback is still posted on providers**, remove each copy that it lists for you.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
    A Slack locator `slack:conversation/<id>` names no channel, because a Slack disconnect cleared it.
    Record it as `not found`, as step 10 of that page says.
    In step 4, select **I could not confirm that every copy is gone**.
+   Hephaestus deletes its own Slack replies that the preview lists under **Slack replies that Hephaestus deletes**. Do not remove them by hand.
 3. Select **Erase data…**.
-4. If the preview lists copies, select in the dialog what happened to them:
+4. If the preview lists copies for you, select in the dialog what happened to them:
    - **I removed all N listed copies**: Hephaestus records that each copy is gone.
      N is the number of copies. For one copy, the choice is **I removed the listed copy**.
    - **I could not confirm that every copy is gone**: the erasure completes.
@@ -78,9 +79,14 @@ The [EDPB right-of-access guidelines](https://www.edpb.europa.eu/documents/guide
    Keep the address of the page to return to the request after a reload.
 
 7. Wait until the page shows **Erasure complete** and the receipt of each store.
+   While Slack has not answered every delete of a reply, the page shows **Waiting for Slack to confirm deletion**.
+   Slack can answer a delete with "not now", for example during Silent Mode or a Slack outage.
+   Then the delete tries again for up to 24 hours after its first attempt.
+   If Hephaestus could not delete a reply, the erasure stops and lists it. Follow [The erasure stops for a Slack reply](#the-erasure-stops-for-a-slack-reply).
 8. Tell the requester what stays outside the control of Hephaestus:
    - The original records at the provider, and provider comments that you did not remove.
-   - A Slack reply of Hephaestus that you could not find. Only the person who received it sees it.
+   - A Slack reply of Hephaestus that it could not delete, and that you could not find. Only the person who received it sees it.
+   - Hephaestus's other answers in the person's own Slack direct messages, which did not show feedback about the person. The erasure erases their text in Hephaestus, but not in Slack.
    - Delivered emails.
    - Backups, until they expire ([Backup retention](./backup-restore#backup-retention)).
    - Git authorship in the source repository. Only the owner of the repository can remove it there.
@@ -133,6 +139,7 @@ That stop has the code `STORE_ERASURE_FAILED`.
    Resume finds the person's data again, and adds what matched since the confirmation.
    If Resume finds a new copy outside Hephaestus, it stops and the request lists that copy.
    Remove the copy, and then resume again.
+   This does not apply to a new Slack reply that Hephaestus deletes itself: Resume continues and deletes it.
    Do not start a second request: the first request keeps the receipts of the stores that it completed.
 
 **Check:** The request shows **Erasure complete**.
@@ -167,13 +174,28 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
 
 ### An account deletion waits for a copy outside Hephaestus
 
-**Cause:** The person deleted their account, and a copy of feedback about them may be outside Hephaestus, for example in a Slack reply.
+**Cause:** The person deleted their account, and a copy of feedback about them may be outside Hephaestus, for example a provider comment.
+Hephaestus deletes its own Slack replies itself, and the account deletion waits for them without stopping.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
 
 **Fix:**
 
 1. Open the request, and remove each listed copy.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
+2. Select **Resume erasure…**, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
+
+**Check:** The request shows **Erasure complete**.
+
+### The erasure stops for a Slack reply
+
+**Cause:** Hephaestus could not delete one of its own Slack replies.
+For example, Slack revoked the app's token, or the app can no longer see the channel.
+A delete that Slack answered with "not now" for 24 hours after its first attempt also stops here.
+The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL` and lists the reply as **Hephaestus could not delete this reply**.
+
+**Fix:**
+
+1. Remove the reply by hand, as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
 2. Select **Resume erasure…**, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
 
 **Check:** The request shows **Erasure complete**.

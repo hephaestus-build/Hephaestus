@@ -101,6 +101,9 @@ Finish the provider deletion before a workspace purge, a disconnect or a person 
    Never delete the question itself.
 10. The preview gives each Slack copy as a locator:
     - `slack:<team>/<channel>/<ts>?question=<entry id>` names the reply.
+      For a person's erasure, Hephaestus deletes such a reply itself.
+      The preview lists it under **Slack replies that Hephaestus deletes**.
+      Remove it by hand only when the erasure lists it as **Hephaestus could not delete this reply**.
     - `slack:<team>/<channel>?after=<question ts>&thread=<thread ts>&question=<entry id>` means that Hephaestus has no saved reply timestamp.
       Slack did not confirm the post, or an erasure redacted the answer before Hephaestus saved the timestamp.
       Search the DM after the question for the reply's metadata.

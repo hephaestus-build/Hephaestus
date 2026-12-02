@@ -93,9 +93,14 @@ public class PersonDataAdminController {
             @Nullable @Schema(description = "One listed copy or more may still exist. Never with externalCopiesRemoved")
             Boolean externalCopiesUnconfirmed) {}
 
+    /**
+     * A copy outside Hephaestus that may hold the person's words. {@code handler} says who acts on it: the administrator,
+     * Hephaestus deleting its own Slack reply, or the administrator after Hephaestus could not delete the reply.
+     */
     public record ExternalDeliveryDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long workspaceId,
-            @NonNull String locator) {}
+            @NonNull String locator,
+            PersonDataService.@NonNull CopyHandler handler) {}
 
     public record PersonDataScopeDTO(
             @Nullable Long accountId, @NonNull List<IdentityDTO> identities) {}
@@ -108,6 +113,7 @@ public class PersonDataAdminController {
             @NonNull Map<String, Long> completed,
             @NonNull List<ExternalDeliveryDTO> externalDeliveries,
             @Nullable String failureCode,
+            PersonDataRequest.@Nullable WaitingFor waitingFor,
             @Nullable PersonDataScopeDTO scope) {}
 
     @PostMapping("/preview")
@@ -183,8 +189,8 @@ public class PersonDataAdminController {
                                     new IdentityDTO(identity.providerId(), identity.subject(), identity.teamId()))
                             .toList());
         }
-        var locations = snapshot.externalDeliveries().stream()
-                .map(d -> new ExternalDeliveryDTO(d.workspaceId(), d.locator()))
+        var locations = snapshot.copies().stream()
+                .map(copy -> new ExternalDeliveryDTO(copy.workspaceId(), copy.locator(), copy.handler()))
                 .toList();
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -196,6 +202,7 @@ public class PersonDataAdminController {
                         completed,
                         locations,
                         r.getFailureCode(),
+                        r.getState() == State.ERASING ? r.getWaitingFor() : null,
                         resolvedScope));
     }
 }

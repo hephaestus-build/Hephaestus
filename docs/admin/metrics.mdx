@@ -417,6 +417,25 @@ The server log line `Refused a model call of team work` names the attempt.
 The composer never sends one, so any count is worth a look in the server log.
 A refusal at a budget cap also counts in `llm_budget_blocked_total`, with `surface="model_call"` and its `cap`.
 
+## Person erasure metrics
+
+A person's erasure deletes the Slack replies of Hephaestus that it lists, through the outbox, and waits until Slack answered each delete.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `person_data_slack_reply_deletes_total` | Counter | `outcome`, `code` | Answers to the deletes of Hephaestus's own Slack replies |
+| `person_data_erasure_waiting` | Gauge | none | Erasing requests that wait for Slack to answer their deletes |
+| `person_data_erasure_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest waiting request started to wait. 0 when no request waits |
+| `person_data_slack_reply_deletes_blocked` | Gauge | `code` | Deletes that can still run and whose latest answer was `code` |
+
+`outcome` is `deleted`, `already_gone`, `not_confirmed_gone`, `not_deletable`, `transient`, `delete_retry_exhausted`, or `not_configured`.
+`code` is a Slack error code from a fixed list, `none`, or `other`.
+`code` on the blocked gauge is `credential_key_missing`, `credential_unreadable`, `no_active_slack_connection`, or `silent_mode_engaged`.
+No metric has a person, request, workspace or message label.
+
+`HephaestusPersonErasureStuck` reports a wait longer than the delete retry allows.
+`HephaestusSlackCredentialKeyMissing` reports deletes that a missing credential key blocks for an hour.
+
 ## Privacy-job metrics
 
 Each privacy job reports one terminal outcome per run, published by the server role.

@@ -125,6 +125,56 @@ tests:
         alertname: HephaestusPersonErasureDeferred
         exp_alerts: []
 
+  - name: an erasure that waits past the delete retry fires, a shorter wait does not
+    interval: 1h
+    input_series:
+      - series: 'person_data_erasure_waiting_oldest_seconds{job="hephaestus"}'
+        values: "0 3600 7200 82800 86400 90000 93600 97200"
+    alert_rule_test:
+      - eval_time: 4h
+        alertname: HephaestusPersonErasureStuck
+        exp_alerts: []
+      - eval_time: 6h
+        alertname: HephaestusPersonErasureStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A person erasure has waited for Slack longer than the delete retry allows
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a reply delete blocked by a missing credential key for an hour fires
+    interval: 5m
+    input_series:
+      - series: 'person_data_slack_reply_deletes_blocked{job="hephaestus",code="credential_key_missing"}'
+        values: "0 1x20"
+      - series: 'person_data_slack_reply_deletes_blocked{job="hephaestus",code="silent_mode_engaged"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HephaestusSlackCredentialKeyMissing
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: HephaestusSlackCredentialKeyMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Erasure reply deletes cannot read a Slack credential because its key is missing
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: an erasure that waits for Slack defers nothing
+    interval: 5m
+    input_series:
+      - series: 'person_data_erasure_deferrals_total{job="hephaestus"}'
+        values: "0x30"
+      - series: 'person_data_erasure_waiting_oldest_seconds{job="hephaestus"}'
+        values: "0 300 600 900 1200 1500 1800 2100 2400 2700 3000 3300 3600 3900 4200 4500 4800 5100 5400 5700 6000"
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: HephaestusPersonErasureDeferred
+        exp_alerts: []
+
   - name: a target that cannot be scraped fires, a scraped one does not
     interval: 1m
     input_series:

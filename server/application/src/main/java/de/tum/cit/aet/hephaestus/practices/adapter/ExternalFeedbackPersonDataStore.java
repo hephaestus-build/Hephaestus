@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
@@ -148,6 +149,22 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore {
             if (reply != null) byCopy.put(copy, reply);
         });
         return byCopy;
+    }
+
+    /**
+     * The Slack replies of the selected copies that name one message, which Hephaestus can delete itself (#5447 C1). The
+     * erasure freezes them in their own store, so a later change of the conversation rows does not change them.
+     */
+    List<ExternalDelivery> deletableSlackReplies(PersonDataSelection selection) {
+        var settled = settledConversationCopies(selection);
+        var located = slackReplies(settled);
+        var replies = new ArrayList<ExternalDelivery>();
+        settled.forEach((copy, claim) -> {
+            String reply = located.get(copy);
+            if (reply != null && SlackReplyDeletion.namesMessage(reply))
+                replies.add(new ExternalDelivery(claim.workspaceId(), reply));
+        });
+        return replies.stream().distinct().toList();
     }
 
     /**

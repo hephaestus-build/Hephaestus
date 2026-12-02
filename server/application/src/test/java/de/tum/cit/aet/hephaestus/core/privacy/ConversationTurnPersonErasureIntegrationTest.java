@@ -79,6 +79,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * copied of the person before the last step must not stay.
  */
 class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private PersonDataReplyDeletions replyDeletions;
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -721,7 +723,8 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 meters,
                 mock(PrivacyJournal.class),
-                mock(PrivacyJournalShipping.class));
+                mock(PrivacyJournalShipping.class),
+                replyDeletions);
     }
 
     /** The account linked to the user's provider identity, so an erasure by that identity resolves it. */

@@ -184,8 +184,9 @@ class CascadeTableTest extends BaseUnitTest {
             + " digests as they were when it was built, without tool results. It keeps them until its download window"
             + " ends, 48 hours after it was ready, also when the conversation redacts one later.";
 
-    private static final String POSTED = "Hephaestus deletes no message that it posted in Slack. The provider keeps its"
-            + " copy, and removal goes through the operator path (personal-data map, delivery destination).";
+    private static final String POSTED = "Only a person's erasure deletes a message that Hephaestus posted in Slack."
+            + " Otherwise the provider keeps its copy, and removal goes through the operator path (personal-data map,"
+            + " delivery destination).";
 
     static final List<Cell> CELLS = List.of(
             // CONVERSATION_COPY
@@ -390,7 +391,16 @@ class CascadeTableTest extends BaseUnitTest {
             new Cell(CascadeCause.REMOVAL, CascadeDependent.POSTED_SLACK_MESSAGE, Action.KEEP, List.of(), POSTED),
             new Cell(
                     CascadeCause.SOURCE_ERASURE, CascadeDependent.POSTED_SLACK_MESSAGE, Action.KEEP, List.of(), POSTED),
-            new Cell(CascadeCause.ERASURE, CascadeDependent.POSTED_SLACK_MESSAGE, Action.KEEP, List.of(), POSTED),
+            new Cell(
+                    CascadeCause.ERASURE,
+                    CascadeDependent.POSTED_SLACK_MESSAGE,
+                    Action.DELETE,
+                    List.of("core.privacy.UnconfirmedConversationCopyErasureIntegrationTest"
+                            + "#shouldDeleteAListedReplyBeforeTheErasureCompletes"),
+                    "A person's erasure deletes the replies that it lists: those that showed feedback about the person"
+                            + " (#5447). A reply that Hephaestus cannot delete is listed for the administrator, and the"
+                            + " erasure completes only after the administrator resolves it. Hephaestus's other answers in"
+                            + " the person's own DM stay in Slack (#5842)."),
             new Cell(CascadeCause.NARROWING, CascadeDependent.POSTED_SLACK_MESSAGE, Action.KEEP, List.of(), POSTED),
             // SANDBOX
             new Cell(
@@ -581,6 +591,7 @@ class CascadeTableTest extends BaseUnitTest {
      */
     static final Map<String, Set<CascadeDependent>> OUTSIDE_ROWS = Map.ofEntries(
             Map.entry("PostgreSQL personal goal", EnumSet.noneOf(CascadeDependent.class)),
+            Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL product feedback cleanup", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
             Map.entry("PostgreSQL mentor attempt basis", EnumSet.noneOf(CascadeDependent.class)),
@@ -755,6 +766,7 @@ class CascadeTableTest extends BaseUnitTest {
             "passkey_credential",
             "passkey_recovery_code",
             "person_data_request",
+            "slack_reply_deletion",
             "person_data_request_administration",
             "person_data_store_administration",
             "person_evidence_copy",
