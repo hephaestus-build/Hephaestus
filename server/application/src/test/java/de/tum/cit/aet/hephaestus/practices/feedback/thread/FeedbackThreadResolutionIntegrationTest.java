@@ -35,10 +35,12 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.practices.result.ProblemLineageRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.practices.spi.CitationProof;
@@ -86,6 +88,7 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
@@ -148,6 +151,12 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    JdbcClient jdbcClient;
+
+    @Autowired
+    ProblemLineageRepository lineage;
 
     @Autowired
     ObjectMapper mapper;
@@ -515,7 +524,98 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .isEmpty();
     }
 
+    @Test
+    void shouldNeverLetATeamsResultResolveOrReopenAThreadOfAReviewWithoutThatTeam() {
+        UUID team = team();
+        sealed(team, "v1", 60, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        sealed("v2", 55, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        // The cited result finds the problem unchanged against v2, so a lineage row names its problem.
+        var cited = sealed("v3", 50, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(cited, problems(cited));
+
+        // The team's next review proves the problem gone against the team's own earlier result.
+        var teams = sealed(
+                team,
+                "v4",
+                40,
+                ResultOutcome.MET,
+                c -> withProblems(c, List.of()),
+                gone -> CapturedTextProbe.Presence.GONE);
+        assertThat(lineage.namesAny(scenario.workspace().getId(), teams, problems(cited)))
+                .isFalse();
+        assertThat(resolutions.findAll()).noneMatch(row -> row.getThreadRef().equals(thread));
+
+        // A review without the team proves it gone against the cited result: that resolves the thread.
+        var own = sealed(
+                "v5", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), gone -> CapturedTextProbe.Presence.GONE);
+        assertThat(lineage.namesAny(scenario.workspace().getId(), own, problems(cited)))
+                .isTrue();
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.threads).containsEntry(thread, true);
+
+        // The team finds the problem again: the thread stays resolved.
+        sealed(team, "v6", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        assertThat(resolution(thread).isResolved()).isTrue();
+        assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
+        assertThat(provider.changes).containsExactly(thread);
+    }
+
+    @Test
+    void shouldNeverLetAResultWithoutTheTeamResolveOrReopenATeamsThread() {
+        UUID team = team();
+        sealed("v1", 60, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        sealed(team, "v2", 55, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        // The cited result finds the problem unchanged against the team's v2, so a lineage row names its problem.
+        var cited = sealed(team, "v3", 50, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(cited, problems(cited));
+
+        // A review without the team proves the problem gone against its own earlier result.
+        var others = sealed(
+                "v4", 40, ResultOutcome.MET, c -> withProblems(c, List.of()), gone -> CapturedTextProbe.Presence.GONE);
+        assertThat(lineage.namesAny(scenario.workspace().getId(), others, problems(cited)))
+                .isFalse();
+        assertThat(resolutions.findAll()).noneMatch(row -> row.getThreadRef().equals(thread));
+
+        // The team's next review proves it gone against the cited result: that resolves the team's thread.
+        var own = sealed(
+                team,
+                "v5",
+                20,
+                ResultOutcome.MET,
+                c -> withProblems(c, List.of()),
+                gone -> CapturedTextProbe.Presence.GONE);
+        assertThat(lineage.namesAny(scenario.workspace().getId(), own, problems(cited)))
+                .isTrue();
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        assertThat(provider.threads).containsEntry(thread, true);
+
+        // A review without the team finds the problem again: the team's thread stays resolved.
+        sealed("v6", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        assertThat(resolution(thread).isResolved()).isTrue();
+        assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
+        assertThat(provider.changes).containsExactly(thread);
+    }
+
+    /** A team of the developer, in a workspace whose team mentor is on: without it, no team review admits a result. */
+    private UUID team() {
+        jdbc.update(
+                "UPDATE workspace SET team_mentor_enabled = true WHERE id = ?",
+                scenario.workspace().getId());
+        return new TeamReviewRows(jdbcClient).team(scenario.workspace().getId(), developer);
+    }
+
     private UUID sealed(
+            String version,
+            int minutesAgo,
+            ResultOutcome outcome,
+            UnaryOperator<ResultCandidate> shaped,
+            CapturedTextProbe probe) {
+        return sealed(null, version, minutesAgo, outcome, shaped, probe);
+    }
+
+    /** A result of a review that {@code team} reads, or of a review without a team when it is null. */
+    private UUID sealed(
+            @Nullable UUID team,
             String version,
             int minutesAgo,
             ResultOutcome outcome,
@@ -523,6 +623,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             CapturedTextProbe probe) {
         var pending =
                 admissions.pending(scenario, Instant.now().minus(Duration.ofMinutes(minutesAgo)), developer, version);
+        if (team != null) new TeamReviewRows(jdbcClient).readBy(pending.review().getId(), team);
         admissions.running(pending, 1);
         when(runtime.activeJobIds(
                         pending.review().getWorkspaceId(), pending.review().getId()))
