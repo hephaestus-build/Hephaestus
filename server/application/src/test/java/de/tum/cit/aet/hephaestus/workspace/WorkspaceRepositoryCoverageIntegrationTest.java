@@ -371,7 +371,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("incompleteRepositoryListings")
-    void shouldKeepTheMonitorAndMirrorWhenRepositoryDiscoveryCannotFinish(String firstPage, @Nullable String secondPage) {
+    void shouldKeepTheMonitorAndMirrorWhenRepositoryDiscoveryCannotFinish(
+            String firstPage, @Nullable String secondPage) {
         Workspace workspace = persistWorkspace(RepositorySelection.ALL);
         Repository mirror = persistGitHubRepository(202L, "HephaestusTest/repo-b");
         RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
@@ -379,10 +380,11 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
         githubTrigger.syncOnStartup(workspace.getId(), false);
 
-        assertThat(requests).containsExactlyElementsOf(
-                secondPage == null
-                        ? List.of(INSTALLATION_REPOSITORIES)
-                        : List.of(INSTALLATION_REPOSITORIES, NEXT_REPOSITORY_PAGE));
+        assertThat(requests)
+                .containsExactlyElementsOf(
+                        secondPage == null
+                                ? List.of(INSTALLATION_REPOSITORIES)
+                                : List.of(INSTALLATION_REPOSITORIES, NEXT_REPOSITORY_PAGE));
         assertMonitorAndMirrorKept(monitor, mirror);
         var job = repositoryDiscoveryJob(workspace);
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
@@ -406,16 +408,12 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 Arguments.of(
                         Named.of("a later page omits the total", listing(2, REPOSITORY_A)),
                         "{\"repositories\":[" + REPOSITORY_C + "]}"),
-                Arguments.of(
-                        Named.of("a repository has an invalid provider ID", listing(2, REPOSITORY_A, """
+                Arguments.of(Named.of("a repository has an invalid provider ID", listing(2, REPOSITORY_A, """
                                 {"id":0,"name":"repo-c","full_name":"HephaestusTest/repo-c","private":true}
-                                """)),
-                        null),
-                Arguments.of(
-                        Named.of("a repository has no full name", listing(2, REPOSITORY_A, """
+                                """)), null),
+                Arguments.of(Named.of("a repository has no full name", listing(2, REPOSITORY_A, """
                                 {"id":202,"name":"repo-b","private":true}
-                                """)),
-                        null),
+                                """)), null),
                 Arguments.of(Named.of("a complete empty listing", listing(0)), null));
     }
 
@@ -468,7 +466,10 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 return Mono.just(response.body(firstPage).build());
             }
             if (url.equals(NEXT_REPOSITORY_PAGE) && secondPage != null) {
-                return Mono.just(secondPage.isEmpty() ? response.build() : response.body(secondPage).build());
+                return Mono.just(
+                        secondPage.isEmpty()
+                                ? response.build()
+                                : response.body(secondPage).build());
             }
             throw new AssertionError("Unexpected installation repository request " + url);
         });
