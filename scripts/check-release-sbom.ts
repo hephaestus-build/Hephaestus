@@ -49,11 +49,16 @@ const manifestMediaTypes = new Set([
 	"application/vnd.docker.distribution.manifest.v2+json",
 ]);
 
-/** Syft normalizes Docker Hub to `index.docker.io`; the inventory says `docker.io`. */
+/**
+ * Docker Hub's one form: `docker.io`, with the implicit `library/` of an official image. Syft records the
+ * resolved digest as `index.docker.io/library/traefik` while its source and the subject say `docker.io/traefik`.
+ */
 function canonicalRepository(repository: string): string {
-	return repository.startsWith("index.docker.io/")
+	const hub = repository.startsWith("index.docker.io/")
 		? `docker.io/${repository.slice("index.docker.io/".length)}`
 		: repository;
+	const path = hub.startsWith("docker.io/") ? hub.slice("docker.io/".length) : undefined;
+	return path === undefined || path.includes("/") ? hub : `docker.io/library/${path}`;
 }
 
 /** The subject an SBOM triple must describe: one image, one platform, one digest. */
