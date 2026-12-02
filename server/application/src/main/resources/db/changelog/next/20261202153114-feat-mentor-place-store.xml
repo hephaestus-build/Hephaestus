@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796214159600-1" author="hephaestus">
+        <comment>A mentor place is one history that one person reads: their personal app conversation, their app conversation in a workspace, a Slack DM or a Slack DM thread. A mentor message holds the words that have no other home: a question that the person asked in the app, and the mentor's answer to one of the person's requests. Both belong to the account. A workspace purge deletes the workspace's places, a Slack disconnect its Slack places, and each message goes with its place and its request. A person-data request lists and erases both. Nothing writes these rows yet.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- A place's coordinates never change. An APP place has no binding and no container: the personal place has no
+-- workspace, and the workspace mount's place names its workspace. A Slack place names the binding's workspace.
+CREATE TABLE public.mentor_place (
+    id UUID NOT NULL CONSTRAINT mentor_placePK PRIMARY KEY,
+    account_id BIGINT NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    workspace_id BIGINT,
+    binding_id BIGINT,
+    container_id VARCHAR(255),
+    thread_root VARCHAR(64),
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    CONSTRAINT ck_mentor_place_kind CHECK (kind IN ('APP', 'SLACK_DM', 'SLACK_DM_THREAD')),
+    CONSTRAINT ck_mentor_place_coordinates CHECK (CASE kind
+        WHEN 'APP' THEN binding_id IS NULL AND container_id IS NULL AND thread_root IS NULL
+        WHEN 'SLACK_DM' THEN workspace_id IS NOT NULL AND binding_id IS NOT NULL AND container_id IS NOT NULL
+            AND thread_root IS NULL
+        ELSE workspace_id IS NOT NULL AND binding_id IS NOT NULL AND container_id IS NOT NULL
+            AND thread_root IS NOT NULL
+    END),
+    -- One place per person and coordinates: a missing coordinate is a value, so the personal place is unique too.
+    CONSTRAINT uk_mentor_place_coordinates UNIQUE NULLS NOT DISTINCT (account_id, kind, workspace_id, binding_id,
+        container_id, thread_root),
+    -- A foreign key ignores row-level security, so a message's keys name the place's account, and its workspace.
+    CONSTRAINT uk_mentor_place_owner UNIQUE (account_id, id),
+    CONSTRAINT uk_mentor_place_workspace UNIQUE (account_id, workspace_id, id),
+    CONSTRAINT sfk_mentor_place_account FOREIGN KEY (account_id) REFERENCES public.account (id) ON DELETE CASCADE
+);
+CREATE INDEX idx_mentor_place_workspace ON public.mentor_place (workspace_id);
+
+-- A message is never edited: an edit of a settled request changes nothing, and erasure deletes the row. A question
+-- opened its request, and an answer answers it, so a request has one question and at most one answer.
+CREATE TABLE public.mentor_message (
+    id UUID NOT NULL CONSTRAINT mentor_messagePK PRIMARY KEY,
+    account_id BIGINT NOT NULL,
+    place_id UUID NOT NULL,
+    workspace_id BIGINT,
+    kind VARCHAR(16) NOT NULL,
+    -- A question's client event id, or an answer's own id: a retried ask finds the first message.
+    native_id VARCHAR(64) NOT NULL,
+    request_id UUID NOT NULL,
+    -- The top-level question whose thread the question is in.
+    parent_message_id UUID,
+    text TEXT NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    CONSTRAINT ck_mentor_message_kind CHECK (kind IN ('QUESTION', 'ANSWER')),
+    CONSTRAINT ck_mentor_message_parent CHECK (parent_message_id IS NULL OR kind = 'QUESTION'),
+    CONSTRAINT uk_mentor_message_native UNIQUE (place_id, native_id),
+    CONSTRAINT uk_mentor_message_request UNIQUE (request_id, kind),
+    CONSTRAINT uk_mentor_message_place UNIQUE (account_id, place_id, id),
+    -- A key with a NULL column is not checked: the first key holds every message, the second its workspace copy.
+    CONSTRAINT sfk_mentor_message_place FOREIGN KEY (account_id, place_id)
+        REFERENCES public.mentor_place (account_id, id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentor_message_place_workspace FOREIGN KEY (account_id, workspace_id, place_id)
+        REFERENCES public.mentor_place (account_id, workspace_id, id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentor_message_request FOREIGN KEY (account_id, request_id)
+        REFERENCES public.mentor_request (account_id, id) ON DELETE CASCADE,
+    CONSTRAINT sfk_mentor_message_parent FOREIGN KEY (account_id, place_id, parent_message_id)
+        REFERENCES public.mentor_message (account_id, place_id, id) ON DELETE CASCADE
+);
+-- Each key leads an index, so a place's, a request's or a parent's delete does not scan the messages.
+CREATE INDEX idx_mentor_message_place ON public.mentor_message (account_id, place_id, created_at);
+CREATE INDEX idx_mentor_message_request ON public.mentor_message (account_id, request_id);
+CREATE INDEX idx_mentor_message_parent ON public.mentor_message (account_id, place_id, parent_message_id);
+CREATE INDEX idx_mentor_message_place_workspace ON public.mentor_message (account_id, workspace_id, place_id);
+
+ALTER TABLE public.mentor_place ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentor_place_owner ON public.mentor_place TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+ALTER TABLE public.mentor_message ENABLE ROW LEVEL SECURITY;
+CREATE POLICY mentor_message_owner ON public.mentor_message TO hephaestus_app
+    USING (account_id = public.current_owner_account())
+    WITH CHECK (account_id = public.current_owner_account());
+
+-- A workspace purge deletes every account's places of the workspace, and a Slack disconnect its Slack places. Each
+-- message goes with its place. The places are locked first, by id, so two erasures take them in one order.
+CREATE FUNCTION public.mentor_erase_places(workspace bigint, slack_only boolean) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+    DECLARE erased integer;
+    BEGIN
+        PERFORM 1 FROM public.mentor_place WHERE workspace_id = $1 AND (NOT $2 OR kind <> 'APP') ORDER BY id
+            FOR UPDATE;
+        DELETE FROM public.mentor_place WHERE workspace_id = $1 AND (NOT $2 OR kind <> 'APP');
+        GET DIAGNOSTICS erased = ROW_COUNT;
+        RETURN erased;
+    END
+    $$;
+ALTER FUNCTION public.mentor_erase_places(bigint, boolean) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_erase_places(bigint, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_erase_places(bigint, boolean) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+LOCK TABLE public.mentor_place IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_place) THEN
+        RAISE EXCEPTION 'Restore the verified pre-upgrade database backup to reverse the mentor place store with rows.';
+    END IF;
+END
+$$;
+DROP FUNCTION public.mentor_erase_places(bigint, boolean);
+DROP TABLE public.mentor_message;
+DROP TABLE public.mentor_place;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

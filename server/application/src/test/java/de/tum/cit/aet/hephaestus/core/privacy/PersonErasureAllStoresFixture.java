@@ -1101,6 +1101,7 @@ final class PersonErasureAllStoresFixture {
         UUID ownRequest = mentorRequest(account, own, "PERSONAL", null, null);
         mentorAttempt(ownRequest);
         mentorEffect(account, workspace, ownRequest, "PERSONAL", null);
+        mentorPlace(account, workspace, ownRequest);
         UUID event = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_event(id, account_id, binding_id, native_event_id, kind, source_id, request_id,
@@ -1141,6 +1142,23 @@ final class PersonErasureAllStoresFixture {
                 "f".repeat(64),
                 "m".repeat(64));
         seeded.add(new SeededRow("mentor_effect", Map.of("id", effect)));
+    }
+
+    /** The person's app place in the workspace, with the question that opened their request. */
+    private void mentorPlace(long account, long workspace, UUID request) {
+        UUID place = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_place(id, account_id, kind, workspace_id, created_at)
+                VALUES (?, ?, 'APP', ?, now())
+                """, place, account, workspace);
+        seeded.add(new SeededRow("mentor_place", Map.of("id", place)));
+        UUID message = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_message(id, account_id, place_id, workspace_id, kind, native_id, request_id, text,
+                    created_at)
+                VALUES (?, ?, ?, ?, 'QUESTION', ?, ?, ?, now())
+                """, message, account, place, workspace, "event-" + message, request, CANARY + "-question");
+        seeded.add(new SeededRow("mentor_message", Map.of("id", message)));
     }
 
     private UUID mentorSource(
