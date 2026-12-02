@@ -391,7 +391,7 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         return List.of(
                 effect(workspace, person(member), request, "RECEIPT", "SLACK", "request:" + request + ":receipt"),
                 effect(workspace, person(member), request, "CONTINUATION", "APP", "request:" + request + ":terminal"),
-                effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":7"),
+                effect(workspace, person(member), null, "RETENTION_NOTICE", "SLACK", "notice:" + member + ":" + workspace),
                 effect(workspace, teamOf(team, member), teamRequest, "ANSWER", "APP", "t:" + teamRequest),
                 effect(workspace, teamOf(team, null), teamRequest, "RECEIPT", "SLACK", "r:" + teamRequest));
     }
