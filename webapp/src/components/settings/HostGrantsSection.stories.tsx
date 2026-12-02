@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 
 import { HostGrantsSection, type HostGrantView } from "./HostGrantsSection";
@@ -102,11 +103,16 @@ export const LoadError: Story = {
 	},
 };
 
-/** A narrow screen cuts a long team name and keeps Revoke in reach. */
+/**
+ * A narrow screen cuts a long team name, wraps the times, and keeps Revoke in reach. The padded layout gives the section
+ * the screen's width, as the Settings page does; the centered layout would let it grow past the screen.
+ */
 export const Narrow: Story = {
 	globals: { viewport: { value: "reflow" } },
-	parameters: { chromatic: { viewports: [320] } },
+	parameters: { layout: "padded", chromatic: { viewports: [320] } },
 	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
 		await expect(canvas.getByRole("button", { name: /^Revoke Apollon editor/u })).toBeVisible();
+		await expect(canvas.getAllByText(/ends at/u)[1]).toBeVisible();
 	},
 };

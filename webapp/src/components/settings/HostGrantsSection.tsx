@@ -96,7 +96,7 @@ export function HostGrantsSection({ state }: HostGrantsSectionProps) {
 						>
 							<div className="min-w-0">
 								<p className="truncate text-sm font-medium">{label}</p>
-								<p className="truncate text-xs text-muted-foreground">
+								<p className="text-xs text-muted-foreground">
 									{grant.workspaceName} · connected {formatDayTime(grant.issuedAt, new Date(now))} ·{" "}
 									{ended ? "ended" : "ends"} at {formatTime(grant.expiresAt)}
 								</p>
