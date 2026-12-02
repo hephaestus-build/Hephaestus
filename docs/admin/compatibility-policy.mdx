@@ -82,11 +82,12 @@ The bootstrap request body has a `token` field, as [Instance administration](./i
 The login callback and the connection callback are separate routes.
 Keep the callback URL registered at each provider when you upgrade.
 
-### Conversation stream
+### Tenant keys
 
-The documented live-answer endpoint `GET /api/workspaces/{workspaceSlug}/conversation/events` is part of the public contract.
-It uses server-sent events, which OpenAPI does not describe.
-[Server runtime § Live answers](./runtime-roles#live-answers) gives its connection behavior.
+- `/api/user/**` serves the signed-in account. No public path carries an account ID.
+- Every public workspace operation names its workspace by the slug in its path. A new public shape also names a workspace by its slug.
+- The workspace list holds team workspaces only, for all of 1.x. A personal space is outside the public contract.
+- A public workspace operation answers the slug of a personal space with the 404 of an unknown workspace.
 
 ### Posted links
 

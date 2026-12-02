@@ -114,3 +114,54 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - IETF, [The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/). It gives the header, 422 for a reused key with another payload and 409 for a request in progress.
 - RFC 9457, [Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457). The `type` member is the machine-readable code. This gives decision 7.
 - WHATWG, [Server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html). `Last-Event-ID` resumes a stream. This gives decisions 6 and 11.
+
+## Update — 2026-12-02: 1.0 promises only what an installed client or a documented call uses
+
+An independent review of the 1.0 API found that 1.0 would freeze more than its callers need.
+Of 65 public operations, 20 had only the web app as caller, and no guide documents them.
+The web app ships with the server, so it does not need the 1.x promise ([ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md)).
+The compatibility gate also held internal operations to the public rules.
+Felix accepted these changes on 2026-12-02.
+
+1. **Decision 3 changes.** An operation is public only when an installed client or a documented operator or automation call uses it.
+   The sentence "All of today's public operations stay public" no longer applies.
+   Before 1.0.0, the registry moves each public operation that only the web app calls to internal.
+   A guide that later documents one of them adds it back with an `operator` or `automation` caller, as an addition.
+2. **The compatibility gate holds what the previous release uses.**
+   From 1.0, the stable rules apply to each operation that is public in the base release's registry.
+   They also apply to the shapes that those operations reach.
+   The gate also holds each operation that the base release's web app or extension calls.
+   An open tab or an older extension can still call it.
+   A break of an operation that only such a client holds fails.
+   Its accepted break can prove a reload, a drain or a stopped cutover instead.
+   Other spec changes show as warnings.
+3. **Conversation is internal in 1.0.**
+   `POST /workspaces/{workspaceSlug}/conversation/turns` becomes internal, and the conversation stream of each workspace leaves the public contract.
+   The web app keeps the stream.
+   A change to the stream follows rule 2 for the web app's calls.
+   ADR 0113 rule 5 no longer lists it as a documented route.
+   Decisions 5 and 11, and decision 6 for the turn, move to 1.x.
+   The account stream and the turn's `Idempotency-Key` header arrive in 1.x as additions.
+   They come with the first installed client that needs them ([ADR 0113](0113-the-mobile-apps-are-native-clients-of-the-server-api.md) rule 5).
+4. **`requestReview` stays compatible.**
+   The server derives the authorization context of the act on the work, so the extension sends no new input.
+   An `Idempotency-Key` header on this operation is optional, which a minor release can add.
+   KR-09 ([#4914](https://github.com/hephaestus-build/Hephaestus/issues/4914)) can need a preview digest that the client sends.
+   Then that input lands before 1.0.0, and the extension sends it.
+5. **The workspace list can carry the provider origin.**
+   `WorkspaceListItem` gets an optional `serverUrl`, and the extension reads it instead of `getWorkspace`.
+   `GET /workspaces/{workspaceSlug}` becomes internal only if that extension is live in the Chrome Web Store before the 1.0.0 tag.
+   Otherwise `getWorkspace` stays public for all of 1.x, with its shape at 1.0.0.
+6. **The provider callback declaration is corrected before 1.0.** The spec declares the 302 redirect with its `Location` header, with no bearer requirement and no free-form parameters.
+7. **The host API is decided in [#5983](https://github.com/hephaestus-build/Hephaestus/pull/5983).** Its path prefix and its classification under decision 3 are decided there.
+8. **Tenant keys.**
+   The [compatibility policy](../admin/compatibility-policy.mdx#tenant-keys) states the keys of the public contract: the account, the workspace slug and the personal space.
+   A team project is a sub-scope of one team workspace, and its routes stay internal.
+   While they are internal, their ID parameter becomes `teamProjectId`, and `teamId` keeps its meaning as the provider team.
+9. **ADR 0096 gets none of the three breaks** that "What this changes in other ADRs" named. The turn and the stream move to 1.x (point 3), and `requestReview` stays compatible (point 4).
+
+- Good: a public shape exists only for an installed client or a documented call.
+- Good: the team and personal routes can still change in 1.x.
+- Bad: a third party has no stable conversation route in 1.0.
+- Bad: a cut of an internal operation that an open tab still calls needs a reload, drain or cutover proof.
+- Bad: an unknown operator script that calls one of the moved operations stops working. Before the registry change, check each operation for a documented or known caller.
