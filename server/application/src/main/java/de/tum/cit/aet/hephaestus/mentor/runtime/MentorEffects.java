@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -170,8 +171,9 @@ class MentorEffects {
      * An unprompted notice that the caller's contact decision found eligible. The caller holds the person's write fence
      * and locks the account's owner row first, and reads the notice budget after that lock, so two senders serialize
      * and the budget counts this row from its commit. It captures the person's Slack authority now; when the capture is
-     * refused, it writes nothing. The DM is addressed to the person's Slack user, so the route's
-     * channel is that user, and its source timestamp is the admission time, the cutoff of the transport's readback.
+     * refused, it writes nothing; a busy authority guard fails the caller's transaction for a retry. The DM is
+     * addressed to the person's Slack user, so the route's channel is that user, and its source timestamp is the
+     * admission time, the cutoff of the transport's readback.
      *
      * @return the new effect's id, or empty when the authority is refused or the key was already written
      */
@@ -180,9 +182,12 @@ class MentorEffects {
         Binding binding = notice.binding();
         var audience = new Audience(Transport.SLACK, binding.connectionId(), notice.nativeUserId(), null);
         var actor = new VerifiedActor(notice.nativeUserId(), notice.account());
+        var capture = authorization.captureSlack(actor, binding, audience);
+        if (capture instanceof MentorAuthorization.Capture.Busy) {
+            throw new CannotAcquireLockException("A writer holds a mentor authority guard");
+        }
         @Nullable
-        ScopeStamp stamp = authorization
-                .captureSlack(actor, binding, audience)
+        ScopeStamp stamp = capture.stamped()
                 .filter(captured -> captured.accountId() == notice.account())
                 .orElse(null);
         if (stamp == null) return Optional.empty();
@@ -351,7 +356,7 @@ class MentorEffects {
                     stamp.consentEpoch(),
                     "SLACK",
                     slack.workspaceId(),
-                    slack.workspaceGeneration(),
+                    null,
                     slack.bindingId(),
                     slack.bindingGeneration(),
                     slack.nativeActorId());

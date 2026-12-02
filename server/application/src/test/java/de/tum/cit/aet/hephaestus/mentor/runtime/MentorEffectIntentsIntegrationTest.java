@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -55,6 +56,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -135,15 +137,15 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         when(authorization.captureSlack(any(), any(), any())).thenAnswer(call -> {
             VerifiedActor actor = call.getArgument(0);
             Binding where = call.getArgument(1);
-            return Optional.of(new ScopeStamp(
+            return new MentorAuthorization.Capture.Stamped(new ScopeStamp(
                     Objects.requireNonNull(actor.linkedAccountId()),
                     3,
                     5,
                     7,
-                    new AuthorityScope.Slack(
-                            where.workspaceId(), 11, where.connectionId(), 13, actor.nativeActorId())));
+                    new AuthorityScope.Slack(where.workspaceId(), where.connectionId(), 13, actor.nativeActorId())));
         });
-        when(authorization.isCurrent(any(), any())).thenAnswer(call -> authorized);
+        when(authorization.recheck(any(), any()))
+                .thenAnswer(call -> authorized ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
         MentorEvidenceBasis basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         var rules = new MessageKindRules(
@@ -399,10 +401,15 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWriteNoUnpromptedNoticeWithoutThePersonsSlackAuthority() {
         MentorAuthorization refusing = mock(MentorAuthorization.class);
-        when(refusing.captureSlack(any(), any(), any())).thenReturn(Optional.empty());
-        var refused = new MentorEffects(effectRows, actions, secrets, refusing);
+        when(refusing.captureSlack(any(), any(), any())).thenReturn(new MentorAuthorization.Capture.Refused());
+        MentorAuthorization busy = mock(MentorAuthorization.class);
+        when(busy.captureSlack(any(), any(), any())).thenReturn(new MentorAuthorization.Capture.Busy());
 
-        assertThat(unprompted(refused, "refused")).isEmpty();
+        assertThat(unprompted(new MentorEffects(effectRows, actions, secrets, refusing), "refused"))
+                .isEmpty();
+        assertThatThrownBy(() -> unprompted(new MentorEffects(effectRows, actions, secrets, busy), "busy"))
+                .as("a busy guard fails the transaction for a retry, and is no refusal")
+                .isInstanceOf(CannotAcquireLockException.class);
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_effect WHERE account_id = ? AND kind = 'UNPROMPTED_NOTICE'",
                         Integer.class,
