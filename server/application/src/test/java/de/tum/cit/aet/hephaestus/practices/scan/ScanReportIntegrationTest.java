@@ -60,6 +60,7 @@ import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ReusedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanReportProblemDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
@@ -945,6 +946,48 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
         assertThat(report.counts().files()).as("src/Main.java only").isOne();
         assertThat(report.counts().practiceItemPairs()).isEqualTo(2);
+    }
+
+    /**
+     * SARIF locates each problem in a file. A practice of the repository itself has none, so the export counts its
+     * problem apart, and the run's listing and baseline are those of the files: complete, and compared with the earlier
+     * scan, although the repository's practice is new to the scan and did not list completely (ADR 0167 decision 5).
+     */
+    @Test
+    void shouldExportTheFileProblemsWithTheirBaselineWhenTheScanAlsoJudgedTheRepository() {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, earlier);
+        var later = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
+        var repository = data.repositoryPractice(scenario, later, true);
+        jdbc.sql("UPDATE review_practice SET listing_complete=false WHERE review_id=:review AND practice_id=:practice")
+                .param("review", later.getId())
+                .param("practice", repository.getId())
+                .update();
+        data.result(scenario, later);
+        assertThat(query.report(later.getWorkspaceId(), later.getId()).comparison())
+                .isEqualTo(Comparison.MIXED);
+
+        var run = scanJson("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+                        + later.getId() + "/report/sarif")
+                .path("runs")
+                .path(0);
+
+        assertThat(StreamSupport.stream(run.path("results").spliterator(), false)
+                        .map(result -> result.path("message").path("text").asString())
+                        .toList())
+                .containsExactlyInAnyOrder("Problem 0", "Problem 1");
+        assertThat(run.path("results"))
+                .allSatisfy(result -> assertThat(result.has("baselineState")).isTrue());
+        assertThat(run.path("baselineGuid").asString())
+                .isEqualTo(earlier.getId().toString());
+        assertThat(run.path("invocations").path(0).path("executionSuccessful").asBoolean())
+                .isTrue();
+        var facts = run.path("properties").path("hephaestus");
+        assertThat(facts.path("listingComplete").asBoolean()).isTrue();
+        assertThat(facts.path("comparisonReasons").toString()).isEqualTo("[\"COMPARABLE\"]");
+        assertThat(facts.path("counts").path("excludedItemLevelProblems").asLong())
+                .isOne();
     }
 
     /**
