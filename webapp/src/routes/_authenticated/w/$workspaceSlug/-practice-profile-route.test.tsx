@@ -2127,6 +2127,60 @@ describe("Get started", () => {
 		expect(seen.filter(({ method }) => method !== "GET")).toStrictEqual([]);
 	});
 
+	it("names the work in the words of the workspace that the reader moves to", async () => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", { practicesEnabled: true }),
+					workspaceListItem("lab", { id: 2, providerType: "GITLAB", practicesEnabled: true }),
+				]),
+			),
+		);
+		const seen: { method: string; path: string }[] = [];
+		const record = ({ request }: { request: Request }) => {
+			seen.push({ method: request.method, path: new URL(request.url).pathname });
+		};
+		server.events.on("request:start", record);
+		try {
+			const { router } = renderRouteAtWithRouter("/w/acme/example?view=evidence");
+			await screen.findByRole(
+				"heading",
+				{ level: 2, name: /^What the review found on #34/u },
+				ROUTE_RENDER_WAIT,
+			);
+			// The same route stays mounted: only the workspace changes.
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/example",
+					params: { workspaceSlug: "lab" },
+					search: { view: "evidence" },
+				});
+			});
+			await screen.findByRole(
+				"heading",
+				{ level: 2, name: /^What the review found on !34/u },
+				ROUTE_RENDER_WAIT,
+			);
+			// And back: the words follow the workspace both ways.
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/example",
+					params: { workspaceSlug: "acme" },
+					search: { view: "evidence" },
+				});
+			});
+			await screen.findByRole(
+				"heading",
+				{ level: 2, name: /^What the review found on #34/u },
+				ROUTE_RENDER_WAIT,
+			);
+		} finally {
+			server.events.removeListener("request:start", record);
+		}
+		expect(seen.filter(({ path }) => path.includes("/practices/feedback"))).toStrictEqual([]);
+		expect(seen.filter(({ method }) => method !== "GET")).toStrictEqual([]);
+	});
+
 	it("leaves the example by its own link for the page it came from", async () => {
 		server.use(dayOneOverview(READY_REVIEW_READINESS));
 		const { router } = renderRouteAtWithRouter(
