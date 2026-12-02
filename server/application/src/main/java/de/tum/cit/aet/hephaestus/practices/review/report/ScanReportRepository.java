@@ -28,7 +28,7 @@ public interface ScanReportRepository extends Repository<Review, UUID> {
     long problemCount(long ws, Collection<UUID> ids);
 
     @Query(value = """
-        SELECT COUNT(DISTINCT m.item_id) AS files,COUNT(*) AS pairs,
+        SELECT COUNT(DISTINCT m.item_id) FILTER(WHERE m.item_id<>v.item_id) AS files,COUNT(*) AS pairs,
          COUNT(*) FILTER(WHERE m.state IN ('JUDGED','REUSED')) AS reviewed,
          COUNT(*) FILTER(WHERE m.state='REUSED') AS reused,
          COUNT(*) FILTER(WHERE r.outcome='MET') AS met,
@@ -37,7 +37,8 @@ public interface ScanReportRepository extends Repository<Review, UUID> {
          COUNT(*) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine,
          COUNT(*) FILTER(WHERE m.state='WITHHELD') AS withheld,
          COUNT(*) FILTER(WHERE m.state IN ('LISTED','STAGED')) AS pending
-        FROM review_item m LEFT JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
+        FROM review_item m JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
+        LEFT JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
         WHERE m.workspace_id=:ws AND m.review_id=:scan
           AND (CAST(:practice AS bigint) IS NULL OR m.practice_id=:practice)
         """, nativeQuery = true)

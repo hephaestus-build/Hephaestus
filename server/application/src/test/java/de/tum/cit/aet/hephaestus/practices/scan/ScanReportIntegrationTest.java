@@ -59,11 +59,14 @@ import de.tum.cit.aet.hephaestus.practices.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.practices.scan.dto.ReusedScanReportItemDTO;
+import de.tum.cit.aet.hephaestus.practices.scan.dto.ScanReportProblemDTO;
+import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.RemovalGuardState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
@@ -436,6 +439,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 .path("uri")
                                 .asString())
                         .isEqualTo("src/Main.java"));
+        assertThat(run.path("properties").path("hephaestus").path("counts").has("excludedItemLevelProblems"))
+                .as("a scan of files only exports the counts it did before")
+                .isFalse();
 
         jdbc.sql("UPDATE project_team SET removed_at = now() WHERE id = :team")
                 .param("team", team)
@@ -929,6 +935,129 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 20,
                                 new ScanMembershipQueries.ProblemFilter(null, null, null, null, false))
                         .content())
+                .hasSize(2);
+    }
+
+    /** A practice of the repository itself plans one pair on the repository: it is a pair, and the repository no file. */
+    @Test
+    void shouldCountTheRepositoryPairOfAScanAsAPairAndNotAsAFile() {
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        data.repositoryPractice(scenario, scan, false);
+        data.terminal(scan, ReviewStatus.COMPLETE, null);
+
+        var report = query.report(scan.getWorkspaceId(), scan.getId());
+
+        assertThat(report.counts().files()).as("src/Main.java only").isOne();
+        assertThat(report.counts().practiceItemPairs()).isEqualTo(2);
+    }
+
+    /**
+     * SARIF locates each problem in a file. A practice of the repository itself has none, so the export counts its
+     * problem apart, and the run's listing and baseline are those of the files: complete, and compared with the earlier
+     * scan, although the repository's practice is new to the scan and did not list completely (ADR 0167 decision 5).
+     */
+    @Test
+    void shouldExportTheFileProblemsWithTheirBaselineWhenTheScanAlsoJudgedTheRepository() {
+        scenario = data.scenarioWithSource("course-org/scanned");
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, earlier);
+        var later = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
+        var repository = data.repositoryPractice(scenario, later, true);
+        jdbc.sql("UPDATE review_practice SET listing_complete=false WHERE review_id=:review AND practice_id=:practice")
+                .param("review", later.getId())
+                .param("practice", repository.getId())
+                .update();
+        data.result(scenario, later);
+        assertThat(query.report(later.getWorkspaceId(), later.getId()).comparison())
+                .isEqualTo(Comparison.MIXED);
+
+        var run = scanJson("/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/scans/"
+                        + later.getId() + "/report/sarif")
+                .path("runs")
+                .path(0);
+
+        assertThat(StreamSupport.stream(run.path("results").spliterator(), false)
+                        .map(result -> result.path("message").path("text").asString())
+                        .toList())
+                .containsExactlyInAnyOrder("Problem 0", "Problem 1");
+        assertThat(run.path("tool").path("driver").path("rules"))
+                .extracting(rule -> rule.path("id").asString())
+                .containsExactly(scenario.owner().practice().getSlug());
+        assertThat(run.path("results"))
+                .allSatisfy(result -> assertThat(result.has("baselineState")).isTrue());
+        assertThat(run.path("baselineGuid").asString())
+                .isEqualTo(earlier.getId().toString());
+        assertThat(run.path("invocations").path(0).path("executionSuccessful").asBoolean())
+                .isTrue();
+        var facts = run.path("properties").path("hephaestus");
+        assertThat(facts.path("listingComplete").asBoolean()).isTrue();
+        assertThat(facts.path("comparisonReasons").toString()).isEqualTo("[\"COMPARABLE\"]");
+        assertThat(facts.path("counts").path("excludedItemLevelProblems").asLong())
+                .isOne();
+    }
+
+    /**
+     * On a first scan each problem of a file is new. The repository's own problem names no file, so it carries no
+     * baseline state there either, as the scan's count of problem changes leaves it out.
+     */
+    @Test
+    void shouldLeaveTheRepositoryProblemWithoutAStateWhenTheScanIsTheFirst() {
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now());
+        var repository = data.repositoryPractice(scenario, scan, true);
+        data.result(scenario, scan);
+
+        var problems = reportItems
+                .problems(
+                        scan.getWorkspaceId(),
+                        scan.getId(),
+                        null,
+                        20,
+                        new ScanMembershipQueries.ProblemFilter(null, null, null, null, false))
+                .content();
+
+        assertThat(problems)
+                .filteredOn(problem -> problem.practiceSlug().equals(repository.getSlug()))
+                .singleElement()
+                .satisfies(problem -> assertThat(problem.baselineState()).isNull());
+        assertThat(problems)
+                .filteredOn(problem -> !problem.practiceSlug().equals(repository.getSlug()))
+                .extracting(ScanReportProblemDTO::baselineState)
+                .containsOnly(ProblemBaselineState.NEW)
+                .hasSize(2);
+    }
+
+    /**
+     * A problem is compared with the baseline by the file that it names. The repository's own problem names none, so it
+     * carries no baseline state, while the file's problems compare as before.
+     */
+    @Test
+    void shouldCompareTheFileProblemsWithTheBaselineAndLeaveTheRepositoryProblemWithoutAState() {
+        var earlier = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, earlier);
+        var later = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
+        var repository = data.repositoryPractice(scenario, later, true);
+        data.result(scenario, later);
+
+        var problems = reportItems
+                .problems(
+                        later.getWorkspaceId(),
+                        later.getId(),
+                        null,
+                        20,
+                        new ScanMembershipQueries.ProblemFilter(null, null, null, null, false))
+                .content();
+
+        assertThat(problems)
+                .filteredOn(problem -> problem.practiceSlug().equals(repository.getSlug()))
+                .singleElement()
+                .satisfies(problem -> {
+                    assertThat(problem.item().path()).isNull();
+                    assertThat(problem.baselineState()).isNull();
+                });
+        assertThat(problems)
+                .filteredOn(problem -> !problem.practiceSlug().equals(repository.getSlug()))
+                .extracting(ScanReportProblemDTO::baselineState)
+                .containsOnly(ProblemBaselineState.UNCHANGED)
                 .hasSize(2);
     }
 

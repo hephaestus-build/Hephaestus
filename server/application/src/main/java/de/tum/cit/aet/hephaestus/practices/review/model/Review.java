@@ -203,6 +203,12 @@ public class Review {
     @Column(name = "checks", nullable = false, columnDefinition = "jsonb")
     private JsonNode checks = JsonNodeFactory.instance.objectNode();
 
+    /** Whether the scan's inventory listed every file of its commit. */
+    public boolean inventoryComplete() {
+        var receipt = inventoryReceipt;
+        return receipt != null && receipt.path("complete").asBoolean();
+    }
+
     /** Starts an admitted review, preserving the first start when a later invocation resumes it. */
     public boolean start(Instant now) {
         if (cancelRequested || !status.canTransitionTo(ReviewStatus.RUNNING)) return false;
