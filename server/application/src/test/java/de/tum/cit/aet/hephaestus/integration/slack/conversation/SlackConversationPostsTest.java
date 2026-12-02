@@ -193,12 +193,14 @@ class SlackConversationPostsTest extends BaseUnitTest {
         ConversationLinkDTO feedback = new ConversationLinkDTO(
                 ConversationLinkDTO.Kind.FEEDBACK,
                 feedbackId,
+                true,
                 "Your description says what changed.\nSay why, too.",
                 null,
                 421L);
         ConversationLinkDTO result = new ConversationLinkDTO(
                 ConversationLinkDTO.Kind.RESULT,
                 UUID.randomUUID(),
+                true,
                 "The tests cover the cache.",
                 "explain-decisions",
                 421L);
@@ -228,13 +230,35 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 .isEmpty();
     }
 
+    /** B29: Slack quotes nothing of a link that the reader can no longer read, and counts it as not shown. */
+    @Test
+    void shouldQuoteNothingOfAnUnavailableLinkWhenAReplyIsRendered() {
+        UUID gone = UUID.randomUUID();
+        ConversationLinkDTO unavailable =
+                new ConversationLinkDTO(ConversationLinkDTO.Kind.FEEDBACK, gone, false, null, null, null);
+        ConversationLinkDTO result = new ConversationLinkDTO(
+                ConversationLinkDTO.Kind.RESULT, UUID.randomUUID(), true, "The tests cover the cache.", null, 421L);
+
+        SlackConversationPosts.Reply reply =
+                SlackConversationPosts.reply(List.of(hephaestus("Here is what I saw.", unavailable, result)), Set.of());
+
+        assertThat(reply.text()).isEqualTo("""
+                        Here is what I saw.
+
+                        > The tests cover the cache.""");
+        assertThat(reply.shown())
+                .extracting(SlackConversationPosts.Reply.Shown::id)
+                .doesNotContain(gone);
+        assertThat(reply.shownIn(reply.text()).whole()).isEmpty();
+    }
+
     @Test
     void shouldShowFeedbackOnlyPartlyWhenSlackCutsTheSecondOfItsTwoQuotes() {
         UUID feedbackId = UUID.randomUUID();
         ConversationLinkDTO first = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.FEEDBACK, feedbackId, "Your description says what changed.", null, 421L);
+                ConversationLinkDTO.Kind.FEEDBACK, feedbackId, true, "Your description says what changed.", null, 421L);
         ConversationLinkDTO again = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.FEEDBACK, feedbackId, "Say why you chose it, too.", null, 421L);
+                ConversationLinkDTO.Kind.FEEDBACK, feedbackId, true, "Say why you chose it, too.", null, 421L);
         SlackConversationPosts.Reply reply =
                 SlackConversationPosts.reply(List.of(hephaestus("Here is what I saw.", first, again)), Set.of());
 

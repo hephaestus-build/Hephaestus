@@ -216,7 +216,12 @@ public final class SlackConversationPosts {
         for (ConversationEntryDTO message : messages) {
             paragraph(raw, message.text());
             for (ConversationLinkDTO link : message.links()) {
-                String quote = quote(link);
+                String text = link.text();
+                if (text == null) {
+                    // Unavailable: the reader can no longer read it, so the reply quotes nothing of it.
+                    continue;
+                }
+                String quote = quote(text);
                 paragraph(raw, quote);
                 links.add(link);
                 quotes.add(quote);
@@ -253,8 +258,8 @@ public final class SlackConversationPosts {
 
     private static final String QUOTE_MARKER = "> ";
 
-    private static String quote(ConversationLinkDTO link) {
-        return QUOTE_MARKER + link.text().strip().replace("\n", "\n" + QUOTE_MARKER);
+    private static String quote(String text) {
+        return QUOTE_MARKER + text.strip().replace("\n", "\n" + QUOTE_MARKER);
     }
 
     /** The plain text that notifications and screen readers show: the start of the message on one line. */

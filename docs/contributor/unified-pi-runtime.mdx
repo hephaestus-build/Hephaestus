@@ -268,6 +268,12 @@ Each endpoint answers `200` with the id, or `422` with a `detail`.
 After a `422`, the loop fails the tool call, and the answer shows nothing for it.
 A link alone never delivers feedback.
 
+Each read of a message checks the row of each link again, as the reader can read it now.
+A link whose row is gone, or that the reader can no longer read, has `available: false`.
+It keeps only its `kind` and `id`: no `text`, `practiceSlug` or `itemId`.
+Thus a revoked source shows no former words or path, in the app or in a Slack reply.
+A Slack reply quotes nothing of an unavailable link, and does not count it as shown.
+
 Prepared conversation feedback is `READY` feedback with the destination `CONVERSATION`.
 `prepared_conversation_feedback.json` lists at most three pieces for the conversation of the turn.
 The system prompt tells Hephaestus to raise at most one piece in each turn.

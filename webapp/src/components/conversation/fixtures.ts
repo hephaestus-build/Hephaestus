@@ -111,11 +111,12 @@ export const ANSWER_WITH_FEEDBACK = entry({
 	turnId: FOLLOW_UP.turnId,
 	createdAt: earlierToday(4),
 	// As the server sends them: a problem's practice and work through its result, feedback's work and
-	// its practice when it is about one, and neither once the developer can no longer see the work.
+	// its practice when it is about one, and a result that names no work to link to.
 	links: [
 		{
 			id: "3f0c2b4e-8a1d-4c6e-9b7f-2d5e8a1c4b6f",
 			kind: "PROBLEM",
+			available: true,
 			text: "Your description names **the decision**, a five-minute cache, but not why it beat invalidating on write.",
 			practiceSlug: "explain-decisions",
 			itemId: 421,
@@ -123,12 +124,14 @@ export const ANSWER_WITH_FEEDBACK = entry({
 		{
 			id: "8b2e4d6f-1a3c-4e5b-9d7f-0c2e4a6b8d1f",
 			kind: "FEEDBACK",
+			available: true,
 			text: "Before you merge, add one line on why the cache beats invalidating on write.",
 			itemId: 433,
 		},
 		{
 			id: "5d7f9b1c-3e5a-4c7e-8f1b-2d4f6a8c0e3b",
 			kind: "RESULT",
+			available: true,
 			text: "Your earlier pull request explained its decision well.",
 		},
 	],

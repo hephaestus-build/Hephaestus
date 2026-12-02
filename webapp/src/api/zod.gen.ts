@@ -659,11 +659,12 @@ export const zConversationLinkKind = z.string();
  * A practice result, problem or prepared feedback Hephaestus showed in a message
  */
 export const zConversationLink = z.object({
+	available: z.boolean(),
 	id: z.uuid(),
 	itemId: z.int().optional(),
 	kind: zConversationLinkKind,
 	practiceSlug: z.string().optional(),
-	text: z.string(),
+	text: z.string().optional(),
 });
 
 /**

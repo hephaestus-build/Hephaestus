@@ -1703,6 +1703,7 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 			{
 				id: "d8000000-0000-4000-8000-000000000001",
 				kind: "PROBLEM",
+				available: true,
 				text: "The description leaves out why the cache beats invalidating on write.",
 				practiceSlug: "explain-decisions",
 				itemId: 421,
@@ -1710,12 +1711,14 @@ it("links a problem and feedback Hephaestus showed to the developer's feedback o
 			{
 				id: "f8000000-0000-4000-8000-000000000002",
 				kind: "FEEDBACK",
+				available: true,
 				text: "Add one line on the trade-off before you merge.",
 				itemId: 433,
 			},
 			{
 				id: "d8000000-0000-4000-8000-000000000003",
 				kind: "RESULT",
+				available: true,
 				text: "An earlier pull request explained its decision well.",
 			},
 		],

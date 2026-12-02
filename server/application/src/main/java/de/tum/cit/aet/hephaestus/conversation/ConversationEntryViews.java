@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestDTO;
 import de.tum.cit.aet.hephaestus.practices.weeklydigest.WeeklyDigestFacts;
@@ -160,37 +159,38 @@ class ConversationEntryViews {
         long workspaceId = conversation.getWorkspaceId();
         long accountId = conversation.getAccountId();
         return switch (link.kind()) {
-            case RESULT -> {
-                var result = read.computeIfAbsent(link.id(), id -> readable(conversation, id));
-                yield new ConversationLinkDTO(
+            case RESULT ->
+                observed(
                         ConversationLinkDTO.Kind.RESULT,
-                        link.id(),
-                        link.text(),
-                        result.map(AssessmentPort.Observation::practiceSlug).orElse(null),
-                        result.map(AssessmentPort.Observation::itemId).orElse(null));
-            }
-            case PROBLEM -> {
-                var result = assessments.observationOfProblem(workspaceId, accountId, link.id());
-                yield new ConversationLinkDTO(
+                        link,
+                        read.computeIfAbsent(link.id(), id -> readable(conversation, id)));
+            case PROBLEM ->
+                observed(
                         ConversationLinkDTO.Kind.PROBLEM,
-                        link.id(),
-                        link.text(),
-                        result.map(AssessmentPort.Observation::practiceSlug).orElse(null),
-                        result.map(AssessmentPort.Observation::itemId).orElse(null));
-            }
-            case FEEDBACK -> {
-                var shown = feedback.find(workspaceId, link.id(), accountId);
-                yield new ConversationLinkDTO(
-                        ConversationLinkDTO.Kind.FEEDBACK,
-                        link.id(),
-                        link.text(),
-                        shown.map(FeedbackHistoryEntry::practiceSlugs)
-                                .filter(slugs -> slugs.size() == 1)
-                                .map(List::getFirst)
-                                .orElse(null),
-                        shown.map(FeedbackHistoryEntry::itemId).orElse(null));
-            }
+                        link,
+                        assessments.observationOfProblem(workspaceId, accountId, link.id()));
+            case FEEDBACK ->
+                feedback.find(workspaceId, link.id(), accountId)
+                        .map(shown -> ConversationLinkDTO.available(
+                                ConversationLinkDTO.Kind.FEEDBACK,
+                                link.id(),
+                                link.text(),
+                                shown.practiceSlugs().size() == 1
+                                        ? shown.practiceSlugs().getFirst()
+                                        : null,
+                                shown.itemId()))
+                        .orElseGet(() -> ConversationLinkDTO.unavailable(ConversationLinkDTO.Kind.FEEDBACK, link.id()));
         };
+    }
+
+    private static ConversationLinkDTO observed(
+            ConversationLinkDTO.Kind kind,
+            ConversationPiEntries.Link link,
+            Optional<AssessmentPort.Observation> observation) {
+        return observation
+                .map(result -> ConversationLinkDTO.available(
+                        kind, link.id(), link.text(), result.practiceSlug(), result.itemId()))
+                .orElseGet(() -> ConversationLinkDTO.unavailable(kind, link.id()));
     }
 
     private Optional<AssessmentPort.Observation> readable(Conversation conversation, UUID resultId) {

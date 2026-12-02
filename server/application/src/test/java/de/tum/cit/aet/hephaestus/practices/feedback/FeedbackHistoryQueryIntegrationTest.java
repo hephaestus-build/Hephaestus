@@ -515,9 +515,12 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .containsExactlyInAnyOrder(shown.getId(), also.getId());
     }
 
-    /** The timeline names the work and practice that a problem and shown feedback are about, as the developer reads them. */
+    /**
+     * The timeline names the work and practice that a problem and shown feedback are about, as the developer reads them,
+     * and shows each link as unavailable once the developer can no longer read its source.
+     */
     @Test
-    void shouldNameTheWorkAndPracticeOfAProblemAndOfShownFeedbackInTheTimeline() {
+    void shouldNameTheWorkAndPracticeOfAProblemAndOfShownFeedbackInTheTimelineWhileTheDeveloperCanReadThem() {
         var shown = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
         var proof = result();
         bind(shown, proof);
@@ -590,10 +593,36 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .toList();
 
         assertThat(links)
-                .extracting(ConversationLinkDTO::kind, ConversationLinkDTO::practiceSlug, ConversationLinkDTO::itemId)
+                .extracting(
+                        ConversationLinkDTO::kind,
+                        ConversationLinkDTO::available,
+                        ConversationLinkDTO::text,
+                        ConversationLinkDTO::practiceSlug,
+                        ConversationLinkDTO::itemId)
                 .containsExactly(
-                        tuple(ConversationLinkDTO.Kind.PROBLEM, "describe-why", itemId),
-                        tuple(ConversationLinkDTO.Kind.FEEDBACK, "regression-tests", itemId));
+                        tuple(
+                                ConversationLinkDTO.Kind.PROBLEM,
+                                true,
+                                "The failure case has no test.",
+                                "describe-why",
+                                itemId),
+                        tuple(ConversationLinkDTO.Kind.FEEDBACK, true, "Say why.", "regression-tests", itemId));
+
+        // B29: once the developer cannot read a source, its link keeps only its kind and id: no former words or path.
+        when(permission.findOfProblem(
+                        workspace.getId(), problemId, developerId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.empty());
+        when(visibility.withdrawn(workspace.getId(), shown.getId())).thenReturn(true);
+        when(visibility.withdrawnAt(eq(workspace.getId()), argThat(ids -> ids.contains(shown.getId()))))
+                .thenReturn(Map.of(shown.getId(), AT));
+
+        assertThat(timeline.entries(workspace.getId(), developerId, null, 10).content().stream()
+                        .flatMap(entry -> entry.links().stream())
+                        .toList())
+                .containsExactly(
+                        new ConversationLinkDTO(ConversationLinkDTO.Kind.PROBLEM, problemId, false, null, null, null),
+                        new ConversationLinkDTO(
+                                ConversationLinkDTO.Kind.FEEDBACK, shown.getId(), false, null, null, null));
     }
 
     /** Claims turns until this one starts. A turn of another test that starts first is taken along. */

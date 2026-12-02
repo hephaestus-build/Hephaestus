@@ -136,12 +136,20 @@ function MessageBody({ message, streaming }: { message: ShownMessage; streaming:
  * A result, problem or feedback Hephaestus showed, in Hephaestus's words, as main's chat shows a shown link: a
  * bubble of its own. The work it is about links to the developer's feedback on that work.
  */
-function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSlug?: string }) {
+function LinkBody({
+	link,
+	text,
+	workspaceSlug,
+}: {
+	link: ConversationLink;
+	text: string;
+	workspaceSlug?: string;
+}) {
 	return (
 		<>
 			<Bubble variant="ghost">
 				<BubbleContent className={UNTRUSTED_MARKDOWN_PROSE} dir="auto">
-					<UntrustedMarkdown headingLevel={HEADING_LEVEL}>{link.text}</UntrustedMarkdown>
+					<UntrustedMarkdown headingLevel={HEADING_LEVEL}>{text}</UntrustedMarkdown>
 				</BubbleContent>
 			</Bubble>
 			{link.itemId !== undefined && workspaceSlug !== undefined && (
@@ -217,11 +225,17 @@ export function ConversationMessage({
 				)}
 				<MessageBody message={message} streaming={streaming} />
 				{!message.deleted &&
-					message.links
-						.filter((link) => hasText(link.text.trim()))
-						.map((link) => (
-							<LinkBody key={`${link.kind}:${link.id}`} link={link} workspaceSlug={workspaceSlug} />
-						))}
+					// An unavailable link carries no words and renders nothing; unit 9 replaces this with its fixed line.
+					message.links.map((link) =>
+						link.text !== undefined && hasText(link.text.trim()) ? (
+							<LinkBody
+								key={`${link.kind}:${link.id}`}
+								link={link}
+								text={link.text}
+								workspaceSlug={workspaceSlug}
+							/>
+						) : null,
+					)}
 				{!message.deleted && !streaming && message.used !== undefined && (
 					<AnswerUse used={message.used} answeredAt={message.createdAt} text={message.text} />
 				)}
