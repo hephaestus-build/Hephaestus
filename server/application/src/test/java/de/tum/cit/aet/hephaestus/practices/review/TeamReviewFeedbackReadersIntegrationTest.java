@@ -106,7 +106,8 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         rows.postedCopy(shown, shownOnWork);
         teamOnWork = rows.feedback(ofTeam.getReviewId(), ofTeam, "ON_WORK", "DELIVERED", null, true);
         rows.postedCopy(ofTeam, teamOnWork);
-        restsOnTeam = rows.feedback(shown.getReviewId(), ofTeam, "ON_WORK", "DELIVERED", null, true);
+        // The readers' own team filter, behind the basis trigger: feedback of a shown review resting on a team result.
+        restsOnTeam = rows.feedbackAcrossTheBoundary(shown.getReviewId(), ofTeam, "ON_WORK", "DELIVERED", null, true);
         shownPage = rows.feedback(shown.getReviewId(), shown, "PRACTICE_PAGE", "READY", null, false);
         teamPage = rows.feedback(ofTeam.getReviewId(), ofTeam, "PRACTICE_PAGE", "READY", null, false);
         rows.feedback(shown.getReviewId(), shown, "CONVERSATION", "WITHHELD", "WORKSPACE_DELIVERY_PAUSED", false);

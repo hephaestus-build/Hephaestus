@@ -27,10 +27,6 @@ public class ReusedResultQuery {
                 .map(ReviewItem::getResultId)
                 .filter(Objects::nonNull)
                 .toList();
-        return ids.isEmpty()
-                ? List.of()
-                : results.findAllById(ids).stream()
-                        .filter(result -> result.getWorkspaceId() == workspaceId)
-                        .toList();
+        return ids.isEmpty() ? List.of() : results.findByWorkspaceIdAndIdIn(workspaceId, ids);
     }
 }

@@ -76,8 +76,41 @@ public final class TeamReviewRows {
             String state,
             @Nullable String stopReason,
             boolean delivered) {
+        UUID id = feedbackRow(review, basis, destination, state, stopReason, delivered);
+        basis(id, basis, 0, false);
+        return id;
+    }
+
+    /**
+     * Feedback like {@link #feedback}, whose basis lies across the team boundary from {@code review}. The basis trigger
+     * refuses that shape for every writer (ADR 0167 decision 3), so only a test of the readers' own team filter writes
+     * it: the readers still hide such a row if one ever escaped the trigger.
+     */
+    public UUID feedbackAcrossTheBoundary(
+            UUID review,
+            Result basis,
+            String destination,
+            String state,
+            @Nullable String stopReason,
+            boolean delivered) {
+        UUID id = feedbackRow(review, basis, destination, state, stopReason, delivered);
+        basis(id, basis, 0, true);
+        return id;
+    }
+
+    /** One more basis of {@code feedback} across the team boundary, as in {@link #feedbackAcrossTheBoundary}. */
+    public void basisAcrossTheBoundary(UUID feedback, Result basis, int ordinal) {
+        basis(feedback, basis, ordinal, true);
+    }
+
+    private UUID feedbackRow(
+            UUID review,
+            Result basis,
+            String destination,
+            String state,
+            @Nullable String stopReason,
+            boolean delivered) {
         UUID id = UUID.randomUUID();
-        long developer = Objects.requireNonNull(basis.getDeveloperId());
         var at = Timestamp.from(basis.getRecordedAt());
         jdbc.sql(
                         "INSERT INTO feedback(id, workspace_id, review_id, item_id, person_account_id, destination, state,"
@@ -87,22 +120,33 @@ public final class TeamReviewRows {
                 .param("ws", basis.getWorkspaceId())
                 .param("review", review)
                 .param("item", basis.getItemId())
-                .param("developer", developer)
+                .param("developer", Objects.requireNonNull(basis.getDeveloperId()))
                 .param("destination", destination)
                 .param("state", state)
                 .param("reason", stopReason)
                 .param("at", at)
                 .param("delivered", delivered ? at : null)
                 .update();
-        jdbc.sql("INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
-                        + " VALUES (:id, :ws, :feedback, :result, :developer, 0)")
+        return id;
+    }
+
+    /** A basis across the boundary is written with the triggers off for its own statement only, as in audience(). */
+    private void basis(UUID feedback, Result basis, int ordinal, boolean acrossTheBoundary) {
+        String insert =
+                "INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                        + " VALUES (:id, :ws, :feedback, :result, :developer, :ordinal)";
+        jdbc.sql(
+                        acrossTheBoundary
+                                ? "SET LOCAL session_replication_role = replica; " + insert
+                                        + "; SET LOCAL session_replication_role = origin"
+                                : insert)
                 .param("id", UUID.randomUUID())
                 .param("ws", basis.getWorkspaceId())
-                .param("feedback", id)
+                .param("feedback", feedback)
                 .param("result", basis.getId())
-                .param("developer", developer)
+                .param("developer", Objects.requireNonNull(basis.getDeveloperId()))
+                .param("ordinal", ordinal)
                 .update();
-        return id;
     }
 
     /** A summary copy of {@code feedback} that the provider confirmed. */

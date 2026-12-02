@@ -387,15 +387,8 @@ class WeeklyDigestIntegrationTest extends BaseIntegrationTest {
         Piece restsOnTeam = save(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, inWeek(3));
         var teams = new TeamReviewRows(JdbcClient.create(jdbcTemplate));
         teams.readBy(ofTeam.result().getReviewId(), teams.team(workspaceId, accountId));
-        // An older row could rest on another review's team result; no writer binds one today.
-        basisRepository.saveAndFlush(FeedbackBasis.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(workspaceId)
-                .feedbackId(restsOnTeam.id())
-                .resultId(ofTeam.result().getId())
-                .developerId(accountId)
-                .ordinal(1)
-                .build());
+        // The digest's own team filter, behind the basis trigger: a shown piece that also rests on the team result.
+        teams.basisAcrossTheBoundary(restsOnTeam.id(), ofTeam.result(), 1);
 
         var payload = facts.compose(workspaceId, accountId, week).orElseThrow();
 

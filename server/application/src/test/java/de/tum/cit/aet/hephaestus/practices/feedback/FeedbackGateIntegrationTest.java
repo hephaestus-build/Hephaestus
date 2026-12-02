@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
 import java.sql.Timestamp;
@@ -37,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -60,6 +62,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     WebTestClient webTestClient;
+
+    @Autowired
+    SqlStatementCounter statements;
 
     @MockitoBean(name = "scmItemService", enforceOverride = true)
     ScmItemService source;
@@ -129,6 +134,24 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         .integration(IntegrationKind.GITHUB)
                         .build())
                 .build();
+    }
+
+    /** #5291: a batch reads its pieces' reviews with the workspace in the query, never by id alone. */
+    @Test
+    void shouldReadTheReviewsOfABatchWithTheWorkspaceInTheQuery() {
+        var piece = onWork(resultWithStateFilter("state", "open"));
+        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
+                .when(productItems)
+                .read(eq(supportedItem), any(), any());
+        var byIdOnly = Pattern.compile("from review \\w+ where \\w+\\.id in");
+        var inWorkspace = Pattern.compile("from review \\w+ where \\w+\\.workspace_id=\\? and \\w+\\.id in");
+
+        var measured = statements.measure(
+                () -> gate.evaluateAll(workspace.getId(), List.of(piece), FeedbackCheckStage.EGRESS, false));
+
+        assertThat(measured.value()).containsKey(piece.getId());
+        assertThat(measured.sql()).noneMatch(sql -> byIdOnly.matcher(sql).find());
+        assertThat(measured.sql()).anyMatch(sql -> inWorkspace.matcher(sql).find());
     }
 
     @Test
