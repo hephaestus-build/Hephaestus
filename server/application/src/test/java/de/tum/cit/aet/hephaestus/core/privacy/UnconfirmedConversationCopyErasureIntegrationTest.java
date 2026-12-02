@@ -675,6 +675,55 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertComplete(request);
     }
 
+    /**
+     * #5447 with #5258: Resume finds a reply that the frozen selection lacks. Hephaestus deletes it, so Resume asks the
+     * administrator for nothing, and the erasure deletes both replies. The admission refuses every later write, so the
+     * test takes the reply out of the frozen selection instead.
+     */
+    @Test
+    void shouldDeleteAReplyThatResumeFindsWithoutAskingTheAdministrator() {
+        Asked first = delivered(main);
+        Asked later = delivered(main);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        String laterCopy = Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT id FROM feedback_copy WHERE conversation_turn_id=?",
+                        UUID.class,
+                        later.turn().getId()))
+                .toString();
+        dropFromSelection(request, "feedback_copy", "id", laterCopy);
+        dropFromSelection(request, SlackReplyDeletion.STORE, "locator", postedReply(CHANNEL, later));
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='SELECTION_INCOMPLETE' WHERE id=?",
+                request);
+        assertThat(personData.get(request).copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, first), CopyHandler.HEPHAESTUS));
+
+        personData.requestErasure(request, administrator, false, false);
+
+        assertThat(personData.get(request).copies())
+                .containsExactlyInAnyOrder(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, first), CopyHandler.HEPHAESTUS),
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, later), CopyHandler.HEPHAESTUS));
+        finishErasure(request);
+
+        assertComplete(request);
+        assertThat(deleted).containsExactlyInAnyOrder(postedReply(CHANNEL, first), postedReply(CHANNEL, later));
+    }
+
+    /** Takes the rows whose {@code column} is {@code value} out of the request's frozen selection of {@code store}. */
+    private void dropFromSelection(UUID request, String store, String column, String value) {
+        String rows = "{" + store + ",rows}";
+        jdbc.update("""
+                UPDATE person_data_request SET selections_json = jsonb_set(selections_json::jsonb, ?::text[],
+                    (SELECT coalesce(jsonb_agg(row_key), '[]'::jsonb)
+                       FROM jsonb_array_elements(selections_json::jsonb #> ?::text[]) row_key
+                      WHERE row_key #>> ?::text[] <> ?))::text
+                WHERE id = ?
+                """, rows, rows, "{columns," + column + "}", value, request);
+    }
+
     /** #5447 C1 row 25: a waiting request rests until its next check while its delete may still run. */
     @Test
     void shouldRestAWaitingRequestWhileItsDeleteMayStillRun() {
