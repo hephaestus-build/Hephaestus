@@ -82,7 +82,7 @@ A 200 status alone proves nothing, because a catch-all route returns `200 text/h
 
 3. Open `/imprint` and `/privacy` in a browser. Check that no red "not configured" banner appears and that both name the correct operator.
 
-Overrides are served with `Cache-Control: no-cache, must-revalidate`, so an edit shows on the next page load.
+Overrides are served with `Cache-Control: no-cache`, so the browser revalidates them and an edit shows on the next page load.
 
 ## The first-login screen
 

@@ -372,17 +372,20 @@ The migration entry of a stopped change can give its own rollback notes.
 2. Open **Instance administration → Overview** and read **Configuration readiness**.
 3. Resolve each item under **Action required**.
 4. Verify an authenticated read through the public gateway.
-5. Run the sandbox isolation gate against each template and require every check to pass.
-6. Run one practice review in **Approve first** mode, as [First steps § 7](./first-steps#7-run-the-first-practice-review) describes.
+5. Check that both legal pages are your own, as [Publish the legal pages](./legal-pages#check-that-it-worked) describes.
+   `/legal-overrides/privacy.md` and `/legal-overrides/imprint.md` return `200` and `text/markdown`.
+   A `404` means that the server serves the placeholder pages. Then set `server.legalOverrides` and create its ConfigMap.
+6. Run the sandbox isolation gate against each template and require every check to pass.
+7. Run one practice review in **Approve first** mode, as [First steps § 7](./first-steps#7-run-the-first-practice-review) describes.
    Watch it end with a result.
-7. Ask one question in Hephaestus and verify that the answer completes.
-8. Read the dashboards **Overview** and **Reviews and feedback**, as [Dashboards](./monitoring#open-the-dashboards) describes.
+8. Ask one question in Hephaestus and verify that the answer completes.
+9. Read the dashboards **Overview** and **Reviews and feedback**, as [Dashboards](./monitoring#open-the-dashboards) describes.
    Reviews leave the queue, and no server is missing from the scrape.
-9. Watch these alerts for the first hours: `HephaestusAgentQueueStalled`, `HephaestusAgentRunReaperFailing`, `HephaestusAgentSandboxReaperFailing`, `HephaestusReviewSandboxFailing`, `HephaestusSandboxGatewayRefusing`.
-   [Alert response](./production-operations-runbook#alert-response) gives the action for each.
-10. Do the actions that [The other migration entries](#the-other-migration-entries) lists for after the upgrade.
-11. [Prove silence](./silent-deployment#prove-silence).
-12. If silent mode was off before the cutover, [turn off silent mode](./silent-deployment#turn-off-silent-mode).
+10. Watch these alerts for the first hours: `HephaestusAgentQueueStalled`, `HephaestusAgentRunReaperFailing`, `HephaestusAgentSandboxReaperFailing`, `HephaestusReviewSandboxFailing`, `HephaestusSandboxGatewayRefusing`.
+    [Alert response](./production-operations-runbook#alert-response) gives the action for each.
+11. Do the actions that [The other migration entries](#the-other-migration-entries) lists for after the upgrade.
+12. [Prove silence](./silent-deployment#prove-silence).
+13. If silent mode was off before the cutover, [turn off silent mode](./silent-deployment#turn-off-silent-mode).
 
 [Sizing and scaling](./sizing) states the workload and limits of its measurements.
 A successful upgrade does not qualify throughput or recovery time.
