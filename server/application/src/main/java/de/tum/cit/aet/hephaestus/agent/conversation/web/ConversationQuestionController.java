@@ -16,14 +16,17 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 /** The developer's questions to Hephaestus in a workspace: asking, and stopping a turn. */
 @WorkspaceScopedController
@@ -40,11 +43,12 @@ public class ConversationQuestionController {
     private final ConversationRequestScope scope;
 
     @PostMapping("/turns")
+    @ResponseStatus(HttpStatus.ACCEPTED)
     @Operation(
             summary = "Ask Hephaestus",
             description = "Stores the question before anything is shown and queues a turn. A question while Hephaestus "
                     + "answers waits as a follow-up. Repeating a requestId returns the first submission.")
-    @ApiResponse(responseCode = "200", description = "The stored question and its turn")
+    @ApiResponse(responseCode = "202", description = "The stored question and its turn")
     @ApiResponse(
             responseCode = "409",
             description =
@@ -62,6 +66,22 @@ public class ConversationQuestionController {
             return new ConversationSubmissionDTO(
                     timeline.turn(workspaceId, account, submission.turn().getId()),
                     timeline.entry(workspaceId, account, submission.question().getId()));
+        });
+    }
+
+    @GetMapping("/turns/{turnId}")
+    @Operation(summary = "One turn of the developer's conversation, with its status")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No turn of the developer has this id",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    public ConversationTurnDTO getConversationTurn(WorkspaceContext workspace, @PathVariable UUID turnId) {
+        return scope.read(account -> {
+            timeline.requireOwnedTurn(workspace.id(), account, turnId);
+            return timeline.turn(workspace.id(), account, turnId);
         });
     }
 
