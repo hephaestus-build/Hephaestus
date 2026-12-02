@@ -287,7 +287,7 @@ These principles come from the research above. The design keeps each one with a 
 | Goals belong to the person. | Only the person's act writes a goal or lets a record travel. |
 | Evidence before opinion. | Observations, private check outcomes and self-reports are separate records. Admission checks every candidate observation. |
 | Reach out when it helps, and never nag. | Results show at once. An agreed notification has no daily limit. |
-| Scaffold, then fade. | A help mode for each practice. Help fades after later work with no recorded help from Hephaestus (ADR 0173, proposed). |
+| Scaffold, then fade. | Each turn picks the form of help. After later work with no recorded help from Hephaestus, Hephaestus offers to step back, and only the person's act does it (ADR 0173, proposed). |
 | What Hephaestus cannot see is not a failure. | Missing later work is never read as a practice not applied. Hephaestus asks, waits or stays silent (ADR 0173, proposed). |
 | Grow the person's own judgment. | "Give me a hint first" is one choice away. |
 | Hold on evidence, yield on evidence. | Repetition and seniority never move a correct point. A fact moves it at once. |
@@ -730,18 +730,20 @@ This figure answers how an observation leads to support. Look at the state of ea
 ```mermaid
 flowchart LR
   accTitle: From observation to support
-  accDescr: Practice Review reads authorized, versioned work and records one outcome. Met can lead to a note of what went well, or to silence. Not met can lead to support. Does not apply leads to silence. Could not determine leads to a statement of what Hephaestus could not tell. Work out of view leads to a question, a wait or silence. Support and questions end in a decision that a person or a team makes.
+  accDescr: Practice Review reads authorized, versioned work and records one outcome. Met can lead to a note of what went well, or to silence. Not met can lead to support. Does not apply leads to silence. Could not determine leads to a statement of what Hephaestus could not tell. Work in view whose review stopped leads to a statement that Hephaestus could not check it, and why. Work out of view leads to a question, a wait or silence. Support and questions end in a decision that a person or a team makes.
   W[Authorized, versioned work] -->|Practice Review| O{Outcome}
   O -->|Met| M[Name what went well, or stay silent]
   O -->|Not met| S[Support in one form]
   O -->|Does not apply| N[Stay silent]
   O -->|Could not determine| C[Say what it could not tell]
+  X[Work in view, review stopped] --> K[Say it could not check, and why]
   V[Work out of view] --> A[Ask, wait or stay silent]
   S --> H[A person or a team decides]
   A --> H
 ```
 
 Out of view is not an outcome. It is the absence of reviewed later work, and Hephaestus never reads it as a practice not applied (ADR 0173 decision 5).
+A review that stopped on work in view is **Could not check**, not out of view. Hephaestus offers a new review only when the stop can be retried.
 
 Support takes one of six forms: a grounded explanation, a contrasting example, an experiment, a question, a handoff to a person, or silence.
 Hephaestus picks the smallest form that can help. [Mentoring behavior](./mentoring-behaviour.mdx#forms-of-support) owns the rules for each form.
@@ -776,8 +778,9 @@ ADR 0173 sets these rules:
 - The server records whether Hephaestus helped the person on the work before its review. Only the person's own private checks and turns count, and only the person reads the value.
 - Help fades only after later work with no recorded help. Performance with help can hide weaker performance without it ([Bastani et al. 2025](https://doi.org/10.1073/pnas.2422633122)).
 - Text says "with no help from Hephaestus on this work", never "unaided". Help outside Hephaestus is out of view.
+- When the review of later work stopped, Hephaestus says that it could not check that work, and why. It offers a new review only when the stop can be retried. A pair that the workspace chose not to review is out of view.
 - When later work is out of view, Hephaestus asks, waits or stays silent. An answer is a self-report. It can shape help, and it never counts.
-- An agreed goal follow-up still comes when no later work is in view. It then asks one fixed question.
+- An agreed dated goal follow-up still comes when no later work is in view. Its notice stays neutral, and the turn that the person opens can ask.
 - No mentoring claim, offer, contact or form of help compares people by how much of their work is in view. Workspace activity keeps its own rules (ADR 0125).
 
 ### Why goals and continuity
@@ -807,6 +810,8 @@ The three rows keep self-regulation, co-regulation and shared regulation apart (
 - Shared work never shows the contribution or the ability of one member (ADR 0165 decision 7).
 - No private intent reaches shared feedback, a channel or an admin view (ADR 0121, ADR 0164).
 - Access checks, revocation and erasure apply at the source and at each destination. This includes citations and derived text (ADR 0128, ADR 0163).
+- A private answer that uses team evidence is deleted only in two cases. The version ends, or the person's own erasure removes it. Leaving the team, turning off the team mentor and switching models only hide its evidence labels (ADR 0165).
+- After the person edits a goal, an earlier answer stays visible, marked as given under an earlier goal. It is never current context again (ADR 0173 decision 4).
 - Hephaestus points to people. Development comes from a network of people, not from one mentor ([Higgins and Kram 2001](https://doi.org/10.5465/amr.2001.4378023)).
 
 These are outside the design:
@@ -854,7 +859,9 @@ The research on Hephaestus stays in software engineering. It measures later work
 | Practice identity and comparability class | Exists | `PracticeVersion` and `PracticeIdentityDTO` |
 | Growth points | Built, off. Nothing writes them. | `practices/growth/GrowthPoint` |
 | Team decisions, team threads and team guidance | Built, off. No route starts a team review, so nothing reaches them. | `TeamDecisionsAdapter`, `TeamPlaceWriter`, `TeamGuidanceReader` |
-| Help before review, later work, out of view and the goal match | Not built | ADR 0173, proposed |
+| Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173, proposed |
+| Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3, proposed |
+| Ask privately: a private answer about team evidence | Built in part. The control does not ship in 1.0. | ADR 0165, `AskPrivatelyIntegrationTest` |
 | Goal revisits | Not built | [#5255](https://github.com/hephaestus-build/Hephaestus/issues/5255) |
 | Mentoring plans | Not built | ADR 0168, proposed |
 

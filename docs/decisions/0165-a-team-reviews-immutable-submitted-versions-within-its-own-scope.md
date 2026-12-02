@@ -180,6 +180,7 @@ These rows now apply in the table of decision 13:
 - A decision that an erased member recorded stays without their name.
 - A member who leaves a team loses access at once. Their messages stay under their name until an erasure empties them. The versions that they submitted stay with the team.
 - Each new store ships in three releases: tables and deleters, then erasure registration, then the first writer.
+- A private answer that uses team evidence is deleted only in two cases. The version ends (withdrawn or expired), or the person's own erasure removes it. Leaving the team, turning off the team mentor and switching models only hide its evidence labels. The maintainer decided this on 2026-12-02. The control that asks privately about a team review does not ship in 1.0.
 
 ### Open until the maintainer and the course owner decide
 
