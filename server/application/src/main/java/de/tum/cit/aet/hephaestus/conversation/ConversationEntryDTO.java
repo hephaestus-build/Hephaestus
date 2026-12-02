@@ -41,8 +41,9 @@ public record ConversationEntryDTO(
         String requestId,
 
         @Schema(
-                description = "Only on the developer's question: the page it was asked from, as sent. Try again sends it"
-                        + " with a new requestId. Absent on Hephaestus's messages and when no page was sent")
+                description =
+                        "Only on the developer's question: the page it was asked from, as sent. Try again sends it"
+                                + " with a new requestId. Absent on Hephaestus's messages and when no page was sent")
         @Nullable
         String pageContext,
 

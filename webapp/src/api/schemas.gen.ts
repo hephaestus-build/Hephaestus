@@ -2434,6 +2434,11 @@ export const ConversationEntrySchema = {
 				$ref: "#/components/schemas/ConversationLink",
 			},
 		},
+		pageContext: {
+			type: "string",
+			description:
+				"Only on the developer's question: the page it was asked from, as sent. Try again sends it with a new requestId. Absent on Hephaestus's messages and when no page was sent",
+		},
 		parentEntryId: {
 			type: "string",
 			format: "uuid",

@@ -40,6 +40,7 @@ import type {
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
+	ClearPersonalConversationVoteResponse,
 	CompareTeamReviewResponse,
 	CreateFeedbackDecisionResponse,
 	CreatePracticeGroupResponse,
@@ -83,6 +84,7 @@ import type {
 	GetOwnResultResponse,
 	GetOwnReviewResponse,
 	GetPasskeyStatusResponse,
+	GetPersonalConversationResponse,
 	GetPracticeGroupResponse,
 	GetPracticeRepositoryResponse,
 	GetPracticeResponse,
@@ -131,6 +133,7 @@ import type {
 	ListOwnResultsResponse,
 	ListOwnReviewsResponse,
 	ListOwnSupportSharesResponse,
+	ListPersonalConversationEntriesResponse,
 	ListPracticeGroupsResponse,
 	ListPracticesResponse,
 	ListPracticeVersionsResponse,
@@ -183,6 +186,7 @@ import type {
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
 	SetMemberHiddenResponse,
+	SetPersonalConversationVoteResponse,
 	SetPracticeFeedbackModeResponse,
 	SetPracticeRepositoryResponse,
 	SetReviewScheduleEnabledResponse,
@@ -191,6 +195,7 @@ import type {
 	StartScanResponse,
 	SubmitConversationTurnResponse,
 	SubmitInstanceProductFeedbackResponse,
+	SubmitPersonalConversationTurnResponse,
 	SubmitWorkspaceProductFeedbackResponse,
 	SyncPracticeRepositoryResponse,
 	TriggerSyncJobResponse,
@@ -200,6 +205,7 @@ import type {
 	UpdateConversationTurnStatusResponse,
 	UpdateFeaturesResponse,
 	UpdateOutlineCollectionStateResponse,
+	UpdatePersonalConversationTurnStatusResponse,
 	UpdatePracticeGroupResponse,
 	UpdatePracticeResponse,
 	UpdateProductFeedbackDestinationsResponse,
@@ -981,6 +987,162 @@ export const updateAccountAiChoiceResponseTransformer = async (
 	return data;
 };
 
+const labelParamSchemaResponseTransformer = (data: any) => {
+	if (data.instant) {
+		data.instant = new Date(data.instant);
+	}
+	return data;
+};
+
+const labelSchemaResponseTransformer = (data: any) => {
+	if (data.params) {
+		for (const key of Object.keys(data.params)) {
+			data.params[key] = labelParamSchemaResponseTransformer(data.params[key]);
+		}
+	}
+	return data;
+};
+
+const conversationTurnPartialSchemaResponseTransformer = (data: any) => {
+	if (data.stageLabel) {
+		data.stageLabel = labelSchemaResponseTransformer(data.stageLabel);
+	}
+	return data;
+};
+
+const conversationTurnSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	if (data.finishedAt) {
+		data.finishedAt = new Date(data.finishedAt);
+	}
+	if (data.partial) {
+		data.partial = conversationTurnPartialSchemaResponseTransformer(data.partial);
+	}
+	return data;
+};
+
+const conversationThreadSummarySchemaResponseTransformer = (data: any) => {
+	if (data.lastReplyAt) {
+		data.lastReplyAt = new Date(data.lastReplyAt);
+	}
+	return data;
+};
+
+const conversationSchemaResponseTransformer = (data: any) => {
+	data.activeTurns = data.activeTurns.map((item: any) =>
+		conversationTurnSchemaResponseTransformer(item),
+	);
+	if (data.lastAnswerAt) {
+		data.lastAnswerAt = new Date(data.lastAnswerAt);
+	}
+	if (data.lastReadAt) {
+		data.lastReadAt = new Date(data.lastReadAt);
+	}
+	data.threads = data.threads.map((item: any) =>
+		conversationThreadSummarySchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const getPersonalConversationResponseTransformer = async (
+	data: any,
+): Promise<GetPersonalConversationResponse> => {
+	data = conversationSchemaResponseTransformer(data);
+	return data;
+};
+
+const itemRefSchemaResponseTransformer = (data: any) => {
+	if (data.removedAt) {
+		data.removedAt = new Date(data.removedAt);
+	}
+	return data;
+};
+
+const profileChangeSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	data.evidence = data.evidence.map((item: any) => itemRefSchemaResponseTransformer(item));
+	return data;
+};
+
+const weeklyDigestFeedbackSchemaResponseTransformer = (data: any) => {
+	data.deliveredAt = new Date(data.deliveredAt);
+	if (data.item) {
+		data.item = itemRefSchemaResponseTransformer(data.item);
+	}
+	return data;
+};
+
+const weeklyDigestSchemaResponseTransformer = (data: any) => {
+	data.changes = data.changes.map((item: any) => profileChangeSchemaResponseTransformer(item));
+	data.feedback = data.feedback.map((item: any) =>
+		weeklyDigestFeedbackSchemaResponseTransformer(item),
+	);
+	data.weekStart = new Date(data.weekStart);
+	data.windowEnd = new Date(data.windowEnd);
+	data.windowStart = new Date(data.windowStart);
+	return data;
+};
+
+const conversationEntrySchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	if (data.digest) {
+		data.digest = weeklyDigestSchemaResponseTransformer(data.digest);
+	}
+	if (data.editedAt) {
+		data.editedAt = new Date(data.editedAt);
+	}
+	if (data.thread) {
+		data.thread = conversationThreadSummarySchemaResponseTransformer(data.thread);
+	}
+	return data;
+};
+
+const cursorPageDtoConversationEntrySchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => conversationEntrySchemaResponseTransformer(item));
+	return data;
+};
+
+export const listPersonalConversationEntriesResponseTransformer = async (
+	data: any,
+): Promise<ListPersonalConversationEntriesResponse> => {
+	data = cursorPageDtoConversationEntrySchemaResponseTransformer(data);
+	return data;
+};
+
+export const clearPersonalConversationVoteResponseTransformer = async (
+	data: any,
+): Promise<ClearPersonalConversationVoteResponse> => {
+	data = conversationEntrySchemaResponseTransformer(data);
+	return data;
+};
+
+export const setPersonalConversationVoteResponseTransformer = async (
+	data: any,
+): Promise<SetPersonalConversationVoteResponse> => {
+	data = conversationEntrySchemaResponseTransformer(data);
+	return data;
+};
+
+const conversationSubmissionSchemaResponseTransformer = (data: any) => {
+	data.question = conversationEntrySchemaResponseTransformer(data.question);
+	data.turn = conversationTurnSchemaResponseTransformer(data.turn);
+	return data;
+};
+
+export const submitPersonalConversationTurnResponseTransformer = async (
+	data: any,
+): Promise<SubmitPersonalConversationTurnResponse> => {
+	data = conversationSubmissionSchemaResponseTransformer(data);
+	return data;
+};
+
+export const updatePersonalConversationTurnStatusResponseTransformer = async (
+	data: any,
+): Promise<UpdatePersonalConversationTurnStatusResponse> => {
+	data = conversationTurnSchemaResponseTransformer(data);
+	return data;
+};
+
 const exportStatusSchemaResponseTransformer = (data: any) => {
 	if (data.completedAt) {
 		data.completedAt = new Date(data.completedAt);
@@ -1494,118 +1656,10 @@ export const updateConnectionStatusResponseTransformer = async (
 	return data;
 };
 
-const labelParamSchemaResponseTransformer = (data: any) => {
-	if (data.instant) {
-		data.instant = new Date(data.instant);
-	}
-	return data;
-};
-
-const labelSchemaResponseTransformer = (data: any) => {
-	if (data.params) {
-		for (const key of Object.keys(data.params)) {
-			data.params[key] = labelParamSchemaResponseTransformer(data.params[key]);
-		}
-	}
-	return data;
-};
-
-const conversationTurnPartialSchemaResponseTransformer = (data: any) => {
-	if (data.stageLabel) {
-		data.stageLabel = labelSchemaResponseTransformer(data.stageLabel);
-	}
-	return data;
-};
-
-const conversationTurnSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.finishedAt) {
-		data.finishedAt = new Date(data.finishedAt);
-	}
-	if (data.partial) {
-		data.partial = conversationTurnPartialSchemaResponseTransformer(data.partial);
-	}
-	return data;
-};
-
-const conversationThreadSummarySchemaResponseTransformer = (data: any) => {
-	if (data.lastReplyAt) {
-		data.lastReplyAt = new Date(data.lastReplyAt);
-	}
-	return data;
-};
-
-const conversationSchemaResponseTransformer = (data: any) => {
-	data.activeTurns = data.activeTurns.map((item: any) =>
-		conversationTurnSchemaResponseTransformer(item),
-	);
-	if (data.lastAnswerAt) {
-		data.lastAnswerAt = new Date(data.lastAnswerAt);
-	}
-	if (data.lastReadAt) {
-		data.lastReadAt = new Date(data.lastReadAt);
-	}
-	data.threads = data.threads.map((item: any) =>
-		conversationThreadSummarySchemaResponseTransformer(item),
-	);
-	return data;
-};
-
 export const getConversationResponseTransformer = async (
 	data: any,
 ): Promise<GetConversationResponse> => {
 	data = conversationSchemaResponseTransformer(data);
-	return data;
-};
-
-const itemRefSchemaResponseTransformer = (data: any) => {
-	if (data.removedAt) {
-		data.removedAt = new Date(data.removedAt);
-	}
-	return data;
-};
-
-const profileChangeSchemaResponseTransformer = (data: any) => {
-	data.at = new Date(data.at);
-	data.evidence = data.evidence.map((item: any) => itemRefSchemaResponseTransformer(item));
-	return data;
-};
-
-const weeklyDigestFeedbackSchemaResponseTransformer = (data: any) => {
-	data.deliveredAt = new Date(data.deliveredAt);
-	if (data.item) {
-		data.item = itemRefSchemaResponseTransformer(data.item);
-	}
-	return data;
-};
-
-const weeklyDigestSchemaResponseTransformer = (data: any) => {
-	data.changes = data.changes.map((item: any) => profileChangeSchemaResponseTransformer(item));
-	data.feedback = data.feedback.map((item: any) =>
-		weeklyDigestFeedbackSchemaResponseTransformer(item),
-	);
-	data.weekStart = new Date(data.weekStart);
-	data.windowEnd = new Date(data.windowEnd);
-	data.windowStart = new Date(data.windowStart);
-	return data;
-};
-
-const conversationEntrySchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
-	if (data.digest) {
-		data.digest = weeklyDigestSchemaResponseTransformer(data.digest);
-	}
-	if (data.editedAt) {
-		data.editedAt = new Date(data.editedAt);
-	}
-	if (data.thread) {
-		data.thread = conversationThreadSummarySchemaResponseTransformer(data.thread);
-	}
-	return data;
-};
-
-const cursorPageDtoConversationEntrySchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => conversationEntrySchemaResponseTransformer(item));
 	return data;
 };
 
@@ -1654,12 +1708,6 @@ export const markConversationReadResponseTransformer = async (
 	data: any,
 ): Promise<MarkConversationReadResponse> => {
 	data = conversationReadSchemaResponseTransformer(data);
-	return data;
-};
-
-const conversationSubmissionSchemaResponseTransformer = (data: any) => {
-	data.question = conversationEntrySchemaResponseTransformer(data.question);
-	data.turn = conversationTurnSchemaResponseTransformer(data.turn);
 	return data;
 };
 

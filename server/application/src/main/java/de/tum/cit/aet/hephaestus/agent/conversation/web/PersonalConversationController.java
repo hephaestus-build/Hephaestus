@@ -136,6 +136,7 @@ public class PersonalConversationController {
     }
 
     private static ResponseStatusException notYet() {
-        return new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Wire preview: B10 and B11 implement this route");
+        return new ResponseStatusException(
+                HttpStatus.NOT_IMPLEMENTED, "Wire preview: B10 and B11 implement this route");
     }
 }

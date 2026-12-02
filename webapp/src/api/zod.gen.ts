@@ -6955,6 +6955,7 @@ export const zConversationEntry = z.object({
 	id: z.uuid(),
 	kind: zConversationEntryKind,
 	links: z.array(zConversationLink),
+	pageContext: z.string().optional(),
 	parentEntryId: z.uuid().optional(),
 	requestId: z.string().optional(),
 	seq: z.int(),

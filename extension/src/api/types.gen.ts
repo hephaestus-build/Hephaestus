@@ -1193,6 +1193,10 @@ export type ConversationEntry = {
 	 */
 	links: Array<ConversationLink>;
 	/**
+	 * Only on the developer's question: the page it was asked from, as sent. Try again sends it with a new requestId. Absent on Hephaestus's messages and when no page was sent
+	 */
+	pageContext?: string;
+	/**
 	 * Set when the message is in a thread: the top-level message the thread replies to
 	 */
 	parentEntryId?: string;
@@ -14476,6 +14480,240 @@ export type UpdateResearchConsentResponses = {
 export type UpdateResearchConsentResponse =
 	UpdateResearchConsentResponses[keyof UpdateResearchConsentResponses];
 
+export type GetPersonalConversationData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/conversation";
+};
+
+export type GetPersonalConversationErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPersonalConversationError =
+	GetPersonalConversationErrors[keyof GetPersonalConversationErrors];
+
+export type GetPersonalConversationResponses = {
+	/**
+	 * OK
+	 */
+	200: Conversation;
+};
+
+export type GetPersonalConversationResponse =
+	GetPersonalConversationResponses[keyof GetPersonalConversationResponses];
+
+export type ListPersonalConversationEntriesData = {
+	body?: never;
+	path?: never;
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/user/conversation/entries";
+};
+
+export type ListPersonalConversationEntriesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListPersonalConversationEntriesError =
+	ListPersonalConversationEntriesErrors[keyof ListPersonalConversationEntriesErrors];
+
+export type ListPersonalConversationEntriesResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoConversationEntry;
+};
+
+export type ListPersonalConversationEntriesResponse =
+	ListPersonalConversationEntriesResponses[keyof ListPersonalConversationEntriesResponses];
+
+export type ClearPersonalConversationVoteData = {
+	body?: never;
+	path: {
+		entryId: string;
+	};
+	query?: never;
+	url: "/user/conversation/entries/{entryId}/vote";
+};
+
+export type ClearPersonalConversationVoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ClearPersonalConversationVoteError =
+	ClearPersonalConversationVoteErrors[keyof ClearPersonalConversationVoteErrors];
+
+export type ClearPersonalConversationVoteResponses = {
+	/**
+	 * OK
+	 */
+	200: ConversationEntry;
+};
+
+export type ClearPersonalConversationVoteResponse =
+	ClearPersonalConversationVoteResponses[keyof ClearPersonalConversationVoteResponses];
+
+export type SetPersonalConversationVoteData = {
+	body: ConversationVoteRequest;
+	path: {
+		entryId: string;
+	};
+	query?: never;
+	url: "/user/conversation/entries/{entryId}/vote";
+};
+
+export type SetPersonalConversationVoteErrors = {
+	/**
+	 * No answer of Hephaestus to the person has this id
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetPersonalConversationVoteError =
+	SetPersonalConversationVoteErrors[keyof SetPersonalConversationVoteErrors];
+
+export type SetPersonalConversationVoteResponses = {
+	/**
+	 * The answer with its vote
+	 */
+	200: ConversationEntry;
+};
+
+export type SetPersonalConversationVoteResponse =
+	SetPersonalConversationVoteResponses[keyof SetPersonalConversationVoteResponses];
+
+export type SubmitPersonalConversationTurnData = {
+	body: ConversationTurnRequest;
+	path?: never;
+	query?: never;
+	url: "/user/conversation/turns";
+};
+
+export type SubmitPersonalConversationTurnErrors = {
+	/**
+	 * Hephaestus declines the person (conversation-refused), or the question is rejected (conversation-rejected): an anchor, too many follow-ups, a reused requestId or a parent that cannot have a thread
+	 */
+	409: ProblemDetail;
+	/**
+	 * Hephaestus is busy with this conversation (conversation-busy); retry after Retry-After
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SubmitPersonalConversationTurnError =
+	SubmitPersonalConversationTurnErrors[keyof SubmitPersonalConversationTurnErrors];
+
+export type SubmitPersonalConversationTurnResponses = {
+	/**
+	 * The stored question and its request
+	 */
+	202: ConversationSubmission;
+};
+
+export type SubmitPersonalConversationTurnResponse =
+	SubmitPersonalConversationTurnResponses[keyof SubmitPersonalConversationTurnResponses];
+
+export type GetPersonalConversationTurnData = {
+	body?: never;
+	path: {
+		turnId: string;
+	};
+	query?: never;
+	url: "/user/conversation/turns/{turnId}";
+};
+
+export type GetPersonalConversationTurnErrors = {
+	/**
+	 * No request of the person has this id
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPersonalConversationTurnError =
+	GetPersonalConversationTurnErrors[keyof GetPersonalConversationTurnErrors];
+
+export type UpdatePersonalConversationTurnStatusData = {
+	body: ConversationTurnStatusRequest;
+	path: {
+		turnId: string;
+	};
+	query?: never;
+	url: "/user/conversation/turns/{turnId}/status";
+};
+
+export type UpdatePersonalConversationTurnStatusErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdatePersonalConversationTurnStatusError =
+	UpdatePersonalConversationTurnStatusErrors[keyof UpdatePersonalConversationTurnStatusErrors];
+
+export type UpdatePersonalConversationTurnStatusResponses = {
+	/**
+	 * OK
+	 */
+	200: ConversationTurn;
+};
+
+export type UpdatePersonalConversationTurnStatusResponse =
+	UpdatePersonalConversationTurnStatusResponses[keyof UpdatePersonalConversationTurnStatusResponses];
+
 export type RequestDataExportData = {
 	body?: never;
 	path?: never;
@@ -17927,11 +18165,41 @@ export type SubmitConversationTurnResponses = {
 	/**
 	 * The stored question and its turn
 	 */
-	200: ConversationSubmission;
+	202: ConversationSubmission;
 };
 
 export type SubmitConversationTurnResponse =
 	SubmitConversationTurnResponses[keyof SubmitConversationTurnResponses];
+
+export type GetConversationTurnData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		turnId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/conversation/turns/{turnId}";
+};
+
+export type GetConversationTurnErrors = {
+	/**
+	 * No turn of the developer has this id
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConversationTurnError = GetConversationTurnErrors[keyof GetConversationTurnErrors];
 
 export type UpdateConversationTurnStatusData = {
 	body: ConversationTurnStatusRequest;
