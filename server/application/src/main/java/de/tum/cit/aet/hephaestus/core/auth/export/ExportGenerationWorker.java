@@ -176,6 +176,7 @@ public class ExportGenerationWorker {
                 return true;
             }));
         } catch (RuntimeException recoveryFailure) {
+            metrics.record(Job.EXPORT_GENERATION, Outcome.FAILURE);
             log.error(
                     "auth.export: could not record failure for export {} account {}",
                     exportId,
@@ -186,7 +187,8 @@ public class ExportGenerationWorker {
             throw recoveryFailure;
         }
         if (!recorded) {
-            // The other delivery decides the export. A redelivery of this one finds its result.
+            // The other delivery decides the export, so this attempt counts as no failure. A redelivery of this one
+            // finds its result.
             throw new IllegalStateException("Export generation is already in progress.");
         }
         metrics.record(Job.EXPORT_GENERATION, Outcome.FAILURE);
