@@ -327,6 +327,10 @@ public class ScanReportTestData {
                 .status(notMet ? ReviewPracticeStatus.DONE : ReviewPracticeStatus.READY)
                 .itemsListed(1)
                 .listingComplete(true)
+                .method(assignments
+                        .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(review.getWorkspaceId(), review.getId())
+                        .getFirst()
+                        .getMethod())
                 .build());
         var member = members.saveAndFlush(ReviewItem.builder()
                 .workspaceId(review.getWorkspaceId())

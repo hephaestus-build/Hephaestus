@@ -80,7 +80,7 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
 
     private static final String CURRENT_PROBLEMS = """
         SELECT m.practice_id,m.item_id,p.position,p.id AS problem_id,r.id AS result_id,COALESCE(i.path,'') AS path,
-          COALESCE((SELECT c->>'state' FROM jsonb_array_elements(COALESCE(m.detail->'problemComparison','[]'::jsonb)) c WHERE c->>'problemId'=p.id::text LIMIT 1),CASE WHEN v.report IS NOT NULL AND v.report->>'baselineScanId' IS NULL THEN 'NEW' ELSE NULL END) AS baseline_state,
+          COALESCE((SELECT c->>'state' FROM jsonb_array_elements(COALESCE(m.detail->'problemComparison','[]'::jsonb)) c WHERE c->>'problemId'=p.id::text LIMIT 1),CASE WHEN v.report IS NOT NULL AND v.report->>'baselineScanId' IS NULL AND m.item_id<>v.item_id THEN 'NEW' ELSE NULL END) AS baseline_state,
           (SELECT (c->>'previousProblemId')::uuid FROM jsonb_array_elements(COALESCE(m.detail->'problemComparison','[]'::jsonb)) c WHERE c->>'problemId'=p.id::text LIMIT 1) AS previous_problem_id
         FROM review_item m JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
         JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id

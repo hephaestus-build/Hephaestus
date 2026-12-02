@@ -948,6 +948,36 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * On a first scan each problem of a file is new. The repository's own problem names no file, so it carries no
+     * baseline state there either, as the scan's count of problem changes leaves it out.
+     */
+    @Test
+    void shouldLeaveTheRepositoryProblemWithoutAStateWhenTheScanIsTheFirst() {
+        var scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now());
+        var repository = data.repositoryPractice(scenario, scan, true);
+        data.result(scenario, scan);
+
+        var problems = reportItems
+                .problems(
+                        scan.getWorkspaceId(),
+                        scan.getId(),
+                        null,
+                        20,
+                        new ScanMembershipQueries.ProblemFilter(null, null, null, null, false))
+                .content();
+
+        assertThat(problems)
+                .filteredOn(problem -> problem.practiceSlug().equals(repository.getSlug()))
+                .singleElement()
+                .satisfies(problem -> assertThat(problem.baselineState()).isNull());
+        assertThat(problems)
+                .filteredOn(problem -> !problem.practiceSlug().equals(repository.getSlug()))
+                .extracting(ScanReportProblemDTO::baselineState)
+                .containsOnly(ProblemBaselineState.NEW)
+                .hasSize(2);
+    }
+
+    /**
      * A problem is compared with the baseline by the file that it names. The repository's own problem names none, so it
      * carries no baseline state, while the file's problems compare as before.
      */
