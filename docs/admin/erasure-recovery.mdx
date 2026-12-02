@@ -371,12 +371,13 @@ An instance admin among the recovery operators sends the requests, because an in
    For example, `2027-02-28` and `P6M` give `2027-08-29T00:00:00Z`.
 
    If a record differs, the keep period changed after it.
-   Then do sub-step 7 for that workspace, not sub-steps 4 and 5.
+   If `GET` returns `404`, team mentoring is off or the restored workspace is not active.
+   In both cases, do sub-step 7 for that workspace, not sub-steps 4 to 6.
 4. For each record with a date, send `PUT /api/workspaces/{slug}/admin/team-work/retention`.
    The body is `{"courseEndsOn":"<courseEndsOn>","confirm":true}`.
    Send every such record of the workspace, in any order.
    If a request returns `409` with `concurrent-modification`, send it again.
-   If it returns `404`, team mentoring is off in the restored workspace. Then do sub-step 7 for that workspace.
+   If it returns `404`, do sub-step 7 for that workspace, as in sub-step 3.
 5. Apply the last record of the workspace again.
    For a date, send the same `PUT`. For `courseEndsOn=null`, send `DELETE` to the same path.
 
@@ -385,7 +386,7 @@ An instance admin among the recovery operators sends the requests, because an in
    So two changes close together can log in the opposite order.
    If the last two records of a workspace are less than one second apart, the last one is not certain.
    Then ask the workspace admin which course end applies. The end dates do not depend on it.
-6. Check the course end and the end dates separately.
+6. For each workspace that sub-steps 4 and 5 replayed, check the course end and the end dates separately.
    `GET` returns the `courseEndsOn` of the last record.
    No available version of the workspace ends after the smallest `keepUntil` of its records.
    This query returns no date, or a date that is not later than that `keepUntil`:
@@ -396,8 +397,9 @@ An instance admin among the recovery operators sends the requests, because an in
    ```
 
    If every record is a cleared course end, no `keepUntil` applies, and the restored end dates are correct.
-7. If the keep period changed or a request returned `404`, a replayed `PUT` computes other end dates.
-   Then set the end dates to the smallest `keepUntil` of the workspace's records in the database, as in sub-step 2.
+7. If the keep period changed or a request returned `404`, a replayed `PUT` cannot restore the end dates.
+   If no record of the workspace has a date, skip the two statements.
+   Otherwise, set the end dates to the smallest `keepUntil` of the workspace's records in the database, as in sub-step 2.
    First list the versions that the change shortens:
 
    ```sql
@@ -413,12 +415,18 @@ An instance admin among the recovery operators sends the requests, because an in
     WHERE workspace_id = <workspace ID> AND state = 'AVAILABLE' AND expires_at > '<smallest keepUntil>';
    ```
 
+   The server records nothing for this change.
+   Write the workspace, the `keepUntil` and the row count in the incident record.
+
    After a `404`, send no request. Tell the workspace admin which course end applied before the restore.
 
-   Without a `404`, apply the last record. For a cleared course end, send `DELETE`.
-   For a date, compute its `keepUntil` with the current period, as in sub-step 3.
+   Without a `404`, apply the last record, with the rule of sub-step 5 for close records.
+   For a cleared course end, send `DELETE`. For a date, compute its `keepUntil` with the current period, as in sub-step 3.
    If that `keepUntil` is earlier than the smallest `keepUntil` of the records, the `PUT` ends team work earlier than before the restore.
    Then ask the workspace admin before you send it.
+
+   Then check the end dates with the query of sub-step 6.
+   Check the course end with `GET` only if you sent a request.
 
 ## Check that it worked
 
@@ -441,7 +449,7 @@ An instance admin among the recovery operators sends the requests, because an in
    ```
 
 4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
-5. Each course workspace passed sub-step 6 of [Replay the course-end changes](#replay-the-course-end-changes).
+5. Each course workspace passed the check of sub-step 6 or 7 of [Replay the course-end changes](#replay-the-course-end-changes).
 
 ## Troubleshooting
 

@@ -195,7 +195,7 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
     /**
      * With a changed keep period, the runbook sets the end dates from the smallest logged keep-until by SQL, after a
      * preview of the same rows. The statements are the runbook's own: they shorten only the named workspace's available
-     * versions that end later, and they never set a later end.
+     * versions that end later, and they never set a later end or touch an ended version.
      */
     @Test
     void shouldShortenOnlyTheLaterVersionsOfTheWorkspaceWithTheRunbookStatements() {
@@ -203,6 +203,9 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
         Instant smallest = earliestKeepUntil(records(course));
         UUID restored = restoreBackup();
         UUID alreadyEarlier = version(course, item(course, team), student, smallest.minusSeconds(86_400));
+        UUID withdrawn = version(course, item(course, team), student, null);
+        jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", withdrawn);
+        Instant withdrawnEnd = expiresAt(withdrawn);
         Instant otherEnd = expiresAt(neighbourVersion);
 
         List<UUID> preview = jdbc.query(
@@ -217,10 +220,11 @@ class TeamWorkRetentionRestoreReplayIntegrationTest extends AbstractWorkspaceInt
                 id(course),
                 Timestamp.from(smallest));
 
-        assertThat(preview).contains(restored).doesNotContain(alreadyEarlier, neighbourVersion);
+        assertThat(preview).contains(restored).doesNotContain(alreadyEarlier, withdrawn, neighbourVersion);
         assertThat(shortened).isEqualTo(preview.size());
         assertThat(expiresAt(restored)).isEqualTo(smallest);
         assertThat(expiresAt(alreadyEarlier)).as("never a later end").isEqualTo(smallest.minusSeconds(86_400));
+        assertThat(expiresAt(withdrawn)).as("an ended version").isEqualTo(withdrawnEnd);
         assertThat(expiresAt(neighbourVersion)).as("another workspace").isEqualTo(otherEnd);
     }
 
