@@ -114,15 +114,20 @@ function cited(
 }
 
 /**
- * A problem as the server sends it: the capture refuses one without a citation (`CandidateProblem`).
- * `basis` stays null because no component reads it yet.
+ * A problem as the server sends it to a reader who may see its evidence: the capture refuses one
+ * without an explanation, a citation or a basis (`CandidateProblem`).
  */
 function problem(
-	fields: Pick<Problem, "id" | "resultId" | "position" | "severity" | "summary" | "citations"> &
-		Partial<Problem>,
+	fields: Pick<
+		Problem,
+		"id" | "resultId" | "position" | "severity" | "summary" | "explanation" | "citations"
+	> & { basis: NonNullable<Problem["basis"]> } & Partial<Problem>,
 ): Problem {
-	return { key: null, explanation: null, basis: null, nextStep: null, ...fields };
+	return { key: null, nextStep: null, ...fields };
 }
+
+/** A criteria clause of `scope-one-reviewable-change`, which a duty basis quotes word for word. */
+const PRESENTATION_CLAUSE = "how the change is presented";
 
 export function ownFeedback(id: string, fields: Partial<OwnFeedbackRef> = {}): OwnFeedbackRef {
 	return {
@@ -256,6 +261,11 @@ export const detailResult: ResultDetail = recorded({
 			explanation:
 				"`PracticeCatalogLoader` gains `@Cacheable` in the same hunk that moves it, so the diff shows the behaviour change as a moved file.",
 			nextStep: "Move the class in one commit and add the cache in the next.",
+			basis: {
+				type: "introduced",
+				head: 0,
+				explanation: "This pull request adds `@Cacheable` in the hunk that moves the loader.",
+			},
 			citations: [
 				cited({
 					sourceKind: "scm.pull-request.diff",
@@ -282,6 +292,12 @@ export const detailResult: ResultDetail = recorded({
 			summary: "The old loader is deleted rather than moved",
 			explanation:
 				"Git records a delete and an add, so the history of the old file stops at this commit.",
+			basis: {
+				type: "duty",
+				criterionQuote: PRESENTATION_CLAUSE,
+				event: 0,
+				explanation: "This pull request presents the move as a deleted file and a new one.",
+			},
 			citations: [
 				cited({
 					sourceKind: "scm.pull-request.diff",
@@ -301,6 +317,12 @@ export const detailResult: ResultDetail = recorded({
 			summary: "The description names only the move",
 			explanation: "A reviewer reading the description would not look for a behaviour change.",
 			nextStep: "Say in the description that the loader now caches per workspace.",
+			basis: {
+				type: "duty",
+				criterionQuote: PRESENTATION_CLAUSE,
+				event: 0,
+				explanation: "This pull request's description presents the change as a move only.",
+			},
 			citations: [pullRequestBody],
 		}),
 	],
@@ -440,6 +462,11 @@ export const searchedAndFoundNothing: ResultDetail = recorded({
 			severity: "MAJOR",
 			summary: "The cache hit path has no test",
 			explanation: "Every test in the diff starts from an empty cache.",
+			basis: {
+				type: "introduced",
+				head: 0,
+				explanation: "This pull request adds the cache hit branch.",
+			},
 			citations: [
 				cited({
 					sourceKind: "scm.pull-request.diff",

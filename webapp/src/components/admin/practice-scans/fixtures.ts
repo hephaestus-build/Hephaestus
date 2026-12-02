@@ -466,7 +466,7 @@ export function problemEntry(
 			resultId: "r-1",
 			position: 0,
 			key: null,
-			basis: null,
+			basis: { type: "state", explanation: "The scanned file reads this way today." },
 			severity: "MAJOR",
 			summary,
 			explanation: null,

@@ -478,7 +478,11 @@ function richResults(firstRecordedAt: Date): ReviewResultDetail[] {
 			explanation: `Boundary ${index + 1}, checkpoint ${position + 1}: the caller cannot distinguish a missing endpoint from an unavailable provider.`,
 			nextStep: `Name the failed operation and add the recovery step for boundary ${index + 1}, checkpoint ${position + 1}.`,
 			citations: [richCitation(index + 1, position === 2)],
-			basis: null,
+			basis: {
+				type: "introduced",
+				head: 0,
+				explanation: `The change added boundary ${index + 1}.`,
+			},
 		}));
 		return resultDetail({
 			id: resultId,
