@@ -2139,6 +2139,16 @@ for (const [name, installed, recorded, target, outcome] of [
 	["candidate restored and recorded", candidate, candidate, candidate, "rolling"],
 	["stable patch rollback", "v1.0.2", "v1.0.2", "v1.0.1", "rolling"],
 	["candidate promoted to stable", candidate, candidate, stable, "stopped"],
+	[
+		"later patch candidate installed and recorded",
+		"v1.0.1-rc.1",
+		"v1.0.1-rc.1",
+		candidate,
+		"refused",
+	],
+	["later minor candidate recorded", candidate, "v1.1.0-rc.0", candidate, "refused"],
+	["candidate promoted to a later patch candidate", candidate, candidate, "v1.0.1-rc.1", "stopped"],
+	["candidate to the next candidate", "v1.0.0-rc.27", "v1.0.0-rc.27", candidate, "rolling"],
 ] as const) {
 	await test(`signed release transition: ${name}`, reconcilerSubprocess, async () => {
 		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-release-transition-"));
