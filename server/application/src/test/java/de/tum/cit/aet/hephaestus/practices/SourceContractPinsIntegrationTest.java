@@ -7,10 +7,13 @@ import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,7 +35,13 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     private ClasspathSourceCatalogRegistry sources;
 
+    @Autowired
+    private PracticeService practiceService;
+
+    private static final String COMMIT = "0123456789abcdef0123456789abcdef01234567";
+
     private long workspace;
+    private WorkspaceContext context;
 
     @BeforeEach
     void setUp() {
@@ -44,6 +53,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 AccountType.ORG,
                 owner);
         workspace = Objects.requireNonNull(created.getId());
+        context = WorkspaceContext.fromWorkspace(created, Set.of(), null);
     }
 
     @Test
@@ -245,6 +255,46 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
         var tried = versions.tryOut(practice, customized, null);
 
         assertThat(tried.getId()).isEqualTo(practice.getCurrentVersion().getId());
+    }
+
+    @Test
+    void shouldKeepThePredecessorPinWhenAnUnchangedPracticeMovesToTheRepository() {
+        var document = first();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "move-unchanged", document.kind(), document.definition(), null, 0, null));
+        var before = practice.getCurrentVersion();
+
+        var moved = practiceService.moveToRepository(
+                context,
+                "move-unchanged",
+                new CatalogPracticeDocument(document.kind(), null, document.definition()),
+                COMMIT);
+
+        assertThat(moved.getEditedIn()).isEqualTo(PracticeEditedIn.REPOSITORY);
+        assertThat(moved.getCurrentVersion().getId()).isEqualTo(before.getId());
+        assertThat(versions.definitionOf(moved.getCurrentVersion()).reads().contract())
+                .isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
+    }
+
+    @Test
+    void shouldSaveAChangedFolderAtTheCurrentContractWhenAPracticeMovesToTheRepository() {
+        var document = first();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace, "move-changed", document.kind(), document.definition(), null, 0, null));
+        var before = practice.getCurrentVersion();
+        var folder = withCriteria(document.definition(), "Written in the practice repository");
+
+        var moved = practiceService.moveToRepository(
+                context, "move-changed", new CatalogPracticeDocument(document.kind(), null, folder), COMMIT);
+
+        assertThat(moved.getEditedIn()).isEqualTo(PracticeEditedIn.REPOSITORY);
+        assertThat(moved.getCurrentVersion().getId()).isNotEqualTo(before.getId());
+        assertThat(moved.getCurrentVersion().getNumber()).isEqualTo(2);
+        assertThat(moved.getCurrentVersion().getSourceCommit()).isEqualTo(COMMIT);
+        var saved = versions.definitionOf(moved.getCurrentVersion());
+        assertThat(saved.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE);
+        assertThat(saved.criteria()).isEqualTo("Written in the practice repository");
+        assertThat(versions.definitionOf(before)).isEqualTo(document.definition());
     }
 
     private CatalogPracticeDocument first() {
