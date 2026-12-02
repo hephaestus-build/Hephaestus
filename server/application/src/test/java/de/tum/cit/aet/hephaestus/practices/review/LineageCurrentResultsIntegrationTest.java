@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -335,6 +336,7 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
                 .reviewId(reviewId)
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.QUEUED)
                 .itemsListed(1)
                 .listingComplete(true)

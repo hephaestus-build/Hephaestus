@@ -894,8 +894,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
             long itemId = job.getInput().itemId();
             jdbc.update(
-                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)"
-                            + " VALUES (?,?,?,?,'READY')",
+                    "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)"
+                            + " VALUES (?,?,?,?,'READY','ITEM')",
                     job.getReviewId(),
                     workspace.getId(),
                     sibling.getId(),
@@ -1762,8 +1762,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 itemId,
                 itemVersion);
         jdbc.update(
-                "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status) VALUES"
-                        + " (?,?,?,?,'READY')",
+                "INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level) VALUES"
+                        + " (?,?,?,?,'READY','ITEM')",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),

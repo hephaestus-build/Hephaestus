@@ -220,8 +220,8 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                                                     + mapper.writeValueAsString(value) + "]}"));
             jdbc.update(
                     "INSERT INTO"
-                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision)"
-                            + " VALUES (?,?,?,?,'READY',?::jsonb,?::jsonb)",
+                            + " review_practice(review_id,practice_id,workspace_id,practice_version_id,status,method,capture_decision,level)"
+                            + " VALUES (?,?,?,?,'READY',?::jsonb,?::jsonb,'ITEM')",
                     reviewId,
                     practiceId,
                     workspace.getId(),

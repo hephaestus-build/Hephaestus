@@ -8,10 +8,5 @@ public enum PracticeLevel {
     /** The reviewed item itself: the repository at its commit, the submitted version or the pull request. */
     ITEM,
     /** Each listed member of the reviewed item, such as a file of the repository. */
-    MEMBER;
-
-    /** The level of a practice in a review created before practices stored one: a scan reviews files. */
-    public static PracticeLevel ofOlder(ReviewKind kind) {
-        return kind == ReviewKind.SCAN ? MEMBER : ITEM;
-    }
+    MEMBER
 }

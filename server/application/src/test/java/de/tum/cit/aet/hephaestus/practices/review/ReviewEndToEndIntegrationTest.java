@@ -367,6 +367,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .anySatisfy(call -> assertThat(call.path()).isEqualTo("completions"))
                 .anySatisfy(call -> assertThat(call.path()).isEqualTo("admit-results"));
         assertThat(reviewed.practice()).as(reviewed.calls()).containsEntry("status", "DONE");
+        assertThat(reviewed.practice())
+                .as("an item review reviews the item itself")
+                .containsEntry("level", "ITEM");
         assertThat(reviewed.outcomes()).as(reviewed.calls()).containsExactly("MET");
         assertThat(reviewed.review()).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
         assertThat(reviewed.currentness())
@@ -888,7 +891,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return new Reviewed(
                 jdbc.queryForMap("SELECT status, stop_reason FROM review WHERE id = ?", reviewId),
                 jdbc.queryForMap(
-                        "SELECT status, reason FROM review_practice WHERE review_id = ? AND practice_id = ?",
+                        "SELECT status, reason, level FROM review_practice WHERE review_id = ? AND practice_id = ?",
                         reviewId,
                         practice.getId()),
                 jdbc.queryForList(

@@ -195,9 +195,9 @@ JOIN account a ON a.primary_email = 'e2e@dev.invalid'
 ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, stop_reason = EXCLUDED.stop_reason,
   admitted_at = EXCLUDED.admitted_at, completed_at = EXCLUDED.completed_at;
 
-INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status, reason)
-VALUES ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', 923101, 20, 923101, 'QUEUED', NULL),
-  ('7d5e0c3a-1b2c-4d3e-8f40-000000000002', 923101, 20, 923101, 'FAILED', 'PROCESSING_FAILED')
+INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status, reason, level)
+VALUES ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', 923101, 20, 923101, 'QUEUED', NULL, 'ITEM'),
+  ('7d5e0c3a-1b2c-4d3e-8f40-000000000002', 923101, 20, 923101, 'FAILED', 'PROCESSING_FAILED', 'ITEM')
 ON CONFLICT (review_id, practice_id) DO UPDATE SET status = EXCLUDED.status, reason = EXCLUDED.reason;
 
 CREATE TEMP TABLE e2e_review_job (id uuid, review_id uuid, status text, attempt int, processing text,
@@ -301,8 +301,8 @@ BEGIN
     FOR f IN SELECT * FROM (VALUES (1, 'NOT_MET'), (2, 'MET'), (3, 'MET')) AS results(ordinal, outcome) LOOP
       this_result := format('8f1e2026-%s-4d00-8000-%s', lpad(target.number::text, 4, '0'),
         lpad(f.ordinal::text, 12, '0'))::uuid;
-      INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status)
-      VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE')
+      INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status, level)
+      VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE', 'ITEM')
       ON CONFLICT DO NOTHING;
       -- The assignment exists before its result, then records it; custody is retained on it.
       INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_version, state, job_id,

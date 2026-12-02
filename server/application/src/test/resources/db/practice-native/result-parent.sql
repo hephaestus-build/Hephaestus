@@ -27,8 +27,17 @@ DO 'BEGIN
     VALUES(''00000000-0000-0000-0000-000000978011'',978001,978006,''ITEM'',''native-v1'',''REQUEST'',''QUEUED'',now());
   END IF;
 END';
-INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
-VALUES('00000000-0000-0000-0000-000000978011',978001,978004,978005,'READY');
+-- Where the schema stores the level of a review's practice, the item review reviews the item itself.
+DO 'BEGIN
+  IF EXISTS (SELECT FROM information_schema.columns
+             WHERE table_schema=''public'' AND table_name=''review_practice'' AND column_name=''level'') THEN
+    INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
+    VALUES(''00000000-0000-0000-0000-000000978011'',978001,978004,978005,''READY'',''ITEM'');
+  ELSE
+    INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
+    VALUES(''00000000-0000-0000-0000-000000978011'',978001,978004,978005,''READY'');
+  END IF;
+END';
 INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
 VALUES('00000000-0000-0000-0000-000000978011',978001,978004,978006,'native-v1');
 -- The fixture also runs on schemas before ADR 0130. Where versions have an identity, it gets the local one. The DO body

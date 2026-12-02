@@ -93,6 +93,7 @@ class ReviewRecorder {
                     .workspaceId(request.workspaceId())
                     .practiceId(practice.getId())
                     .practiceVersionId(version.getId())
+                    .level(selected.level())
                     .captureDecision(selected.reason() == null ? queuedSources : null)
                     .method(plan.method())
                     .build());

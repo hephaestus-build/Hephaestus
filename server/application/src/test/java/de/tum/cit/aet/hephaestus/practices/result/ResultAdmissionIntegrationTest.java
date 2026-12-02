@@ -2157,6 +2157,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .reviewId(newer.review().getId())
                 .practiceId(owed)
                 .practiceVersionId(pinned.getPracticeVersionId())
+                .level(pinned.getLevel())
                 .status(ReviewPracticeStatus.QUEUED)
                 .itemsListed(1)
                 .listingComplete(true)

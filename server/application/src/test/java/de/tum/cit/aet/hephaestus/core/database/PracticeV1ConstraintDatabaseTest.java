@@ -24,8 +24,8 @@ class PracticeV1ConstraintDatabaseTest {
             SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,'ITEM','native-v2',origin,status,now(),
               version_kind,audience
             FROM review WHERE id='00000000-0000-0000-0000-000000978011';
-            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
-            VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY');
+            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
+            VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY','ITEM');
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,state,result_id)
             VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'native-v2','REUSED',
               '00000000-0000-0000-0000-000000978021');
@@ -135,8 +135,8 @@ class PracticeV1ConstraintDatabaseTest {
             SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,kind,item_version,origin,status,ordered_at,
               version_kind,audience
             FROM review WHERE id='00000000-0000-0000-0000-000000978011';
-            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
-            VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY');
+            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
+            VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY','ITEM');
             INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
             SELECT id,workspace_id,978004,item_id,item_version FROM review
             WHERE id='00000000-0000-0000-0000-000000978012';

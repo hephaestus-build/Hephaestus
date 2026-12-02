@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceiptStatus;
@@ -190,6 +191,7 @@ public class ScanReportTestData {
                 .practiceId(scenario.owner().practice().getId())
                 .practiceVersionId(
                         scenario.owner().practice().getCurrentVersion().getId())
+                .level(PracticeLevel.MEMBER)
                 .status(status == ReviewStatus.COMPLETE ? ReviewPracticeStatus.DONE : ReviewPracticeStatus.READY)
                 .itemsListed(1)
                 .listingComplete(true)

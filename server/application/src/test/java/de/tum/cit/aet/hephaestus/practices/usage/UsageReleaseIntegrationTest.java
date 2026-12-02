@@ -206,7 +206,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
                 Timestamp.from(DURING),
                 Timestamp.from(DURING));
         jdbc.update(
-                "INSERT INTO review_practice(review_id,practice_id,workspace_id,status) VALUES (?,?,?,'READY')",
+                "INSERT INTO review_practice(review_id,practice_id,workspace_id,status,level) VALUES (?,?,?,'READY','ITEM')",
                 trial,
                 trialOnly.practice().getId(),
                 trialOnly.workspace().getId());
@@ -511,7 +511,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
                 Timestamp.from(DURING),
                 Timestamp.from(DURING));
         jdbc.update(
-                "INSERT INTO review_practice(review_id,practice_id,workspace_id,status) VALUES (?,?,?,'READY')",
+                "INSERT INTO review_practice(review_id,practice_id,workspace_id,status,level) VALUES (?,?,?,'READY','ITEM')",
                 trial,
                 trialOnly.practice().getId(),
                 trialOnly.workspace().getId());

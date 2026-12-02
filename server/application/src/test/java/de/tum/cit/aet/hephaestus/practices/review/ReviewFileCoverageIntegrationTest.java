@@ -10,7 +10,12 @@ import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemExclusionReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoverageFileDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewCoveragePracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewExcludedFileDTO;
@@ -38,8 +43,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.assertj.core.groups.Tuple;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,8 +60,16 @@ import tools.jackson.databind.json.JsonMapper;
  * read it. Each test asserts on the review it wrote.
  */
 class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
+    private static final ItemKind REPOSITORY = new ItemKind("scm.repository");
+
     @Autowired
     private ReviewFileCoverageService coverage;
+
+    @Autowired
+    private ReviewSummaryQueryService summaries;
+
+    @Autowired
+    private PracticeVersionService versions;
 
     @Autowired
     private ScanReportTestData scans;
@@ -189,6 +204,68 @@ class ReviewFileCoverageIntegrationTest extends BaseIntegrationTest {
                         ReviewPairStatus.NOT_REVIEWED,
                         stop == null ? null : stop.name(),
                         null));
+    }
+
+    @Test
+    void shouldCountAScanPracticeAtItsStoredLevelAndShowItsRepositoryPairAsTheItemRow() {
+        var scan = scans.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        var repositoryPractice = versions.create(new PracticeVersionService.NewPractice(
+                id(), "repository-ci", REPOSITORY, repositoryDefinition(), null, 0, owner));
+        jdbc.sql("""
+            INSERT INTO review_practice(review_id, workspace_id, practice_id, practice_version_id, status, level)
+            VALUES (:review, :ws, :practice, :version, 'READY', 'ITEM')\
+            """)
+                .param("review", scan.getId())
+                .param("ws", id())
+                .param("practice", repositoryPractice.getId())
+                .param("version", repositoryPractice.getCurrentVersion().getId())
+                .update();
+        members.saveAndFlush(ReviewItem.builder()
+                .workspaceId(id())
+                .reviewId(scan.getId())
+                .practiceId(Objects.requireNonNull(repositoryPractice.getId()))
+                .itemId(Objects.requireNonNull(scenario.repository().getId()))
+                .itemVersion(scan.getItemVersion())
+                .detail(json.createObjectNode().putNull("developerId"))
+                .build());
+
+        var read = read(scan, owner);
+
+        assertThat(read.files())
+                .as("the repository pair is no file")
+                .containsExactly(file("src/Main.java", ReviewPairStatus.LISTED, null, null));
+        assertThat(read.practices())
+                .extracting(
+                        ReviewCoveragePracticeDTO::practiceSlug, ReviewCoveragePracticeDTO::level, row -> row.item())
+                .containsExactlyInAnyOrder(
+                        Tuple.tuple(practice, PracticeLevel.MEMBER, null),
+                        Tuple.tuple(
+                                "repository-ci",
+                                PracticeLevel.ITEM,
+                                new ReviewPairDTO("repository-ci", ReviewPairStatus.LISTED, null, null)));
+        assertThat(summaries.summary(reload(scan.getId())).coverage())
+                .as("the two levels are counted apart")
+                .containsExactly(
+                        new ReviewCoverageDTO(PracticeLevel.ITEM, new ReviewItemCountsDTO(1, 0, 0, 0, 0)),
+                        new ReviewCoverageDTO(PracticeLevel.MEMBER, new ReviewItemCountsDTO(1, 0, 0, 0, 0)));
+    }
+
+    /** A practice of the repository itself: it names no files to scan, and no event starts it. */
+    private static PracticeDefinition repositoryDefinition() {
+        var fixture =
+                DefinitionTestFixtures.definition(REPOSITORY, "Continuous integration", "CI runs the tests.", null);
+        return new PracticeDefinition(
+                fixture.name(),
+                new ReviewOn(List.of(), Map.of()),
+                fixture.appliesWhen(),
+                fixture.about(),
+                fixture.reads(),
+                fixture.reviewedBy(),
+                fixture.criteria(),
+                fixture.script(),
+                null,
+                fixture.lineNotes(),
+                fixture.guidance());
     }
 
     @Test

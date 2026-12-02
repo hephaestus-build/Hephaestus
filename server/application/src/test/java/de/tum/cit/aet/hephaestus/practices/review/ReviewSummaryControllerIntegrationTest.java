@@ -210,6 +210,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .reviewId(result.getReviewId())
                 .practiceId(Objects.requireNonNull(practice.getId()))
                 .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(first.getLevel())
                 .status(first.getStatus())
                 .itemsListed(1)
                 .listingComplete(true)

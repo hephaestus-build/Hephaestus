@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
@@ -262,7 +263,14 @@ class ReviewPlanner {
             @Nullable SourceKind checksSource,
             ItemChecks checks) {
         var definition = definition(version);
-        if (kind == ReviewKind.SCAN) return new SelectedPractice(practice, version, List.of(), null);
+        // A scan reviews each listed file with a practice that names its files, and the item itself with any other.
+        if (kind == ReviewKind.SCAN)
+            return new SelectedPractice(
+                    practice,
+                    version,
+                    definition.scan() != null ? PracticeLevel.MEMBER : PracticeLevel.ITEM,
+                    List.of(),
+                    null);
         var covered = Objects.requireNonNull(itemCoverage);
         var roles = definition.about() == null
                 ? List.<Long>of()
@@ -282,7 +290,7 @@ class ReviewPlanner {
                                         || pinned.item().kind().value().equals("scm.pull_request_review")))
             reason = ReviewWithholdings.OUTSIDE_REVIEW_SCOPE;
         if (reason == null) reason = readiness(definition, checksSource, checks);
-        return new SelectedPractice(practice, version, roles, reason);
+        return new SelectedPractice(practice, version, PracticeLevel.ITEM, roles, reason);
     }
 
     /**
@@ -322,6 +330,7 @@ class ReviewPlanner {
     record SelectedPractice(
             Practice practice,
             PracticeVersion version,
+            PracticeLevel level,
             List<Long> roles,
             @Nullable String reason) {}
 

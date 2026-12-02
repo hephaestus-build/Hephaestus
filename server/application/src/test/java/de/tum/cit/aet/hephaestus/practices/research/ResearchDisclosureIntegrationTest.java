@@ -450,8 +450,8 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     private void copyPracticeAssignment(Result own, Long practiceId, Long versionId) {
         jdbc.update(
                 "INSERT INTO"
-                        + " review_practice(review_id,workspace_id,practice_id,practice_version_id,status,items_listed,listing_complete,capture_decision,method)"
-                        + " SELECT review_id,workspace_id,?,?,status,items_listed,listing_complete,capture_decision,method"
+                        + " review_practice(review_id,workspace_id,practice_id,practice_version_id,status,items_listed,listing_complete,capture_decision,method,level)"
+                        + " SELECT review_id,workspace_id,?,?,status,items_listed,listing_complete,capture_decision,method,level"
                         + " FROM review_practice WHERE workspace_id=? AND review_id=? AND practice_id=?",
                 practiceId,
                 versionId,
