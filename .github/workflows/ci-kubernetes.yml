@@ -138,6 +138,10 @@ jobs:
             done
             runtime+=(--volume "$PWD/deploy/platform/k3s-containerd.toml.tmpl:/var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl@all")
           fi
+          # k3d pulls its node, tools and proxy images without a retry.
+          k3d_version="$(k3d version | sed -n 's/^k3d version v//p')"
+          : "${k3d_version:?k3d did not report its version}"
+          node scripts/pull-images.ts "$NODE_IMAGE" "ghcr.io/k3d-io/k3d-tools:$k3d_version" "ghcr.io/k3d-io/k3d-proxy:$k3d_version"
           k3d cluster create hephaestus --agents 1 --image "$NODE_IMAGE" --wait \
             --k3s-arg "--kubelet-arg=pod-max-pids=4096@all" --port "127.0.0.1:443:443@loadbalancer" "${runtime[@]}"
       - name: Prepare the release
