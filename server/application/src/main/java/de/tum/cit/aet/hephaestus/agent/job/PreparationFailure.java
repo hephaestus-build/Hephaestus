@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -178,5 +180,25 @@ record PreparationFailure(
     /** What the job row records as its error message. */
     String message() {
         return "The job failed before execution " + stage.phrase + ": " + kind.phrase + ".";
+    }
+
+    /**
+     * The carried reason for a practice that a stop before measurement leaves open, when its capture code gives one: a
+     * version that can no longer be read never ran it, and a source over its capture limit is more than a sandbox holds.
+     * Both are carried, so the next readiness edge selects the practice again. Null for any other cause.
+     */
+    static @Nullable ReviewStopReason carriedReason(@Nullable ItemCaptureCode code) {
+        if (code == ItemCaptureCode.VERSION_UNAVAILABLE) return ReviewStopReason.NOT_RUN;
+        if (code == ItemCaptureCode.SOURCE_TOO_LARGE) return ReviewStopReason.EVIDENCE_TOO_LARGE;
+        return null;
+    }
+
+    /** {@link #carriedReason(ItemCaptureCode)} for the capture code that a job's recorded diagnosis names, if any. */
+    static @Nullable ReviewStopReason carriedReason(@Nullable JsonNode capture) {
+        if (capture == null) return null;
+        String code = capture.path("preparationFailure").path("captureCode").asString("");
+        for (ItemCaptureCode candidate : ItemCaptureCode.values())
+            if (candidate.name().equals(code)) return carriedReason(candidate);
+        return null;
     }
 }

@@ -116,7 +116,12 @@ public class ReviewJobCompletionService {
         var refusal = RefusalOutcome.INSUFFICIENT_EVIDENCE.name().equals(outcome)
                 ? ReviewStopReason.READINESS_REFUSED
                 : RefusalOutcome.WORKSPACE_REFUSED.name().equals(outcome) ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
-        var openReason = teamRefused || refusal == null ? reason : refusal;
+        // A preparation that no attempt could pass leaves its open practices owed when its capture code gives a carried
+        // reason, as when an earlier attempt's staged work is sealed (ReviewAttemptResults.keptStaged).
+        var carried = reason == ReviewStopReason.PREPARATION_FAILED
+                ? PreparationFailure.carriedReason(job.getCapture())
+                : null;
+        var openReason = teamRefused ? reason : refusal != null ? refusal : carried != null ? carried : reason;
         // A cancel for room or for the team AI rule ends the practices whether or not a server claimed the job, so a
         // scan stops binding them and each practice says why it has no result.
         if (!admitted

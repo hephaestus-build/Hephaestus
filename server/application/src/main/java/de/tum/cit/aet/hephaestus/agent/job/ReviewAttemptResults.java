@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.integration.core.metrics.ReviewRefusalRecorder;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
@@ -388,7 +387,8 @@ public class ReviewAttemptResults {
      * An attempt that stops before it measures keeps what earlier attempts staged, as the end of a sandbox does: it seals
      * them, withholds each open practice for {@code reason}, and hands the job on to the run that composes their
      * feedback. Staging kept the inputs that this composition reads, so the seal reads nothing of this attempt. A seal
-     * that cannot run, or admits nothing, leaves the job to its terminal path, as before.
+     * that cannot run, or admits no result, leaves the job to its terminal path. A seal that ran marks the job admitted,
+     * so its review then closes partial, not failed.
      *
      * @return whether the job was handed on to composition
      */
@@ -416,10 +416,8 @@ public class ReviewAttemptResults {
      */
     private static ReviewStopReason unmeasured(@Nullable PreparationFailure preparation) {
         if (preparation == null) return ReviewStopReason.EXECUTION_FAILED;
-        var code = preparation.captureCode();
-        if (code == ItemCaptureCode.VERSION_UNAVAILABLE) return ReviewStopReason.NOT_RUN;
-        if (code == ItemCaptureCode.SOURCE_TOO_LARGE) return ReviewStopReason.EVIDENCE_TOO_LARGE;
-        return ReviewStopReason.PREPARATION_FAILED;
+        var carried = PreparationFailure.carriedReason(preparation.captureCode());
+        return carried != null ? carried : ReviewStopReason.PREPARATION_FAILED;
     }
 
     /**
