@@ -169,17 +169,22 @@ async function scan(
 	}
 	const stem = reportStem(subject.image, platform);
 	const report = path.join(directory, `${stem}.json`);
-	await run("trivy", [
-		"image",
-		"--skip-db-update",
-		"--scanners",
-		"vuln",
-		"--format",
-		"json",
-		"--output",
-		report,
-		`${subject.repository}@${digest}`,
-	]);
+	// Trivy reads the image's layers from its registry: a dropped connection or a CDN's TLS error is read again
+	// (`retryRegistryRead`), a refused login or a changed digest is not. Each attempt writes the report anew.
+	const reference = `${subject.repository}@${digest}`;
+	await retryRegistryRead(reference, async () =>
+		output("trivy", [
+			"image",
+			"--skip-db-update",
+			"--scanners",
+			"vuln",
+			"--format",
+			"json",
+			"--output",
+			report,
+			reference,
+		]),
+	);
 	// Trivy does not see a JRE that a tarball installed; this appends the runtime's findings.
 	await scanJvmRuntime({
 		image: subject.image,
