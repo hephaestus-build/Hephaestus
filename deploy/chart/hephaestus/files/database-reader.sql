@@ -282,7 +282,8 @@ BEGIN
         WHERE c.relkind = 'S'
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')
-          AND has_sequence_privilege(reader, c.oid, 'USAGE, SELECT, UPDATE')
+          -- has_sequence_privilege refuses any other relation, and a WHERE clause has no order of evaluation.
+          AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege(reader, c.oid, 'USAGE, SELECT, UPDATE') END
         UNION ALL
         SELECT format('EXECUTE on %s, which runs as its owner', p.oid::regprocedure)
         FROM pg_proc p
