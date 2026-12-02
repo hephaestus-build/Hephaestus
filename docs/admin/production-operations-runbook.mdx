@@ -165,6 +165,11 @@ Replay only failed rows: a row whose last attempt still runs is not exhausted ye
 
 ### Feedback delivery and the outbox
 
+For Failed feedback on the work, open the feedback detail and read the error on each failed copy.
+If the provider's rate limit blocked the head check, wait for the limit to reset.
+If the head read failed, check the workspace's provider connection and access to the work.
+Retry delivery after the provider can answer the check.
+
 | Alert or metric | Cause | Action | Check |
 | --- | --- | --- | --- |
 | `HephaestusFeedbackDeliveriesFailing` | At least three deliveries to one destination failed in one hour. The `destination` label names it. | For `on_work`, check the provider connection of the workspace, its rate limits and the server log for the failed send. For `conversation`, read `conversation_turn_completed_total` and the turn failures. Do not post the feedback by hand: a retry then shows it twice. | Fewer than three deliveries to each destination fail in one hour. |

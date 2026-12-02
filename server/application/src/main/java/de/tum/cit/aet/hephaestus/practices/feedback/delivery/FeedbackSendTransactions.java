@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.integration.core.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyReadback;
@@ -286,6 +287,20 @@ public class FeedbackSendTransactions {
             copies.withholdCopy(workspaceId, feedbackId, copyId, reason.name());
             if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, reason));
         }
+    }
+
+    /** Keeps the last head check on planned copies without changing their state. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordHeadCheck(
+            long workspaceId, UUID feedbackId, ActionAttempt owner, List<UUID> copyIds, LiveHead head) {
+        store.lock(workspaceId, feedbackId);
+        if (!owns(owner)) return;
+        String detail = switch (head) {
+            case RATE_LIMITED -> "The provider’s rate limit blocked the head check.";
+            case READ_FAILED -> "Hephaestus could not read the provider’s head.";
+            case CURRENT, MOVED, SOURCE_BRANCH_MISSING -> null;
+        };
+        copies.recordPlannedError(workspaceId, feedbackId, copyIds, detail);
     }
 
     /**

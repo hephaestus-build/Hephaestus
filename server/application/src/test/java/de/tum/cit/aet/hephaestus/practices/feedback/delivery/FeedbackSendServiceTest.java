@@ -273,7 +273,7 @@ class FeedbackSendServiceTest {
     @Test
     void shouldWriteNothingAndTryAgainLaterWhenTheProviderHeadCannotBeRead() {
         var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
-        when(notes.liveHead(target)).thenReturn(LiveHead.UNKNOWN);
+        when(notes.liveHead(target)).thenReturn(LiveHead.READ_FAILED);
         assertThat(sender.send(owner)).isInstanceOf(ActionResult.Retry.class);
         verify(notes, never()).postPackage(any(), any(), any());
         verify(transactions, never()).refuseTarget(anyLong(), any(), any(), any());

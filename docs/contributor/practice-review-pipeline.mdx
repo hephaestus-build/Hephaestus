@@ -1734,7 +1734,9 @@ GitLab refreshes a merge request's head after a push, so the send also reads the
 
 If the head moved past the reviewed version, the piece is withheld as `REVIEWED_VERSION_CHANGED` and nothing is written.
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
-After its last attempt, the piece ends Failed, and an admin can retry it.
+If the send uses all its attempts, the copy ends Failed.
+The copy detail says if the rate limit blocked the check or if the head read failed.
+An admin can retry the failed copy.
 
 A public piece keeps the publication context of the history read that it was composed from.
 The history read issues the context first and then reads the history page, in the transaction that holds the attempt.

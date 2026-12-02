@@ -26,6 +26,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -39,6 +41,116 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
 
     @Autowired
     FeedbackContentDigest digests;
+
+    @Autowired
+    FeedbackReadService read;
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "RATE_LIMITED | The provider’s rate limit blocked the head check.",
+                "READ_FAILED | Hephaestus could not read the provider’s head."
+            })
+    void shouldShowTheHeadCheckCauseWhenTheSendRunsOutOfAttempts(LiveHead head, String detail) {
+        prepare(true);
+        assertThat(newestExpiry()).isAfter(Instant.now());
+        var result = admittedResult();
+        assertThat(jdbc.update("UPDATE agent_action SET max_attempts = 1 WHERE id = ?", newestAction()))
+                .isOne();
+        provider.head = head;
+
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT stop_reason FROM agent_action WHERE id = ?", String.class, newestAction()))
+                .isEqualTo("ATTEMPTS_EXHAUSTED");
+        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
+        assertThat(children()).hasSize(2).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.FAILED);
+            assertThat(copy.getWriteStartedAt()).isNull();
+            assertThat(copy.getLastError()).isEqualTo(detail);
+        });
+        assertThat(read.detail(workspace.getId(), feedbackId).copies())
+                .hasSize(2)
+                .allSatisfy(copy -> {
+                    assertThat(copy.state()).isEqualTo(FeedbackCopyState.FAILED);
+                    assertThat(copy.lastError()).isEqualTo(detail);
+                });
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isZero();
+        assertThat(admittedResult()).isEqualTo(result);
+
+        store.retry(workspace.getId(), feedbackId, developerId);
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
+            assertThat(copy.getLastError()).isNull();
+        });
+    }
+
+    @Test
+    void shouldReadBackOneWriteWhenTheHeadCheckRecovers() {
+        prepare(false);
+        provider.head = LiveHead.RATE_LIMITED;
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(actionState()).isEqualTo("ADMITTED");
+        assertThat(children().getFirst().getLastError()).isNotNull();
+        assertThat(provider.summaryCreates).isZero();
+
+        provider.head = LiveHead.CURRENT;
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        assertThat(provider.summaryCreates).isOne();
+
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        var copy = children().getFirst();
+        assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(copy.getLastError()).isNull();
+        assertThat(provider.lastSummaryLookupMarker)
+                .isEqualTo(copy.getWriteMarker())
+                .isNotNull();
+        assertThat(provider.summaryCreates).isOne();
+    }
+
+    @Test
+    void shouldWithholdImmediatelyWhenTheProviderHeadHasMoved() {
+        prepare(true);
+        provider.head = LiveHead.MOVED;
+
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(actionState()).isEqualTo("DONE");
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+            assertThat(copy.getLastError()).isNull();
+            assertThat(copy.getWriteStartedAt()).isNull();
+        });
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isZero();
+    }
+
+    @Test
+    void shouldKeepTheDeadlineReasonWhenAnUnreadableHeadDelaysAnUnstartedSend() {
+        prepare(true);
+        provider.head = LiveHead.READ_FAILED;
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(actionState()).isEqualTo("ADMITTED");
+
+        passDeadline();
+        ActionTestSupport.endStale(context, newestAction());
+
+        assertWithheldAtTheDeadline();
+        assertThat(children())
+                .allSatisfy(copy -> assertThat(copy.getLastError()).isNull());
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isZero();
+    }
 
     @Test
     void shouldWithholdAnUnstartedCopyAtItsDeadline() {
@@ -194,7 +306,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
                         true,
                         null)));
         expireClaim();
-        provider.head = LiveHead.UNKNOWN;
+        provider.head = LiveHead.READ_FAILED;
 
         newSender().send(workspace.getId(), feedbackId);
         assertThat(actionState()).as("the send retries the head read").isEqualTo("ADMITTED");
@@ -283,6 +395,14 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
     private String actionState() {
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT state FROM agent_action WHERE id = ?", String.class, newestAction()));
+    }
+
+    private String admittedResult() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT to_jsonb(r)::text FROM result r WHERE id = ? AND workspace_id = ?",
+                String.class,
+                supportingResult.getId(),
+                workspace.getId()));
     }
 
     /** Records the review's seal that long ago; a review keeps its first seal. */

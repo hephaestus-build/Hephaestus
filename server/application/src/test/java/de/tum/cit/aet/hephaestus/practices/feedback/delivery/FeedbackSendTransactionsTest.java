@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.integration.core.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyReadback;
@@ -143,6 +144,13 @@ class FeedbackSendTransactionsTest {
         assertThat(transactions.fence(1, id, expired, List.of(copyId), List.of()))
                 .isFalse();
         verify(copies, never()).beginWrite(anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void shouldDiscardTheHeadCheckFromAnExpiredOwner() {
+        transactions.recordHeadCheck(1, id, expired, List.of(copyId), LiveHead.RATE_LIMITED);
+
+        verify(copies, never()).recordPlannedError(anyLong(), any(), any(), any());
     }
 
     @Test

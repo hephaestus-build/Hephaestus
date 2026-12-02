@@ -222,8 +222,17 @@ public class FeedbackSendService {
         }
         // The locked checks read this server's copy of the work, which can miss a push. The provider's head decides,
         // read once for this send. Nothing is written for a reviewed version that is no longer the head.
-        switch (writer.liveHead(target)) {
-            case CURRENT -> {}
+        var head = writer.liveHead(target);
+        switch (head) {
+            case CURRENT -> {
+                if (planned.stream().anyMatch(copy -> copy.getLastError() != null))
+                    transactions.recordHeadCheck(
+                            workspaceId,
+                            feedbackId,
+                            owner,
+                            planned.stream().map(FeedbackCopy::getId).toList(),
+                            head);
+            }
             case MOVED -> {
                 transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.REVIEWED_VERSION_CHANGED);
                 return null;
@@ -232,12 +241,20 @@ public class FeedbackSendService {
                 transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.SOURCE_BRANCH_MISSING);
                 return null;
             }
-            case UNKNOWN -> {
-                log.info(
-                        "Feedback send waits for the provider head: workspaceId={}, feedbackId={}, attempt={}",
+            case RATE_LIMITED, READ_FAILED -> {
+                transactions.recordHeadCheck(
                         workspaceId,
                         feedbackId,
-                        owner.attempt());
+                        owner,
+                        planned.stream().map(FeedbackCopy::getId).toList(),
+                        head);
+                log.info(
+                        "Feedback send waits for the provider head: workspaceId={}, feedbackId={}, attempt={},"
+                                + " cause={}",
+                        workspaceId,
+                        feedbackId,
+                        owner.attempt(),
+                        head);
                 return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
             }
         }

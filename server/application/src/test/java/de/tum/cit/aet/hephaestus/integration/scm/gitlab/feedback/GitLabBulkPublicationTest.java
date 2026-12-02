@@ -276,7 +276,7 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.MOVED);
 
         provider.head(42, null);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
     }
 
     @Test
@@ -325,14 +325,14 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
         provider.head(42, "c".repeat(40));
         provider.hideSourceRepository(42);
 
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
     }
 
     @Test
     void shouldNotReadTheHeadWhileTheRateLimitIsCritical() {
         provider.head(42, "c".repeat(40));
         when(provider.provider().isRateLimitCritical(1L)).thenReturn(true);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
     }
 
     @Test
