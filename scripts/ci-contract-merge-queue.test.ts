@@ -8,7 +8,7 @@ import { describe, test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { minimatch } from "minimatch";
-import { isMap, isScalar, isSeq, visit } from "yaml";
+import { isMap, isScalar, isSeq, parse, visit } from "yaml";
 import {
 	ACTIONS_WRITE_GRANTS,
 	bashRunsRunnerSteps,
@@ -3191,4 +3191,49 @@ void test("a merge group stacked behind another detects changes from where the g
 		await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 		/BUNDLE_BASE: \$\{\{ inputs\.merge_group_base \}\}/u,
 	);
+});
+
+// A merge group's commit becomes a main commit, so a status that a run outside a pull request
+// posts shows on main. Only the statuses that gate a merge belong there. A review signal, such as
+// the Storybook preview, posts on the pull request alone.
+const GATE_STATUSES = new Set(["All CI Passed", "Full integration"]);
+
+void test("outside a pull request, a workflow posts only the commit statuses that gate a merge", async () => {
+	const posters: string[] = [];
+	const files = await readdir(".github/workflows");
+	for (const file of files.filter((name) => /\.ya?ml$/u.test(name))) {
+		const workflow: unknown = parse(await readFile(path.join(".github/workflows", file), "utf8"));
+		const jobs = asRecord(asRecord(workflow, file).jobs ?? {}, `${file} jobs`);
+		for (const [jobName, value] of Object.entries(jobs)) {
+			const definition = asRecord(value, `${file} ${jobName}`);
+			for (const raw of asArray(definition.steps ?? [], `${file} ${jobName} steps`)) {
+				const entry = asRecord(raw, `${file} ${jobName} step`);
+				const { script } = asRecord(entry.with ?? {}, `${file} ${jobName} with`);
+				if (typeof script !== "string" || !script.includes("createCommitStatus")) {
+					continue;
+				}
+				const contexts = [...script.matchAll(/context: '(?<name>[^']+)'/gu)].map(
+					({ groups }) => groups?.name ?? "",
+				);
+				assert.ok(contexts.length > 0, `${file} ${jobName}: a commit status names its context`);
+				const pullRequestOnly = [definition.if, entry.if].some(
+					(condition) =>
+						typeof condition === "string" &&
+						/^(?:\$\{\{\s*)?github\.event_name == 'pull_request' &&/u.test(condition.trim()),
+				);
+				for (const context of contexts) {
+					posters.push(context);
+					assert.ok(
+						GATE_STATUSES.has(context) || pullRequestOnly,
+						`${file} ${jobName} posts "${context}" outside a pull request, where it would show on main`,
+					);
+				}
+			}
+		}
+	}
+	assert.deepEqual([...new Set(posters)].toSorted(), [
+		"All CI Passed",
+		"Full integration",
+		"Preview / Storybook",
+	]);
 });

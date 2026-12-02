@@ -1286,9 +1286,11 @@ void test("Stories enforces visual evidence independently of preview publication
 			"github.event_name == 'pull_request' && startsWith(steps.chromatic.outputs.storybookUrl, 'http')",
 		);
 	}
+	// The whole condition is pinned: a pull request with a build still gets the status, and no other
+	// event posts it, because a merge group's commit becomes a main commit.
 	assert.equal(
 		namedStep(workflow, jobPath, "Create Storybook status check").get("if"),
-		"success() && startsWith(steps.chromatic.outputs.buildUrl, 'http')",
+		"github.event_name == 'pull_request' && success() && startsWith(steps.chromatic.outputs.buildUrl, 'http')",
 	);
 	assert.equal(chromatic.getIn(["with", "autoAcceptChanges"]), false);
 	assert.equal(chromatic.getIn(["with", "exitZeroOnChanges"]), false);
