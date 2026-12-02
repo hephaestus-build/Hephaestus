@@ -221,7 +221,7 @@ Thus, keep a search schema, its constants and a skeleton in a light module of th
 
 `vp run verification:webapp-build` holds two gzip sizes (`tools/bundle-budget/`): the entry's static JavaScript, and what each lazy chunk adds.
 A lazy chunk counts only what the browser fetches when it loads.
-The chunks that the entry and each chunk that loads it already loaded do not count.
+A chunk that the entry loads does not count, and neither does a chunk that every chunk loading it has already loaded.
 The build fails when the entry holds a route-only package.
 
 The command also builds the commit that the change merges onto.
