@@ -44,15 +44,15 @@ function serve(externalDeliveries: ExternalDelivery[]) {
 	return bodies;
 }
 
-async function erase(choice?: string) {
+async function erase(choice?: string, action = "Erase data") {
 	const user = userEvent.setup();
-	await user.click(await screen.findByRole("button", { name: "Erase data…" }, ROUTE_RENDER_WAIT));
+	await user.click(await screen.findByRole("button", { name: `${action}…` }, ROUTE_RENDER_WAIT));
 	const dialog = within(await screen.findByRole("alertdialog"));
 	if (choice !== undefined) {
 		await user.click(dialog.getByRole("radio", { name: choice }));
 	}
 	await user.type(dialog.getByLabelText(/to confirm/iu), "ERASE");
-	await user.click(dialog.getByRole("button", { name: "Erase data" }));
+	await user.click(dialog.getByRole("button", { name: action }));
 }
 
 beforeEach(() => {
@@ -96,5 +96,33 @@ describe("person data route", () => {
 			externalCopiesRemoved: false,
 			externalCopiesUnconfirmed: false,
 		});
+	});
+
+	it("shows the copy that a refused Resume found", async () => {
+		// The server saves the rebuilt selection before it refuses, so the next read lists the copy.
+		let found: ExternalDelivery[] = [];
+		server.use(
+			http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
+			http.get("*/admin/person-data/:id", () =>
+				HttpResponse.json({
+					...preview(found),
+					state: "FAILED",
+					failureCode: "SELECTION_INCOMPLETE",
+				}),
+			),
+			http.post("*/admin/person-data/:id/erase", () => {
+				found = [reply];
+				return HttpResponse.json(
+					{
+						status: 409,
+						detail: "Resume found feedback outside Hephaestus that this request did not list.",
+					},
+					{ status: 409 },
+				);
+			}),
+		);
+		renderRouteAt(`/admin/person-data?requestId=${requestId}`);
+		await erase(undefined, "Resume erasure");
+		await screen.findByText(reply.locator, undefined, ROUTE_RENDER_WAIT);
 	});
 });

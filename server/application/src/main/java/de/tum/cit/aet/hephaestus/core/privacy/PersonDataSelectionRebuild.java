@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -8,7 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -70,14 +74,27 @@ final class PersonDataSelectionRebuild {
      * The scope as it resolves now. An account resolves from the account: supplying the frozen closure would hit the
      * resolver's limit on supplied identities for a person with many links. An identity that the administrator added
      * next to the account, and that the account does not link, resolves too, so its new matches are found as well.
+     *
+     * <p>Supplied identities resolve in groups within that limit. After the identity stores ran, the account links none
+     * of its identities, so every frozen identity counts as added.
      */
     private static List<PersonScope> current(PersonDataScopeResolver scopes, PersonScope frozen) {
-        if (frozen.accountId() == null) return List.of(scopes.resolve(null, frozen.identities()));
+        if (frozen.accountId() == null) return inGroups(scopes, null, frozen.identities());
         var account = scopes.resolve(frozen.accountId(), List.of());
         var added = frozen.identities().stream()
                 .filter(identity -> !account.identities().contains(identity))
                 .toList();
-        return added.isEmpty() ? List.of(account) : List.of(account, scopes.resolve(frozen.accountId(), added));
+        return Stream.concat(Stream.of(account), inGroups(scopes, frozen.accountId(), added).stream())
+                .toList();
+    }
+
+    private static List<PersonScope> inGroups(
+            PersonDataScopeResolver scopes, @Nullable Long accountId, List<PersonIdentity> identities) {
+        int group = PersonIdentityResolver.MAX_SUPPLIED_IDENTITIES;
+        return IntStream.iterate(0, start -> start < identities.size(), start -> start + group)
+                .mapToObj(start -> scopes.resolve(
+                        accountId, identities.subList(start, Math.min(start + group, identities.size()))))
+                .toList();
     }
 
     private static <T> List<T> union(List<PersonScope> scopes, Function<PersonScope, List<T>> ids) {

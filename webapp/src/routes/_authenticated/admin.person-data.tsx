@@ -70,7 +70,8 @@ function PersonDataRoute() {
 	const erase = useMutation({
 		...adminErasePersonDataMutation(),
 		onError,
-		onSuccess: async () => {
+		// A refused Resume still saves the rebuilt selection, so the request then lists the copies that it found.
+		onSettled: async () => {
 			await request.refetch();
 		},
 	});

@@ -324,10 +324,12 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                 "",
                                 -150) {
                             // In this step's transaction, before the delete: feedback and advice written from these
-                            // results, also after the request was admitted, go with them (#5350, ADR 0160).
+                            // results, also after the request was admitted, go with them (#5350, ADR 0160). The step's
+                            // count includes that feedback, because no feedback step selected it.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                                selection.rows().stream()
+                                long late = 0;
+                                for (var group : selection.rows().stream()
                                         .collect(Collectors.groupingBy(
                                                 row -> Long.parseLong(Objects.requireNonNull(
                                                         row.columns().get("workspace_id"))),
@@ -336,11 +338,12 @@ public class PracticesPersonDataCatalog implements PersonDataCatalog, PersonConv
                                                         row -> UUID.fromString(Objects.requireNonNull(
                                                                 row.columns().get("id"))),
                                                         Collectors.toList())))
-                                        .forEach((workspace, ids) -> {
-                                            lateFeedback.beforeResultsDeleted(workspace, ids);
-                                            advice.beforeResultsDeleted(workspace, ids, AdviceStaleCause.ERASURE);
-                                        });
-                                return super.erase(selection, frozenScope);
+                                        .entrySet()) {
+                                    late += lateFeedback.beforeResultsDeleted(group.getKey(), group.getValue());
+                                    advice.beforeResultsDeleted(
+                                            group.getKey(), group.getValue(), AdviceStaleCause.ERASURE);
+                                }
+                                return late + super.erase(selection, frozenScope);
                             }
                         },
                         // Exported on its own; the result step has already deleted these rows.

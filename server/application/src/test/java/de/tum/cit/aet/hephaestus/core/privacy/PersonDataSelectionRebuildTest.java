@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -13,6 +15,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -79,10 +82,97 @@ class PersonDataSelectionRebuildTest {
         assertThat(scope.outlineDocumentIds()).containsExactly(100L, 200L);
     }
 
+    /** A live store erases what it matches on every pass, so a grown selection keeps its receipt and its count. */
+    @Test
+    void shouldKeepTheReceiptOfALiveStoreWhoseSelectionGrew() {
+        var frozenScope = new PersonScope(1L, List.of(), List.of(), List.of(), List.of(), List.of());
+        when(scopes.resolve(1L, List.of())).thenReturn(frozenScope);
+        // Each store mock is stubbed before the registry's stubbing starts.
+        var stores = List.of(store("live", false));
+        when(registry.stores()).thenReturn(stores);
+        when(registry.select(any())).thenReturn(Map.of("live", selection("b")));
+        when(registry.counts(any())).thenReturn(Map.of());
+        var request = new PersonDataRequest();
+        var receipt = new PersonDataStoreReceipt(3, Instant.EPOCH, null);
+        request.setCompletedJson(mapper.writeValueAsString(Map.of("live", receipt)));
+
+        var rebuilt = PersonDataSelectionRebuild.rebuild(
+                scopes, registry, mapper, request, frozenScope, Map.of("live", selection("a")));
+
+        assertThat(rebuilt.get("live")).isEqualTo(selection("a", "b"));
+        assertThat(PersonDataStoreReceipt.read(mapper, request.getCompletedJson()))
+                .containsExactly(Map.entry("live", receipt));
+    }
+
+    /**
+     * After the identity stores ran, the account links none of its identities, so all of them count as added. The
+     * resolver accepts at most 32 supplied identities, so Resume resolves them in groups.
+     */
+    @Test
+    void shouldResolveMoreThan32AddedIdentitiesInGroupsWithinTheResolversLimit() {
+        var identities = IntStream.range(0, 40)
+                .mapToObj(n -> new PersonIdentity(7L, "subject-" + n, null))
+                .toList();
+        var frozenScope = new PersonScope(1L, identities, List.of(), List.of(), List.of(), List.of());
+        when(scopes.resolve(1L, List.of()))
+                .thenReturn(new PersonScope(1L, List.of(), List.of(), List.of(), List.of(), List.of()));
+        when(scopes.resolve(1L, identities.subList(0, 32)))
+                .thenReturn(
+                        new PersonScope(1L, identities.subList(0, 32), List.of(), List.of(), List.of(100L), List.of()));
+        when(scopes.resolve(1L, identities.subList(32, 40)))
+                .thenReturn(new PersonScope(
+                        1L, identities.subList(32, 40), List.of(), List.of(), List.of(200L), List.of()));
+        when(registry.stores()).thenReturn(List.of());
+        when(registry.select(any())).thenReturn(Map.of());
+        when(registry.counts(any())).thenReturn(Map.of());
+        var request = new PersonDataRequest();
+
+        PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, request, frozenScope, Map.of());
+
+        verify(scopes).resolve(1L, List.of());
+        verify(scopes).resolve(1L, identities.subList(0, 32));
+        verify(scopes).resolve(1L, identities.subList(32, 40));
+        verifyNoMoreInteractions(scopes);
+        var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
+        assertThat(scope.identities()).isEqualTo(identities);
+        assertThat(scope.outlineDocumentIds()).containsExactly(100L, 200L);
+    }
+
+    /** A request without an account resolves its supplied identities in the same groups. */
+    @Test
+    void shouldResolveTheIdentitiesOfARequestWithoutAnAccountInGroups() {
+        var identities = IntStream.range(0, 33)
+                .mapToObj(n -> new PersonIdentity(7L, "subject-" + n, null))
+                .toList();
+        var frozenScope = new PersonScope(null, identities, List.of(), List.of(), List.of(), List.of());
+        when(scopes.resolve(null, identities.subList(0, 32)))
+                .thenReturn(
+                        new PersonScope(null, identities.subList(0, 32), List.of(), List.of(), List.of(), List.of()));
+        when(scopes.resolve(null, identities.subList(32, 33)))
+                .thenReturn(
+                        new PersonScope(null, identities.subList(32, 33), List.of(), List.of(), List.of(), List.of()));
+        when(registry.stores()).thenReturn(List.of());
+        when(registry.select(any())).thenReturn(Map.of());
+        when(registry.counts(any())).thenReturn(Map.of());
+        var request = new PersonDataRequest();
+
+        PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, request, frozenScope, Map.of());
+
+        verify(scopes).resolve(null, identities.subList(0, 32));
+        verify(scopes).resolve(null, identities.subList(32, 33));
+        verifyNoMoreInteractions(scopes);
+        var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
+        assertThat(scope.identities()).isEqualTo(identities);
+    }
+
     private static PersonDataContributor store(String name) {
+        return store(name, true);
+    }
+
+    private static PersonDataContributor store(String name, boolean fixed) {
         var store = mock(PersonDataContributor.class);
         when(store.store()).thenReturn(name);
-        when(store.selectionMustStayUnchanged()).thenReturn(true);
+        when(store.selectionMustStayUnchanged()).thenReturn(fixed);
         return store;
     }
 

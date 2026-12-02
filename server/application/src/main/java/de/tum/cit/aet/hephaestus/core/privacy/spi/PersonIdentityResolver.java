@@ -5,6 +5,9 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 public interface PersonIdentityResolver {
+    /** The most provider identities that one {@link #resolve} call accepts. */
+    int MAX_SUPPLIED_IDENTITIES = 32;
+
     record Provider(long id, String type, String serverUrl) {}
 
     List<Provider> providers();
