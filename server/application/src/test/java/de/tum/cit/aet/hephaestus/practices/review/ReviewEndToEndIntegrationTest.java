@@ -84,7 +84,6 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.util.TestSocketUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -101,7 +100,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
 class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    private static final int GATEWAY_PORT = TestSocketUtils.findAvailableTcpPort();
+    private static final int GATEWAY_PORT = FixedGatewayPort.pick();
 
     @DynamicPropertySource
     static void agentJobs(DynamicPropertyRegistry registry) {
