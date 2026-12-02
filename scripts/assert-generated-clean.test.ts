@@ -212,6 +212,8 @@ for (const state of ["matching base", "different generated base", "dirty generat
 			assert.equal(git("diff", "--cached", "--name-only"), "");
 			git("restore", "--", spec, removed);
 			rmSync(path.join(repo, added));
+			// A contributor's clone lacks the blobs that `git add` wrote here, so the patch alone must carry them.
+			git("prune", "--expire=now");
 
 			if (state !== "matching base") {
 				writeFileSync(path.join(repo, unchanged), `${state}\n`);
