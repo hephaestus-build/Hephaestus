@@ -24,7 +24,13 @@ export const adminUpdateWorkspaceLlmBudget = <ThrowOnError extends boolean = fal
 		AdminUpdateWorkspaceLlmBudgetErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/workspaces/{workspaceSlug}/llm/budget",
 		...options,
 		headers: {

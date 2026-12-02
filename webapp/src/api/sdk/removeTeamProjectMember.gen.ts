@@ -22,7 +22,13 @@ export const removeTeamProjectMember = <ThrowOnError extends boolean = false>(
 		RemoveTeamProjectMemberErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
 		...options,
 	});

@@ -22,7 +22,13 @@ export const updateReviewSchedule = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: updateReviewScheduleResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}",
 		...options,
 		headers: {

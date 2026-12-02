@@ -99,6 +99,10 @@ import tools.jackson.databind.json.JsonMapper;
                     name = "Practice reviews",
                     description = "Workspace-admin access to reviews, results, and feedback delivery history"),
             @Tag(
+                    name = "Host",
+                    description = "An editor host's calls for one team project, with its team grant (ADR 0166). They"
+                            + " accept no account session."),
+            @Tag(
                     name = "Practice review trace",
                     description =
                             "Why each practice did or did not run on one piece of work. Any workspace member can read"
@@ -113,6 +117,12 @@ import tools.jackson.databind.json.JsonMapper;
         bearerFormat = "JWT",
         description = "Hephaestus-native JWT bearer authentication. The SPA normally authenticates through the "
                 + "`__Host-HEPHAESTUS_AT` session cookie. This scheme documents the equivalent bearer token.")
+@SecurityScheme(
+        name = "hostGrant",
+        type = SecuritySchemeType.HTTP,
+        scheme = "bearer",
+        description = "The team grant of a paired editor host (ADR 0166), sent only as `Authorization: Bearer`. The"
+                + " host API refuses an account session, and every other route refuses a team grant.")
 public class OpenAPIConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAPIConfiguration.class);

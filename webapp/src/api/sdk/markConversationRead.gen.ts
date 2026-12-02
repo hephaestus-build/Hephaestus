@@ -24,7 +24,13 @@ export const markConversationRead = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: markConversationReadResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/read",
 		...options,
 		headers: {

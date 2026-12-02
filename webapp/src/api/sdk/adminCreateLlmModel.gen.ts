@@ -22,7 +22,13 @@ export const adminCreateLlmModel = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: adminCreateLlmModelResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/connections/{connectionId}/models",
 		...options,
 		headers: {

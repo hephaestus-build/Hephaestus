@@ -26,7 +26,13 @@ export const listInstallationDeadLetters = <ThrowOnError extends boolean = false
 		ThrowOnError
 	>({
 		responseTransformer: listInstallationDeadLettersResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/integration/dead-letters",
 		...options,
 	});

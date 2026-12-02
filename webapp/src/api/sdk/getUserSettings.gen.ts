@@ -16,7 +16,13 @@ export const getUserSettings = <ThrowOnError extends boolean = false>(
 	options?: Options<GetUserSettingsData, ThrowOnError>,
 ): RequestResult<GetUserSettingsResponses, GetUserSettingsErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetUserSettingsResponses, GetUserSettingsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/settings",
 		...options,
 	});

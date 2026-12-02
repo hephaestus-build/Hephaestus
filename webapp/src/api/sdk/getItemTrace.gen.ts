@@ -14,7 +14,13 @@ export const getItemTrace = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetItemTraceResponses, GetItemTraceErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetItemTraceResponses, GetItemTraceErrors, ThrowOnError>({
 		responseTransformer: getItemTraceResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/trace",
 		...options,
 	});

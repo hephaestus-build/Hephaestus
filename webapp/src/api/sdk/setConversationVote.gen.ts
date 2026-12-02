@@ -22,7 +22,13 @@ export const setConversationVote = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: setConversationVoteResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/vote",
 		...options,
 		headers: {

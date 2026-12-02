@@ -22,7 +22,13 @@ export const offerTeamReviewSetup = <ThrowOnError extends boolean = false>(
 		OfferTeamReviewSetupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
 		...options,
 		headers: {

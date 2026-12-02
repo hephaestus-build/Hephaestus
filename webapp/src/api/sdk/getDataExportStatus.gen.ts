@@ -22,7 +22,13 @@ export const getDataExportStatus = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: getDataExportStatusResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/exports/{id}",
 		...options,
 	});

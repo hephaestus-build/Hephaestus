@@ -22,7 +22,13 @@ export const adoptGitHubInstallation = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: adoptGitHubInstallationResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/github-installations/{installationId}/adopt",
 		...options,
 	});

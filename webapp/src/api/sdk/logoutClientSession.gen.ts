@@ -20,7 +20,13 @@ export const logoutClientSession = <ThrowOnError extends boolean = false>(
 		LogoutClientSessionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/client/logout",
 		...options,
 		headers: {

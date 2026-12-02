@@ -24,7 +24,13 @@ export const getPublicActivityOnboarding = <ThrowOnError extends boolean = false
 		GetPublicActivityOnboardingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/public-activity/workspaces/{slug}/onboarding",
 		...options,
 	});

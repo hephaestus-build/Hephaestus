@@ -21,7 +21,13 @@ export const releaseOrphanProviderRepair = <ThrowOnError extends boolean = false
 		ReleaseOrphanProviderRepairErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/provider-resource-repairs/{repairId}/release",
 		...options,
 		headers: {

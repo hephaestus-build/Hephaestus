@@ -22,7 +22,13 @@ export const updateReviewBatchStatus = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: updateReviewBatchStatusResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-batches/{batchId}/status",
 		...options,
 		headers: {

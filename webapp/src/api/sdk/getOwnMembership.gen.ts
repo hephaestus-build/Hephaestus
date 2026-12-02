@@ -18,7 +18,13 @@ export const getOwnMembership = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetOwnMembershipResponses, GetOwnMembershipErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetOwnMembershipResponses, GetOwnMembershipErrors, ThrowOnError>({
 		responseTransformer: getOwnMembershipResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/me",
 		...options,
 	});

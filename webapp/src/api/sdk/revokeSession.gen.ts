@@ -18,7 +18,13 @@ export const revokeSession = <ThrowOnError extends boolean = false>(
 	options: Options<RevokeSessionData, ThrowOnError>,
 ): RequestResult<RevokeSessionResponses, RevokeSessionErrors, ThrowOnError> =>
 	(options.client ?? client).delete<RevokeSessionResponses, RevokeSessionErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/sessions/{jti}",
 		...options,
 	});

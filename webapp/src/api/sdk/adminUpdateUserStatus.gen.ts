@@ -20,7 +20,13 @@ export const adminUpdateUserStatus = <ThrowOnError extends boolean = false>(
 		AdminUpdateUserStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/users/{id}/status",
 		...options,
 		headers: {

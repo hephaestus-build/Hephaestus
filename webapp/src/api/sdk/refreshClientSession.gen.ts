@@ -22,7 +22,13 @@ export const refreshClientSession = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: refreshClientSessionResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/client/refresh",
 		...options,
 		headers: {

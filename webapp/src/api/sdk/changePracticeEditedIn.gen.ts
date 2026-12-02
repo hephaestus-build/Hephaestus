@@ -22,7 +22,13 @@ export const changePracticeEditedIn = <ThrowOnError extends boolean = false>(
 		ChangePracticeEditedInErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-repository/practices/{practiceSlug}/edited-in",
 		...options,
 		headers: {

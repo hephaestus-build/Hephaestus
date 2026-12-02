@@ -16,7 +16,13 @@ export const getCurrentUser = <ThrowOnError extends boolean = false>(
 	options?: Options<GetCurrentUserData, ThrowOnError>,
 ): RequestResult<GetCurrentUserResponses, GetCurrentUserErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetCurrentUserResponses, GetCurrentUserErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user",
 		...options,
 	});

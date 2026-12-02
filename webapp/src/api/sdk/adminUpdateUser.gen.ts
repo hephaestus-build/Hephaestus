@@ -16,7 +16,13 @@ export const adminUpdateUser = <ThrowOnError extends boolean = false>(
 	options: Options<AdminUpdateUserData, ThrowOnError>,
 ): RequestResult<AdminUpdateUserResponses, AdminUpdateUserErrors, ThrowOnError> =>
 	(options.client ?? client).patch<AdminUpdateUserResponses, AdminUpdateUserErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/users/{id}",
 		...options,
 		headers: {

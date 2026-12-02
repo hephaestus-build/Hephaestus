@@ -20,7 +20,13 @@ export const getActivityWork = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetActivityWorkResponses, GetActivityWorkErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetActivityWorkResponses, GetActivityWorkErrors, ThrowOnError>({
 		responseTransformer: getActivityWorkResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/work",
 		...options,
 	});

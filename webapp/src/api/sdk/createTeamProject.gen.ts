@@ -20,7 +20,13 @@ export const createTeamProject = <ThrowOnError extends boolean = false>(
 		CreateTeamProjectErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects",
 		...options,
 		headers: {

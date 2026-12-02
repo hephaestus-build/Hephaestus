@@ -20,7 +20,13 @@ export const downloadPracticeFiles = <ThrowOnError extends boolean = false>(
 		DownloadPracticeFilesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/files",
 		...options,
 	});

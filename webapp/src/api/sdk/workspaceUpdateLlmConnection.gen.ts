@@ -26,7 +26,13 @@ export const workspaceUpdateLlmConnection = <ThrowOnError extends boolean = fals
 		ThrowOnError
 	>({
 		responseTransformer: workspaceUpdateLlmConnectionResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/connections/{id}",
 		...options,
 		headers: {

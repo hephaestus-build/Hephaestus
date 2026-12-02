@@ -23,7 +23,13 @@ export const revokeOtherSessions = <ThrowOnError extends boolean = false>(
 		RevokeOtherSessionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/sessions",
 		...options,
 	});

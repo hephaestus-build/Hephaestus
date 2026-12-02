@@ -22,7 +22,13 @@ export const getReviewFileCoverage = <ThrowOnError extends boolean = false>(
 		GetReviewFileCoverageErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/coverage",
 		...options,
 	});

@@ -24,7 +24,13 @@ export const followProviderRole = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: followProviderRoleResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/{accountId}/role-override",
 		...options,
 	});

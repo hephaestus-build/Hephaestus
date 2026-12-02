@@ -24,7 +24,13 @@ export const retryProductFeedbackFiling = <ThrowOnError extends boolean = false>
 		RetryProductFeedbackFilingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/{feedbackId}/retry",
 		...options,
 	});

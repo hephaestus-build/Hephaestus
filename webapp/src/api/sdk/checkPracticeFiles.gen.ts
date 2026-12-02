@@ -22,7 +22,13 @@ export const checkPracticeFiles = <ThrowOnError extends boolean = false>(
 		CheckPracticeFilesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check",
 		...options,
 		headers: {

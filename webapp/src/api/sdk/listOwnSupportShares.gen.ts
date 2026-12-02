@@ -22,7 +22,13 @@ export const listOwnSupportShares = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listOwnSupportSharesResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/support-shares",
 		...options,
 	});

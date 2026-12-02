@@ -26,7 +26,13 @@ export const keepMyProductFeedbackPrivate = <ThrowOnError extends boolean = fals
 		ThrowOnError
 	>({
 		responseTransformer: keepMyProductFeedbackPrivateResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback/{feedbackId}/keep-private",
 		...options,
 	});

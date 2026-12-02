@@ -22,7 +22,13 @@ export const listLinkedIdentities = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listLinkedIdentitiesResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/identities",
 		...options,
 	});

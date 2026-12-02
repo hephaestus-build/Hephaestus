@@ -15,7 +15,13 @@ export const updatePractice = <ThrowOnError extends boolean = false>(
 ): RequestResult<UpdatePracticeResponses, UpdatePracticeErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdatePracticeResponses, UpdatePracticeErrors, ThrowOnError>({
 		responseTransformer: updatePracticeResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}",
 		...options,
 		headers: {

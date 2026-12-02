@@ -20,7 +20,13 @@ export const adminDeleteLlmModel = <ThrowOnError extends boolean = false>(
 		AdminDeleteLlmModelErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/models/{id}",
 		...options,
 	});

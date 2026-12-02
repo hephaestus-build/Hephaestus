@@ -22,7 +22,13 @@ export const addTeamProjectMember = <ThrowOnError extends boolean = false>(
 		AddTeamProjectMemberErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
 		...options,
 	});

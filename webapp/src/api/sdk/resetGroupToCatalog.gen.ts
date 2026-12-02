@@ -19,7 +19,13 @@ export const resetGroupToCatalog = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: resetGroupToCatalogResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/catalog-customization",
 		...options,
 	});

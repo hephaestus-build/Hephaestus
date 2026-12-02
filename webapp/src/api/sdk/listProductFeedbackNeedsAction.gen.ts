@@ -26,7 +26,13 @@ export const listProductFeedbackNeedsAction = <ThrowOnError extends boolean = fa
 		ThrowOnError
 	>({
 		responseTransformer: listProductFeedbackNeedsActionResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/needs-action",
 		...options,
 	});

@@ -340,6 +340,9 @@ import type {
 	DeleteReviewScheduleData,
 	DeleteReviewScheduleErrors,
 	DeleteReviewScheduleResponses,
+	DisconnectHostGrantData,
+	DisconnectHostGrantErrors,
+	DisconnectHostGrantResponses,
 	DismissMemberOnboardingData,
 	DismissMemberOnboardingErrors,
 	DismissMemberOnboardingResponses,
@@ -1316,7 +1319,13 @@ export const getProvenanceKeys = <ThrowOnError extends boolean = false>(
 		GetProvenanceKeysErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/.well-known/hephaestus-provenance-keys.json",
 		...options,
 	});
@@ -1328,7 +1337,13 @@ export const getJwks = <ThrowOnError extends boolean = false>(
 	options?: Options<GetJwksData, ThrowOnError>,
 ): RequestResult<GetJwksResponses, GetJwksErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetJwksResponses, GetJwksErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/.well-known/jwks.json",
 		...options,
 	});
@@ -1348,7 +1363,13 @@ export const getMcpAuthorizationServerMetadata = <ThrowOnError extends boolean =
 		GetMcpAuthorizationServerMetadataErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/.well-known/oauth-authorization-server",
 		...options,
 	});
@@ -1364,7 +1385,13 @@ export const getMcpResourceMetadata = <ThrowOnError extends boolean = false>(
 		GetMcpResourceMetadataErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/.well-known/oauth-protected-resource/{resourcePath}",
 		...options,
 	});
@@ -1380,7 +1407,13 @@ export const adminListAuthEvents = <ThrowOnError extends boolean = false>(
 		AdminListAuthEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/audit",
 		...options,
 	});
@@ -1396,7 +1429,13 @@ export const adminCountAuthEvents = <ThrowOnError extends boolean = false>(
 		AdminCountAuthEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/audit/count",
 		...options,
 	});
@@ -1412,7 +1451,13 @@ export const adminExportAuthEvents = <ThrowOnError extends boolean = false>(
 		AdminExportAuthEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/audit/export",
 		...options,
 	});
@@ -1432,7 +1477,13 @@ export const adminListConfigAuditEvents = <ThrowOnError extends boolean = false>
 		AdminListConfigAuditEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/config-audit",
 		...options,
 	});
@@ -1452,7 +1503,13 @@ export const adminCountConfigAuditEvents = <ThrowOnError extends boolean = false
 		AdminCountConfigAuditEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/config-audit/count",
 		...options,
 	});
@@ -1472,7 +1529,13 @@ export const adminGetConfigurationReadiness = <ThrowOnError extends boolean = fa
 		AdminGetConfigurationReadinessErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/configuration-readiness",
 		...options,
 	});
@@ -1484,7 +1547,13 @@ export const getEmailStatus = <ThrowOnError extends boolean = false>(
 	options?: Options<GetEmailStatusData, ThrowOnError>,
 ): RequestResult<GetEmailStatusResponses, GetEmailStatusErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetEmailStatusResponses, GetEmailStatusErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/email/status",
 		...options,
 	});
@@ -1502,7 +1571,13 @@ export const adminSendTestEmail = <ThrowOnError extends boolean = false>(
 		AdminSendTestEmailErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/email/test",
 		...options,
 		headers: {
@@ -1522,7 +1597,13 @@ export const listGitHubInstallations = <ThrowOnError extends boolean = false>(
 		ListGitHubInstallationsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/github-installations",
 		...options,
 	});
@@ -1538,7 +1619,13 @@ export const adoptGitHubInstallation = <ThrowOnError extends boolean = false>(
 		AdoptGitHubInstallationErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/github-installations/{installationId}/adopt",
 		...options,
 	});
@@ -1558,7 +1645,13 @@ export const declineGitHubInstallation = <ThrowOnError extends boolean = false>(
 		DeclineGitHubInstallationErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/github-installations/{installationId}/decline",
 		...options,
 	});
@@ -1578,7 +1671,13 @@ export const listInstallationDeadLetters = <ThrowOnError extends boolean = false
 		ListInstallationDeadLettersErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/integration/dead-letters",
 		...options,
 	});
@@ -1598,7 +1697,13 @@ export const replayInstallationDeadLetter = <ThrowOnError extends boolean = fals
 		ReplayInstallationDeadLetterErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/integration/dead-letters/{id}/replays",
 		...options,
 	});
@@ -1614,7 +1719,13 @@ export const adminListLlmCallPools = <ThrowOnError extends boolean = false>(
 		AdminListLlmCallPoolsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/call-pools",
 		...options,
 	});
@@ -1630,7 +1741,13 @@ export const adminCreateLlmCallPool = <ThrowOnError extends boolean = false>(
 		AdminCreateLlmCallPoolErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/call-pools",
 		...options,
 		headers: {
@@ -1654,7 +1771,13 @@ export const adminListLlmCallPoolModels = <ThrowOnError extends boolean = false>
 		AdminListLlmCallPoolModelsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/call-pools/models",
 		...options,
 	});
@@ -1670,7 +1793,13 @@ export const adminDeleteLlmCallPool = <ThrowOnError extends boolean = false>(
 		AdminDeleteLlmCallPoolErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/call-pools/{id}",
 		...options,
 	});
@@ -1686,7 +1815,13 @@ export const adminUpdateLlmCallPool = <ThrowOnError extends boolean = false>(
 		AdminUpdateLlmCallPoolErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/call-pools/{id}",
 		...options,
 		headers: {
@@ -1710,7 +1845,13 @@ export const adminUpdateLlmCallPoolModels = <ThrowOnError extends boolean = fals
 		AdminUpdateLlmCallPoolModelsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/call-pools/{id}/models",
 		...options,
 		headers: {
@@ -1730,7 +1871,13 @@ export const adminListLlmConnections = <ThrowOnError extends boolean = false>(
 		AdminListLlmConnectionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/connections",
 		...options,
 	});
@@ -1746,7 +1893,13 @@ export const adminCreateLlmConnection = <ThrowOnError extends boolean = false>(
 		AdminCreateLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/connections",
 		...options,
 		headers: {
@@ -1770,7 +1923,13 @@ export const adminProbeLlmConnectionDraft = <ThrowOnError extends boolean = fals
 		AdminProbeLlmConnectionDraftErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/connections/probe",
 		...options,
 		headers: {
@@ -1790,7 +1949,13 @@ export const adminCreateLlmModel = <ThrowOnError extends boolean = false>(
 		AdminCreateLlmModelErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/connections/{connectionId}/models",
 		...options,
 		headers: {
@@ -1810,7 +1975,13 @@ export const adminDeleteLlmConnection = <ThrowOnError extends boolean = false>(
 		AdminDeleteLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/connections/{id}",
 		...options,
 	});
@@ -1826,7 +1997,13 @@ export const adminUpdateLlmConnection = <ThrowOnError extends boolean = false>(
 		AdminUpdateLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/connections/{id}",
 		...options,
 		headers: {
@@ -1846,7 +2023,13 @@ export const adminProbeLlmConnection = <ThrowOnError extends boolean = false>(
 		AdminProbeLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/connections/{id}/probe",
 		...options,
 	});
@@ -1862,7 +2045,13 @@ export const adminListLlmModels = <ThrowOnError extends boolean = false>(
 		AdminListLlmModelsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/models",
 		...options,
 	});
@@ -1878,7 +2067,13 @@ export const adminDeleteLlmModel = <ThrowOnError extends boolean = false>(
 		AdminDeleteLlmModelErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/models/{id}",
 		...options,
 	});
@@ -1894,7 +2089,13 @@ export const adminUpdateLlmModel = <ThrowOnError extends boolean = false>(
 		AdminUpdateLlmModelErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/models/{id}",
 		...options,
 		headers: {
@@ -1918,7 +2119,13 @@ export const adminProbeLlmModelCapabilities = <ThrowOnError extends boolean = fa
 		AdminProbeLlmModelCapabilitiesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/models/{id}/capabilities",
 		...options,
 	});
@@ -1934,7 +2141,13 @@ export const adminUpdateLlmModelPrice = <ThrowOnError extends boolean = false>(
 		AdminUpdateLlmModelPriceErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/models/{id}/price",
 		...options,
 		headers: {
@@ -1958,7 +2171,13 @@ export const adminUpdateLlmModelSharing = <ThrowOnError extends boolean = false>
 		AdminUpdateLlmModelSharingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/models/{id}/sharing",
 		...options,
 		headers: {
@@ -1978,7 +2197,13 @@ export const adminGetLlmSettings = <ThrowOnError extends boolean = false>(
 		AdminGetLlmSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/settings",
 		...options,
 	});
@@ -1994,7 +2219,13 @@ export const adminUpdateLlmSettings = <ThrowOnError extends boolean = false>(
 		AdminUpdateLlmSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/settings",
 		...options,
 		headers: {
@@ -2014,7 +2245,13 @@ export const adminGetLlmUsageReport = <ThrowOnError extends boolean = false>(
 		AdminGetLlmUsageReportErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/usage",
 		...options,
 	});
@@ -2030,7 +2267,13 @@ export const adminListLoginProviders = <ThrowOnError extends boolean = false>(
 		AdminListLoginProvidersErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/login-providers",
 		...options,
 	});
@@ -2046,7 +2289,13 @@ export const adminCreateLoginProvider = <ThrowOnError extends boolean = false>(
 		AdminCreateLoginProviderErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/login-providers",
 		...options,
 		headers: {
@@ -2066,7 +2315,13 @@ export const adminDeleteLoginProvider = <ThrowOnError extends boolean = false>(
 		AdminDeleteLoginProviderErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/login-providers/{registrationId}",
 		...options,
 	});
@@ -2082,7 +2337,13 @@ export const adminUpdateLoginProvider = <ThrowOnError extends boolean = false>(
 		AdminUpdateLoginProviderErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/login-providers/{registrationId}",
 		...options,
 		headers: {
@@ -2102,7 +2363,13 @@ export const adminPreviewPersonData = <ThrowOnError extends boolean = false>(
 		AdminPreviewPersonDataErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/person-data/preview",
 		...options,
 		headers: {
@@ -2126,7 +2393,13 @@ export const adminListPersonDataProviders = <ThrowOnError extends boolean = fals
 		AdminListPersonDataProvidersErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/person-data/providers",
 		...options,
 	});
@@ -2146,7 +2419,13 @@ export const adminGetPersonDataRequest = <ThrowOnError extends boolean = false>(
 		AdminGetPersonDataRequestErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/person-data/{id}",
 		...options,
 	});
@@ -2180,7 +2459,13 @@ export const adminErasePersonData = <ThrowOnError extends boolean = false>(
 		AdminErasePersonDataErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/person-data/{id}/erase",
 		...options,
 		headers: {
@@ -2197,7 +2482,13 @@ export const getInstanceCatalog = <ThrowOnError extends boolean = false>(
 		GetInstanceCatalogErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog",
 		...options,
 	});
@@ -2214,7 +2505,13 @@ export const getInstanceDefinitionOptions = <ThrowOnError extends boolean = fals
 		GetInstanceDefinitionOptionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/definition-options",
 		...options,
 	});
@@ -2227,7 +2524,13 @@ export const createCatalogGroup = <ThrowOnError extends boolean = false>(
 		CreateCatalogGroupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups",
 		...options,
 		headers: {
@@ -2244,7 +2547,13 @@ export const reorderCatalogGroups = <ThrowOnError extends boolean = false>(
 		ReorderCatalogGroupsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups/reorder",
 		...options,
 		headers: {
@@ -2257,7 +2566,13 @@ export const getCatalogGroup = <ThrowOnError extends boolean = false>(
 	options: Options<GetCatalogGroupData, ThrowOnError>,
 ): RequestResult<GetCatalogGroupResponses, GetCatalogGroupErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetCatalogGroupResponses, GetCatalogGroupErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups/{slug}",
 		...options,
 	});
@@ -2270,7 +2585,13 @@ export const updateCatalogGroup = <ThrowOnError extends boolean = false>(
 		UpdateCatalogGroupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups/{slug}",
 		...options,
 		headers: {
@@ -2287,7 +2608,13 @@ export const resetCatalogGroup = <ThrowOnError extends boolean = false>(
 		ResetCatalogGroupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups/{slug}/override",
 		...options,
 	});
@@ -2300,7 +2627,13 @@ export const acknowledgeCatalogGroup = <ThrowOnError extends boolean = false>(
 		AcknowledgeCatalogGroupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups/{slug}/override/acknowledgement",
 		...options,
 	});
@@ -2313,7 +2646,13 @@ export const setCatalogGroupStatus = <ThrowOnError extends boolean = false>(
 		SetCatalogGroupStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups/{slug}/status",
 		...options,
 		headers: {
@@ -2330,7 +2669,13 @@ export const resetCatalogOrder = <ThrowOnError extends boolean = false>(
 		ResetCatalogOrderErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/order",
 		...options,
 	});
@@ -2343,7 +2688,13 @@ export const createCatalogPractice = <ThrowOnError extends boolean = false>(
 		CreateCatalogPracticeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices",
 		...options,
 		headers: {
@@ -2360,7 +2711,13 @@ export const getCatalogPractice = <ThrowOnError extends boolean = false>(
 		GetCatalogPracticeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}",
 		...options,
 	});
@@ -2373,7 +2730,13 @@ export const updateCatalogPractice = <ThrowOnError extends boolean = false>(
 		UpdateCatalogPracticeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}",
 		...options,
 		headers: {
@@ -2390,7 +2753,13 @@ export const moveCatalogPractice = <ThrowOnError extends boolean = false>(
 		MoveCatalogPracticeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}/group",
 		...options,
 		headers: {
@@ -2407,7 +2776,13 @@ export const resetCatalogPractice = <ThrowOnError extends boolean = false>(
 		ResetCatalogPracticeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}/override",
 		...options,
 	});
@@ -2424,7 +2799,13 @@ export const acknowledgeCatalogPractice = <ThrowOnError extends boolean = false>
 		AcknowledgeCatalogPracticeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}/override/acknowledgement",
 		...options,
 	});
@@ -2441,7 +2822,13 @@ export const getCatalogPracticeRelease = <ThrowOnError extends boolean = false>(
 		GetCatalogPracticeReleaseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}/release",
 		...options,
 	});
@@ -2458,7 +2845,13 @@ export const acceptCatalogPracticeRelease = <ThrowOnError extends boolean = fals
 		AcceptCatalogPracticeReleaseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}/release",
 		...options,
 		headers: {
@@ -2475,7 +2868,13 @@ export const setCatalogPracticeStatus = <ThrowOnError extends boolean = false>(
 		SetCatalogPracticeStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/practices/{slug}/status",
 		...options,
 		headers: {
@@ -2495,7 +2894,13 @@ export const adminListProductFeedback = <ThrowOnError extends boolean = false>(
 		AdminListProductFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback",
 		...options,
 	});
@@ -2515,7 +2920,13 @@ export const confirmProductFeedbackCleanup = <ThrowOnError extends boolean = fal
 		ConfirmProductFeedbackCleanupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/cleanups/{cleanupId}/confirm",
 		...options,
 	});
@@ -2535,7 +2946,13 @@ export const getProductFeedbackDestinations = <ThrowOnError extends boolean = fa
 		GetProductFeedbackDestinationsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/destinations",
 		...options,
 	});
@@ -2555,7 +2972,13 @@ export const updateProductFeedbackDestinations = <ThrowOnError extends boolean =
 		UpdateProductFeedbackDestinationsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/destinations",
 		...options,
 		headers: {
@@ -2579,7 +3002,13 @@ export const fileAllSavedProductFeedback = <ThrowOnError extends boolean = false
 		FileAllSavedProductFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/file-saved",
 		...options,
 	});
@@ -2599,7 +3028,13 @@ export const listProductFeedbackNeedsAction = <ThrowOnError extends boolean = fa
 		ListProductFeedbackNeedsActionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/needs-action",
 		...options,
 	});
@@ -2619,7 +3054,13 @@ export const adminTriageProductFeedback = <ThrowOnError extends boolean = false>
 		AdminTriageProductFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/{feedbackId}",
 		...options,
 		headers: {
@@ -2639,7 +3080,13 @@ export const fileSavedProductFeedback = <ThrowOnError extends boolean = false>(
 		FileSavedProductFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/{feedbackId}/file",
 		...options,
 	});
@@ -2659,7 +3106,13 @@ export const retryProductFeedbackFiling = <ThrowOnError extends boolean = false>
 		RetryProductFeedbackFilingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/{feedbackId}/retry",
 		...options,
 	});
@@ -2676,7 +3129,13 @@ export const listInstanceProviderRepairs = <ThrowOnError extends boolean = false
 		ListInstanceProviderRepairsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/provider-resource-repairs",
 		...options,
 	});
@@ -2693,7 +3152,13 @@ export const releaseOrphanProviderRepair = <ThrowOnError extends boolean = false
 		ReleaseOrphanProviderRepairErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/provider-resource-repairs/{repairId}/release",
 		...options,
 		headers: {
@@ -2709,7 +3174,13 @@ export const adminGetRelease = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminGetReleaseData, ThrowOnError>,
 ): RequestResult<AdminGetReleaseResponses, AdminGetReleaseErrors, ThrowOnError> =>
 	(options?.client ?? client).get<AdminGetReleaseResponses, AdminGetReleaseErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/release",
 		...options,
 	});
@@ -2725,7 +3196,13 @@ export const adminCheckRelease = <ThrowOnError extends boolean = false>(
 		AdminCheckReleaseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/release/checks",
 		...options,
 	});
@@ -2743,7 +3220,13 @@ export const releaseResearchDataset = <ThrowOnError extends boolean = false>(
 		ReleaseResearchDatasetErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/research-disclosures",
 		...options,
 		headers: {
@@ -2765,7 +3248,13 @@ export const checkResearchRemovals = <ThrowOnError extends boolean = false>(
 		CheckResearchRemovalsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/research-disclosures/removal-checks",
 		...options,
 	});
@@ -2783,7 +3272,13 @@ export const closeResearchDisclosure = <ThrowOnError extends boolean = false>(
 		CloseResearchDisclosureErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/research-disclosures/{datasetId}/closure",
 		...options,
 		headers: {
@@ -2805,7 +3300,13 @@ export const recordResearchRemovals = <ThrowOnError extends boolean = false>(
 		RecordResearchRemovalsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/research-disclosures/{datasetId}/removal-receipts",
 		...options,
 		headers: {
@@ -2825,7 +3326,13 @@ export const adminGetInstanceSettings = <ThrowOnError extends boolean = false>(
 		AdminGetInstanceSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings",
 		...options,
 	});
@@ -2885,7 +3392,13 @@ export const getPublicActivityPolicy = <ThrowOnError extends boolean = false>(
 		GetPublicActivityPolicyErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/public-activity",
 		...options,
 	});
@@ -2905,7 +3418,13 @@ export const updatePublicActivityPolicy = <ThrowOnError extends boolean = false>
 		UpdatePublicActivityPolicyErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/public-activity",
 		...options,
 		headers: {
@@ -2925,7 +3444,13 @@ export const getPublicUsagePolicy = <ThrowOnError extends boolean = false>(
 		GetPublicUsagePolicyErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/public-usage",
 		...options,
 	});
@@ -2941,7 +3466,13 @@ export const updatePublicUsagePolicy = <ThrowOnError extends boolean = false>(
 		UpdatePublicUsagePolicyErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/public-usage",
 		...options,
 		headers: {
@@ -2961,7 +3492,13 @@ export const withdrawPublicUsage = <ThrowOnError extends boolean = false>(
 		WithdrawPublicUsageErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/public-usage/withdrawals",
 		...options,
 		headers: {
@@ -2981,7 +3518,13 @@ export const adminUpdateSilentMode = <ThrowOnError extends boolean = false>(
 		AdminUpdateSilentModeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/silent-mode",
 		...options,
 		headers: {
@@ -3005,7 +3548,13 @@ export const listReceivedSupportShares = <ThrowOnError extends boolean = false>(
 		ListReceivedSupportSharesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/support-shares",
 		...options,
 	});
@@ -3019,7 +3568,13 @@ export const readSupportShare = <ThrowOnError extends boolean = false>(
 	options: Options<ReadSupportShareData, ThrowOnError>,
 ): RequestResult<ReadSupportShareResponses, ReadSupportShareErrors, ThrowOnError> =>
 	(options.client ?? client).get<ReadSupportShareResponses, ReadSupportShareErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/support-shares/{shareId}",
 		...options,
 	});
@@ -3031,7 +3586,13 @@ export const adminListUsers = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminListUsersData, ThrowOnError>,
 ): RequestResult<AdminListUsersResponses, AdminListUsersErrors, ThrowOnError> =>
 	(options?.client ?? client).get<AdminListUsersResponses, AdminListUsersErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/users",
 		...options,
 	});
@@ -3043,7 +3604,13 @@ export const adminUpdateUser = <ThrowOnError extends boolean = false>(
 	options: Options<AdminUpdateUserData, ThrowOnError>,
 ): RequestResult<AdminUpdateUserResponses, AdminUpdateUserErrors, ThrowOnError> =>
 	(options.client ?? client).patch<AdminUpdateUserResponses, AdminUpdateUserErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/users/{id}",
 		...options,
 		headers: {
@@ -3063,7 +3630,13 @@ export const adminRevokeUserSessions = <ThrowOnError extends boolean = false>(
 		AdminRevokeUserSessionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/users/{id}/sessions",
 		...options,
 	});
@@ -3079,7 +3652,13 @@ export const adminUpdateUserStatus = <ThrowOnError extends boolean = false>(
 		AdminUpdateUserStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/users/{id}/status",
 		...options,
 		headers: {
@@ -3099,7 +3678,13 @@ export const adminListWorkspaces = <ThrowOnError extends boolean = false>(
 		AdminListWorkspacesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/workspaces",
 		...options,
 	});
@@ -3119,7 +3704,13 @@ export const adminUpdateWorkspaceLlmBudget = <ThrowOnError extends boolean = fal
 		AdminUpdateWorkspaceLlmBudgetErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/workspaces/{workspaceSlug}/llm/budget",
 		...options,
 		headers: {
@@ -3145,7 +3736,13 @@ export const getClientSignInConfiguration = <ThrowOnError extends boolean = fals
 		GetClientSignInConfigurationErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/client/configuration",
 		...options,
 	});
@@ -3161,7 +3758,13 @@ export const logoutClientSession = <ThrowOnError extends boolean = false>(
 		LogoutClientSessionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/client/logout",
 		...options,
 		headers: {
@@ -3181,7 +3784,13 @@ export const refreshClientSession = <ThrowOnError extends boolean = false>(
 		RefreshClientSessionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/client/refresh",
 		...options,
 		headers: {
@@ -3201,7 +3810,13 @@ export const exchangeClientSignIn = <ThrowOnError extends boolean = false>(
 		ExchangeClientSignInErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/client/token",
 		...options,
 		headers: {
@@ -3219,7 +3834,13 @@ export const logout = <ThrowOnError extends boolean = false>(
 	options?: Options<LogoutData, ThrowOnError>,
 ): RequestResult<LogoutResponses, LogoutErrors, ThrowOnError> =>
 	(options?.client ?? client).post<LogoutResponses, LogoutErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/logout",
 		...options,
 	});
@@ -3231,7 +3852,13 @@ export const refresh = <ThrowOnError extends boolean = false>(
 	options?: Options<RefreshData, ThrowOnError>,
 ): RequestResult<RefreshResponses, RefreshErrors, ThrowOnError> =>
 	(options?.client ?? client).post<RefreshResponses, RefreshErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/auth/refresh",
 		...options,
 	});
@@ -3280,13 +3907,43 @@ export const claimGitHubInstallation = <ThrowOnError extends boolean = false>(
 		ClaimGitHubInstallationErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/github-installations/{installationId}/claim",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Disconnect this host
+ *
+ * Ends the team grant that the request carries. Every later request with it is refused.
+ */
+export const disconnectHostGrant = <ThrowOnError extends boolean = false>(
+	options?: Options<DisconnectHostGrantData, ThrowOnError>,
+): RequestResult<DisconnectHostGrantResponses, DisconnectHostGrantErrors, ThrowOnError> =>
+	(options?.client ?? client).delete<
+		DisconnectHostGrantResponses,
+		DisconnectHostGrantErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostGrant",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/host/v1/grant",
+		...options,
 	});
 
 /**
@@ -3300,7 +3957,13 @@ export const listIdentityProviders = <ThrowOnError extends boolean = false>(
 		ListIdentityProvidersErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/identity-providers",
 		...options,
 	});
@@ -3316,7 +3979,13 @@ export const authorizeMcpClient = <ThrowOnError extends boolean = false>(
 		AuthorizeMcpClientErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/mcp/oauth/authorize",
 		...options,
 	});
@@ -3332,7 +4001,13 @@ export const refuseMcpConsentRequest = <ThrowOnError extends boolean = false>(
 		RefuseMcpConsentRequestErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/mcp/oauth/requests/{requestId}",
 		...options,
 	});
@@ -3348,7 +4023,13 @@ export const getMcpConsentRequest = <ThrowOnError extends boolean = false>(
 		GetMcpConsentRequestErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/mcp/oauth/requests/{requestId}",
 		...options,
 	});
@@ -3364,7 +4045,13 @@ export const approveMcpConsentRequest = <ThrowOnError extends boolean = false>(
 		ApproveMcpConsentRequestErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/mcp/oauth/requests/{requestId}/approval",
 		...options,
 	});
@@ -3378,7 +4065,13 @@ export const exchangeMcpToken = <ThrowOnError extends boolean = false>(
 	(options?.client ?? client).post<ExchangeMcpTokenResponses, ExchangeMcpTokenErrors, ThrowOnError>(
 		{
 			...urlSearchParamsBodySerializer,
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/mcp/oauth/token",
 			...options,
 			headers: {
@@ -3409,7 +4102,13 @@ export const callbackGet = <ThrowOnError extends boolean = false>(
 ): RequestResult<CallbackGetResponses, CallbackGetErrors, ThrowOnError> =>
 	(options.client ?? client).get<CallbackGetResponses, CallbackGetErrors, ThrowOnError>({
 		querySerializer: { parameters: { allParams: { object: { style: "form" } } } },
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/oauth/callback/{kind}",
 		...options,
 	});
@@ -3419,7 +4118,13 @@ export const callbackPost = <ThrowOnError extends boolean = false>(
 ): RequestResult<CallbackPostResponses, CallbackPostErrors, ThrowOnError> =>
 	(options.client ?? client).post<CallbackPostResponses, CallbackPostErrors, ThrowOnError>({
 		querySerializer: { parameters: { allParams: { object: { style: "form" } } } },
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/oauth/callback/{kind}",
 		...options,
 	});
@@ -3435,7 +4140,13 @@ export const getOperatorStatement = <ThrowOnError extends boolean = false>(
 		GetOperatorStatementErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/operator",
 		...options,
 	});
@@ -3455,7 +4166,13 @@ export const submitInstanceProductFeedback = <ThrowOnError extends boolean = fal
 		SubmitInstanceProductFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback",
 		...options,
 		headers: {
@@ -3475,7 +4192,13 @@ export const listMyProductFeedback = <ThrowOnError extends boolean = false>(
 		ListMyProductFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback/mine",
 		...options,
 	});
@@ -3495,7 +4218,13 @@ export const getProductFeedbackSharing = <ThrowOnError extends boolean = false>(
 		GetProductFeedbackSharingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback/sharing",
 		...options,
 	});
@@ -3515,7 +4244,13 @@ export const updateProductFeedbackSharing = <ThrowOnError extends boolean = fals
 		UpdateProductFeedbackSharingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback/sharing",
 		...options,
 		headers: {
@@ -3539,7 +4274,13 @@ export const allowMyProductFeedbackPublic = <ThrowOnError extends boolean = fals
 		AllowMyProductFeedbackPublicErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback/{feedbackId}/allow-public",
 		...options,
 		headers: {
@@ -3563,7 +4304,13 @@ export const editMyProductFeedbackDraft = <ThrowOnError extends boolean = false>
 		EditMyProductFeedbackDraftErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback/{feedbackId}/draft",
 		...options,
 		headers: {
@@ -3587,7 +4334,13 @@ export const keepMyProductFeedbackPrivate = <ThrowOnError extends boolean = fals
 		KeepMyProductFeedbackPrivateErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback/{feedbackId}/keep-private",
 		...options,
 	});
@@ -3607,7 +4360,13 @@ export const makeMyProductFeedbackPrivate = <ThrowOnError extends boolean = fals
 		MakeMyProductFeedbackPrivateErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/product-feedback/{feedbackId}/make-private",
 		...options,
 	});
@@ -3684,7 +4443,13 @@ export const deleteCurrentUser = <ThrowOnError extends boolean = false>(
 		DeleteCurrentUserErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user",
 		...options,
 	});
@@ -3696,7 +4461,13 @@ export const getCurrentUser = <ThrowOnError extends boolean = false>(
 	options?: Options<GetCurrentUserData, ThrowOnError>,
 ): RequestResult<GetCurrentUserResponses, GetCurrentUserErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetCurrentUserResponses, GetCurrentUserErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user",
 		...options,
 	});
@@ -3712,7 +4483,13 @@ export const getAccountAiChoice = <ThrowOnError extends boolean = false>(
 		GetAccountAiChoiceErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/ai-choice",
 		...options,
 	});
@@ -3728,7 +4505,13 @@ export const updateAccountAiChoice = <ThrowOnError extends boolean = false>(
 		UpdateAccountAiChoiceErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/ai-choice",
 		...options,
 		headers: {
@@ -3788,7 +4571,13 @@ export const getConsentStatus = <ThrowOnError extends boolean = false>(
 	options?: Options<GetConsentStatusData, ThrowOnError>,
 ): RequestResult<GetConsentStatusResponses, GetConsentStatusErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetConsentStatusResponses, GetConsentStatusErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/consent",
 		...options,
 	});
@@ -3808,7 +4597,13 @@ export const completeFirstLoginConsent = <ThrowOnError extends boolean = false>(
 		CompleteFirstLoginConsentErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/consent",
 		...options,
 		headers: {
@@ -3828,7 +4623,13 @@ export const updateResearchConsent = <ThrowOnError extends boolean = false>(
 		UpdateResearchConsentErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/consent/research",
 		...options,
 		headers: {
@@ -3848,7 +4649,13 @@ export const requestDataExport = <ThrowOnError extends boolean = false>(
 		RequestDataExportErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/exports",
 		...options,
 	});
@@ -3864,7 +4671,13 @@ export const getDataExportStatus = <ThrowOnError extends boolean = false>(
 		GetDataExportStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/exports/{id}",
 		...options,
 	});
@@ -3880,7 +4693,13 @@ export const downloadDataExport = <ThrowOnError extends boolean = false>(
 		DownloadDataExportErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/exports/{id}/download",
 		...options,
 	});
@@ -3894,7 +4713,13 @@ export const getUserFeatures = <ThrowOnError extends boolean = false>(
 	options?: Options<GetUserFeaturesData, ThrowOnError>,
 ): RequestResult<GetUserFeaturesResponses, GetUserFeaturesErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetUserFeaturesResponses, GetUserFeaturesErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/features",
 		...options,
 	});
@@ -3910,7 +4735,13 @@ export const listLinkedIdentities = <ThrowOnError extends boolean = false>(
 		ListLinkedIdentitiesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/identities",
 		...options,
 	});
@@ -3922,7 +4753,13 @@ export const unlinkIdentity = <ThrowOnError extends boolean = false>(
 	options: Options<UnlinkIdentityData, ThrowOnError>,
 ): RequestResult<UnlinkIdentityResponses, UnlinkIdentityErrors, ThrowOnError> =>
 	(options.client ?? client).delete<UnlinkIdentityResponses, UnlinkIdentityErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/identities/{id}",
 		...options,
 	});
@@ -3942,7 +4779,13 @@ export const getNotificationPreferences = <ThrowOnError extends boolean = false>
 		GetNotificationPreferencesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/notification-preferences",
 		...options,
 	});
@@ -3962,7 +4805,13 @@ export const updateNotificationPreferences = <ThrowOnError extends boolean = fal
 		UpdateNotificationPreferencesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/notification-preferences",
 		...options,
 		headers: {
@@ -3978,7 +4827,13 @@ export const getPasskeyStatus = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPasskeyStatusData, ThrowOnError>,
 ): RequestResult<GetPasskeyStatusResponses, GetPasskeyStatusErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetPasskeyStatusResponses, GetPasskeyStatusErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys",
 		...options,
 	});
@@ -3990,7 +4845,13 @@ export const registerPasskey = <ThrowOnError extends boolean = false>(
 	options: Options<RegisterPasskeyData, ThrowOnError>,
 ): RequestResult<RegisterPasskeyResponses, RegisterPasskeyErrors, ThrowOnError> =>
 	(options.client ?? client).post<RegisterPasskeyResponses, RegisterPasskeyErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys",
 		...options,
 		headers: {
@@ -4010,7 +4871,13 @@ export const updatePasskeyProtection = <ThrowOnError extends boolean = false>(
 		UpdatePasskeyProtectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/protection",
 		...options,
 		headers: {
@@ -4026,7 +4893,13 @@ export const recoverPasskeys = <ThrowOnError extends boolean = false>(
 	options: Options<RecoverPasskeysData, ThrowOnError>,
 ): RequestResult<RecoverPasskeysResponses, RecoverPasskeysErrors, ThrowOnError> =>
 	(options.client ?? client).post<RecoverPasskeysResponses, RecoverPasskeysErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/recovery",
 		...options,
 		headers: {
@@ -4050,7 +4923,13 @@ export const createPasskeyRecoveryCodes = <ThrowOnError extends boolean = false>
 		CreatePasskeyRecoveryCodesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/recovery-codes",
 		...options,
 	});
@@ -4070,7 +4949,13 @@ export const getPasskeyRegistrationOptions = <ThrowOnError extends boolean = fal
 		GetPasskeyRegistrationOptionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/registration-options",
 		...options,
 	});
@@ -4082,7 +4967,13 @@ export const verifyPasskey = <ThrowOnError extends boolean = false>(
 	options: Options<VerifyPasskeyData, ThrowOnError>,
 ): RequestResult<VerifyPasskeyResponses, VerifyPasskeyErrors, ThrowOnError> =>
 	(options.client ?? client).post<VerifyPasskeyResponses, VerifyPasskeyErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/verification",
 		...options,
 		headers: {
@@ -4106,7 +4997,13 @@ export const getPasskeyVerificationOptions = <ThrowOnError extends boolean = fal
 		GetPasskeyVerificationOptionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/verification-options",
 		...options,
 	});
@@ -4118,7 +5015,13 @@ export const removePasskey = <ThrowOnError extends boolean = false>(
 	options: Options<RemovePasskeyData, ThrowOnError>,
 ): RequestResult<RemovePasskeyResponses, RemovePasskeyErrors, ThrowOnError> =>
 	(options.client ?? client).delete<RemovePasskeyResponses, RemovePasskeyErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/{credentialId}",
 		...options,
 	});
@@ -4170,7 +5073,13 @@ export const forgetPersonalGoal = <ThrowOnError extends boolean = false>(
 		ForgetPersonalGoalErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/personal-goal",
 		...options,
 	});
@@ -4182,7 +5091,13 @@ export const getPersonalGoal = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPersonalGoalData, ThrowOnError>,
 ): RequestResult<GetPersonalGoalResponses, GetPersonalGoalErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetPersonalGoalResponses, GetPersonalGoalErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/personal-goal",
 		...options,
 	});
@@ -4194,7 +5109,13 @@ export const savePersonalGoal = <ThrowOnError extends boolean = false>(
 	options: Options<SavePersonalGoalData, ThrowOnError>,
 ): RequestResult<SavePersonalGoalResponses, SavePersonalGoalErrors, ThrowOnError> =>
 	(options.client ?? client).put<SavePersonalGoalResponses, SavePersonalGoalErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/personal-goal",
 		...options,
 		headers: {
@@ -4214,7 +5135,13 @@ export const getPublicActivityChoice = <ThrowOnError extends boolean = false>(
 		GetPublicActivityChoiceErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/public-activity",
 		...options,
 	});
@@ -4234,7 +5161,13 @@ export const updatePublicActivityChoice = <ThrowOnError extends boolean = false>
 		UpdatePublicActivityChoiceErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/public-activity",
 		...options,
 		headers: {
@@ -4258,7 +5191,13 @@ export const getPublicActivityOnboarding = <ThrowOnError extends boolean = false
 		GetPublicActivityOnboardingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/public-activity/workspaces/{slug}/onboarding",
 		...options,
 	});
@@ -4278,7 +5217,13 @@ export const answerPublicActivityOnboarding = <ThrowOnError extends boolean = fa
 		AnswerPublicActivityOnboardingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/public-activity/workspaces/{slug}/onboarding",
 		...options,
 		headers: {
@@ -4301,7 +5246,13 @@ export const revokeOtherSessions = <ThrowOnError extends boolean = false>(
 		RevokeOtherSessionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/sessions",
 		...options,
 	});
@@ -4313,7 +5264,13 @@ export const listSessions = <ThrowOnError extends boolean = false>(
 	options?: Options<ListSessionsData, ThrowOnError>,
 ): RequestResult<ListSessionsResponses, ListSessionsErrors, ThrowOnError> =>
 	(options?.client ?? client).get<ListSessionsResponses, ListSessionsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/sessions",
 		...options,
 	});
@@ -4327,7 +5284,13 @@ export const revokeSession = <ThrowOnError extends boolean = false>(
 	options: Options<RevokeSessionData, ThrowOnError>,
 ): RequestResult<RevokeSessionResponses, RevokeSessionErrors, ThrowOnError> =>
 	(options.client ?? client).delete<RevokeSessionResponses, RevokeSessionErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/sessions/{jti}",
 		...options,
 	});
@@ -4339,7 +5302,13 @@ export const getUserSettings = <ThrowOnError extends boolean = false>(
 	options?: Options<GetUserSettingsData, ThrowOnError>,
 ): RequestResult<GetUserSettingsResponses, GetUserSettingsErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetUserSettingsResponses, GetUserSettingsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/settings",
 		...options,
 	});
@@ -4355,7 +5324,13 @@ export const updateUserSettings = <ThrowOnError extends boolean = false>(
 		UpdateUserSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/settings",
 		...options,
 		headers: {
@@ -4375,7 +5350,13 @@ export const getSlackUserPreferences = <ThrowOnError extends boolean = false>(
 		GetSlackUserPreferencesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/slack/preferences",
 		...options,
 	});
@@ -4391,7 +5372,13 @@ export const listOwnSupportShares = <ThrowOnError extends boolean = false>(
 		ListOwnSupportSharesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/support-shares",
 		...options,
 	});
@@ -4409,7 +5396,13 @@ export const revokeSupportShare = <ThrowOnError extends boolean = false>(
 		RevokeSupportShareErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/support-shares/{shareId}",
 		...options,
 	});
@@ -4421,7 +5414,13 @@ export const reportWebVitals = <ThrowOnError extends boolean = false>(
 	options: Options<ReportWebVitalsData, ThrowOnError>,
 ): RequestResult<ReportWebVitalsResponses, ReportWebVitalsErrors, ThrowOnError> =>
 	(options.client ?? client).post<ReportWebVitalsResponses, ReportWebVitalsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/web-vitals",
 		...options,
 		headers: {
@@ -4437,7 +5436,13 @@ export const listWorkspaces = <ThrowOnError extends boolean = false>(
 	options?: Options<ListWorkspacesData, ThrowOnError>,
 ): RequestResult<ListWorkspacesResponses, ListWorkspacesErrors, ThrowOnError> =>
 	(options?.client ?? client).get<ListWorkspacesResponses, ListWorkspacesErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces",
 		...options,
 	});
@@ -4449,7 +5454,13 @@ export const createWorkspace = <ThrowOnError extends boolean = false>(
 	options: Options<CreateWorkspaceData, ThrowOnError>,
 ): RequestResult<CreateWorkspaceResponses, CreateWorkspaceErrors, ThrowOnError> =>
 	(options.client ?? client).post<CreateWorkspaceResponses, CreateWorkspaceErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces",
 		...options,
 		headers: {
@@ -4465,7 +5476,13 @@ export const listGitLabGroups = <ThrowOnError extends boolean = false>(
 	options: Options<ListGitLabGroupsData, ThrowOnError>,
 ): RequestResult<ListGitLabGroupsResponses, ListGitLabGroupsErrors, ThrowOnError> =>
 	(options.client ?? client).post<ListGitLabGroupsResponses, ListGitLabGroupsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/gitlab/groups",
 		...options,
 		headers: {
@@ -4481,7 +5498,13 @@ export const gitLabPreflight = <ThrowOnError extends boolean = false>(
 	options: Options<GitLabPreflightData, ThrowOnError>,
 ): RequestResult<GitLabPreflightResponses, GitLabPreflightErrors, ThrowOnError> =>
 	(options.client ?? client).post<GitLabPreflightResponses, GitLabPreflightErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/gitlab/preflight",
 		...options,
 		headers: {
@@ -4501,7 +5524,13 @@ export const listGitLabProjects = <ThrowOnError extends boolean = false>(
 		ListGitLabProjectsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/gitlab/projects",
 		...options,
 		headers: {
@@ -4530,7 +5559,13 @@ export const purgeWorkspace = <ThrowOnError extends boolean = false>(
 	options: Options<PurgeWorkspaceData, ThrowOnError>,
 ): RequestResult<PurgeWorkspaceResponses, PurgeWorkspaceErrors, ThrowOnError> =>
 	(options.client ?? client).delete<PurgeWorkspaceResponses, PurgeWorkspaceErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}",
 		...options,
 	});
@@ -4542,7 +5577,13 @@ export const getWorkspace = <ThrowOnError extends boolean = false>(
 	options: Options<GetWorkspaceData, ThrowOnError>,
 ): RequestResult<GetWorkspaceResponses, GetWorkspaceErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetWorkspaceResponses, GetWorkspaceErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}",
 		...options,
 	});
@@ -4557,7 +5598,13 @@ export const getActivityFacets = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetActivityFacetsResponses, GetActivityFacetsErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetActivityFacetsResponses, GetActivityFacetsErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/activity/facets",
 			...options,
 		},
@@ -4574,7 +5621,13 @@ export const listHiddenContributors = <ThrowOnError extends boolean = false>(
 		ListHiddenContributorsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/hidden-contributors",
 		...options,
 	});
@@ -4586,7 +5639,13 @@ export const getOwnActivity = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnActivityData, ThrowOnError>,
 ): RequestResult<GetOwnActivityResponses, GetOwnActivityErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetOwnActivityResponses, GetOwnActivityErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/me",
 		...options,
 	});
@@ -4602,7 +5661,13 @@ export const getOwnActivityWork = <ThrowOnError extends boolean = false>(
 		GetOwnActivityWorkErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/me/work",
 		...options,
 	});
@@ -4616,7 +5681,13 @@ export const getOpenWork = <ThrowOnError extends boolean = false>(
 	options: Options<GetOpenWorkData, ThrowOnError>,
 ): RequestResult<GetOpenWorkResponses, GetOpenWorkErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetOpenWorkResponses, GetOpenWorkErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/members/{login}/open-work",
 		...options,
 	});
@@ -4629,7 +5700,13 @@ export const getActivityPeople = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetActivityPeopleResponses, GetActivityPeopleErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetActivityPeopleResponses, GetActivityPeopleErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/activity/people",
 			...options,
 		},
@@ -4643,7 +5720,13 @@ export const getActivityPerson = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetActivityPersonResponses, GetActivityPersonErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetActivityPersonResponses, GetActivityPersonErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/activity/people/{userId}",
 			...options,
 		},
@@ -4660,7 +5743,13 @@ export const updateActivityAutomation = <ThrowOnError extends boolean = false>(
 		UpdateActivityAutomationErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/people/{userId}/automation",
 		...options,
 	});
@@ -4680,7 +5769,13 @@ export const updatePublicActivityObjection = <ThrowOnError extends boolean = fal
 		UpdatePublicActivityObjectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/people/{userId}/public-visibility",
 		...options,
 	});
@@ -4696,7 +5791,13 @@ export const getActivityPersonWork = <ThrowOnError extends boolean = false>(
 		GetActivityPersonWorkErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/people/{userId}/work",
 		...options,
 	});
@@ -4710,7 +5811,13 @@ export const getActivityWork = <ThrowOnError extends boolean = false>(
 	options: Options<GetActivityWorkData, ThrowOnError>,
 ): RequestResult<GetActivityWorkResponses, GetActivityWorkErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetActivityWorkResponses, GetActivityWorkErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/work",
 		...options,
 	});
@@ -4722,7 +5829,13 @@ export const listTeamProjects = <ThrowOnError extends boolean = false>(
 	options: Options<ListTeamProjectsData, ThrowOnError>,
 ): RequestResult<ListTeamProjectsResponses, ListTeamProjectsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListTeamProjectsResponses, ListTeamProjectsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects",
 		...options,
 	});
@@ -4738,7 +5851,13 @@ export const createTeamProject = <ThrowOnError extends boolean = false>(
 		CreateTeamProjectErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects",
 		...options,
 		headers: {
@@ -4760,7 +5879,13 @@ export const removeTeamProject = <ThrowOnError extends boolean = false>(
 		RemoveTeamProjectErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}",
 		...options,
 	});
@@ -4782,7 +5907,13 @@ export const revokeTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 		RevokeTeamProjectJoinLinkErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
 		...options,
 	});
@@ -4798,7 +5929,13 @@ export const getTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 		GetTeamProjectJoinLinkErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
 		...options,
 	});
@@ -4820,7 +5957,13 @@ export const createTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 		CreateTeamProjectJoinLinkErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
 		...options,
 	});
@@ -4838,7 +5981,13 @@ export const removeTeamProjectMember = <ThrowOnError extends boolean = false>(
 		RemoveTeamProjectMemberErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
 		...options,
 	});
@@ -4856,7 +6005,13 @@ export const addTeamProjectMember = <ThrowOnError extends boolean = false>(
 		AddTeamProjectMemberErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
 		...options,
 	});
@@ -4874,7 +6029,13 @@ export const withdrawTeamReviewSetup = <ThrowOnError extends boolean = false>(
 		WithdrawTeamReviewSetupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
 		...options,
 	});
@@ -4892,7 +6053,13 @@ export const offerTeamReviewSetup = <ThrowOnError extends boolean = false>(
 		OfferTeamReviewSetupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
 		...options,
 		headers: {
@@ -4914,7 +6081,13 @@ export const clearTeamWorkRetention = <ThrowOnError extends boolean = false>(
 		ClearTeamWorkRetentionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-work/retention",
 		...options,
 	});
@@ -4930,7 +6103,13 @@ export const getTeamWorkRetention = <ThrowOnError extends boolean = false>(
 		GetTeamWorkRetentionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-work/retention",
 		...options,
 	});
@@ -4948,7 +6127,13 @@ export const setTeamWorkRetention = <ThrowOnError extends boolean = false>(
 		SetTeamWorkRetentionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-work/retention",
 		...options,
 		headers: {
@@ -4972,7 +6157,13 @@ export const listWorkspaceConfigAuditEvents = <ThrowOnError extends boolean = fa
 		ListWorkspaceConfigAuditEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/config-audit",
 		...options,
 	});
@@ -4992,7 +6183,13 @@ export const countWorkspaceConfigAuditEvents = <ThrowOnError extends boolean = f
 		CountWorkspaceConfigAuditEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/config-audit/count",
 		...options,
 	});
@@ -5001,7 +6198,13 @@ export const list = <ThrowOnError extends boolean = false>(
 	options: Options<ListData, ThrowOnError>,
 ): RequestResult<ListResponses, ListErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListResponses, ListErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections",
 		...options,
 	});
@@ -5010,7 +6213,13 @@ export const initiate = <ThrowOnError extends boolean = false>(
 	options: Options<InitiateData, ThrowOnError>,
 ): RequestResult<InitiateResponses, InitiateErrors, ThrowOnError> =>
 	(options.client ?? client).post<InitiateResponses, InitiateErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections",
 		...options,
 		headers: {
@@ -5030,7 +6239,13 @@ export const getIntegrationCatalog = <ThrowOnError extends boolean = false>(
 		GetIntegrationCatalogErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/catalog",
 		...options,
 	});
@@ -5048,7 +6263,13 @@ export const getOutlineTokenStatus = <ThrowOnError extends boolean = false>(
 		GetOutlineTokenStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/outline/token",
 		...options,
 	});
@@ -5066,7 +6287,13 @@ export const replaceOutlineToken = <ThrowOnError extends boolean = false>(
 		ReplaceOutlineTokenErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/outline/token",
 		...options,
 		headers: {
@@ -5087,7 +6314,13 @@ export const listConnectionProviderRepairs = <ThrowOnError extends boolean = fal
 		ListConnectionProviderRepairsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs",
 		...options,
 	});
@@ -5104,7 +6337,13 @@ export const releaseConnectionProviderRepair = <ThrowOnError extends boolean = f
 		ReleaseConnectionProviderRepairErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs/{repairId}/release",
 		...options,
 		headers: {
@@ -5124,7 +6363,13 @@ export const getConnectionSyncStatus = <ThrowOnError extends boolean = false>(
 		GetConnectionSyncStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync",
 		...options,
 	});
@@ -5140,7 +6385,13 @@ export const listConnectionSyncJobs = <ThrowOnError extends boolean = false>(
 		ListConnectionSyncJobsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync/jobs",
 		...options,
 	});
@@ -5155,7 +6406,13 @@ export const triggerSyncJob = <ThrowOnError extends boolean = false>(
 	options: Options<TriggerSyncJobData, ThrowOnError>,
 ): RequestResult<TriggerSyncJobResponses, TriggerSyncJobErrors, ThrowOnError> =>
 	(options.client ?? client).post<TriggerSyncJobResponses, TriggerSyncJobErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync/jobs",
 		...options,
 		headers: {
@@ -5175,7 +6432,13 @@ export const updateConnectionSyncJob = <ThrowOnError extends boolean = false>(
 		UpdateConnectionSyncJobErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync/jobs/{jobId}",
 		...options,
 		headers: {
@@ -5199,7 +6462,13 @@ export const listConnectionSyncResources = <ThrowOnError extends boolean = false
 		ListConnectionSyncResourcesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/sync/resources",
 		...options,
 	});
@@ -5208,7 +6477,13 @@ export const read = <ThrowOnError extends boolean = false>(
 	options: Options<ReadData, ThrowOnError>,
 ): RequestResult<ReadResponses, ReadErrors, ThrowOnError> =>
 	(options.client ?? client).get<ReadResponses, ReadErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{id}",
 		...options,
 	});
@@ -5231,7 +6506,13 @@ export const updateConnectionStatus = <ThrowOnError extends boolean = false>(
 		UpdateConnectionStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{id}/status",
 		...options,
 		headers: {
@@ -5247,7 +6528,13 @@ export const getConversation = <ThrowOnError extends boolean = false>(
 	options: Options<GetConversationData, ThrowOnError>,
 ): RequestResult<GetConversationResponses, GetConversationErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetConversationResponses, GetConversationErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation",
 		...options,
 	});
@@ -5263,7 +6550,13 @@ export const listConversationEntries = <ThrowOnError extends boolean = false>(
 		ListConversationEntriesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/entries",
 		...options,
 	});
@@ -5281,7 +6574,13 @@ export const deleteConversationEntry = <ThrowOnError extends boolean = false>(
 		DeleteConversationEntryErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}",
 		...options,
 	});
@@ -5297,7 +6596,13 @@ export const getConversationThread = <ThrowOnError extends boolean = false>(
 		GetConversationThreadErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/thread",
 		...options,
 	});
@@ -5313,7 +6618,13 @@ export const clearConversationVote = <ThrowOnError extends boolean = false>(
 		ClearConversationVoteErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/vote",
 		...options,
 	});
@@ -5329,7 +6640,13 @@ export const setConversationVote = <ThrowOnError extends boolean = false>(
 		SetConversationVoteErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}/vote",
 		...options,
 		headers: {
@@ -5351,7 +6668,13 @@ export const markConversationRead = <ThrowOnError extends boolean = false>(
 		MarkConversationReadErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/read",
 		...options,
 		headers: {
@@ -5373,7 +6696,13 @@ export const submitConversationTurn = <ThrowOnError extends boolean = false>(
 		SubmitConversationTurnErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/turns",
 		...options,
 		headers: {
@@ -5399,7 +6728,13 @@ export const updateConversationTurnStatus = <ThrowOnError extends boolean = fals
 		UpdateConversationTurnStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/turns/{turnId}/status",
 		...options,
 		headers: {
@@ -5415,7 +6750,13 @@ export const updateFeatures = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateFeaturesData, ThrowOnError>,
 ): RequestResult<UpdateFeaturesResponses, UpdateFeaturesErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdateFeaturesResponses, UpdateFeaturesErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/features",
 		...options,
 		headers: {
@@ -5435,7 +6776,13 @@ export const listConsumerDeadLetters = <ThrowOnError extends boolean = false>(
 		ListConsumerDeadLettersErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/integrations/dead-letters",
 		...options,
 	});
@@ -5451,7 +6798,13 @@ export const replayConsumerDeadLetter = <ThrowOnError extends boolean = false>(
 		ReplayConsumerDeadLetterErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/integrations/dead-letters/{id}/replays",
 		...options,
 	});
@@ -5471,7 +6824,13 @@ export const workspaceListAvailableLlmModels = <ThrowOnError extends boolean = f
 		WorkspaceListAvailableLlmModelsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/available-models",
 		...options,
 	});
@@ -5487,7 +6846,13 @@ export const updateWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
 		UpdateWorkspaceLlmBudgetErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/budget",
 		...options,
 		headers: {
@@ -5511,7 +6876,13 @@ export const workspaceListLlmConnections = <ThrowOnError extends boolean = false
 		WorkspaceListLlmConnectionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/connections",
 		...options,
 	});
@@ -5531,7 +6902,13 @@ export const workspaceCreateLlmConnection = <ThrowOnError extends boolean = fals
 		WorkspaceCreateLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/connections",
 		...options,
 		headers: {
@@ -5551,7 +6928,13 @@ export const workspaceCreateLlmModel = <ThrowOnError extends boolean = false>(
 		WorkspaceCreateLlmModelErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/connections/{connectionId}/models",
 		...options,
 		headers: {
@@ -5575,7 +6958,13 @@ export const workspaceDeleteLlmConnection = <ThrowOnError extends boolean = fals
 		WorkspaceDeleteLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/connections/{id}",
 		...options,
 	});
@@ -5595,7 +6984,13 @@ export const workspaceUpdateLlmConnection = <ThrowOnError extends boolean = fals
 		WorkspaceUpdateLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/connections/{id}",
 		...options,
 		headers: {
@@ -5619,7 +7014,13 @@ export const workspaceProbeLlmConnection = <ThrowOnError extends boolean = false
 		WorkspaceProbeLlmConnectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/connections/{id}/probe",
 		...options,
 	});
@@ -5635,7 +7036,13 @@ export const workspaceListLlmModels = <ThrowOnError extends boolean = false>(
 		WorkspaceListLlmModelsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/models",
 		...options,
 	});
@@ -5651,7 +7058,13 @@ export const workspaceDeleteLlmModel = <ThrowOnError extends boolean = false>(
 		WorkspaceDeleteLlmModelErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/models/{id}",
 		...options,
 	});
@@ -5667,7 +7080,13 @@ export const workspaceUpdateLlmModel = <ThrowOnError extends boolean = false>(
 		WorkspaceUpdateLlmModelErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/models/{id}",
 		...options,
 		headers: {
@@ -5691,7 +7110,13 @@ export const workspaceProbeLlmModelCapabilities = <ThrowOnError extends boolean 
 		WorkspaceProbeLlmModelCapabilitiesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/models/{id}/capabilities",
 		...options,
 	});
@@ -5707,7 +7132,13 @@ export const workspaceGetLlmSettings = <ThrowOnError extends boolean = false>(
 		WorkspaceGetLlmSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/llm/settings",
 		...options,
 	});
@@ -5720,7 +7151,13 @@ export const getLlmUsageReport = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetLlmUsageReportResponses, GetLlmUsageReportErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetLlmUsageReportResponses, GetLlmUsageReportErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/llm/usage",
 			...options,
 		},
@@ -5737,7 +7174,13 @@ export const listMcpClientGrants = <ThrowOnError extends boolean = false>(
 		ListMcpClientGrantsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/mcp-grants",
 		...options,
 	});
@@ -5753,7 +7196,13 @@ export const revokeMcpClientGrant = <ThrowOnError extends boolean = false>(
 		RevokeMcpClientGrantErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/mcp-grants/{grantId}",
 		...options,
 	});
@@ -5765,7 +7214,13 @@ export const listMemberships = <ThrowOnError extends boolean = false>(
 	options: Options<ListMembershipsData, ThrowOnError>,
 ): RequestResult<ListMembershipsResponses, ListMembershipsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListMembershipsResponses, ListMembershipsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members",
 		...options,
 	});
@@ -5777,7 +7232,13 @@ export const assignMemberRole = <ThrowOnError extends boolean = false>(
 	options: Options<AssignMemberRoleData, ThrowOnError>,
 ): RequestResult<AssignMemberRoleResponses, AssignMemberRoleErrors, ThrowOnError> =>
 	(options.client ?? client).post<AssignMemberRoleResponses, AssignMemberRoleErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/assign",
 		...options,
 		headers: {
@@ -5795,7 +7256,13 @@ export const leaveWorkspace = <ThrowOnError extends boolean = false>(
 	options: Options<LeaveWorkspaceData, ThrowOnError>,
 ): RequestResult<LeaveWorkspaceResponses, LeaveWorkspaceErrors, ThrowOnError> =>
 	(options.client ?? client).delete<LeaveWorkspaceResponses, LeaveWorkspaceErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/me",
 		...options,
 	});
@@ -5807,7 +7274,13 @@ export const getOwnMembership = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnMembershipData, ThrowOnError>,
 ): RequestResult<GetOwnMembershipResponses, GetOwnMembershipErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetOwnMembershipResponses, GetOwnMembershipErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/me",
 		...options,
 	});
@@ -5819,7 +7292,13 @@ export const removeMember = <ThrowOnError extends boolean = false>(
 	options: Options<RemoveMemberData, ThrowOnError>,
 ): RequestResult<RemoveMemberResponses, RemoveMemberErrors, ThrowOnError> =>
 	(options.client ?? client).delete<RemoveMemberResponses, RemoveMemberErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/{accountId}",
 		...options,
 	});
@@ -5831,7 +7310,13 @@ export const setMemberHidden = <ThrowOnError extends boolean = false>(
 	options: Options<SetMemberHiddenData, ThrowOnError>,
 ): RequestResult<SetMemberHiddenResponses, SetMemberHiddenErrors, ThrowOnError> =>
 	(options.client ?? client).patch<SetMemberHiddenResponses, SetMemberHiddenErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/{accountId}/hidden",
 		...options,
 		headers: {
@@ -5853,7 +7338,13 @@ export const followProviderRole = <ThrowOnError extends boolean = false>(
 		FollowProviderRoleErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/{accountId}/role-override",
 		...options,
 	});
@@ -5869,7 +7360,13 @@ export const listModelAssignments = <ThrowOnError extends boolean = false>(
 		ListModelAssignmentsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/model-assignments",
 		...options,
 	});
@@ -5885,7 +7382,13 @@ export const removeModelAssignment = <ThrowOnError extends boolean = false>(
 		RemoveModelAssignmentErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/model-assignments/{purpose}",
 		...options,
 	});
@@ -5897,7 +7400,13 @@ export const assignModel = <ThrowOnError extends boolean = false>(
 	options: Options<AssignModelData, ThrowOnError>,
 ): RequestResult<AssignModelResponses, AssignModelErrors, ThrowOnError> =>
 	(options.client ?? client).put<AssignModelResponses, AssignModelErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/model-assignments/{purpose}",
 		...options,
 		headers: {
@@ -5917,7 +7426,13 @@ export const getMemberOnboarding = <ThrowOnError extends boolean = false>(
 		GetMemberOnboardingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/onboarding/me",
 		...options,
 	});
@@ -5929,7 +7444,13 @@ export const updateAiChoice = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateAiChoiceData, ThrowOnError>,
 ): RequestResult<UpdateAiChoiceResponses, UpdateAiChoiceErrors, ThrowOnError> =>
 	(options.client ?? client).put<UpdateAiChoiceResponses, UpdateAiChoiceErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/onboarding/me/ai-choice",
 		...options,
 		headers: {
@@ -5949,7 +7470,13 @@ export const dismissMemberOnboarding = <ThrowOnError extends boolean = false>(
 		DismissMemberOnboardingErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/onboarding/me/dismissal",
 		...options,
 	});
@@ -5969,7 +7496,13 @@ export const getMemberOnboardingSettings = <ThrowOnError extends boolean = false
 		GetMemberOnboardingSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/onboarding/settings",
 		...options,
 	});
@@ -5989,7 +7522,13 @@ export const updateMemberOnboardingSettings = <ThrowOnError extends boolean = fa
 		UpdateMemberOnboardingSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/onboarding/settings",
 		...options,
 		headers: {
@@ -6013,7 +7552,13 @@ export const getMemberOnboardingLinkOptions = <ThrowOnError extends boolean = fa
 		GetMemberOnboardingLinkOptionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/onboarding/settings/links",
 		...options,
 	});
@@ -6029,7 +7574,13 @@ export const listOutlineCollections = <ThrowOnError extends boolean = false>(
 		ListOutlineCollectionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/outline/collections",
 		...options,
 	});
@@ -6049,7 +7600,13 @@ export const registerOutlineCollection = <ThrowOnError extends boolean = false>(
 		RegisterOutlineCollectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/outline/collections",
 		...options,
 		headers: {
@@ -6075,7 +7632,13 @@ export const listOutlineCollectionCandidates = <ThrowOnError extends boolean = f
 		ListOutlineCollectionCandidatesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/outline/collections/candidates",
 		...options,
 	});
@@ -6091,7 +7654,13 @@ export const deleteOutlineCollection = <ThrowOnError extends boolean = false>(
 		DeleteOutlineCollectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}",
 		...options,
 	});
@@ -6113,7 +7682,13 @@ export const updateOutlineCollectionState = <ThrowOnError extends boolean = fals
 		UpdateOutlineCollectionStateErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}",
 		...options,
 		headers: {
@@ -6137,7 +7712,13 @@ export const getWorkspacePasskeyPolicy = <ThrowOnError extends boolean = false>(
 		GetWorkspacePasskeyPolicyErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/passkey-policy",
 		...options,
 	});
@@ -6157,7 +7738,13 @@ export const updateWorkspacePasskeyPolicy = <ThrowOnError extends boolean = fals
 		UpdateWorkspacePasskeyPolicyErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/passkey-policy",
 		...options,
 		headers: {
@@ -6177,7 +7764,13 @@ export const listAdoptablePractices = <ThrowOnError extends boolean = false>(
 		ListAdoptablePracticesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-catalog/adoption",
 		...options,
 	});
@@ -6193,7 +7786,13 @@ export const previewGroupAdoption = <ThrowOnError extends boolean = false>(
 		PreviewGroupAdoptionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-catalog/adoption/groups/{slug}",
 		...options,
 	});
@@ -6205,7 +7804,13 @@ export const adoptGroup = <ThrowOnError extends boolean = false>(
 	options: Options<AdoptGroupData, ThrowOnError>,
 ): RequestResult<AdoptGroupResponses, AdoptGroupErrors, ThrowOnError> =>
 	(options.client ?? client).post<AdoptGroupResponses, AdoptGroupErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-catalog/adoption/groups/{slug}",
 		...options,
 	});
@@ -6221,7 +7826,13 @@ export const previewPracticeAdoption = <ThrowOnError extends boolean = false>(
 		PreviewPracticeAdoptionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-catalog/adoption/{slug}",
 		...options,
 	});
@@ -6233,7 +7844,13 @@ export const adoptPractice = <ThrowOnError extends boolean = false>(
 	options: Options<AdoptPracticeData, ThrowOnError>,
 ): RequestResult<AdoptPracticeResponses, AdoptPracticeErrors, ThrowOnError> =>
 	(options.client ?? client).post<AdoptPracticeResponses, AdoptPracticeErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-catalog/adoption/{slug}",
 		...options,
 	});
@@ -6249,7 +7866,13 @@ export const listPracticeDrafts = <ThrowOnError extends boolean = false>(
 		ListPracticeDraftsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-drafts",
 		...options,
 	});
@@ -6265,7 +7888,13 @@ export const deletePracticeDraft = <ThrowOnError extends boolean = false>(
 		DeletePracticeDraftErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
 		...options,
 	});
@@ -6280,7 +7909,13 @@ export const savePracticeDraft = <ThrowOnError extends boolean = false>(
 ): RequestResult<SavePracticeDraftResponses, SavePracticeDraftErrors, ThrowOnError> =>
 	(options.client ?? client).put<SavePracticeDraftResponses, SavePracticeDraftErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
 			...options,
 			headers: {
@@ -6303,7 +7938,13 @@ export const activatePracticeDraft = <ThrowOnError extends boolean = false>(
 		ActivatePracticeDraftErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/state",
 		...options,
 		headers: {
@@ -6320,7 +7961,13 @@ export const listPracticeGroups = <ThrowOnError extends boolean = false>(
 		ListPracticeGroupsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups",
 		...options,
 	});
@@ -6333,7 +7980,13 @@ export const createPracticeGroup = <ThrowOnError extends boolean = false>(
 		CreatePracticeGroupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups",
 		...options,
 		headers: {
@@ -6350,7 +8003,13 @@ export const reorderPracticeGroups = <ThrowOnError extends boolean = false>(
 		ReorderPracticeGroupsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/reorder",
 		...options,
 		headers: {
@@ -6372,7 +8031,13 @@ export const getOwnGroupStandings = <ThrowOnError extends boolean = false>(
 		GetOwnGroupStandingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/standings",
 		...options,
 	});
@@ -6385,7 +8050,13 @@ export const deletePracticeGroup = <ThrowOnError extends boolean = false>(
 		DeletePracticeGroupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}",
 		...options,
 	});
@@ -6394,7 +8065,13 @@ export const getPracticeGroup = <ThrowOnError extends boolean = false>(
 	options: Options<GetPracticeGroupData, ThrowOnError>,
 ): RequestResult<GetPracticeGroupResponses, GetPracticeGroupErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetPracticeGroupResponses, GetPracticeGroupErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}",
 		...options,
 	});
@@ -6407,7 +8084,13 @@ export const updatePracticeGroup = <ThrowOnError extends boolean = false>(
 		UpdatePracticeGroupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}",
 		...options,
 		headers: {
@@ -6424,7 +8107,13 @@ export const resetGroupToCatalog = <ThrowOnError extends boolean = false>(
 		ResetGroupToCatalogErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/catalog-customization",
 		...options,
 	});
@@ -6437,7 +8126,13 @@ export const setGroupFeedbackMode = <ThrowOnError extends boolean = false>(
 		SetGroupFeedbackModeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/feedback-mode",
 		...options,
 		headers: {
@@ -6457,7 +8152,13 @@ export const listOwnGroupReviews = <ThrowOnError extends boolean = false>(
 		ListOwnGroupReviewsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/reviews",
 		...options,
 	});
@@ -6479,7 +8180,13 @@ export const getOwnPracticeProfileOverview = <ThrowOnError extends boolean = fal
 		GetOwnPracticeProfileOverviewErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-profile/overview",
 		...options,
 	});
@@ -6491,7 +8198,13 @@ export const listOwnReviews = <ThrowOnError extends boolean = false>(
 	options: Options<ListOwnReviewsData, ThrowOnError>,
 ): RequestResult<ListOwnReviewsResponses, ListOwnReviewsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListOwnReviewsResponses, ListOwnReviewsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-profile/reviews",
 		...options,
 	});
@@ -6503,7 +8216,13 @@ export const getOwnReview = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnReviewData, ThrowOnError>,
 ): RequestResult<GetOwnReviewResponses, GetOwnReviewErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetOwnReviewResponses, GetOwnReviewErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}",
 		...options,
 	});
@@ -6521,7 +8240,13 @@ export const unsetPracticeRepository = <ThrowOnError extends boolean = false>(
 		UnsetPracticeRepositoryErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-repository",
 		...options,
 	});
@@ -6537,7 +8262,13 @@ export const getPracticeRepository = <ThrowOnError extends boolean = false>(
 		GetPracticeRepositoryErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-repository",
 		...options,
 	});
@@ -6555,7 +8286,13 @@ export const setPracticeRepository = <ThrowOnError extends boolean = false>(
 		SetPracticeRepositoryErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-repository",
 		...options,
 		headers: {
@@ -6577,7 +8314,13 @@ export const changePracticeEditedIn = <ThrowOnError extends boolean = false>(
 		ChangePracticeEditedInErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-repository/practices/{practiceSlug}/edited-in",
 		...options,
 		headers: {
@@ -6599,7 +8342,13 @@ export const syncPracticeRepository = <ThrowOnError extends boolean = false>(
 		SyncPracticeRepositoryErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-repository/sync",
 		...options,
 	});
@@ -6617,7 +8366,13 @@ export const startPracticeTrial = <ThrowOnError extends boolean = false>(
 		StartPracticeTrialErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-trials",
 		...options,
 		headers: {
@@ -6633,7 +8388,13 @@ export const getPracticeTrial = <ThrowOnError extends boolean = false>(
 	options: Options<GetPracticeTrialData, ThrowOnError>,
 ): RequestResult<GetPracticeTrialResponses, GetPracticeTrialErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetPracticeTrialResponses, GetPracticeTrialErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-trials/{trialId}",
 		...options,
 	});
@@ -6642,7 +8403,13 @@ export const listPractices = <ThrowOnError extends boolean = false>(
 	options: Options<ListPracticesData, ThrowOnError>,
 ): RequestResult<ListPracticesResponses, ListPracticesErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListPracticesResponses, ListPracticesErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices",
 		...options,
 	});
@@ -6651,7 +8418,13 @@ export const createPractice = <ThrowOnError extends boolean = false>(
 	options: Options<CreatePracticeData, ThrowOnError>,
 ): RequestResult<CreatePracticeResponses, CreatePracticeErrors, ThrowOnError> =>
 	(options.client ?? client).post<CreatePracticeResponses, CreatePracticeErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices",
 		...options,
 		headers: {
@@ -6672,7 +8445,13 @@ export const getPracticeDefinitionOptions = <ThrowOnError extends boolean = fals
 		GetPracticeDefinitionOptionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/definition-options",
 		...options,
 	});
@@ -6685,7 +8464,13 @@ export const getFeedbackModeRollup = <ThrowOnError extends boolean = false>(
 		GetFeedbackModeRollupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback-modes",
 		...options,
 	});
@@ -6707,7 +8492,13 @@ export const getOwnDeliveredWorkFeedback = <ThrowOnError extends boolean = false
 		GetOwnDeliveredWorkFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/on-work",
 		...options,
 	});
@@ -6727,7 +8518,13 @@ export const getOwnPracticePageFeedback = <ThrowOnError extends boolean = false>
 		GetOwnPracticePageFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/practice-page",
 		...options,
 	});
@@ -6743,7 +8540,13 @@ export const clearOwnFeedbackResponse = <ThrowOnError extends boolean = false>(
 		ClearOwnFeedbackResponseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		...options,
 	});
@@ -6759,7 +8562,13 @@ export const getOwnFeedbackResponse = <ThrowOnError extends boolean = false>(
 		GetOwnFeedbackResponseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		...options,
 	});
@@ -6781,7 +8590,13 @@ export const replaceOwnFeedbackResponse = <ThrowOnError extends boolean = false>
 		ReplaceOwnFeedbackResponseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		...options,
 		headers: {
@@ -6797,7 +8612,13 @@ export const listReviewItems = <ThrowOnError extends boolean = false>(
 	options: Options<ListReviewItemsData, ThrowOnError>,
 ): RequestResult<ListReviewItemsResponses, ListReviewItemsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListReviewItemsResponses, ListReviewItemsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/items",
 		...options,
 	});
@@ -6809,7 +8630,13 @@ export const getItemFacts = <ThrowOnError extends boolean = false>(
 	options: Options<GetItemFactsData, ThrowOnError>,
 ): RequestResult<GetItemFactsResponses, GetItemFactsErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetItemFactsResponses, GetItemFactsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/facts",
 		...options,
 	});
@@ -6821,7 +8648,13 @@ export const getOwnItemTrace = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnItemTraceData, ThrowOnError>,
 ): RequestResult<GetOwnItemTraceResponses, GetOwnItemTraceErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetOwnItemTraceResponses, GetOwnItemTraceErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace",
 		...options,
 	});
@@ -6837,7 +8670,13 @@ export const listOwnItemReviews = <ThrowOnError extends boolean = false>(
 		ListOwnItemReviewsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/reviews",
 		...options,
 	});
@@ -6849,7 +8688,13 @@ export const getItemTrace = <ThrowOnError extends boolean = false>(
 	options: Options<GetItemTraceData, ThrowOnError>,
 ): RequestResult<GetItemTraceResponses, GetItemTraceErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetItemTraceResponses, GetItemTraceErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/trace",
 		...options,
 	});
@@ -6865,7 +8710,13 @@ export const listPracticeReleases = <ThrowOnError extends boolean = false>(
 		ListPracticeReleasesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/releases",
 		...options,
 	});
@@ -6881,7 +8732,13 @@ export const declinePracticeRelease = <ThrowOnError extends boolean = false>(
 		DeclinePracticeReleaseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/releases/{slug}",
 		...options,
 	});
@@ -6897,7 +8754,13 @@ export const getPracticeRelease = <ThrowOnError extends boolean = false>(
 		GetPracticeReleaseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/releases/{slug}",
 		...options,
 	});
@@ -6913,7 +8776,13 @@ export const acceptPracticeRelease = <ThrowOnError extends boolean = false>(
 		AcceptPracticeReleaseErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/releases/{slug}",
 		...options,
 		headers: {
@@ -6931,7 +8800,13 @@ export const listOwnResults = <ThrowOnError extends boolean = false>(
 	options: Options<ListOwnResultsData, ThrowOnError>,
 ): RequestResult<ListOwnResultsResponses, ListOwnResultsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListOwnResultsResponses, ListOwnResultsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/results",
 		...options,
 	});
@@ -6943,7 +8818,13 @@ export const getOwnResult = <ThrowOnError extends boolean = false>(
 	options: Options<GetOwnResultData, ThrowOnError>,
 ): RequestResult<GetOwnResultResponses, GetOwnResultErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetOwnResultResponses, GetOwnResultErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/results/{resultId}",
 		...options,
 	});
@@ -6956,7 +8837,13 @@ export const listReviewBatches = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListReviewBatchesResponses, ListReviewBatchesErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListReviewBatchesResponses, ListReviewBatchesErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practices/review-batches",
 			...options,
 		},
@@ -6973,7 +8860,13 @@ export const createReviewBatch = <ThrowOnError extends boolean = false>(
 		CreateReviewBatchErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-batches",
 		...options,
 		headers: {
@@ -6993,7 +8886,13 @@ export const updateReviewBatchStatus = <ThrowOnError extends boolean = false>(
 		UpdateReviewBatchStatusErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-batches/{batchId}/status",
 		...options,
 		headers: {
@@ -7015,7 +8914,13 @@ export const resolveReviewContext = <ThrowOnError extends boolean = false>(
 		ResolveReviewContextErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-context",
 		...options,
 	});
@@ -7027,7 +8932,13 @@ export const requestReview = <ThrowOnError extends boolean = false>(
 	options: Options<RequestReviewData, ThrowOnError>,
 ): RequestResult<RequestReviewResponses, RequestReviewErrors, ThrowOnError> =>
 	(options.client ?? client).post<RequestReviewResponses, RequestReviewErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-requests",
 		...options,
 		headers: {
@@ -7047,7 +8958,13 @@ export const listReviewSchedules = <ThrowOnError extends boolean = false>(
 		ListReviewSchedulesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-schedules",
 		...options,
 	});
@@ -7063,7 +8980,13 @@ export const createReviewSchedule = <ThrowOnError extends boolean = false>(
 		CreateReviewScheduleErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-schedules",
 		...options,
 		headers: {
@@ -7083,7 +9006,13 @@ export const deleteReviewSchedule = <ThrowOnError extends boolean = false>(
 		DeleteReviewScheduleErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}",
 		...options,
 	});
@@ -7099,7 +9028,13 @@ export const setReviewScheduleEnabled = <ThrowOnError extends boolean = false>(
 		SetReviewScheduleEnabledErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}",
 		...options,
 		headers: {
@@ -7119,7 +9054,13 @@ export const updateReviewSchedule = <ThrowOnError extends boolean = false>(
 		UpdateReviewScheduleErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}",
 		...options,
 		headers: {
@@ -7143,7 +9084,13 @@ export const getPracticeReviewSettings = <ThrowOnError extends boolean = false>(
 		GetPracticeReviewSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-settings",
 		...options,
 	});
@@ -7163,7 +9110,13 @@ export const updatePracticeReviewSettings = <ThrowOnError extends boolean = fals
 		UpdatePracticeReviewSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-settings",
 		...options,
 		headers: {
@@ -7180,7 +9133,13 @@ export const previewReviewScope = <ThrowOnError extends boolean = false>(
 		PreviewReviewScopeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/review-settings/scope-preview",
 		...options,
 		headers: {
@@ -7197,7 +9156,13 @@ export const listReviewedPractices = <ThrowOnError extends boolean = false>(
 		ListReviewedPracticesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviewed",
 		...options,
 	});
@@ -7211,7 +9176,13 @@ export const listReviews = <ThrowOnError extends boolean = false>(
 	options: Options<ListReviewsData, ThrowOnError>,
 ): RequestResult<ListReviewsResponses, ListReviewsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListReviewsResponses, ListReviewsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews",
 		...options,
 	});
@@ -7224,7 +9195,13 @@ export const listReviewFeedback = <ThrowOnError extends boolean = false>(
 		ListReviewFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback",
 		...options,
 	});
@@ -7241,7 +9218,13 @@ export const countReviewFeedbackByLocation = <ThrowOnError extends boolean = fal
 		CountReviewFeedbackByLocationErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/locations",
 		...options,
 	});
@@ -7258,7 +9241,13 @@ export const countReviewFeedbackByReason = <ThrowOnError extends boolean = false
 		CountReviewFeedbackByReasonErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/reasons",
 		...options,
 	});
@@ -7268,7 +9257,13 @@ export const getReviewFeedback = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetReviewFeedbackResponses, GetReviewFeedbackErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewFeedbackResponses, GetReviewFeedbackErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}",
 			...options,
 		},
@@ -7282,7 +9277,13 @@ export const listFeedbackDecisions = <ThrowOnError extends boolean = false>(
 		ListFeedbackDecisionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions",
 		...options,
 	});
@@ -7295,7 +9296,13 @@ export const createFeedbackDecision = <ThrowOnError extends boolean = false>(
 		CreateFeedbackDecisionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions",
 		...options,
 		headers: {
@@ -7312,7 +9319,13 @@ export const recheckFeedbackDelivery = <ThrowOnError extends boolean = false>(
 		RecheckFeedbackDeliveryErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/recheck",
 		...options,
 	});
@@ -7321,7 +9334,13 @@ export const retryFeedback = <ThrowOnError extends boolean = false>(
 	options: Options<RetryFeedbackData, ThrowOnError>,
 ): RequestResult<RetryFeedbackResponses, RetryFeedbackErrors, ThrowOnError> =>
 	(options.client ?? client).post<RetryFeedbackResponses, RetryFeedbackErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/retry",
 		...options,
 	});
@@ -7333,7 +9352,13 @@ export const getReviewLineage = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewLineageData, ThrowOnError>,
 ): RequestResult<GetReviewLineageResponses, GetReviewLineageErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewLineageResponses, GetReviewLineageErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/lineage",
 		...options,
 	});
@@ -7348,7 +9373,13 @@ export const getReviewOverview = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetReviewOverviewResponses, GetReviewOverviewErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewOverviewResponses, GetReviewOverviewErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practices/reviews/overview",
 			...options,
 		},
@@ -7367,7 +9398,13 @@ export const listReviewProblems = <ThrowOnError extends boolean = false>(
 		ListReviewProblemsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/problems",
 		...options,
 	});
@@ -7379,7 +9416,13 @@ export const getReviewProblem = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewProblemData, ThrowOnError>,
 ): RequestResult<GetReviewProblemResponses, GetReviewProblemErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewProblemResponses, GetReviewProblemErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/problems/{problemId}",
 		...options,
 	});
@@ -7393,7 +9436,13 @@ export const getReviewQueue = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewQueueData, ThrowOnError>,
 ): RequestResult<GetReviewQueueResponses, GetReviewQueueErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewQueueResponses, GetReviewQueueErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/queue",
 		...options,
 	});
@@ -7406,7 +9455,13 @@ export const listReviewResults = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListReviewResultsResponses, ListReviewResultsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListReviewResultsResponses, ListReviewResultsErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practices/reviews/results",
 			...options,
 		},
@@ -7419,7 +9474,13 @@ export const getReviewResult = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewResultData, ThrowOnError>,
 ): RequestResult<GetReviewResultResponses, GetReviewResultErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewResultResponses, GetReviewResultErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}",
 		...options,
 	});
@@ -7431,7 +9492,13 @@ export const listResultMarks = <ThrowOnError extends boolean = false>(
 	options: Options<ListResultMarksData, ThrowOnError>,
 ): RequestResult<ListResultMarksResponses, ListResultMarksErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListResultMarksResponses, ListResultMarksErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks",
 		...options,
 	});
@@ -7443,7 +9510,13 @@ export const createResultMark = <ThrowOnError extends boolean = false>(
 	options: Options<CreateResultMarkData, ThrowOnError>,
 ): RequestResult<CreateResultMarkResponses, CreateResultMarkErrors, ThrowOnError> =>
 	(options.client ?? client).post<CreateResultMarkResponses, CreateResultMarkErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks",
 		...options,
 		headers: {
@@ -7463,7 +9536,13 @@ export const removeResultMark = <ThrowOnError extends boolean = false>(
 		RemoveResultMarkErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks/{markId}",
 		...options,
 		headers: {
@@ -7481,7 +9560,13 @@ export const getReviewTiming = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewTimingData, ThrowOnError>,
 ): RequestResult<GetReviewTimingResponses, GetReviewTimingErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewTimingResponses, GetReviewTimingErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/timing",
 		...options,
 	});
@@ -7493,7 +9578,13 @@ export const getReview = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewData, ThrowOnError>,
 ): RequestResult<GetReviewResponses, GetReviewErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetReviewResponses, GetReviewErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}",
 		...options,
 	});
@@ -7505,7 +9596,13 @@ export const cancelReview = <ThrowOnError extends boolean = false>(
 	options: Options<CancelReviewData, ThrowOnError>,
 ): RequestResult<CancelReviewResponses, CancelReviewErrors, ThrowOnError> =>
 	(options.client ?? client).post<CancelReviewResponses, CancelReviewErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel",
 		...options,
 	});
@@ -7523,7 +9620,13 @@ export const getReviewFileCoverage = <ThrowOnError extends boolean = false>(
 		GetReviewFileCoverageErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/coverage",
 		...options,
 	});
@@ -7536,7 +9639,13 @@ export const listReviewFeedbackChecks = <ThrowOnError extends boolean = false>(
 		ListReviewFeedbackChecksErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/feedback-checks",
 		...options,
 	});
@@ -7548,7 +9657,13 @@ export const listScans = <ThrowOnError extends boolean = false>(
 	options: Options<ListScansData, ThrowOnError>,
 ): RequestResult<ListScansResponses, ListScansErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListScansResponses, ListScansErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans",
 		...options,
 	});
@@ -7560,7 +9675,13 @@ export const startScan = <ThrowOnError extends boolean = false>(
 	options: Options<StartScanData, ThrowOnError>,
 ): RequestResult<StartScanResponses, StartScanErrors, ThrowOnError> =>
 	(options.client ?? client).post<StartScanResponses, StartScanErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans",
 		...options,
 		headers: {
@@ -7576,7 +9697,13 @@ export const getScan = <ThrowOnError extends boolean = false>(
 	options: Options<GetScanData, ThrowOnError>,
 ): RequestResult<GetScanResponses, GetScanErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetScanResponses, GetScanErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}",
 		...options,
 	});
@@ -7588,7 +9715,13 @@ export const getScanReport = <ThrowOnError extends boolean = false>(
 	options: Options<GetScanReportData, ThrowOnError>,
 ): RequestResult<GetScanReportResponses, GetScanReportErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetScanReportResponses, GetScanReportErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report",
 		...options,
 	});
@@ -7604,7 +9737,13 @@ export const listScanReportItems = <ThrowOnError extends boolean = false>(
 		ListScanReportItemsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/items",
 		...options,
 	});
@@ -7620,7 +9759,13 @@ export const listScanReportProblems = <ThrowOnError extends boolean = false>(
 		ListScanReportProblemsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/problems",
 		...options,
 	});
@@ -7632,7 +9777,13 @@ export const exportScanSarif = <ThrowOnError extends boolean = false>(
 	options: Options<ExportScanSarifData, ThrowOnError>,
 ): RequestResult<ExportScanSarifResponses, ExportScanSarifErrors, ThrowOnError> =>
 	(options.client ?? client).get<ExportScanSarifResponses, ExportScanSarifErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/sarif",
 		...options,
 	});
@@ -7645,7 +9796,13 @@ export const updateScanStatus = <ThrowOnError extends boolean = false>(
 ): RequestResult<UpdateScanStatusResponses, UpdateScanStatusErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdateScanStatusResponses, UpdateScanStatusErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/status",
 			...options,
 			headers: {
@@ -7668,7 +9825,13 @@ export const getOwnPracticeStandings = <ThrowOnError extends boolean = false>(
 		GetOwnPracticeStandingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/standings",
 		...options,
 	});
@@ -7690,7 +9853,13 @@ export const getPracticeWorkspaceTiles = <ThrowOnError extends boolean = false>(
 		GetPracticeWorkspaceTilesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/tiles",
 		...options,
 	});
@@ -7712,7 +9881,13 @@ export const getPracticeWorkspaceOverview = <ThrowOnError extends boolean = fals
 		GetPracticeWorkspaceOverviewErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/workspace-overview",
 		...options,
 	});
@@ -7721,7 +9896,13 @@ export const deletePractice = <ThrowOnError extends boolean = false>(
 	options: Options<DeletePracticeData, ThrowOnError>,
 ): RequestResult<DeletePracticeResponses, DeletePracticeErrors, ThrowOnError> =>
 	(options.client ?? client).delete<DeletePracticeResponses, DeletePracticeErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}",
 		...options,
 	});
@@ -7730,7 +9911,13 @@ export const getPractice = <ThrowOnError extends boolean = false>(
 	options: Options<GetPracticeData, ThrowOnError>,
 ): RequestResult<GetPracticeResponses, GetPracticeErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetPracticeResponses, GetPracticeErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}",
 		...options,
 	});
@@ -7739,7 +9926,13 @@ export const updatePractice = <ThrowOnError extends boolean = false>(
 	options: Options<UpdatePracticeData, ThrowOnError>,
 ): RequestResult<UpdatePracticeResponses, UpdatePracticeErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdatePracticeResponses, UpdatePracticeErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}",
 		...options,
 		headers: {
@@ -7756,7 +9949,13 @@ export const resetPracticeToCatalog = <ThrowOnError extends boolean = false>(
 		ResetPracticeToCatalogErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/catalog-customization",
 		...options,
 	});
@@ -7769,7 +9968,13 @@ export const setPracticeFeedbackMode = <ThrowOnError extends boolean = false>(
 		SetPracticeFeedbackModeErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/feedback-mode",
 		...options,
 		headers: {
@@ -7791,7 +9996,13 @@ export const checkPracticeFiles = <ThrowOnError extends boolean = false>(
 		CheckPracticeFilesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check",
 		...options,
 		headers: {
@@ -7811,7 +10022,13 @@ export const downloadPracticeFiles = <ThrowOnError extends boolean = false>(
 		DownloadPracticeFilesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/files",
 		...options,
 	});
@@ -7820,7 +10037,13 @@ export const movePractice = <ThrowOnError extends boolean = false>(
 	options: Options<MovePracticeData, ThrowOnError>,
 ): RequestResult<MovePracticeResponses, MovePracticeErrors, ThrowOnError> =>
 	(options.client ?? client).patch<MovePracticeResponses, MovePracticeErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/group",
 		...options,
 		headers: {
@@ -7834,7 +10057,13 @@ export const bindPracticeGroup = <ThrowOnError extends boolean = false>(
 ): RequestResult<BindPracticeGroupResponses, BindPracticeGroupErrors, ThrowOnError> =>
 	(options.client ?? client).put<BindPracticeGroupResponses, BindPracticeGroupErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/group",
 			...options,
 			headers: {
@@ -7852,7 +10081,13 @@ export const getPracticeGuidance = <ThrowOnError extends boolean = false>(
 		GetPracticeGuidanceErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/guidance",
 		...options,
 	});
@@ -7865,7 +10100,13 @@ export const listPracticeVersions = <ThrowOnError extends boolean = false>(
 		ListPracticeVersionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/versions",
 		...options,
 	});
@@ -7885,7 +10126,13 @@ export const submitWorkspaceProductFeedback = <ThrowOnError extends boolean = fa
 		SubmitWorkspaceProductFeedbackErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/product-feedback",
 		...options,
 		headers: {
@@ -7909,7 +10156,13 @@ export const getWorkspacePublicActivitySettings = <ThrowOnError extends boolean 
 		GetWorkspacePublicActivitySettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/public-activity",
 		...options,
 	});
@@ -7927,7 +10180,13 @@ export const updatePublicActivity = <ThrowOnError extends boolean = false>(
 		UpdatePublicActivityErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/public-activity",
 		...options,
 		headers: {
@@ -7951,7 +10210,13 @@ export const removeRepositoryToMonitor = <ThrowOnError extends boolean = false>(
 		RemoveRepositoryToMonitorErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories",
 		...options,
 	});
@@ -7967,7 +10232,13 @@ export const getRepositoriesToMonitor = <ThrowOnError extends boolean = false>(
 		GetRepositoriesToMonitorErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories",
 		...options,
 	});
@@ -7983,7 +10254,13 @@ export const addRepositoryToMonitor = <ThrowOnError extends boolean = false>(
 		AddRepositoryToMonitorErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories",
 		...options,
 	});
@@ -8003,7 +10280,13 @@ export const getGitLabRepositorySelection = <ThrowOnError extends boolean = fals
 		GetGitLabRepositorySelectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories/selection",
 		...options,
 	});
@@ -8023,7 +10306,13 @@ export const updateGitLabRepositorySelection = <ThrowOnError extends boolean = f
 		UpdateGitLabRepositorySelectionErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories/selection",
 		...options,
 		headers: {
@@ -8043,7 +10332,13 @@ export const getStoppedGitLabProjects = <ThrowOnError extends boolean = false>(
 		GetStoppedGitLabProjectsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories/stopped",
 		...options,
 	});
@@ -8063,7 +10358,13 @@ export const removeStoppedGitLabProject = <ThrowOnError extends boolean = false>
 		RemoveStoppedGitLabProjectErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}",
 		...options,
 	});
@@ -8075,7 +10376,13 @@ export const getTeamReview = <ThrowOnError extends boolean = false>(
 	options: Options<GetTeamReviewData, ThrowOnError>,
 ): RequestResult<GetTeamReviewResponses, GetTeamReviewErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetTeamReviewResponses, GetTeamReviewErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}",
 		...options,
 	});
@@ -8090,7 +10397,13 @@ export const compareTeamReview = <ThrowOnError extends boolean = false>(
 ): RequestResult<CompareTeamReviewResponses, CompareTeamReviewErrors, ThrowOnError> =>
 	(options.client ?? client).get<CompareTeamReviewResponses, CompareTeamReviewErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/compare",
 			...options,
 		},
@@ -8109,7 +10422,13 @@ export const listTeamReviewResults = <ThrowOnError extends boolean = false>(
 		ListTeamReviewResultsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/results",
 		...options,
 	});
@@ -8122,7 +10441,13 @@ export const listSlackChannels = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListSlackChannelsResponses, ListSlackChannelsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListSlackChannelsResponses, ListSlackChannelsErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/slack/channels",
 			...options,
 		},
@@ -8139,7 +10464,13 @@ export const registerSlackChannel = <ThrowOnError extends boolean = false>(
 		RegisterSlackChannelErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/channels",
 		...options,
 		headers: {
@@ -8163,7 +10494,13 @@ export const listSlackChannelCandidates = <ThrowOnError extends boolean = false>
 		ListSlackChannelCandidatesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/candidates",
 		...options,
 	});
@@ -8183,7 +10520,13 @@ export const updateSlackChannelConsent = <ThrowOnError extends boolean = false>(
 		UpdateSlackChannelConsentErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}",
 		...options,
 		headers: {
@@ -8207,7 +10550,13 @@ export const listSlackChannelConsentEvents = <ThrowOnError extends boolean = fal
 		ListSlackChannelConsentEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events",
 		...options,
 	});
@@ -8227,7 +10576,13 @@ export const updateSlackUserPreferences = <ThrowOnError extends boolean = false>
 		UpdateSlackUserPreferencesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/me/preferences",
 		...options,
 		headers: {
@@ -8243,7 +10598,13 @@ export const getSlackScopes = <ThrowOnError extends boolean = false>(
 	options: Options<GetSlackScopesData, ThrowOnError>,
 ): RequestResult<GetSlackScopesResponses, GetSlackScopesErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetSlackScopesResponses, GetSlackScopesErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/slack/scopes",
 		...options,
 	});
@@ -8255,7 +10616,13 @@ export const updateStatus = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateStatusData, ThrowOnError>,
 ): RequestResult<UpdateStatusResponses, UpdateStatusErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdateStatusResponses, UpdateStatusErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/status",
 		...options,
 		headers: {
@@ -8279,7 +10646,13 @@ export const getWorkspaceSupportResources = <ThrowOnError extends boolean = fals
 		GetWorkspaceSupportResourcesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/support-resources",
 		...options,
 	});
@@ -8319,7 +10692,13 @@ export const createSupportShare = <ThrowOnError extends boolean = false>(
 		CreateSupportShareErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}",
 		...options,
 		headers: {
@@ -8339,7 +10718,13 @@ export const previewSupportShare = <ThrowOnError extends boolean = false>(
 		PreviewSupportShareErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
 		...options,
 		headers: {
@@ -8359,7 +10744,13 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 		GetWorkspaceSyncProgressErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/sync/progress",
 		...options,
 	});
@@ -8377,7 +10768,13 @@ export const previewTeamProjectJoin = <ThrowOnError extends boolean = false>(
 		PreviewTeamProjectJoinErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/join-preview",
 		...options,
 		headers: {
@@ -8395,7 +10792,13 @@ export const joinTeamProject = <ThrowOnError extends boolean = false>(
 	options: Options<JoinTeamProjectData, ThrowOnError>,
 ): RequestResult<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError> =>
 	(options.client ?? client).post<JoinTeamProjectResponses, JoinTeamProjectErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/joins",
 		...options,
 		headers: {
@@ -8417,7 +10820,13 @@ export const leaveTeamProject = <ThrowOnError extends boolean = false>(
 		LeaveTeamProjectErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
 		...options,
 	});
@@ -8431,7 +10840,13 @@ export const listTeamReviews = <ThrowOnError extends boolean = false>(
 	options: Options<ListTeamReviewsData, ThrowOnError>,
 ): RequestResult<ListTeamReviewsResponses, ListTeamReviewsErrors, ThrowOnError> =>
 	(options.client ?? client).get<ListTeamReviewsResponses, ListTeamReviewsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
 		...options,
 	});
@@ -8453,7 +10868,13 @@ export const getTeamReviewFileCoverage = <ThrowOnError extends boolean = false>(
 		GetTeamReviewFileCoverageErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage",
 		...options,
 	});
@@ -8485,7 +10906,13 @@ export const getAllTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetAllTeamsData, ThrowOnError>,
 ): RequestResult<GetAllTeamsResponses, GetAllTeamsErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetAllTeamsResponses, GetAllTeamsErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/teams",
 		...options,
 	});
@@ -8503,7 +10930,13 @@ export const updateTeamVisibility = <ThrowOnError extends boolean = false>(
 		UpdateTeamVisibilityErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/teams/{id}/visibility",
 		...options,
 		headers: {
@@ -8523,7 +10956,13 @@ export const removeLabelFromTeam = <ThrowOnError extends boolean = false>(
 		RemoveLabelFromTeamErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
 		...options,
 	});
@@ -8535,7 +10974,13 @@ export const addLabelToTeam = <ThrowOnError extends boolean = false>(
 	options: Options<AddLabelToTeamData, ThrowOnError>,
 ): RequestResult<AddLabelToTeamResponses, AddLabelToTeamErrors, ThrowOnError> =>
 	(options.client ?? client).put<AddLabelToTeamResponses, AddLabelToTeamErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
 		...options,
 	});
@@ -8552,7 +10997,13 @@ export const updateRepositoryVisibility = <ThrowOnError extends boolean = false>
 		UpdateRepositoryVisibilityErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/teams/{teamId}/repositories/{repositoryId}/visibility",
 		...options,
 		headers: {
@@ -8568,7 +11019,13 @@ export const updateToken = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateTokenData, ThrowOnError>,
 ): RequestResult<UpdateTokenResponses, UpdateTokenErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdateTokenResponses, UpdateTokenErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/token",
 		...options,
 		headers: {
@@ -8585,7 +11042,13 @@ export const getUsersWithTeams = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetUsersWithTeamsResponses, GetUsersWithTeamsErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetUsersWithTeamsResponses, GetUsersWithTeamsErrors, ThrowOnError>(
 		{
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/users",
 			...options,
 		},

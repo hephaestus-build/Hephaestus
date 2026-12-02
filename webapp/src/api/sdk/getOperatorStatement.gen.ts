@@ -20,7 +20,13 @@ export const getOperatorStatement = <ThrowOnError extends boolean = false>(
 		GetOperatorStatementErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/operator",
 		...options,
 	});

@@ -24,7 +24,13 @@ export const syncPracticeRepository = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: syncPracticeRepositoryResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-repository/sync",
 		...options,
 	});

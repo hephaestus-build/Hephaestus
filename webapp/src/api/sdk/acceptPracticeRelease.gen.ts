@@ -22,7 +22,13 @@ export const acceptPracticeRelease = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: acceptPracticeReleaseResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/releases/{slug}",
 		...options,
 		headers: {

@@ -20,7 +20,13 @@ export const getProvenanceKeys = <ThrowOnError extends boolean = false>(
 		GetProvenanceKeysErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/.well-known/hephaestus-provenance-keys.json",
 		...options,
 	});

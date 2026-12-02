@@ -10,7 +10,13 @@ export const callbackPost = <ThrowOnError extends boolean = false>(
 ): RequestResult<CallbackPostResponses, CallbackPostErrors, ThrowOnError> =>
 	(options.client ?? client).post<CallbackPostResponses, CallbackPostErrors, ThrowOnError>({
 		querySerializer: { parameters: { allParams: { object: { style: "form" } } } },
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/oauth/callback/{kind}",
 		...options,
 	});

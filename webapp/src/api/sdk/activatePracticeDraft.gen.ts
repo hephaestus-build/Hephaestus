@@ -22,7 +22,13 @@ export const activatePracticeDraft = <ThrowOnError extends boolean = false>(
 		ActivatePracticeDraftErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/state",
 		...options,
 		headers: {

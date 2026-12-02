@@ -26,7 +26,13 @@ export const adminGetPersonDataRequest = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: adminGetPersonDataRequestResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/person-data/{id}",
 		...options,
 	});

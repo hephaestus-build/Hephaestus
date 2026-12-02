@@ -24,7 +24,13 @@ export const getWorkspacePasskeyPolicy = <ThrowOnError extends boolean = false>(
 		GetWorkspacePasskeyPolicyErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/passkey-policy",
 		...options,
 	});

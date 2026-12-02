@@ -16,7 +16,13 @@ export const unlinkIdentity = <ThrowOnError extends boolean = false>(
 	options: Options<UnlinkIdentityData, ThrowOnError>,
 ): RequestResult<UnlinkIdentityResponses, UnlinkIdentityErrors, ThrowOnError> =>
 	(options.client ?? client).delete<UnlinkIdentityResponses, UnlinkIdentityErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/identities/{id}",
 		...options,
 	});

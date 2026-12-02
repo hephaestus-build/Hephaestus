@@ -19,7 +19,13 @@ export const getLlmUsageReport = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).get<GetLlmUsageReportResponses, GetLlmUsageReportErrors, ThrowOnError>(
 		{
 			responseTransformer: getLlmUsageReportResponseTransformer,
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/llm/usage",
 			...options,
 		},

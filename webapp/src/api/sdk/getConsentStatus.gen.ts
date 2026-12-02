@@ -16,7 +16,13 @@ export const getConsentStatus = <ThrowOnError extends boolean = false>(
 	options?: Options<GetConsentStatusData, ThrowOnError>,
 ): RequestResult<GetConsentStatusResponses, GetConsentStatusErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetConsentStatusResponses, GetConsentStatusErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/consent",
 		...options,
 	});

@@ -24,7 +24,13 @@ export const getPasskeyVerificationOptions = <ThrowOnError extends boolean = fal
 		GetPasskeyVerificationOptionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/verification-options",
 		...options,
 	});

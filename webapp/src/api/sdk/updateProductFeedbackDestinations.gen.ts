@@ -26,7 +26,13 @@ export const updateProductFeedbackDestinations = <ThrowOnError extends boolean =
 		ThrowOnError
 	>({
 		responseTransformer: updateProductFeedbackDestinationsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/product-feedback/destinations",
 		...options,
 		headers: {

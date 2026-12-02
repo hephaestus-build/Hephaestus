@@ -12,7 +12,13 @@ export const getJwks = <ThrowOnError extends boolean = false>(
 	options?: Options<GetJwksData, ThrowOnError>,
 ): RequestResult<GetJwksResponses, GetJwksErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetJwksResponses, GetJwksErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/.well-known/jwks.json",
 		...options,
 	});

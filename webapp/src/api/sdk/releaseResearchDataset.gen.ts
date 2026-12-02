@@ -22,7 +22,13 @@ export const releaseResearchDataset = <ThrowOnError extends boolean = false>(
 		ReleaseResearchDatasetErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/research-disclosures",
 		...options,
 		headers: {

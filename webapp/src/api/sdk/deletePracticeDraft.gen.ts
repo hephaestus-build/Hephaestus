@@ -20,7 +20,13 @@ export const deletePracticeDraft = <ThrowOnError extends boolean = false>(
 		DeletePracticeDraftErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
 		...options,
 	});

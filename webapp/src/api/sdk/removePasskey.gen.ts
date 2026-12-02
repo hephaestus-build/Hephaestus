@@ -16,7 +16,13 @@ export const removePasskey = <ThrowOnError extends boolean = false>(
 	options: Options<RemovePasskeyData, ThrowOnError>,
 ): RequestResult<RemovePasskeyResponses, RemovePasskeyErrors, ThrowOnError> =>
 	(options.client ?? client).delete<RemovePasskeyResponses, RemovePasskeyErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/{credentialId}",
 		...options,
 	});

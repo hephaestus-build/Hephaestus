@@ -29,7 +29,13 @@ export const updateConnectionStatus = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: updateConnectionStatusResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{id}/status",
 		...options,
 		headers: {

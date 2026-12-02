@@ -24,7 +24,13 @@ export const getOutlineTokenStatus = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: getOutlineTokenStatusResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/outline/token",
 		...options,
 	});

@@ -22,7 +22,13 @@ export const updateTeamVisibility = <ThrowOnError extends boolean = false>(
 		UpdateTeamVisibilityErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/teams/{id}/visibility",
 		...options,
 		headers: {

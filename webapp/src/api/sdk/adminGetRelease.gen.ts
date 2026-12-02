@@ -18,7 +18,13 @@ export const adminGetRelease = <ThrowOnError extends boolean = false>(
 ): RequestResult<AdminGetReleaseResponses, AdminGetReleaseErrors, ThrowOnError> =>
 	(options?.client ?? client).get<AdminGetReleaseResponses, AdminGetReleaseErrors, ThrowOnError>({
 		responseTransformer: adminGetReleaseResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/release",
 		...options,
 	});

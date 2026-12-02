@@ -20,7 +20,13 @@ export const adminCountAuthEvents = <ThrowOnError extends boolean = false>(
 		AdminCountAuthEventsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/audit/count",
 		...options,
 	});

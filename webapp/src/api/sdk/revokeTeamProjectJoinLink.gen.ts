@@ -26,7 +26,13 @@ export const revokeTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 		RevokeTeamProjectJoinLinkErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
 		...options,
 	});

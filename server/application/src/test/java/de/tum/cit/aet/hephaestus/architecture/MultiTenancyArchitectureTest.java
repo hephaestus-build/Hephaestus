@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.productfeedback.MyProductFeedbackController;
+import de.tum.cit.aet.hephaestus.project.HostGrantController;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceOwner;
@@ -343,6 +344,10 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             ReviewSandboxController.class,
             ConversationTurnController.class,
             TurnContextController.class,
+            // The team grant (ADR 0166): the grant names its workspace and team, and a host handler takes its scope
+            // from
+            // the HostGrantPrincipal alone, after rule 5 held at this request (HostGrantAuthenticationIntegrationTest).
+            HostGrantController.class,
             // The attempt credential: a review attempt's token, or a sandbox token whose run resolves as above, names
             // the workspace, job and attempt. Every read and write of a model call or a result is bound to them.
             // AttemptCredentialWorkspaceIntegrationTest proves that another workspace's rows stay as they were.

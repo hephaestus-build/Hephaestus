@@ -16,7 +16,13 @@ export const getPersonalGoal = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPersonalGoalData, ThrowOnError>,
 ): RequestResult<GetPersonalGoalResponses, GetPersonalGoalErrors, ThrowOnError> =>
 	(options?.client ?? client).get<GetPersonalGoalResponses, GetPersonalGoalErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/personal-goal",
 		...options,
 	});

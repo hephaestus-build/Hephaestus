@@ -24,7 +24,13 @@ export const createPasskeyRecoveryCodes = <ThrowOnError extends boolean = false>
 		CreatePasskeyRecoveryCodesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/passkeys/recovery-codes",
 		...options,
 	});

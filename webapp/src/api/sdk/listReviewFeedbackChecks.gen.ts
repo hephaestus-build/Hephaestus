@@ -19,7 +19,13 @@ export const listReviewFeedbackChecks = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listReviewFeedbackChecksResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/feedback-checks",
 		...options,
 	});

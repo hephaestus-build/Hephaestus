@@ -11,7 +11,13 @@ export const read = <ThrowOnError extends boolean = false>(
 ): RequestResult<ReadResponses, ReadErrors, ThrowOnError> =>
 	(options.client ?? client).get<ReadResponses, ReadErrors, ThrowOnError>({
 		responseTransformer: readResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/connections/{id}",
 		...options,
 	});

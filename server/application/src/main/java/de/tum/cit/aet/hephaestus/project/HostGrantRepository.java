@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -23,6 +24,18 @@ public interface HostGrantRepository extends JpaRepository<HostGrant, UUID> {
         """)
     boolean isStanding(
             @Param("workspaceId") long workspaceId, @Param("grantId") UUID grantId, @Param("now") Instant now);
+
+    /** A host presents only its grant, and the grant names its workspace, so the lookup precedes any workspace. */
+    @WorkspaceAgnostic("A host presents only its grant; the grant names its workspace (ADR 0166 rule 5)")
+    Optional<HostGrant> findByTokenHash(String tokenHash);
+
+    /** Ends one open grant; an ended or unknown grant stays as it is. */
+    @Modifying
+    @Query("""
+        UPDATE HostGrant g SET g.revokedAt = :at
+        WHERE g.workspaceId = :workspaceId AND g.id = :grantId AND g.revokedAt IS NULL
+        """)
+    int revoke(@Param("workspaceId") long workspaceId, @Param("grantId") UUID grantId, @Param("at") Instant at);
 
     @Modifying
     @WorkspaceAgnostic(

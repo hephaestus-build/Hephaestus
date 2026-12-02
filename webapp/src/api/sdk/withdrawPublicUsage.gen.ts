@@ -20,7 +20,13 @@ export const withdrawPublicUsage = <ThrowOnError extends boolean = false>(
 		WithdrawPublicUsageErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/settings/public-usage/withdrawals",
 		...options,
 		headers: {

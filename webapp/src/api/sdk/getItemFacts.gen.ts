@@ -14,7 +14,13 @@ export const getItemFacts = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetItemFactsResponses, GetItemFactsErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetItemFactsResponses, GetItemFactsErrors, ThrowOnError>({
 		responseTransformer: getItemFactsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/facts",
 		...options,
 	});

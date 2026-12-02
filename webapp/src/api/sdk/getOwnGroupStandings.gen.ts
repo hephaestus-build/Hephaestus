@@ -24,7 +24,13 @@ export const getOwnGroupStandings = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: getOwnGroupStandingsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/standings",
 		...options,
 	});

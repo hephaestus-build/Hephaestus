@@ -24,7 +24,13 @@ export const getWorkspacePublicActivitySettings = <ThrowOnError extends boolean 
 		GetWorkspacePublicActivitySettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/public-activity",
 		...options,
 	});

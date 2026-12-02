@@ -18,7 +18,13 @@ export const getOwnActivity = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetOwnActivityResponses, GetOwnActivityErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetOwnActivityResponses, GetOwnActivityErrors, ThrowOnError>({
 		responseTransformer: getOwnActivityResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/activity/me",
 		...options,
 	});

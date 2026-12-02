@@ -21,7 +21,13 @@ export const getPracticeDefinitionOptions = <ThrowOnError extends boolean = fals
 		GetPracticeDefinitionOptionsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/definition-options",
 		...options,
 	});

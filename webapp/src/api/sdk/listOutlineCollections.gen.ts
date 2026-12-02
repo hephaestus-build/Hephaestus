@@ -22,7 +22,13 @@ export const listOutlineCollections = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listOutlineCollectionsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/outline/collections",
 		...options,
 	});

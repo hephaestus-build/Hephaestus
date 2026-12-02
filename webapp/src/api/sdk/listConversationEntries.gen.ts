@@ -22,7 +22,13 @@ export const listConversationEntries = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listConversationEntriesResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/entries",
 		...options,
 	});

@@ -14,7 +14,13 @@ export const updateToken = <ThrowOnError extends boolean = false>(
 ): RequestResult<UpdateTokenResponses, UpdateTokenErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdateTokenResponses, UpdateTokenErrors, ThrowOnError>({
 		responseTransformer: updateTokenResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/token",
 		...options,
 		headers: {

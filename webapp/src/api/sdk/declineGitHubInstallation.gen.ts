@@ -26,7 +26,13 @@ export const declineGitHubInstallation = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: declineGitHubInstallationResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/github-installations/{installationId}/decline",
 		...options,
 	});

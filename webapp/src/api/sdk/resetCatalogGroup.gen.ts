@@ -17,7 +17,13 @@ export const resetCatalogGroup = <ThrowOnError extends boolean = false>(
 		ResetCatalogGroupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/practice-catalog/groups/{slug}/override",
 		...options,
 	});

@@ -26,7 +26,13 @@ export const listWorkspaceConfigAuditEvents = <ThrowOnError extends boolean = fa
 		ThrowOnError
 	>({
 		responseTransformer: listWorkspaceConfigAuditEventsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/config-audit",
 		...options,
 	});

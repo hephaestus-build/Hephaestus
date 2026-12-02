@@ -22,7 +22,13 @@ export const listGitHubInstallations = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listGitHubInstallationsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/github-installations",
 		...options,
 	});

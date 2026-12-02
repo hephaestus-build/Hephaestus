@@ -24,7 +24,13 @@ export const getWorkspaceSupportResources = <ThrowOnError extends boolean = fals
 		GetWorkspaceSupportResourcesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/support-resources",
 		...options,
 	});

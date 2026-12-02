@@ -20,7 +20,13 @@ export const adminDeleteLlmCallPool = <ThrowOnError extends boolean = false>(
 		AdminDeleteLlmCallPoolErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/admin/llm/call-pools/{id}",
 		...options,
 	});

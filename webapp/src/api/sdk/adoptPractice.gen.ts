@@ -18,7 +18,13 @@ export const adoptPractice = <ThrowOnError extends boolean = false>(
 ): RequestResult<AdoptPracticeResponses, AdoptPracticeErrors, ThrowOnError> =>
 	(options.client ?? client).post<AdoptPracticeResponses, AdoptPracticeErrors, ThrowOnError>({
 		responseTransformer: adoptPracticeResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-catalog/adoption/{slug}",
 		...options,
 	});

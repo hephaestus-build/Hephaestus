@@ -22,7 +22,13 @@ export const deleteConversationEntry = <ThrowOnError extends boolean = false>(
 		DeleteConversationEntryErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/conversation/entries/{entryId}",
 		...options,
 	});

@@ -28,7 +28,13 @@ export const createTeamProjectJoinLink = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: createTeamProjectJoinLinkResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
 		...options,
 	});

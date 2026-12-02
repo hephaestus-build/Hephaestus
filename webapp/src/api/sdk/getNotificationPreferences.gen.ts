@@ -24,7 +24,13 @@ export const getNotificationPreferences = <ThrowOnError extends boolean = false>
 		GetNotificationPreferencesErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/notification-preferences",
 		...options,
 	});

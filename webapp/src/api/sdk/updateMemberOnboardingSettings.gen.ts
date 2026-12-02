@@ -24,7 +24,13 @@ export const updateMemberOnboardingSettings = <ThrowOnError extends boolean = fa
 		UpdateMemberOnboardingSettingsErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/onboarding/settings",
 		...options,
 		headers: {

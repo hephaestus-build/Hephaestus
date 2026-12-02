@@ -14,7 +14,13 @@ export const updateStatus = <ThrowOnError extends boolean = false>(
 ): RequestResult<UpdateStatusResponses, UpdateStatusErrors, ThrowOnError> =>
 	(options.client ?? client).patch<UpdateStatusResponses, UpdateStatusErrors, ThrowOnError>({
 		responseTransformer: updateStatusResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/status",
 		...options,
 		headers: {

@@ -12,7 +12,13 @@ export const removeMember = <ThrowOnError extends boolean = false>(
 	options: Options<RemoveMemberData, ThrowOnError>,
 ): RequestResult<RemoveMemberResponses, RemoveMemberErrors, ThrowOnError> =>
 	(options.client ?? client).delete<RemoveMemberResponses, RemoveMemberErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/members/{accountId}",
 		...options,
 	});

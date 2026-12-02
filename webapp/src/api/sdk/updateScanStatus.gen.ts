@@ -19,7 +19,13 @@ export const updateScanStatus = <ThrowOnError extends boolean = false>(
 	(options.client ?? client).patch<UpdateScanStatusResponses, UpdateScanStatusErrors, ThrowOnError>(
 		{
 			responseTransformer: updateScanStatusResponseTransformer,
-			security: [{ scheme: "bearer", type: "http" }],
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
 			url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/status",
 			...options,
 			headers: {

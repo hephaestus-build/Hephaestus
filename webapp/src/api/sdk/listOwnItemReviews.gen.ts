@@ -22,7 +22,13 @@ export const listOwnItemReviews = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: listOwnItemReviewsResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/items/{itemId}/reviews",
 		...options,
 	});

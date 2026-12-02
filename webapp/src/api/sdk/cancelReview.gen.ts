@@ -14,7 +14,13 @@ export const cancelReview = <ThrowOnError extends boolean = false>(
 ): RequestResult<CancelReviewResponses, CancelReviewErrors, ThrowOnError> =>
 	(options.client ?? client).post<CancelReviewResponses, CancelReviewErrors, ThrowOnError>({
 		responseTransformer: cancelReviewResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel",
 		...options,
 	});

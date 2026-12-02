@@ -20,7 +20,13 @@ export const authorizeMcpClient = <ThrowOnError extends boolean = false>(
 		AuthorizeMcpClientErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/mcp/oauth/authorize",
 		...options,
 	});

@@ -24,7 +24,13 @@ export const completeFirstLoginConsent = <ThrowOnError extends boolean = false>(
 		CompleteFirstLoginConsentErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/consent",
 		...options,
 		headers: {

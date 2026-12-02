@@ -13696,6 +13696,36 @@ export type ClaimGitHubInstallationResponses = {
 export type ClaimGitHubInstallationResponse =
 	ClaimGitHubInstallationResponses[keyof ClaimGitHubInstallationResponses];
 
+export type DisconnectHostGrantData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/host/v1/grant";
+};
+
+export type DisconnectHostGrantErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DisconnectHostGrantError = DisconnectHostGrantErrors[keyof DisconnectHostGrantErrors];
+
+export type DisconnectHostGrantResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type DisconnectHostGrantResponse =
+	DisconnectHostGrantResponses[keyof DisconnectHostGrantResponses];
+
 export type ListIdentityProvidersData = {
 	body?: never;
 	path?: never;

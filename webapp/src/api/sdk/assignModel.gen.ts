@@ -12,7 +12,13 @@ export const assignModel = <ThrowOnError extends boolean = false>(
 	options: Options<AssignModelData, ThrowOnError>,
 ): RequestResult<AssignModelResponses, AssignModelErrors, ThrowOnError> =>
 	(options.client ?? client).put<AssignModelResponses, AssignModelErrors, ThrowOnError>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/model-assignments/{purpose}",
 		...options,
 		headers: {

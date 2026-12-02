@@ -11,7 +11,13 @@ export const movePractice = <ThrowOnError extends boolean = false>(
 ): RequestResult<MovePracticeResponses, MovePracticeErrors, ThrowOnError> =>
 	(options.client ?? client).patch<MovePracticeResponses, MovePracticeErrors, ThrowOnError>({
 		responseTransformer: movePracticeResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/group",
 		...options,
 		headers: {

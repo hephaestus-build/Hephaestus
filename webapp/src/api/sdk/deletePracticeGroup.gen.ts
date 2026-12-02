@@ -17,7 +17,13 @@ export const deletePracticeGroup = <ThrowOnError extends boolean = false>(
 		DeletePracticeGroupErrors,
 		ThrowOnError
 	>({
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/workspaces/{workspaceSlug}/practice-groups/{groupSlug}",
 		...options,
 	});

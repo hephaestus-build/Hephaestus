@@ -24,7 +24,13 @@ export const revokeSupportShare = <ThrowOnError extends boolean = false>(
 		ThrowOnError
 	>({
 		responseTransformer: revokeSupportShareResponseTransformer,
-		security: [{ scheme: "bearer", type: "http" }],
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
 		url: "/user/support-shares/{shareId}",
 		...options,
 	});
