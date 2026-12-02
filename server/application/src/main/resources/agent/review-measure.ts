@@ -205,8 +205,14 @@ export const measureReview: KindRunner = async (run): Promise<RunOutcome> => {
 	}
 	const env = measureEnvironment(run, context);
 	const credential = (run.gateway.headers.authorization ?? "").replace(/^Bearer /u, "");
-	// A sandbox also serves its review's next attempt. Each attempt's /workspace starts from its own captured workspace,
-	// never from what an earlier attempt extracted or wrote there.
+	// A sandbox also serves its review's next attempt. A command of an earlier attempt can outlive it and change the
+	// programs that this attempt runs with the token. The driver is the container's first process, so a signal to -1
+	// reaches every other process in the sandbox. Elsewhere, as in a test, it would reach every process of the user.
+	if (process.pid === 1) {
+		process.kill(-1, "SIGKILL");
+	}
+	// Each attempt's /workspace starts from its own captured workspace, never from what an earlier attempt extracted or
+	// wrote there.
 	await emptyDirectory(VOLUME);
 	if (!existsSync(SDK_LINK)) {
 		symlinkSync(`${PI_SDK}/node_modules`, SDK_LINK);

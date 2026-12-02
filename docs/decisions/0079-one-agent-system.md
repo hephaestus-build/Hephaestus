@@ -804,5 +804,13 @@ Every tool is a descendant of the processes that hold the token. So the token ca
 1. The claim can pass the token only as an environment variable. The image's entrypoint (`sandbox-entry.sh`) removes it from the environment and gives it to the driver on standard input before Node starts.
 2. The driver gives the token to each program of a review (`gateway-init`, `gateway-run`, the runner) on that program's standard input. No process holds it in its environment.
 3. Each process that holds the token runs with `--disable-sigusr1`. Otherwise a signal from a tool opens the Node.js inspector, which reads the process's memory.
+4. No process that holds the token runs code that a tool can write after the process starts.
+   The runner reads its workers' code once, at its start.
+   Before an attempt, the review kind stops every other process in the sandbox.
+   So a command of an earlier attempt cannot change the programs of the next one.
+5. The entrypoint sets the core file size to 0, so no process that holds the token leaves a core file.
+
+Under runc, the node sets the Yama ptrace scope, and the admin guide requires 1 or higher ([The sandbox token](../admin/sandboxes.mdx#the-sandbox-token)).
+The driver does not refuse a lower scope: the local k3d clusters on Docker Desktop have no Yama, and their sandboxes must still run.
 
 `tool-environment.spec.ts` and the sandbox security replay run a tool that reads every process environment that it can, and that signals the runner to open its inspector. Neither finds the token.

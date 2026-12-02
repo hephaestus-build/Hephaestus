@@ -5,6 +5,8 @@
 # token on standard input (pi-agent-sandbox.ts `takeCredential`). Without --disable-sigusr1, a signal from a tool would
 # open the driver's inspector.
 set -eu
+# A core file of a process that holds the token would hold the token too, readable by every process of the user.
+ulimit -c 0
 exec env -u HEPHAESTUS_SANDBOX_TOKEN node --disable-sigusr1 /opt/pi-sdk/driver.js <<TOKEN
 ${HEPHAESTUS_SANDBOX_TOKEN}
 TOKEN
