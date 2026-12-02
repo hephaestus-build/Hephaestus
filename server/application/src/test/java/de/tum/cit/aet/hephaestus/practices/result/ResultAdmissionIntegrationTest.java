@@ -2323,10 +2323,11 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     /**
      * An event review left its practice to a newer requested review as {@code REPLACED}. When the requested review ends
-     * without measuring it, the practice is owed the follow-up that the event review would have asked for.
+     * without measuring it, the practice is owed the follow-up that the event review would have asked for: also when the
+     * requested review failed, or withheld it because the review settings changed.
      */
     @ParameterizedTest
-    @CsvSource({"WITHHELD, 1", "CANCELLED, 1", "JUDGED, 0"})
+    @CsvSource({"WITHHELD, 1", "CANCELLED, 1", "STALE_ROLLOUT_REVISION, 1", "FAILED, 1", "JUDGED, 0"})
     void shouldOweAReplacedPracticeItsFollowUpWhenTheRequestedReviewThatTookItOverDoesNotMeasureIt(
             String ending, int expectedFollowUps) {
         String version = "item-version-" + UUID.randomUUID();
@@ -2352,6 +2353,11 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 assertThat(service.cancel(workspace, requested.review().getId()))
                         .isTrue();
             }
+            case "STALE_ROLLOUT_REVISION" -> {
+                withholdEveryPractice(requested, "STALE_ROLLOUT_REVISION");
+                endWith(requested, ReviewStatus.PARTIAL, ReviewStopReason.STALE_ROLLOUT_REVISION);
+            }
+            case "FAILED" -> endWith(requested, ReviewStatus.FAILED, ReviewStopReason.PREPARATION_FAILED);
             default -> close(requested);
         }
 
@@ -2424,6 +2430,34 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         close(owing);
 
         assertThat(followUps(version)).isEmpty();
+    }
+
+    /** An event review that fails on its own handed nothing over, so its failure owes no follow-up. */
+    @Test
+    void shouldAskForNoFollowUpWhenAnEventReviewThatTookNothingOverFails() {
+        String version = "item-version-" + UUID.randomUUID();
+        UUID occasion = occasionAt(version);
+        var failed = admissions.pending(scenario, Instant.now(), scenarioAccountId, version);
+        jdbcTemplate.update(
+                "UPDATE review SET origin='EVENT', requested_by_id=NULL, event_id=? WHERE id=?",
+                occasion,
+                failed.review().getId());
+
+        endWith(failed, ReviewStatus.FAILED, ReviewStopReason.PREPARATION_FAILED);
+
+        assertThat(followUps(version)).isEmpty();
+        assertThat(memberRows.lastWithheldPracticeIds(
+                        scenario.workspace().getId(), scenario.item().getId(), ReviewWithholdings.CARRIED))
+                .doesNotContain(scenario.practice().getId());
+    }
+
+    private void endWith(ReviewAdmissionData.Pending pending, ReviewStatus status, ReviewStopReason reason) {
+        settle(pending);
+        service.complete(
+                scenario.workspace().getId(),
+                pending.review().getId(),
+                new ReviewCompletion(
+                        status, reason, Instant.now(), pending.review().getOrderedAt()));
     }
 
     /** Ends the review at its deadline, so that every practice it did not measure is withheld as {@code NOT_RUN}. */

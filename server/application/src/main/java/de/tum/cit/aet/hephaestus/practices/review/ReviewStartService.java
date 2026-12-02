@@ -73,15 +73,15 @@ public class ReviewStartService implements ReviewStart {
     // A person's request stays. Only a newer waiting occasion with changed readable sources replaces an event review.
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean replaceByNewerOccasion(long workspaceId, UUID reviewId) {
+    public @Nullable ReviewStopReason replaceByNewerOccasion(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         if (review.getStatus() != ReviewStatus.QUEUED
                 || review.getChecks().has("startedAt")
                 || review.getKind() != ReviewKind.ITEM
                 || review.getOrigin() != ReviewOrigin.EVENT
-                || review.isCancelRequested()) return false;
+                || review.isCancelRequested()) return null;
         var kind = items.find(workspaceId, review.getItemId()).map(ItemRef::kind);
-        if (kind.isEmpty()) return false;
+        if (kind.isEmpty()) return null;
         var newer = events.open(workspaceId, review.getItemId()).stream()
                 .filter(waiting -> waiting.itemVersion() != null
                         && waiting.occurredAt().isAfter(review.getOrderedAt())
@@ -90,9 +90,16 @@ public class ReviewStartService implements ReviewStart {
                                 .joinsWindow())
                 .map(ItemEventService.Open::name)
                 .toList();
-        if (newer.isEmpty() || membership.capturedCurrentness(workspaceId, reviewId) != Currentness.STALE) return false;
-        closure.replace(review, kind.orElseThrow(), newer, clock.instant());
-        return true;
+        if (newer.isEmpty() || membership.capturedCurrentness(workspaceId, reviewId) != Currentness.STALE) return null;
+        return closure.replace(review, kind.orElseThrow(), newer, clock.instant());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public @Nullable ReviewStopReason stopReason(long workspaceId, UUID reviewId) {
+        return reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
+                .map(Review::getStopReason)
+                .orElse(null);
     }
 
     @Override

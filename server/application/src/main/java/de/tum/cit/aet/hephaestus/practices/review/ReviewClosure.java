@@ -71,8 +71,11 @@ class ReviewClosure {
      * occasions leave out until a milestone is not replaced, since no newer review measures it: its own sources moved,
      * and the next readiness edge that it is owed at, or the next milestone, selects it again. When that holds for every
      * practice, nothing replaces the review either.
+     *
+     * @return the review's stop reason: {@code REPLACED}, or {@code SOURCES_MOVED} when every practice waits for a
+     *     milestone
      */
-    void replace(Review review, ItemKind kind, Collection<ItemEventName> newer, Instant at) {
+    ReviewStopReason replace(Review review, ItemKind kind, Collection<ItemEventName> newer, Instant at) {
         long workspace = review.getWorkspaceId();
         var stop = ReviewStopReason.REPLACED;
         if (offMilestones.continuing(kind, newer)) {
@@ -104,6 +107,7 @@ class ReviewClosure {
                 stop = ReviewStopReason.SOURCES_MOVED;
         }
         close(review, ReviewStatus.CANCELLED, stop, at);
+        return stop;
     }
 
     /**

@@ -100,7 +100,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         double before = ended("cancelled", "replaced");
 
         var replaced = transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review.getId()));
-        assertThat(replaced).isTrue();
+        assertThat(replaced).isEqualTo(ReviewStopReason.REPLACED);
 
         assertThat(jdbc.queryForObject(
                         "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
@@ -122,7 +122,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 .containsExactly("WITHHELD/REPLACED");
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
         var replacedAgain = transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review.getId()));
-        assertThat(replacedAgain).isFalse();
+        assertThat(replacedAgain).isNull();
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
     }
 

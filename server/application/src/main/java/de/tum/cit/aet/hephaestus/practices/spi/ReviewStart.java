@@ -28,9 +28,17 @@ public interface ReviewStart {
      * milestone ends as {@code SOURCES_MOVED} instead, and the review too when that holds for each of its practices.
      * The caller's transaction holds the parent's lock and must cancel the job in the same commit.
      *
-     * @return whether the review ended here
+     * @return the review's stop reason when it ended here ({@code REPLACED} or {@code SOURCES_MOVED}), or null
      */
-    boolean replaceByNewerOccasion(long workspaceId, UUID reviewId);
+    @Nullable
+    ReviewStopReason replaceByNewerOccasion(long workspaceId, UUID reviewId);
+
+    /**
+     * The stop reason that the review recorded when it ended, read under the parent's lock, or null while it has none.
+     * A job that finds its review ended takes the job reason of that stop.
+     */
+    @Nullable
+    ReviewStopReason stopReason(long workspaceId, UUID reviewId);
 
     /**
      * Ends a queued event review, before its claim spends a sandbox, when it is provably obsolete. The workspace's review

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import org.jspecify.annotations.Nullable;
+
 public enum ReviewJobCancellationReason {
     DRAIN_GRACEFUL,
     DRAIN_IMMEDIATE,
@@ -21,6 +24,23 @@ public enum ReviewJobCancellationReason {
     TEAM_AI_NOT_PERMITTED,
     /** The workspace's review settings changed while the review waited. */
     STALE_ROLLOUT_REVISION,
-    /** The job's review was cancelled or ended before the job ran, for a reason that the review records. */
-    REVIEW_ENDED
+    /** A newer occasion replaced the review, and every practice of it waits for a milestone that the occasion is not. */
+    SOURCES_MOVED,
+    /** The job's review ended before the job ran, for a reason that has no job reason of its own. */
+    REVIEW_ENDED;
+
+    /**
+     * The job reason for a review that ended before its job ran: a person's cancellation, a replacement, moved sources and
+     * changed review settings each keep their own; any other or no recorded stop is {@link #REVIEW_ENDED}.
+     */
+    public static ReviewJobCancellationReason forEndedReview(@Nullable ReviewStopReason stop) {
+        if (stop == null) return REVIEW_ENDED;
+        return switch (stop) {
+            case CANCELLED -> CANCELLED_BY_REQUESTER;
+            case REPLACED -> REPLACED;
+            case SOURCES_MOVED -> SOURCES_MOVED;
+            case STALE_ROLLOUT_REVISION -> STALE_ROLLOUT_REVISION;
+            default -> REVIEW_ENDED;
+        };
+    }
 }

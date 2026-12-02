@@ -3134,7 +3134,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private boolean replaced(long workspace, UUID review) {
-        return Boolean.TRUE.equals(transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review)));
+        return transactions.execute(ignored -> starts.replaceByNewerOccasion(workspace, review)) != null;
     }
 
     private long memberAccount(long workspace) {

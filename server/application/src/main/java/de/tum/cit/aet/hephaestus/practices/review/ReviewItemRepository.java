@@ -229,31 +229,48 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
     /**
      * Practices whose newest review of the item withheld them for one of {@code reasons}. A cancellation, for whatever
-     * reason, decides nothing about a practice, so the review before it does.
+     * reason, decides nothing about a practice, so the review before it does. A practice that an older review handed
+     * over as {@code REPLACED} stays owed when {@code reasons} carry {@code REPLACED} and the review that took it over
+     * failed, or withheld it because the review settings changed: neither measured it, and neither reason is carried on
+     * its own.
      */
     @Query(value = """
-        SELECT latest.practice_id FROM (
-          SELECT DISTINCT ON (m.practice_id) m.practice_id, m.state, m.reason FROM review_item m
-          JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
+        SELECT ranked.practice_id FROM (
+          SELECT m.practice_id, m.state, m.reason, r.status AS review_status,
+                 row_number() OVER newest AS newest_rank,
+                 lead(m.state) OVER newest AS before_state, lead(m.reason) OVER newest AS before_reason
+          FROM review_item m JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
           WHERE m.workspace_id=:workspaceId AND m.item_id=:itemId AND r.kind='ITEM' AND r.origin<>'TRIAL'
             AND m.reason IS DISTINCT FROM 'CANCELLED'
-          ORDER BY m.practice_id, r.created_at DESC, r.id DESC
-        ) latest WHERE latest.state='WITHHELD' AND latest.reason IN (:reasons)
+          WINDOW newest AS (PARTITION BY m.practice_id ORDER BY r.created_at DESC, r.id DESC)
+        ) ranked WHERE ranked.newest_rank=1 AND ranked.state='WITHHELD'
+          AND (ranked.reason IN (:reasons)
+            OR ((ranked.reason='STALE_ROLLOUT_REVISION' OR ranked.review_status='FAILED')
+              AND ranked.before_state='WITHHELD' AND ranked.before_reason='REPLACED'
+              AND ranked.before_reason IN (:reasons)))
         """, nativeQuery = true)
     List<Long> lastWithheldPracticeIds(long workspaceId, long itemId, Collection<String> reasons);
 
     /**
      * Practices whose newest review of the item, cancellations and trials aside, is at {@code version} and withheld them for one
-     * of {@code reasons}: what that version still owes.
+     * of {@code reasons}: what that version still owes. A practice handed over as {@code REPLACED} to a review at
+     * {@code version} that failed or withheld it because the review settings changed is owed as well, as in
+     * {@link #lastWithheldPracticeIds}.
      */
     @Query(value = """
-        SELECT latest.practice_id FROM (
-          SELECT DISTINCT ON (m.practice_id) m.practice_id, m.state, m.reason, r.item_version FROM review_item m
-          JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
+        SELECT ranked.practice_id FROM (
+          SELECT m.practice_id, m.state, m.reason, r.item_version, r.status AS review_status,
+                 row_number() OVER newest AS newest_rank,
+                 lead(m.state) OVER newest AS before_state, lead(m.reason) OVER newest AS before_reason
+          FROM review_item m JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
           WHERE m.workspace_id=:workspaceId AND m.item_id=:itemId AND r.kind='ITEM' AND r.origin<>'TRIAL'
             AND m.reason IS DISTINCT FROM 'CANCELLED'
-          ORDER BY m.practice_id, r.created_at DESC, r.id DESC
-        ) latest WHERE latest.state='WITHHELD' AND latest.reason IN (:reasons) AND latest.item_version=:version
+          WINDOW newest AS (PARTITION BY m.practice_id ORDER BY r.created_at DESC, r.id DESC)
+        ) ranked WHERE ranked.newest_rank=1 AND ranked.state='WITHHELD' AND ranked.item_version=:version
+          AND (ranked.reason IN (:reasons)
+            OR ((ranked.reason='STALE_ROLLOUT_REVISION' OR ranked.review_status='FAILED')
+              AND ranked.before_state='WITHHELD' AND ranked.before_reason='REPLACED'
+              AND ranked.before_reason IN (:reasons)))
         """, nativeQuery = true)
     List<Long> owedAtVersion(long workspaceId, long itemId, String version, Collection<String> reasons);
 
