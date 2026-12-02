@@ -86,7 +86,7 @@ Keep the callback URL registered at each provider when you upgrade.
 
 - `/api/user/**` serves the signed-in account. No public path carries an account ID.
 - Every public workspace operation names its workspace by the slug in its path. A new public shape also names a workspace by its slug.
-- `GET /api/workspaces` lists team workspaces only, for all of 1.x. A personal space is outside the public contract.
+- The workspace list holds team workspaces only, for all of 1.x. A personal space is outside the public contract.
 - A public workspace operation answers the slug of a personal space with the 404 of an unknown workspace.
 
 ### Posted links
