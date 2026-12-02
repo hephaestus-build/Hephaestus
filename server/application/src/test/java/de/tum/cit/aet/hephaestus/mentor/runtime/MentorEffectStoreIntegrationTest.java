@@ -98,7 +98,8 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnUnpromptedNoticeWithNoRequest() {
         long workspace = workspace();
         UUID request = slackRequest(workspace, member);
-        UUID notice = effect(workspace, person(member), null, "UNPROMPTED_NOTICE", "SLACK", "unprompted:" + member + ":1");
+        UUID notice =
+                effect(workspace, person(member), null, "UNPROMPTED_NOTICE", "SLACK", "unprompted:" + member + ":1");
 
         MentorEffect read = as(() -> owners.ofJob(member), () -> entityManager.find(MentorEffect.class, notice));
 
