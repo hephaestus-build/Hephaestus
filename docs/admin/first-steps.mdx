@@ -4,7 +4,8 @@ description: Configure the login provider and the first admin, sign in, connect 
 page_type: tutorial
 ---
 
-At the end of this tutorial, your instance has a first admin, a workspace with GitHub data, and a first practice review that you approved.
+At the end of this tutorial, your instance has a first admin and a workspace with GitHub data.
+You can read the first practice review and its withheld feedback.
 Do stages 1 and 2 before you install: the install pages tell you when.
 After the install, all three install paths continue at stage 3.
 
@@ -106,26 +107,20 @@ The one-host install, `small.yaml` and `cluster.yaml` turn them on. `dev.yaml` r
 ## 7. Run the first practice review
 
 A new instance starts in **Silent mode**.
-Sync and reviews can run, but outbound feedback is blocked.
-The procedure runs one review and lets you read its feedback before anyone else can.
+Sync and reviews can run while silent mode blocks feedback on the work.
 
 1. In the workspace, open **Administration → Practices → Practice setup**.
    Add at least one practice from the catalog.
 2. Under **Administration → Practices**, open **Review settings**.
 3. Under **Workspace default**, set **Feedback mode** to **Approve first**.
-   Each piece of feedback waits for your approval.
+   Use this mode for the first post after you turn off silent mode.
 4. Open **Automated review**, and turn on **Start practice reviews**.
    You can turn it on when the model that you assigned in [Connect an AI provider](#6-connect-an-ai-provider) is ready.
-5. Request a review, as [Request a review](/user/practice-reviews#request-a-review) describes.
-6. When the review finishes, open **Practices → Practice reviews**.
-   Its feedback is listed under **Needs you**, awaiting approval.
-   Nothing reaches the pull request before you approve it.
-7. Open the feedback, and read the problems behind it.
-8. Open **Instance administration → Instance settings**.
-9. Turn silent mode off.
-   This does not send the feedback that silent mode withheld.
-   [Silent mode](./instance-admin#silent-mode) describes the switch.
-10. Approve or reject the feedback.
+5. Turn on **Start requested reviews**. Follow [Turn on practice reviews](/user/practice-reviews#turn-on-practice-reviews) to save the settings.
+6. From **Activity**, [request a review](/user/activity#request-a-review) on your own open, ready pull request in a controlled repository.
+   Use one with a known problem that the practice checks.
+7. When the review finishes, follow [Prove silence, then turn off silent mode](./silent-deployment).
+   It shows where you read the observation and the withheld feedback, and how you verify the first post.
 
 ## Next steps
 
