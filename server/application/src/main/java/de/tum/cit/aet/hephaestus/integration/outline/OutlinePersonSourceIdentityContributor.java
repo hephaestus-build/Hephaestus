@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentEvents;
@@ -64,6 +66,21 @@ public class OutlinePersonSourceIdentityContributor implements PersonSourceIdent
                                                 .thenComparing(Source::team))
                                         .toList())));
         return new Selection(sourcesByWorkspace, complete);
+    }
+
+    @Override
+    public List<Source> identitySources(PersonScope person) {
+        return person.identities().stream()
+                .flatMap(identity -> providers
+                        .findById(identity.providerId())
+                        .filter(provider -> provider.type() == IdentityProviderType.OUTLINE)
+                        // The same canonical origin that a connection stores.
+                        .flatMap(provider -> ScmOrigin.of(provider.serverUrl()))
+                        .map(origin -> new Source(origin, identity.teamKey()))
+                        .stream())
+                .distinct()
+                .sorted(Comparator.comparing(Source::origin).thenComparing(Source::team))
+                .toList();
     }
 
     private List<OutlineDocumentRepository.PersonSourceDocument> matchingDocuments(PersonScope person) {

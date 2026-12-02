@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.outline.adapter.IntegrationOutlinePersonDataCatalog;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -48,6 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     private static final String SERVER = "https://outline-erasure.example.test";
     private static final String TEAM = "team-erasure";
+    private static final String COLLECTION = "collection";
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -60,6 +63,9 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineDocumentRepository documents;
+
+    @Autowired
+    private OutlineCollectionRepository collections;
 
     @Autowired
     private OutlineMirrorWriter mirror;
@@ -92,6 +98,13 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
                 new ConnectionConfig.OutlineConfig(SERVER, null, null, Set.of()));
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(outline);
+        var collection = new OutlineCollection();
+        collection.setWorkspaceId(workspace.getId());
+        collection.setConnectionId(connection.getId());
+        collection.setCollectionId(COLLECTION);
+        collection.setState(OutlineCollection.MirrorState.ENABLED);
+        collection.setSyncStatus(OutlineCollection.SyncStatus.PENDING);
+        collections.saveAndFlush(collection);
         providerId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, SERVER)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, SERVER)))
@@ -260,7 +273,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
             List<String> collaborators) {
         String documentId = UUID.randomUUID().toString();
         mirror.upsertDocument(workspace.getId(), connection.getId(), documentId, Instant.now(), doc -> {
-            doc.setCollectionId("collection");
+            doc.setCollectionId(COLLECTION);
             doc.setTitle("Release guide");
             doc.setSlug("release-guide");
             doc.setBodyMarkdown("Tag the release, then publish it.");

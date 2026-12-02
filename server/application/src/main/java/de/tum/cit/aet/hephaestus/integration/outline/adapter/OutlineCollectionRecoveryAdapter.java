@@ -25,6 +25,8 @@ class OutlineCollectionRecoveryAdapter implements RestoredCollectionErasures {
     @Override
     @Transactional
     public boolean eraseAgain(long workspaceId, long connectionId, String collectionId) {
+        // The registration before the documents, as the admin's erase takes them.
+        collections.lockForRemoval(workspaceId, connectionId, collectionId);
         long erased = documents.eraseCollection(workspaceId, connectionId, collectionId);
         var registration =
                 collections.findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId);

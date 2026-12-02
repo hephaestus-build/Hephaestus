@@ -46,8 +46,8 @@ public class OutlineMirrorWriter {
     /**
      * Upsert one mirrored document. See {@link OutlineMirrorTransactions#upsertDocument}.
      *
-     * @return the written or previously committed snapshot, or {@code null} when that row was erased
-     *         or a sync pass lost the optimistic-lock race twice
+     * @return the written or previously committed snapshot, or {@code null} when that row was erased, its collection
+     *         is not registered, or a sync pass lost the optimistic-lock race twice
      */
     public @Nullable OutlineDocumentSnapshot upsertDocument(
             long workspaceId,

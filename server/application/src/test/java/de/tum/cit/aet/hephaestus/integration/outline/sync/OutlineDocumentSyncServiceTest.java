@@ -113,6 +113,10 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 new OutlineProperties.Sync(exportBudget),
                 new OutlineProperties.Cache(cacheMaxSizeMb),
                 Duration.ofDays(30));
+        // Every collection these tests write into is registered.
+        lenient()
+                .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
+                .thenReturn(Optional.of(1L));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(

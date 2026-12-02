@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.outline.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -100,6 +101,10 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         OutlineProperties properties = new OutlineProperties(
                 new OutlineProperties.Sync(100), new OutlineProperties.Cache(200), Duration.ofDays(30));
         OutlineRosterIdentityResolver people = mock(OutlineRosterIdentityResolver.class);
+        // Every collection these tests write into is registered.
+        lenient()
+                .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
+                .thenReturn(Optional.of(1L));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(

@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -49,7 +48,6 @@ import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -270,9 +268,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationTurnService conversationTurns;
-
-    @Autowired
-    private ConversationTurnContextStore turnContext;
 
     @Autowired
     private ReviewJobRepository agentJobRepository;
@@ -2570,12 +2565,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var turn = claims.claimNext().orElseThrow();
         assertThat(turn.getId()).isEqualTo(submitted.turn().getId());
         UUID runId = Objects.requireNonNull(turn.getRunId());
-        turnContext.recordOutlineContext(
-                workspaceId,
-                turn.getId(),
-                turn.getAttempt(),
-                runId,
-                List.of(new OutlinePersonCopyScope.Source("https://unrelated-outline.example.test", "other-team")));
+        // A turn from before documents were bound to their basis: it names only the instance and team it could read.
+        jdbc.update(
+                "UPDATE conversation_turn SET outline_context = CAST(? AS jsonb) WHERE id = ?",
+                "[{\"origin\":\"https://unrelated-outline.example.test\",\"team\":\"other-team\"}]",
+                turn.getId());
         conversationTurns.end(
                 workspaceId,
                 turn.getId(),

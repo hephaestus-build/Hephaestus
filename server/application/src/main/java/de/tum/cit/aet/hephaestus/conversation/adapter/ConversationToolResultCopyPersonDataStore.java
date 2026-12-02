@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.conversation.BasisSourceEdge;
+import de.tum.cit.aet.hephaestus.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
@@ -24,6 +26,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -36,8 +39,12 @@ import tools.jackson.databind.ObjectMapper;
  * any step of the erasure, it deletes the physical sandbox copies of those workspaces and of the person's personal space,
  * and a failed deletion stops the erasure until a retry deletes them.
  *
- * <p>Outline copies are selected by the exact instance and team recorded before a turn receives its context.
- * The selection freezes scope, not entries, so tool results written after the preview are redacted too.
+ * <p>Outline copies are selected by the documents the person wrote, edited or worked on: every entry of an attempt
+ * that opened the archive file holding one of them ({@link ConversationBasis#entriesThatReadSources}), erased entries
+ * too. A turn from before documents were bound to their basis names only the instance and team it could read
+ * ({@code conversation_turn.outline_context}). It is selected by the person's Outline identities, which a tombstone
+ * leaves, so its answers go even after the document is gone. The selection freezes scope, not entries, so entries
+ * written after the preview are redacted too.
  * This step runs last, after every step that erases a source that a context folder result ({@code read},
  * {@code bash}, {@code load_context}) reads. It holds the context fence of each workspace it selects and revokes their
  * turn sandboxes ({@link ConversationContextFence}), so a turn there either ended before the step selected, or cannot end
@@ -55,6 +62,17 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             UNION SELECT workspace_id FROM review_job WHERE id = ANY(:derivedJobs)
             """;
 
+    /**
+     * The turn {@code t} names one of the {@code :sources} in {@code outline_context}. A source without a team, from an
+     * identity of the whole instance, names every team of that instance. {@code LegacyOutlineContextRemovalTest} says
+     * when this selection can go.
+     */
+    private static final String NAMES_A_SOURCE = """
+            EXISTS (SELECT 1 FROM jsonb_array_elements(CAST(:sources AS jsonb)) AS k(value)
+                    WHERE t.outline_context @> jsonb_build_array(
+                        CASE WHEN k.value ->> 'team' = '' THEN k.value - 'team' ELSE k.value END))
+            """;
+
     private static final TypeReference<Set<UUID>> SANDBOX_IDS = new TypeReference<>() {};
     private static final TypeReference<List<OutlinePersonCopyScope.Source>> OUTLINE_SOURCES = new TypeReference<>() {};
 
@@ -66,6 +84,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
     private final Optional<OutlinePersonCopyScope> outline;
+    private final ConversationBasis basis;
 
     ConversationToolResultCopyPersonDataStore(
             NamedParameterJdbcTemplate jdbc,
@@ -75,7 +94,8 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             ConversationContextFence contextFence,
             ConversationSandboxCopies sandboxCopies,
             WorkspaceMemberships memberships,
-            Optional<OutlinePersonCopyScope> outline) {
+            Optional<OutlinePersonCopyScope> outline,
+            ConversationBasis basis) {
         super(
                 jdbc,
                 mapper,
@@ -94,6 +114,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         this.sandboxCopies = sandboxCopies;
         this.memberships = memberships;
         this.outline = outline;
+        this.basis = basis;
     }
 
     @Override
@@ -107,10 +128,10 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 SELECT person.workspace_id FROM (%s) person
                 WHERE person.workspace_id IS NOT NULL
                 """.formatted(PERSON_WORKSPACES), parameters(person, mapper), (rs, row) -> rs.getLong(1)));
-        Map<Long, List<OutlinePersonCopyScope.Source>> sources =
-                outline.map(source -> source.selectSources(person).sources()).orElseGet(Map::of);
+        Map<Long, List<OutlinePersonCopyScope.Source>> sources = legacySources(person);
         var found = new TreeSet<>(broad);
         found.addAll(sources.keySet());
+        found.addAll(documentWorkspaces(person));
         // The person's personal space too: no other person's conversation runs there, but its sandboxes hold the
         // person's own copies, and the space's erasure step relies on this store to delete them.
         if (person.accountId() != null) {
@@ -146,22 +167,15 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
     public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
         var copies = new HashMap<>(frozenCopies(selection));
         outline.ifPresent(source -> {
-            var current = source.selectSources(frozenScope);
-            if (!current.complete())
+            if (!source.selectSources(frozenScope).complete())
                 throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline documents");
-            Map<Long, List<OutlinePersonCopyScope.Source>> required = current.sources();
-            if (!frozenScope.outlineDocumentIds().isEmpty()
-                    && selection.rows().stream()
-                            .allMatch(row -> outlineSources(row).isEmpty()))
-                throw new PersonDataSelectionIncomplete("The frozen erasure has no Outline copy sources");
+            Map<Long, List<OutlinePersonCopyScope.Source>> required = legacySources(frozenScope);
             for (var row : perWorkspace(selection)) {
-                long workspaceId = workspace(row);
-                var sources = outlineSources(row);
-                if (!sources.containsAll(required.getOrDefault(workspaceId, List.of())))
+                if (!outlineSources(row).containsAll(required.getOrDefault(workspace(row), List.of())))
                     throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline copy sources");
-                if (!sources.isEmpty()) requireCopyProvenance(workspaceId, frozenScope);
             }
-            if (!copies.keySet().containsAll(required.keySet()))
+            if (!copies.keySet().containsAll(required.keySet())
+                    || !copies.keySet().containsAll(documentWorkspaces(frozenScope)))
                 throw new PersonDataSelectionIncomplete("The frozen erasure is missing Outline copy workspaces");
         });
         if (frozenScope.accountId() != null)
@@ -219,24 +233,43 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 mapper.readValue(row.columns().getOrDefault("outline_sources", "[]"), OUTLINE_SOURCES));
     }
 
-    private void requireCopyProvenance(long workspaceId, PersonScope scope) {
-        Boolean unknown = jdbc.queryForObject(
+    /**
+     * The workspaces where a turn from before documents were bound to their basis could read one of the person's Outline
+     * instances and teams, with those sources. Such a turn names them in {@code outline_context}.
+     */
+    private Map<Long, List<OutlinePersonCopyScope.Source>> legacySources(PersonScope person) {
+        List<OutlinePersonCopyScope.Source> identities =
+                outline.map(source -> source.identitySources(person)).orElseGet(List::of);
+        if (identities.isEmpty()) return Map.of();
+        List<Long> workspaces = jdbc.query(
                 """
-                SELECT EXISTS(
-                  SELECT 1 FROM conversation_entry e
-                  LEFT JOIN conversation_turn t ON t.id=e.turn_id AND t.workspace_id=e.workspace_id
-                  WHERE e.workspace_id=:workspaceId AND e.redacted_at IS NULL AND %s
-                    AND e.account_id<>:erasedAccountId
-                    AND t.outline_context IS NULL)
-                """.formatted(ConversationEntryRepository.COPIES_PERSON_DATA),
+                SELECT DISTINCT t.workspace_id FROM conversation_turn t WHERE %s
+                """.formatted(NAMES_A_SOURCE),
+                Map.of("sources", mapper.writeValueAsString(identities)),
+                (rs, row) -> rs.getLong(1));
+        return workspaces.stream().collect(Collectors.toMap(workspace -> workspace, workspace -> identities));
+    }
+
+    /**
+     * The workspaces of the person's Outline documents, and those where an attempt bound one to its basis. A workspace
+     * whose turns have not read a document yet is selected too: a turn there can bind it before the step holds the fence.
+     * A tombstoned document is no longer the person's, and its tombstone already erased the attempts that read it.
+     */
+    private Set<Long> documentWorkspaces(PersonScope person) {
+        Set<Long> found = new TreeSet<>(
+                outline.map(source -> source.selectSources(person).sources().keySet())
+                        .orElseGet(Set::of));
+        if (person.outlineDocumentIds().isEmpty()) return found;
+        found.addAll(jdbc.query(
+                """
+                SELECT DISTINCT workspace_id FROM basis_source_edge
+                WHERE source_kind = 'OUTLINE_DOCUMENT' AND source_id = ANY(:documents)
+                """,
                 Map.of(
-                        "workspaceId",
-                        workspaceId,
-                        "erasedAccountId",
-                        Objects.requireNonNullElse(scope.accountId(), -1L)),
-                Boolean.class);
-        if (Boolean.TRUE.equals(unknown))
-            throw new IllegalStateException("Outline conversation copies have no recorded source");
+                        "documents",
+                        new SqlArrayValue("bigint", person.outlineDocumentIds().toArray())),
+                (rs, row) -> rs.getLong(1)));
+        return found;
     }
 
     /**
@@ -263,17 +296,18 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                         (rs, index) -> Objects.requireNonNull(rs.getObject(1, UUID.class)));
                 redaction.redactWithDerived(toolResults);
             }
+            // The attempts that opened a file holding one of the person's documents, with what derives from them.
+            redaction.redactWithReaders(basis.entriesThatReadSources(
+                    workspaceId, BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, frozenScope.outlineDocumentIds()));
             if (!sources.isEmpty()) {
-                requireCopyProvenance(workspaceId, frozenScope);
                 var affected = jdbc.query(
                         """
                     SELECT e.id FROM conversation_entry e
                     JOIN conversation_turn t ON t.id=e.turn_id AND t.workspace_id=e.workspace_id
                     WHERE e.workspace_id=:workspaceId AND e.redacted_at IS NULL
                       AND (e.kind IN ('ANSWER','DIGEST','SYSTEM') OR (%s))
-                      AND EXISTS (SELECT 1 FROM jsonb_array_elements(CAST(:sources AS jsonb)) AS k(value)
-                                  WHERE t.outline_context @> jsonb_build_array(k.value))
-                    """.formatted(ConversationEntryRepository.COPIES_PERSON_DATA),
+                      AND %s
+                    """.formatted(ConversationEntryRepository.COPIES_PERSON_DATA, NAMES_A_SOURCE),
                         Map.of("workspaceId", workspaceId, "sources", mapper.writeValueAsString(sources)),
                         (rs, index) -> Objects.requireNonNull(rs.getObject(1, UUID.class)));
                 // The exact turns name what read the source, so only their basis readers go with them, and no

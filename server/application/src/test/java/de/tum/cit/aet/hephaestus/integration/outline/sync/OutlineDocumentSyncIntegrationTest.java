@@ -42,14 +42,22 @@ import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRep
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -293,6 +301,117 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                         .isNull());
         assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_ONE))
                 .isEmpty();
+    }
+
+    /**
+     * G2: a removal that already locked and erased the collection's documents holds its registration. A sync write of a
+     * new document of that collection waits for it, then finds no registration and writes nothing. Before, the write
+     * committed beside the removal and left a row that no reconcile visits.
+     */
+    @Test
+    void shouldWriteNoDocumentIntoACollectionThatARunningRemovalErases() throws Exception {
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        CompletableFuture<Void> removal = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            long registration = collectionRepository
+                    .lockForRemoval(workspaceId, connectionId, COLLECTION_ID)
+                    .orElseThrow();
+            documentErasure.eraseCollection(workspaceId, connectionId, COLLECTION_ID);
+            collectionRepository.deleteById(registration);
+            collectionRepository.flush();
+            held.countDown();
+            await(release);
+        }));
+        await(held);
+        CompletableFuture<@Nullable OutlineDocumentSnapshot> write = CompletableFuture.supplyAsync(
+                () -> mirrorWriter.upsertDocument(workspaceId, connectionId, DOC_TWO, T1, document -> {
+                    document.setCollectionId(COLLECTION_ID);
+                    document.setTitle("Written during the removal");
+                }));
+        awaitRowLockWait();
+
+        release.countDown();
+        removal.get(30, TimeUnit.SECONDS);
+
+        assertThat(write.get(30, TimeUnit.SECONDS)).isNull();
+        assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_TWO))
+                .isEmpty();
+    }
+
+    /**
+     * G2 for a document the mirror already holds: the write changes the row in memory, then waits on the registration,
+     * not on the row. It then writes nothing. A flush before the share would lock the row first and wait on the removal
+     * that holds it.
+     */
+    @Test
+    void shouldSkipAnExistingDocumentOfACollectionThatARunningRemovalErases() throws Exception {
+        mirrorWriter.upsertDocument(workspaceId, connectionId, DOC_ONE, T1, document -> {
+            document.setCollectionId(COLLECTION_ID);
+            document.setTitle("Mirrored before the removal");
+            document.setOutlineUpdatedAt(T1);
+        });
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        CompletableFuture<Void> removal = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            long registration = collectionRepository
+                    .lockForRemoval(workspaceId, connectionId, COLLECTION_ID)
+                    .orElseThrow();
+            documentErasure.eraseCollection(workspaceId, connectionId, COLLECTION_ID);
+            collectionRepository.deleteById(registration);
+            collectionRepository.flush();
+            held.countDown();
+            await(release);
+        }));
+        await(held);
+        CompletableFuture<@Nullable OutlineDocumentSnapshot> write = CompletableFuture.supplyAsync(
+                () -> mirrorWriter.upsertDocument(workspaceId, connectionId, DOC_ONE, T2, document -> {
+                    document.setCollectionId(COLLECTION_ID);
+                    document.setTitle("Changed during the removal");
+                    document.setOutlineUpdatedAt(T2);
+                }));
+        awaitRowLockWait();
+
+        release.countDown();
+        removal.get(30, TimeUnit.SECONDS);
+
+        assertThat(write.get(30, TimeUnit.SECONDS)).isNull();
+        assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_ONE))
+                .isEmpty();
+    }
+
+    /** A document of a collection that is not registered is not mirrored. */
+    @Test
+    void shouldWriteNoDocumentOfAnUnregisteredCollection() {
+        assertThat(mirrorWriter.upsertDocument(workspaceId, connectionId, DOC_TWO, T1, document -> {
+                    document.setCollectionId("col-unregistered");
+                    document.setTitle("Not mirrored");
+                }))
+                .isNull();
+        assertThat(documentRepository.findSnapshotByDocumentId(workspaceId, connectionId, DOC_TWO))
+                .isEmpty();
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("The latch timed out");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
+    }
+
+    /** Waits until a backend waits on a row lock to share a collection registration. */
+    private void awaitRowLockWait() {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(30))
+                .until(() -> Objects.requireNonNullElse(
+                                eventJdbc.queryForObject(
+                                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                                                + " AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'"
+                                                + " AND query LIKE '%outline_collection%'",
+                                        Integer.class),
+                                0)
+                        > 0);
     }
 
     private void stubCollection(List<String> docIds, Instant docOneUpdatedAt, Instant docTwoUpdatedAt) {

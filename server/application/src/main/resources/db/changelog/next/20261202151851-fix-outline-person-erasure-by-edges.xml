@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796165082335-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="conversation_turn" columnName="outline_context"/>
+            <columnExists tableName="connection" columnName="outline_origin"/>
+            <columnExists tableName="connection" columnName="instance_key"/>
+            <columnExists tableName="conversation_entry" columnName="payload"/>
+        </preConditions>
+        <comment>Wrong rows: a conversation turn from before v1.0.0-rc.20 holds tool results that can copy Outline documents (read, bash, load_context, fetch_context), and no outline_context. A person's erasure selects such a turn by the Outline instance and team in outline_context, because no document row binds it, so the erasure cannot find it and the earlier release refused the erasure instead. Nothing writes these rows again: the server no longer writes outline_context, and new turns bind their documents to their basis. The step sets outline_context to every Outline (origin, team) of the turn's workspace. A connection without a team key names the team as an empty string, as the earlier release recorded it. A workspace without an Outline connection has nothing to set; its Outline content went with the disconnect. A redacted tool result counts too, because the turn's answers can still hold what it read. The earlier release reads these rows the same way.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE public.conversation_turn t
+   SET outline_context = s.sources
+  FROM (SELECT c.workspace_id,
+               jsonb_agg(DISTINCT jsonb_build_object('origin', c.outline_origin, 'team', COALESCE(c.instance_key, ''))) AS sources
+          FROM public.connection c
+         WHERE c.kind = 'OUTLINE' AND c.outline_origin IS NOT NULL
+         GROUP BY c.workspace_id) s
+ WHERE t.workspace_id = s.workspace_id
+   AND t.outline_context IS NULL
+   AND EXISTS (SELECT 1 FROM public.conversation_entry e
+                WHERE e.workspace_id = t.workspace_id AND e.turn_id = t.id AND e.kind = 'TOOL_RESULT'
+                  AND e.payload -> 'message' ->> 'toolName' IN ('read', 'bash', 'load_context', 'fetch_context'));
+        ]]></sql>
+        <rollback><stop>This step cannot tell the turns it set from turns that recorded their own outline_context, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>
