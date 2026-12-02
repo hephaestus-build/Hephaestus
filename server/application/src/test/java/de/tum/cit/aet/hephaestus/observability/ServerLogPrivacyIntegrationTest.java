@@ -34,6 +34,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -114,9 +115,18 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.marker").value(responseMarker));
 
+            // A ResponseEntity return takes another body processor than a bare body, with its own logger.
+            String entityMarker = "mvc-entity-canary";
+            String entityResponseMarker = entityMarker.toUpperCase(Locale.ROOT);
+            mvc.perform(post("/log-privacy-probe-entity")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"marker\":\"" + entityMarker + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.marker").value(entityResponseMarker));
+
             assertThat(output.getOut())
                     .contains("Mapped to " + PrivacyProbeController.class.getName() + "#roundTrip(")
-                    .doesNotContain(requestMarker, responseMarker);
+                    .doesNotContain(requestMarker, responseMarker, entityMarker, entityResponseMarker);
         } finally {
             springWeb.setLevel(previous);
         }
@@ -131,6 +141,11 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
         @PostMapping("/log-privacy-probe")
         BodyDTO roundTrip(@RequestBody BodyDTO request) {
             return new BodyDTO(request.marker().toUpperCase(Locale.ROOT));
+        }
+
+        @PostMapping("/log-privacy-probe-entity")
+        ResponseEntity<BodyDTO> roundTripEntity(@RequestBody BodyDTO request) {
+            return ResponseEntity.ok(new BodyDTO(request.marker().toUpperCase(Locale.ROOT)));
         }
     }
 
