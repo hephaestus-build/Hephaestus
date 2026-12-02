@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.web;
 
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.conversation.ConversationDTO;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerNotifications;
 import de.tum.cit.aet.hephaestus.conversation.ConversationReadDTO;
@@ -381,8 +382,17 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private void snapshot(Stream stream) {
         if (!stream.closed.get()) {
-            var conversation =
-                    owned(stream.accountId, () -> timeline.conversation(stream.workspaceId, stream.accountId));
+            ConversationDTO conversation;
+            try {
+                conversation =
+                        owned(stream.accountId, () -> timeline.conversation(stream.workspaceId, stream.accountId));
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "Could not read a Hephaestus conversation snapshot ({})",
+                        failure.getClass().getSimpleName());
+                close(stream);
+                return;
+            }
             send(stream, event(SNAPSHOT, conversation, conversation.scopeEpoch()));
         }
     }
