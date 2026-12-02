@@ -238,10 +238,33 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
         badRequest(post(token, createBody(UUID.randomUUID(), false, "FUNDAY", "09:00", BERLIN)));
         badRequest(post(token, createBody(UUID.randomUUID(), false, "MONDAY", "9:00", BERLIN)));
         badRequest(post(token, createBody(UUID.randomUUID(), false, "MONDAY", "24:00", BERLIN)));
-        var unknownState = new LinkedHashMap<String, Object>();
+        var unknownState = new LinkedHashMap<String, @Nullable Object>();
         unknownState.put("state", "SNOOZED");
         unknownState.put("revision", 1);
         badRequest(patch(token, created.id(), unknownState));
+        assertThat(list(token)).containsExactly(created);
+    }
+
+    /** A required choice or revision that is missing or null is a bad request, never a default. */
+    @Test
+    void shouldRefuseACreateWithoutAboutGoalAndAnUpdateWithoutRevision() {
+        String token = token(signup());
+        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+
+        var noChoice = createBody(UUID.randomUUID(), false, "MONDAY", "09:00", BERLIN);
+        noChoice.remove("aboutGoal");
+        badRequest(post(token, noChoice));
+        var nullChoice = createBody(UUID.randomUUID(), false, "MONDAY", "09:00", BERLIN);
+        nullChoice.put("aboutGoal", null);
+        badRequest(post(token, nullChoice));
+
+        var noRevision = body(CheckInState.STOPPED, created.revision(), null, null, null);
+        noRevision.remove("revision");
+        badRequest(patch(token, created.id(), noRevision));
+        var nullRevision = body(CheckInState.STOPPED, created.revision(), null, null, null);
+        nullRevision.put("revision", null);
+        badRequest(patch(token, created.id(), nullRevision));
+
         assertThat(list(token)).containsExactly(created);
     }
 
@@ -319,7 +342,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
                 .getResponseBody());
     }
 
-    private WebTestClient.ResponseSpec post(String token, Map<String, Object> body) {
+    private WebTestClient.ResponseSpec post(String token, Map<String, @Nullable Object> body) {
         return client.post()
                 .uri(CHECK_INS)
                 .headers(headers -> headers.setBearerAuth(token))
@@ -327,7 +350,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
                 .exchange();
     }
 
-    private WebTestClient.ResponseSpec patch(String token, UUID id, Map<String, Object> body) {
+    private WebTestClient.ResponseSpec patch(String token, UUID id, Map<String, @Nullable Object> body) {
         return client.patch()
                 .uri(CHECK_INS + "/" + id)
                 .headers(headers -> headers.setBearerAuth(token))
@@ -335,9 +358,9 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
                 .exchange();
     }
 
-    private static Map<String, Object> createBody(
+    private static Map<String, @Nullable Object> createBody(
             UUID request, boolean aboutGoal, String weekday, String localTime, String zone) {
-        var body = new LinkedHashMap<String, Object>();
+        var body = new LinkedHashMap<String, @Nullable Object>();
         body.put("requestId", request.toString());
         body.put("aboutGoal", aboutGoal);
         body.put("weekday", weekday);
@@ -347,13 +370,13 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     /** An update body; a schedule field that is null is left out. */
-    private static Map<String, Object> body(
+    private static Map<String, @Nullable Object> body(
             CheckInState state,
             long revision,
             @Nullable DayOfWeek weekday,
             @Nullable String localTime,
             @Nullable String zone) {
-        var body = new LinkedHashMap<String, Object>();
+        var body = new LinkedHashMap<String, @Nullable Object>();
         body.put("state", state.name());
         body.put("revision", revision);
         if (weekday != null) body.put("weekday", weekday.name());
