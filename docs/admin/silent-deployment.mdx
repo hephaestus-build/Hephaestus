@@ -1,41 +1,49 @@
 ---
 title: Prove silence, then turn off silent mode
-description: After an install, upgrade or restore with silent mode on, prove that the instance sends nothing, then turn silent mode off.
+description: After an install, upgrade or restore, verify that silent mode blocks delivery, then turn it off and verify a controlled post.
 page_type: how-to
 ---
 
 Prove silence when a new instance, a release or a restored database must show that it works before it writes to people.
 Silent mode stops new writes to GitHub, GitLab and Slack, and all email ([Contain an incident](./contain-an-incident) lists what it does not stop).
-Reviews still run, so a test review shows the feedback that the instance would send.
+Reviews still run, and the workspace records their observations and withheld feedback.
 
 ## Before you start
 
-- You are an instance admin.
+- You are an instance admin. A workspace admin or owner reads the reviews and approves feedback in the test workspace.
 - Silent mode is on, and you read it back after the deployment:
   - A new instance starts with silent mode on.
   - For an upgrade, you turned it on before the upgrade, as [Upgrade the release](./upgrade#upgrade-the-host) describes.
   - For a restore, you turned it on in the database before the server started, as [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
-- You have a controlled repository, and a controlled Slack channel if you use Slack, for test reviews.
+- You have a controlled repository in the review scope. If you use Slack, you also have a controlled channel.
+- The workspace permits reviews and [sending feedback](/user/practice-reviews#control-when-feedback-reaches-the-work). The author permits AI review and feedback on their work.
 
 ## Prove silence
 
 1. Open **Instance administration → Instance settings**.
    The **Silent mode** card shows **On**.
-2. Start a few reviews on the controlled repository, and a conversation in the controlled Slack channel.
-3. Open each review in the web app.
+2. Use an open, ready pull request or merge request with a known problem that a practice checks.
+   Start a review on an occasion that the practice covers.
+   If a review already ran under these conditions with silent mode on, use that review.
+3. Optional: Start a conversation in the controlled Slack channel.
+4. Open **Administration → Practices → Practice reviews → Reviews** in the test workspace.
+   Open the completed review.
+5. Select the count under **Observations**.
+   Open the observation that records the problem.
+6. Return to the review. Select the withheld count under **Feedback**.
+   Open the **On GitHub** or **On GitLab** entry for the test item.
+   **State and history** shows **Withheld** with the reason **Silent mode was on for the whole instance.**
+7. On the provider, check that Hephaestus wrote no comment, review, reaction or Slack message.
+8. Read the capture failures, the queue age and the spend of the test reviews.
 
-   Its feedback on the work is withheld with the reason **Silent mode was on for the whole instance.**
-
-4. On the provider, check that Hephaestus wrote no comment, review, reaction or Slack message.
-5. Read the capture failures, the withheld feedback, the queue age and the spend of the test reviews.
-
-If a write is unexplained, a migration failed, or the spend is unexplained, keep silent mode on.
+If the test feedback shows a different state or reason, keep silent mode on.
+Also keep it on if a write is unexplained, a migration failed, or the spend is unexplained.
 Contain or roll back, as [Contain an incident](./contain-an-incident) and [Upgrade](./upgrade#rollback) describe.
 
 ## Turn off silent mode
 
 1. Check the review scope, the account consent and the feedback mode of each workspace.
-   For a first pilot, set the feedback mode to **Approve first** ([Feedback mode, review scope and delivery](/user/practice-reviews#feedback-mode)).
+   For a first pilot, set the test practice to **Approve first** ([Feedback mode](/user/practice-reviews#feedback-mode)).
 2. Open **Instance administration → Instance settings**.
 3. Select **Turn off silent mode…**.
 4. Enter `turn off`.
@@ -43,10 +51,25 @@ Contain or roll back, as [Contain an incident](./contain-an-incident) and [Upgra
 
 ## Check that it worked
 
-1. Open a review that ran while silent mode was on.
-   Its feedback stays withheld with the silent mode reason.
-2. Push a new change to the controlled repository.
-   Its review posts its feedback once, on the work.
+1. Reopen the withheld feedback from the test review.
+   It still shows **Withheld** with the same reason.
+2. Start a new eligible review on another controlled item with the same conditions as the first.
+   Use a problem that produces one summary and no line or file notes.
+
+### Approve first
+
+1. Open the new review under **Reviews**.
+   Select the **awaiting approval** count under **Feedback**.
+   Open the entry for the test item. Its state is **Awaiting approval**.
+2. Read the exact text of the test proposal under **What will be sent**.
+   Check on the provider for zero posts of this feedback before approval.
+3. Select **Approve for delivery**.
+   On the provider, check that the approved summary appears once on the test item.
+
+### Automatic
+
+On the provider, check that the summary appears once after the new eligible review passes all delivery checks.
+This mode sends the feedback without approval.
 
 ## Undo
 
