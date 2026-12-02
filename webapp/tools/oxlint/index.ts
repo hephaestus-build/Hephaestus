@@ -1,5 +1,6 @@
 import { definePlugin } from "@oxlint/plugins";
 
+import { confirmKeepsFocus } from "./rules/confirm-keeps-focus.ts";
 import { conversationCatalogCopy } from "./rules/conversation-catalog-copy.ts";
 import { focusOutlineInForcedColors } from "./rules/focus-outline-in-forced-colors.ts";
 import { newTabLinkSaysSo } from "./rules/new-tab-link-says-so.ts";
@@ -40,6 +41,7 @@ export default definePlugin({
 		"focus-outline-in-forced-colors": focusOutlineInForcedColors,
 		"no-redundant-in-the-document": noRedundantInTheDocument,
 		"no-spinner-in-button": noSpinnerInButton,
+		"confirm-keeps-focus": confirmKeepsFocus,
 		"no-story-a11y-override": noStoryA11yOverride,
 		"no-within-canvas-element": noWithinCanvasElement,
 		"play-must-assert": playMustAssert,

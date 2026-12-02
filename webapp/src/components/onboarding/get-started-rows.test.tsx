@@ -28,6 +28,12 @@ const LINKS = {
 	conversation: <a href="/conversation" />,
 };
 
+const ADMIN_LINKS = {
+	...LINKS,
+	adminSetup: <a href="/admin/settings" />,
+	adminIntegration: (providerType: string) => <a href={`/admin/integrations/${providerType}`} />,
+};
+
 /** The words of a row's summary, as a reader sees them. */
 const words = (node: ReactNode) => render(<div>{node}</div>).container.textContent;
 
@@ -54,9 +60,11 @@ const overviewOf = (
 function listFor(
 	overview: Overview | undefined,
 	onboarding: WorkspaceOnboarding = workspaceOnboarding(),
+	{ isAdmin = false } = {},
 ) {
 	const state = getStartedState({
 		workspaceName: "Acme",
+		isAdmin,
 		onboarding: { state: { status: "ready" }, data: onboarding },
 		review:
 			overview === undefined
@@ -75,7 +83,7 @@ function listFor(
 							"GITHUB",
 						),
 					},
-		links: LINKS,
+		links: isAdmin ? ADMIN_LINKS : LINKS,
 	});
 	if (state.status !== "ready") {
 		throw new Error("Get started did not settle");
@@ -158,6 +166,60 @@ describe("Get started's rows", () => {
 		expect(review?.status).toBe("cannot-start");
 		expect(review?.action).toBeUndefined();
 		expect(setup.find((row) => row.id === "ai-choice")?.status).toBe("to-do");
+	});
+
+	it.each(["NO_PRACTICE", "NO_MODEL"] as const)(
+		"gives an admin a step to take for %s, with Continue to the setup summary",
+		(gap) => {
+			const list = listFor(overviewOf(gap), workspaceOnboarding(), { isAdmin: true });
+			const review = list.setup.find((row) => row.id === "first-review");
+			expect(review?.status).toBe("to-do");
+			expect(list.next?.rowId).toBe("first-review");
+			expect(list.next?.render.props).toMatchObject({ href: "/admin/settings" });
+			// A member meets no step that only an admin can take.
+			expect(reviewStatus(overviewOf(gap))).toBeUndefined();
+		},
+	);
+
+	it("gives an admin a step for a required integration that does not work, and a member none", () => {
+		const onboarding = {
+			...workspaceOnboarding(),
+			links: [
+				{
+					...GITLAB,
+					connectionId: 8,
+					displayName: "Slack",
+					providerType: "SLACK",
+					available: false,
+				},
+				{
+					...GITLAB,
+					connectionId: 9,
+					displayName: "Unavailable integration",
+					providerType: "UNKNOWN",
+					available: false,
+				},
+			],
+		};
+		const admin = listFor(undefined, onboarding, { isAdmin: true }).setup;
+		expect(admin.map(({ id, title, status }) => ({ id, title, status }))).toStrictEqual([
+			{ id: "integration:8", title: "Reconnect Slack", status: "to-do" },
+			{ id: "integration:9", title: "Fix a required integration", status: "to-do" },
+		]);
+		expect(admin[0]?.continueTo?.props).toMatchObject({ href: "/admin/integrations/SLACK" });
+		expect(admin[1]?.continueTo?.props).toMatchObject({ href: "/admin/integrations/UNKNOWN" });
+		expect(listFor(undefined, onboarding).setup).toStrictEqual([]);
+	});
+
+	it("gives an admin a way to the setup summary that claims no status, and a member none", () => {
+		const admin = listFor(overviewOf(null), workspaceOnboarding(), { isAdmin: true });
+		const row = admin.learn.find((each) => each.id === "workspace-setup");
+		expect(row?.title).toBe("Check the workspace setup");
+		expect(row?.render.props).toMatchObject({ href: "/admin/settings" });
+		// A way to learn: it is never a setup step and never the next step.
+		expect(admin.setup.map((each) => each.id)).not.toContain("workspace-setup");
+		expect(admin.next?.rowId).not.toBe("workspace-setup");
+		expect(listFor(overviewOf(null)).learn.map((each) => each.id)).not.toContain("workspace-setup");
 	});
 
 	it("shows one account step for each account the workspace requires and offers", () => {

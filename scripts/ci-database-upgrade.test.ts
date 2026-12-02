@@ -32,7 +32,7 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 		"docker/postgres/Dockerfile",
 		"scripts/release-upgrade-test.ts",
 		"scripts/resolve-release-upgrade-images.ts",
-		"scripts/lib/release-upgrade-prefix.ts",
+		"scripts/lib/upgrade-floor.ts",
 		"scripts/lib/release-upgrade-fingerprint.ts",
 		"scripts/lib/changelog-xml.ts",
 		"scripts/lib/cutover-seeds.ts",
@@ -42,7 +42,7 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 		"server/application/src/main/resources/db/master.xml",
 		"server/application/src/main/resources/db/changelog/next/a.xml",
 		"server/application/src/main/resources/db/schema-fingerprint.sql",
-		"server/application/src/main/java/de/tum/cit/aet/hephaestus/core/database/BaselineSynchronization.java",
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/core/database/UpgradeFloor.java",
 		"server/application/src/test/resources/db/cutover-seeds/a.seed.sql",
 		"server/application/src/test/resources/db/practice-native/assert-migrated.sql",
 		"server/application/src/test/resources/db/practice-native/result-parent.sql",
@@ -53,7 +53,7 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 		);
 	}
 	assert.ok(
-		!filter.some((glob) => path.posix.matchesGlob("scripts/release-upgrade-prefix.test.ts", glob)),
+		!filter.some((glob) => path.posix.matchesGlob("scripts/release-upgrade-paths.test.ts", glob)),
 	);
 
 	const outputs = record(record(jobs["detect-changes"], "detect-changes").outputs, "outputs");

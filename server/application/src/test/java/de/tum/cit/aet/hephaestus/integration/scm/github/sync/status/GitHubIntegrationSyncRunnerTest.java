@@ -9,6 +9,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
@@ -82,13 +83,12 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
     class Reconcile {
 
         @Test
-        void reportsCancelledWhenTheHandleIsStillCancelledOnReturn() {
-            when(handle.isCancellationRequested()).thenReturn(true);
-
+        void leavesTheCancelToTheCheckpointsOfTheScopeSync() {
+            // A cancel that arrives after the last checkpoint skipped nothing, so the runner never infers one.
             runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
 
             verify(scopeSync).syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
-            verify(handle).reportCancelled();
+            verifyNoInteractions(handle);
         }
 
         @Test

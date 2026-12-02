@@ -12,31 +12,30 @@ export async function standInRequest(): Promise<void> {
 }
 
 /**
- * Opens a confirmation from its focused trigger with Enter, on its Cancel. Escape closes only the
- * confirmation and returns focus to the trigger. Then Enter opens it again, and the open dialog is
- * returned.
+ * Opens a confirmation from its focused trigger with Enter, on its safe choice, named `cancel`.
+ * Escape closes only the confirmation and returns focus to the trigger. Then Enter opens it again,
+ * and the open dialog is returned.
  */
 export async function openConfirmByKeyboard(
 	trigger: HTMLElement,
 	name: string,
+	cancel = "Cancel",
 ): Promise<HTMLElement> {
 	trigger.focus();
 	await userEvent.keyboard("{Enter}");
-	await focusedOnCancel(await screen.findByRole("alertdialog", { name }));
+	await focusedOn(await screen.findByRole("alertdialog", { name }), cancel);
 	await userEvent.keyboard("{Escape}");
 	await expectDismissed("alertdialog");
 	await waitFor(async () => expect(trigger).toHaveFocus());
 
 	await userEvent.keyboard("{Enter}");
 	const dialog = await screen.findByRole("alertdialog", { name });
-	await focusedOnCancel(dialog);
+	await focusedOn(dialog, cancel);
 	return dialog;
 }
 
-async function focusedOnCancel(dialog: HTMLElement) {
-	await waitFor(async () =>
-		expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
-	);
+async function focusedOn(dialog: HTMLElement, name: string) {
+	await waitFor(async () => expect(within(dialog).getByRole("button", { name })).toHaveFocus());
 }
 
 /**

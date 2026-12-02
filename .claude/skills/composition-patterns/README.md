@@ -10,5 +10,5 @@ An in-place edit to either makes the next re-vendor a conflict instead of an ove
   If a summary disagrees, that file is the authority.
 - `AGENTS.md` — every rule expanded into one document.
 
-`/storybook-components` states what these patterns cost in this repo — Base UI `render=` slots,
+`/storybook-components` states what these patterns cost in this repo — UI SDK `render=` parts,
 Storybook Controls, the two-call-site test. Read it alongside, not instead.

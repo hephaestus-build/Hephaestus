@@ -298,7 +298,7 @@ The seeded release upgrade also runs the previous release on the new schema.
 [CI validation](#ci-validation) describes both checks. Review covers what neither checks.
 
 The baseline and subsequent migrations follow the same immutability policy.
-The [database prerequisites](../admin/compatibility-policy#database-baseline-prerequisites) define the supported upgrade history.
+The [upgrade path](../admin/compatibility-policy#upgrade-path) defines the supported upgrade history.
 
 ### Expand and contract
 
@@ -337,6 +337,10 @@ A server fails a request that names a store or a receipt that it does not know, 
 Thus, a release that adds a person-data store ships as a short stopped upgrade: no server of the previous release runs beside it.
 It ships a `.migration` fragment whose heading starts with `#### 🔴 Stop every role` ([Release management](./release-management.mdx)).
 The maintainer allows this for every release that adds a person-data store (2026-11-30).
+
+`scripts/check-changelog-compatibility.ts` enforces it.
+It compares the `@PersonDataStores` names of the head with those of the previous release.
+If a store was added or removed, it fails unless such a fragment exists.
 
 A request that a server froze before the upgrade lacks the keys of the new store.
 A live store (`selectionMustStayUnchanged()` is false) then takes an empty selection and erases its current matches, so the request finishes and loses nothing.
@@ -427,13 +431,13 @@ The 1.0 cutover dropped every earlier pending contraction.
    `scripts/check-changelog-compatibility.ts` applies [Expand and contract](#expand-and-contract).
    It checks the changelogs that the latest release tag does not have.
    It reads the tags, so the job checks out the full history.
-4. **Seeded release upgrade** — `release-upgrade.yml` upgrades the previous supported release.
+4. **Seeded release upgrade** — `release-upgrade.yml` upgrades the previous stable release, or before 1.0.0 the [upgrade floor](#the-10-baseline).
    It then also upgrades from the latest published release, if that is a different release.
    Installations that follow the candidates run that release.
    It compares the fingerprint of the upgraded schema with a fresh install.
    It checks readiness, seeded relationships, the practice catalog and authenticated reads.
    Release publication depends on this upgrade. The same procedure runs weekly.
-   A merge group runs it on its own images when it changes a changelog or `BaselineSynchronization`.
+   A merge group runs it on its own images when it changes a changelog or `UpgradeFloor`.
    Thus, a migration that breaks the upgrade fails before it merges.
    [Previous release on the new schema](#previous-release-on-the-new-schema) describes its other checks.
 
@@ -458,7 +462,7 @@ A seed is two files:
 The release upgrade test (`scripts/release-upgrade-test.ts`) runs each seed after the previous release stops, before the migration.
 It runs each expected disposition after the candidate migrates.
 The test starts from the release that `upgradeFromOf` in `scripts/lib/previous-release.ts` selects.
-This release can be the 1.0 baseline (`v1.0.0-rc.1`) or a later release, so a seed writes its rows on the schema of each.
+This release can be the upgrade floor or a later release, so a seed writes its rows on the schema of each.
 A seed also runs on the releases that already contain its change set, until the seed is removed.
 A focused migration test runs the seed and its expected disposition from both schemas.
 
@@ -494,15 +498,6 @@ A transition arranges a row in its source state, runs the server's update to its
 The test runs each one on the migrated schema and checks deferred constraints at once.
 It fails when a check, a trigger or a key refuses a registered transition.
 It also fails when the update changes no row, or when the row misses its target state.
-
-### Migration order from 1.0.0-rc.1
-
-The release upgrade test applies the candidate image's first migration to a copy of the seeded 1.0.0-rc.1 database.
-It checks the identities of the baseline and first migration change sets in the history.
-Then it runs the full migration from that prefix and compares its history with an uninterrupted upgrade.
-On a second copy, a test change set references a column before the migration adds it.
-Liquibase must name the test change set and the missing column.
-The test also checks that the later change sets did not run.
 
 ### Previous release on the new schema
 
@@ -571,25 +566,24 @@ A database never replays or revalidates anything because of the replacement.
 | Database | What the migrate run does |
 | --- | --- |
 | Empty | Runs the baseline, then every change set in `next/`. |
-| Has the baseline | Runs the change sets in `next/` that it lacks. |
-| On 1.0.0-rc.1 | Compares the schema fingerprint with `db/fingerprint/baseline-<context>.txt`. If they are equal, records the baseline change sets as run, without DDL, then runs `next/`. If they differ, refuses and writes nothing. |
-| Past 1.0.0-rc.1 on the old chain | Refuses and writes nothing: a change set from a later `next/` file is in its history, so the fingerprint cannot judge its schema. |
-| Older | The guard in `master.xml` refuses and writes nothing. The operator installs 1.0.0-rc.1 first. |
+| Holds the newest change set of the upgrade floor | Runs the change sets in `next/` that it lacks. |
+| Has history without that change set | `UpgradeFloor` refuses before Liquibase reads the history, and writes nothing. The operator upgrades to the floor release first. |
 
-A database on 1.0.0-rc.1 keeps its older history rows. Liquibase ignores them, and 1.0.0-rc.1 needs them after a rollback.
-`BaselineSynchronization` runs under the migration lock in the migrate run only. A local database that migrates at start stops at the baseline's precondition. Reset it with `vp run dev:reset`.
+`UpgradeFloor` holds the floor release and the file and id of its newest change set ([Upgrade path](../admin/compatibility-policy#upgrade-path)).
+It runs under the migration lock in the migrate run only.
+A local database that migrates at start skips it.
+There, the guard in `master.xml` refuses a history from before 1.0.0-rc.1.
+The baseline's precondition stops a database on 1.0.0-rc.1. Reset it with `vp run dev:reset`.
+The changelog compatibility guard fails when the latest release tag does not have the floor's file.
 
 `db/schema-fingerprint.sql` gives one sorted line for each object that the changelog decides.
 It leaves out what no changelog decides: runtime partitions, sequence positions, everything that an extension owns, and the names of not-null constraints.
-`pg_dump` and `pg_upgrade` restore some expressions in another form, so a list of varchar literals and a `BETWEEN` check each print as one form. A database that went through either matches its own release.
-The synchronization also admits an extension that an operator added, such as `pg_stat_statements`. A missing or different extension still refuses.
-
-The pins come from databases that the published 1.0.0-rc.1 image built.
-`SchemaFingerprintDatabaseTest` requires that the baseline builds exactly those lines.
+`pg_dump` and `pg_upgrade` restore some expressions in another form, so a list of varchar literals and a `BETWEEN` check each print as one form.
+The seeded release upgrade compares a fresh schema with an upgraded schema by these lines.
 The baseline's rows are not in the fingerprint, because administrators change them. `LiquibaseBaselineIntegrationTest` checks them on a fresh install.
 
 From 1.0.0 on, a released change set never changes, and `master.xml` never changes.
-A future baseline needs a major release, an automated synchronization like this one, and a decision record.
+A future baseline needs a major release, an automated synchronization, and a decision record.
 
 ## Upgrade and recovery
 

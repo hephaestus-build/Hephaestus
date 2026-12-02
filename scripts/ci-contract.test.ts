@@ -347,6 +347,8 @@ void describe("ci-contract: tooling", () => {
 				"scripts/check-story-states.test.ts",
 				"scripts/check-theme-tokens.ts",
 				"scripts/check-theme-tokens.test.ts",
+				"scripts/check-primitive-stories.ts",
+				"scripts/check-primitive-stories.test.ts",
 			]) {
 				assert.ok(inputs.includes(input), `${input} must select ${scope}`);
 			}
@@ -382,7 +384,7 @@ void describe("ci-contract: tooling", () => {
 		);
 		assert.match(
 			storybook,
-			/name: Create Storybook status check\s+(?:#[^\n]*\s+)?if: success\(\)/u,
+			/name: Create Storybook status check\s+(?:#[^\n]*\s+)*if: github\.event_name == 'pull_request' && success\(\)/u,
 		);
 		assert.match(storybook, /target_url: process\.env\.CHROMATIC_BUILD_URL/u);
 	});

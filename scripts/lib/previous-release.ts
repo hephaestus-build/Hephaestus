@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 
 import { CAPTURE_LIMIT_BYTES } from "./process.ts";
 import { compareVersions, parseVersion } from "./release-version.ts";
+import { upgradeFloor } from "./upgrade-floor.ts";
 
 const stableVersion = (tag: string): number[] | undefined => {
 	const groups = /^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$/u.exec(tag)?.groups;
@@ -58,21 +59,16 @@ export function latestReleaseOf(head: string): string | undefined {
 	return latestRelease(tags("--merged", head, "--list", "v*"), tags("--points-at", head));
 }
 
-/** The 1.0 baseline refuses a database from before this release. */
+/** The release of the 1.0 baseline, where the 1.0 release history starts. */
 export const BASELINE_RELEASE = "v1.0.0-rc.1";
 
 /**
- * The release that an upgrade test of `head` starts from: the previous stable release, or the baseline's release while
- * the stable line is still 0.x, because the baseline refuses every 0.x database.
+ * The release that an upgrade test of `head` starts from: the previous stable release from 1.0.0 on, and before that
+ * the upgrade floor, because the migrate run refuses every older database.
  */
 export function upgradeFromOf(head: string): string | undefined {
 	const previous = previousReleaseOf(head);
-	const beforeBaseline = previous?.startsWith("v0.") ?? true;
-	return beforeBaseline &&
-		tags("--merged", head, "--list", BASELINE_RELEASE).length > 0 &&
-		tags("--points-at", head, "--list", BASELINE_RELEASE).length === 0
-		? BASELINE_RELEASE
-		: previous;
+	return previous === undefined || previous.startsWith("v0.") ? upgradeFloor().release : previous;
 }
 
 /**

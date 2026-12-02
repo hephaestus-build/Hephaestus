@@ -5,10 +5,21 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { pendingContractions, violations } from "./check-changelog-compatibility.ts";
+import {
+	inventoryProblems,
+	pendingContractions,
+	personDataStores,
+	violations,
+} from "./check-changelog-compatibility.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { latestRelease, previousRelease } from "./lib/previous-release.ts";
+import {
+	UPGRADE_FLOOR_SOURCE,
+	parseUpgradeFloor,
+	upgradeFloor,
+	upgradeFloorProblems,
+} from "./lib/upgrade-floor.ts";
 
 const changeSet = (id: string, changes: string): string =>
 	`<changeSet id="${id}" author="hephaestus">${changes}</changeSet>`;
@@ -16,6 +27,9 @@ const changelog = (...sets: string[]): string =>
 	`<?xml version="1.0" encoding="UTF-8"?>\n<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">${sets.join("")}</databaseChangeLog>`;
 const check = (xml: string, contractions: readonly string[] = []): string[] =>
 	violations({ changelogs: new Map([["new.xml", xml]]), contractions: new Set(contractions) });
+/** UpgradeFloor.java as a fixture repository needs it: only the constants that the guard reads. */
+const floorSource = (release: string, file: string): string =>
+	`final class UpgradeFloor {\n    static final String RELEASE = "${release}";\n    static final String FILE = "db/changelog/${file}";\n}\n`;
 
 void test("accepts additive change sets", () => {
 	assert.deepEqual(
@@ -376,6 +390,7 @@ void test("judges the changelogs added since the latest release tag", (context) 
 		"### Pending contractions\n\n| Object | Changelog |\n| --- | --- |\n| `old_table` table | `1_changelog.xml` |\n",
 	);
 	write(`${changelogs}1_changelog.xml`, changelog(changeSet("1-1", `<dropTable tableName="x"/>`)));
+	write(UPGRADE_FLOOR_SOURCE, floorSource("1.0.0", "1_changelog.xml"));
 	commit("release");
 	git("tag", "v1.0.0");
 
@@ -387,6 +402,18 @@ void test("judges the changelogs added since the latest release tag", (context) 
 	const contracted = guard();
 	assert.equal(contracted.status, 0, contracted.stdout + contracted.stderr);
 	assert.match(contracted.stdout, /New changelogs since v1\.0\.0: .*2_changelog\.xml\./u);
+
+	// A floor that no published release reaches refuses every database, so the guard fails, waiver or not.
+	write(UPGRADE_FLOOR_SOURCE, floorSource("1.0.1", "2_changelog.xml"));
+	commit("unreleased floor");
+	const unreachable = guard();
+	assert.equal(unreachable.status, 1, unreachable.stdout + unreachable.stderr);
+	assert.match(
+		unreachable.stderr,
+		/::error::The upgrade floor v1\.0\.1 names \S*2_changelog\.xml, which v1\.0\.0 does not have\./u,
+	);
+	write(UPGRADE_FLOOR_SOURCE, floorSource("1.0.0", "1_changelog.xml"));
+	commit("released floor");
 
 	write(
 		`${changelogs}3_changelog.xml`,
@@ -462,6 +489,7 @@ void test("a contraction between two release candidates fails without its own st
 		`${changelogs}1_changelog.xml`,
 		changelog(changeSet("1-1", `<createTable tableName="account"/>`)),
 	);
+	write(UPGRADE_FLOOR_SOURCE, floorSource("0.95.1", "1_changelog.xml"));
 	commit("0.95.1");
 	git("tag", "v0.95.1");
 	// rc.1's upgrade from 0.95 stops every role, which waives that whole range.
@@ -489,5 +517,93 @@ void test("a contraction between two release candidates fails without its own st
 	assert.match(
 		result.stderr,
 		/::error::.*2_changelog\.xml change set 2-1: dropColumn account\.name/u,
+	);
+});
+
+void test("reads the upgrade floor from its one home", () => {
+	const floor = upgradeFloor();
+	assert.match(floor.release, /^v\d+\.\d+\.\d+(?:-rc\.\d+)?$/u);
+	assert.match(
+		floor.file,
+		/^server\/application\/src\/main\/resources\/db\/changelog\/next\/\d{14}-.+\.xml$/u,
+	);
+	assert.deepEqual(parseUpgradeFloor(floorSource("1.0.0-rc.2", "next/a.xml")), {
+		release: "v1.0.0-rc.2",
+		file: "server/application/src/main/resources/db/changelog/next/a.xml",
+	});
+	assert.throws(
+		() => parseUpgradeFloor("final class UpgradeFloor {}"),
+		/no String constant RELEASE/u,
+	);
+});
+
+void test("an upgrade floor must name a changelog of the latest release", () => {
+	const floor = parseUpgradeFloor(floorSource("1.0.0-rc.2", "next/a.xml"));
+	assert.deepEqual(upgradeFloorProblems(floor, "v1.0.0-rc.3", new Set([floor.file])), []);
+	assert.match(
+		upgradeFloorProblems(floor, "v1.0.0-rc.1", new Set()).join("\n"),
+		/v1\.0\.0-rc\.2 names .*next\/a\.xml, which v1\.0\.0-rc\.1 does not have/u,
+	);
+});
+
+const inventory = (...stores: string[]) => ({ stores: new Set(stores), unreadable: [] });
+const noConstant = (): undefined => undefined;
+
+void test("reads the store names of single, listed and constant @PersonDataStores elements", () => {
+	const sources = new Map([
+		["A.java", '@PersonDataStores("team_message")\npublic class A {}'],
+		["B.java", '@PersonDataStores({\n    "review_job",\n    B.SUPPORT_SHARE,\n})\nclass B {}'],
+	]);
+	const read = personDataStores(sources, (type, name) =>
+		type === "B" && name === "SUPPORT_SHARE" ? "support_share" : undefined,
+	);
+	assert.deepEqual([...read.stores].toSorted(), ["review_job", "support_share", "team_message"]);
+	assert.deepEqual(read.unreadable, []);
+});
+
+void test("names an element that it cannot resolve, instead of reading the inventory in part", () => {
+	const read = personDataStores(
+		new Map([["C.java", "@PersonDataStores({Other.MISSING})"]]),
+		noConstant,
+	);
+	assert.deepEqual([...read.stores], []);
+	assert.match(
+		read.unreadable.join("\n"),
+		/C\.java: the @PersonDataStores element Other\.MISSING/u,
+	);
+});
+
+void test("names a file that mentions @PersonDataStores but holds no annotation that the guard reads", () => {
+	const read = personDataStores(
+		new Map([
+			["D.java", '@de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores ("team_message")'],
+		]),
+		noConstant,
+	);
+	assert.match(
+		read.unreadable.join("\n"),
+		/D\.java: names @PersonDataStores, but the guard reads no annotation/u,
+	);
+});
+
+void test("accepts an unchanged store inventory", () => {
+	assert.deepEqual(inventoryProblems(inventory("a", "b"), inventory("b", "a")), []);
+});
+
+void test("refuses a store inventory that adds or removes a store", () => {
+	const [added] = inventoryProblems(inventory("a"), inventory("a", "new_store"));
+	assert.match(added ?? "", /adds new_store\./u);
+	assert.match(added ?? "", /#a-new-person-data-store/u);
+	const [removed] = inventoryProblems(inventory("a", "gone"), inventory("a", "b"));
+	assert.match(removed ?? "", /adds b and removes gone\./u);
+});
+
+void test("refuses an inventory that it could not read", () => {
+	assert.deepEqual(
+		inventoryProblems(inventory("a"), {
+			stores: new Set(["a"]),
+			unreadable: ["X.java: unreadable"],
+		}),
+		["X.java: unreadable"],
 	);
 });

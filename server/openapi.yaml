@@ -111,6 +111,9 @@ tags:
 - description: "A team project's reviews, as its current members and the workspace's\
     \ staff read them"
   name: Team reviews
+- description: "The work that a team project submitted, as its current members act\
+    \ on it"
+  name: Team work
 - description: Team management within workspace
   name: Teams
 - description: Page load and interaction timings from the browser
@@ -211,6 +214,9 @@ tags:
 - name: workspace-passkey-policy
 - name: workspace-registry
 - name: workspace-support-resources
+- description: A workspace admin sets the workspace's own support resources. A personal
+    space has none to set.
+  name: workspace-support-resources-admin
 paths:
   /.well-known/hephaestus-provenance-keys.json:
     get:
@@ -9233,7 +9239,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Conversation"
-          description: OK
+          description: The conversation
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The conversation tree epoch that this read read in
+              schema:
+                type: integer
+                format: int64
+              style: simple
         "4XX":
           content:
             application/problem+json:
@@ -9281,7 +9294,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CursorPageDTOConversationEntry"
-          description: OK
+          description: The page
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The conversation tree epoch that this read read in
+              schema:
+                type: integer
+                format: int64
+              style: simple
         "4XX":
           content:
             application/problem+json:
@@ -9389,6 +9409,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ConversationThread"
           description: The thread; a message without replies has no conversation
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The conversation tree epoch that this read read in
+              schema:
+                type: integer
+                format: int64
+              style: simple
         "404":
           content:
             application/problem+json:
@@ -18025,6 +18052,46 @@ paths:
       summary: Get the support resources that apply in a workspace
       tags:
       - workspace-support-resources
+    put:
+      operationId: updateWorkspaceSupportResources
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSupportResourcesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportResources"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Set or clear the workspace's own support resources
+      tags:
+      - workspace-support-resources-admin
   /workspaces/{workspaceSlug}/support-shares/turns/{turnId}:
     post:
       operationId: createSupportShare
@@ -18462,6 +18529,65 @@ paths:
       summary: Get which files a review of your team project covered
       tags:
       - Team reviews
+  /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}:
+    delete:
+      description: "Deletes the content of the version and what rests on it. This\
+        \ cannot be undone: submit the work again. A version that has already ended\
+        \ stays as it is."
+      operationId: withdrawTeamVersion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: versionId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The version is withdrawn or had already ended
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The team mentor is off, you are not a current member of the\
+            \ team project, or it has no such version"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change is in progress. Try again
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Withdraw a version of your team's work
+      tags:
+      - Team work
   /workspaces/{workspaceSlug}/teams:
     get:
       description: Returns all teams in the workspace organization
@@ -34694,6 +34820,21 @@ components:
           type: boolean
       required:
       - channelMessagesAllowed
+    UpdateSupportResourcesRequest:
+      type: object
+      description: |-
+        A workspace's own support resources. The key is required, also as null: a body without it is refused and clears
+         nothing.
+      properties:
+        text:
+          type:
+          - string
+          - "null"
+          description: "plain text with links; null or blank: the instance's support\
+            \ resources apply again"
+          maxLength: 4000
+          minLength: 0
+      required: []
     UpdateSyncJobRequest:
       type: object
       properties:

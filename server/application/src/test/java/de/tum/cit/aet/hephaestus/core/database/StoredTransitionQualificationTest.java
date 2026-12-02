@@ -46,6 +46,44 @@ class StoredTransitionQualificationTest {
                     "INSERT INTO account(id,display_name,status) VALUES(997105,'Blocked person','ACTIVE')",
                     "UPDATE account SET status = 'BLOCKED' WHERE id = 997105",
                     "SELECT status = 'BLOCKED' AND authority_generation = 1 FROM account WHERE id = 997105"),
+            new StoredTransition(
+                    "slack_binding_guard generation 1 -> 2 when its connection is reconnected (ADR 0134)",
+                    """
+                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                        VALUES(997106,'w997106','W997106','w997106','ORG','ACTIVE');
+                    INSERT INTO connection(id,workspace_id,kind,instance_key,state,config)
+                        VALUES(997106,997106,'SLACK','T997106','ACTIVE','{"type":"SLACK","teamId":"T997106"}')""",
+                    "UPDATE connection SET lifecycle_generation = lifecycle_generation + 1 WHERE id = 997106",
+                    """
+                    SELECT active AND team_id = 'T997106' AND generation = 2
+                    FROM slack_binding_guard WHERE connection_id = 997106"""),
+            new StoredTransition(
+                    "account authority_generation 0 -> 1 when an identity is unlinked (ADR 0134)",
+                    """
+                    INSERT INTO account(id,display_name,status) VALUES(997107,'Unlinked person','ACTIVE');
+                    INSERT INTO identity_provider(id,type,server_url) VALUES(997107,'SLACK','https://slack-997107.test');
+                    INSERT INTO identity(id,account_id,provider_id,provider_user_key,team_key,linked_via)
+                        VALUES(997107,997107,997107,'U997107','T997107','MANUAL')""",
+                    "UPDATE identity SET disabled_at = now() WHERE id = 997107",
+                    "SELECT authority_generation = 1 FROM account WHERE id = 997107"),
+            new StoredTransition(
+                    "account authority_generation 0 -> 1 when its membership ends (ADR 0134)",
+                    """
+                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                        VALUES(997108,'w997108','W997108','w997108','ORG','ACTIVE');
+                    INSERT INTO account(id,display_name,status) VALUES(997108,'Leaving person','ACTIVE');
+                    INSERT INTO membership(workspace_id,account_id,role) VALUES(997108,997108,'MEMBER')""",
+                    "UPDATE membership SET left_at = now() WHERE workspace_id = 997108 AND account_id = 997108",
+                    "SELECT authority_generation = 1 FROM account WHERE id = 997108"),
+            new StoredTransition(
+                    "slack_binding_guard generation 1 -> 2 when its workspace is suspended (ADR 0134)",
+                    """
+                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                        VALUES(997109,'w997109','W997109','w997109','ORG','ACTIVE');
+                    INSERT INTO connection(id,workspace_id,kind,instance_key,state,config)
+                        VALUES(997109,997109,'SLACK','T997109','ACTIVE','{"type":"SLACK","teamId":"T997109"}')""",
+                    "UPDATE workspace SET status = 'SUSPENDED' WHERE id = 997109",
+                    "SELECT generation = 2 FROM slack_binding_guard WHERE connection_id = 997109"),
             new StoredTransition("agent_run LEASED -> ENDED AUTHORITY_CHANGED (ADR 0134)", """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997102,'w997102','W997102','w997102','ORG','ACTIVE');

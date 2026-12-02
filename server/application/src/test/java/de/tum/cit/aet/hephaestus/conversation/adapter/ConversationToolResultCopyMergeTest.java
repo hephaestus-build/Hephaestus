@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.conversation.adapter;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
@@ -38,7 +39,8 @@ class ConversationToolResultCopyMergeTest {
             mock(ConversationContextFence.class),
             sandboxes,
             mock(WorkspaceMemberships.class),
-            Optional.empty());
+            Optional.empty(),
+            mock(ConversationBasis.class));
 
     @Test
     void shouldDeleteTheSandboxesOfBothRowsOfAWorkspaceWhenAResumedSelectionHoldsTwo() {

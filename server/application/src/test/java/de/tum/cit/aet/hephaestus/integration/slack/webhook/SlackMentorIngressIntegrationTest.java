@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorIngress;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
+import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -52,11 +53,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
@@ -155,6 +158,11 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private EntityManager entityManager;
 
     private final MentorIngress mentor = mock(MentorIngress.class);
+    /** What the mentor answers to the question of an event id; the default answer refuses it. */
+    private final Map<String, Admission> answers = new ConcurrentHashMap<>();
+    /** The payload that the question's receipt held when the mentor decided on it, by event id. */
+    private final Map<String, String> heldWhenAdmitted = new ConcurrentHashMap<>();
+
     private ProviderEventReceiver receiver;
     private long workspaceId;
     private long connectionId;
@@ -181,7 +189,10 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         when(mentor.admit(any())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isTrue();
-            return new Admission.Admitted(UUID.randomUUID(), null);
+            IngressEnvelope envelope = call.getArgument(0);
+            String eventId = envelope.eventKey().nativeEventId();
+            heldWhenAdmitted.put(eventId, String.valueOf(payload(eventId)));
+            return answers.getOrDefault(eventId, new Admission.Admitted(UUID.randomUUID(), null));
         });
         var handoff = new SlackMentorHandoff(store, intake, connectionMetadata, identityResolver, mentor, mapper);
         receiver = new ProviderEventReceiver(
@@ -441,6 +452,97 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         verify(mentor, never()).admit(any());
     }
 
+    @Test
+    void shouldKeepTheMessageOnlyWhenTheAdmissionOpenedItsRequest() throws Exception {
+        var opened = delivery("EvOpened", message(SlackTs.ofInstant(Instant.now())));
+        var refused = delivery("EvRefused", message(SlackTs.ofInstant(Instant.now())));
+        var duplicate = delivery("EvDuplicate", message(SlackTs.ofInstant(Instant.now())));
+        answers.put("EvOpened", new Admission.Admitted(UUID.randomUUID(), new RequestRef(UUID.randomUUID(), 1)));
+        answers.put("EvDuplicate", new Admission.Duplicate(UUID.randomUUID()));
+
+        accept(opened);
+        accept(refused);
+        accept(duplicate);
+
+        // The mentor captures the author's authority while the receipt holds no text.
+        assertThat(heldWhenAdmitted).containsEntry("EvOpened", "{}");
+        assertThat(heldWhenAdmitted).containsEntry("EvRefused", "{}");
+        assertThat(heldWhenAdmitted).containsEntry("EvDuplicate", "{}");
+        assertThat(payload("EvOpened")).isEqualTo(new String(opened, StandardCharsets.UTF_8));
+        assertThat(payload("EvRefused")).isEqualTo("{}");
+        assertThat(payload("EvDuplicate")).isEqualTo("{}");
+        assertThat(producer("EvRefused")).isEqualTo(Producer.MENTOR.name());
+    }
+
+    @Test
+    void shouldAdmitADeletionThatNamesNoAuthorForTheAuthorOfItsStoredMessage() throws Exception {
+        String source = SlackTs.ofInstant(Instant.now());
+        accept(delivery("EvAuthored", message(source)));
+        accept(withoutAuthor(delivery("EvAuthorless", deletion(source))));
+
+        var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
+        verify(mentor, times(2)).admit(admitted.capture());
+        var envelope = admitted.getAllValues().get(1);
+        assertThat(envelope.kind()).isEqualTo(IngressKind.MESSAGE_DELETED);
+        assertThat(envelope.actor()).isEqualTo(new VerifiedActor(ACTOR, accountId));
+        assertThat(envelope.message().nativeMessageId()).isEqualTo(source);
+        assertThat(state("EvAuthorless")).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldAdmitNothingWhenADeletionNamesNoAuthorAndNoStoredMessageHoldsOne() throws Exception {
+        // A message of another channel and of an asker that no account links name the same timestamp.
+        String source = SlackTs.ofInstant(Instant.now());
+        accept(delivery("EvUnlinkedOriginal", message(source).put("user", "UUNLINKED")));
+        var other = delivery("EvOtherChannel", message(source));
+        accept(withChannel(other, "DOTHERCHANNEL"));
+        accept(withoutAuthor(delivery("EvNoReceipt", deletion(source))));
+        accept(withoutAuthor(delivery("EvNoMessage", deletion(SlackTs.ofInstant(Instant.now())))));
+
+        verify(mentor, times(1)).admit(any());
+        assertThat(state("EvNoReceipt")).isEqualTo("QUEUED");
+        assertThat(state("EvNoMessage")).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldNotTakeTheAuthorOfAnotherWorkspacesMessageForADeletionThatNamesNone() throws Exception {
+        var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("other-mentor-ingress"));
+        String source = SlackTs.ofInstant(Instant.now());
+        insertReceipt(Objects.requireNonNull(other.getId()), "EvElsewhere", "DONE", receiptHeaders(source, true));
+
+        accept(withoutAuthor(delivery("EvForeignOrigin", deletion(source))));
+
+        verify(mentor, never()).admit(any());
+        assertThat(state("EvForeignOrigin")).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldNotTakeTheAuthorOfARowThatIsNotAHandledMentorReceipt() throws Exception {
+        String source = SlackTs.ofInstant(Instant.now());
+        // Neither a row of another producer nor one that the queue still holds is the mentor's receipt.
+        insertReceipt(workspaceId, "EvOtherProducer", "DONE", receiptHeaders(source, false));
+        insertReceipt(workspaceId, "EvStillQueued", "QUEUED", receiptHeaders(source, true));
+
+        accept(withoutAuthor(delivery("EvNotAReceipt", deletion(source))));
+
+        verify(mentor, never()).admit(any());
+        assertThat(state("EvNotAReceipt")).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldNameTheSourceAndAuthorOnlyOnTheReceiptOfALinkedAskersMessage() throws Exception {
+        String linked = SlackTs.ofInstant(Instant.now());
+        String unlinked = SlackTs.ofInstant(Instant.now());
+        accept(delivery("EvHeaderLinked", message(linked)));
+        accept(delivery("EvHeaderUnlinked", message(unlinked).put("user", "UUNLINKED")));
+
+        assertThat(header("EvHeaderLinked", ProviderEvent.SLACK_SOURCE)).isEqualTo(CHANNEL + "/" + linked);
+        assertThat(header("EvHeaderLinked", ProviderEvent.SLACK_SOURCE_AUTHOR)).isEqualTo(ACTOR);
+        assertThat(header("EvHeaderUnlinked", ProviderEvent.SLACK_SOURCE)).isNull();
+        assertThat(header("EvHeaderUnlinked", ProviderEvent.SLACK_SOURCE_AUTHOR))
+                .isNull();
+    }
+
     private ObjectNode message(String ts) {
         return mapper.createObjectNode()
                 .put("user", ACTOR)
@@ -521,6 +623,53 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         return jdbc.queryForObject(
                 "SELECT convert_from(payload, 'UTF8') FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
                 String.class,
+                workspaceId,
+                "slack-" + eventId);
+    }
+
+    private Map<String, String> receiptHeaders(String source, boolean producer) {
+        var headers = new LinkedHashMap<String, String>();
+        if (producer) headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
+        headers.put(ProviderEvent.SLACK_SOURCE, CHANNEL + "/" + source);
+        headers.put(ProviderEvent.SLACK_SOURCE_AUTHOR, ACTOR);
+        return headers;
+    }
+
+    private void insertReceipt(long workspace, String eventId, String state, Map<String, String> headers) {
+        jdbc.update(
+                """
+                INSERT INTO provider_event
+                  (workspace_id, provider, subject, scope_key, delivery_key, headers, payload, state, attempt, failures,
+                   lease_epoch, ended_at)
+                VALUES (?, 'slack', 'slack.TMENTOR.UASKER.message_im', ?, ?, CAST(? AS jsonb), '{}', ?, 0, 0, 0,
+                        CASE WHEN ? = 'QUEUED' THEN NULL ELSE now() END)
+                """,
+                workspace,
+                workspace + ":slack.TMENTOR.UASKER",
+                "slack-" + eventId,
+                mapper.writeValueAsString(headers),
+                state,
+                state);
+    }
+
+    /** A delivery whose message names no author, as Slack sends some deletions. */
+    private byte[] withoutAuthor(byte[] delivery) {
+        var envelope = (ObjectNode) mapper.readTree(delivery);
+        ((ObjectNode) envelope.path("event").path("previous_message")).remove("user");
+        return mapper.writeValueAsBytes(envelope);
+    }
+
+    private byte[] withChannel(byte[] delivery, String channel) {
+        var envelope = (ObjectNode) mapper.readTree(delivery);
+        ((ObjectNode) envelope.path("event")).put("channel", channel);
+        return mapper.writeValueAsBytes(envelope);
+    }
+
+    private @Nullable String header(String eventId, String name) {
+        return jdbc.queryForObject(
+                "SELECT headers->>? FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                String.class,
+                name,
                 workspaceId,
                 "slack-" + eventId);
     }

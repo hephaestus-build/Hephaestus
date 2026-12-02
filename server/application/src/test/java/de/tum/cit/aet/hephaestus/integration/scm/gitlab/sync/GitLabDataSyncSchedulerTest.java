@@ -152,6 +152,8 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        // The handle's checkpoint is the code under test, over the stubbed request flag.
+        lenient().doCallRealMethod().when(syncJobHandle).stopsHere();
         // The fan-out starts no workspace sync once the job service is stopping.
         lenient().when(syncJobService.isRunning()).thenReturn(true);
         SyncSchedulerProperties syncProps = new SyncSchedulerProperties(

@@ -782,6 +782,10 @@ The [release check for 1.0](#release-check-for-10), signed in the release plan, 
    Promote the last qualified candidate's exact artifacts to `1.0.0` as described above.
 8. After `v1.0.0` is published, exit prerelease mode. The 1.0 exception in `scripts/verify-changesets.ts` then no longer applies.
    Remove it and its test in the same pull request.
+9. In the same pull request, move the upgrade floor to the last candidate.
+   In `UpgradeFloor`, set the release, the file of its newest change set in `next/`, and the id of that change set.
+   Change the floor release in [Upgrade path](/admin/compatibility-policy#upgrade-path) to match.
+   The changelog compatibility guard fails if `v1.0.0` does not have that file.
 
 We version the whole app as one product. Changesets target only the root `hephaestus` package.
 We never version `webapp` and `docs` individually.

@@ -38,7 +38,7 @@ This ADR states the cutover at 1.0 as rules, and it holds the one list of breaki
 
 1. **The upgrade into 1.0.0 is one stopped upgrade.** Every role of the previous release stops. Then 1.0.0 migrates and starts. No previous role runs beside a 1.0.0 role or on its schema.
    Enforced by: `scripts/k3s-platform.test.ts` ("the installer refuses release changes and uncertain release state before host changes") for one host. Not enforced for a pull-based host on a candidate: `isMajorCutover` sees no major change from rc.N to 1.0.0. Step 2 of the upgrade guide pauses the reconciler.
-2. **The minimum source is the rc.1 release (`1.0.0-rc.1`).** The precondition of `master.xml` admits three histories. They are an empty database, the 1.0 baseline, and the last change set of `1.0.0-rc.1`. It refuses every other history, and its message names the rc.1 release. An older installation first installs the rc.1 release with that release's guide ([Database baseline prerequisites](../admin/compatibility-policy.mdx#database-baseline-prerequisites)).
+2. **The minimum source is the rc.1 release (`1.0.0-rc.1`).** The precondition of `master.xml` admits three histories. They are an empty database, the 1.0 baseline, and the last change set of `1.0.0-rc.1`. It refuses every other history, and its message names the rc.1 release. An older installation first installs the rc.1 release with that release's guide ([Upgrade path](../admin/compatibility-policy.mdx#upgrade-path)).
    Enforced by: `LiquibaseBaselineIntegrationTest#shouldRefuseWithoutChangesWhenADatabaseIsOlderThanRc1` and `#shouldRefuseAFalseIdentityOfTheLastRc1ChangeSet`.
 3. **A database on 1.0.0-rc.1 joins the baseline only with the same schema.** `BaselineSynchronization` compares the schema fingerprint with a new install of rc.1. If they match, it records the baseline without DDL. If they differ, or a later build ran, it refuses and writes nothing.
    Enforced by: `LiquibaseBaselineIntegrationTest` (`shouldEndInTheSameSchemaWhenADatabaseOnRc1Upgrades`, `shouldRefuseWithoutChangesWhenASchemaOnRc1Drifted`, `shouldRefuseWithoutChangesWhenABuildLaterThanRc1RanOnTheDatabase`) and `SchemaFingerprintDatabaseTest#shouldPinTheSchemaThatTheBaselineBuilds`.
@@ -183,3 +183,19 @@ Rule 1 stops every role, but nothing in the database refused a role that still r
   A run of a retired kind that no conversion moves ends with the stop reason `RETIRED_AT_CUTOVER`.
   Not enforced yet. Review of each removal pull request checks it.
 - **The waiver of the rolling rules ends at 1.0.0** (rule 8). The release carries the *Stop every role* migration entry, through the `release-1-0-0` changeset ([Cut 1.0.0](../contributor/release-management.mdx#cut-100)).
+
+## Update — 2026-11-30: an upgrade starts from the last release candidate
+
+From 1.0.0, an upgrade starts from the last release candidate before it.
+Until 1.0.0, the upgrade floor is 1.0.0-rc.26, the latest candidate on this date.
+Production runs the daily candidate, so it is always at the floor or later.
+This replaces the minimum source of rule 2 and the synchronization of rule 3.
+
+- **The floor check.** A database with history must hold the newest change set of the floor release.
+  The migrate run checks this before Liquibase reads the history. If it fails, the run refuses, writes nothing, and names the release to install first.
+  An empty history is a new install.
+  `UpgradeFloor` holds the floor. At the 1.0.0 cut, the release lane moves it to the last candidate ([Cut 1.0.0](../contributor/release-management.mdx#cut-100)).
+  Enforced by: `UpgradeFloorDatabaseTest`, and the changelog compatibility guard, which fails when the latest release tag lacks the floor's file.
+- **No baseline synchronization.** A database on 1.0.0-rc.1 is below the floor, so `BaselineSynchronization`, its schema pins and their tests are gone.
+  The release upgrade test starts from the floor, so its migration-order check from 1.0.0-rc.1 is gone too.
+  The guard in `master.xml` stays, because released history never changes (rule 5). A server that migrates at start still meets it.

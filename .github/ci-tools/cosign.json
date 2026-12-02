@@ -2,37 +2,37 @@
 	"githubRelease": "sigstore/cosign",
 	"assets": {
 		"linux-x64": {
-			"version": "v3.1.4",
-			"sha256": "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa",
+			"version": "v3.1.6",
+			"sha256": "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6",
 			"name": "cosign-linux-amd64"
 		},
 		"linux-arm64": {
-			"version": "v3.1.4",
-			"sha256": "ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2",
+			"version": "v3.1.6",
+			"sha256": "bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334",
 			"name": "cosign-linux-arm64"
 		},
 		"linux-x64-keyless": {
-			"version": "v3.1.4",
-			"sha256": "355244bb0186e950ced20f03106640ba3a4630e1223d0467ff34bcebe10bb18a",
+			"version": "v3.1.6",
+			"sha256": "018f5d1e338d5f360a805fa55d8a18a90243ea8f766f01d21ba0d154c99f7fc6",
 			"name": "cosign-linux-amd64.sigstore.json"
 		},
 		"linux-arm64-keyless": {
-			"version": "v3.1.4",
-			"sha256": "82d1412476b161277e65614a7e21c715fe3612c01d0cf0f77992e8f0081938af",
+			"version": "v3.1.6",
+			"sha256": "9d9a2d28b11413b894d9accd111f1f0707487e039f0360222b399f98fca1bf7c",
 			"name": "cosign-linux-arm64.sigstore.json"
 		},
 		"linux-x64-kms": {
-			"version": "v3.1.4",
-			"sha256": "b1282021bf1d6f1031d5df46cba12386c9b438d56d276d72f4df184a0008512b",
+			"version": "v3.1.6",
+			"sha256": "08a51657fa371fa91b518c13ba3491402762b31f97e00dd1b4054a8222630faf",
 			"name": "cosign-linux-amd64-kms.sigstore.json"
 		},
 		"linux-arm64-kms": {
-			"version": "v3.1.4",
-			"sha256": "844c90077824f8134a8ef5c0d13f60ce4b2942d97e072d7e4c211e9f1d495f76",
+			"version": "v3.1.6",
+			"sha256": "5f635740aa77add2eb55d955483133ae07fa18a71bf98475e95759e5b4f03b75",
 			"name": "cosign-linux-arm64-kms.sigstore.json"
 		},
 		"key": {
-			"version": "v3.1.4",
+			"version": "v3.1.6",
 			"sha256": "f4cea466e5e887a45da5031757fa1d32655d83420639dc1758749b744179f126",
 			"name": "release-cosign.pub"
 		}

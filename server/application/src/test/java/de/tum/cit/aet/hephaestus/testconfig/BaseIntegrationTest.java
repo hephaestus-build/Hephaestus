@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.agent.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.ScriptedGitLabTransport;
+import de.tum.cit.aet.hephaestus.practices.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewLookupData;
@@ -45,6 +46,7 @@ import org.springframework.test.context.TestPropertySource;
     ReviewIntegrationData.class,
     ReviewLookupData.class,
     ReviewAdmissionData.class,
+    MonitoredPullRequestData.class,
     ScanReportTestData.class,
     TeamStorageData.class,
     ConversationTurnClaims.class,

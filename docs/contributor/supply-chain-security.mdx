@@ -118,6 +118,11 @@ Dependency Dashboard approval. Native
 bound routine update concurrency. The hourly limit only restricts PR creation. Vulnerability alerts
 remain ungrouped and bypass those gates and limits.
 
+Renovate rebases a pull request only when it conflicts with `main` (`rebaseWhen: conflicted`).
+The [merge queue](./ci-cd.mdx#merge-policy) tests each update on the current `main`.
+A rebase on each new commit of `main` adds no check.
+If the merge queue removes an update that does not conflict, select the rebase checkbox in the pull request.
+
 pnpm's `minimumReleaseAge` in `pnpm-workspace.yaml` still applies to a version that a lockfile update newly resolves.
 A fix younger than that age opens as a pull request with a failed lockfile update.
 To take it earlier, a maintainer adds the version to `minimumReleaseAgeExclude`.

@@ -12,18 +12,22 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.practices.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.practices.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanEvidencePolicy;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportCursor;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
@@ -48,6 +52,7 @@ public class ScanExportService {
     private final PracticeVersionRepository versions;
     private final ResultProofMapper proof;
     private final ReviewItemRepository members;
+    private final ReviewPracticeRepository assignments;
     private final ResultRepository results;
     private final ScanReportExporter exporter;
     private final JsonMapper json;
@@ -58,6 +63,16 @@ public class ScanExportService {
         if (!review.getStatus().isTerminal())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Wait for the scan to finish before exporting.");
         var frozen = reports.recorded(review);
+        // SARIF locates each problem in a file. A practice of the repository itself has no file, so its problems stay
+        // in the report, and the export counts them instead of listing them (ADR 0167 decision 5).
+        Set<Long> itemLevel = assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, id).stream()
+                .filter(practice -> practice.getLevel() == PracticeLevel.ITEM)
+                .map(ReviewPractice::getPracticeId)
+                .collect(Collectors.toSet());
+        var filePractices = frozen.practices().stream()
+                .filter(practice -> !itemLevel.contains(Long.parseLong(practice.practiceId())))
+                .toList();
+        long itemLevelProblems = 0;
         var summary = query.summary(review);
         if (summary.repository().url() == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The repository source is unavailable for export.");
@@ -72,9 +87,19 @@ public class ScanExportService {
         var exported = new ArrayList<ScanExportProblem>();
         ScanReportCursor after = null;
         while (true) {
-            var page = items.problemRows(
+            var rows = items.problemRows(
                     review, new ScanMembershipQueries.ProblemFilter(null, null, null, null, false), after, 256);
-            if (page.isEmpty()) break;
+            if (rows.isEmpty()) break;
+            after = rows.getLast().key();
+            boolean last = rows.size() < 256;
+            var page = rows.stream()
+                    .filter(row -> !itemLevel.contains(row.key().practiceId()))
+                    .toList();
+            itemLevelProblems += rows.size() - page.size();
+            if (page.isEmpty()) {
+                if (last) break;
+                continue;
+            }
             var unmarked = eligibility.unmarked(
                     review,
                     page.stream().map(ScanReportItemsService.ProblemRow::result).toList());
@@ -156,15 +181,14 @@ public class ScanExportService {
                                 .map(c -> new ScanExportLocation(c.path(), c.startLine(), c.endLine(), c.quote()))
                                 .toList()));
             }
-            after = page.getLast().key();
-            if (page.size() < 256) break;
+            if (last) break;
         }
-        var method = frozen.practices().stream().findFirst().orElseThrow().method();
+        var method = filePractices.stream().findFirst().orElseThrow().method();
         var counts = reports.currentCounts(review);
         var recordedCount = frozen.recordedCounts();
         var marked = reports.markedCounts(review);
         int unavailableProof = reports.withheldProofPairs(review) + frozen.redactedProofPairs();
-        var selectors = frozen.practices().stream()
+        var selectors = filePractices.stream()
                 .map(p -> {
                     var pinned = json.convertValue(
                             Objects.requireNonNull(exportVersions.get(Long.parseLong(p.practiceVersionId())))
@@ -202,7 +226,8 @@ public class ScanExportService {
         exportCounts.put("excludedIncorrect", marked.getOrDefault("INCORRECT", 0L));
         exportCounts.put("excludedAccepted", marked.getOrDefault("ACCEPTED", 0L));
         exportCounts.put("withheldProofPairs", (long) unavailableProof);
-        var reasons = new ArrayList<>(frozen.practices().stream()
+        if (!itemLevel.isEmpty()) exportCounts.put("excludedItemLevelProblems", itemLevelProblems);
+        var reasons = new ArrayList<>(filePractices.stream()
                 .map(p -> p.comparison().name())
                 .distinct()
                 .toList());
@@ -219,9 +244,11 @@ public class ScanExportService {
                 false,
                 false,
                 review.getStatus() == ReviewStatus.COMPLETE && unavailableProof == 0,
-                frozen.listingComplete(),
+                // The run's listing and baseline are those of its file practices, as its rules and reasons are: a new
+                // or incomplete practice of the repository makes the report mixed, but not the files' comparison.
+                review.inventoryComplete() && filePractices.stream().allMatch(p -> p.listingComplete()),
                 frozen.baselineScanId(),
-                frozen.comparison() == Comparison.COMPARABLE,
+                filePractices.stream().allMatch(p -> p.comparison() == Comparison.COMPARABLE),
                 exportCounts,
                 reasons,
                 exported));

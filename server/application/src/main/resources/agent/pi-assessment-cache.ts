@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { ExtensionFactory, ModelRuntime } from "@earendil-works/pi-coding-agent";
 
 import type { ProviderConfig } from "./pi-provider.ts";
+import { isDecimalId } from "./work/practice-scripts/lib/core/contract.ts";
 import { isJsonObject as isRecord } from "./work/practice-scripts/lib/core/json.ts";
 
 /** Keep review-local cache accounting separate from native conversation identity. */
@@ -23,10 +24,11 @@ export function assessmentCacheExtension(
 		compat !== undefined &&
 		"supportsExplicitPromptCacheMode" in compat &&
 		compat.supportsExplicitPromptCacheMode === true;
+	// The task envelope carries the workspace ID as a decimal string of at most 19 digits, as the server checks it. It is
+	// hashed as that string: a number would lose precision above 2^53.
 	const identified =
-		typeof workspaceId === "number" &&
-		Number.isSafeInteger(workspaceId) &&
-		workspaceId > 0 &&
+		isDecimalId(workspaceId) &&
+		workspaceId.length <= 19 &&
 		typeof jobId === "string" &&
 		/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(jobId);
 	const key = identified

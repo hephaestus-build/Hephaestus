@@ -117,6 +117,8 @@ After 10 minutes, the waiting process stops.
 PostgreSQL releases the lock when the session ends.
 If the process stops or is killed, the session ends at once, and the migration ends with it.
 The run mode also releases the Liquibase lock that a killed run left, and logs `database.migration.lock_released` with the holder and the time of that lock.
+Before it reads the history, the run mode refuses a database from before the [upgrade floor](./compatibility-policy#upgrade-path).
+It writes nothing, logs `database.migration.below_upgrade_floor`, and names the release to install first.
 
 ### Work during a migration
 

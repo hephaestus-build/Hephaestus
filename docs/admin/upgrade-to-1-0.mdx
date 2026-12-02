@@ -4,7 +4,8 @@ description: Cut over from a 1.0 release candidate to 1.0.0 in one stopped upgra
 page_type: how-to
 ---
 
-Cut over an installation from a release candidate of 1.0, from 1.0.0-rc.1 on, to 1.0.0.
+Cut over an installation from a release candidate of 1.0 to 1.0.0.
+The [upgrade path](./compatibility-policy#upgrade-path) names the oldest candidate that it starts from.
 The cutover is a [stopped upgrade](./upgrade#stopped-schema-upgrades): no server of the previous release runs beside a 1.0 server or on the 1.0 schema.
 Plan one outage, from the first stopped server to the last passed check.
 [ADR 0096](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md) records why.
@@ -16,8 +17,8 @@ It still stops the server, and it still needs the verified recovery point and th
 ## Before you start
 
 1. Find the installed release in **Instance administration → Overview**.
-2. Is the installed release older than 1.0.0-rc.1?
-   Then install 1.0.0-rc.1 first ([Database baseline prerequisites](./compatibility-policy#database-baseline-prerequisites)).
+2. Is the installed release older than the upgrade floor?
+   Then upgrade to the floor release first ([Upgrade path](./compatibility-policy#upgrade-path)).
 3. Read every entry of the [migration guide](https://github.com/hephaestus-build/Hephaestus/blob/main/MIGRATION.md) between the installed release and the target.
    Each release candidate has its own `### v1.0.0-rc.N` section.
    This page orders the entries of § v1.0.0-rc.6 and of the target release.
@@ -255,7 +256,9 @@ Use [If migration fails](./upgrade#if-migration-fails).
    The upgrade does not read the streams.
    Hephaestus does not handle an event that is still in a stream when the roles stop.
 5. Stop every role.
-   Do phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the source release: `server.replicas` is 0.
+   Do phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the source release.
+   Phase 1 sets `server.stopped=true` and keeps `server.replicas`, so PostgreSQL does not restart while the server drains.
+   A source release from 1.0.0-rc.8 or earlier has no `server.stopped`. For that release, follow the steps that the same section gives.
    On a host on 1.0.0-rc.5 or earlier, also set `worker.replicas` and `webhook.replicas` to 0.
    Wait until every role Pod is gone.
    Then delete the sandbox claims and Jobs in the sandbox namespace, `sandbox.namespace` of your values.
@@ -369,17 +372,20 @@ The migration entry of a stopped change can give its own rollback notes.
 2. Open **Instance administration → Overview** and read **Configuration readiness**.
 3. Resolve each item under **Action required**.
 4. Verify an authenticated read through the public gateway.
-5. Run the sandbox isolation gate against each template and require every check to pass.
-6. Run one practice review in **Approve first** mode, as [First steps § 7](./first-steps#7-run-the-first-practice-review) describes.
+5. Check that both legal pages are your own, as [Publish the legal pages](./legal-pages#check-that-it-worked) describes.
+   `/legal-overrides/privacy.md` and `/legal-overrides/imprint.md` return `200` and `text/markdown`.
+   A `404` means that the server serves the placeholder pages. Then set `server.legalOverrides` and create its ConfigMap.
+6. Run the sandbox isolation gate against each template and require every check to pass.
+7. Run one practice review in **Approve first** mode, as [First steps § 7](./first-steps#7-run-the-first-practice-review) describes.
    Watch it end with a result.
-7. Ask one question in Hephaestus and verify that the answer completes.
-8. Read the dashboards **Overview** and **Reviews and feedback**, as [Dashboards](./monitoring#open-the-dashboards) describes.
+8. Ask one question in Hephaestus and verify that the answer completes.
+9. Read the dashboards **Overview** and **Reviews and feedback**, as [Dashboards](./monitoring#open-the-dashboards) describes.
    Reviews leave the queue, and no server is missing from the scrape.
-9. Watch these alerts for the first hours: `HephaestusAgentQueueStalled`, `HephaestusAgentRunReaperFailing`, `HephaestusAgentSandboxReaperFailing`, `HephaestusReviewSandboxFailing`, `HephaestusSandboxGatewayRefusing`.
-   [Alert response](./production-operations-runbook#alert-response) gives the action for each.
-10. Do the actions that [The other migration entries](#the-other-migration-entries) lists for after the upgrade.
-11. [Prove silence](./silent-deployment#prove-silence).
-12. If silent mode was off before the cutover, [turn off silent mode](./silent-deployment#turn-off-silent-mode).
+10. Watch these alerts for the first hours: `HephaestusAgentQueueStalled`, `HephaestusAgentRunReaperFailing`, `HephaestusAgentSandboxReaperFailing`, `HephaestusReviewSandboxFailing`, `HephaestusSandboxGatewayRefusing`.
+    [Alert response](./production-operations-runbook#alert-response) gives the action for each.
+11. Do the actions that [The other migration entries](#the-other-migration-entries) lists for after the upgrade.
+12. [Prove silence](./silent-deployment#prove-silence).
+13. If silent mode was off before the cutover, [turn off silent mode](./silent-deployment#turn-off-silent-mode).
 
 [Sizing and scaling](./sizing) states the workload and limits of its measurements.
 A successful upgrade does not qualify throughput or recovery time.

@@ -3,52 +3,16 @@ package de.tum.cit.aet.hephaestus.core.database;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
-import java.util.Objects;
-import liquibase.Contexts;
-import liquibase.LabelExpression;
-import liquibase.Liquibase;
-import liquibase.database.DatabaseFactory;
-import liquibase.database.jvm.JdbcConnection;
-import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * The schema fingerprint ({@code db/schema-fingerprint.sql}) and the schema of the 1.0 baseline. The pins came from
- * databases that the published 1.0.0-rc.1 image built, so the baseline equals that release for as long as they match.
- */
+/** The schema fingerprint ({@code db/schema-fingerprint.sql}) sees each kind of object that a changelog decides. */
 @Tag("database")
 class SchemaFingerprintDatabaseTest {
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldPinTheSchemaThatTheBaselineBuilds(String context) throws Exception {
-        var database = PostgreSQLTestContainer.createDatabase("fingerprint_baseline_" + context);
-        try (Connection connection =
-                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
-                var liquibase = new Liquibase(
-                        "db/master.xml",
-                        new ClassLoaderResourceAccessor(),
-                        DatabaseFactory.getInstance()
-                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
-            liquibase.update("1.0.0-baseline", new Contexts(context), new LabelExpression());
-
-            List<String> actual = SchemaFingerprint.of(connection);
-            List<String> pinned = pinned("baseline-" + context + ".txt");
-            assertThat(actual)
-                    .as("the baseline's schema (%s):%n%s", context, SchemaFingerprint.difference(pinned, actual))
-                    .isEqualTo(pinned);
-        }
-    }
 
     @Test
     void shouldChangeWithEachKindOfObjectThatAChangelogDecides() throws SQLException {
@@ -154,13 +118,6 @@ class SchemaFingerprintDatabaseTest {
                     .isNotEqualTo(base.stream()
                             .filter(line -> !line.startsWith("extension|"))
                             .toList());
-        }
-    }
-
-    private static List<String> pinned(String file) throws IOException {
-        try (InputStream in = Objects.requireNonNull(
-                SchemaFingerprintDatabaseTest.class.getResourceAsStream("/db/fingerprint/" + file))) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
         }
     }
 

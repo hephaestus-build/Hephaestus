@@ -328,7 +328,7 @@ When that network is not private to the cluster, use a network plugin that encry
 | Data | Bound | Setting |
 | --- | --- | --- |
 | PostgreSQL | Volume size, 20 GiB by default | `postgresql.persistence.size` |
-| Provider event inbox, in PostgreSQL | 3 days for handled events, 30 days for dead letters | `HEPHAESTUS_INTEGRATION_CONSUMER_REPLAY_WINDOW`, `HEPHAESTUS_INTEGRATION_CONSUMER_DEAD_RETENTION` |
+| Provider event inbox, in PostgreSQL | 3 days for handled events, 30 days for dead letters | Fixed in the chart. [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) |
 | Server Git mirrors and review clones | `emptyDir` size limit on the node, for each server | `server.gitCache.sizeLimit` |
 | AI spend ledger | Retention | `config.llmUsageRetention` |
 | Conversations, feedback and practice results | Retention | `config.feedbackRetention` |
@@ -432,7 +432,7 @@ The chart script `files/database-roles.sh` sets up the owner and the application
 Both SQL files need `psql` 15 or later and PostgreSQL 16 or later, and they stop with a message on an older version.
 `scram-sha-256.pl` needs Perl 5.10 or later with the module `Digest::SHA`.
 On RHEL and its minimal images, install the package `perl-Digest-SHA`.
-Hephaestus itself needs PostgreSQL 18 ([Compatibility policy](./compatibility-policy#database-baseline-prerequisites)).
+Hephaestus itself needs PostgreSQL 18 ([External database](./external-database#before-you-start)).
 
 `database-roles.sql` is idempotent:
 

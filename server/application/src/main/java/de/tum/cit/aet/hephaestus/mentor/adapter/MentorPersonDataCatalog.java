@@ -22,23 +22,28 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The mentor's intake and control rows of a person (ADR 0158): references and metadata, never message text. The
+ * The mentor's intake, control and effect rows of a person (ADR 0158): references and metadata, never message text. The
  * person's own rows answer to the owner that the person-data job binds. A question that a member asked a project team
  * belongs to the team, so the member's binding cannot read it: the owner functions {@code mentor_member_rows} and
  * {@code mentor_erase_member} list and erase those rows, only for the one account. A team's sealed review and its
  * request name no person, so they stay with the review and the team.
  *
  * <p>The stores are live: a row admitted between the preview and the erasure goes too. Each erasure step locks the
- * account's sources and then its requests, by id, as intake and the workspace purge do. Events and attempts go before
- * their requests, and requests before their sources.
+ * account's sources and then its requests, by id, as intake and the workspace purge do. Effects, events and attempts
+ * go before their requests, and requests before their sources.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"mentor_event", "mentor_attempt", "mentor_request", "mentor_source", "mentor_owner"})
+@PersonDataStores({"mentor_effect", "mentor_event", "mentor_attempt", "mentor_request", "mentor_source", "mentor_owner"
+})
 // Each store deletes the rows by their account: the person's own under the binding, a team question by the function.
-// A request's native actor is its own asker.
+// A request's native actor is its own asker, and an effect's route names that asker and their linked account.
 @ErasesColumns({
+    "mentor_effect.account_id",
+    "mentor_effect.route_linked_account_id",
+    "mentor_effect.route_native_asker_id",
+    "mentor_effect.scope_native_actor_id",
     "mentor_event.account_id",
     "mentor_attempt.account_id",
     "mentor_request.account_id",
@@ -55,6 +60,15 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
+                // The marker and the route fingerprint are digests that name nothing, so the export leaves them out.
+                new MentorStore(
+                        "mentor_effect",
+                        PERSONAL,
+                        "id,owner_kind,team_id,workspace_id,request_id,request_version,effect_key,kind,transport,"
+                                + "route_channel_id,route_outbound_parent,route_source_ts,route_native_asker_id,"
+                                + "deadline,outcome,outcome_provider_ref,outcome_reason,settled_at,created_at",
+                        "id",
+                        389),
                 new MentorStore(
                         "mentor_event",
                         PERSONAL,

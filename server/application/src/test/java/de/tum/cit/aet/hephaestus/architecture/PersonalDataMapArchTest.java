@@ -148,6 +148,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Signatures of handled Slack requests: opaque HMAC values with no Slack user or payload, deleted after
             // 15 minutes by a scheduled job.
             "slack_request_claim",
+            // The authority of a Slack connection: its team, whether it is active and a generation. No person,
+            // credential
+            // or message; it goes with its connection.
+            "slack_binding_guard",
             // Instance keys that sign provenance records: key material with no person, kept for the life of the
             // instance.
             "provenance_signing_key",

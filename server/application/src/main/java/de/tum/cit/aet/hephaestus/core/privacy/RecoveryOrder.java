@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ACCOUNT_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ACCOUNT_SUSPENDED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.COLLECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONNECTION_ERASED;
@@ -46,6 +47,7 @@ final class RecoveryOrder {
             SLACK_CHANNEL_ERASED,
             SLACK_MESSAGE_CHANGED,
             PERSON_ERASED,
+            ACCOUNT_ERASED,
             ACCOUNT_SUSPENDED,
             SESSION_REVOKED,
             CONSENT_WITHDRAWN);

@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
-import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -28,8 +27,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 
 /**
- * The 1.0 baseline replaced the 0.x chain. A new database runs it; a database on 1.0.0-rc.1 is recorded on it only if
- * its schema equals the pin; every other database is refused before anything changes.
+ * The 1.0 baseline replaced the 0.x chain. A new database runs it. The guard in {@code db/master.xml} refuses a history
+ * from before 1.0.0-rc.1 before anything changes. The migrate run refuses a database below the upgrade floor first
+ * ({@link UpgradeFloorDatabaseTest}).
  */
 @Tag("integration")
 class LiquibaseBaselineIntegrationTest {
@@ -110,122 +110,6 @@ class LiquibaseBaselineIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"dev", "prod"})
-    void shouldEndInTheSameSchemaWhenADatabaseOnRc1Upgrades(String context) throws Exception {
-        TestDatabase fresh = emptyDatabase();
-        migrate(fresh, context);
-        TestDatabase onRc1 = rc1Database(context);
-        execute(onRc1, "UPDATE instance_settings SET silent_mode_engaged = false WHERE id = 1");
-        List<String> rc1History = query(onRc1, "SELECT filename || '::' || id FROM databasechangelog ORDER BY 1");
-
-        migrate(onRc1, context);
-
-        assertThat(fingerprint(onRc1)).isEqualTo(fingerprint(fresh));
-        assertThat(history(onRc1)).contains(history(fresh).toArray(String[]::new));
-        assertThat(query(onRc1, "SELECT filename || '::' || id FROM databasechangelog ORDER BY 1"))
-                .as("the older history stays")
-                .containsAll(rc1History);
-        assertThat(query(onRc1, "SELECT silent_mode_engaged::text FROM instance_settings WHERE id = 1"))
-                .containsExactly("false");
-
-        List<String> synchronized_ = history(onRc1);
-        migrate(onRc1, context);
-        assertThat(history(onRc1)).isEqualTo(synchronized_);
-    }
-
-    @Test
-    void shouldFinishWhenASynchronizationDiedHalfWay() throws Exception {
-        TestDatabase database = rc1Database("prod");
-        execute(database, """
-            INSERT INTO databasechangelog (id, author, filename, dateexecuted, orderexecuted, exectype)
-            SELECT '1.0.0-schema', 'hephaestus', '%s', now(), max(orderexecuted) + 1, 'EXECUTED' FROM databasechangelog
-            """.formatted(BASELINE));
-
-        migrate(database, "prod");
-
-        assertThat(query(
-                        database,
-                        "SELECT tag FROM databasechangelog WHERE filename = '" + BASELINE + "' AND tag IS NOT NULL"))
-                .containsExactly(TAG);
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "DROP INDEX idx_mentor_turn_leased_until",
-                "ALTER TABLE workspace ADD COLUMN operator_note text",
-                "ALTER TABLE workspace ALTER COLUMN display_name DROP NOT NULL",
-                "ALTER TABLE workspace DROP CONSTRAINT ck_workspace_feedback_mode"
-            })
-    void shouldRefuseWithoutChangesWhenASchemaOnRc1Drifted(String drift) throws Exception {
-        TestDatabase database = rc1Database("prod");
-        execute(database, drift);
-        rejectDdl(database);
-        List<String> history = history(database);
-
-        assertThatThrownBy(() -> migrate(database, "prod"))
-                .rootCause()
-                .hasMessageContaining("differs from 1.0.0-rc.1")
-                .hasMessageContaining("The upgrade changed nothing");
-
-        assertThat(history(database)).isEqualTo(history);
-    }
-
-    @Test
-    void shouldRefuseWithoutChangesWhenABuildLaterThanRc1RanOnTheDatabase() throws Exception {
-        TestDatabase database = rc1Database("prod");
-        execute(database, """
-            INSERT INTO databasechangelog (id, author, filename, dateexecuted, orderexecuted, exectype)
-            SELECT 'later', 'hephaestus', 'db/changelog/next/20261101110000-durable-practice-staging.xml', now(),
-                   max(orderexecuted) + 1, 'EXECUTED' FROM databasechangelog
-            """);
-        rejectDdl(database);
-        List<String> history = history(database);
-
-        assertThatThrownBy(() -> migrate(database, "prod"))
-                .rootCause()
-                .hasMessageContaining("a build later than 1.0.0-rc.1")
-                .hasMessageContaining("20261101110000-durable-practice-staging.xml");
-
-        assertThat(history(database)).isEqualTo(history);
-    }
-
-    @Test
-    void shouldIgnoreOlderHistoryWhenADatabaseOnRc1CameThroughASquash() throws Exception {
-        TestDatabase database = rc1Database("prod");
-        execute(database, """
-            INSERT INTO databasechangelog (id, author, filename, dateexecuted, orderexecuted, exectype)
-            SELECT 'before-the-squash', 'someone', 'db/changelog/1700000000000_changelog.xml', now(),
-                   max(orderexecuted) + 1, 'EXECUTED' FROM databasechangelog
-            """);
-
-        migrate(database, "prod");
-
-        assertThat(query(database, "SELECT count(*)::text FROM databasechangelog WHERE tag = '" + TAG + "'"))
-                .containsExactly("1");
-    }
-
-    @Test
-    void shouldUpgradeADatabaseOnRc1ThatADumpRestoredAndAnOperatorExtended() throws Exception {
-        TestDatabase original = rc1Database("prod");
-        TestDatabase restored = emptyDatabase();
-        // pg_upgrade and a logical restore both rebuild the schema from pg_dump, which prints some checks differently.
-        var dump = PostgreSQLTestContainer.getInstance()
-                .execInContainer(
-                        "sh",
-                        "-c",
-                        "pg_dump -U " + original.username() + " -Fc " + name(original) + " | pg_restore -U "
-                                + restored.username() + " --no-owner -d " + name(restored));
-        assertThat(dump.getExitCode()).as(dump.getStderr()).isZero();
-        execute(restored, "CREATE EXTENSION pg_stat_statements");
-
-        migrate(restored, "prod");
-
-        assertThat(query(restored, "SELECT count(*)::text FROM databasechangelog WHERE tag = '" + TAG + "'"))
-                .containsExactly("1");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"dev", "prod"})
     void shouldRefuseWithoutChangesWhenADatabaseIsOlderThanRc1(String context) throws Exception {
         TestDatabase database = rc1Database(context);
         execute(database, "DELETE FROM databasechangelog WHERE id = '" + RC1_LAST + "'");
@@ -239,7 +123,6 @@ class LiquibaseBaselineIntegrationTest {
                 .extracting(FailureAnalysis::getDescription)
                 .asString()
                 .contains(GUARD_REFUSAL);
-        assertThatThrownBy(() -> migrate(database, context)).hasStackTraceContaining(GUARD_REFUSAL);
         try (Liquibase liquibase = liquibase(database)) {
             assertThatThrownBy(() -> liquibase.changeLogSync(TAG, new Contexts(context), new LabelExpression()))
                     .isInstanceOf(LiquibaseException.class)
@@ -253,10 +136,10 @@ class LiquibaseBaselineIntegrationTest {
     @ValueSource(strings = {"author", "filename"})
     void shouldRefuseAFalseIdentityOfTheLastRc1ChangeSet(String field) throws Exception {
         TestDatabase database = rc1Database("prod");
-        // Only the identity is false: a complete schema must not turn a false history into proof.
+        // Only the identity is false.
         execute(database, "UPDATE databasechangelog SET " + field + " = 'false' WHERE id = '" + RC1_LAST + "'");
 
-        assertThatThrownBy(() -> migrate(database, "prod")).hasStackTraceContaining(GUARD_REFUSAL);
+        assertThatThrownBy(() -> update(database, "prod")).hasStackTraceContaining(GUARD_REFUSAL);
     }
 
     @Test
@@ -324,34 +207,10 @@ class LiquibaseBaselineIntegrationTest {
             """);
     }
 
-    /** The migrate run mode, as the migration job starts it. */
-    private static void migrate(TestDatabase database, String context) {
-        assertThat(DatabaseMigration.run(new String[] {
-                    "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
-                    "--spring.liquibase.contexts=" + context,
-                    "--spring.datasource.url=" + database.jdbcUrl(),
-                    "--spring.datasource.username=" + database.username(),
-                    "--spring.datasource.password=" + database.password(),
-                    "--hephaestus.security.encryption-key=" + TestSystemSecrets.DEFAULT_KEY,
-                    "--spring.main.banner-mode=off"
-                }))
-                .isZero();
-    }
-
-    private static List<String> fingerprint(TestDatabase database) throws SQLException {
-        try (Connection connection = open(database)) {
-            return SchemaFingerprint.of(connection);
-        }
-    }
-
     private static List<String> history(TestDatabase database) throws SQLException {
         return query(
                 database,
                 "SELECT filename || '::' || id || ':' || coalesce(md5sum, '') FROM databasechangelog ORDER BY orderexecuted, id");
-    }
-
-    private static String name(TestDatabase database) {
-        return database.jdbcUrl().substring(database.jdbcUrl().lastIndexOf('/') + 1);
     }
 
     private static TestDatabase emptyDatabase() {

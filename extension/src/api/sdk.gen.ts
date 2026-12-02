@@ -1225,6 +1225,9 @@ import type {
 	UpdateWorkspacePasskeyPolicyData,
 	UpdateWorkspacePasskeyPolicyErrors,
 	UpdateWorkspacePasskeyPolicyResponses,
+	UpdateWorkspaceSupportResourcesData,
+	UpdateWorkspaceSupportResourcesErrors,
+	UpdateWorkspaceSupportResourcesResponses,
 	VerifyPasskeyData,
 	VerifyPasskeyErrors,
 	VerifyPasskeyResponses,
@@ -1234,6 +1237,9 @@ import type {
 	WithdrawTeamReviewSetupData,
 	WithdrawTeamReviewSetupErrors,
 	WithdrawTeamReviewSetupResponses,
+	WithdrawTeamVersionData,
+	WithdrawTeamVersionErrors,
+	WithdrawTeamVersionResponses,
 	WorkspaceCreateLlmConnectionData,
 	WorkspaceCreateLlmConnectionErrors,
 	WorkspaceCreateLlmConnectionResponses,
@@ -8226,6 +8232,30 @@ export const getWorkspaceSupportResources = <ThrowOnError extends boolean = fals
 	});
 
 /**
+ * Set or clear the workspace's own support resources
+ */
+export const updateWorkspaceSupportResources = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateWorkspaceSupportResourcesData, ThrowOnError>,
+): RequestResult<
+	UpdateWorkspaceSupportResourcesResponses,
+	UpdateWorkspaceSupportResourcesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		UpdateWorkspaceSupportResourcesResponses,
+		UpdateWorkspaceSupportResourcesErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/support-resources",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Share this turn with one instance admin for 7 days
  */
 export const createSupportShare = <ThrowOnError extends boolean = false>(
@@ -8372,6 +8402,24 @@ export const getTeamReviewFileCoverage = <ThrowOnError extends boolean = false>(
 	>({
 		security: [{ scheme: "bearer", type: "http" }],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage",
+		...options,
+	});
+
+/**
+ * Withdraw a version of your team's work
+ *
+ * Deletes the content of the version and what rests on it. This cannot be undone: submit the work again. A version that has already ended stays as it is.
+ */
+export const withdrawTeamVersion = <ThrowOnError extends boolean = false>(
+	options: Options<WithdrawTeamVersionData, ThrowOnError>,
+): RequestResult<WithdrawTeamVersionResponses, WithdrawTeamVersionErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		WithdrawTeamVersionResponses,
+		WithdrawTeamVersionErrors,
+		ThrowOnError
+	>({
+		security: [{ scheme: "bearer", type: "http" }],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}",
 		...options,
 	});
 

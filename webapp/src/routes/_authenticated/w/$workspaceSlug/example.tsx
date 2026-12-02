@@ -26,8 +26,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/example")
 function ExampleRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const { view, returnTo } = Route.useSearch();
-	const provider = useWorkProvider();
-	const [example] = useState(() => feedbackExample(new Date(), provider));
+	// Only the time is fixed at mount. The provider follows the workspace, because a move to another
+	// workspace keeps this route mounted.
+	const [openedAt] = useState(() => new Date());
+	const example = feedbackExample(openedAt, useWorkProvider());
 	const shown = view ?? "card";
 	const accountId = useAuth().getUserId();
 	// Reaching the revised work is following the example to its end: Get started marks it Done.

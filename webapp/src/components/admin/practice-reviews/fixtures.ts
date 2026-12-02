@@ -514,7 +514,8 @@ interface ProblemSpec {
 	explanation: string;
 	citations: EvidenceCitation[];
 	nextStep?: string;
-	basis?: Problem["basis"];
+	/** The capture refuses a problem without one (`CandidateProblem`). */
+	basis: NonNullable<Problem["basis"]>;
 }
 
 interface MarkSpec {
@@ -786,6 +787,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 							"Fetch the row first, then check the grant, and answer 403 when the caller may not read it.",
 						basis: {
 							type: "introduced",
+							head: 0,
 							explanation: "The change added this lookup.",
 						},
 					},
@@ -808,6 +810,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 								"var workspaceId = workspaces.idOf(workspaceSlug);",
 							),
 						],
+						basis: {
+							type: "introduced",
+							head: 1,
+							explanation: "The change moved the lookup ahead of the guard.",
+						},
 					},
 					{
 						severity: "TRIVIAL",
@@ -822,6 +829,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 							),
 						],
 						nextStep: "Name the review id in the exception.",
+						basis: {
+							type: "introduced",
+							head: 0,
+							explanation: "The change added this exception.",
+						},
 					},
 				],
 				example: {
@@ -885,6 +897,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 							),
 						],
 						nextStep: "Rename them for the read: `returnsTheCachedMembersOnASecondRead`.",
+						basis: {
+							type: "introduced",
+							head: 0,
+							explanation: "The change added both tests.",
+						},
 					},
 					{
 						severity: "TRIVIAL",
@@ -899,6 +916,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 								"@Test\nvoid testCache3() {",
 							),
 						],
+						basis: {
+							type: "introduced",
+							head: 0,
+							explanation: "The change added this test.",
+						},
 					},
 				],
 			},
@@ -932,6 +954,12 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 							),
 						],
 						nextStep: "Add one sentence on what was slow and how slow.",
+						basis: {
+							type: "duty",
+							criterionQuote: "says why the change was made",
+							event: 0,
+							explanation: "The description of this change is where its reason belongs.",
+						},
 					},
 				],
 			},
@@ -1078,6 +1106,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 							),
 						],
 						nextStep: "Call the field `invoiceNumber` before any caller depends on it.",
+						basis: {
+							type: "introduced",
+							head: 0,
+							explanation: "The change added this field.",
+						},
 					},
 					{
 						severity: "MINOR",
@@ -1085,6 +1118,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 						explanation:
 							"The release note tells callers to read `ledgerSeqNo`, which fixes the name in their code.",
 						citations: [diff("CHANGELOG.md", 7, 7, "- Invoices now expose `ledgerSeqNo`.")],
+						basis: {
+							type: "introduced",
+							head: 0,
+							explanation: "The change added this release note.",
+						},
 					},
 				],
 				evidence: [
@@ -1163,6 +1201,12 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 							),
 						],
 						nextStep: "Post the chosen strategy and who chose it.",
+						basis: {
+							type: "duty",
+							criterionQuote: "ends up somewhere durable before the thread ends",
+							event: 0,
+							explanation: "This thread is where the rollback strategy was discussed.",
+						},
 					},
 				],
 				evidence: [
@@ -1324,6 +1368,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 							),
 						],
 						nextStep: "Count the dropped delivery with a Micrometer counter.",
+						basis: {
+							type: "introduced",
+							head: 0,
+							explanation: "The change added the give-up branch.",
+						},
 					},
 					{
 						severity: "MINOR",
@@ -1338,6 +1387,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 								'log.debug("giving up on {} after {} attempts", event, attempts);',
 							),
 						],
+						basis: {
+							type: "introduced",
+							head: 0,
+							explanation: "The change added this log line.",
+						},
 					},
 				],
 				evidence: [
@@ -1388,6 +1442,11 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 								"retry-buffer:\n  capacity: 5000",
 							),
 						],
+						basis: {
+							type: "introduced",
+							head: 0,
+							explanation: "The change added this property.",
+						},
 						nextStep: "Rename the property to `hephaestus.webhook.outbox.*`.",
 					},
 				],
@@ -1402,6 +1461,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				stopReason: "ITEM_MERGED",
 				composedAt: "2026-07-29T08:20:00Z",
 				from: ["44444444-6666-6666-6666-666666666666"],
+				fromProblem: { "44444444-6666-6666-6666-666666666666": 0 },
 			},
 			{
 				id: "88888888-6666-6666-6666-666666666666",
@@ -1564,6 +1624,10 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 								74,
 							),
 						],
+						basis: {
+							type: "state",
+							explanation: "The scanned file logs the give-up this way today.",
+						},
 					},
 				],
 			},
@@ -1795,6 +1859,7 @@ function originOf(review: ReviewSpec): ReviewSummary["origin"] {
 
 function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 	const problems = spec.problems ?? [];
+	const hidden = spec.evidenceHidden === true;
 	return {
 		id: spec.id,
 		reviewId: review.id,
@@ -1803,7 +1868,7 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 		practiceName: practiceNameOf(spec.practiceSlug),
 		outcome: spec.outcome,
 		severity: severityOf(spec),
-		summary: spec.summary,
+		summary: hidden ? null : spec.summary,
 		origin: originOf(review),
 		recordedAt: new Date(spec.recordedAt),
 		currentness: spec.currentness ?? "CURRENT",
@@ -1812,11 +1877,13 @@ function toResult(review: ReviewSpec, spec: ResultSpec): ReviewResult {
 		markedIncorrectAt: activeMarkAt(spec, "INCORRECT"),
 		acceptedAt: activeMarkAt(spec, "ACCEPTED"),
 		problemCount: problems.length,
-		problems: problems.map((problem, position) => ({
-			id: problemIdOf(spec.id, position),
-			severity: problem.severity,
-			summary: problem.summary,
-		})),
+		problems: hidden
+			? []
+			: problems.map((problem, position) => ({
+					id: problemIdOf(spec.id, position),
+					severity: problem.severity,
+					summary: problem.summary,
+				})),
 		feedback: feedbackCounts(feedbackFor(spec.id).map(({ item }) => item.state)),
 	};
 }
@@ -1838,18 +1905,21 @@ export function boundResultOf(result: ReviewBoundResult): ReviewBoundResult {
 	};
 }
 
+/** What the server sends in place of a problem's summary when the reader may not see its evidence. */
+const HIDDEN_PROBLEM_SUMMARY = "Evidence hidden";
+
 function toProblems(spec: ResultSpec): Problem[] {
 	const hidden = spec.evidenceHidden === true;
 	return (spec.problems ?? []).map((problem, position) => ({
 		id: problemIdOf(spec.id, position),
 		resultId: spec.id,
 		position,
-		key: `${spec.practiceSlug}:${position}`,
+		key: hidden ? null : `${spec.practiceSlug}:${position}`,
 		severity: problem.severity,
-		summary: problem.summary,
+		summary: hidden ? HIDDEN_PROBLEM_SUMMARY : problem.summary,
 		explanation: hidden ? null : problem.explanation,
 		citations: hidden ? [] : problem.citations,
-		basis: problem.basis ?? null,
+		basis: hidden ? null : problem.basis,
 		nextStep: hidden ? null : (problem.nextStep ?? null),
 	}));
 }
@@ -1868,7 +1938,7 @@ function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
 			practiceName: result.practiceName,
 			group: groupRefOf(result.practiceSlug),
 			severity: problem.severity,
-			summary: problem.summary,
+			summary: hidden ? HIDDEN_PROBLEM_SUMMARY : problem.summary,
 			path: hidden ? null : (place?.path ?? null),
 			startLine: hidden ? null : (place?.startLine ?? null),
 			endLine: hidden ? null : (place?.endLine ?? null),
@@ -2300,7 +2370,7 @@ export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): 
 		evidenceVersion: spec.unknownProof === true ? 0 : 1,
 		problems: toProblems(spec),
 		example: hidden ? null : (spec.example ?? null),
-		coverage: spec.coverage ?? null,
+		coverage: hidden ? null : (spec.coverage ?? null),
 		endedAt: null,
 		endReason: null,
 		marks: marksOf(resultId, spec),

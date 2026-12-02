@@ -295,8 +295,9 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     void delete_erasesTheCollectionsDocuments_andTheRegistryRow() {
         OutlineCollectionAdminService service = service();
         OutlineCollection row = registeredRow(MirrorState.ENABLED, SyncStatus.COMPLETE);
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
-                .thenReturn(Optional.of(row));
+        when(collectionRepository.lockForRemoval(WS, CONNECTION_ID, COLLECTION_ID))
+                .thenReturn(Optional.of(7L));
+        when(collectionRepository.findById(7L)).thenReturn(Optional.of(row));
 
         service.delete(WS, COLLECTION_ID);
 

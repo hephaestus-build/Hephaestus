@@ -251,8 +251,8 @@ export const SwitchViews: Story = {
 	play: async ({ canvas, userEvent }) => {
 		const search = canvas.getByRole("searchbox", { name: "Search people" });
 		await userEvent.type(search, "Ada");
-		// The People panel stays mounted to keep the search, so it is hidden, not removed. Base UI
-		// hides it only once its closing transition completes, so the play waits for that.
+		// The People panel stays mounted to keep the search, so it is hidden, not removed. UI SDK
+		// hides it only once its exit animation completes, so the play waits for that.
 		const peoplePanel = canvas.getByRole("tabpanel", { name: "People" });
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table.querySelectorAll("tbody tr")).toHaveLength(1);

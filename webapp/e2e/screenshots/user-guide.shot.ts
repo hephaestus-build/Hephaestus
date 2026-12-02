@@ -65,6 +65,27 @@ const shots: Shot[] = [
 		ready: (page) => page.getByText("Why did I get feedback about how to verify #223?"),
 	},
 	{
+		page: "practice-feedback-example",
+		name: "card",
+		route: `/w/${WORKSPACE}/example`,
+		role: "MEMBER",
+		ready: (page) => page.getByRole("heading", { level: 2, name: "The feedback card" }),
+	},
+	{
+		page: "practice-feedback-example",
+		name: "evidence",
+		route: `/w/${WORKSPACE}/example?view=evidence`,
+		role: "MEMBER",
+		ready: (page) => page.getByRole("heading", { level: 2, name: /^What the review found/u }),
+	},
+	{
+		page: "practice-feedback-example",
+		name: "revision",
+		route: `/w/${WORKSPACE}/example?view=revision`,
+		role: "MEMBER",
+		ready: (page) => page.getByRole("heading", { level: 2, name: /^The revised work/u }),
+	},
+	{
 		page: "workspace",
 		name: "feedback-mode",
 		route: `/w/${WORKSPACE}/admin/practices/review`,

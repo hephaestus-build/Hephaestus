@@ -114,13 +114,17 @@ public class PersonDataService {
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         requests.saveAndFlush(request);
-        return new Snapshot(request, listed(selected, null));
+        return new Snapshot(request, ListedCopies.listed(registry, replies, selected, null));
     }
 
     @Transactional(readOnly = true)
     public Snapshot get(UUID id) {
         PersonDataRequest r = require(id);
-        return new Snapshot(r, r.getSelectionsJson() == null ? List.of() : listed(selections(r), r.getId()));
+        return new Snapshot(
+                r,
+                r.getSelectionsJson() == null
+                        ? List.of()
+                        : ListedCopies.listed(registry, replies, selections(r), r.getId()));
     }
 
     /**
@@ -187,20 +191,12 @@ public class PersonDataService {
         if (!scope(r).equals(person))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
-            // Resume rebuilds the scope and the selection, so data that matched the person after the admission is
-            // erased too (#5258). A copy outside Hephaestus found since was never shown to the administrator, so no
-            // confirmation covers it: refuse, and keep the rebuilt selection so that the request lists it. A reply that
-            // the rebuilt selection freezes for deletion needs no confirmation: Hephaestus deletes it.
-            var shown = Snapshot.deliveries(listed(selections(r), id));
-            var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
-            var found = Snapshot.deliveries(listed(rebuilt, id)).stream()
-                    .filter(delivery -> !shown.contains(delivery))
-                    .toList();
+            var found = rebuildStopped(r);
             if (!found.isEmpty()) {
                 requests.saveAndFlush(r);
                 throw new ExternalCopiesFoundOnResume(found);
             }
-            requireExternalRemoval(rebuilt, id, resolved);
+            requireExternalRemoval(selections(r), id, resolved);
             // The resolution covers exactly the replies that Hephaestus could not delete and that the page showed.
             if (resolved) replies.resolve(id);
             // A resumed request records the administrator's resolution, also when an earlier attempt ended for a store.
@@ -295,7 +291,8 @@ public class PersonDataService {
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
-        if (!PersonDataReplyDeletions.forAdministrator(listed(selected, null)).isEmpty()) {
+        if (!PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, null))
+                .isEmpty()) {
             request.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
             requests.saveAndFlush(request);
         }
@@ -562,10 +559,26 @@ public class PersonDataService {
                 + " AND expires_at<CURRENT_TIMESTAMP");
     }
 
+    /**
+     * Rebuilds the scope and the selection of a stopped erasure, so data that matched the person after the admission is
+     * erased too (#5258). Resume and erasure recovery both call it, in the transaction that locked the request.
+     *
+     * @return the copies outside Hephaestus that the rebuild found and the request did not list. No confirmation covers
+     *     them, so the erasure must wait for an administrator. The request keeps the rebuilt selection, which lists them.
+     *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.
+     */
+    List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r) {
+        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, selections(r), r.getId()));
+        var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
+        return Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId())).stream()
+                .filter(delivery -> !shown.contains(delivery))
+                .toList();
+    }
+
     private void requireExternalRemoval(
             Map<String, PersonDataSelection> selected, @Nullable UUID request, boolean resolved) {
         if (!resolved
-                && !PersonDataReplyDeletions.forAdministrator(listed(selected, request))
+                && !PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, request))
                         .isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -632,24 +645,6 @@ public class PersonDataService {
 
     private Map<String, PersonDataStoreReceipt> completed(PersonDataRequest r) {
         return PersonDataStoreReceipt.read(mapper, r.getCompletedJson());
-    }
-
-    /**
-     * Every copy outside Hephaestus, with who acts on it. The replies that the selection froze for deletion come from
-     * their own store.
-     */
-    private List<ListedCopy> listed(Map<String, PersonDataSelection> selected, @Nullable UUID request) {
-        return replies.listed(deliveries(selected), selected.get(SlackReplyDeletion.STORE), request);
-    }
-
-    private List<PersonDataContributor.ExternalDelivery> deliveries(Map<String, PersonDataSelection> selected) {
-        // A preview that an earlier release made has no selection for a store added since. It still opens, and its
-        // erasure is refused because its stores differ from the inventory.
-        return registry.stores().stream()
-                .filter(s -> selected.containsKey(s.store()))
-                .flatMap(s -> s.externalDeliveries(Objects.requireNonNull(selected.get(s.store()))).stream())
-                .distinct()
-                .toList();
     }
 
     private PersonDataRequest require(UUID id) {

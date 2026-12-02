@@ -7,29 +7,14 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.AuthorAssociation;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.practices.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
@@ -43,13 +28,10 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.StandingBasis;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,7 +39,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -65,6 +46,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     @Autowired
     ReviewIntegrationData data;
+
+    @Autowired
+    MonitoredPullRequestData monitoredPullRequests;
 
     @Autowired
     ReviewAdmissionData admissions;
@@ -85,18 +69,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
     PlatformTransactionManager transactions;
 
     @Autowired
-    ConnectionRepository connections;
-
-    @Autowired
-    IdentityProviderRepository providers;
-
-    @Autowired
-    RepositoryRepository repositories;
-
-    @Autowired
-    RepositoryToMonitorRepository monitors;
-
-    @Autowired
     UserRepository users;
 
     @Autowired
@@ -108,12 +80,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
     @Autowired
     IssueCommentRepository comments;
 
-    @Autowired
-    ItemIndexService items;
-
-    @Autowired
-    ItemRepository itemRows;
-
     ReviewIntegrationData.Scenario scenario;
 
     String itemVersion;
@@ -121,7 +87,7 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        scenario = monitoredPullRequest(data.scenario());
+        scenario = monitoredPullRequests.of(data.scenario());
         itemVersion = productItems
                 .pin(
                         productItems.require(
@@ -307,70 +273,6 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         // An ended result proves nothing current: it is not quoted, and Hephaestus does not read it.
         assertThat(after.dto().toWorkOn()).isEmpty();
         assertThat(processingSnapshot().liveRuns()).isEmpty();
-    }
-
-    private ReviewIntegrationData.Scenario monitoredPullRequest(ReviewIntegrationData.Scenario seed) {
-        long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        var connection = new Connection(
-                seed.workspace(),
-                IntegrationKind.GITHUB,
-                Long.toString(installation),
-                new ConnectionConfig.GitHubAppConfig(
-                        installation, seed.workspace().getAccountLogin(), null, Set.of()));
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
-        connections.saveAndFlush(connection);
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> providers.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        var repository = new Repository();
-        repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
-        repository.setName("standing");
-        repository.setNameWithOwner(seed.workspace().getAccountLogin() + "/standing");
-        repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
-        repository.setDefaultBranch("main");
-        repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(Instant.now());
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        repository = repositories.saveAndFlush(repository);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                seed.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
-        var author = users.saveAndFlush(TestUserFactory.createUser(
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), "standing-author", provider));
-        var identity = new Identity();
-        identity.setAccount(seed.account());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setProviderUserKey(author.getNativeId().toString());
-        identities.saveAndFlush(identity);
-        var pull = new PullRequest();
-        pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(provider);
-        pull.setRepository(repository);
-        pull.setNumber(1);
-        pull.setTitle("Standing work");
-        pull.setBody("A monitored change.");
-        pull.setState(Issue.State.OPEN);
-        pull.setAuthor(author);
-        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/1");
-        pull.setCreatedAt(Instant.now());
-        pull.setUpdatedAt(Instant.now());
-        pull.setHeadRefOid("a".repeat(40));
-        pull.setBaseRefOid("b".repeat(40));
-        pull.setHeadRefName("topic");
-        pull.setBaseRefName("main");
-        pull = pulls.saveAndFlush(pull);
-        var parent = items.upsert(new ItemRegistration(
-                seed.workspace().getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null));
-        var item = items.upsert(new ItemRegistration(
-                seed.workspace().getId(), ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
-        return new ReviewIntegrationData.Scenario(
-                seed.workspace(),
-                seed.account(),
-                seed.practice(),
-                itemRows.findByIdAndWorkspaceId(item.itemId(), seed.workspace().getId())
-                        .orElseThrow());
     }
 
     private Result historicalLiveAssessment() {

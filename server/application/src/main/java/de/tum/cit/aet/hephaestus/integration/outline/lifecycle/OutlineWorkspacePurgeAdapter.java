@@ -17,6 +17,8 @@ public class OutlineWorkspacePurgeAdapter implements WorkspacePurgeContributor {
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
+        // The registrations before the documents, as a mirror write shares one before it writes a document.
+        outlineCollectionRepository.lockWorkspaceForRemoval(workspaceId);
         outlineDocumentRepository.deleteByWorkspaceId(workspaceId);
         outlineCollectionRepository.deleteByWorkspaceId(workspaceId);
     }

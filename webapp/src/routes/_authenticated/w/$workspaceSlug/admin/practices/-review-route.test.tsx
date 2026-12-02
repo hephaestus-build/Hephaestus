@@ -428,16 +428,14 @@ describe("review route", () => {
 
 		renderRouteAt("/w/acme/admin/practices/review");
 
-		// jsdom has no layout; Base UI can retain aria-hidden until the panel receives a height.
 		const inherited = await openPractice("States the motivation");
-		await userEvent.click(within(inherited).getByRole("radio", { name: "Off", hidden: true }));
+		await userEvent.click(within(inherited).getByRole("radio", { name: "Off" }));
 		await waitFor(() => expect(bodies).toStrictEqual([{ feedbackMode: "OFF" }]));
 
 		const overridden = await openPractice("Links the issue");
 		await userEvent.click(
 			within(overridden).getByRole("button", {
 				name: "Use the default feedback mode for Links the issue",
-				hidden: true,
 			}),
 		);
 		await waitFor(() => expect(bodies[1]).toStrictEqual({ feedbackMode: null }));

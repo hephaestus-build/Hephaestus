@@ -44,7 +44,7 @@ export function TeamProjectCard({
 	pending = false,
 	writeError = false,
 }: TeamProjectCardProps) {
-	// The select only holds the choice: Base UI commits a typed match on a closed select, so a keystroke must never add.
+	// The select only holds the choice: UI SDK selects a typed match on a closed select, so a keystroke must never add.
 	const [chosen, setChosen] = useState<string | null>(null);
 	const items = candidates.map((person) => ({
 		value: String(person.accountId),

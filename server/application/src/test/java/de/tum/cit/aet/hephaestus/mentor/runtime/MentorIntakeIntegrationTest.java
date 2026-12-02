@@ -53,6 +53,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -90,7 +91,7 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
-    /** The server bean, whose {@link MentorAuthorization} captures no Slack stamp until the binding guard lands. */
+    /** The server bean: its {@link MentorAuthorization} finds no binding guard for this test's binding. */
     @Autowired
     private MentorIntake unauthorized;
 
@@ -102,22 +103,26 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
     /** When set, the authorization port captures no stamp, as for a revoked binding or grant. */
     private volatile boolean deny;
 
+    private volatile boolean busy;
+
     @BeforeEach
     void setUp() {
         account = linkedAccount();
         MentorAuthorization authorization = mock(MentorAuthorization.class);
         when(authorization.captureSlack(any(), any(), any())).thenAnswer(call -> {
-            if (deny) return Optional.empty();
+            if (busy) return new MentorAuthorization.Capture.Busy();
+            if (deny) return new MentorAuthorization.Capture.Refused();
             VerifiedActor actor = call.getArgument(0);
             Binding where = call.getArgument(1);
             return Optional.ofNullable(actor.linkedAccountId())
-                    .map(linked -> new ScopeStamp(
+                    .<MentorAuthorization.Capture>map(linked -> new MentorAuthorization.Capture.Stamped(new ScopeStamp(
                             linked,
                             3,
                             5,
                             7,
                             new AuthorityScope.Slack(
-                                    where.workspaceId(), 11, where.connectionId(), 13, actor.nativeActorId())));
+                                    where.workspaceId(), where.connectionId(), 13, actor.nativeActorId()))))
+                    .orElse(new MentorAuthorization.Capture.Refused());
         });
         intake = new MentorIntake(rows, fence, owners, authorization);
     }
@@ -335,6 +340,21 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(admitted("e2", new RequestRef(request, 1)));
         assertThat(inTransaction(() -> intake.admit(stop, Producer.MENTOR))).isInstanceOf(Admission.Duplicate.class);
         assertThat(column(request, "delivery_generation")).isEqualTo(1L);
+    }
+
+    /** A busy authority guard is no refusal: the receive fails and writes nothing, and the provider's retry opens it. */
+    @Test
+    void shouldFailTheReceiveAndRecordNothingWhileAnAuthorityGuardIsBusy() {
+        String message = message();
+        busy = true;
+
+        assertThatThrownBy(() -> admit(IngressKind.MESSAGE, "e1", message, FIRST))
+                .isInstanceOf(CannotAcquireLockException.class);
+        assertThat(requests(message)).isEmpty();
+
+        busy = false;
+        UUID request = opened(admit(IngressKind.MESSAGE, "e1", message, FIRST)).requestId();
+        assertThat(requests(message)).containsExactly(request);
     }
 
     /**

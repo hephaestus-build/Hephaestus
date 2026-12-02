@@ -91,10 +91,10 @@ Each layer uses only the layers above it.
 Two rules keep the layers apart:
 
 - **A product component takes its behavior from a primitive.**
-  Only `ui/` and the shared components import a behavior library (`@ui-sdk/react` or `@base-ui/react`).
-  `GetStarted`, `ProductFeedbackDialog`, `PracticeProfileTour` and `PracticeFeedbackCard` import Base UI directly.
-  Thus, each one has its own focus, Escape and motion behavior, and a fix in `ui/` does not reach it.
-  Check: after these four move, `no-restricted-imports` refuses both packages in a product area.
+  Only `ui/` and the shared components import the behavior library, `@ui-sdk/react`.
+  `ProductFeedbackDialog` (its dialog), `PracticeFeedbackCard` (its meter) and `CommandPalette` (its command controller) import it directly.
+  Thus, a fix in `ui/` does not reach them.
+  Check: after these three move, `no-restricted-imports` refuses `@ui-sdk/react` in a product area.
 - **A color role that a component restates for dark mode is a missing token or variant.**
   `PracticeFeedbackCard` and `ReviewsTable` both write the accent wash as `bg-highlight/5 dark:bg-highlight/10`.
   `ActionButton`, `ResponseButton` and `ReviewsTable` each restyle a pressed button, and repeat each class under `dark:` to win (§ Styling).
@@ -175,9 +175,9 @@ Check: the callback has the part's own type, and the primitive's story asserts `
 ADR 0171 makes the primitive stories the proof of UI SDK's behavior in our look.
 Each primitive has a story file that names its [APG pattern](https://www.w3.org/WAI/ARIA/apg/patterns/).
 Its play functions assert the keys, the name, the role and the state attributes of that pattern.
-Today, 42 of the 52 primitives have no story file of their own, among them `checkbox`, `tabs`, `radio-group` and `dialog`.
+`WITHOUT_STORY` in `scripts/check-primitive-stories.ts` lists the primitives that have no story yet, among them `checkbox`, `tabs`, `radio-group` and `dialog`.
 
-Check: a gate that lists each `ui/*.tsx` file with no story, with a shrink-only allowlist.
+Check: `gate:stories` runs `scripts/check-primitive-stories.ts`. A new primitive without a story fails it, and its list only shrinks.
 
 **A story names the component that it shows.**
 `meta.component` is the real component, so the docs page and the [Storybook manifest](https://storybook.js.org/docs/ai/best-practices) publish its props.
@@ -512,6 +512,12 @@ The overlays (dialog, alert dialog, sheet, drawer, popover, hover card, tooltip,
 A modal overlay makes the rest of the page `inert`, out of reach of the pointer, the keyboard and assistive technology.
 Testing Library's role queries still find inert content, so a test scopes its queries to the open overlay.
 
+A confirmed request keeps the reader's focus on the page:
+
+- While the request runs, its control takes `pending`, not `disabled`. Chrome moves focus off a disabled button, to the page. `hephaestus/confirm-keeps-focus` refuses an `AlertDialogAction` that puts its request in `disabled`.
+- When a dialog closes after its trigger left, UI SDK returns focus to the trigger's neighbour.
+- A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/components/common/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next.
+
 A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@ui-sdk/react/docs/` describe:
 
 - **A root and its parts.** `Tabs`, `TabsList`, `TabsTab`, `TabsPanel`. One part per element, nested as the component page's Composition shows. Do not flatten parts into props.
@@ -526,7 +532,7 @@ ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with o
 That move needs a screenshot comparison of every story, because `web.css` restyles every part that it matches by `data-slot`.
 
 - A part keeps its own `role`, `data-slot` and state attributes over a prop. To give the element another role, pass it on the element in `render`. Never select on a slot name that a part overwrites.
-- A boolean state attribute has no value. Tailwind's `data-selected:` matches it. `shadcn/tailwind.css` redefines some variants until it leaves with Base UI: there, write `data-[selected]:`.
+- A boolean state attribute has no value. Tailwind's `data-selected:` matches it. `shadcn/tailwind.css`, which `styles.css` still imports, redefines some variants: there, write `data-[selected]:`.
 - Before you use a component, search the [UI SDK issues](https://github.com/vercel-labs/ui/issues) for its name.
 
 Never import `@ui-sdk/*/agent` outside `src/lib/page-tools/`. That module is the one bridge with the one `allow` (ADR 0170 decision 1), and ADR 0170 also decides the `data-agent-*` marks.

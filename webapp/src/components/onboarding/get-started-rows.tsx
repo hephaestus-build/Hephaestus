@@ -30,6 +30,8 @@ export interface GetStartedFacts {
 	conversation: boolean;
 	/** This account followed the example to its end, by this browser's record. */
 	exampleFollowed?: boolean;
+	/** The reader administers the workspace, by their own membership: setup gaps are then theirs. */
+	isAdmin?: boolean;
 }
 
 /** The controls the rows lead to. Each is a `render` slot, so the words stay with the row. */
@@ -41,6 +43,10 @@ export interface GetStartedLinks {
 	/** The example of feedback; absent where the workspace reviews no practices. */
 	example?: ReactElement;
 	conversation: ReactElement;
+	/** The workspace's setup summary; only for a reader who administers the workspace. */
+	adminSetup?: ReactElement;
+	/** Where an admin repairs a required integration, by its provider type; only for an admin. */
+	adminIntegration?: (providerType: string) => ReactElement;
 }
 
 /**
@@ -55,7 +61,8 @@ export function getStartedRows(
 	const setup = [
 		...aiChoiceRow(facts, links.setup),
 		...accountRows(facts, links.setup),
-		...reviewRow(facts, links.requestReview),
+		...integrationRows(facts, links.adminIntegration),
+		...reviewRow(facts, links),
 	];
 	const example: GetStartedLearnRow[] =
 		facts.review === undefined || links.example === undefined
@@ -80,7 +87,24 @@ export function getStartedRows(
 				},
 			]
 		: [];
-	return { setup, learn: [...example, ...conversation], next: nextStep(setup, example) };
+	// No read tells Get started whether the workspace itself still needs setup (#5964), so an admin
+	// gets a way to the setup summary that claims no status and never holds the list open.
+	const workspaceSetup: GetStartedLearnRow[] =
+		facts.isAdmin === true && links.adminSetup !== undefined
+			? [
+					{
+						id: "workspace-setup",
+						title: "Check the workspace setup",
+						summary: "The setup summary shows what this workspace still needs.",
+						render: links.adminSetup,
+					},
+				]
+			: [];
+	return {
+		setup,
+		learn: [...example, ...conversation, ...workspaceSetup],
+		next: nextStep(setup, example),
+	};
 }
 
 /**
@@ -153,6 +177,42 @@ function accountRows(
 	});
 }
 
+/**
+ * A required integration that the workspace cannot offer now, for a reader who administers it.
+ * Members cannot connect their account until it works again; it does not hold them up, so they
+ * see no row for it.
+ */
+function integrationRows(
+	{ onboarding, isAdmin }: GetStartedFacts,
+	adminIntegration: GetStartedLinks["adminIntegration"],
+): GetStartedSetupRow[] {
+	if (isAdmin !== true || adminIntegration === undefined) {
+		return [];
+	}
+	return onboarding.links
+		.filter((link) => link.required && !link.available)
+		.map((link) => {
+			const fix = adminIntegration(link.providerType);
+			// The server names an integration that the workspace no longer has, so a requirement never
+			// lapses without notice.
+			const removed = link.providerType === "UNKNOWN";
+			return {
+				id: `integration:${link.connectionId}`,
+				title: removed ? "Fix a required integration" : `Reconnect ${link.displayName}`,
+				status: "to-do",
+				summary: removed
+					? "Member onboarding asks for an integration that this workspace no longer has."
+					: `Members cannot connect their ${link.displayName} account here until the connection works again.`,
+				action: (
+					<InlineLink render={fix}>
+						{removed ? "Open member onboarding" : `Open ${link.displayName}`}
+					</InlineLink>
+				),
+				continueTo: fix,
+			};
+		});
+}
+
 const LATEST_REVIEW_DONE: Record<"complete" | "partial" | "unknown", string> = {
 	complete:
 		"Hephaestus has reviewed your work. The review is beside the title of your Practice profile.",
@@ -162,13 +222,13 @@ const LATEST_REVIEW_DONE: Record<"complete" | "partial" | "unknown", string> = {
 };
 
 function reviewRow(
-	{ review, onboarding }: GetStartedFacts,
-	requestReview: ReactElement,
+	{ review, onboarding, isAdmin }: GetStartedFacts,
+	links: GetStartedLinks,
 ): GetStartedSetupRow[] {
 	if (review === undefined) {
 		return [];
 	}
-	const status = reviewStepStatus(review.facts, onboarding);
+	const status = reviewStepStatus(review.facts, onboarding, isAdmin);
 	const title = "Your first practice review";
 	const { latest, blocker } = review.facts;
 	if (
@@ -203,11 +263,31 @@ function reviewRow(
 			notes: content.notes,
 			// A step that waits for one above it has no way on of its own: the step above has it.
 			action: status === "cannot-start" ? undefined : content.action,
-			// Only a review that waits for the reader's request has a page to go to. Otherwise the reader's
-			// own work starts it, or it is under way.
-			continueTo: status === "to-do" && blocker === "ON_REQUEST_ONLY" ? requestReview : undefined,
+			continueTo: reviewContinue(status, blocker, isAdmin === true, links),
 		},
 	];
+}
+
+/**
+ * Where the review step leads. A review that waits for the reader's request leads to the page where
+ * they ask; a setup gap that the reader administers leads to the setup summary. Otherwise the
+ * reader's own work starts the review, or it is under way.
+ */
+function reviewContinue(
+	status: GetStartedSetupRow["status"],
+	blocker: GetStartedReview["blocker"],
+	isAdmin: boolean,
+	links: GetStartedLinks,
+): ReactElement | undefined {
+	if (status !== "to-do") {
+		return undefined;
+	}
+	if (blocker === "ON_REQUEST_ONLY") {
+		return links.requestReview;
+	}
+	return isAdmin && (blocker === "NO_PRACTICE" || blocker === "NO_MODEL")
+		? links.adminSetup
+		: undefined;
 }
 
 export interface GetStartedInputs {
@@ -222,6 +302,7 @@ export interface GetStartedInputs {
 	};
 	links: GetStartedLinks;
 	exampleFollowed?: boolean;
+	isAdmin?: boolean;
 }
 
 /**

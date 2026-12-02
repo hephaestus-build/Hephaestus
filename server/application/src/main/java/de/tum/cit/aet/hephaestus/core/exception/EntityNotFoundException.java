@@ -37,6 +37,7 @@ public class EntityNotFoundException extends RuntimeException {
             Map.entry("Slack channel", "Slack channel"),
             Map.entry("Slack connection", "Slack connection"),
             Map.entry("SyncJob", "sync"),
+            Map.entry("TeamItemVersion", "version"),
             Map.entry("TeamRepositoryPermission", "team permission"),
             Map.entry("WorkspaceLlmConnection", "AI provider"),
             Map.entry("WorkspaceLlmModel", "AI model"),

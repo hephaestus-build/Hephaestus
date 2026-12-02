@@ -219,7 +219,7 @@ export const DrawerReplyReturnsFocus: Story = {
 		await userEvent.click(opener);
 		const panel = await screen.findByRole("dialog", { name: "Thread" });
 		await expectSettledVisible(panel);
-		// Base UI moves the initial focus after the popup mounts, not in the same frame.
+		// UI SDK moves the initial focus after the popup mounts, not in the same frame.
 		await waitFor(async () => {
 			await expect(within(panel).getByRole("textbox", { name: "Reply in thread" })).toHaveFocus();
 		});

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -21,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +34,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 /**
  * The developer's Hephaestus conversation in a workspace. Hephaestus is for the workspace's own members: instance-admin elevation
  * gives no place in it, and a conversation, message or turn of another member is not found.
+ *
+ * <p>Every read names the scope epoch it read in ({@link #SCOPE_EPOCH_HEADER}). The epoch is read before the rows, in the
+ * same transaction, so a read never names a newer scope than the rows it returns: the app drops a response of an older
+ * scope, and a late response cannot show withdrawn messages again.
  */
 @WorkspaceScopedController
 @TeamOnly
@@ -41,14 +47,29 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequiredArgsConstructor
 public class ConversationController {
 
+    public static final String SCOPE_EPOCH_HEADER = "X-Conversation-Scope-Epoch";
+
+    private static final String SCOPE_EPOCH_READ = "The conversation tree epoch that this read read in";
+
     private final ConversationTimeline timeline;
     private final ConversationService conversations;
     private final ConversationRequestScope scope;
 
     @GetMapping
     @Operation(summary = "The developer's conversation: what runs now, its threads and how far it reached")
-    public ConversationDTO getConversation(WorkspaceContext workspace) {
-        return scope.read(account -> timeline.conversation(workspace.id(), account));
+    @ApiResponse(
+            responseCode = "200",
+            description = "The conversation",
+            headers =
+                    @Header(
+                            name = SCOPE_EPOCH_HEADER,
+                            description = SCOPE_EPOCH_READ,
+                            schema = @Schema(type = "integer", format = "int64")))
+    public ResponseEntity<ConversationDTO> getConversation(WorkspaceContext workspace) {
+        return scope.read(account -> {
+            ConversationDTO conversation = timeline.conversation(workspace.id(), account);
+            return inScope(conversation.scopeEpoch(), conversation);
+        });
     }
 
     @PutMapping("/read")
@@ -65,16 +86,34 @@ public class ConversationController {
 
     @GetMapping("/entries")
     @Operation(summary = "A page of top-level messages, oldest first; pass nextCursor as cursor for older ones")
-    public CursorPageDTO<ConversationEntryDTO> listConversationEntries(
+    @ApiResponse(
+            responseCode = "200",
+            description = "The page",
+            headers =
+                    @Header(
+                            name = SCOPE_EPOCH_HEADER,
+                            description = SCOPE_EPOCH_READ,
+                            schema = @Schema(type = "integer", format = "int64")))
+    public ResponseEntity<CursorPageDTO<ConversationEntryDTO>> listConversationEntries(
             WorkspaceContext workspace,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "" + ConversationTimeline.DEFAULT_PAGE) int size) {
-        return scope.read(account -> timeline.entries(workspace.id(), account, cursor, size));
+        return scope.read(account -> {
+            long scopeEpoch = timeline.scopeEpoch(workspace.id(), account);
+            return inScope(scopeEpoch, timeline.entries(workspace.id(), account, cursor, size));
+        });
     }
 
     @GetMapping("/entries/{entryId}/thread")
     @Operation(summary = "The thread on a top-level message: the message and a page of replies, oldest first")
-    @ApiResponse(responseCode = "200", description = "The thread; a message without replies has no conversation")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The thread; a message without replies has no conversation",
+            headers =
+                    @Header(
+                            name = SCOPE_EPOCH_HEADER,
+                            description = SCOPE_EPOCH_READ,
+                            schema = @Schema(type = "integer", format = "int64")))
     @ApiResponse(
             responseCode = "404",
             description = "No top-level message of the developer has this id",
@@ -82,11 +121,20 @@ public class ConversationController {
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
-    public ConversationThreadDTO getConversationThread(
+    public ResponseEntity<ConversationThreadDTO> getConversationThread(
             WorkspaceContext workspace,
             @PathVariable UUID entryId,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "" + ConversationTimeline.DEFAULT_PAGE) int size) {
-        return scope.read(account -> timeline.thread(workspace.id(), account, entryId, cursor, size));
+        return scope.read(account -> {
+            long scopeEpoch = timeline.scopeEpoch(workspace.id(), account);
+            return inScope(scopeEpoch, timeline.thread(workspace.id(), account, entryId, cursor, size));
+        });
+    }
+
+    private static <T> ResponseEntity<T> inScope(long scopeEpoch, T body) {
+        return ResponseEntity.ok()
+                .header(SCOPE_EPOCH_HEADER, Long.toString(scopeEpoch))
+                .body(body);
     }
 }

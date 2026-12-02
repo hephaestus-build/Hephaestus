@@ -76,7 +76,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                     null,
                     new Audience(Transport.SLACK, 42L, "D1", null),
                     ROUTE,
-                    new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(7L, 0L, 42L, 0L, "U1")),
+                    new ScopeStamp(9L, 0L, 5L, 0L, new AuthorityScope.Slack(7L, 42L, 0L, "U1")),
                     null,
                     NOW.plusSeconds(120),
                     MARKER),

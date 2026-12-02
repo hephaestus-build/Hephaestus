@@ -890,6 +890,36 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
+    void shouldNameTheScopeItReadInOnEveryReadOfTheConversation() {
+        Conversation main = main();
+        ConversationEntry answer =
+                entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Hi"));
+        ConversationTurnService.Submission question = submit(main, "Never mind this.");
+        List<String> reads = List.of("", "/entries", "/entries/" + answer.getId() + "/thread");
+
+        reads.forEach(read -> assertThat(scopeEpochOf(read)).as(read).isEqualTo("0"));
+
+        write("DELETE", "/entries/" + question.question().getId(), null)
+                .expectStatus()
+                .isNoContent();
+
+        reads.forEach(read -> assertThat(scopeEpochOf(read)).as(read).isEqualTo("1"));
+        get("").jsonPath("$.scopeEpoch").isEqualTo(1);
+    }
+
+    private @Nullable String scopeEpochOf(String path) {
+        return client.get()
+                .uri("/workspaces/ask-api/conversation" + path)
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .returnResult(Void.class)
+                .getResponseHeaders()
+                .getFirst("X-Conversation-Scope-Epoch");
+    }
+
+    @Test
     void shouldDeleteWhileALiveClientIsStalledInTheMiddleOfAnEvent() throws IOException {
         String removed = "Words at the end of the stalled message";
         var main = main();

@@ -70,11 +70,13 @@ function choiceStep(onboarding: GetStartedOnboarding): "open" | "done" | undefin
  * review is under way, their own work starts one, they can ask for one, or a step above removes the
  * reason. A reason that is a decision, the reader's No AI or a workspace admin's setting, leaves no
  * step: the page's first-run state says what it means, and the list does not wait for it forever.
+ * A gap in setup that the reader administers, no practice or no model, is their step to take.
  * A review that failed or was cancelled leaves the step open: the next review is still to come.
  */
 export function reviewStepStatus(
 	review: GetStartedReview,
 	onboarding: GetStartedOnboarding,
+	isAdmin = false,
 ): GetStartedStatus | undefined {
 	const { latest } = review;
 	if (latest !== undefined && latest !== "unfinished" && latest !== "running") {
@@ -94,13 +96,15 @@ export function reviewStepStatus(
 		case "NOT_ELIGIBLE": {
 			return openRequiredLinks(onboarding.links).length > 0 ? "cannot-start" : undefined;
 		}
+		case "NO_MODEL":
+		case "NO_PRACTICE": {
+			return isAdmin ? "to-do" : undefined;
+		}
 		case "NO_AI":
 		case "PERSON_ERASED":
 		case "WORKSPACE_INACTIVE":
 		case "REVIEWS_OFF":
-		case "OUTSIDE_REVIEW_SCOPE":
-		case "NO_MODEL":
-		case "NO_PRACTICE": {
+		case "OUTSIDE_REVIEW_SCOPE": {
 			return undefined;
 		}
 	}

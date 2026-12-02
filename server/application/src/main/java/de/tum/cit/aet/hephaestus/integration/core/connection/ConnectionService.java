@@ -641,6 +641,7 @@ public class ConnectionService {
         if (requested.getId() != null) {
             long connectionId = requested.getId();
             connectionRepository.acquireLifecycleLock(connectionId, workspaceId);
+            connectionRepository.lockBindingGuard(connectionId, workspaceId);
             Long persistedVersion = connectionRepository
                     .findLifecycleVersion(connectionId, workspaceId)
                     .orElseThrow();

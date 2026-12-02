@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -206,6 +207,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
             return Mono.just(page("[]", 0, 1, ""));
         });
         var handle = mock(SyncExecutionHandle.class);
+        doCallRealMethod().when(handle).stopsHere();
         when(handle.isCancellationRequested()).thenReturn(true);
 
         var result = service.reconcileRepository(workspaceId, repository, handle);

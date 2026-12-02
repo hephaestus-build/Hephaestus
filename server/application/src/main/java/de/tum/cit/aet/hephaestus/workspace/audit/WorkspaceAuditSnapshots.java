@@ -3,7 +3,11 @@ package de.tum.cit.aet.hephaestus.workspace.audit;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceFeatures;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.HexFormat;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,6 +44,25 @@ public final class WorkspaceAuditSnapshots {
             boolean tokenSet,
             @Nullable String providerKind,
             @Nullable Instant rotatedAt) implements ConfigAuditSnapshot {}
+
+    /** Whether the workspace has its own support resources, and the SHA-256 of the text: never the text itself. */
+    public record SupportResourcesSnapshot(
+            boolean set, @Nullable String digest) implements ConfigAuditSnapshot {
+        public static SupportResourcesSnapshot of(@Nullable String text) {
+            if (text == null) {
+                return new SupportResourcesSnapshot(false, null);
+            }
+            try {
+                return new SupportResourcesSnapshot(
+                        true,
+                        HexFormat.of()
+                                .formatHex(MessageDigest.getInstance("SHA-256")
+                                        .digest(text.getBytes(StandardCharsets.UTF_8))));
+            } catch (NoSuchAlgorithmException missing) {
+                throw new IllegalStateException("Every Java platform provides SHA-256", missing);
+            }
+        }
+    }
 
     /** {@code roleSource} is null in rows written before the source was recorded. */
     public record RoleSnapshot(

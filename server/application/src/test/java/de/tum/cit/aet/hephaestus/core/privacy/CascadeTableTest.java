@@ -359,10 +359,12 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             WITHDRAW_PROOF,
                             SLACK + "shouldFailUnsentFeedbackEvenWhenItsQuestionOrSlackDestinationIsGone",
-                            SLACK + "shouldRemoveAnUnknownOutcomeWhenRedactionCommitsDuringItsSettlement"),
+                            SLACK + "shouldRemoveAnUnknownOutcomeWhenRedactionCommitsDuringItsSettlement",
+                            SLACK + "shouldSendNothingWhenTheDeveloperDeletesAMessageThatTheWaitingAnswerRead"),
                     "A post that ended with an unknown outcome goes in a transaction of its own, after the cause"
-                            + " commits. Gap, owned by #5272: a redaction of the answer that commits after the lane read"
-                            + " it and before the send admission does not stop the send."),
+                            + " commits. A delete of an earlier message redacts the waiting reply's answer that read it,"
+                            + " in the tree that the send admission shares, so the admission refuses and the reply is"
+                            + " withdrawn."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.SLACK_POST,
@@ -591,6 +593,8 @@ class CascadeTableTest extends BaseUnitTest {
      */
     static final Map<String, Set<CascadeDependent>> OUTSIDE_ROWS = Map.ofEntries(
             Map.entry("PostgreSQL personal goal", EnumSet.noneOf(CascadeDependent.class)),
+            // One column of the workspace row, which the inventory already decides for: no copy lives elsewhere.
+            Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL erasure reply deletes", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL product feedback cleanup", EnumSet.noneOf(CascadeDependent.class)),
             // Outside the inventory until the next release registers its stores; nothing writes it before then.
@@ -641,6 +645,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL instance-administration records",
             "PostgreSQL mentor check-ins",
             "PostgreSQL mentor control",
+            "PostgreSQL mentor effects",
             "PostgreSQL mentor intake",
             "PostgreSQL notification subscriptions",
             "PostgreSQL operation history",
@@ -748,6 +753,7 @@ class CascadeTableTest extends BaseUnitTest {
             "mentor_attempt",
             "mentor_check_in",
             "mentor_check_in_occurrence",
+            "mentor_effect",
             "mentor_event",
             "mentor_owner",
             "mentor_request",

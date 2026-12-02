@@ -158,18 +158,39 @@ await test("matches an exception only on the exact platform manifest it names, a
 	] satisfies Partial<typeof exception>[]) {
 		assert.deepEqual(rejectedWith(override), ["server|CVE-1|lib|1"], JSON.stringify(override));
 	}
+	// Two supported digests of one image each keep their own reviewed row, and each scan passes with its own.
+	const subjectAt = (hex: string) => {
+		const at = `sha256:${hex.repeat(64)}`;
+		return { ...subject, digest: at, reference: `registry.example/server@${at}` };
+	};
+	const older = subjectAt("b");
+	const both = { ...policy, exceptions: [exception, { ...exception, digest: older.digest }] };
+	for (const scanned of [subject, older]) {
+		const result = evaluate(
+			"server",
+			{ ...report, ArtifactName: scanned.reference },
+			both,
+			now,
+			scanned,
+		);
+		assert.deepEqual(result.errors, [], scanned.digest);
+		assert.deepEqual(result.rejected, [], scanned.digest);
+	}
+	// An unreviewed third digest is refused, and an exact duplicate row is still an error.
+	const third = subjectAt("c");
+	assert.deepEqual(
+		evaluate("server", { ...report, ArtifactName: third.reference }, both, now, third).rejected,
+		["server|CVE-1|lib|1"],
+	);
 	assert.match(
 		evaluate(
 			"server",
 			{ ...report, ArtifactName: subject.reference },
-			{
-				...policy,
-				exceptions: [exception, { ...exception, digest: `sha256:${"b".repeat(64)}` }],
-			},
+			{ ...policy, exceptions: [exception, { ...exception }] },
 			now,
 			subject,
 		).errors.join("\n"),
-		/duplicate exception: server\|linux\/amd64\|CVE-1\|lib\|1/u,
+		/duplicate exception: server\|linux\/amd64\|CVE-1\|lib\|1\|sha256:a{64}/u,
 	);
 });
 

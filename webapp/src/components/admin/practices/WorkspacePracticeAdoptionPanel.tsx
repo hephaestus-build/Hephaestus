@@ -182,9 +182,10 @@ export function WorkspacePracticeAdoptionPanel({
 }
 
 /**
- * A level that has not resolved still owes the drawer a title. Base UI does not enforce one: with no
- * `Title` it drops `aria-labelledby` and the panel renders silently with no accessible name, so the
- * failure surfaces only in an axe run, or in a screen reader announcing an unnamed dialog.
+ * A level that has not resolved still owes the drawer a title. UI SDK does not enforce one: with no
+ * title it names the panel after the trigger that opened it, and a drawer opened from code has none,
+ * so the panel renders silently with no accessible name. The failure surfaces only in an axe run, or
+ * in a screen reader announcing an unnamed dialog.
  */
 function PracticeAdoptionPlaceholder({
 	state,

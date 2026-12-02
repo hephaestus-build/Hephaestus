@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -202,6 +203,13 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
                     + " WHERE state = 'AVAILABLE' AND expires_at <= now())",
             nativeQuery = true)
     boolean existsDue();
+
+    /** Locks the team's version for update until the transaction ends; empty where the team has none with this id. */
+    @NativeQuery("SELECT v.id FROM team_item_version v"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId AND v.id = :versionId FOR UPDATE OF v")
+    Optional<UUID> lockOfTeam(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("versionId") UUID versionId);
 
     /** Withdraws the version if it is still available. */
     @Modifying

@@ -39,7 +39,7 @@ export interface ButtonProps extends Omit<ComponentProps<"button">, "type"> {
 
 /**
  * The webapp's button look (`webapp/src/components/ui/button.tsx`) on a native `<button>`, without
- * Base UI: the extension has a handful of controls, none of which needs a slot.
+ * a behavior library: the extension has a handful of controls, none of which needs a slot.
  */
 export function Button({
 	variant = "default",

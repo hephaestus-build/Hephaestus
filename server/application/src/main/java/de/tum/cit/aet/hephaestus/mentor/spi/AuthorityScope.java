@@ -8,8 +8,12 @@ public sealed interface AuthorityScope {
     /** A workspace the person belongs to. */
     record Workspace(long workspaceId, long workspaceGeneration) implements AuthorityScope {}
 
-    /** A workspace's Slack binding and the verified native actor on it. */
-    record Slack(
-            long workspaceId, long workspaceGeneration, long bindingId, long bindingGeneration, String nativeActorId)
+    /**
+     * A workspace's Slack binding and the verified native actor on it. It carries no workspace generation: one member's
+     * narrowing raises that, and a Slack request must fail only for the person it concerns. The recheck refuses one
+     * person through their account generation and current membership, and the whole binding through its generation,
+     * which a disconnect, a reinstall or the workspace leaving active advances.
+     */
+    record Slack(long workspaceId, long bindingId, long bindingGeneration, String nativeActorId)
             implements AuthorityScope {}
 }

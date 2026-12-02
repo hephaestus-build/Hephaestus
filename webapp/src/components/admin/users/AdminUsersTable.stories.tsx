@@ -72,7 +72,7 @@ export const Default: Story = {
 			canvas.queryByText(/^(?:APP_ADMIN|USER|ACTIVE|BLOCKED|UNCLAIMED)$/u),
 		).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Actions for Ada Admin" }));
-		// A disabled Base UI item has pointer-events:none, so the guard is asserted rather than clicked.
+		// `DropdownMenuItem` styles a disabled item with pointer-events:none, so the guard is asserted rather than clicked.
 		const revokeSelf = await screen.findByRole("menuitem", {
 			name: /cannot revoke your own instance admin role/iu,
 		});

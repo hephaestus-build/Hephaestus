@@ -104,9 +104,10 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
 
         strategy().eraseLocalData(new IntegrationRef(IntegrationKind.OUTLINE, 5L, "team-9", 7L));
 
-        // The documents are held and their readers erased first; the derived results and feedback go before the
-        // documents they name.
-        var order = inOrder(documentErasure, documentFeedbackErasure);
+        // The registrations, then the documents, are held and their readers erased first; the derived results and
+        // feedback go before the documents they name.
+        var order = inOrder(outlineCollectionRepository, documentErasure, documentFeedbackErasure);
+        order.verify(outlineCollectionRepository).lockWorkspaceForRemoval(5L);
         order.verify(documentErasure).lockAndAnnounceWorkspace(5L);
         order.verify(documentFeedbackErasure).eraseAllDocumentsForWorkspace(5L);
         order.verify(documentErasure).delete(5L, List.of(31L, 32L));
@@ -122,7 +123,8 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
         strategy().eraseLocalDataForPurge(new IntegrationRef(IntegrationKind.OUTLINE, 5L, "team-9", 7L));
 
         // The purge holds the workspace row and deletes the conversations itself.
-        var order = inOrder(documentErasure, documentFeedbackErasure);
+        var order = inOrder(outlineCollectionRepository, documentErasure, documentFeedbackErasure);
+        order.verify(outlineCollectionRepository).lockWorkspaceForRemoval(5L);
         order.verify(documentErasure).lockWorkspace(5L);
         order.verify(documentFeedbackErasure).eraseAllDocumentsForWorkspace(5L);
         order.verify(documentErasure).delete(5L, List.of(31L));

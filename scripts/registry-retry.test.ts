@@ -27,6 +27,8 @@ await test("a dropped connection, a 5xx and a hung read are transient", () => {
 		// A layer read that a closed connection ends, as `docker pull` reports it.
 		'failed to copy: httpReadSeeker: failed open: failed to do request: Get "https://ghcr.io/v2/o/agent/blobs/sha256:40": EOF',
 		"unexpected EOF",
+		// A layer read that a registry's CDN ends with a TLS alert, as Trivy reports it.
+		'failed to get the layer content (sha256:a8): Get "https://cdn01.quay.io/quayio-production-s3/sha256/f0/f0": remote error: tls: internal error',
 	]) {
 		assert.equal(isTransientRegistryFailure(failure(stderr)), true, stderr);
 	}

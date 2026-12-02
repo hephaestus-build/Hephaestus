@@ -24,6 +24,9 @@ public record ProviderEvent(String subject, Map<String, String> headers, byte[] 
     /** The verified original author of a Slack source when the provider mutation omits the author. */
     public static final String SLACK_SOURCE_AUTHOR = "Hephaestus-Slack-Source-Author";
 
+    /** The channel and {@code ts} of the Slack message that a handled row holds, as {@code <channel>/<ts>}. */
+    public static final String SLACK_SOURCE = "Hephaestus-Slack-Source";
+
     public ProviderEvent {
         headers = Map.copyOf(headers);
     }

@@ -6,7 +6,7 @@ import { currentReleaseIdentity, releaseIdentityFor } from "./lib/release-identi
 
 import { parseInventory } from "./commit-image-lock.ts";
 import { isSet, requiredEnv } from "./lib/env.ts";
-import { BASELINE_RELEASE, latestReleaseOf, upgradeFromOf } from "./lib/previous-release.ts";
+import { latestReleaseOf, upgradeFromOf } from "./lib/previous-release.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { parseVersion } from "./lib/release-version.ts";
 
@@ -114,11 +114,16 @@ if (
 	if (parsedPrevious === undefined) {
 		throw new Error("Previous version must be X.Y.Z or X.Y.Z-rc.N");
 	}
-	// A promotion names the previous stable release, 0.95.1, for its notes. The 1.0 baseline refuses every 0.x
-	// database, so the upgrade starts from the baseline's release instead, as upgradeFromOf chooses.
-	previousApplication = previousApplicationReference(
-		parsedPrevious.major === 0 ? BASELINE_RELEASE.slice(1) : suppliedPreviousVersion,
-	);
+	// Before 1.0.0, a release names an older release for its notes than the upgrade floor, and the migrate run
+	// refuses a database from that release. The upgrade then starts where upgradeFromOf chooses.
+	const start =
+		parsedPrevious.major === 0 || parsedPrevious.rc !== undefined
+			? upgradeFromOf("HEAD")?.slice(1)
+			: suppliedPreviousVersion;
+	if (start === undefined) {
+		throw new Error("No release to upgrade from");
+	}
+	previousApplication = previousApplicationReference(start);
 } else {
 	const requestedPrevious = nonEmpty(process.env.REQUESTED_PREVIOUS);
 	const previous = requestedPrevious ?? upgradeFromOf("HEAD") ?? "";
@@ -134,8 +139,8 @@ if (
 	postgres = `${postgresRepository}:${candidate}`;
 }
 
-// The supported path starts at the previous stable release, or at the baseline's release. Installations that follow
-// the candidates run the latest published release, so its rows are seeded too when it is a different release.
+// The supported path starts at the previous stable release, or at the upgrade floor. Installations that follow the
+// candidates run the latest published release, so its rows are seeded too when it is a different release.
 const latest = latestReleaseOf("HEAD")?.slice(1);
 const latestApplication =
 	latest !== undefined && latest !== previousApplication.version

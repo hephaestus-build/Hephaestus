@@ -91,7 +91,7 @@ Option 6.
    - The proposal has **Revert** and no confirm button of its own.
    - A browser assistant gets the same result: values it may change, and the sentence of each control that only the person presses.
 6. **Hephaestus reads the page only when the person attaches it.**
-   - The composer has **Attach this page** only on a page that the command list declares as attachable. A page is attachable when it shows only the reader's own content and controls, or when every part about another person carries `data-agent-hidden`. The default is not attachable. Why: a missing hidden mark then cannot send another person's work to the reader's model.
+   - The composer has **Attach this page** only on a page that `ATTACHABLE_PAGES` in `src/lib/page-tools/attachable-pages.ts` declares as attachable. A page is attachable when it shows only the reader's own content and controls, or when every part about another person carries `data-agent-hidden`. The default is not attachable. Why: a missing hidden mark then cannot send another person's work to the reader's model.
    - The browser takes a snapshot only for a question that carries the page. It never takes one in the background.
    - The question shows that it carried the page.
    - A snapshot entry holds more than a value: its label, nearby row text, title and description text, item labels, button text and the names of its sections. All of it is text that the page shows.
@@ -115,7 +115,7 @@ Option 6.
    - Every Hephaestus tool sets `untrustedContentHint`.
    - Tool names and result sizes follow the [conventions for MCP and WebMCP tools](/contributor/mcp-tools#conventions-for-mcp-and-webmcp-tools).
    - In a browser without `document.modelContext`, nothing registers.
-   - One command list in `src/lib/commands/` names every page and action that a person can open: the ⌘K palette, the keyboard shortcuts, the "?" sheet, `aria-keyshortcuts` and `open_page` read it. It also declares which pages are attachable (decision 6) and which pages load with a write. Why: each fact then has one home, and a page that the palette reaches is a page that a browser assistant can find.
+   - One command list in `src/lib/commands/` names every page and action that a person can open: the ⌘K palette, the keyboard shortcuts, the "?" sheet, `aria-keyshortcuts` and `open_page` read it. It also declares which pages load with a write. `src/lib/page-tools/attachable-pages.ts` declares which pages are attachable (decision 6), so the Hephaestus panel reads that list without the code of the whole command list. Why: each fact then has one home, and a page that the palette reaches is a page that a browser assistant can find.
    - The Hephaestus browser extension registers no tools on GitHub, GitLab or Figma pages. Why: a tool registers in the page's own scripts, so that site's scripts could call it and read the person's feedback.
 8. **Every change can be undone.**
    - A change that a page tool makes is a value or an open state on the page, and the page records it with `createHistory` with the keys `value`, `checked`, `pressed` and `open`. So **Revert** also closes a section that a proposal opened. Hephaestus's staged values and a browser assistant's values both have the source `agent`, so one **Revert** covers both.

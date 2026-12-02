@@ -43,7 +43,7 @@ Do these steps:
 1. Set an outage budget.
 2. Isolate the copy, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes, **before** you restore secrets or start application code.
    Keep ingress and sandboxes off, and external egress denied, for the whole rehearsal.
-3. Check the [database prerequisites](./compatibility-policy#database-baseline-prerequisites) before the candidate starts.
+3. Check the [upgrade path](./compatibility-policy#upgrade-path) before the candidate starts.
 4. If an intermediate release is required, rehearse that upgrade on the same copy first.
 5. Run Liquibase **update**, not only `validate` or SQL generation.
    Do not use a test profile, Hibernate `ddl-auto`, or an empty database as this proof.
@@ -63,7 +63,7 @@ not your production data. They do not replace this update of the copy.
 
 ## Upgrade the release [#upgrade-the-host]
 
-Check the [database prerequisites](./compatibility-policy#database-baseline-prerequisites) before you start.
+Check the [upgrade path](./compatibility-policy#upgrade-path) before you start.
 
 1. On a pull-based one-host install, pause [reconciliation](./pull-based-deployment#operating-it), and wait for its active run to finish.
 2. Choose the restore point before you start the upgrade.
@@ -877,6 +877,9 @@ Set `namespace` to the release namespace.
    Each Pod of the new revision is ready.
 4. Query `application_build_info` in Prometheus, as [Release metric](./metrics#release-metric) shows.
    Each server reports the new `version`.
+5. Check that both legal pages are your own, as [Publish the legal pages](./legal-pages#check-that-it-worked) describes.
+   `/legal-overrides/privacy.md` and `/legal-overrides/imprint.md` return `200` and `text/markdown`.
+   A `404` means that the server serves the placeholder pages. Then set `server.legalOverrides` and create its ConfigMap.
 
 ## If migration fails
 

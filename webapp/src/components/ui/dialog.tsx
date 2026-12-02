@@ -69,10 +69,7 @@ function DialogContent({
 	return (
 		<>
 			<DialogBackdrop
-				className={cn(
-					"fixed inset-0 isolate z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs",
-					DIALOG_MOTION[motion].backdrop,
-				)}
+				className={cn("fixed inset-0 isolate z-50 bg-scrim", DIALOG_MOTION[motion].backdrop)}
 			/>
 			<DialogContentPrimitive
 				ref={markFirstField}

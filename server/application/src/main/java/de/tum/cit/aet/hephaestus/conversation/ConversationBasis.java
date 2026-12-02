@@ -146,6 +146,18 @@ public class ConversationBasis {
     }
 
     /**
+     * The entries of the owner's conversations whose attempt read one of these sources, without the locks of {@link
+     * #entriesThatReadSources}: what a pending erasure will redact there, which an export of the owner withholds.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<UUID> entriesThatReadSourcesOf(
+            long workspaceId, BasisSourceEdge.SourceKind kind, Collection<Long> sourceIds, long ownerAccountId) {
+        if (sourceIds.isEmpty()) return List.of();
+        return sourceEdges.findEntriesThatReadIn(
+                workspaceId, kind.name(), sourceIds.toArray(Long[]::new), ownerAccountId);
+    }
+
+    /**
      * Whether a source of the basis was erased after the attempt read it: an entry, an advice revision that lost its
      * text, or an Outline document that is tombstoned or gone. The caller holds a lock of its tree.
      */

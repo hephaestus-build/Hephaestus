@@ -1,8 +1,8 @@
-import { mergeProps } from "@base-ui/react/merge-props";
-import { useRender } from "@base-ui/react/use-render";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import type * as React from "react";
+import type { ElementProps } from "@/components/ui/element-props";
 
 const markerVariants = cva(
 	"group/marker relative flex min-h-4 w-full items-center gap-2 text-left text-sm text-muted-foreground [&_svg:not([class*='size-'])]:size-4 [a]:underline [a]:underline-offset-3 [a]:hover:text-foreground",
@@ -23,21 +23,19 @@ function Marker({
 	variant = "default",
 	render,
 	...props
-}: useRender.ComponentProps<"div"> & VariantProps<typeof markerVariants>) {
-	return useRender({
-		defaultTagName: "div",
-		props: mergeProps<"div">(
+}: ElementProps<"div"> & VariantProps<typeof markerVariants>) {
+	return renderElement(
+		"div",
+		mergeProps(
 			{
+				"data-slot": "marker",
+				"data-variant": variant,
 				className: cn(markerVariants({ variant, className })),
 			},
 			props,
 		),
 		render,
-		state: {
-			slot: "marker",
-			variant,
-		},
-	});
+	);
 }
 
 function MarkerIcon({ className, ...props }: React.ComponentProps<"span">) {

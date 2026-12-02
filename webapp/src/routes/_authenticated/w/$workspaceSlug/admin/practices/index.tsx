@@ -56,6 +56,8 @@ import {
 	PracticeTreeSkeleton,
 } from "@/components/admin/practices/PracticeSkeletons";
 import { WorkspaceCatalogUpdatesLink } from "@/components/admin/practices/WorkspaceCatalogUpdatesLink";
+import { WorkspaceDeletePracticeDialog } from "@/components/admin/practices/WorkspaceDeletePracticeDialog";
+import { WorkspaceDeletePracticeGroupDialog } from "@/components/admin/practices/WorkspaceDeletePracticeGroupDialog";
 import {
 	WorkspaceGroupAdoptionPanel,
 	type GroupAdoptionState,
@@ -94,16 +96,6 @@ import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-sta
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { practiceCatalogStructureScope } from "@/hooks/practice-catalog-cache";
@@ -966,82 +958,37 @@ function PracticeCatalogRoute() {
 				)}
 			</DetailDrawerStack>
 
-			<AlertDialog
-				open={deletingGroup !== null}
+			<WorkspaceDeletePracticeGroupDialog
+				group={deletingGroup}
+				pending={catalog.deleteGroup.isPending}
 				onOpenChange={(open) => {
 					if (!open) {
 						setDeletingGroup(null);
 					}
 				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Delete group “{deletingGroup?.name}”?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Its practices stay in the workspace, unassigned, with their observations.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							className="min-w-28"
-							disabled={catalog.deleteGroup.isPending}
-							onClick={() => {
-								if (deletingGroup) {
-									catalog.deleteGroup.mutate(
-										{ path: { workspaceSlug, groupSlug: deletingGroup.slug } },
-										{ onSuccess: () => setDeletingGroup(null) },
-									);
-								}
-							}}
-						>
-							{catalog.deleteGroup.isPending ? "Deleting…" : "Delete group"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+				onConfirm={(group) => {
+					catalog.deleteGroup.mutate(
+						{ path: { workspaceSlug, groupSlug: group.slug } },
+						{ onSuccess: () => setDeletingGroup(null) },
+					);
+				}}
+			/>
 
-			<AlertDialog
-				open={deletingPractice !== null}
+			<WorkspaceDeletePracticeDialog
+				practice={deletingPractice}
+				pending={catalog.deletePractice.isPending}
 				onOpenChange={(open) => {
 					if (!open) {
 						setDeletingPractice(null);
 					}
 				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>
-							Delete practice “
-							{deletingPractice === null ? "" : currentDefinition(deletingPractice).name}”?
-						</AlertDialogTitle>
-						<AlertDialogDescription>
-							This permanently deletes the practice and its observations. You cannot undo this.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							className="min-w-28"
-							onClick={() => {
-								if (deletingPractice) {
-									catalog.deletePractice.mutate(
-										{
-											path: { workspaceSlug, practiceSlug: deletingPractice.slug },
-										},
-										{ onSuccess: () => setDeletingPractice(null) },
-									);
-								}
-							}}
-							disabled={catalog.deletePractice.isPending}
-						>
-							{catalog.deletePractice.isPending ? "Deleting…" : "Delete practice"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+				onConfirm={(practice) => {
+					catalog.deletePractice.mutate(
+						{ path: { workspaceSlug, practiceSlug: practice.slug } },
+						{ onSuccess: () => setDeletingPractice(null) },
+					);
+				}}
+			/>
 
 			<WorkspaceResetToCatalogDialog
 				open={catalogReset.target !== null}

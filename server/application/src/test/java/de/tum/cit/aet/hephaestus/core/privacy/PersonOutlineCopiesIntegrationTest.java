@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.conversation.BasisSourceEdge;
+import de.tum.cit.aet.hephaestus.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
@@ -34,6 +36,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineMirrorRetentionService;
 import de.tum.cit.aet.hephaestus.practices.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -45,6 +48,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import java.sql.DriverManager;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
@@ -66,11 +70,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     private static final String COPIED_WORDS = "Outline collaborator canary";
+    private static final String ARCHIVE = "outline_docs.json";
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -129,13 +135,23 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     private ConversationTurnClaims claims;
 
     @Autowired
-    private ConversationTurnContextStore context;
-
-    @Autowired
     private ConversationContextPathBuilder paths;
 
     @Autowired
     private ProductItemDirectoryQuery itemDirectory;
+
+    @Autowired
+    private ConversationTurnContextStore context;
+
+    @Autowired
+    private OutlineMirrorRetentionService retention;
+
+    /** How a fixture turn's copy of its document is known: not at all, by instance and team, or by its basis. */
+    private enum Copies {
+        NONE,
+        CONTEXT,
+        EDGE
+    }
 
     private enum Target {
         DOCUMENT,
@@ -185,35 +201,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseALaterAnswerThatReadAnErasedOutlineCopy() {
         var fixture = fixture(true);
-        long workspaceId = fixture.first().document().getWorkspaceId();
-        var conversation = entries.findByIdAndWorkspaceId(fixture.first().answer(), workspaceId)
-                .orElseThrow()
-                .getConversationId();
-        turns.submit(
-                workspaceId,
-                conversation,
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP,
-                        "What did it say?",
-                        UUID.randomUUID().toString(),
-                        null,
-                        null));
-        var later = claims.claimNext().orElseThrow();
-        paths.forTurn(workspaceId, later.getId(), ZoneOffset.UTC);
-        turns.end(
-                workspaceId,
-                later.getId(),
-                later.getAttempt(),
-                Objects.requireNonNull(later.getRunId()),
-                new ConversationTurnService.Ending(
-                        ConversationTurn.Status.DONE,
-                        List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), COPIED_WORDS)),
-                        null,
-                        null));
-        UUID laterAnswer = entries.findByWorkspaceIdAndTurnIdAndKind(
-                        workspaceId, later.getId(), ConversationEntry.Kind.ANSWER)
-                .orElseThrow()
-                .getId();
+        UUID laterAnswer = laterAnswer(fixture.first());
 
         UUID request = admit(fixture, Key.TEAM);
         service.run(request);
@@ -243,6 +231,30 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
         var pending = Objects.requireNonNull(transactions.execute(status -> pendingAnswers.pendingAmong(
                 colleague, List.of(fixture.first().answer(), fixture.control().answer()))));
+
+        assertThat(pending).containsExactly(fixture.first().answer());
+    }
+
+    /**
+     * #5668 with #5257: while an Outline erasure is stopped, a new account export also leaves out the answer of an
+     * attempt that opened a file holding one of the person's documents. Another team's attempt and the control stay.
+     */
+    @Test
+    void shouldLeaveOutOfANewExportTheAnswerOfAnAttemptThatReadAFrozenDocument() {
+        var fixture = fixture(Copies.EDGE);
+        UUID request = admit(fixture, Key.TEAM);
+        var transactions = new TransactionTemplate(transactionManager);
+        transactions.executeWithoutResult(
+                status -> Objects.requireNonNull(entities.find(PersonDataRequest.class, request))
+                        .fail("TEST"));
+        long colleague = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT c.account_id FROM conversation_entry e JOIN conversation c ON c.id=e.conversation_id WHERE e.id=?",
+                Long.class,
+                fixture.first().answer()));
+
+        var pending = Objects.requireNonNull(transactions.execute(status -> pendingAnswers.pendingAmong(
+                colleague,
+                List.of(fixture.first().answer(), fixture.second().answer(), fixture.control().answer()))));
 
         assertThat(pending).containsExactly(fixture.first().answer());
     }
@@ -357,8 +369,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertCopy(fixture.first(), fixture.first().answer(), false);
     }
 
+    /** A turn that names no Outline source of the person and bound none of their documents keeps its copies. */
     @Test
-    void unknownCopyProvenanceStopsBeforeRedactingEitherInstance() {
+    void shouldKeepTheCopiesOfATurnThatNamesNoSourceOfThePerson() {
         var fixture = fixture(true);
         jdbc.update(
                 "UPDATE conversation_turn SET outline_context=NULL WHERE id=? AND workspace_id=?",
@@ -366,9 +379,155 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 fixture.control().document().getWorkspaceId());
         UUID request = admit(fixture, Key.INSTANCE);
         service.run(request);
-        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertCopy(fixture.first(), fixture.first().toolResult(), false);
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), fixture.first().toolResult(), true);
         assertCopy(fixture.control(), fixture.control().toolResult(), false);
+    }
+
+    /**
+     * #5277 P1 (#5257): the erasure selects the attempts whose basis bound one of the person's documents. Another
+     * attempt of the same instance, which read a document of another team, keeps its copies.
+     */
+    @Test
+    void shouldEraseOnlyTheAttemptsThatReadThePersonsDocuments() {
+        var fixture = fixture(Copies.EDGE);
+
+        UUID request = admit(fixture, Key.TEAM);
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), fixture.first().toolResult(), true);
+        assertCopy(fixture.first(), fixture.first().answer(), true);
+        assertCopy(fixture.second(), fixture.second().answer(), false);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    /**
+     * #5277 P2 (#5544): an attempt's entries that an earlier erasure already redacted still lead to the later answers
+     * that read them.
+     */
+    @Test
+    void shouldEraseALaterAnswerThatReadAnAlreadyErasedEntryOfAReadingAttempt() {
+        var fixture = fixture(Copies.EDGE);
+        UUID laterAnswer = laterAnswer(fixture.first());
+        jdbc.update(
+                "UPDATE conversation_entry SET redacted_at=now() WHERE id IN (?,?)",
+                fixture.first().toolResult(),
+                fixture.first().answer());
+
+        UUID request = admit(fixture, Key.TEAM);
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), laterAnswer, true);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    /**
+     * #5277 P3 (#5237): a tombstone clears the document's person keys and erases the attempts that read it. The person's
+     * erasure then needs no key of that document and completes.
+     */
+    @Test
+    void shouldCompleteAfterATombstoneClearedTheDocumentsPersonKeys() {
+        var fixture = fixture(Copies.EDGE);
+        tombstone(fixture.first().document());
+
+        UUID request = admit(fixture, Key.TEAM);
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), fixture.first().answer(), true);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    /**
+     * #5277 P4 (#5237): a turn from before documents were bound to their basis names only its instance and team. After a
+     * tombstone cleared the document's person keys, the person's Outline identity still selects it.
+     */
+    @Test
+    void shouldSelectAnEarlierTurnByThePersonsIdentityAfterATombstone() {
+        var fixture = fixture(true);
+        tombstone(fixture.first().document());
+        assertCopy(fixture.first(), fixture.first().answer(), false);
+
+        UUID request = admit(fixture, Key.TEAM);
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(fixture.first(), fixture.first().toolResult(), true);
+        assertCopy(fixture.first(), fixture.first().answer(), true);
+        assertCopy(fixture.second(), fixture.second().answer(), false);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    /**
+     * The workspace of the person's documents is selected before any turn there read one. A turn that binds a document
+     * between the preview and the request's start is erased, and the erasure does not stop for it.
+     */
+    @Test
+    void shouldEraseATurnThatBindsThePersonsDocumentAfterThePreview() {
+        var fixture = fixture(Copies.NONE);
+        var identity = new PersonIdentity(fixture.provider(), fixture.subject(), TEAM_ONE);
+        UUID request = service.preview(fixture.admin(), null, List.of(identity))
+                .request()
+                .getId();
+        var first = fixture.first();
+        var connection =
+                connections.findById(first.document().getConnectionId()).orElseThrow();
+        var late = copyInConversation(first.document(), connection, accountOf(first), first.itemId(), Copies.EDGE);
+
+        service.requestErasure(request, fixture.admin(), true, false);
+        service.run(request);
+
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertCopy(first, late.toolResult(), true);
+        assertCopy(first, late.answer(), true);
+        assertCopy(fixture.control(), fixture.control().answer(), false);
+    }
+
+    private long accountOf(Example example) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT account_id FROM conversation_turn WHERE id=? AND workspace_id=?",
+                Long.class,
+                example.turnId(),
+                example.document().getWorkspaceId()));
+    }
+
+    private void tombstone(OutlineDocument document) {
+        retention.tombstone(
+                document.getWorkspaceId(), document.getConnectionId(), document.getDocumentId(), Instant.now(), null);
+    }
+
+    /** A later turn of the same conversation, whose basis reads the example's answer, and the answer it stores. */
+    private UUID laterAnswer(Example example) {
+        long workspaceId = example.document().getWorkspaceId();
+        var conversation = entries.findByIdAndWorkspaceId(example.answer(), workspaceId)
+                .orElseThrow()
+                .getConversationId();
+        turns.submit(
+                workspaceId,
+                conversation,
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.APP,
+                        "What did it say?",
+                        UUID.randomUUID().toString(),
+                        null,
+                        null));
+        var later = claims.claimNext().orElseThrow();
+        paths.forTurn(workspaceId, later.getId(), ZoneOffset.UTC);
+        turns.end(
+                workspaceId,
+                later.getId(),
+                later.getAttempt(),
+                Objects.requireNonNull(later.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), COPIED_WORDS)),
+                        null,
+                        null));
+        return entries.findByWorkspaceIdAndTurnIdAndKind(workspaceId, later.getId(), ConversationEntry.Kind.ANSWER)
+                .orElseThrow()
+                .getId();
     }
 
     private void assertErased(Target target, Example example) {
@@ -467,6 +626,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
             OutlineDocument document, long itemId, UUID turnId, UUID toolResult, UUID answer, UUID quote) {}
 
     private Fixture fixture(boolean withCopies) {
+        return fixture(withCopies ? Copies.CONTEXT : Copies.NONE);
+    }
+
+    private Fixture fixture(Copies copies) {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, ORIGIN));
         var otherProvider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, OTHER_ORIGIN));
@@ -476,7 +639,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         var colleague = accounts.saveAndFlush(new Account("Colleague"));
         var link = new Identity();
         link.setAccount(colleague);
-        link.setProviderId(Objects.requireNonNull(otherProvider.getId()));
+        long otherProviderId = Objects.requireNonNull(otherProvider.getId());
+        link.setProviderId(otherProviderId);
         link.setProviderUserKey(UUID.randomUUID().toString());
         link.setTeamKey("team-control");
         identities.saveAndFlush(link);
@@ -492,13 +656,44 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(provider.getId()),
                 subject,
                 adminId,
-                example(workspace, ORIGIN + "/", TEAM_ONE, subject, colleagueId, withCopies),
-                example(workspace, ORIGIN, TEAM_TWO, subject, colleagueId, withCopies),
-                example(workspace, OTHER_ORIGIN, "team-control", subject, colleagueId, withCopies));
+                example(workspace, ORIGIN + "/", TEAM_ONE, subject, colleagueId, copies),
+                // A basis reads its conversation's history, so bound attempts keep apart in their own conversations.
+                example(
+                        workspace,
+                        ORIGIN,
+                        TEAM_TWO,
+                        subject,
+                        reader(workspace, otherProviderId, copies, colleagueId),
+                        copies),
+                example(
+                        workspace,
+                        OTHER_ORIGIN,
+                        "team-control",
+                        subject,
+                        reader(workspace, otherProviderId, copies, colleagueId),
+                        copies));
+    }
+
+    /** A colleague of its own, with an identity: the person-data write fence admits no account without one. */
+    private long reader(Workspace workspace, long provider, Copies copies, long colleagueId) {
+        if (copies != Copies.EDGE) return colleagueId;
+        var reader = accounts.saveAndFlush(new Account("Reader"));
+        var link = new Identity();
+        link.setAccount(reader);
+        link.setProviderId(provider);
+        link.setProviderUserKey(UUID.randomUUID().toString());
+        link.setTeamKey("team-control");
+        identities.saveAndFlush(link);
+        long accountId = Objects.requireNonNull(reader.getId());
+        var membership = new Membership();
+        membership.setWorkspace(workspace);
+        membership.setId(new Membership.Id(workspace.getId(), accountId));
+        memberships.saveAndFlush(membership);
+        return accountId;
     }
 
     private Example example(
-            Workspace workspace, String url, String team, String subject, long accountId, boolean withCopies) {
+            Workspace workspace, String url, String team, String subject, long accountId, Copies copies) {
         var connection = new Connection(
                 workspace,
                 IntegrationKind.OUTLINE,
@@ -522,11 +717,11 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         long itemId = Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO item (workspace_id,kind,source_id) VALUES (?,'docs.document',?) RETURNING id
                 """, Long.class, workspace.getId(), document.getId()));
-        return copyInConversation(document, connection, accountId, itemId, withCopies);
+        return copyInConversation(document, connection, accountId, itemId, copies);
     }
 
     private Example copyInConversation(
-            OutlineDocument document, Connection connection, long accountId, long itemId, boolean withCopies) {
+            OutlineDocument document, Connection connection, long accountId, long itemId, Copies copies) {
         long workspaceId = document.getWorkspaceId();
         var conversation = conversations.findOrCreateMain(workspaceId, accountId);
         turns.submit(
@@ -540,29 +735,51 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         null));
         var turn = claims.claimNext().orElseThrow();
         UUID run = Objects.requireNonNull(turn.getRunId());
-        if (withCopies) {
-            var source = new OutlinePersonCopyScope.Source(
+        if (copies == Copies.CONTEXT) {
+            // A turn from before documents were bound to their basis names the instance and team it could read.
+            jdbc.update(
+                    "UPDATE conversation_turn SET outline_context = jsonb_build_array(jsonb_build_object("
+                            + "'origin', CAST(? AS text), 'team', CAST(? AS text))) WHERE id = ?",
                     Objects.requireNonNull(connection.getOutlineOrigin()),
-                    Objects.requireNonNull(connection.getInstanceKey()));
-            context.recordOutlineContext(workspaceId, turn.getId(), turn.getAttempt(), run, List.of(source));
+                    Objects.requireNonNull(connection.getInstanceKey()),
+                    turn.getId());
         }
         var tool = ConversationLedgerFixtures.toolResult(
                 ConversationLedgerFixtures.piId(), "copy", "read", COPIED_WORDS, false);
         var reply = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), COPIED_WORDS);
+        List<JsonNode> ending = List.of(tool, reply);
+        if (copies == Copies.EDGE) {
+            // The handoff binds the archive's document, and the attempt opens the archive file.
+            paths.forTurn(workspaceId, turn.getId(), ZoneOffset.UTC);
+            new TransactionTemplate(transactionManager)
+                    .executeWithoutResult(status -> context.bindSources(
+                            workspaceId,
+                            turn.getId(),
+                            List.of(new ConversationBasis.Source(
+                                    BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, document.getId(), ARCHIVE))));
+            var call = ConversationLedgerFixtures.toolCall(
+                    ConversationLedgerFixtures.piId(),
+                    "copy",
+                    "read",
+                    JsonNodeFactory.instance.objectNode().put("path", "context/" + ARCHIVE));
+            ending = List.of(call, tool, reply);
+        }
         turns.end(
                 workspaceId,
                 turn.getId(),
                 turn.getAttempt(),
                 run,
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(tool, reply), null, null));
+                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, ending, null, null));
         UUID result = entries.findByWorkspaceIdAndTurnIdAndKind(
                         workspaceId, turn.getId(), ConversationEntry.Kind.TOOL_RESULT)
                 .orElseThrow()
                 .getId();
-        UUID answer = entries.findByWorkspaceIdAndTurnIdAndKind(
-                        workspaceId, turn.getId(), ConversationEntry.Kind.ANSWER)
-                .orElseThrow()
-                .getId();
+        UUID answer = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM conversation_entry WHERE workspace_id=? AND turn_id=? AND kind='ANSWER' AND text=?",
+                UUID.class,
+                workspaceId,
+                turn.getId(),
+                COPIED_WORDS));
         var quoteText = JsonNodeFactory.instance
                 .objectNode()
                 .put("entryId", answer.toString())

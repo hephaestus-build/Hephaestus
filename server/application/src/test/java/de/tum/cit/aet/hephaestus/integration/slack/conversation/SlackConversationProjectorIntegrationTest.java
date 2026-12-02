@@ -89,6 +89,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -790,6 +791,58 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             assertThat(redacted).isTrue();
             assertThat(slackApi.getRequestCount()).isZero();
         }
+    }
+
+    /**
+     * #5272: the developer deletes an earlier message that the waiting reply's answer read through a search. The delete
+     * redacts the answer with the message and locks their tree. The send admission shares that tree and checks the
+     * answer again, so the attempt sends nothing and the retry withdraws the reply. With {@code held}, the delete is
+     * still uncommitted when the admission runs; otherwise it commits after the attempt read the reply and before the
+     * admission. In a thread, the answer read the main conversation, which is the root of the thread's tree.
+     */
+    @ParameterizedTest
+    @CsvSource({"true,false", "false,false", "true,true"})
+    void shouldSendNothingWhenTheDeveloperDeletesAMessageThatTheWaitingAnswerRead(boolean held, boolean inThread)
+            throws Exception {
+        var earlier = ask(main, ConversationTurn.Surface.SLACK);
+        end(claims.claim(earlier.turn()), "Earlier answer");
+        UUID read = earlier.question().getId();
+        var where = inThread ? conversations.openThread(workspace.getId(), read) : main;
+        var asked = ask(where, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        assertThat(entries.searchForTurn(
+                        workspace.getId(),
+                        running.getId(),
+                        new ConversationEntryService.SearchQuery(
+                                "reviews", ConversationEntryService.SearchScope.ALL, null, null, 20)))
+                .extracting(ConversationEntryService.SearchHit::entryId)
+                .contains(read);
+        end(running, "Reply that repeats the earlier message");
+        Runnable delete = () -> entries.deleteMessage(workspace.getId(), read);
+        var sent = new AtomicInteger();
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(invocation -> {
+            if (!held) delete.run();
+            return admittedPost(sending -> {
+                        sent.incrementAndGet();
+                        return new SlackMessageService.Posted("D9", "200.1");
+                    })
+                    .answer(invocation);
+        });
+
+        if (held) {
+            var deleting = HeldTransaction.holdIn(transactions, jdbc, delete);
+            var attempt = CompletableFuture.supplyAsync(() -> ActionTestSupport.runLane(executor, jdbc, key(asked)));
+            deleting.commitAfter(attempt);
+            assertThat(attempt.get(20, TimeUnit.SECONDS))
+                    .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
+        } else {
+            assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                    .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
+        }
+        expired(asked);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked)))
+                .contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        assertThat(sent).as("Slack receives nothing after the delete").hasValue(0);
     }
 
     @Test

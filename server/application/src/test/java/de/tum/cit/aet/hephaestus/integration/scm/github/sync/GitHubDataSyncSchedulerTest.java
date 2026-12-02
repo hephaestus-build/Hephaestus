@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -31,6 +33,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncStatistics;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider.SyncTarget;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobConflictException;
 import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobRequest;
@@ -48,6 +52,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -308,6 +313,111 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
             // A reconciliation that could not verify a repository has not fully reconciled; saying so
             // is the difference between a degraded pass and a false clean bill of health.
             verify(handle).reportWarnings();
+        }
+    }
+
+    /**
+     * A requested cancel is recorded only by a checkpoint that skips work. Each case sets the request from inside
+     * the operation under test, so the order is fixed and no timer decides it.
+     */
+    @Nested
+    class Cancellation {
+
+        @Mock
+        private SyncExecutionHandle handle;
+
+        private final AtomicBoolean requested = new AtomicBoolean();
+
+        @BeforeEach
+        void stubHandle() {
+            lenient().doCallRealMethod().when(handle).stopsHere();
+            lenient().when(handle.isCancellationRequested()).thenAnswer(ignored -> requested.get());
+            lenient().when(rateLimitTracker.isCritical(WORKSPACE_ID)).thenReturn(false);
+        }
+
+        private void stubSession(String accountLogin, List<SyncTarget> targets) {
+            when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITHUB))
+                    .thenReturn(Optional.of(new SyncSession(
+                            WORKSPACE_ID,
+                            "acme-workspace",
+                            "Acme",
+                            accountLogin,
+                            100L,
+                            null,
+                            targets,
+                            new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L))));
+        }
+
+        private static SyncTarget target(long id, String repositoryNameWithOwner) {
+            return SyncTargetTestBuilder.syncTarget()
+                    .id(id)
+                    .scopeId(WORKSPACE_ID)
+                    .repositoryNameWithOwner(repositoryNameWithOwner)
+                    .build();
+        }
+
+        @Test
+        void shouldLeaveTheFinishedRunUnreportedWhenTheCancelArrivesAfterTheLastCheckpoint() {
+            stubSession("", List.of());
+            when(deletionSweepService.sweepScope(WORKSPACE_ID, handle)).thenAnswer(ignored -> {
+                requested.set(true);
+                return new GitHubDeletionSweepService.SweepOutcome(0, 0, false, 0);
+            });
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
+
+            verify(deletionSweepService).sweepScope(WORKSPACE_ID, handle);
+            verify(handle, never()).reportCancelled();
+        }
+
+        @Test
+        void shouldRecordTheCancelAndSkipTheRemainingRepositoriesWhenItArrivesDuringTheFirst() {
+            SyncTarget first = target(1L, "acme/first");
+            SyncTarget second = target(2L, "acme/second");
+            stubSession("", List.of(first, second));
+            when(dataSyncService.syncSyncTarget(first)).thenAnswer(ignored -> {
+                requested.set(true);
+                return true;
+            });
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
+
+            verify(dataSyncService, never()).syncSyncTarget(second);
+            verify(deletionSweepService, never()).sweepScope(anyLong(), any());
+            verify(handle, atLeastOnce()).reportCancelled();
+        }
+
+        @Test
+        void shouldRecordTheCancelAndSkipTheSweepWhenItArrivesDuringTheTeams() {
+            stubSession("acme", List.of());
+            when(teamSyncService.syncTeamsForOrganization(WORKSPACE_ID, "acme")).thenAnswer(ignored -> {
+                requested.set(true);
+                return 0;
+            });
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
+
+            verify(subIssueSyncService, never()).syncSubIssuesForScope(anyLong());
+            verify(deletionSweepService, never()).sweepScope(anyLong(), any());
+            verify(handle, atLeastOnce()).reportCancelled();
+        }
+
+        @Test
+        void shouldSkipTheRepositoryItWasWaitingForWhenTheCancelEndsTheRateLimitWait() throws Exception {
+            SyncTarget only = target(1L, "acme/only");
+            stubSession("", List.of(only));
+            when(rateLimitTracker.isCritical(WORKSPACE_ID)).thenReturn(true);
+            doAnswer(ignored -> {
+                        requested.set(true);
+                        return null;
+                    })
+                    .when(dataSyncService)
+                    .waitForRateLimitReset(eq(WORKSPACE_ID), any());
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
+
+            verify(dataSyncService, never()).syncSyncTarget(only);
+            verify(handle, atLeastOnce()).reportCancelled();
         }
     }
 

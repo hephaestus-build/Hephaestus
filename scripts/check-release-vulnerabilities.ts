@@ -493,7 +493,13 @@ function policyErrors(policy: Policy, now: Date): string[] {
 			);
 			continue;
 		}
-		const key = `${exception.image}|${exception.platform}|${exception.vulnerability}|${exception.package}|${exception.installedVersion}`;
+		// An ordinary exception matches only its own digest, so two supported digests of one image keep a row each.
+		// A component or JAR claim is bound by its inventory instead and keeps one row per finding.
+		const bound =
+			exception.componentInventory === undefined && exception.jarInventory === undefined
+				? `|${exception.digest}`
+				: "";
+		const key = `${exception.image}|${exception.platform}|${exception.vulnerability}|${exception.package}|${exception.installedVersion}${bound}`;
 		if (exceptionKeys.has(key)) {
 			errors.push(`duplicate exception: ${key}`);
 		}

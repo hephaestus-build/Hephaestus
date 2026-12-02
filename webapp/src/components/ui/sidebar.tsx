@@ -1,5 +1,4 @@
-import { mergeProps } from "@base-ui/react/merge-props";
-import { useRender } from "@base-ui/react/use-render";
+import { mergeProps, renderElement } from "@ui-sdk/react/primitive";
 import { cva, type VariantProps } from "class-variance-authority";
 import { PanelLeftIcon } from "lucide-react";
 import type * as React from "react";
@@ -7,6 +6,7 @@ import { createContext, useContext, useEffect, useEffectEvent, useState } from "
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import type { ElementProps } from "@/components/ui/element-props";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -19,6 +19,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { isShortcut, SIDEBAR_SHORTCUT } from "@/lib/keyboard-shortcuts";
 
 /**
  * ⚠️ Diverges from the shadcn registry — `shadcn add sidebar` restores the following; re-apply.
@@ -38,7 +39,6 @@ import { useIsMobile } from "@/hooks/use-mobile";
 const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "18rem";
 const SIDEBAR_WIDTH_ICON = "3rem";
-const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 
 interface SidebarContextProps {
 	state: "expanded" | "collapsed";
@@ -103,8 +103,7 @@ function SidebarProvider({
 	useEffect(() => {
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (
-				event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
-				(event.metaKey || event.ctrlKey) &&
+				isShortcut(event, SIDEBAR_SHORTCUT) &&
 				!(
 					event.target instanceof Element &&
 					event.target.closest("input, textarea, select, [contenteditable]") !== null
@@ -394,11 +393,13 @@ function SidebarGroupLabel({
 	className,
 	render,
 	...props
-}: useRender.ComponentProps<"div"> & React.ComponentProps<"div">) {
-	return useRender({
-		defaultTagName: "div",
-		props: mergeProps<"div">(
+}: ElementProps<"div"> & React.ComponentProps<"div">) {
+	return renderElement(
+		"div",
+		mergeProps(
 			{
+				"data-slot": "sidebar-group-label",
+				"data-sidebar": "group-label",
 				className: cn(
 					"flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-sidebar-foreground/70 ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
 					className,
@@ -407,22 +408,20 @@ function SidebarGroupLabel({
 			props,
 		),
 		render,
-		state: {
-			slot: "sidebar-group-label",
-			sidebar: "group-label",
-		},
-	});
+	);
 }
 
 function SidebarGroupAction({
 	className,
 	render,
 	...props
-}: useRender.ComponentProps<"button"> & React.ComponentProps<"button">) {
-	return useRender({
-		defaultTagName: "button",
-		props: mergeProps<"button">(
+}: ElementProps<"button"> & React.ComponentProps<"button">) {
+	return renderElement(
+		"button",
+		mergeProps(
 			{
+				"data-slot": "sidebar-group-action",
+				"data-sidebar": "group-action",
 				className: cn(
 					"absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 md:after:hidden [&>svg]:size-4 [&>svg]:shrink-0",
 					className,
@@ -431,11 +430,7 @@ function SidebarGroupAction({
 			props,
 		),
 		render,
-		state: {
-			slot: "sidebar-group-action",
-			sidebar: "group-action",
-		},
-	});
+	);
 }
 
 function SidebarGroupContent({ className, ...props }: React.ComponentProps<"div">) {
@@ -503,28 +498,26 @@ function SidebarMenuButton({
 	tooltip,
 	className,
 	...props
-}: useRender.ComponentProps<"button"> &
+}: ElementProps<"button"> &
 	React.ComponentProps<"button"> & {
 		isActive?: boolean;
 		tooltip?: string | React.ComponentProps<typeof TooltipContent>;
 	} & VariantProps<typeof sidebarMenuButtonVariants>) {
 	const { isMobile, state } = useSidebar();
-	const button = useRender({
-		defaultTagName: "button",
-		props: mergeProps<"button">(
+	const button = renderElement(
+		"button",
+		mergeProps(
 			{
+				"data-slot": "sidebar-menu-button",
+				"data-sidebar": "menu-button",
+				"data-size": size,
+				"data-active": isActive ? "" : undefined,
 				className: cn(sidebarMenuButtonVariants({ variant, size }), className),
 			},
 			props,
 		),
 		render,
-		state: {
-			slot: "sidebar-menu-button",
-			sidebar: "menu-button",
-			size,
-			active: isActive,
-		},
-	});
+	);
 
 	if (tooltip === undefined) {
 		return button;
@@ -548,19 +541,21 @@ function SidebarMenuAction({
 	render,
 	showOnHover = false,
 	...props
-}: useRender.ComponentProps<"button"> &
+}: ElementProps<"button"> &
 	React.ComponentProps<"button"> & {
 		showOnHover?: boolean;
 	}) {
-	return useRender({
-		defaultTagName: "button",
-		props: mergeProps<"button">(
+	return renderElement(
+		"button",
+		mergeProps(
 			{
+				"data-slot": "sidebar-menu-action",
+				"data-sidebar": "menu-action",
 				className: cn(
 					"absolute top-1.5 right-1 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-sidebar-foreground ring-sidebar-ring outline-hidden transition-transform group-data-[collapsible=icon]:hidden peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 after:absolute after:-inset-2 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 md:after:hidden [&>svg]:size-4 [&>svg]:shrink-0",
-					// `aria-expanded:`, not `data-open:` — this action is usually slotted with a menu
-					// trigger, and Base UI marks an open trigger with `aria-expanded`. Without it the
-					// action fades away the moment the pointer moves into the menu it just opened.
+					// `aria-expanded:` — this action is usually slotted with a menu trigger, which carries
+					// `aria-expanded` while its menu is open. Without it the action fades away the moment
+					// the pointer moves into the menu it just opened.
 					showOnHover &&
 						"group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
 					className,
@@ -569,11 +564,7 @@ function SidebarMenuAction({
 			props,
 		),
 		render,
-		state: {
-			slot: "sidebar-menu-action",
-			sidebar: "menu-action",
-		},
-	});
+	);
 }
 
 function SidebarMenuBadge({ className, ...props }: React.ComponentProps<"div">) {
@@ -650,15 +641,19 @@ function SidebarMenuSubButton({
 	isActive = false,
 	className,
 	...props
-}: useRender.ComponentProps<"a"> &
+}: ElementProps<"a"> &
 	React.ComponentProps<"a"> & {
 		size?: "sm" | "md";
 		isActive?: boolean;
 	}) {
-	return useRender({
-		defaultTagName: "a",
-		props: mergeProps<"a">(
+	return renderElement(
+		"a",
+		mergeProps(
 			{
+				"data-slot": "sidebar-menu-sub-button",
+				"data-sidebar": "menu-sub-button",
+				"data-size": size,
+				"data-active": isActive ? "" : undefined,
 				className: cn(
 					"flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
 					className,
@@ -667,13 +662,7 @@ function SidebarMenuSubButton({
 			props,
 		),
 		render,
-		state: {
-			slot: "sidebar-menu-sub-button",
-			sidebar: "menu-sub-button",
-			size,
-			active: isActive,
-		},
-	});
+	);
 }
 
 export {

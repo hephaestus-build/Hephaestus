@@ -6,6 +6,8 @@ public enum EffectKind {
     RECEIPT,
     /** The fixed retention and export notice, once per person and binding. */
     RETENTION_NOTICE,
+    /** A notice that the mentor sends a person on its own, within the person's daily notice budget. */
+    UNPROMPTED_NOTICE,
     /** The substantive answer, with the fixed app continuation in the same post when one is eligible. */
     ANSWER,
     /** The fixed app-only pointer. */

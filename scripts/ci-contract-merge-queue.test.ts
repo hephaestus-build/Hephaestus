@@ -8,7 +8,7 @@ import { describe, test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { minimatch } from "minimatch";
-import { isMap, isScalar, isSeq, visit } from "yaml";
+import { isMap, isScalar, isSeq, parse, visit } from "yaml";
 import {
 	ACTIONS_WRITE_GRANTS,
 	bashRunsRunnerSteps,
@@ -2023,12 +2023,91 @@ void test(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 		);
 		const command = runScript(workflow, ["jobs", "webapp-stories"], "Evaluate stories checks");
+		const summary = path.join(await mkdtemp(path.join(tmpdir(), "stories-summary-")), "summary");
 		for (const stories of ["success", "failure", "skipped", "cancelled", ""]) {
-			const result = await runStep(command, { STORYBOOK_TESTS: stories });
-			assert.equal(result.failed, stories !== "success", result.diagnosis);
+			for (const light of ["false", "true"]) {
+				await writeFile(summary, "");
+				const result = await runStep(command, {
+					LIGHT_TIER: light,
+					STORYBOOK_TESTS: stories,
+					GITHUB_STEP_SUMMARY: summary,
+				});
+				// A layer of a stack never ran the tests, so it neither fails nor passes silently.
+				assert.equal(result.failed, light !== "true" && stories !== "success", result.diagnosis);
+				const written = await readFile(summary, "utf8");
+				assert.equal(written.includes("interaction tests did not run"), light === "true");
+			}
 		}
 	},
 );
+
+/** Whether a Webapp stories step runs for these workflow inputs, after the steps before it. */
+function storiesStepRuns(item: unknown, inputs: Record<string, string>): boolean {
+	assert.ok(isMap(item));
+	const condition = item.get("if");
+	if (condition === undefined) {
+		return true;
+	}
+	const functions = [
+		{ name: "always", minArgs: 0, maxArgs: 0, call: () => new data.BooleanData(true) },
+		{ name: "cancelled", minArgs: 0, maxArgs: 0, call: () => new data.BooleanData(false) },
+		{ name: "success", minArgs: 0, maxArgs: 0, call: () => new data.BooleanData(true) },
+	];
+	const source = asString(condition, "step condition").replaceAll(/^\$\{\{\s*|\s*\}\}$/gu, "");
+	const context: unknown = JSON.parse(
+		JSON.stringify({
+			inputs,
+			github: { event_name: "pull_request" },
+			env: { CHROMATIC_POLICY_SKIP: "false" },
+			steps: {
+				chromatic: { outputs: { storybookUrl: "https://x", buildUrl: "https://x" } },
+				// The light tier skips the test step, so steps after it see it as skipped.
+				tests: { outcome: inputs.light_tier === "true" ? "skipped" : "success" },
+			},
+		}),
+		data.reviver,
+	);
+	assert.ok(context instanceof data.Dictionary);
+	const parsed = new Parser(
+		new Lexer(source).lex().tokens,
+		["inputs", "github", "env", "steps"],
+		functions,
+	).parse();
+	return (
+		new Evaluator(parsed, context, new Map(functions.map((entry) => [entry.name, entry])))
+			.evaluate()
+			.coerceString() === "true"
+	);
+}
+
+function stepLabel(item: unknown): string {
+	assert.ok(isMap(item));
+	return String(item.get("name") ?? item.get("uses"));
+}
+
+void test("a layer of a stack publishes its Storybook preview and skips only the interaction tests", async () => {
+	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	const jobPath = ["jobs", "webapp-stories"];
+	const steps = workflow.getIn([...jobPath, "steps"]);
+	assert.ok(isSeq(steps));
+	const testOnly = new Set([
+		"./.github/actions/setup-browsers",
+		"Run story tests and generated-asset check",
+		"Upload Storybook test results",
+	]);
+	for (const light of ["false", "true"]) {
+		const inputs = { should_skip: "false", webapp_changed: "true", light_tier: light };
+		assert.equal(jobRuns(workflow, "webapp-stories", "pull_request", {}, false, inputs), true);
+		for (const item of steps.items) {
+			const name = stepLabel(item);
+			assert.equal(
+				storiesStepRuns(item, inputs),
+				light !== "true" || !testOnly.has(name),
+				`${light} ${name}`,
+			);
+		}
+	}
+});
 
 void test("a pull request runs the chart and the latest k3s on amd64; the queue adds the floor and kind; only the nightly run adds arm64", async () => {
 	const kubernetes = parseDocument(await readFile(".github/workflows/ci-kubernetes.yml", "utf8"));
@@ -3191,4 +3270,49 @@ void test("a merge group stacked behind another detects changes from where the g
 		await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 		/BUNDLE_BASE: \$\{\{ inputs\.merge_group_base \}\}/u,
 	);
+});
+
+// A merge group's commit becomes a main commit, so a status that a run outside a pull request
+// posts shows on main. Only the statuses that gate a merge belong there. A review signal, such as
+// the Storybook preview, posts on the pull request alone.
+const GATE_STATUSES = new Set(["All CI Passed", "Full integration"]);
+
+void test("outside a pull request, a workflow posts only the commit statuses that gate a merge", async () => {
+	const posters: string[] = [];
+	const files = await readdir(".github/workflows");
+	for (const file of files.filter((name) => /\.ya?ml$/u.test(name))) {
+		const workflow: unknown = parse(await readFile(path.join(".github/workflows", file), "utf8"));
+		const jobs = asRecord(asRecord(workflow, file).jobs ?? {}, `${file} jobs`);
+		for (const [jobName, value] of Object.entries(jobs)) {
+			const definition = asRecord(value, `${file} ${jobName}`);
+			for (const raw of asArray(definition.steps ?? [], `${file} ${jobName} steps`)) {
+				const entry = asRecord(raw, `${file} ${jobName} step`);
+				const { script } = asRecord(entry.with ?? {}, `${file} ${jobName} with`);
+				if (typeof script !== "string" || !script.includes("createCommitStatus")) {
+					continue;
+				}
+				const contexts = [...script.matchAll(/context: '(?<name>[^']+)'/gu)].map(
+					({ groups }) => groups?.name ?? "",
+				);
+				assert.ok(contexts.length > 0, `${file} ${jobName}: a commit status names its context`);
+				const pullRequestOnly = [definition.if, entry.if].some(
+					(condition) =>
+						typeof condition === "string" &&
+						/^(?:\$\{\{\s*)?github\.event_name == 'pull_request' &&/u.test(condition.trim()),
+				);
+				for (const context of contexts) {
+					posters.push(context);
+					assert.ok(
+						GATE_STATUSES.has(context) || pullRequestOnly,
+						`${file} ${jobName} posts "${context}" outside a pull request, where it would show on main`,
+					);
+				}
+			}
+		}
+	}
+	assert.deepEqual([...new Set(posters)].toSorted(), [
+		"All CI Passed",
+		"Full integration",
+		"Preview / Storybook",
+	]);
 });

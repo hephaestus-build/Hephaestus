@@ -80,7 +80,7 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
 
     private static final String CURRENT_PROBLEMS = """
         SELECT m.practice_id,m.item_id,p.position,p.id AS problem_id,r.id AS result_id,COALESCE(i.path,'') AS path,
-          COALESCE((SELECT c->>'state' FROM jsonb_array_elements(COALESCE(m.detail->'problemComparison','[]'::jsonb)) c WHERE c->>'problemId'=p.id::text LIMIT 1),CASE WHEN v.report IS NOT NULL AND v.report->>'baselineScanId' IS NULL THEN 'NEW' ELSE NULL END) AS baseline_state,
+          COALESCE((SELECT c->>'state' FROM jsonb_array_elements(COALESCE(m.detail->'problemComparison','[]'::jsonb)) c WHERE c->>'problemId'=p.id::text LIMIT 1),CASE WHEN v.report IS NOT NULL AND v.report->>'baselineScanId' IS NULL AND m.item_id<>v.item_id THEN 'NEW' ELSE NULL END) AS baseline_state,
           (SELECT (c->>'previousProblemId')::uuid FROM jsonb_array_elements(COALESCE(m.detail->'problemComparison','[]'::jsonb)) c WHERE c->>'problemId'=p.id::text LIMIT 1) AS previous_problem_id
         FROM review_item m JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
         JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
@@ -207,9 +207,12 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
     public List<ScanReportCursor> comparisonPairs(
             Review review, @Nullable UUID baseline, @Nullable ScanReportCursor after, int limit) {
         var params = params(review, limit);
+        // A problem is compared by the file that it names. A pair on the repository itself has no file, so the scan
+        // compares only the pairs of its files (ADR 0167 decision 5).
+        params.put("repository", review.getItemId());
         var where = new StringBuilder(
-                " WHERE m.workspace_id=:ws AND m.review_id=:scan AND (r.outcome='NOT_MET' OR (r.outcome='MET' AND"
-                        + " m.state='JUDGED' AND old.outcome='NOT_MET')) ");
+                " WHERE m.workspace_id=:ws AND m.review_id=:scan AND m.item_id<>:repository AND (r.outcome='NOT_MET' OR"
+                        + " (r.outcome='MET' AND m.state='JUDGED' AND old.outcome='NOT_MET')) ");
         if (after != null) {
             where.append(" AND (m.practice_id,m.item_id)>(:lastPractice,:lastItem)");
             params.put("lastPractice", after.practiceId());

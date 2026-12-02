@@ -117,9 +117,6 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                 new ConversationContextRequest(
                         WORKSPACE_ID, 7L, UUID.randomUUID(), null, new ConversationContextRequest.Sources() {
                             @Override
-                            public void outlineInstance(String origin, String team) {}
-
-                            @Override
                             public void outlineDocument(long documentId, String file) {
                                 documents.add(documentId);
                             }
@@ -376,24 +373,16 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                 .thenReturn(List.of(linked, doc("Product", "roadmap", "Roadmap", "Q3 plans.")));
 
         Map<String, byte[]> files = new LinkedHashMap<>();
-        var sources = new ArrayList<ProjectedDocument.OutlineSource>();
         var documents = new ArrayList<String>();
         provider.contribute(
                 new ConversationContextRequest(
-                        WORKSPACE_ID, 7L, UUID.randomUUID(), null, new ConversationContextRequest.Sources() {
-                            @Override
-                            public void outlineInstance(String origin, String team) {
-                                sources.add(new ProjectedDocument.OutlineSource(origin, team));
-                            }
-
-                            @Override
-                            public void outlineDocument(long documentId, String file) {
-                                documents.add(documentId + " " + file);
-                            }
-                        }),
+                        WORKSPACE_ID,
+                        7L,
+                        UUID.randomUUID(),
+                        null,
+                        (documentId, file) -> documents.add(documentId + " " + file)),
                 files);
 
-        assertThat(sources).containsExactly(source);
         assertThat(documents)
                 .as("each emitted document is a source of the file that holds its words")
                 .containsExactly(
