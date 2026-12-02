@@ -27,20 +27,11 @@ import {
 import { AccountStatusDialog } from "@/components/admin/users/AccountStatusDialog";
 import { AdminUsersTable } from "@/components/admin/users/AdminUsersTable";
 import { ChangeRoleDialog } from "@/components/admin/users/ChangeRoleDialog";
+import { ForceSignOutDialog } from "@/components/admin/users/ForceSignOutDialog";
 import { ConfirmAccessDialog } from "@/components/auth/ConfirmAccessDialog";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
@@ -337,37 +328,18 @@ function AdminUsersPage() {
 				onSignIn={confirmAccess.signIn}
 			/>
 
-			<AlertDialog
+			<ForceSignOutDialog
+				user={signOutTarget?.user ?? null}
 				open={signOutTarget !== null}
+				pending={forceSignOut.isPending}
 				onOpenChange={(open) => {
 					if (!open) {
 						setSignOutTarget(null);
 						forceSignOut.reset();
 					}
 				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>
-							Force sign out {signOutTarget?.user.displayName ?? "this user"}?
-						</AlertDialogTitle>
-						<AlertDialogDescription>
-							This revokes all of the account’s active sessions immediately, so they will have to
-							sign in again. You cannot undo this.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							disabled={forceSignOut.isPending}
-							onClick={handleConfirmSignOut}
-						>
-							{forceSignOut.isPending ? "Signing out…" : "Force sign out"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+				onConfirm={handleConfirmSignOut}
+			/>
 
 			<AccountStatusDialog
 				user={statusDialog?.user ?? null}

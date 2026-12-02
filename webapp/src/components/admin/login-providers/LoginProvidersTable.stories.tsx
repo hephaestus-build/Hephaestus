@@ -1,7 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import type { LoginProviderView } from "@/api/types.gen";
+import {
+	expectPendingKeepsFocus,
+	openConfirmByKeyboard,
+	standInRequest,
+} from "@/stories/confirm-by-keyboard";
+import { expectDismissed } from "@/stories/overlay";
 
 import { LoginProvidersTable } from "./LoginProvidersTable";
 
@@ -58,6 +65,7 @@ const meta = {
 		onDelete: fn(),
 		onAdd: fn(),
 		onRetry: fn(),
+		removedFocusId: "login-providers-heading",
 	},
 } satisfies Meta<typeof LoginProvidersTable>;
 
@@ -113,13 +121,17 @@ export const ConfirmDelete: Story = {
 	},
 };
 
-/** While the delete is in flight the confirm button is disabled and states what is happening. */
+/**
+ * While the delete is in flight the row's Delete starts nothing, and it stays focusable, so a
+ * confirmation dismissed mid-delete has somewhere to return focus.
+ */
 export const DeletePending: Story = {
 	args: { mutatingIds: new Set(["outline-acme"]) },
 	play: async ({ canvas }) => {
-		// The row's delete trigger is disabled mid-mutation, so open the dialog on a quiet row and
-		// assert the busy affordance on the mutating row instead.
-		await expect(canvas.getByRole("button", { name: /Delete ACME Outline/iu })).toBeDisabled();
+		const trigger = canvas.getByRole("button", { name: /Delete ACME Outline/iu });
+		await expect(trigger).toHaveAttribute("aria-disabled", "true");
+		trigger.focus();
+		await expect(trigger).toHaveFocus();
 	},
 };
 
@@ -151,4 +163,87 @@ export const ErrorState: Story = {
 /** Loading: skeleton rows inside the real table shell, so the layout doesn't jump on arrival. */
 export const Loading: Story = {
 	args: { providers: [], isLoading: true },
+};
+
+/** The page's part: the delete runs, and the list is read again without the provider. */
+function DeleteThatEnds({ onDelete }: { onDelete: (provider: LoginProviderView) => void }) {
+	const [state, setState] = useState({ providers, deleting: new Set<string>() });
+	return (
+		<div className="space-y-4">
+			<h1 id="login-providers-heading" tabIndex={-1} className="text-2xl font-semibold">
+				Login providers
+			</h1>
+			<LoginProvidersTable
+				providers={state.providers}
+				isLoading={false}
+				isError={false}
+				mutatingIds={state.deleting}
+				onEdit={fn()}
+				onToggleEnabled={fn()}
+				onDelete={(provider) => {
+					onDelete(provider);
+					setState((current) => ({ ...current, deleting: new Set([provider.registrationId]) }));
+					void standInRequest().then(() => {
+						setState((current) => ({
+							providers: current.providers.filter(
+								(p) => p.registrationId !== provider.registrationId,
+							),
+							deleting: new Set(),
+						}));
+					});
+				}}
+				removedFocusId="login-providers-heading"
+			/>
+		</div>
+	);
+}
+
+/**
+ * Deleting from the keyboard. Escape closes only the confirmation and returns focus to the row's
+ * Delete. A confirmed delete keeps focus on the action while it runs. Then the row leaves, the dialog
+ * closes, and UI SDK returns focus to the neighbouring row's Delete, not to the page.
+ */
+export const DeleteByKeyboard: Story = {
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => <DeleteThatEnds onDelete={args.onDelete} />,
+	play: async ({ args, canvas }) => {
+		const dialog = await openConfirmByKeyboard(
+			canvas.getByRole("button", { name: "Delete ACME Outline" }),
+			"Delete login provider “ACME Outline”?",
+		);
+		await userEvent.tab();
+		await expect(within(dialog).getByRole("button", { name: "Delete provider" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onDelete).toHaveBeenCalledOnce();
+		await expectPendingKeepsFocus(dialog, "Deleting…");
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("button", { name: "Delete ACME GitLab" })).toHaveFocus(),
+		);
+		await expectDismissed("alertdialog");
+		await expect(canvas.queryByRole("button", { name: "Delete ACME Outline" })).toBeNull();
+	},
+};
+
+/**
+ * A confirmation dismissed while the delete runs returns focus to the row's Delete, which stays
+ * focusable. When the row then leaves, focus goes to the page's heading.
+ */
+export const DismissedWhileDeleting: Story = {
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => <DeleteThatEnds onDelete={args.onDelete} />,
+	play: async ({ canvas }) => {
+		const trigger = canvas.getByRole("button", { name: "Delete ACME Outline" });
+		const dialog = await openConfirmByKeyboard(trigger, "Delete login provider “ACME Outline”?");
+		await userEvent.tab();
+		await userEvent.keyboard("{Enter}");
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed("alertdialog");
+		await expect(dialog.isConnected).toBe(false);
+		await waitFor(async () => expect(trigger).toHaveFocus());
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Login providers" })).toHaveFocus(),
+		);
+	},
 };

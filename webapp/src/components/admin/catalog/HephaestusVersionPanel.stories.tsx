@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent } from "storybook/test";
+import { expect, fn, userEvent, waitFor } from "storybook/test";
 
 import { mockMergeReviewFields, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
 import { bundledGuidance } from "@/stories/practice-guidance-story-mock-data";
 import { expectNoOverflowingElement } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 import type { CatalogEntryStatus } from "./catalog-entry-state";
 import { catalogPracticeDefinition } from "./fixtures";
@@ -210,5 +212,44 @@ export const DefaultWithVisualAndGuide: Story = {
 		await expect(canvas.getByRole("img", { name: bundledGuidance.visual.alt })).toBeVisible();
 		await expect(canvas.getByText(/^## How to do it/u)).toBeVisible();
 		await expect(canvas.queryByText(/<svg/u)).not.toBeInTheDocument();
+	},
+};
+
+/**
+ * Keeping the saved version from the keyboard. The button keeps focus while the request runs. Then
+ * the entry is customized, the button is gone, and focus goes to the panel's heading, not to the
+ * page.
+ */
+export const KeepByKeyboard: Story = {
+	args: { status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }), shipped },
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<Stateful initial={{ status: args.status, keeping: false }}>
+			{(current, set) => (
+				<HephaestusVersionPanel
+					{...args}
+					status={current.status}
+					isKeepPending={current.keeping}
+					onKeepCurrentDefinition={() => {
+						args.onKeepCurrentDefinition?.();
+						set({ ...current, keeping: true });
+						void standInRequest().then(() => {
+							set({ status: status({ state: "EDITED_HERE" }), keeping: false });
+						});
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, canvas, canvasElement }) => {
+		canvas.getByRole("button", { name: "Keep saved version" }).focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onKeepCurrentDefinition).toHaveBeenCalledOnce();
+		await expectPendingKeepsFocus(canvasElement, "Keeping saved version…");
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Customized on this instance" })).toHaveFocus(),
+		);
+		await expect(canvas.queryByRole("button", { name: "Keep saved version" })).toBeNull();
 	},
 };

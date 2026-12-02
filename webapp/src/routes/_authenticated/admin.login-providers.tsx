@@ -35,6 +35,9 @@ export const Route = createFileRoute("/_authenticated/admin/login-providers")({
 
 const PROVIDER_WRITE_MUTATION_KEY = ["adminWriteLoginProvider"];
 
+/** Takes focus when a deleted provider takes its row. */
+const HEADING_ID = "login-providers-heading";
+
 const UPDATE_FAILED = "We could not update the login provider. Try again.";
 
 /** A new object each time the form opens, so a save settles against the form that sent it. */
@@ -158,6 +161,7 @@ function AdminLoginProvidersPage() {
 			<PageHeader
 				icon={<KeyRound />}
 				title="Login providers"
+				headingId={HEADING_ID}
 				description="Configure OAuth providers for sign-in and for connecting accounts."
 				actions={
 					<Button onClick={openCreate}>
@@ -180,6 +184,7 @@ function AdminLoginProvidersPage() {
 				onToggleEnabled={handleToggleEnabled}
 				onDelete={handleDelete}
 				onAdd={openCreate}
+				removedFocusId={HEADING_ID}
 			/>
 
 			<LoginProviderFormDialog

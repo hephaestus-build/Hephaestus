@@ -3,7 +3,6 @@ import { CheckIcon, CircleAlertIcon, KeyRoundIcon, TriangleAlertIcon } from "luc
 import { useState } from "react";
 
 import type { OutlineTokenStatus } from "@/api/types.gen";
-import { focusOnLeave } from "@/components/admin/integrations/focus-on-leave";
 import {
 	CONNECTION_STATE_LABEL,
 	type ConnectionState,
@@ -11,6 +10,7 @@ import {
 import { WorkspaceIntegrationCardHeading } from "@/components/admin/integrations/WorkspaceIntegrationCardHeading";
 import { WorkspaceIntegrationNotEnabled } from "@/components/admin/integrations/WorkspaceIntegrationNotEnabled";
 import { RelativeTime } from "@/components/common/RelativeTime";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { useNow } from "@/components/common/use-now";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -103,6 +103,7 @@ export function OutlineConnectCard({
 	const [token, setToken] = useState("");
 	const isConnectionActive = connectionState === "ACTIVE";
 	const [disconnectOpen, setDisconnectOpen] = useState(false);
+	const keepFocusOnPage = useFocusOnLeave(OUTLINE_HEADING_ID);
 
 	const serverUrlInvalid = serverUrl.length > 0 && !HTTPS_URL.test(serverUrl.trim());
 	const canConnect = HTTPS_URL.test(serverUrl.trim()) && token.trim().length > 0 && !isConnecting;
@@ -217,7 +218,7 @@ export function OutlineConnectCard({
 					// never on the same row as Sync-now, which lives in the header above.
 					<CardFooter className="justify-end">
 						<Button
-							ref={focusOnLeave(OUTLINE_HEADING_ID)}
+							ref={keepFocusOnPage}
 							variant="destructive-outline"
 							size="sm"
 							onClick={() => setDisconnectOpen(true)}
@@ -242,7 +243,7 @@ export function OutlineConnectCard({
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
-							ref={focusOnLeave(OUTLINE_HEADING_ID)}
+							ref={keepFocusOnPage}
 							variant="destructive"
 							pending={isDisconnecting}
 							onClick={() => {
