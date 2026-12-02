@@ -223,7 +223,7 @@ describe("scan report route", () => {
 		await within(table).findByText("A failed upload is logged and then ignored.");
 		expect(reads.problems.at(-1)?.searchParams.get("baselineState")).toBeNull();
 
-		await user.click(screen.getByRole("button", { name: "Absent (2)" }));
+		await user.click(screen.getByRole("radio", { name: "Absent (2)" }));
 		await waitFor(() =>
 			expect(reads.problems.at(-1)?.searchParams.get("baselineState")).toBe("ABSENT"),
 		);
@@ -233,9 +233,9 @@ describe("scan report route", () => {
 		within(absent).getByText("Now met");
 		within(absent).getByText(/That alone does not prove a fix\./u);
 
-		await user.click(screen.getByRole("button", { name: "Updated (0)" }));
+		await user.click(screen.getByRole("radio", { name: "Updated (0)" }));
 		await screen.findByText("No problems match this filter");
-		await user.click(screen.getByRole("button", { name: "New (1)" }));
+		await user.click(screen.getByRole("radio", { name: "New (1)" }));
 		await screen.findByText("A failed upload is logged and then ignored.");
 	});
 

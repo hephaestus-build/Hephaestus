@@ -67,7 +67,7 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
@@ -530,17 +530,18 @@ function byHandSentence(overrides: { practices: number; groups: number }): strin
 
 function ScopeFilter({ value, onChange }: { value: boolean; onChange: (next: boolean) => void }) {
 	return (
-		<ToggleGroup
-			role="toolbar"
-			variant="outline"
-			size="sm"
+		<SegmentedControl
 			aria-label="Filter practices"
-			value={[value ? "OVERRIDES" : "ALL"]}
-			onValueChange={(next) => next[0] && onChange(next[0] === "OVERRIDES")}
+			value={value ? "OVERRIDES" : "ALL"}
+			onValueChange={(next) => {
+				if (next !== null) {
+					onChange(next === "OVERRIDES");
+				}
+			}}
 		>
-			<ToggleGroupItem value="ALL">All</ToggleGroupItem>
-			<ToggleGroupItem value="OVERRIDES">Set by hand</ToggleGroupItem>
-		</ToggleGroup>
+			<SegmentedControlItem value="ALL">All</SegmentedControlItem>
+			<SegmentedControlItem value="OVERRIDES">Set by hand</SegmentedControlItem>
+		</SegmentedControl>
 	);
 }
 

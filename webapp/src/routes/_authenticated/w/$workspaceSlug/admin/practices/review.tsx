@@ -115,8 +115,8 @@ function ReviewRoute() {
 	return (
 		<ReviewPage
 			section={section ?? DEFAULT_REVIEW_SECTION}
-			onSectionChange={(next) => {
-				void setSearch((previous) => ({
+			onSectionChange={async (next) => {
+				await setSearch((previous) => ({
 					...previous,
 					section: next === DEFAULT_REVIEW_SECTION ? undefined : next,
 				}));

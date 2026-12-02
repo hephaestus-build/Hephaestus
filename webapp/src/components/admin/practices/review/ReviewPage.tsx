@@ -1,5 +1,5 @@
 import { ScanEye } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, startTransition, useOptimistic } from "react";
 
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -11,7 +11,8 @@ import { ReviewReadinessBanner } from "./ReviewReadinessBanner";
 
 export interface ReviewPageProps {
 	section: ReviewSectionId;
-	onSectionChange: (section: ReviewSectionId) => void;
+	/** Opens a section. The tab shows it until the returned navigation ends. */
+	onSectionChange: (section: ReviewSectionId) => Promise<void>;
 	/**
 	 * Absent until the workspace is known. The tabs render meanwhile rather than a spinner: a banner
 	 * that guessed at the answer would be reassuring on exactly the evidence it does not have.
@@ -34,7 +35,9 @@ export function ReviewPage({
 	readinessAction,
 	sections,
 }: ReviewPageProps) {
-	const active = REVIEW_SECTIONS.find((candidate) => candidate.id === section);
+	// The tab moves at once: the section's data loads before the address changes.
+	const [shown, show] = useOptimistic(section);
+	const active = REVIEW_SECTIONS.find((candidate) => candidate.id === shown);
 
 	return (
 		<PageLayout>
@@ -43,11 +46,14 @@ export function ReviewPage({
 				<ReviewReadinessBanner readiness={readiness}>{readinessAction}</ReviewReadinessBanner>
 			)}
 			<Tabs
-				value={section}
+				value={shown}
 				onValueChange={(next) => {
 					const opened = REVIEW_SECTIONS.find((candidate) => candidate.id === next);
 					if (opened) {
-						onSectionChange(opened.id);
+						startTransition(async () => {
+							show(opened.id);
+							await onSectionChange(opened.id);
+						});
 					}
 				}}
 				className="gap-6"

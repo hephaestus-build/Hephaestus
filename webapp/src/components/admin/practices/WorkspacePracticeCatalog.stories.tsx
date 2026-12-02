@@ -294,10 +294,10 @@ export const NarrowContainer: Story = {
 	],
 	parameters: { chromatic: { viewports: [320, 931, 1440] } },
 	play: async ({ canvas }) => {
-		const toolbar = canvas.queryByRole("toolbar", { name: "Filter by kind of work" });
+		const group = canvas.queryByRole("radiogroup", { name: "Filter by kind of work" });
 		const controls = [
-			...(toolbar
-				? within(toolbar).getAllByRole("button")
+			...(group
+				? within(group).getAllByRole("radio")
 				: [canvas.getByRole("combobox", { name: "Filter by kind of work" })]),
 			canvas.getByRole("button", { name: "Show catalog" }),
 			canvas.getByRole("button", { name: "Create group" }),
@@ -309,6 +309,32 @@ export const NarrowContainer: Story = {
 			await expect(hit?.closest("button, a")).toBe(control);
 		}
 		await expectNoPageOverflow();
+	},
+};
+
+/** At 640 px the filter turns from a select into a segmented control, which must still fit the row. */
+export const At640: Story = {
+	args: WithInstanceCatalog.args,
+	globals: { viewport: { value: "zoom200" } },
+	parameters: { chromatic: { viewports: [640] } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(window.innerWidth).toBe(640);
+		const group = canvas.getByRole("radiogroup", { name: "Filter by kind of work" });
+		await expectNoPageOverflow();
+		// The labels wrap to fit, and the highlight still covers the chosen option exactly.
+		await userEvent.click(
+			within(group).getByRole("radio", { name: /Pull or merge request reviews/u }),
+		);
+		const chosen = within(group).getByRole("radio", { checked: true }).getBoundingClientRect();
+		await waitFor(async () => {
+			const highlight = group
+				.querySelector('[data-slot="segmented-control-indicator"]')
+				?.getBoundingClientRect();
+			await expect(highlight?.top).toBeCloseTo(chosen.top, 0);
+			await expect(highlight?.left).toBeCloseTo(chosen.left, 0);
+			await expect(highlight?.height).toBeCloseTo(chosen.height, 0);
+			await expect(highlight?.width).toBeCloseTo(chosen.width, 0);
+		});
 	},
 };
 

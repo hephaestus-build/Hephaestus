@@ -85,10 +85,10 @@ export const Default: Story = {
 		await expect(screen.getAllByText("Requested")).toHaveLength(1);
 		// The timeframe is the segmented range of Practices across the workspace.
 		await expect(
-			within(screen.getByRole("toolbar", { name: "Timeframe" })).getByRole("button", {
+			within(screen.getByRole("radiogroup", { name: "Timeframe" })).getByRole("radio", {
 				name: "All time",
 			}),
-		).toHaveAttribute("aria-pressed", "true");
+		).toHaveAttribute("aria-checked", "true");
 		await expect(screen.getByText("Review 2 of 2")).toBeVisible();
 		// The latest review is the framed row, and says so in its top left corner, over its status.
 		const latestRow = screen.getByText("Latest review").closest("tr");
@@ -178,10 +178,10 @@ export const Filtered: Story = {
 		).toBeVisible();
 		await expect(screen.getByText("1 review matches your filters.")).toBeVisible();
 		await expect(
-			within(screen.getByRole("toolbar", { name: "Timeframe" })).getByRole("button", {
+			within(screen.getByRole("radiogroup", { name: "Timeframe" })).getByRole("radio", {
 				name: "Last 30 days",
 			}),
-		).toHaveAttribute("aria-pressed", "true");
+		).toHaveAttribute("aria-checked", "true");
 		await expect(screen.queryByText("Latest review")).toBeNull();
 		await userEvent.click(screen.getByRole("button", { name: /^Reset/u }));
 		await expect(args.onKindChange).toHaveBeenCalledWith(undefined);

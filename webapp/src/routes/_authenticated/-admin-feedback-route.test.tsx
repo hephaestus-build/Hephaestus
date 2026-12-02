@@ -345,12 +345,12 @@ describe("instance product feedback route", () => {
 		);
 		expect(screen.queryByText(resolvedNote.message)).toBeNull();
 
-		await user.click(screen.getByRole("button", { name: "Closed" }));
+		await user.click(screen.getByRole("radio", { name: "Closed" }));
 		await screen.findByText(resolvedNote.message);
 		expect(requested.at(-1)).toBe("RESOLVED");
 		expect(screen.queryByText(bugReport.message)).toBeNull();
 
-		await user.click(screen.getByRole("button", { name: "All" }));
+		await user.click(screen.getByRole("radio", { name: "All" }));
 		await screen.findByText(bugReport.message);
 		expect(requested.at(-1)).toBe("ALL");
 		expect(screen.getByText("2 pieces of feedback.")).not.toBeNull();

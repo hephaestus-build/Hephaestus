@@ -243,7 +243,7 @@ describe("the address of a workspace", () => {
 
 		await user.click(screen.getByRole("button", { name: /contributions/iu }));
 		await waitFor(() => expect(router.state.location.search.sort).toBeUndefined());
-		await user.click(screen.getByRole("button", { name: "30 days" }));
+		await user.click(screen.getByRole("radio", { name: "30 days" }));
 		await waitFor(() => expect(router.state.location.search.range).toBe("30d"));
 		expect(router.state.location.href).toBe("/w/acme?range=30d&repo=acme/api");
 		await waitFor(() => expect(reads.at(-1)?.searchParams.get("range")).toBe("30d"));

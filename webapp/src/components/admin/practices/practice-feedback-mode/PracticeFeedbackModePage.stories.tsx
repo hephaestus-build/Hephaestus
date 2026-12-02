@@ -524,7 +524,11 @@ export const AtScale: Story = {
 				/^100 practices: 5 set to off, 90 set to approve first and 5 set to automatic\. 2 practices and 2 groups set by hand\.$/u,
 			),
 		).toBeVisible();
-		await expect(canvas.getAllByRole("radiogroup")).toHaveLength(26);
+		await expect(
+			canvas
+				.getAllByRole("radiogroup")
+				.filter((group) => !group.matches("[data-slot=segmented-control]")),
+		).toHaveLength(26);
 		await expect(canvas.queryByRole("checkbox", { name: /^Select /u })).not.toBeInTheDocument();
 		await expectNoPageOverflow();
 	},
@@ -638,7 +642,7 @@ export const PracticesLoading: Story = {
 		await expect(canvas.getByRole("radiogroup", { name: "Workspace feedback mode" })).toBeVisible();
 		await expect(canvas.getByRole("switch", { name: "Send feedback" })).toBeVisible();
 		await expect(
-			canvas.queryByRole("toolbar", { name: "Filter practices" }),
+			canvas.queryByRole("radiogroup", { name: "Filter practices" }),
 		).not.toBeInTheDocument();
 	},
 };

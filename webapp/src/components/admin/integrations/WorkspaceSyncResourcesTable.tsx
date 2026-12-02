@@ -21,6 +21,7 @@ import {
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Progress } from "@/components/ui/progress";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
 	Table,
 	TableBody,
@@ -30,7 +31,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
@@ -758,7 +758,7 @@ export function WorkspaceSyncResourcesTable({
 	// An integration that withholds its counts sends none, which is not zero records.
 	const reportsRecords = resources.some((r) => r.itemCount !== undefined);
 
-	// The facet ToggleGroup only mounts while there is something to attend to, but `facet` state is
+	// The facet control only mounts while there is something to attend to, but `facet` state is
 	// independent: a sync that clears the last attention row unmounts the toggle without resetting
 	// `facet`, which would otherwise collapse the table to "no match". Fall back to "all" whenever the
 	// toggle is not shown.
@@ -817,21 +817,19 @@ export function WorkspaceSyncResourcesTable({
 				</InputGroup>
 
 				{attentionCount > 0 && (
-					<ToggleGroup
-						value={[facet]}
+					<SegmentedControl
+						value={facet}
 						onValueChange={(value) => {
-							const next = value.length > 0 ? value.at(-1) : "all";
-							setFacet(next === "attention" || next === "fresh" ? next : "all");
+							setFacet(value === "attention" || value === "fresh" ? value : "all");
 						}}
-						variant="outline"
-						size="sm"
-						role="toolbar"
 						aria-label={`Filter ${resourceNounPlural} by status`}
 					>
-						<ToggleGroupItem value="all">All</ToggleGroupItem>
-						<ToggleGroupItem value="attention">Needs attention ({attentionCount})</ToggleGroupItem>
-						<ToggleGroupItem value="fresh">Fresh ({freshCount})</ToggleGroupItem>
-					</ToggleGroup>
+						<SegmentedControlItem value="all">All</SegmentedControlItem>
+						<SegmentedControlItem value="attention">
+							Needs attention ({attentionCount})
+						</SegmentedControlItem>
+						<SegmentedControlItem value="fresh">Fresh ({freshCount})</SegmentedControlItem>
+					</SegmentedControl>
 				)}
 
 				{/* Also the filter's live region: it already carries the `n of N` fact while filtering, so it

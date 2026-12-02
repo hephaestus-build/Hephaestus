@@ -1641,7 +1641,7 @@ describe("Workspace activity", () => {
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 		expect(readsOf("/activity/people")[0]?.searchParams.get("range")).toBe("custom");
 
-		await user.click(screen.getByRole("button", { name: "12 months" }));
+		await user.click(screen.getByRole("radio", { name: "12 months" }));
 
 		await waitFor(() =>
 			expect(router.state.location.href).toBe("/w/acme/workspace-activity?range=1y"),

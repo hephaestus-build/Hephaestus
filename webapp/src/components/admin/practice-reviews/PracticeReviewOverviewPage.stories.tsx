@@ -105,7 +105,7 @@ export const Default: Story = {
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
 		).toEqual(["Needs you", "Queue", "What the reviews did", "Delivery", "Practices"]);
 		// The range heads the page, above what it governs and what it does not.
-		const rangeControl = canvas.getByRole("button", { name: "30 days" });
+		const rangeControl = canvas.getByRole("radio", { name: "30 days" });
 		await expect(precedes(rangeControl, canvas.getByRole("heading", { name: "Needs you" }))).toBe(
 			true,
 		);
@@ -201,7 +201,7 @@ export const Default: Story = {
 		canvas.getByText(
 			"How the reviews judged each practice in the last 30 days, the ones that need a look first.",
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "90 days" }));
+		await userEvent.click(canvas.getByRole("radio", { name: "90 days" }));
 		await expect(args.onRangeChange).toHaveBeenCalledWith("90d");
 		canvas.getByText(
 			"How the reviews judged each practice in the last 90 days, the ones that need a look first.",
@@ -222,14 +222,14 @@ export const Today: Story = {
 		},
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByRole("button", { name: "Today" })).toHaveAttribute(
-			"aria-pressed",
+		await expect(canvas.getByRole("radio", { name: "Today" })).toHaveAttribute(
+			"aria-checked",
 			"true",
 		);
 		canvas.getByText(
 			"How the reviews judged each practice today, the ones that need a look first.",
 		);
-		await userEvent.click(canvas.getByRole("button", { name: "7 days" }));
+		await userEvent.click(canvas.getByRole("radio", { name: "7 days" }));
 		await expect(args.onRangeChange).toHaveBeenCalledWith("7d");
 		canvas.getByText(
 			"How the reviews judged each practice in the last 7 days, the ones that need a look first.",
@@ -248,8 +248,8 @@ export const AllTime: Story = {
 		previous: { status: "none" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "All time" })).toHaveAttribute(
-			"aria-pressed",
+		await expect(canvas.getByRole("radio", { name: "All time" })).toHaveAttribute(
+			"aria-checked",
 			"true",
 		);
 		await expect(canvas.queryByRole("button", { name: "12 months" })).not.toBeInTheDocument();

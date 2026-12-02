@@ -321,7 +321,7 @@ export const FirstBaseline: Story = {
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("First scan")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "New (3)" })).toBeVisible();
+		await expect(canvas.getByRole("radio", { name: "New (3)" })).toBeVisible();
 	},
 };
 

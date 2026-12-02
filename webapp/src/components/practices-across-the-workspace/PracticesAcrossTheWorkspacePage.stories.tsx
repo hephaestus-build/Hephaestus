@@ -104,7 +104,7 @@ export const Default: Story = {
 		).toBeVisible();
 		// Only the tiles read the window: the toggle sits in their section, and the bars name none.
 		await expect(figuresSection(canvas)).toContainElement(
-			canvas.getByRole("toolbar", { name: "Time range" }),
+			canvas.getByRole("radiogroup", { name: "Time range" }),
 		);
 		await expect(groupsSection(canvas)?.textContent).not.toMatch(
 			/7 days|30 days|90 days|All time/u,
@@ -324,7 +324,7 @@ export const LoadError: Story = {
 	args: { state: { status: "error", error: new Error("Network down"), onRetry: onRetryOverview } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(GROUPS_LOAD_ERROR)).toBeVisible();
-		await expect(canvas.queryByRole("toolbar", { name: "Time range" })).toBeNull();
+		await expect(canvas.queryByRole("radiogroup", { name: "Time range" })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(onRetryOverview).toHaveBeenCalledOnce();
 	},
