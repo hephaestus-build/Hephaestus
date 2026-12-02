@@ -94,7 +94,7 @@ export function AdminWorkspacesTable({
 	}
 	if (isLoading) {
 		return (
-			<Table bordered>
+			<Table bordered aria-label="Workspaces">
 				<WorkspacesTableHeader />
 				<TableRowsSkeleton columns={SKELETON_COLUMNS} />
 			</Table>
@@ -120,7 +120,7 @@ export function AdminWorkspacesTable({
 	return (
 		<>
 			{refreshAlert}
-			<Table bordered>
+			<Table bordered aria-label="Workspaces">
 				<WorkspacesTableHeader />
 				<TableBody>
 					{workspaces.map((ws) => (

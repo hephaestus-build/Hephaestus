@@ -158,7 +158,7 @@ export function AdminGitHubInstallationsTable({
 	}
 	if (isLoading) {
 		return (
-			<Table bordered>
+			<Table bordered aria-label="GitHub installations">
 				<InstallationsTableHeader />
 				<TableRowsSkeleton columns={SKELETON_COLUMNS} />
 			</Table>
@@ -182,7 +182,7 @@ export function AdminGitHubInstallationsTable({
 	return (
 		<>
 			{refreshAlert}
-			<Table bordered>
+			<Table bordered aria-label="GitHub installations">
 				<InstallationsTableHeader />
 				<TableBody>
 					{installations.map((installation) => (

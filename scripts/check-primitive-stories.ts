@@ -60,7 +60,6 @@ export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"sidebar",
 	"skeleton",
 	"spinner",
-	"table",
 	"tabs",
 	"textarea",
 	"tooltip",

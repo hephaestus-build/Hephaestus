@@ -199,7 +199,7 @@ export function WorkspaceSlackChannelsSettings({
 						hasChannels={channels.length > 0}
 						onAddChannel={() => setAddOpen(true)}
 					>
-						<Table>
+						<Table aria-label="Slack channels">
 							<ChannelsTableHeader />
 							<TableBody>
 								{channels.map((channel) => (
@@ -326,7 +326,7 @@ function ChannelsContent({
 	}
 	if (isLoading) {
 		return (
-			<Table>
+			<Table aria-label="Slack channels">
 				<ChannelsTableHeader />
 				<TableRowsSkeleton columns={["w-32", "w-16", "w-12", "w-20", null]} rows={3} />
 			</Table>
