@@ -1035,19 +1035,24 @@ export function isMajorCutover(target: string, applied?: string, installed?: str
 		);
 	}
 	const targetMajor = releaseMajor(target);
-	const previousMajors = [installedRelease, appliedRelease].flatMap((version) =>
-		version === undefined ? [] : [releaseMajor(version)],
+	const previousReleases = [installedRelease, appliedRelease].filter(
+		(version) => version !== undefined,
 	);
-	if (previousMajors.some((major) => major > targetMajor)) {
+	const previousMajors = previousReleases.map(releaseMajor);
+	const returnsToMajorCandidate =
+		isMajorCandidate(target) &&
+		previousReleases.some(
+			(version) => !isCandidate(version) && releaseMajor(version) === targetMajor,
+		);
+	if (returnsToMajorCandidate || previousMajors.some((major) => major > targetMajor)) {
 		throw new OperatorActionRequiredError(MAJOR_DOWNGRADE_RECOVERY);
 	}
 	// A candidate is part of the release it precedes, so the step from a candidate to its major's
 	// first stable release is the cutover too (ADR 0070: a host on the last candidate still stops).
 	const fromCandidate =
 		!isCandidate(target) &&
-		[installedRelease, appliedRelease].some(
-			(version) =>
-				version !== undefined && isMajorCandidate(version) && releaseMajor(version) === targetMajor,
+		previousReleases.some(
+			(version) => isMajorCandidate(version) && releaseMajor(version) === targetMajor,
 		);
 	return fromCandidate || previousMajors.some((major) => major !== targetMajor);
 }

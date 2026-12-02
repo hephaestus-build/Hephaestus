@@ -445,8 +445,11 @@ Set `namespace` to its namespace.
 
 A signed rollback request never restores the database.
 The reconciler refuses a channel with an older major release than the host runs.
+It also refuses a return to a candidate of the first stable release of a major.
+This applies if either the installed chart or the applied record names a stable release of that major.
 When the host runs a release, it also refuses an older commit, even with **allow-rollback**.
 Restore the database with the steps above first.
+
 When the host runs a commit, a signed rollback request can apply an older commit.
 Otherwise, a commit channel must descend from the recorded release source.
 

@@ -933,7 +933,11 @@ const reconcilerSubprocess = {
 	skip: process.platform === "win32" && "the systemd host uses POSIX executable stubs",
 };
 
-async function reconcilerFixture(directory: string, targetRelease = "v1.0.0") {
+async function reconcilerFixture(
+	directory: string,
+	targetRelease = "v1.0.0",
+	initialRelease = targetRelease,
+) {
 	const checkout = path.join(directory, "checkout");
 	const bootstrap = path.join(directory, "bootstrap");
 	const units = path.join(directory, "units");
@@ -1046,6 +1050,9 @@ async function reconcilerFixture(directory: string, targetRelease = "v1.0.0") {
 		commits.set(release, gitIn(checkout, "rev-parse", "HEAD"));
 	}
 	const releaseCommit = gitIn(checkout, "rev-parse", "HEAD");
+	if (initialRelease !== targetRelease) {
+		gitIn(checkout, "tag", initialRelease, releaseCommit);
+	}
 	// The installed tooling has its own source revision, separate from the runtime's applied record.
 	await rm(bootstrap, { recursive: true, force: true });
 	gitIn(checkout, "worktree", "add", "--quiet", "--detach", bootstrap, "v0.8.0");
@@ -1053,7 +1060,7 @@ async function reconcilerFixture(directory: string, targetRelease = "v1.0.0") {
 	await mkdir(path.join(checkout, "channels"));
 	await writeFile(
 		path.join(checkout, "channels/test.json"),
-		JSON.stringify({ release: targetRelease }),
+		JSON.stringify({ release: initialRelease }),
 	);
 	await writeFile(path.join(checkout, "channels/test.json.sigstore.json"), "{}\n");
 	// A chart host follows a commit channel: the candidate commit with the chart's images.
@@ -1119,7 +1126,7 @@ writeFileSync(path.join(destination, release + ".images.yaml"), JSON.stringify({
 `,
 	);
 	const { helm: defaultHelm } = await fakeHelm(directory, callsFile);
-	const record = { release: targetRelease, channelCommit, appliedAt: applied.appliedAt };
+	const record = { release: initialRelease, channelCommit, appliedAt: applied.appliedAt };
 	return {
 		bootstrap,
 		checkout,
@@ -2117,6 +2124,81 @@ for (const failure of [
 				}
 			}
 			assert.doesNotMatch(await fixture.calls(), /^docker /mu);
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	});
+}
+
+const candidate = "v1.0.0-rc.28";
+const stable = "v1.0.0";
+for (const [name, installed, recorded, target, outcome] of [
+	["stable installed and recorded", stable, stable, candidate, "refused"],
+	["stable installed with a stale candidate record", stable, candidate, candidate, "refused"],
+	["stable recorded with a candidate installed", candidate, stable, candidate, "refused"],
+	["candidate restored and recorded", candidate, candidate, candidate, "rolling"],
+	["stable patch rollback", "v1.0.2", "v1.0.2", "v1.0.1", "rolling"],
+	["candidate promoted to stable", candidate, candidate, stable, "stopped"],
+] as const) {
+	await test(`signed release transition: ${name}`, reconcilerSubprocess, async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), "reconcile-release-transition-"));
+		try {
+			const fixture = await reconcilerFixture(directory, target, recorded);
+			const appliedFile = path.join(directory, "applied.json");
+			const tooling = path.join(directory, "tooling");
+			const before = JSON.stringify({ ...fixture.record, commit: fixture.releaseCommit });
+			await writeFile(appliedFile, before);
+			const { tree } = await ensureReleaseTree(
+				fixture.checkout,
+				path.join(directory, "releases"),
+				recorded,
+				fixture.releaseCommit,
+			);
+			const verifier = "scripts/prepare-release-chart.ts";
+			await copyFile(path.join(fixture.bootstrap, verifier), path.join(tree, verifier));
+			await adoptTooling(tooling, tree);
+
+			gitIn(fixture.checkout, "checkout", "--quiet", "deploy-state");
+			await writeFile(
+				path.join(fixture.checkout, "channels/test.json"),
+				JSON.stringify({ release: target, allowRollback: outcome !== "stopped" }),
+			);
+			gitIn(fixture.checkout, "add", "channels/test.json");
+			gitIn(fixture.checkout, "commit", "--quiet", "-m", "new release request");
+			gitIn(fixture.checkout, "push", "--quiet", "origin", "deploy-state");
+			gitIn(fixture.checkout, "checkout", "--quiet", "main");
+
+			const { helm, log } = await fakeHelm(directory);
+			const result = fixture.run({
+				environment: {
+					HEPHAESTUS_HELM: helm,
+					HELM_STATUS: "deployed",
+					HELM_RELEASES: JSON.stringify([
+						{ name: "hephaestus", app_version: installed.slice(1), status: "deployed" },
+					]),
+				},
+			});
+			const calls = await log();
+			const mutations = calls.filter((call) => /^(?:upgrade|rollback) /u.test(call));
+			if (outcome === "refused") {
+				assert.equal(result.status, 1, mutations.join("\n"));
+				assert.match(result.stderr, /A major downgrade requires a database restore\./u);
+				assert.match(result.stderr, /pull-based-deployment#recover-a-stopped-cutover/u);
+				assert.deepEqual(mutations, []);
+				assert.equal(await readFile(appliedFile, "utf8"), before);
+				assert.equal(await readlink(tooling), tree);
+				return;
+			}
+			assert.equal(result.status, 0, result.stderr);
+			const record = await readApplied(appliedFile);
+			assert.equal(record?.release, target);
+			assert.equal(mutations.length, 1, mutations.join("\n"));
+			const upgrade = mutations[0] ?? "";
+			assert.ok(
+				upgrade.startsWith("upgrade ") && upgrade.includes(`hephaestus-${target.slice(1)}.tgz`),
+			);
+			assert.equal(upgrade.includes("--rollback-on-failure"), outcome === "rolling", upgrade);
+			assert.equal(upgrade.includes("--set server.stopped=false"), outcome === "stopped", upgrade);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
