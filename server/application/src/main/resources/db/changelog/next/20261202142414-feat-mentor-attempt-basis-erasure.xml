@@ -29,6 +29,9 @@ CREATE OR REPLACE FUNCTION public.mentor_member_rows(account bigint, store text)
         ELSIF $2 = 'mentor_attempt_basis_edge' THEN
             RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_attempt_basis_edge t
                 WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.attempt_id, t.ordinal;
+        ELSIF $2 = 'mentor_effect' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_effect t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
         ELSIF $2 <> 'mentor_owner' THEN
             RAISE EXCEPTION 'Unknown mentor store %', $2;
         END IF;
@@ -67,6 +70,9 @@ CREATE OR REPLACE FUNCTION public.mentor_erase_member(account bigint, store text
         ELSIF $2 = 'mentor_attempt_basis_edge' THEN
             DELETE FROM public.mentor_attempt_basis_edge WHERE owner_kind = 'TEAM' AND account_id = $1;
             GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_effect' THEN
+            DELETE FROM public.mentor_effect WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
         ELSIF $2 <> 'mentor_owner' THEN
             RAISE EXCEPTION 'Unknown mentor store %', $2;
         END IF;
@@ -92,6 +98,9 @@ CREATE OR REPLACE FUNCTION public.mentor_member_rows(account bigint, store text)
                 WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
         ELSIF $2 = 'mentor_attempt' THEN
             RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_attempt t
+                WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
+        ELSIF $2 = 'mentor_effect' THEN
+            RETURN QUERY SELECT pg_catalog.to_jsonb(t) FROM public.mentor_effect t
                 WHERE t.owner_kind = 'TEAM' AND t.account_id = $1 ORDER BY t.id;
         ELSIF $2 <> 'mentor_owner' THEN
             RAISE EXCEPTION 'Unknown mentor store %', $2;
@@ -120,6 +129,9 @@ CREATE OR REPLACE FUNCTION public.mentor_erase_member(account bigint, store text
             GET DIAGNOSTICS erased = ROW_COUNT;
         ELSIF $2 = 'mentor_attempt' THEN
             DELETE FROM public.mentor_attempt WHERE owner_kind = 'TEAM' AND account_id = $1;
+            GET DIAGNOSTICS erased = ROW_COUNT;
+        ELSIF $2 = 'mentor_effect' THEN
+            DELETE FROM public.mentor_effect WHERE owner_kind = 'TEAM' AND account_id = $1;
             GET DIAGNOSTICS erased = ROW_COUNT;
         ELSIF $2 <> 'mentor_owner' THEN
             RAISE EXCEPTION 'Unknown mentor store %', $2;
