@@ -343,7 +343,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             if (subject.externalCopiesRemoved() || subject.externalCopiesUnconfirmed()) {
                 var request = service.get(id).request();
                 // The facts carry the administrator's resolution of the delivered copies, as the resumption on main
-                // did.
+                // did. It also covers a copy that recovery's rebuild found: the copy predates the fact, and Resume
+                // listed it before that confirmation. Only a fact written before #5824, which had no rebuild, did not.
                 if (request.getState() == PersonDataRequest.State.FAILED
                         && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
                     service.requestErasure(
@@ -390,6 +391,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         List<UUID> interrupted =
                 requests.findInterruptedForPerson(person.accountId(), mapper.writeValueAsString(person.identities()));
         for (UUID id : interrupted) {
+            // A replayed resolution covers a copy that recovery's rebuild found, as in reapplyPeople.
             service.requestErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
             service.runRecovery(id, externalCopiesRemoved || externalCopiesUnconfirmed);
             requireRecoveryComplete(id);
