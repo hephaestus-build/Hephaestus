@@ -545,9 +545,12 @@ describe("feedback approval level", () => {
 
 		/** A record opened from the queue while a decision is in flight is still there once it lands. */
 		it("keeps a record opened from the queue while a decision is in flight", async () => {
-			// Another record, opened while the decision on the oldest in the queue is in flight.
-			const [source] = feedbackDetail(oldest.id).basis;
-			assert(source, "The feedback is based on a result");
+			// Another record, opened while the decision on the oldest in the queue is in flight. A result
+			// whose evidence the reader may not see has no summary to name its level.
+			const source = queue
+				.flatMap((item) => feedbackDetail(item.id).basis)
+				.find((entry) => hasText(entry.result.summary));
+			assert(source, "A feedback in the queue is based on a result the reader may see");
 			const { summary } = source.result;
 			assert(hasText(summary), "The result has a summary to name its level");
 			const approved: string[] = [];
@@ -781,7 +784,7 @@ describe("approving rejected feedback after all", () => {
 
 describe("what feedback is based on", () => {
 	it("names each result it was written from, and whether one problem of it or the whole", async () => {
-		const detail = feedbackDetail("99999999-6666-6666-6666-666666666666");
+		const detail = feedbackDetail("77777777-6666-6666-6666-666666666666");
 		const [basis] = detail.basis;
 		assert(basis !== undefined);
 		assert(basis.problemId !== null);
