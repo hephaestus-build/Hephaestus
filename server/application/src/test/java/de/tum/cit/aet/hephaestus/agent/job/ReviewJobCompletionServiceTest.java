@@ -663,9 +663,12 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                                 && completion.reason() == ReviewStopReason.CANCELLED));
     }
 
-    /** A newer occasion that replaced a queued review ends its job as replaced; a person's cancel keeps its own reason. */
+    /**
+     * A newer occasion that replaced a queued review ends its job as replaced, or as sources moved when every practice
+     * waits for a milestone; a person's cancel keeps its own reason.
+     */
     @ParameterizedTest
-    @CsvSource({"REPLACED, REPLACED", "CANCELLED, CANCELLED_BY_REQUESTER"})
+    @CsvSource({"REPLACED, REPLACED", "SOURCES_MOVED, SOURCES_MOVED", "CANCELLED, CANCELLED_BY_REQUESTER"})
     void shouldCancelTheQueuedJobOfAnEndedReviewWithTheReasonItEndedFor(
             ReviewStopReason ended, ReviewJobCancellationReason expected) {
         var job = RuntimeReviewTestData.job();

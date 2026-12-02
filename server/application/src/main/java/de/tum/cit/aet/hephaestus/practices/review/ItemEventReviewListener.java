@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.time.Clock;
 import java.time.Instant;
@@ -215,10 +214,10 @@ public class ItemEventReviewListener {
         if (moved.isEmpty()) return;
         transactions.run(() -> {
             lockWorkspace(workspaceId);
-            for (var reviewId : moved)
-                if (starts.replaceByNewerOccasion(workspaceId, reviewId))
-                    publisher.publishEvent(
-                            new ReviewCancellationRequested(reviewId, workspaceId, ReviewStopReason.REPLACED));
+            for (var reviewId : moved) {
+                var stop = starts.replaceByNewerOccasion(workspaceId, reviewId);
+                if (stop != null) publisher.publishEvent(new ReviewCancellationRequested(reviewId, workspaceId, stop));
+            }
         });
     }
 

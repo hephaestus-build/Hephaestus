@@ -99,5 +99,16 @@ public final class ReviewWithholdings {
                             VERSION_UNAVAILABLE))
             .toList());
 
+    /**
+     * The reasons for which a review that took over a practice from an older {@code REPLACED} review owes it nothing
+     * when it withholds it: every deliberate reason, an erasure, and an administrator's cancellation. An erased person
+     * gets no new rows, so no follow-up occasion is asked for them. Any other reason is a failure of that review, and the
+     * practice stays owed.
+     */
+    public static final Set<String> NOT_OWED_AFTER_HANDOVER = Set.copyOf(Stream.concat(
+                    DELIBERATE.stream(),
+                    Stream.of(ReviewStopReason.PERSON_DATA_ERASED.name(), ReviewStopReason.CANCELLED_BY_ADMIN.name()))
+            .toList());
+
     private ReviewWithholdings() {}
 }

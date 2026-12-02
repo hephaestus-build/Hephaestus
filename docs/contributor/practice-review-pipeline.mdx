@@ -197,7 +197,10 @@ At claim, before the retry, budget, model and pool checks, `ReviewStartService.e
 The review ends `CANCELLED` with that reason, and its job ends with the same cancellation reason. No sandbox starts.
 Moved sources alone end nothing: the run captures the sources again.
 A started review, a person's requested review, a trial, a scheduled or backfill review, and a review in an inactive workspace are never ended here.
-A job whose review was cancelled or ended before its claim records `REVIEW_ENDED`.
+
+A job ends with the job reason of the stop that its review recorded.
+That holds at claim, in the cancellation listener, and for a review that ended before its claim.
+A person's cancellation is `CANCELLED_BY_REQUESTER`. `REPLACED`, `SOURCES_MOVED` and `STALE_ROLLOUT_REVISION` keep their own names. Any other stop is `REVIEW_ENDED`.
 
 Occasions that all continue can leave out a practice until a milestone.
 When every newer occasion continues, such a practice gets `SOURCES_MOVED` instead, because the review of the push does not measure it.
@@ -219,6 +222,8 @@ A run that withheld every practice at its start ends with an empty result, not a
 
 A version of an issue or a pull request can still owe practices when its last review ends.
 A practice is owed when its newest review withheld it with `SOURCES_MOVED` or `NOT_RUN`, or with `REPLACED` after the newer review ended without measuring it.
+That includes a newer review that withheld the practice for a failure, or with `STALE_ROLLOUT_REVISION`. A failure is any reason that is not a deliberate withholding, such as a failed run or no sandbox room. These reasons are not carried on their own. An erasure or an administrator's cancellation owes nothing, so an erased person gets no new rows.
+
 A cancellation decides nothing about a practice, so the review before it decides.
 The last review of the version to end then records one follow-up occasion of the item (`<item kind>.carried`) at that version.
 The follow-up reads the record that the newest event occasion of the version retained, under that occasion's expiry.

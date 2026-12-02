@@ -277,13 +277,12 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
 
-        if (reviewStart.replaceByNewerOccasion(job.getWorkspaceId(), job.getReviewId())) {
-            job.cancel(
-                    ReviewJobCancellationReason.REPLACED,
-                    "A newer update of the work replaced this review before it started.",
-                    Instant.now());
+        ReviewStopReason replaced = reviewStart.replaceByNewerOccasion(job.getWorkspaceId(), job.getReviewId());
+        if (replaced != null) {
+            var reason = ReviewJobCancellationReason.forEndedReview(replaced);
+            job.cancel(reason, "A newer update of the work replaced this review before it started.", Instant.now());
             jobRepository.save(job);
-            jobTelemetry.claimRefused("replaced");
+            jobTelemetry.claimRefused(reason.name().toLowerCase(Locale.ROOT));
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
 
@@ -383,7 +382,10 @@ public class ReviewJobClaimService {
      * restart. Left queued, the job would come first in every poll and never run.
      */
     private TerminalClaim cancelWithParent(ReviewJob job) {
-        job.cancel(ReviewJobCancellationReason.REVIEW_ENDED, "Its review was cancelled or has ended.", Instant.now());
+        // The parent's lock is held, so a cancellation listener that has not reached this job cannot change the stop.
+        var reason = ReviewJobCancellationReason.forEndedReview(
+                reviewStart.stopReason(job.getWorkspaceId(), job.getReviewId()));
+        job.cancel(reason, "Its review was cancelled or has ended.", Instant.now());
         jobRepository.save(job);
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }

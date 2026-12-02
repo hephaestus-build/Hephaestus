@@ -449,12 +449,21 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isNotNull();
     }
 
-    @Test
-    void shouldCancelTheJobWhenItsParentWasCancelledBeforeTheClaim() {
+    @ParameterizedTest
+    @CsvSource({
+        "CANCELLED, CANCELLED_BY_REQUESTER",
+        "REPLACED, REPLACED",
+        "SOURCES_MOVED, SOURCES_MOVED",
+        "STALE_ROLLOUT_REVISION, STALE_ROLLOUT_REVISION",
+        "CANCELLED_BY_ADMIN, REVIEW_ENDED"
+    })
+    void shouldCancelTheJobWithItsParentsStopWhenItsParentEndedBeforeTheClaim(
+            String stop, ReviewJobCancellationReason expected) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         // The review's own cancellation never reached this job, as after a restart between its commit and listener.
         jdbc.update(
-                "UPDATE review SET status='CANCELLED',completed_at=clock_timestamp(),stop_reason='CANCELLED' WHERE workspace_id=? AND id=?",
+                "UPDATE review SET status='CANCELLED',completed_at=clock_timestamp(),stop_reason=? WHERE workspace_id=? AND id=?",
+                stop,
                 job.getWorkspaceId(),
                 job.getReviewId());
 
@@ -463,8 +472,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var cancelled = jobs.findById(job.getId()).orElseThrow();
         assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
         assertThat(cancelled.getCancellationReason())
-                .as("the server ended it for its review, no person cancelled it")
-                .isEqualTo(ReviewJobCancellationReason.REVIEW_ENDED);
+                .as("the job keeps the reason that its review recorded")
+                .isEqualTo(expected);
         assertThat(cancelled.getStartedAt()).isNull();
         assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
         assertThat(parentStatus(job)).isEqualTo("CANCELLED");
