@@ -212,19 +212,21 @@ await test("a second run writes the same policy, and keeps the entries that it d
 		evidence: "https://github.com/hephaestus-build/Hephaestus/pull/1",
 	};
 	const pins = [traefik];
+	const scanned = new Set([digest]);
 	const first = mergeExceptions(
 		[reviewed],
 		[generated("CVE-2026-1"), generated("CVE-2026-9")],
 		pins,
+		scanned,
 	);
 	assert.deepEqual(first, [reviewed, generated("CVE-2026-1")]);
 	assert.deepEqual(
-		mergeExceptions(first, [generated("CVE-2026-1"), generated("CVE-2026-9")], pins),
+		mergeExceptions(first, [generated("CVE-2026-1"), generated("CVE-2026-9")], pins, scanned),
 		first,
 	);
 });
 
-await test("a rebuilt image replaces a kept exception's old digest without a duplicate key", () => {
+await test("a moved pin keeps the reviewed row of the old digest, which a supported release still runs", () => {
 	const current = exceptionFor(
 		{
 			image: "platform-traefik",
@@ -245,9 +247,11 @@ await test("a rebuilt image replaces a kept exception's old digest without a dup
 		digest: `sha256:${"b".repeat(64)}`,
 		evidence: "https://github.com/hephaestus-build/Hephaestus/pull/1",
 	};
-	const merged = mergeExceptions([stale], [current], [traefik]);
-	assert.deepEqual(merged, [current]);
-	assert.deepEqual(mergeExceptions(merged, [current], [traefik]), merged);
+	// The run scans only the current digest: the old one's reviewed row stays beside the new row.
+	const scanned = new Set([digest]);
+	const merged = mergeExceptions([stale], [current], [traefik], scanned);
+	assert.deepEqual(merged, [stale, current]);
+	assert.deepEqual(mergeExceptions(merged, [current], [traefik], scanned), merged);
 });
 
 await test("platform Traefik findings cannot replace reviewed Compose release exceptions", () => {
@@ -272,10 +276,13 @@ await test("platform Traefik findings cannot replace reviewed Compose release ex
 		traefik.pinned,
 		today,
 	);
-	assert.deepEqual(mergeExceptions([historical], [current], [traefik]), [historical, current]);
+	assert.deepEqual(mergeExceptions([historical], [current], [traefik], new Set([digest])), [
+		historical,
+		current,
+	]);
 });
 
-await test("retired generated platform entries are removed while reviewed decisions stay", () => {
+await test("a generated entry ends only for a digest that the run scans; reviewed decisions stay", () => {
 	const retired = exceptionFor(
 		{
 			image: "k3s-retired",
@@ -295,7 +302,10 @@ await test("retired generated platform entries are removed while reviewed decisi
 		status: "not_affected",
 		evidence: "https://github.com/hephaestus-build/Hephaestus/pull/1",
 	};
-	assert.deepEqual(mergeExceptions([retired, reviewed], [], [pin]), [reviewed]);
+	// The run scanned this digest and found nothing: its generated entry is gone, the reviewed one stays.
+	assert.deepEqual(mergeExceptions([retired, reviewed], [], [pin], new Set([digest])), [reviewed]);
+	// A digest that the run does not scan keeps every row until it expires or a reviewer deletes it.
+	assert.deepEqual(mergeExceptions([retired, reviewed], [], [pin], new Set()), [retired, reviewed]);
 });
 
 await test("exception generation requires every current subject and rejects stale or erroneous scans", async () => {

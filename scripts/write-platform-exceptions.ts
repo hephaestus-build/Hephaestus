@@ -279,36 +279,37 @@ export function blockingFindings(
 }
 
 const exceptionKey = (entry: Record<string, unknown>) =>
-	[entry.image, entry.platform, entry.vulnerability, entry.package, entry.installedVersion].join(
-		"|",
-	);
+	[
+		entry.image,
+		entry.platform,
+		entry.vulnerability,
+		entry.package,
+		entry.installedVersion,
+		entry.digest,
+	].join("|");
 
 /**
- * The policy's exceptions with this generator's own entries replaced: `affected` entries for a
- * platform image whose evidence is a release of a platform pin. Every other entry stays, such as a
- * reviewed `not_affected` decision for the current digest. A matching key on an old digest is replaced
- * by the current disposition, rather than silently suppressing it or creating a duplicate key.
+ * The policy's exceptions with this generator's own entries for the `scanned` digests replaced:
+ * `affected` entries for a platform image whose evidence is a release of a platform pin. A reviewed
+ * decision for a scanned digest stays, such as a `not_affected` one. Every entry for another digest
+ * stays too, `affected` ones included: a supported release can still run that digest, so its row ends
+ * when it expires or a reviewer deletes it (docs/contributor/vulnerability-remediation.mdx).
  */
 export function mergeExceptions(
 	existing: readonly unknown[],
 	generated: readonly Record<string, unknown>[],
 	pins: readonly Pin[],
+	scanned: ReadonlySet<string>,
 ): unknown[] {
 	const owned = (entry: unknown) =>
 		isRecord(entry) &&
 		entry.status === "affected" &&
+		scanned.has(String(entry.digest)) &&
 		pins.some(
 			(pin) =>
 				pin.owns(String(entry.image)) && String(entry.evidence).startsWith(releaseUrl(pin, "")),
 		);
-	const replacements = new Map(generated.map((entry) => [exceptionKey(entry), entry]));
-	const kept = existing.filter((entry) => {
-		if (owned(entry)) {
-			return false;
-		}
-		const replacement = isRecord(entry) ? replacements.get(exceptionKey(entry)) : undefined;
-		return replacement === undefined || (isRecord(entry) && entry.digest === replacement.digest);
-	});
+	const kept = existing.filter((entry) => !owned(entry));
 	const accepted = new Set(kept.filter(isRecord).map(exceptionKey));
 	return [
 		...kept,
@@ -412,6 +413,7 @@ if (import.meta.main) {
 	}
 
 	const refusals: Refusal[] = [];
+	const scanned = new Set<string>();
 	const subjects = await verifiedPlatformSubjects();
 	for (const platform of PLATFORMS) {
 		const expected = [];
@@ -423,6 +425,9 @@ if (import.meta.main) {
 					pins.find((candidate) => candidate.owns(subject.image)),
 				),
 			);
+		}
+		for (const subject of expected) {
+			scanned.add(subject.digest);
 		}
 		refusals.push(...(await platformFindings(expected, policyDirectory(platform))));
 	}
@@ -436,7 +441,12 @@ if (import.meta.main) {
 		return exceptionFor(refusal, pin, checked.get(pin.name) ?? pin.pinned, today);
 	});
 	const policy = asRecord(parseJson(await readFile(POLICY, "utf8")), "policy");
-	policy.exceptions = mergeExceptions(asArray(policy.exceptions, "exceptions"), exceptions, pins);
+	policy.exceptions = mergeExceptions(
+		asArray(policy.exceptions, "exceptions"),
+		exceptions,
+		pins,
+		scanned,
+	);
 	await writeFile(POLICY, `${JSON.stringify(policy, null, "\t")}\n`);
 
 	const count = (list: readonly Refusal[], severity: string) =>
