@@ -605,7 +605,7 @@ function HeaderContainer() {
 					<CommandPaletteControls
 						key={getUserId() ?? ""}
 						onSendFeedback={() => setFeedbackRequest((previous) => previous + 1)}
-						// The conversation page has its composer on screen, and its draft would not reach it.
+						// The full conversation page already offers a composer.
 						onAskHephaestus={isConversationRoute(pathname) ? undefined : askHephaestus}
 					/>
 				) : null

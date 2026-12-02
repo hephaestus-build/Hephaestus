@@ -1,5 +1,13 @@
 import { ArrowUpIcon, LockIcon, SquareIcon, UsersIcon } from "lucide-react";
-import { type ReactNode, type SubmitEvent, use, useId, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type SubmitEvent,
+	use,
+	useId,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 
 import {
 	InputGroup,
@@ -9,7 +17,7 @@ import {
 } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { readDraft, writeDraft } from "@/lib/composer-drafts";
+import { useDraft, writeDraft } from "@/lib/composer-drafts";
 import { isComposing, isShortcut, SEND_SHORTCUT } from "@/lib/keyboard-shortcuts";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
@@ -56,10 +64,10 @@ export interface ConversationComposerProps {
 	context?: ReactNode;
 	/** Takes focus on mount, for a composer in a panel the developer just opened. */
 	focusOnMount?: boolean;
+	/** Changes to focus a composer that is already mounted, for example after choosing a question. */
+	focusRequest?: number;
 	/** Keeps unsent text under this key, such as one per thread, so returning to it restores the draft. */
 	draftKey?: string;
-	/** Told whenever the unsent text changes, including when it is sent and the field empties. */
-	onDraftChange?: (text: string) => void;
 	/** Who reads what is sent, shown beside the controls for as long as the composer shows. */
 	audience?: ComposerAudience;
 }
@@ -82,8 +90,7 @@ export function ConversationComposer(props: ConversationComposerProps) {
 	const { draftKey, audience } = props;
 	const audienceKey =
 		audience?.kind === "TEAM" ? `TEAM:${audience.teamName}` : (audience?.kind ?? "");
-	// One instance per place and audience: the text is read from the draft only when the field mounts, so a composer
-	// that moved to another place or audience would otherwise carry the old text, and Enter would send it there.
+	// An unkeyed draft is local to this field, and must be cleared if the audience changes.
 	return <ComposerForm key={`${draftKey ?? ""}\u0000${audienceKey}`} {...props} />;
 }
 
@@ -94,19 +101,28 @@ function ComposerForm({
 	stop,
 	context,
 	focusOnMount = false,
+	focusRequest,
 	draftKey,
-	onDraftChange,
 	audience,
 }: ConversationComposerProps) {
 	const audienceId = useId();
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
-	const [input, setDraft] = useState(() => (draftKey === undefined ? "" : readDraft(draftKey)));
+	const previousFocusRequest = useRef(focusRequest);
+	useLayoutEffect(() => {
+		if (focusRequest !== previousFocusRequest.current) {
+			previousFocusRequest.current = focusRequest;
+			textareaRef.current?.focus({ preventScroll: true });
+		}
+	}, [focusRequest]);
+	const draft = useDraft(draftKey);
+	const [localInput, setLocalInput] = useState("");
+	const input = draftKey === undefined ? localInput : draft;
 	const setInput = (text: string) => {
-		setDraft(text);
-		if (draftKey !== undefined) {
+		if (draftKey === undefined) {
+			setLocalInput(text);
+		} else {
 			writeDraft(draftKey, text);
 		}
-		onDraftChange?.(text);
 	};
 	const canSend = hasText(input.trim());
 	// The conversation's AI disclosure, read with the field's name when it takes focus.

@@ -200,7 +200,7 @@ describe("Ask Hephaestus from the search", () => {
 		expect(conversation.submissions).toStrictEqual([]);
 	});
 
-	it("puts the draft into a panel that is already open, and focuses its composer", async () => {
+	it("appends to the open panel, focuses the draft and keeps the page excluded", async () => {
 		const conversation = mockWorkspace();
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
@@ -214,6 +214,11 @@ describe("Ask Hephaestus from the search", () => {
 			await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
 			"About my review:",
 		);
+		screen.getByText("From Teams");
+		await user.click(
+			screen.getByRole("button", { name: "Do not send this page with your message" }),
+		);
+		expect(screen.queryByText("From Teams")).toBeNull();
 
 		await user.type(await openPalette(), "why Not met?");
 		await user.click(await screen.findByRole("option", { name: "Ask Hephaestus: “why Not met?”" }));
@@ -226,6 +231,7 @@ describe("Ask Hephaestus from the search", () => {
 		);
 		const composer = screen.getByRole("textbox", { name: "Message Hephaestus" });
 		await waitFor(() => expect(document.activeElement).toBe(composer));
+		expect(screen.queryByText("From Teams")).toBeNull();
 		expect(conversation.submissions).toStrictEqual([]);
 	});
 

@@ -159,7 +159,7 @@ it("keeps each workspace's conversation in its own panel", async () => {
 	expect(acme.submissions).toHaveLength(1);
 });
 
-it("leaves an unsent draft behind in its own workspace", async () => {
+it("keeps an unsent draft in its workspace and restores it on return", async () => {
 	const user = userEvent.setup();
 	const { acme, other } = mockConversationPanel(conversationReady());
 	const { router } = renderRouteAtWithRouter("/w/acme/teams");
@@ -183,6 +183,15 @@ it("leaves an unsent draft behind in its own workspace", async () => {
 	);
 	expect(composer).toHaveProperty("value", "");
 	await user.type(composer, "{Enter}");
+	await act(async () => {
+		await router.navigate({ to: "/w/$workspaceSlug/teams", params: { workspaceSlug: "acme" } });
+	});
+	await user.click(
+		await screen.findByRole("button", { name: "Ask Hephaestus" }, ROUTE_RENDER_WAIT),
+	);
+	await expect(
+		screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
+	).resolves.toHaveProperty("value", "Private draft from acme");
 	expect(other.submissions).toStrictEqual([]);
 	expect(acme.submissions).toStrictEqual([]);
 });
@@ -600,6 +609,9 @@ it("closes the panel when a link in an answer opens another page, which is then 
 	const { router } = renderRouteAtWithRouter("/w/acme/teams");
 	const stream = await openStream(acme);
 	await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
+	await user.click(
+		await screen.findByRole("button", { name: "Do not send this page with your message" }),
+	);
 	await user.click(await screen.findByRole("link", { name: "Your feedback on this work" }));
 
 	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/feedback/433"));
@@ -611,6 +623,7 @@ it("closes the panel when a link in an answer opens another page, which is then 
 	// The panel closed but stayed this workspace's: the conversation is there again on the same stream.
 	await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
 	await screen.findByText("One thing stands out.");
+	screen.getByRole("button", { name: "Do not send this page with your message" });
 	expect(FakeEventSource.latest()).toBe(stream);
 });
 
