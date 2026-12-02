@@ -285,7 +285,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aSelectionThatMissesOutlineDocumentsStopsUntilAnAdministratorResumesIt(boolean resume) {
-        var fixture = fixture(false);
+        // The turns record their Outline context: copies without one are #5237's case, not this one.
+        var fixture = fixture(true);
         UUID request = admit(fixture, Key.INSTANCE);
         jdbc.update("""
                 UPDATE person_data_request SET

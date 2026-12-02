@@ -105,8 +105,9 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         UUID result = result();
         var frozen = preview();
         UUID late = feedback(result);
-        UUID copy = copy(late, "POSTED", Instant.now());
-        jdbc.update("UPDATE feedback_copy SET external_ref='late-ref', posted_at=now() WHERE id=?", copy);
+        UUID copy = copy(late, "WRITE_STARTED", Instant.now());
+        jdbc.update(
+                "UPDATE feedback_copy SET state='POSTED', external_ref='late-ref', posted_at=now() WHERE id=?", copy);
         assertThatThrownBy(() -> eraseInOrder(frozen)).isInstanceOf(IllegalStateException.class);
 
         var resumed = resume(frozen);

@@ -17,8 +17,8 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>The identities stay fixed, because the restrictions belong to them. Every derived scope list and every store's
  * selection keeps what it froze and adds what the current scope finds. It never drops a frozen row, because an active
- * request's selection also keeps its rows suppressed. A store whose selection grew loses its receipt and runs again;
- * stores are idempotent. A merged selection describes no preview, so it carries no delivery revision.
+ * request's selection also keeps its rows suppressed. A store whose frozen selection grew loses its receipt and runs
+ * again; stores are idempotent. A merged selection describes no preview, so it carries no delivery revision.
  */
 final class PersonDataSelectionRebuild {
     private PersonDataSelectionRebuild() {}
@@ -54,7 +54,9 @@ final class PersonDataSelectionRebuild {
             var before = frozen.get(store.store());
             var after = before == null ? now : new PersonDataSelection(union(before.rows(), now.rows()));
             merged.put(store.store(), after);
-            if (before == null || !new HashSet<>(before.rows()).containsAll(after.rows()))
+            // A live store erases its current matches on every pass, so it keeps its receipt and its count.
+            if (store.selectionMustStayUnchanged()
+                    && (before == null || !new HashSet<>(before.rows()).containsAll(after.rows())))
                 receipts.remove(store.store());
         }
         request.setScopeJson(mapper.writeValueAsString(scope));

@@ -82,6 +82,7 @@ class PersonDataSelectionRebuildTest {
     private static PersonDataContributor store(String name) {
         var store = mock(PersonDataContributor.class);
         when(store.store()).thenReturn(name);
+        when(store.selectionMustStayUnchanged()).thenReturn(true);
         return store;
     }
 
