@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 
@@ -238,7 +239,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
         badRequest(post(token, createBody(UUID.randomUUID(), false, "FUNDAY", "09:00", BERLIN)));
         badRequest(post(token, createBody(UUID.randomUUID(), false, "MONDAY", "9:00", BERLIN)));
         badRequest(post(token, createBody(UUID.randomUUID(), false, "MONDAY", "24:00", BERLIN)));
-        var unknownState = new LinkedHashMap<String, @Nullable Object>();
+        var unknownState = new LinkedHashMap<String, Object>();
         unknownState.put("state", "SNOOZED");
         unknownState.put("revision", 1);
         badRequest(patch(token, created.id(), unknownState));
@@ -254,16 +255,17 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
         var noChoice = createBody(UUID.randomUUID(), false, "MONDAY", "09:00", BERLIN);
         noChoice.remove("aboutGoal");
         badRequest(post(token, noChoice));
-        var nullChoice = createBody(UUID.randomUUID(), false, "MONDAY", "09:00", BERLIN);
-        nullChoice.put("aboutGoal", null);
-        badRequest(post(token, nullChoice));
+        // A raw body: the test client's mapper leaves a null map entry out, so a map cannot send null.
+        badRequest(post(token, """
+                {"requestId": "%s", "aboutGoal": null, "weekday": "MONDAY", "localTime": "09:00", "timeZone": "%s"}
+                """.formatted(UUID.randomUUID(), BERLIN)));
 
         var noRevision = body(CheckInState.STOPPED, created.revision(), null, null, null);
         noRevision.remove("revision");
         badRequest(patch(token, created.id(), noRevision));
-        var nullRevision = body(CheckInState.STOPPED, created.revision(), null, null, null);
-        nullRevision.put("revision", null);
-        badRequest(patch(token, created.id(), nullRevision));
+        badRequest(patch(token, created.id(), """
+                {"state": "STOPPED", "revision": null}
+                """));
 
         assertThat(list(token)).containsExactly(created);
     }
@@ -342,25 +344,29 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
                 .getResponseBody());
     }
 
-    private WebTestClient.ResponseSpec post(String token, Map<String, @Nullable Object> body) {
+    /** Posts a map or a raw JSON string as JSON. */
+    private WebTestClient.ResponseSpec post(String token, Object body) {
         return client.post()
                 .uri(CHECK_INS)
                 .headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange();
     }
 
-    private WebTestClient.ResponseSpec patch(String token, UUID id, Map<String, @Nullable Object> body) {
+    /** Patches with a map or a raw JSON string as JSON. */
+    private WebTestClient.ResponseSpec patch(String token, UUID id, Object body) {
         return client.patch()
                 .uri(CHECK_INS + "/" + id)
                 .headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange();
     }
 
-    private static Map<String, @Nullable Object> createBody(
+    private static Map<String, Object> createBody(
             UUID request, boolean aboutGoal, String weekday, String localTime, String zone) {
-        var body = new LinkedHashMap<String, @Nullable Object>();
+        var body = new LinkedHashMap<String, Object>();
         body.put("requestId", request.toString());
         body.put("aboutGoal", aboutGoal);
         body.put("weekday", weekday);
@@ -370,13 +376,13 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     /** An update body; a schedule field that is null is left out. */
-    private static Map<String, @Nullable Object> body(
+    private static Map<String, Object> body(
             CheckInState state,
             long revision,
             @Nullable DayOfWeek weekday,
             @Nullable String localTime,
             @Nullable String zone) {
-        var body = new LinkedHashMap<String, @Nullable Object>();
+        var body = new LinkedHashMap<String, Object>();
         body.put("state", state.name());
         body.put("revision", revision);
         if (weekday != null) body.put("weekday", weekday.name());
