@@ -2,21 +2,21 @@
 	"accepted": [
 		{
 			"load": "src/components/review-coverage/FileCoverageTree.tsx",
-			"gzipBytes": 17774,
+			"gzipBytes": 15473,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5877",
-			"reason": "The review sheet shows which files each practice covered; the files tree loads in its own chunk with the first review sheet, and the reviews pages carry only the coverage read and its section. Re-recorded on top of the overlay growth from #5767"
+			"reason": "The review sheet shows which files each practice covered; the files tree loads in its own chunk with the first review sheet, and the reviews pages carry only the coverage read and its section"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"gzipBytes": 237323,
+			"gzipBytes": 238414,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5877",
-			"reason": "The review sheet shows which files each practice covered; the files tree loads in its own chunk with the first review sheet, and the reviews pages carry only the coverage read and its section. Re-recorded on top of the overlay growth from #5767"
+			"reason": "The review sheet shows which files each practice covered; the files tree loads in its own chunk with the first review sheet, and the reviews pages carry only the coverage read and its section"
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
-			"gzipBytes": 303147,
+			"gzipBytes": 304891,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/5877",
-			"reason": "The review sheet shows which files each practice covered; the files tree loads in its own chunk with the first review sheet, and the reviews pages carry only the coverage read and its section. Re-recorded on top of the overlay growth from #5767"
+			"reason": "The review sheet shows which files each practice covered; the files tree loads in its own chunk with the first review sheet, and the reviews pages carry only the coverage read and its section"
 		}
 	]
 }
