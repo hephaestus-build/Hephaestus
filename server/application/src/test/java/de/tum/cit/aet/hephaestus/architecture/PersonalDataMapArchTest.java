@@ -199,14 +199,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_team_repository_settings",
             "workspace_team_settings");
 
-    /**
-     * Person tables that the next release registers in the person-data inventory (expand, then contract). A replica of
-     * the previous release then never meets their stores in an erasure that it runs, so no erasure fails during the
-     * rollout. Nothing writes these tables before the registration release, so they are empty and an erasure that skips
-     * them loses nothing. The release that registers a table's store removes its entry.
-     */
-    private static final Map<String, String> REGISTERED_NEXT_RELEASE = Map.of();
-
     /** Closed list of personal data retained for security: every addition requires an accepted ADR. */
     private static final Map<String, SecurityRetention> SECURITY_RETENTION = Map.of(
             "provider_resource_repair",
@@ -392,17 +384,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         assertThat(declared).doesNotContain("personal_goal");
         assertThat(accountErasure.stream().flatMap(contributor -> declared(contributor).stream()))
                 .contains("personal_goal.account_id");
-        required.removeAll(REGISTERED_NEXT_RELEASE.keySet());
-        // By store id or by the table that a store erases: a store can carry another id than its table.
-        assertThat(declared)
-                .as("a table registered now leaves REGISTERED_NEXT_RELEASE")
-                .doesNotContainAnyElementsOf(REGISTERED_NEXT_RELEASE.keySet());
-        assertThat(withoutRuntimeStore(REGISTERED_NEXT_RELEASE.keySet(), registry.stores()))
-                .as("a table that a registered store erases leaves REGISTERED_NEXT_RELEASE")
-                .containsExactlyInAnyOrderElementsOf(REGISTERED_NEXT_RELEASE.keySet());
         assertThat(declared)
                 .as("every personal table must have a full contributor, not an operator path")
                 .containsAll(required);
+        // By store id or by the table that a store erases: a store can carry another id than its table.
         assertThat(withoutRuntimeStore(required, registry.stores()))
                 .as("personal tables that a declaration names but no registered store erases")
                 .isEmpty();

@@ -126,6 +126,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -432,6 +433,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 replyDeletions);
         return PersonDataService.class.cast(
                 beans.getAutowireCapableBeanFactory().initializeBean(service, "personDataWithPausedJournal"));
+    }
+
+    /** Reads person data as the person-data job does: in a transaction bound to the person's account. */
+    private <T> T asJob(long account, Supplier<T> read) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            ownerScope.ofJob(account);
+            return read.get();
+        }));
     }
 
     private String freshAccountExport(long accountId) {
@@ -1551,13 +1560,17 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // Shared source aggregates change; compare the other person's own rows.
         PersonScope otherPrimaryScope =
                 new PersonScope(otherScope.accountId(), otherScope.identities(), otherScope.userIds());
-        var otherSelection = registry.select(otherPrimaryScope);
-        Map<String, Object> otherRows = new TreeMap<>();
-        for (var contributor : registry.stores())
-            otherRows.put(
-                    contributor.store(),
-                    contributor.export(
-                            Objects.requireNonNull(otherSelection.get(contributor.store())), otherPrimaryScope));
+        long otherId = Objects.requireNonNull(otherAccount.getId());
+        var otherSelection = asJob(otherId, () -> registry.select(otherPrimaryScope));
+        Map<String, Object> otherRows = asJob(otherId, () -> {
+            Map<String, Object> rows = new TreeMap<>();
+            for (var contributor : registry.stores())
+                rows.put(
+                        contributor.store(),
+                        contributor.export(
+                                Objects.requireNonNull(otherSelection.get(contributor.store())), otherPrimaryScope));
+            return rows;
+        });
         allStores.seedRoleChangeNotifications(subject.account(), Objects.requireNonNull(otherAccount.getId()));
         allStores.seedReceivedSupportShare(
                 subject.account(), Objects.requireNonNull(otherAccount.getId()), firstWorkspace);
@@ -1899,8 +1912,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("MEMBERSHIP_ENDED");
         // Both closures may retain only anonymised, tombstone or control rows.
         var resolvedAfter = resolver.resolve(targetAccount.getId(), frozen.identities());
-        Map<String, Long> reselected = registry.counts(registry.select(resolvedAfter));
-        var frozenAfter = registry.select(frozen);
+        long targetId = Objects.requireNonNull(targetAccount.getId());
+        Map<String, Long> reselected = asJob(targetId, () -> registry.counts(registry.select(resolvedAfter)));
+        var frozenAfter = asJob(targetId, () -> registry.select(frozen));
         Map<String, List<Long>> remaining = new TreeMap<>();
         for (var store : registry.stores()) {
             long resolvedRows = Objects.requireNonNull(reselected.get(store.store()));
@@ -2007,8 +2021,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             // Only the Hephaestus messages that copied the erased person's feedback change in another conversation.
             assertThat(withoutErasedCopies(
                             contributor.store(),
-                            contributor.export(
-                                    Objects.requireNonNull(otherSelection.get(contributor.store())), otherPrimaryScope),
+                            asJob(
+                                    otherId,
+                                    () -> contributor.export(
+                                            Objects.requireNonNull(otherSelection.get(contributor.store())),
+                                            otherPrimaryScope)),
                             copiedFeedback,
                             otherDerived.stream()
                                     .map(DerivedConversation::messageId)
