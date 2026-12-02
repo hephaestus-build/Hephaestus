@@ -838,7 +838,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         eq(ref),
                         eq(new Audience(Transport.SLACK, binding, container, null)),
                         eq(new ScopeStamp(
-                                account, 3, 5, 7, new AuthorityScope.Slack(workspace, 11, binding, 13, "U" + account))),
+                                account, 3, 5, 7, new AuthorityScope.Slack(workspace, binding, 13, "U" + account))),
                         eq(lease.attemptId()),
                         eq(lease.leaseEpoch()));
         assertThat(requestState(request)).isEqualTo("ANSWERED");

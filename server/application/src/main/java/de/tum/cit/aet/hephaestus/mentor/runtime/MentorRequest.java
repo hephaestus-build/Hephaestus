@@ -208,7 +208,6 @@ public class MentorRequest {
             case "SLACK" ->
                 new AuthorityScope.Slack(
                         Objects.requireNonNull(scopeWorkspaceId),
-                        Objects.requireNonNull(scopeWorkspaceGeneration),
                         Objects.requireNonNull(scopeBindingId),
                         Objects.requireNonNull(scopeBindingGeneration),
                         Objects.requireNonNull(scopeNativeActorId));
