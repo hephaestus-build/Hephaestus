@@ -28,7 +28,7 @@ import type { ProblemBaselineState } from "@/components/practice-vocabulary/scan
 import type { ScanEntryStatus } from "@/components/practice-vocabulary/scan-entry-defs";
 
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { saveBlobFile } from "@/lib/download";
+import { attachmentFilename, saveBlobFile } from "@/lib/download";
 import { infiniteListState } from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -68,11 +68,6 @@ function listState<TPage extends { content: readonly TEntry[] }, TEntry>(
 		refreshFailure: state.refreshFailure,
 		onLoadMore: state.onLoadMore,
 	};
-}
-
-export function sarifFilename(disposition: string | null): string | undefined {
-	const match = /filename="?(?<name>[^";]+)"?/iu.exec(disposition ?? "");
-	return match?.groups?.name;
 }
 
 /**
@@ -177,7 +172,7 @@ export function useScanReport(
 				throwOnError: true,
 			});
 			const filename =
-				sarifFilename(response.headers.get("Content-Disposition")) ??
+				attachmentFilename(response.headers.get("Content-Disposition")) ??
 				`hephaestus-scan-${scanId}.sarif`;
 			saveBlobFile(data, filename);
 		},

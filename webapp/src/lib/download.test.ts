@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { saveBlobFile, saveTextFile } from "./download";
+import { attachmentFilename, saveBlobFile, saveTextFile } from "./download";
 
 // jsdom has no object URLs; each case stubs them and the originals come back after it.
 const originals = {
@@ -90,4 +90,13 @@ it("saves text as a file of its type through the same download", async () => {
 	]);
 	await vi.runAllTimersAsync();
 	expect(revoked).toStrictEqual(["blob:file-1"]);
+});
+
+it.each([
+	['attachment; filename="hephaestus-records-1.json"', "hephaestus-records-1.json"],
+	["attachment; filename=scan-7.sarif", "scan-7.sarif"],
+	["attachment", undefined],
+	[null, undefined],
+])("reads the file name that the server gives in %s", (disposition, name) => {
+	expect(attachmentFilename(disposition)).toBe(name);
 });

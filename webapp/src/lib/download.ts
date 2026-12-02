@@ -6,6 +6,12 @@
  */
 const OBJECT_URL_LIFETIME_MS = 40_000;
 
+/** The file name that a `Content-Disposition` header gives, so that the server alone names a download. */
+export function attachmentFilename(disposition: string | null): string | undefined {
+	const match = /filename="?(?<name>[^";]+)"?/iu.exec(disposition ?? "");
+	return match?.groups?.name;
+}
+
 /**
  * Hands a file the page holds to the browser as a download named `filename`, through an anchor
  * attached to the document.

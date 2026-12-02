@@ -68,7 +68,6 @@ Each host must not get its own sign-in.
    - The origin proves nothing. The approval page `/pair` is part of the web app and uses the account session.
 8. **Limits.** Pairing creation, code entry and grant redemption are rate-limited. Code entry also has an attempt limit for each account. The approval page receives only the typed code, so a wrong code matches no pairing request and counts against the account.
 9. **Person data.** The pairing and grant store holds person data. It follows the rolling release rule: table and deleters in one release, erasure registration in the next, the first writer after that.
-   Amended 2026-11-30: the maintainer replaced the rolling release rule for a new person-data store with a short stopped upgrade ([A new person-data store](../contributor/database-migration.mdx#a-new-person-data-store)).
 10. **ADR 0048 is amended only for installed clients without a redirect.** Such a client pairs by typed code and gets a team grant under this decision. Installed clients with a redirect keep ADR 0048 unchanged.
 
 ### Pairing states
@@ -123,3 +122,12 @@ The implementation pull requests add these tests. Until then, review against thi
 
 - IETF, [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628.html) § 5.1 and § 5.4: a user code must resist guessing, and a remote attacker can send a victim a code. This gives the typed code, the attempt limit and the approval page content. We do not run an authorization server for it.
 - IETF, [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636.html): the code verifier binds the redemption to the host that created the request.
+
+## Update — 2026-11-30: a new person-data store takes a stopped upgrade
+
+Decision 9 no longer applies its rolling release rule.
+The maintainer replaced that rule for a new person-data store with a short stopped upgrade.
+The release that adds the store ships a `#### 🔴 Stop every role` fragment.
+Reason: 1.0 ships as soon as possible, with no backward compatibility.
+The rolling rule needed an erasure that waits for a newer replica, and [#5819](https://github.com/hephaestus-build/Hephaestus/pull/5819) removed that wait.
+[A new person-data store](../contributor/database-migration.mdx#a-new-person-data-store) owns the procedure.
