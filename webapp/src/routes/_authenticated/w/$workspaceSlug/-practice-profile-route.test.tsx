@@ -2149,6 +2149,74 @@ describe("Get started", () => {
 	});
 });
 
+/** The overview after a review that recorded a result about the reader and now has this status. */
+const afterReview = (status: string) =>
+	http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
+		HttpResponse.json({
+			...OVERVIEW_FIXTURE,
+			// The overview leaves out of `activeReview` a review that already recorded a result.
+			activeReview: null,
+			latestReview: { ...OVERVIEW_FIXTURE.latestReview, status },
+			reviewReadiness: READY_REVIEW_READINESS,
+		}),
+	);
+
+/** The first-review step's text in the open card, and the count on the button. */
+async function reviewStep(count: string) {
+	const card = await openGetStarted(count);
+	const step = within(card).getByText("Your first practice review").closest("li");
+	return { card, text: step?.textContent ?? "" };
+}
+
+describe("Get started's first review", () => {
+	beforeEach(() => localStorage.removeItem(GET_STARTED_RECORD));
+
+	it.each([
+		{ status: "FAILED", label: "To do", says: /Your latest review did not finish/u },
+		{ status: "CANCELLED", label: "To do", says: /Your latest review did not finish/u },
+		{
+			status: "RUNNING",
+			label: "In progress",
+			says: /Its result appears on your Practice profile/u,
+		},
+		{
+			status: "QUEUED",
+			label: "In progress",
+			says: /Its result appears on your Practice profile/u,
+		},
+	])(
+		"never says that Hephaestus reviewed the work after a $status review, and keeps the step open",
+		async ({ status, label, says }) => {
+			server.use(afterReview(status));
+			await renderProfile();
+			const { card, text } = await reviewStep("0 of 1");
+			expect(text).toMatch(label);
+			expect(text).toMatch(says);
+			expect(card.textContent).not.toMatch(/has reviewed your work/u);
+		},
+	);
+
+	it("says that a partial review covers only the work it reached", async () => {
+		server.use(afterReview("PARTIAL"));
+		// Every step is done, so the sidebar button leaves; the Get started page still shows the step.
+		renderRouteAtWithRouter("/w/acme/onboarding#get-started");
+		const section = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
+		const step = within(section).getByText("Your first practice review").closest("li");
+		expect(step?.textContent).toMatch(/Done/u);
+		expect(step?.textContent).toMatch(/the part of your work that it reached/u);
+		expect(section.textContent).not.toMatch(/has reviewed your work/u);
+	});
+
+	it("says that Hephaestus reviewed the work only after a complete review", async () => {
+		server.use(afterReview("COMPLETE"));
+		renderRouteAtWithRouter("/w/acme/onboarding#get-started");
+		const section = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
+		const step = within(section).getByText("Your first practice review").closest("li");
+		expect(step?.textContent).toMatch(/Done/u);
+		expect(step?.textContent).toMatch(/Hephaestus has reviewed your work\./u);
+	});
+});
+
 describe("a profile without feedback", () => {
 	it("says what starts a first review, from the server's events", async () => {
 		server.use(dayOneOverview(READY_REVIEW_READINESS));

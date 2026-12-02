@@ -162,6 +162,10 @@ They are a button in the sidebar on a wide window, a line on a narrow window, an
   A step is done only when the server says that its fact is true.
   A press never ticks a step ([Shopify](https://shopify.dev/docs/apps/design/user-experience/onboarding): steps "that are automatically marked as complete").
   The first-review step uses the first-run state's own words, so the two cannot disagree.
+- **The first review is done only when a review ended.** The overview's latest review can be one that failed, was cancelled, or still runs.
+  A failed or cancelled review leaves the step open, and the row says that the review did not finish.
+  A partial review is done, and the row says that it covers the part of the work that it reached.
+  A status that the app does not know claims only that the review exists.
 - **The list holds independent steps.** That work can take several sessions.
   A step that must come first, such as the AI choice, uses its own page ([GOV.UK task list](https://design-system.service.gov.uk/components/task-list/#when-to-use-this-component)).
 - **Few states, in task-list words.** Each step is **Done**, **In progress**, **To do**, or **Cannot start yet** ([GOV.UK complete multiple tasks](https://design-system.service.gov.uk/patterns/complete-multiple-tasks/)).
