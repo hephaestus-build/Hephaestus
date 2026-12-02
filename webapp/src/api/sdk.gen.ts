@@ -428,6 +428,7 @@ export { updateWorkspacePasskeyPolicy } from "./sdk/updateWorkspacePasskeyPolicy
 export { verifyPasskey } from "./sdk/verifyPasskey.gen.js";
 export { withdrawPublicUsage } from "./sdk/withdrawPublicUsage.gen.js";
 export { withdrawTeamReviewSetup } from "./sdk/withdrawTeamReviewSetup.gen.js";
+export { withdrawTeamVersion } from "./sdk/withdrawTeamVersion.gen.js";
 export { workspaceCreateLlmConnection } from "./sdk/workspaceCreateLlmConnection.gen.js";
 export { workspaceCreateLlmModel } from "./sdk/workspaceCreateLlmModel.gen.js";
 export { workspaceDeleteLlmConnection } from "./sdk/workspaceDeleteLlmConnection.gen.js";
