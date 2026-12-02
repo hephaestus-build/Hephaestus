@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796005728786-1" author="hephaestus">
+        <comment>A team's guidance can also be retired because its practice changed (PRACTICE_CHANGED). No release wrote this table before, so no row holds another value. The writer of team guidance takes the team redaction lock in shared mode. Only team_advice is locked.</comment>
+        <sql>
+ALTER TABLE public.team_advice DROP CONSTRAINT ck_team_advice_retire_reason;
+ALTER TABLE public.team_advice ADD CONSTRAINT ck_team_advice_retire_reason CHECK (retire_reason IN ('RESOLVED', 'PRACTICE_CHANGED', 'NO_LONGER_APPLIES'));
+COMMENT ON FUNCTION public.lock_team_redaction_shared() IS 'The team redaction lock in shared mode, held until the transaction ends. A writer of a team message that rests on another message, and the writer of a team guidance revision, take it after their team, version, result and thread locks and right before their first message or guidance row, so a redaction and such a writer never hold rows that the other wants. Writers do not block each other. A holder takes no redaction in the same transaction, because two holders that both ask for the exclusive mode deadlock, and it never then waits for the person-data copy fence. A wait that ends in SQLSTATE 55P03 rolls the whole transaction back, and the caller retries.';
+        </sql>
+        <rollback>
+            <sql>
+ALTER TABLE public.team_advice DROP CONSTRAINT ck_team_advice_retire_reason;
+ALTER TABLE public.team_advice ADD CONSTRAINT ck_team_advice_retire_reason CHECK (retire_reason IN ('RESOLVED', 'NO_LONGER_APPLIES'));
+COMMENT ON FUNCTION public.lock_team_redaction_shared() IS 'The team redaction lock in shared mode, held until the transaction ends. A writer of a team message that rests on another message takes it after its team, version, result and thread locks and right before the message, so a redaction and such a writer never hold rows that the other wants. Writers do not block each other. A holder takes no redaction in the same transaction, because two holders that both ask for the exclusive mode deadlock, and it never then waits for the person-data copy fence. A wait that ends in SQLSTATE 55P03 rolls the whole transaction back, and the caller retries.';
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

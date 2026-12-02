@@ -26,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       workspace's staff) finds nothing;
  *   <li>a revision whose text is gone, whose sources are not all there, or that rests on a version that ended or is past
  *       its expiry date is stale;
+ *   <li>a revision that rests on a review with neither a seal nor a close is unavailable to every reader, before the
+ *       guard is asked;
  *   <li>a revision that rests on a review the reader may not read is unavailable to that reader;
  *   <li>a retired entry, or an older revision than the latest, reads as such.
  * </ol>
@@ -106,6 +108,10 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
                 revision.getWorkspaceId(),
                 sourcesOf.stream().map(TeamAdviceSource::getResultId).toList());
         if (stale(revision, sourcesOf, observed)) return view(entry, revision, State.STALE);
+        // Guidance rests only on sealed or closed reviews; one with neither never reaches the guard.
+        var seals = sources.findReviewSeals(revision.getWorkspaceId(), revision.getId());
+        if (seals.size() < sourcesOf.size() || seals.stream().anyMatch(Objects::isNull))
+            return view(entry, revision, State.UNAVAILABLE);
         if (observed.stream()
                 .map(Result::getReviewId)
                 .distinct()
