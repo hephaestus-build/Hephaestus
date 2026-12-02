@@ -35,7 +35,6 @@ export const unansweredRequestDebt: ReadonlySet<string> = new Set([
 	"src/routes/_authenticated/w/$workspaceSlug/-onboarding-route.test.tsx",
 	"src/routes/_authenticated/w/$workspaceSlug/-practice-focus-switch-route.test.tsx",
 	"src/routes/_authenticated/w/$workspaceSlug/-practice-profile-route.test.tsx",
-	"src/routes/_authenticated/w/$workspaceSlug/-practice-profile-tour-load-route.test.tsx",
 	"src/routes/_authenticated/w/$workspaceSlug/-practices-across-the-workspace-route.test.tsx",
 	"src/routes/_authenticated/w/$workspaceSlug/-route.test.ts",
 	"src/routes/_authenticated/w/$workspaceSlug/-slow-navigation-route.test.tsx",

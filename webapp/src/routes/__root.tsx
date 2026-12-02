@@ -110,11 +110,21 @@ declare module "@tanstack/react-router" {
 	}
 }
 
+function setupOwed(context: unknown): boolean {
+	return typeof context === "object" && context !== null && "setupOwed" in context
+		? context.setupOwed === true
+		: false;
+}
+
 function RootLayout() {
 	const { pathname } = useLocation();
 	const surface = useMatches({
 		select: (matches) => {
 			for (let index = matches.length - 1; index >= 0; index -= 1) {
+				// A page that a member must finish first, such as setup, stands alone while it is owed.
+				if (setupOwed(matches[index]?.context)) {
+					return "auth";
+				}
 				const matchSurface = matches[index]?.staticData.surface;
 				if (matchSurface) {
 					return matchSurface;

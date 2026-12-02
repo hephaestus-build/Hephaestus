@@ -34,6 +34,9 @@ export default function GetStartedCornerContainer({
 	);
 	const hide = () => {
 		writeGetStartedRecord(accountId, workspaceSlug, "hidden");
+		// The button that held focus leaves with the offer, so focus goes to the page, where the skip
+		// link leads too.
+		document.getElementById("main-content")?.focus({ preventScroll: true });
 		toast("Get started is hidden. Get started in your account menu shows it again.", {
 			action: {
 				label: "Undo",

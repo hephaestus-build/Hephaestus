@@ -51,14 +51,13 @@ export const PRACTICE_PROFILE_TITLE = "Practice profile";
 
 /**
  * What a first visit needs to know, in the page's own voice: what is reviewed. Each part of the page
- * explains itself in an (i) beside it, and the guided tour shows how the parts connect.
+ * explains itself in an (i) beside it.
  */
 export const PRACTICE_PROFILE_INTRO =
 	"Hephaestus reviews your work against the practices your workspace cares about. What it records appears here.";
 
 /**
- * Who can see what on the Practice profile. The (i) beside the intro and the guided tour both say it,
- * from here.
+ * Who can see what on the Practice profile. The (i) beside the intro says it, from here.
  */
 export const PROFILE_AUDIENCE =
 	"Your Practice profile is yours. No admin can open it. Feedback on a pull request is visible to everyone who can see that pull request. Workspace admins see practice results on the work, with no name. They see why you disagree with a result for 30 days, so they can correct it.";

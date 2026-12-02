@@ -183,7 +183,7 @@ export function firstRunWords({
 
 /**
  * What the first-run state says, apart from where it shows: on the Practice profile's empty feedback
- * list, in the tour's last word, and in the review row of Get started. `stage` says whether a review
+ * list and in the review row of Get started. `stage` says whether a review
  * is under way, cannot start, or waits for the reader's work; `blocker` names the reason a review
  * cannot start.
  */

@@ -64,6 +64,55 @@ async function shot(page: Page, name: string) {
 	await test.info().attach(name, { body: await page.screenshot(), contentType: "image/png" });
 }
 
+/**
+ * Tabs through every control of the page from its top and returns the ones that, once focused, lie
+ * under the Get started button (WCAG 2.4.11). A control is sampled at its centre and four corners.
+ */
+async function focusedControlsUnderEntry(page: Page): Promise<string[]> {
+	await page.evaluate(() => window.scrollTo(0, 0));
+	await page.locator("body").focus();
+	const covered: string[] = [];
+	for (let step = 0; step < 300; step += 1) {
+		await page.keyboard.press("Tab");
+		const hit = await page.evaluate(() => {
+			const active = document.activeElement;
+			if (!(active instanceof HTMLElement) || active === document.body) {
+				return { done: false, covered: null };
+			}
+			if (active.dataset.walked === "yes") {
+				return { done: true, covered: null };
+			}
+			active.dataset.walked = "yes";
+			const entry = [...document.querySelectorAll("button")].find(
+				(each) => each.getAttribute("aria-label")?.startsWith("Get started") === true,
+			);
+			if (entry === undefined || entry.contains(active)) {
+				return { done: false, covered: null };
+			}
+			const box = active.getBoundingClientRect();
+			const points = [
+				[0.5, 0.5],
+				[0.1, 0.1],
+				[0.9, 0.1],
+				[0.1, 0.9],
+				[0.9, 0.9],
+			].map(([x = 0, y = 0]) => [box.left + box.width * x, box.top + box.height * y] as const);
+			const under = points.some(([x, y]) => {
+				const top = document.elementFromPoint(x, y);
+				return top !== null && entry.contains(top);
+			});
+			return { done: false, covered: under ? active.textContent.trim().slice(0, 60) : null };
+		});
+		if (hit.done) {
+			break;
+		}
+		if (hit.covered !== null) {
+			covered.push(hit.covered);
+		}
+	}
+	return covered;
+}
+
 test.afterEach(async ({ context }) => context.unrouteAll({ behavior: "ignoreErrors" }));
 
 test("at 320 px Get started is a line in the page, and the example keeps to its own page", async ({
@@ -164,51 +213,7 @@ test("on a wide window the sidebar button opens the list, covers nothing, and Es
 
 	// Focus never lands under the button: every control that Tab reaches on the page is free of it
 	// (WCAG 2.4.11).
-	await page.evaluate(() => window.scrollTo(0, 0));
-	await page.locator("body").focus();
-	const covered: string[] = [];
-	for (let step = 0; step < 300; step += 1) {
-		await page.keyboard.press("Tab");
-		const hit = await page.evaluate(() => {
-			const active = document.activeElement;
-			if (!(active instanceof HTMLElement) || active === document.body) {
-				return { done: false, covered: null };
-			}
-			if (active.dataset.walked === "yes") {
-				return { done: true, covered: null };
-			}
-			active.dataset.walked = "yes";
-			const corner = [...document.querySelectorAll("button")].find((each) =>
-				each.getAttribute("aria-label")?.startsWith("Get started"),
-			);
-			if (corner === undefined || corner.contains(active)) {
-				return { done: false, covered: null };
-			}
-			const box = active.getBoundingClientRect();
-			const points = [
-				[0.5, 0.5],
-				[0.1, 0.1],
-				[0.9, 0.1],
-				[0.1, 0.9],
-				[0.9, 0.9],
-			].map(([x = 0, y = 0]) => [box.left + box.width * x, box.top + box.height * y] as const);
-			const under = points.some(([x, y]) => {
-				const top = document.elementFromPoint(x, y);
-				return top !== null && corner.contains(top);
-			});
-			return {
-				done: false,
-				covered: under ? (active.textContent ?? active.tagName).trim().slice(0, 60) : null,
-			};
-		});
-		if (hit.done) {
-			break;
-		}
-		if (hit.covered !== null) {
-			covered.push(hit.covered);
-		}
-	}
-	expect(covered).toEqual([]);
+	expect(await focusedControlsUnderEntry(page)).toEqual([]);
 
 	// A level opened by the page's own control slides over the page; the button stays where it was.
 	const before = await button.boundingBox();

@@ -44,6 +44,7 @@ import {
 	profileReviews,
 } from "@/stories/profile-reviews-story-mock-data";
 import { STORY_NOW } from "@/stories/story-clock";
+import { nextFrame } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import { ROUTE_RENDER_WAIT, renderRouteAtWithRouter, loadRouteCode } from "@/test/router-harness";
 
@@ -235,6 +236,35 @@ const openReviewRowName = `See the reviewed practices for ${openProfileReview.re
 	new Date(STORY_NOW),
 )}`;
 
+/** A modal dialog with one button, centered or on a side as UI SDK marks a side panel; returns the button. */
+function appendModalDialog(side?: "right") {
+	const dialog = document.createElement("div");
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-modal", "true");
+	dialog.setAttribute("aria-label", side === undefined ? "Confirm" : "Panel");
+	if (side !== undefined) {
+		dialog.dataset.side = side;
+	}
+	const button = document.createElement("button");
+	button.textContent = "Cancel";
+	dialog.append(button);
+	document.body.append(dialog);
+	return button;
+}
+
+/** Presses search (⌘K) and send feedback (⌘⇧F); each is `false` when the app took the key. */
+async function pressGlobalShortcuts(target: HTMLElement) {
+	let keys: boolean[] = [];
+	await act(async () => {
+		keys = [
+			fireEvent.keyDown(target, { key: "k", code: "KeyK", ctrlKey: true }),
+			fireEvent.keyDown(target, { key: "F", code: "KeyF", ctrlKey: true, shiftKey: true }),
+		];
+		await nextFrame();
+	});
+	return keys;
+}
+
 async function renderProfile(path = PAGE) {
 	const { router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: "Practice profile" }, ROUTE_RENDER_WAIT);
@@ -334,6 +364,43 @@ describe("practice profile route", () => {
 		// Reading the cards is what delivers them: a reader who is sent away must never have their
 		// unread feedback marked delivered on the way out.
 		expect(practicePage).not.toHaveBeenCalled();
+	});
+
+	it("holds the global shortcuts in a centered dialog and lets them through a side panel", async () => {
+		// Both overlays load their code first, so it is here before the presses.
+		await Promise.all([
+			import("@/routes/-CommandPaletteContainer"),
+			import("@/routes/-ProductFeedbackComposer"),
+		]);
+		await renderProfile();
+		// The guard reads the page, not a component: a modal dialog without a side holds the keys.
+		const centered = appendModalDialog();
+		centered.focus();
+
+		try {
+			// Taken, so the browser's own binding does not move focus out of the dialog.
+			await expect(pressGlobalShortcuts(centered)).resolves.toStrictEqual([false, false]);
+			expect(document.activeElement).toBe(centered);
+			// A press on the backdrop leaves focus on the body, and the dialog still holds the keys.
+			centered.blur();
+			await expect(pressGlobalShortcuts(document.body)).resolves.toStrictEqual([false, false]);
+			expect(screen.queryByRole("combobox", { name: "Search pages and actions" })).toBeNull();
+			expect(screen.queryByRole("dialog", { name: /^Send feedback/u })).toBeNull();
+		} finally {
+			centered.closest("[role=dialog]")?.remove();
+		}
+
+		// A side panel is a place of its own, so the search may cover it.
+		const inPanel = appendModalDialog("right");
+		inPanel.focus();
+		try {
+			const search = fireEvent.keyDown(inPanel, { key: "k", code: "KeyK", ctrlKey: true });
+
+			expect(search).toBe(false);
+			await screen.findByRole("combobox", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT);
+		} finally {
+			inPanel.closest("[role=dialog]")?.remove();
+		}
 	});
 
 	it("still opens the palette from a detail level", async () => {

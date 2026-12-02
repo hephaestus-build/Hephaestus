@@ -30,6 +30,7 @@ import { pageHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { workspaceReturnTo } from "@/lib/workspace-return-to";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { memberOnboardingGateOptions } from "@/runtime/auth/guard";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/onboarding")({
 	head: pageHead("Your AI choice"),
@@ -37,6 +38,14 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/onboardin
 		returnTo: typeof search.returnTo === "string" ? search.returnTo : undefined,
 		step: search.step === "accounts" ? "accounts" : undefined,
 	}),
+	// While setup is owed, the page stands alone, as the consent page does: every page behind the app's
+	// links would send the member straight back here. Once setup is done, it is a page of the app.
+	beforeLoad: async ({ context, params }) => {
+		const onboarding = await context.queryClient
+			.query(memberOnboardingGateOptions(params.workspaceSlug))
+			.catch(() => undefined);
+		return { setupOwed: onboarding?.needsSetup === true };
+	},
 	remountDeps: ({ params }) => params.workspaceSlug,
 	component: OnboardingRoute,
 });

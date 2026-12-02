@@ -16,7 +16,6 @@ ruleTester.run("no-unsafe-definition-lookup", noUnsafeDefinitionLookup, {
 		...[
 			"src/components/admin/practice-reviews/fixtures.ts",
 			"src/components/admin/practice-reviews/lineage-story.ts",
-			"src/components/tour/tour-scenes.tsx",
 			"src/stories/results.ts",
 		].flatMap((filename) =>
 			[filename, filename.replaceAll("/", "\\")].map((path) => ({
