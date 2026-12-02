@@ -8,11 +8,11 @@
 --
 -- hephaestus_reader holds no role attribute and no membership. It reads only the columns of the allowlist below: the
 -- identifiers, states, reasons, counts and times of the review queue, its runs and attempts, the practices they
--- measure and the model connections that serve them. Five functions of the schema diagnosis add narrow projections
--- of the runner's timings, a job's limits and model calls, a script run's calls and a connection's host. It reads no
--- free text, no feedback, no evidence and no credential, it writes nothing, and its access ends on the given day.
--- PostgreSQL logs each of its statements. Each statement is idempotent: a new run sets a new verifier and a new last
--- day, and grants the allowlist again.
+-- measure and the model connections that serve them. Six functions of the schema diagnosis add narrow projections
+-- of the runner's timings, a job's limits and model calls, a script run's calls, a composition basis's size and a
+-- connection's host. It reads no free text, no feedback, no evidence and no credential, it writes nothing, and its
+-- access ends on the given day. PostgreSQL logs each of its statements. Each statement is idempotent: a new run sets
+-- a new verifier and a new last day, and grants the allowlist again.
 \set ON_ERROR_STOP on
 \if :{?hephaestus_quiet}
 \else
@@ -77,7 +77,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM hephaestus_reader;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM hephaestus_reader;
 GRANT USAGE ON SCHEMA public TO hephaestus_reader;
 
--- Five projections that a column grant cannot narrow: of a JSON or URL column, or of some rows of a table. Each
+-- Six projections that a column grant cannot narrow: of a JSON or URL column, or of some rows of a table. Each
 -- function reads as hephaestus_owner, and returns only identifiers, numbers, booleans, times, closed codes that match
 -- diagnosis.code, and a host. A view would do the same, but PostgreSQL would then refuse a migration that drops or
 -- changes a column it reads; a function body records no such dependency, and fails only when it is called.
@@ -87,7 +87,7 @@ REVOKE ALL ON SCHEMA diagnosis FROM PUBLIC;
 GRANT USAGE ON SCHEMA diagnosis TO hephaestus_reader;
 
 -- Each function names the schema of every table and function it uses, and searches pg_temp last: an object that a
--- caller creates cannot stand in for one. Only hephaestus_reader may execute the five that read rows.
+-- caller creates cannot stand in for one. Only hephaestus_reader may execute the six that read rows.
 -- A JSON string that is a closed code, or NULL: free text never matches.
 CREATE OR REPLACE FUNCTION diagnosis.code(value jsonb) RETURNS text
     LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp
@@ -193,6 +193,34 @@ AS $function$
     WHERE e.source_type = 'REVIEW_JOB' AND e.started_at >= since
 $function$;
 
+-- The size of each composition basis, by class of file (review_composition_basis.payload). The payload holds the
+-- captured work itself, so only sizes pass, never a path or a byte of content. A basis is sealed once its admission
+-- digest is set; until then it is the root copy, with the full manifest. Cited file texts are kept under
+-- context/staged/. Each call reads every payload in full: a session sets a longer statement_timeout first.
+CREATE OR REPLACE FUNCTION diagnosis.review_composition_basis_sizes()
+    RETURNS TABLE (job_id uuid, workspace_id bigint, admission_attempt integer, basis_version integer, sealed boolean,
+                   expires_at timestamptz, payload_bytes integer, files bigint, manifest_bytes bigint,
+                   index_bytes bigint, context_bytes bigint, cited_text_bytes bigint, practice_bytes bigint,
+                   history_bytes bigint, checkout_bytes bigint, other_bytes bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT b.job_id, b.workspace_id, b.admission_attempt, b.basis_version, b.admission_digest IS NOT NULL,
+           b.expires_at, pg_column_size(b.payload), count(f.key),
+           coalesce(sum(length(f.value)) FILTER (WHERE f.key = 'INDEX.json'), 0),
+           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'INDEX.%' AND f.key <> 'INDEX.json'), 0),
+           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'context/%'
+               AND f.key NOT LIKE 'context/staged/%'), 0),
+           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'context/staged/%'), 0),
+           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'inputs/practices/%'), 0),
+           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'inputs/history/%'), 0),
+           coalesce(sum(length(f.value)) FILTER (WHERE f.key LIKE 'repos/%'), 0),
+           coalesce(sum(length(f.value)) FILTER (WHERE NOT (f.key LIKE 'INDEX.%' OR f.key LIKE 'context/%'
+               OR f.key LIKE 'inputs/practices/%' OR f.key LIKE 'inputs/history/%' OR f.key LIKE 'repos/%')), 0)
+    FROM public.review_composition_basis b
+    LEFT JOIN LATERAL jsonb_each_text(diagnosis.typed(b.payload -> 'files', 'object')) AS f ON true
+    GROUP BY b.job_id
+$function$;
+
 -- The host of each model connection's base URL, which names who serves the model. The user information of a URL can
 -- hold a credential, so the host starts after its last @, and a URL without a host gives NULL.
 CREATE OR REPLACE FUNCTION diagnosis.model_connection_hosts()
@@ -213,11 +241,12 @@ ALTER FUNCTION diagnosis.review_job_runner_timing(timestamptz) OWNER TO hephaest
 ALTER FUNCTION diagnosis.review_job_limits(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_script_run_calls(timestamptz) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.review_job_llm_calls(timestamptz) OWNER TO hephaestus_owner;
+ALTER FUNCTION diagnosis.review_composition_basis_sizes() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.model_connection_hosts() OWNER TO hephaestus_owner;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
     diagnosis.review_job_script_run_calls(timestamptz), diagnosis.review_job_llm_calls(timestamptz),
-    diagnosis.model_connection_hosts() TO hephaestus_reader;
+    diagnosis.review_composition_basis_sizes(), diagnosis.model_connection_hosts() TO hephaestus_reader;
 
 DO $$
 DECLARE
@@ -336,6 +365,7 @@ BEGIN
                             'diagnosis.review_job_limits(timestamptz)'::regprocedure,
                             'diagnosis.review_job_script_run_calls(timestamptz)'::regprocedure,
                             'diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
+                            'diagnosis.review_composition_basis_sizes()'::regprocedure,
                             'diagnosis.model_connection_hosts()'::regprocedure)
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')

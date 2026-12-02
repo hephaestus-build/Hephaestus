@@ -96,6 +96,18 @@ class DatabaseReaderDatabaseTest {
                            (gen_random_uuid(), NULL, 'PERSONAL', 'PERSONAL_CONVERSATION', '%s', 0, 'LEARNER-model',
                             7000, 300, 0, 0, 'CHAT', 'ENDED', now() - interval '1 second', now(), NULL, NULL)
                     """.formatted(ITEM_ID, JOB_ID, PERSONAL_TURN_ID));
+            // A composition basis whose paths and bytes name learner content: only class sizes may pass.
+            statement.execute("""
+                    INSERT INTO public.review_composition_basis (job_id, workspace_id, admission_attempt,
+                        basis_digest, basis_version, copy_id, expires_at, payload)
+                    VALUES ('%s', %d, 0, 'reader-probe', 1, gen_random_uuid(), now() + interval '1 day',
+                        '{"meta": "LEARNER meta",
+                          "files": {"INDEX.json": "QUJD", "INDEX.md": "QUJDRA==",
+                                    "context/LEARNER-name.json": "TEVBUk5FUg==",
+                                    "context/staged/LEARNER-cited.txt": "Y2l0ZWQ=",
+                                    "inputs/practices/small-commits.md": "eA==", "inputs/history/a.json": "eQ==",
+                                    "repos/reviewed/HEAD": "eg==", "LEARNER-other": "eg=="}}')
+                    """.formatted(JOB_ID, ITEM_ID));
             // The user information of a URL can hold a credential: the host projection drops it.
             statement.execute("""
                     INSERT INTO public.llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode,
@@ -183,6 +195,32 @@ class DatabaseReaderDatabaseTest {
         }
     }
 
+    /** A composition basis: its sizes by class of file pass, and no path or byte of its content. */
+    @Test
+    void shouldReturnOnlyTheSizesOfACompositionBasis() throws SQLException {
+        try (Connection connection = connect(asReader())) {
+            var asReader = jdbc(connection);
+            var sizes = asReader.queryForMap(
+                    "SELECT *, payload_bytes > 0 AS stored FROM diagnosis.review_composition_basis_sizes()"
+                            + " WHERE job_id = ?",
+                    JOB_ID);
+            assertThat(sizes)
+                    .containsEntry("sealed", false)
+                    .containsEntry("stored", true)
+                    .containsEntry("files", 8L)
+                    .containsEntry("manifest_bytes", 4L)
+                    .containsEntry("index_bytes", 8L)
+                    .containsEntry("context_bytes", 12L)
+                    .containsEntry("cited_text_bytes", 8L)
+                    .containsEntry("practice_bytes", 4L)
+                    .containsEntry("history_bytes", 4L)
+                    .containsEntry("checkout_bytes", 4L)
+                    .containsEntry("other_bytes", 4L);
+            assertThat(sizes.toString()).doesNotContain("LEARNER");
+            assertRefused(asReader, "SELECT payload FROM public.review_composition_basis", "42501");
+        }
+    }
+
     /** A script run's calls: the counts by kind pass, and its text and error stay closed. */
     @Test
     void shouldReturnOnlyTheCountsOfAScriptRunsCalls() throws SQLException {
@@ -246,6 +284,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT * FROM diagnosis.review_job_limits()",
                 "SELECT * FROM diagnosis.review_job_script_run_calls()",
                 "SELECT * FROM diagnosis.review_job_llm_calls()",
+                "SELECT * FROM diagnosis.review_composition_basis_sizes()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
             })
     void shouldRefuseAnotherLoginWhenItCallsADiagnosisFunction(String statement) throws SQLException {
@@ -271,6 +310,7 @@ class DatabaseReaderDatabaseTest {
                             """, String.class))
                     .containsExactly(
                             "model_connection_hosts",
+                            "review_composition_basis_sizes",
                             "review_job_limits",
                             "review_job_llm_calls",
                             "review_job_runner_timing",

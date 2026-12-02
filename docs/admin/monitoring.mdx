@@ -436,7 +436,7 @@ For model connections, they include the provider type and the limits.
 
 The role reads no free text, feedback, evidence, message, name, URL, model ID, cost or credential.
 It reads nothing about a person's private conversations.
-Five functions in the schema `diagnosis` give it narrow views of other tables:
+Six functions in the schema `diagnosis` give it narrow views of other tables:
 
 | Function | Returns |
 | --- | --- |
@@ -444,6 +444,7 @@ Five functions in the schema `diagnosis` give it narrow views of other tables:
 | `diagnosis.review_job_limits(since)` | For each review job submitted since `since`, its session limit and time limit |
 | `diagnosis.review_job_script_run_calls(since)` | For each practice script run that finished since `since`, its calls by kind and its review-session counts |
 | `diagnosis.review_job_llm_calls(since)` | For each model call of a review job since `since`: its token counts, times, failure kind and HTTP status. It also returns the job, run and practice that made the call, and never a call of a private conversation. |
+| `diagnosis.review_composition_basis_sizes()` | For each composition basis: whether it is sealed, its stored size, and the encoded size of each class of file. It returns no path or content. A call reads every basis, so set a longer `statement_timeout` first. |
 | `diagnosis.model_connection_hosts()` | The host of each model connection's base URL, without the user information of the URL |
 
 `since` is a time and is 24 hours ago by default.
