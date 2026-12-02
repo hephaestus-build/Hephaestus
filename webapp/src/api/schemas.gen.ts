@@ -19118,6 +19118,22 @@ export const UpdateSlackUserPreferencesRequestSchema = {
 	required: ["channelMessagesAllowed"],
 } as const;
 
+export const UpdateSupportResourcesRequestSchema = {
+	type: "object",
+	description:
+		"A workspace's own support resources. The key is required, also as null: a body without it is refused and clears\n nothing.",
+	properties: {
+		text: {
+			type: ["string", "null"],
+			description:
+				"plain text with links; null or blank: the instance's support resources apply again",
+			maxLength: 4000,
+			minLength: 0,
+		},
+	},
+	required: [],
+} as const;
+
 export const UpdateSyncJobRequestSchema = {
 	type: "object",
 	properties: {

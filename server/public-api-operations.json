@@ -1881,6 +1881,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/support-resources",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
 		"access": "internal"
 	}

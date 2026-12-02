@@ -422,6 +422,7 @@ export { updateToken } from "./sdk/updateToken.gen.js";
 export { updateUserSettings } from "./sdk/updateUserSettings.gen.js";
 export { updateWorkspaceLlmBudget } from "./sdk/updateWorkspaceLlmBudget.gen.js";
 export { updateWorkspacePasskeyPolicy } from "./sdk/updateWorkspacePasskeyPolicy.gen.js";
+export { updateWorkspaceSupportResources } from "./sdk/updateWorkspaceSupportResources.gen.js";
 export { verifyPasskey } from "./sdk/verifyPasskey.gen.js";
 export { withdrawPublicUsage } from "./sdk/withdrawPublicUsage.gen.js";
 export { withdrawTeamReviewSetup } from "./sdk/withdrawTeamReviewSetup.gen.js";

@@ -1039,6 +1039,7 @@ export { updateTokenMutation } from "./react-query/updateToken.gen.js";
 export { updateUserSettingsMutation } from "./react-query/updateUserSettings.gen.js";
 export { updateWorkspaceLlmBudgetMutation } from "./react-query/updateWorkspaceLlmBudget.gen.js";
 export { updateWorkspacePasskeyPolicyMutation } from "./react-query/updateWorkspacePasskeyPolicy.gen.js";
+export { updateWorkspaceSupportResourcesMutation } from "./react-query/updateWorkspaceSupportResources.gen.js";
 export { verifyPasskeyMutation } from "./react-query/verifyPasskey.gen.js";
 export { withdrawPublicUsageMutation } from "./react-query/withdrawPublicUsage.gen.js";
 export { withdrawTeamReviewSetupMutation } from "./react-query/withdrawTeamReviewSetup.gen.js";

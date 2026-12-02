@@ -211,6 +211,9 @@ tags:
 - name: workspace-passkey-policy
 - name: workspace-registry
 - name: workspace-support-resources
+- description: A workspace admin sets the workspace's own support resources. A personal
+    space has none to set.
+  name: workspace-support-resources-admin
 paths:
   /.well-known/hephaestus-provenance-keys.json:
     get:
@@ -17923,6 +17926,46 @@ paths:
       summary: Get the support resources that apply in a workspace
       tags:
       - workspace-support-resources
+    put:
+      operationId: updateWorkspaceSupportResources
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSupportResourcesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportResources"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Set or clear the workspace's own support resources
+      tags:
+      - workspace-support-resources-admin
   /workspaces/{workspaceSlug}/support-shares/turns/{turnId}:
     post:
       operationId: createSupportShare
@@ -34502,6 +34545,21 @@ components:
           type: boolean
       required:
       - channelMessagesAllowed
+    UpdateSupportResourcesRequest:
+      type: object
+      description: |-
+        A workspace's own support resources. The key is required, also as null: a body without it is refused and clears
+         nothing.
+      properties:
+        text:
+          type:
+          - string
+          - "null"
+          description: "plain text with links; null or blank: the instance's support\
+            \ resources apply again"
+          maxLength: 4000
+          minLength: 0
+      required: []
     UpdateSyncJobRequest:
       type: object
       properties:
