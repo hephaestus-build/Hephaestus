@@ -236,9 +236,11 @@ Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 If they differ from the commit, the job fails.
 The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
 
-1. From the repository root, download the artifact from the failed run to a new scratch directory.
+1. From the repository root, download the artifact from the failed run to an empty scratch directory.
+   `gh run download` does not replace a file that exists, so remove the files of an earlier download first.
 
    ```sh
+   rm -rf .context/openapi-generated
    gh run download <run-id> --name openapi-generated --dir .context/openapi-generated
    ```
 
