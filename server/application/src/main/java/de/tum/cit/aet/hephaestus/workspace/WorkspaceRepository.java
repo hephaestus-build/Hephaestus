@@ -42,6 +42,16 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(value = "SELECT team_mentor_enabled FROM workspace WHERE id = :workspaceId", nativeQuery = true)
     Optional<Boolean> findTeamMentorEnabled(@Param("workspaceId") long workspaceId);
 
+    /**
+     * The generation of an active workspace, share-locked without waiting: a held row fails the statement. It reads
+     * only this row, so the caller's next statement sees every narrowing that committed before the lock.
+     */
+    @Query(
+            value = "SELECT authority_generation FROM workspace WHERE id = :workspaceId AND status = 'ACTIVE'"
+                    + " FOR SHARE NOWAIT",
+            nativeQuery = true)
+    Optional<Long> lockActiveAuthorityGeneration(@Param("workspaceId") long workspaceId);
+
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery$WorkspaceView(
             w.workspaceSlug, w.displayName)

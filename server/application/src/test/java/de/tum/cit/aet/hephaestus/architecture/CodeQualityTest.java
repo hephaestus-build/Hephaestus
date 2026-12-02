@@ -484,11 +484,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // capturable when disabled.
                     "TurnContextLoads", // Context loaders are optional beans of each integration; a server
                     // without one, or with Git mirrors off, still serves the folder's documents
-                    "MentorIntake", // MentorAuthorization has no implementation until its adapter is wired; an absent
-                    // port opens no request
-                    "MentorAttempts", // The same unwired MentorAuthorization port; an absent port admits no dispatch
-                    "MessageKindRules", // The same unwired MentorAuthorization port, and MentorEvidenceBasis, which has
-                    // no implementation yet; an absent port commits no answer
+                    "MessageKindRules", // MentorEvidenceBasis has no implementation yet; an absent port commits no
+                    // answer
                     "ReviewKindRules", // ReviewRouteAdmission has no implementation yet; an absent port admits no route
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair

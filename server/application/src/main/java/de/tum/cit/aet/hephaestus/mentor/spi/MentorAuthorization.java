@@ -4,8 +4,9 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Captures and rechecks local authority for one verified mentor audience in the caller's transaction.
- * An unwired port denies admission. No operation calls a provider.
+ * Captures and rechecks local authority for one verified mentor audience in the caller's transaction. Only a missing or
+ * a stale proof denies; a guard that a writer holds fails the caller's transaction instead, and the caller retries. No
+ * operation calls a provider.
  */
 public interface MentorAuthorization {
     /** Uses the verified app principal and the work scope selected by policy. */

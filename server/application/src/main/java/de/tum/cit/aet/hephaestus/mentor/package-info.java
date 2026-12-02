@@ -8,6 +8,7 @@
             "core",
             "core::auth-spi",
             "core::auth-types",
+            "core::authority-spi",
             "core::person-data",
             "core::runtime",
             // A team review's ending posts its fixed line, and an answer's receipt reads its sources, through the

@@ -34,6 +34,18 @@ class StoredTransitionQualificationTest {
                     INSERT INTO membership(workspace_id,account_id,role) VALUES(997101,997101,'MEMBER')""",
                     "DELETE FROM membership WHERE workspace_id = 997101 AND account_id = 997101",
                     "SELECT authority_generation = 1 FROM workspace WHERE id = 997101"),
+            new StoredTransition(
+                    "workspace ACTIVE -> SUSPENDED raises authority_generation 0 -> 1 (ADR 0134)",
+                    """
+                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                        VALUES(997104,'w997104','W997104','w997104','ORG','ACTIVE')""",
+                    "UPDATE workspace SET status = 'SUSPENDED' WHERE id = 997104",
+                    "SELECT status = 'SUSPENDED' AND authority_generation = 1 FROM workspace WHERE id = 997104"),
+            new StoredTransition(
+                    "account ACTIVE -> BLOCKED raises authority_generation 0 -> 1 (ADR 0134)",
+                    "INSERT INTO account(id,display_name,status) VALUES(997105,'Blocked person','ACTIVE')",
+                    "UPDATE account SET status = 'BLOCKED' WHERE id = 997105",
+                    "SELECT status = 'BLOCKED' AND authority_generation = 1 FROM account WHERE id = 997105"),
             new StoredTransition("agent_run LEASED -> ENDED AUTHORITY_CHANGED (ADR 0134)", """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997102,'w997102','W997102','w997102','ORG','ACTIVE');

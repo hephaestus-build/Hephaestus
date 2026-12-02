@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1795998448839-1" author="hephaestus">
+        <comment>An account has an authorization generation, the person's half of ADR 0134 decision 1. Every account starts at generation 0. An account or a workspace that leaves ACTIVE raises its generation in the same row write, whoever writes it, so an unblock or a resume cannot revive an authorization stamp taken before it.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE account ADD COLUMN authority_generation bigint DEFAULT 0 NOT NULL,
+    ADD CONSTRAINT ck_account_authority_generation CHECK (authority_generation >= 0);
+CREATE FUNCTION status_narrows_authority() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status = 'ACTIVE' AND NEW.status IS DISTINCT FROM 'ACTIVE' THEN
+        NEW.authority_generation := OLD.authority_generation + 1;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER account_status_narrows_authority BEFORE UPDATE OF status ON account
+    FOR EACH ROW EXECUTE FUNCTION status_narrows_authority();
+CREATE TRIGGER workspace_status_narrows_authority BEFORE UPDATE OF status ON workspace
+    FOR EACH ROW EXECUTE FUNCTION status_narrows_authority();
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER workspace_status_narrows_authority ON workspace;
+DROP TRIGGER account_status_narrows_authority ON account;
+DROP FUNCTION status_narrows_authority();
+ALTER TABLE account DROP COLUMN authority_generation;
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

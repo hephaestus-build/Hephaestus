@@ -7,13 +7,21 @@ import java.util.Optional;
 import java.util.OptionalLong;
 
 /**
- * The current authorization generations. Only an authority narrowing raises one (ADR 0134 decision 2). The workspace
- * module owns the workspace's generation.
+ * The current authorization generations. Only an authority narrowing raises one (ADR 0134 decision 2): a narrowed
+ * membership, or the workspace leaving active. The workspace module owns the workspace's generation.
  */
 public interface AuthorityGenerations {
 
     /** The workspace's authorization generation; empty when the workspace no longer exists. */
     OptionalLong workspace(long workspaceId);
+
+    /**
+     * The workspace's generation while the workspace is active and the account is a current member, with the workspace
+     * row share-locked until the caller's transaction ends. Every narrowing raises the generation on that row, so it
+     * commits after the caller. Empty otherwise. The lock does not wait: a writer that holds the row fails the call with
+     * a {@code PessimisticLockingFailureException}, and the caller rolls back and retries. MANDATORY.
+     */
+    OptionalLong holdMember(long workspaceId, long accountId);
 
     /**
      * The stamp for work requested now. Take it before the authority check that it covers, in the same transaction: a
