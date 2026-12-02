@@ -276,8 +276,7 @@ public class ScanReportService {
     private FrozenScanReport calculate(Review review, boolean close) {
         var assigned =
                 assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(review.getWorkspaceId(), review.getId());
-        boolean listing = review.getInventoryReceipt() != null
-                && review.getInventoryReceipt().path("complete").asBoolean()
+        boolean listing = review.inventoryComplete()
                 && assigned.stream().allMatch(p -> Boolean.TRUE.equals(p.getListingComplete()));
         var baseline = baseline(review);
         var previous = baseline == null

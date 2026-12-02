@@ -244,9 +244,11 @@ public class ScanExportService {
                 false,
                 false,
                 review.getStatus() == ReviewStatus.COMPLETE && unavailableProof == 0,
-                frozen.listingComplete(),
+                // The run's listing and baseline are those of its file practices, as its rules and reasons are: a new
+                // or incomplete practice of the repository makes the report mixed, but not the files' comparison.
+                review.inventoryComplete() && filePractices.stream().allMatch(p -> p.listingComplete()),
                 frozen.baselineScanId(),
-                frozen.comparison() == Comparison.COMPARABLE,
+                filePractices.stream().allMatch(p -> p.comparison() == Comparison.COMPARABLE),
                 exportCounts,
                 reasons,
                 exported));
