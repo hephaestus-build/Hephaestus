@@ -196,7 +196,8 @@ interface SendOptions {
 }
 
 export type ConversationActions = TimelineActions & {
-	send: (text: string, options?: SendOptions) => void;
+	/** Sends a question, and returns its request id, which its stored entry carries too. */
+	send: (text: string, options?: SendOptions) => string;
 };
 
 function reportFailure(fallback: string) {
@@ -302,13 +303,17 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 	};
 
 	const send = (text: string, options: SendOptions = {}) => {
-		submitRequest({ requestId: crypto.randomUUID(), text, ...options });
+		const requestId = crypto.randomUUID();
+		submitRequest({ requestId, text, ...options });
+		return requestId;
 	};
 
 	return {
 		send,
 		ask: {
-			onTryAgain: (question) => send(question.text, { parentEntryId: question.parentEntryId }),
+			onTryAgain: (question) => {
+				send(question.text, { parentEntryId: question.parentEntryId });
+			},
 			onRetrySend: (requestId) => {
 				const request = queryClient
 					.getMutationCache()

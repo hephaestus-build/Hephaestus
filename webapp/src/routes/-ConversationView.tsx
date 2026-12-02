@@ -26,6 +26,7 @@ import {
 	useMarkConversationRead,
 } from "@/hooks/use-conversation";
 import { useSupportShare } from "@/hooks/use-support-share";
+import { rememberCarriedPage, useCarriedPages } from "@/lib/carried-pages";
 import { copyToClipboard } from "@/lib/clipboard";
 import { mainConversationDraftKey, readDraft, writeDraft } from "@/lib/composer-drafts";
 import { firstNonBlank, hasText } from "@/lib/text";
@@ -44,6 +45,13 @@ const SupportShareDialog = lazy(async () => {
 	const { SupportShareDialog: dialog } =
 		await import("@/components/support-share/SupportShareDialog");
 	return { default: dialog };
+});
+
+// **Attach this page** shows only while `PAGE_TOOLS` is on, so its toggle's code loads with the first
+// page that offers it, not with every conversation.
+const AttachPageToggle = lazy(async () => {
+	const { AttachPageToggle: toggle } = await import("@/components/conversation/AttachPageToggle");
+	return { default: toggle };
 });
 
 function LazySupportShareDialog(props: SupportShareDialogProps) {
@@ -112,6 +120,11 @@ export interface MainConversationProps extends ConversationAccess {
 	threads: TimelineThreads;
 	/** The page the developer asks from, sent with each message while the chip stays. */
 	pageContext?: { label: string; chip: ReactNode };
+	/**
+	 * The page that a question can carry, on an attachable page while `PAGE_TOOLS` is on (ADR 0170
+	 * decision 6): the composer offers **Attach this page**.
+	 */
+	attachablePage?: { name: string };
 	jumpTo?: string;
 	/** The Hephaestus panel was just opened, so its composer takes focus. */
 	focusComposer?: boolean;
@@ -123,6 +136,7 @@ export function MainConversation({
 	livePaused,
 	threads,
 	pageContext,
+	attachablePage,
 	jumpTo,
 	focusComposer = false,
 }: MainConversationProps) {
@@ -140,6 +154,9 @@ export function MainConversation({
 	// focus. Examples show only while nothing is typed, so one never replaces the developer's words.
 	const [composerMount, setComposerMount] = useState(0);
 	const [drafting, setDrafting] = useState(() => hasText(readDraft(draftKey)));
+	// Each question chooses again: the page goes only with the question it was attached to.
+	const [attached, setAttached] = useState(false);
+	const carriedPages = useCarriedPages();
 	const askExample = (question: string) => {
 		writeDraft(draftKey, question);
 		setDrafting(true);
@@ -157,6 +174,7 @@ export function MainConversation({
 				threads={threads}
 				livePaused={livePaused}
 				jumpTo={jumpTo}
+				carriedPages={carriedPages}
 				actions={offeredActions(actions, canAsk, support.open)}
 				empty={emptyConversation(canAsk, drafting ? undefined : askExample)}
 				composer={
@@ -168,8 +186,26 @@ export function MainConversation({
 							focusOnMount={focusComposer || composerMount > 0}
 							draftKey={draftKey}
 							onDraftChange={(text) => setDrafting(hasText(text))}
-							context={pageContext?.chip}
-							onSend={(text) => actions.send(text, { pageContext: pageContext?.label })}
+							context={
+								attachablePage ? (
+									<div className="flex min-w-0 flex-wrap items-center gap-1 *:min-w-0">
+										{pageContext?.chip}
+										<Suspense fallback={null}>
+											<AttachPageToggle attached={attached} onAttachedChange={setAttached} />
+										</Suspense>
+									</div>
+								) : (
+									pageContext?.chip
+								)
+							}
+							onSend={(text) => {
+								const requestId = actions.send(text, { pageContext: pageContext?.label });
+								// The page snapshot goes with the question once the model side reads it.
+								if (attachablePage && attached) {
+									rememberCarriedPage(requestId, attachablePage.name);
+									setAttached(false);
+								}
+							}}
 							stop={
 								stoppable === undefined
 									? undefined
@@ -272,7 +308,9 @@ export function ThreadConversation({
 									placeholder="Reply in thread"
 									focusOnMount={focusComposer}
 									draftKey={`${workspaceSlug}:thread:${parentEntryId}`}
-									onSend={(text) => actions.send(text, { parentEntryId: parent.id })}
+									onSend={(text) => {
+										actions.send(text, { parentEntryId: parent.id });
+									}}
 									stop={
 										stoppable === undefined
 											? undefined

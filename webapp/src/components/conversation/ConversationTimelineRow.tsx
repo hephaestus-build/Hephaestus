@@ -1,10 +1,11 @@
 import { formatDistance } from "date-fns";
+import { PaperclipIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationThreadSummary } from "@/api/types.gen";
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
-import { Marker, MarkerContent } from "@/components/ui/marker";
+import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { hasText } from "@/lib/text";
 
 import { ConversationMessage } from "./ConversationMessage";
@@ -17,8 +18,26 @@ import { WeeklyDigestCard } from "./WeeklyDigestCard";
 
 type RowProps = Pick<
 	ConversationTimelineProps,
-	"developer" | "actions" | "threads" | "workspaceSlug" | "onCopy"
+	"developer" | "actions" | "threads" | "workspaceSlug" | "onCopy" | "carriedPages"
 >;
+
+/** Says that a question carried the page it was asked on, so the person sees what went with it. */
+function CarriedPage({ requestId, carriedPages }: { requestId: string | undefined } & RowProps) {
+	const page = requestId === undefined ? undefined : carriedPages?.get(requestId);
+	if (page === undefined) {
+		return null;
+	}
+	return (
+		<Marker>
+			<MarkerIcon>
+				<PaperclipIcon aria-hidden />
+			</MarkerIcon>
+			<MarkerContent>
+				Sent with the page <bdi>{page}</bdi>
+			</MarkerContent>
+		</Marker>
+	);
+}
 
 function copyText(entry: Pick<ConversationEntry, "text" | "links">): string {
 	return [entry.text, ...entry.links.map(({ text }) => text)].filter(hasText).join("\n\n");
@@ -186,6 +205,7 @@ export function ConversationTimelineRow({
 						actions={messageActions(entry, subject, props, onDelete)}
 						workspaceSlug={workspaceSlug}
 					>
+						{entry.kind === "USER" && <CarriedPage requestId={entry.requestId} {...props} />}
 						{entry.kind === "DIGEST" && !entry.deleted && (
 							<WeeklyDigestCard
 								digest={entry.digest}
@@ -250,6 +270,7 @@ export function ConversationTimelineRow({
 						grouped={row.grouped}
 						actions={failedActions}
 					>
+						<CarriedPage requestId={message.requestId} {...props} />
 						{message.status === "failed" && (
 							<MessageStatus
 								subject={subject}

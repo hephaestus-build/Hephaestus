@@ -1,6 +1,6 @@
 import { createRouter } from "@tanstack/react-router";
 
-import { PARTIAL_SCAN } from "@/components/admin/practice-scans/fixtures";
+import { COMPLETE_SCAN } from "@/components/admin/practice-scans/fixtures";
 import { isRecord } from "@/lib/is-record";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
@@ -169,9 +169,9 @@ export const PRACTICE_ADMIN_ROUTES = {
 		heading: "Scans",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/practices/scans/$scanId": {
-		url: `/w/acme/admin/practices/scans/${PARTIAL_SCAN.id}`,
-		// The page's heading is the repository that the mock scan names.
-		heading: PARTIAL_SCAN.repository.label,
+		url: `/w/acme/admin/practices/scans/${COMPLETE_SCAN.id}`,
+		// The page's heading is the repository of the scan that the fixtures serve for every scan id.
+		heading: COMPLETE_SCAN.repository.label,
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { ATTACHABLE_PAGES, isAttachablePage } from "@/lib/page-tools/attachable-pages";
+
 import { type Command, type CommandListInputs, commandList } from "./command-list";
 import { shortcutSheet } from "./shortcut-sheet";
 
@@ -216,6 +218,55 @@ describe("commandList", () => {
 		const ids = commands.filter((command) => command.shortcut).map((command) => command.id);
 		expect(ids).not.toContain("practice-profile");
 		expect(ids).not.toContain("ask-hephaestus");
+	});
+});
+
+/** A page's route id, from its link: the signed-in layout's id before the path, without an index's slash. */
+function routeIdOf(command: Extract<Command, { kind: "page" }>): string {
+	return `/_authenticated${String(command.link.to)}`.replace(/\/$/u, "");
+}
+
+describe("attachable pages", () => {
+	const everything = commandList({
+		...member,
+		isAdmin: true,
+		isOwner: true,
+		isAppAdmin: true,
+	});
+	const attachable = Object.keys(ATTACHABLE_PAGES).map((id) => id.replace(/\/$/u, ""));
+	// Every page under a heading that holds other people's work: the workspace and administration.
+	const others = everything.filter(
+		(command): command is Extract<Command, { kind: "page" }> =>
+			command.kind === "page" && command.group !== "You" && command.group !== "Settings",
+	);
+
+	it("hold no administration, team or workspace page", () => {
+		for (const id of attachable) {
+			expect(id).not.toMatch(
+				/\/admin(?:\/|$)|\/teams(?:\/|$)|workspace-activity|practices-across/u,
+			);
+		}
+		expect(others.length).toBeGreaterThan(20);
+		for (const command of others) {
+			expect(attachable, `${command.label} shows other people's work`).not.toContain(
+				routeIdOf(command),
+			);
+		}
+	});
+
+	it("are only the pages declared, so a new page is not attachable", () => {
+		expect(isAttachablePage("/_authenticated/w/$workspaceSlug/practice-profile")).toBe(true);
+		expect(isAttachablePage("/_authenticated/settings")).toBe(false);
+		expect(isAttachablePage("/_authenticated/w/$workspaceSlug/activity")).toBe(false);
+		expect(isAttachablePage("/_authenticated/w/$workspaceSlug/conversation")).toBe(false);
+		expect(isAttachablePage("toString")).toBe(false);
+		expect(isAttachablePage(undefined)).toBe(false);
+	});
+
+	it("say why each one shows only the reader's own content", () => {
+		for (const reason of Object.values(ATTACHABLE_PAGES)) {
+			expect(reason).toMatch(/reader's own/u);
+		}
 	});
 });
 

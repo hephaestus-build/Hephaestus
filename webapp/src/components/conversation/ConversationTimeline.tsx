@@ -133,6 +133,11 @@ export interface ConversationTimelineProps {
 	livePaused?: boolean;
 	/** A message to bring into view, from a link. */
 	jumpTo?: string;
+	/**
+	 * The questions that carried the page they were asked on (ADR 0170 decision 6), by request id,
+	 * with the page's name. Each such question says so.
+	 */
+	carriedPages?: ReadonlyMap<string, string>;
 }
 
 /** The most messages a link reads back through before it says its message is not there. */
