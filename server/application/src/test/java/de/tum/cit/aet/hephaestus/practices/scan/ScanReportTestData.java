@@ -2,9 +2,13 @@ package de.tum.cit.aet.hephaestus.practices.scan;
 
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
@@ -51,6 +55,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
@@ -71,11 +76,31 @@ public class ScanReportTestData {
     private final ScanReportService reports;
     private final JdbcClient jdbc;
     private final JsonMapper json;
+    private final IdentityProviderRepository providers;
+    private final RepositoryRepository repositories;
 
     public record Scenario(ReviewIntegrationData.Scenario owner, Item repository, Item file) {}
 
     @Transactional
     public Scenario scenario() {
+        return scenario(null);
+    }
+
+    /** The same, but the repository item names the GitHub repository {@code nameWithOwner}, so a scan can export. */
+    @Transactional
+    public Scenario scenarioWithSource(String nameWithOwner) {
+        var row = new Repository();
+        row.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        row.setProvider(IdentityProviderFixtures.gitHub(providers));
+        row.setName("scanned");
+        row.setNameWithOwner(nameWithOwner);
+        row.setHtmlUrl("https://github.com/" + nameWithOwner);
+        row.setDefaultBranch("main");
+        row.setVisibility(Repository.Visibility.PUBLIC);
+        return scenario(repositories.saveAndFlush(row).getId());
+    }
+
+    private Scenario scenario(@Nullable Long repositorySource) {
         var original = DefinitionTestFixtures.definition();
         var definition = new PracticeDefinition(
                 original.name(),
@@ -101,7 +126,7 @@ public class ScanReportTestData {
         var repository = new Item();
         repository.setWorkspaceId(owner.workspace().getId());
         repository.setKind(new ItemKind("scm.repository"));
-        repository.setSourceId(owner.item().getSourceId());
+        repository.setSourceId(repositorySource == null ? owner.item().getSourceId() : repositorySource);
         repository.setCreatedAt(Instant.now().minusSeconds(7200));
         items.saveAndFlush(repository);
         var file = new Item();
