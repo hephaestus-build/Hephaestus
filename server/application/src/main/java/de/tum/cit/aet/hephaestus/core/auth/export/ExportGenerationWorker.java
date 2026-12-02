@@ -165,13 +165,16 @@ public class ExportGenerationWorker {
 
     private void recordFailure(Long exportId, Long accountId, String reason, RuntimeException failure) {
         log.error("auth.export: generation failed for export {} account {}", exportId, accountId, failure);
-        metrics.record(Job.EXPORT_GENERATION, Outcome.FAILURE);
+        boolean recorded;
         try {
-            // Repository errors can mark a transaction rollback-only; recovery needs a fresh transaction.
-            transaction.executeWithoutResult(status -> {
+            // Repository errors can mark a transaction rollback-only; recovery needs a fresh transaction. The rollback
+            // released the generation lock, so another delivery may hold it and be assembling a valid bundle.
+            recorded = Boolean.TRUE.equals(transaction.execute(status -> {
                 ownerScope.ofJob(accountId);
+                if (!accountExportRepository.tryLockGeneration(exportId)) return false;
                 writer.finish(exportId, accountId, null, reason);
-            });
+                return true;
+            }));
         } catch (RuntimeException recoveryFailure) {
             log.error(
                     "auth.export: could not record failure for export {} account {}",
@@ -182,5 +185,10 @@ public class ExportGenerationWorker {
             // not.
             throw recoveryFailure;
         }
+        if (!recorded) {
+            // The other delivery decides the export. A redelivery of this one finds its result.
+            throw new IllegalStateException("Export generation is already in progress.");
+        }
+        metrics.record(Job.EXPORT_GENERATION, Outcome.FAILURE);
     }
 }
